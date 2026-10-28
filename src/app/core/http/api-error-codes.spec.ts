@@ -1,0 +1,264 @@
+import { describe, it, expect } from 'vitest';
+import { ProblemDetails } from '@api/models/problem-details';
+import {
+  API_ERROR_CODES,
+  ROOT_ERROR_CODES,
+  VALIDATION_ERROR_CODES,
+  ApiErrorCode,
+  RootErrorCode,
+  ValidationErrorCode,
+} from './api-error-codes';
+
+interface FsModule {
+  existsSync: (path: string) => boolean;
+  readFileSync: (path: string, encoding: string) => string;
+}
+
+interface PathModule {
+  resolve: (...paths: string[]) => string;
+}
+
+interface NodeRequire {
+  (id: 'fs'): FsModule;
+  (id: 'path'): PathModule;
+}
+
+declare const require: NodeRequire;
+declare const process: { cwd: () => string };
+
+const fs = require('fs');
+const path = require('path');
+
+interface ErrorCodeMetadata {
+  code: string;
+  defaultLocation: string;
+  defaultHttpStatus?: number;
+  description?: string;
+  conditions?: string;
+  distinctions?: string;
+  layer?: string;
+}
+
+interface ErrorCatalog {
+  version?: string;
+  codes: Record<string, ErrorCodeMetadata>;
+}
+
+/**
+ * Type guard verifying if an unknown value is a non-null object record.
+ *
+ * @param value - Unknown value to check.
+ * @returns True if value is a non-null record.
+ */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Loads and extracts the x-error-catalog metadata from openapi/openapi.json using Node filesystem APIs.
+ *
+ * @returns Parsed ErrorCatalog object.
+ */
+function loadCatalog(): ErrorCatalog {
+  const schemaPath = path.resolve(process.cwd(), 'openapi/openapi.json');
+  if (!fs.existsSync(schemaPath)) {
+    throw new Error(`OpenAPI schema file not found at: ${schemaPath}`);
+  }
+  const rawContent = fs.readFileSync(schemaPath, 'utf8');
+  const parsed: unknown = JSON.parse(rawContent);
+
+  if (!isRecord(parsed)) {
+    throw new Error('OpenAPI specification must be a non-null object');
+  }
+
+  const rawCatalog = parsed['x-error-catalog'];
+  if (!isRecord(rawCatalog)) {
+    throw new Error('Missing x-error-catalog in openapi/openapi.json');
+  }
+
+  const rawCodes = rawCatalog['codes'];
+  if (!isRecord(rawCodes)) {
+    throw new Error('Missing codes in x-error-catalog');
+  }
+
+  const codes: Record<string, ErrorCodeMetadata> = {};
+  for (const [key, rawEntry] of Object.entries(rawCodes)) {
+    if (isRecord(rawEntry) && typeof rawEntry['code'] === 'string') {
+      codes[key] = {
+        code: rawEntry['code'],
+        defaultLocation: String(rawEntry['defaultLocation']),
+        defaultHttpStatus:
+          typeof rawEntry['defaultHttpStatus'] === 'number'
+            ? rawEntry['defaultHttpStatus']
+            : undefined,
+        description:
+          typeof rawEntry['description'] === 'string' ? rawEntry['description'] : undefined,
+        conditions: typeof rawEntry['conditions'] === 'string' ? rawEntry['conditions'] : undefined,
+        distinctions:
+          typeof rawEntry['distinctions'] === 'string' ? rawEntry['distinctions'] : undefined,
+        layer: typeof rawEntry['layer'] === 'string' ? rawEntry['layer'] : undefined,
+      };
+    }
+  }
+
+  return {
+    version: typeof rawCatalog['version'] === 'string' ? rawCatalog['version'] : undefined,
+    codes,
+  };
+}
+
+describe('api-error-codes contract and type parity', () => {
+  const catalog = loadCatalog();
+  const catalogEntries = Object.values(catalog.codes);
+
+  it('should match all 109 catalog error codes 1:1 in API_ERROR_CODES', () => {
+    expect(catalogEntries.length).toBe(109);
+    expect(Object.keys(API_ERROR_CODES).length).toBe(109);
+    const apiCodesRecord: Record<string, string> = API_ERROR_CODES;
+
+    for (const entry of catalogEntries) {
+      const expectedIdentifier = entry.code.replace(/\./g, '_');
+      expect(apiCodesRecord[expectedIdentifier]).toBe(entry.code);
+    }
+  });
+
+  it('should accurately categorize ROOT_ERROR_CODES based on defaultLocation hints', () => {
+    const rootExpected = catalogEntries.filter(
+      (e) => e.defaultLocation === 'errorCode' || e.defaultLocation === 'both',
+    );
+    expect(rootExpected.length).toBe(73);
+    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(73);
+    const rootCodesRecord: Record<string, string> = ROOT_ERROR_CODES;
+
+    for (const entry of rootExpected) {
+      const expectedIdentifier = entry.code.replace(/\./g, '_');
+      expect(rootCodesRecord[expectedIdentifier]).toBe(entry.code);
+    }
+  });
+
+  it('should accurately categorize VALIDATION_ERROR_CODES based on defaultLocation hints', () => {
+    const validationExpected = catalogEntries.filter(
+      (e) => e.defaultLocation === 'validationErrorItem' || e.defaultLocation === 'both',
+    );
+    expect(validationExpected.length).toBe(39);
+    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(39);
+    const validationCodesRecord: Record<string, string> = VALIDATION_ERROR_CODES;
+
+    for (const entry of validationExpected) {
+      const expectedIdentifier = entry.code.replace(/\./g, '_');
+      expect(validationCodesRecord[expectedIdentifier]).toBe(entry.code);
+    }
+  });
+
+  it('should exhibit exact intersection and disjointness between root and validation groups', () => {
+    const rootValues = new Set<string>(Object.values(ROOT_ERROR_CODES));
+    const validationValues = new Set<string>(Object.values(VALIDATION_ERROR_CODES));
+
+    const intersection = [...rootValues].filter((code) => validationValues.has(code));
+    expect(intersection.sort()).toEqual([
+      'User.CannotDeactivateSelf',
+      'User.CannotDeleteSelf',
+      'User.InvalidCurrentPassword',
+    ]);
+
+    const errorCodeOnly = catalogEntries
+      .filter((e) => e.defaultLocation === 'errorCode')
+      .map((e) => e.code);
+    expect(errorCodeOnly.length).toBe(70);
+    for (const code of errorCodeOnly) {
+      expect(rootValues.has(code)).toBe(true);
+      expect(validationValues.has(code)).toBe(false);
+    }
+
+    const validationOnly = catalogEntries
+      .filter((e) => e.defaultLocation === 'validationErrorItem')
+      .map((e) => e.code);
+    expect(validationOnly.length).toBe(36);
+    for (const code of validationOnly) {
+      expect(validationValues.has(code)).toBe(true);
+      expect(rootValues.has(code)).toBe(false);
+    }
+  });
+
+  it('should preserve critical wire string literal values intact', () => {
+    expect(API_ERROR_CODES.Auth_InvalidRefreshToken).toBe('Auth.InvalidRefreshToken');
+    expect(API_ERROR_CODES.Auth_Forbidden).toBe('Auth.Forbidden');
+    expect(API_ERROR_CODES.Common_ConcurrencyConflict).toBe('Common.ConcurrencyConflict');
+    expect(API_ERROR_CODES.Common_TooManyRequests).toBe('Common.TooManyRequests');
+    expect(API_ERROR_CODES.User_Email_Required).toBe('User.Email.Required');
+    expect(ROOT_ERROR_CODES.Auth_InvalidRefreshToken).toBe('Auth.InvalidRefreshToken');
+    expect(VALIDATION_ERROR_CODES.Auth_RefreshToken_Required).toBe('Auth.RefreshToken.Required');
+  });
+
+  it('should be seamlessly compatible with open string DTO properties on ProblemDetails', () => {
+    // ProblemDetails.errorCode is open string | undefined
+    const mockProblem: ProblemDetails = {
+      status: 401,
+      errorCode: 'Auth.InvalidRefreshToken',
+      traceId: 'trace-123',
+    };
+
+    // Direct comparison with RootErrorCode compiles cleanly
+    const isInvalidRefresh = mockProblem.errorCode === ROOT_ERROR_CODES.Auth_InvalidRefreshToken;
+    expect(isInvalidRefresh).toBe(true);
+
+    // Real ProblemDetails.validationErrors item where code is open string | undefined
+    const validationProblem: ProblemDetails = {
+      status: 400,
+      validationErrors: [
+        {
+          field: 'refreshToken',
+          code: 'Auth.RefreshToken.Required',
+          message: 'Refresh token is required.',
+        },
+      ],
+    };
+
+    const firstValidationItem = validationProblem.validationErrors?.[0];
+    const isMissingRefresh =
+      firstValidationItem?.code === VALIDATION_ERROR_CODES.Auth_RefreshToken_Required;
+    expect(isMissingRefresh).toBe(true);
+
+    // Unknown error code directly on ProblemDetails: open string allows non-catalog codes without narrowing
+    const unknownProblem: ProblemDetails = {
+      status: 500,
+      errorCode: 'Custom.UnknownCode',
+    };
+    const allKnownCodes: readonly string[] = Object.values(API_ERROR_CODES);
+    const isKnown = allKnownCodes.includes(unknownProblem.errorCode ?? '');
+    expect(isKnown).toBe(false);
+
+    // Missing error code (undefined) on ProblemDetails
+    const missingProblem: ProblemDetails = {
+      status: 404,
+    };
+    expect(missingProblem.errorCode).toBeUndefined();
+    const isMissingKnown = missingProblem.errorCode
+      ? allKnownCodes.includes(missingProblem.errorCode)
+      : false;
+    expect(isMissingKnown).toBe(false);
+
+    // Unknown code inside ProblemDetails.validationErrors item
+    const unknownValidationProblem: ProblemDetails = {
+      status: 400,
+      validationErrors: [
+        {
+          field: 'customField',
+          code: 'Custom.ValidationCode',
+        },
+      ],
+    };
+    const itemCode = unknownValidationProblem.validationErrors?.[0]?.code;
+    const validationCodesList: readonly string[] = Object.values(VALIDATION_ERROR_CODES);
+    const isValidationItemKnown = itemCode ? validationCodesList.includes(itemCode) : false;
+    expect(isValidationItemKnown).toBe(false);
+
+    // Type union assertions
+    const sampleApiCode: ApiErrorCode = API_ERROR_CODES.Auth_Forbidden;
+    const sampleRootCode: RootErrorCode = ROOT_ERROR_CODES.Auth_Forbidden;
+    const sampleValCode: ValidationErrorCode = VALIDATION_ERROR_CODES.User_Email_Required;
+    expect(sampleApiCode).toBe('Auth.Forbidden');
+    expect(sampleRootCode).toBe('Auth.Forbidden');
+    expect(sampleValCode).toBe('User.Email.Required');
+  });
+});

@@ -1,0 +1,21 @@
+<div class="py-12 space-y-6 text-center max-w-lg mx-auto">
+  <h1 class="text-4xl font-extrabold text-surface-900 dark:text-surface-0">
+    {{ '404 - Page Not Found' | translate }}
+  </h1>
+
+  <p class="text-lg text-surface-600 dark:text-surface-400">
+    {{ 'The requested page does not exist or has been moved.' | translate }}
+  </p>
+
+  <div>
+    <a
+      id="back-home-button"
+      pButton
+      [routerLink]="routesRegistry.home.router"
+      class="inline-flex items-center gap-2"
+    >
+      <i class="pi pi-home" pButtonIcon></i>
+      <span pButtonLabel>{{ 'Back to Home' | translate }}</span>
+    </a>
+  </div>
+</div>

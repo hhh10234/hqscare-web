@@ -1,0 +1,781 @@
+import { registerLocaleData } from '@angular/common';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import localeVi from '@angular/common/locales/vi';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Route, Router, Routes } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { AuthService } from '@core/auth/auth.service';
+import { SessionState } from '@core/auth/models/auth.model';
+import { LanguageService } from '@core/i18n/language.service';
+import { authGuard } from '@core/routing/auth.guard';
+import { guestGuard } from '@core/routing/guest.guard';
+import { RouterItemModel } from '@core/routing/models/router-item.model';
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ThemeService } from '@core/theme/theme.service';
+import { Login } from '@features/auth/login/login';
+import { Forbidden } from '@features/forbidden/forbidden';
+import { NotFound } from '@features/not-found/not-found';
+import { provideTranslateService } from '@ngx-translate/core';
+import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
+import { MessageService } from 'primeng/api';
+import { providePrimeNG } from 'primeng/config';
+
+import { routes } from './app.routes';
+import { AppLayout } from './layout/app-layout';
+
+registerLocaleData(localeVi, 'vi');
+
+interface FlattenedLeafRoute {
+  path: string | undefined;
+  canonicalUrl: string;
+  title: unknown;
+  data: Route['data'];
+  canActivate: Route['canActivate'];
+  loadComponent: unknown;
+  route: Route;
+}
+
+interface TechnicalRoute {
+  type: 'shell-layout' | 'lazy-delegate' | 'wildcard' | 'redirect';
+  path: string | undefined;
+  canonicalUrl?: string;
+  route: Route;
+}
+
+const ALLOWED_REDIRECT_PATHS = new Set(['', 'auth', 'login']);
+const ALLOWED_REDIRECT_KEYS = new Set(['path', 'pathMatch', 'redirectTo']);
+
+interface ResolvedRouteTree {
+  leaves: FlattenedLeafRoute[];
+  technicalRoutes: TechnicalRoute[];
+}
+
+function isFunction(value: unknown): value is (...args: unknown[]) => unknown {
+  return typeof value === 'function';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isRoutes(value: unknown): value is Routes {
+  return Array.isArray(value);
+}
+
+async function resolveRouteTree(
+  routeList: Routes,
+  parentSegments: string[] = [],
+  seenRedirectPaths: Set<string> = new Set<string>(),
+): Promise<ResolvedRouteTree> {
+  const leaves: FlattenedLeafRoute[] = [];
+  const technicalRoutes: TechnicalRoute[] = [];
+
+  for (const r of routeList) {
+    if (r.path === '**') {
+      if (
+        r.children ||
+        r.loadChildren ||
+        r.loadComponent ||
+        r.component ||
+        r.title ||
+        r.data ||
+        r.canActivate ||
+        r.providers
+      ) {
+        throw new Error('Wildcard route carries unauthorized metadata, children, or handlers');
+      }
+      technicalRoutes.push({ type: 'wildcard', path: r.path, route: r });
+      continue;
+    }
+
+    if (r.component === AppLayout) {
+      if (r.title || r.data || r.canActivate || r.loadChildren || r.loadComponent || r.providers) {
+        throw new Error('Shell layout route carries unauthorized title, data, guards, or loaders');
+      }
+      if (!r.children) {
+        throw new Error('Shell layout route must have children');
+      }
+      technicalRoutes.push({ type: 'shell-layout', path: r.path, route: r });
+      const segs = r.path ? [...parentSegments, r.path] : parentSegments;
+      const sub = await resolveRouteTree(r.children, segs, seenRedirectPaths);
+      leaves.push(...sub.leaves);
+      technicalRoutes.push(...sub.technicalRoutes);
+      continue;
+    }
+
+    if (r.loadChildren) {
+      if (
+        r.component ||
+        r.children ||
+        r.title ||
+        r.data ||
+        r.canActivate ||
+        r.loadComponent ||
+        r.providers
+      ) {
+        throw new Error(
+          'Lazy delegate route carries unauthorized component, children, title, data, guards, or loadComponent',
+        );
+      }
+      technicalRoutes.push({ type: 'lazy-delegate', path: r.path, route: r });
+      let childRoutes: Routes = [];
+      if (isFunction(r.loadChildren)) {
+        const loadedResult = r.loadChildren();
+        const loaded = loadedResult instanceof Promise ? await loadedResult : loadedResult;
+        if (isRoutes(loaded)) {
+          childRoutes = loaded;
+        } else if (isRecord(loaded)) {
+          for (const key of Object.keys(loaded)) {
+            const val = loaded[key];
+            if (isRoutes(val)) {
+              childRoutes = val;
+              break;
+            }
+          }
+        }
+      }
+      const segs = r.path ? [...parentSegments, r.path] : parentSegments;
+      const sub = await resolveRouteTree(childRoutes, segs, seenRedirectPaths);
+      leaves.push(...sub.leaves);
+      technicalRoutes.push(...sub.technicalRoutes);
+      continue;
+    }
+
+    if (r.redirectTo !== undefined) {
+      if (parentSegments.length > 0) {
+        throw new Error(
+          `Unauthorized nested redirect route: path='${r.path}' must only be declared at top-level, found parentSegments='${parentSegments.join('/')}'`,
+        );
+      }
+      if (r.path === undefined || !ALLOWED_REDIRECT_PATHS.has(r.path)) {
+        throw new Error(
+          `Unauthorized redirect route: path='${r.path}' is not in ALLOWED_REDIRECT_PATHS whitelist`,
+        );
+      }
+      if (seenRedirectPaths.has(r.path)) {
+        throw new Error(`Duplicate redirect route: path='${r.path}' appears more than once`);
+      }
+      seenRedirectPaths.add(r.path);
+
+      if (r.pathMatch !== 'full') {
+        throw new Error(`Redirect route '${r.path}' must specify pathMatch: 'full'`);
+      }
+      const unauthorizedKeys = Object.keys(r).filter((k) => !ALLOWED_REDIRECT_KEYS.has(k));
+      if (unauthorizedKeys.length > 0) {
+        throw new Error(
+          `Redirect route '${r.path}' carries unauthorized properties or executable metadata: ${unauthorizedKeys.join(', ')}`,
+        );
+      }
+      if (typeof r.redirectTo !== 'string' && typeof r.redirectTo !== 'function') {
+        throw new Error(`Redirect route '${r.path}' redirectTo must be string or RedirectFunction`);
+      }
+      technicalRoutes.push({
+        type: 'redirect',
+        path: r.path,
+        canonicalUrl: r.path ? '/' + r.path : '/',
+        route: r,
+      });
+      continue;
+    }
+
+    if (r.children) {
+      throw new Error(
+        `Unauthorized route with children: only AppLayout shell is allowed to have children, found path='${r.path}'`,
+      );
+    }
+
+    if (r.loadComponent) {
+      if (r.children || r.loadChildren || r.component || r.redirectTo) {
+        throw new Error('Leaf route carries unauthorized children, component, or redirectTo');
+      }
+      const fullSegments = r.path ? [...parentSegments, r.path] : parentSegments;
+      const canonicalUrl = '/' + fullSegments.filter(Boolean).join('/');
+      leaves.push({
+        path: r.path,
+        canonicalUrl,
+        title: r.title,
+        data: r.data,
+        canActivate: r.canActivate,
+        loadComponent: r.loadComponent,
+        route: r,
+      });
+      continue;
+    }
+
+    throw new Error(`Unrecognized route in tree: path=${r.path}`);
+  }
+
+  return { leaves, technicalRoutes };
+}
+
+describe('AppRoutes', () => {
+  let httpTesting: HttpTestingController;
+  let authServiceMock: {
+    sessionState: ReturnType<typeof signal<SessionState>>;
+    sessionEpoch: ReturnType<typeof signal<number>>;
+    currentRole: ReturnType<typeof signal<string | null>>;
+    bootstrap: ReturnType<typeof vi.fn>;
+    role: ReturnType<typeof signal<string | null>>;
+  };
+
+  const mockTranslations = {
+    common: {
+      brand: { name: 'HQSCare' },
+      theme: { label: 'Giao diện', light: 'Sáng', dark: 'Tối', system: 'Hệ thống' },
+      language: {
+        label: 'Ngôn ngữ',
+        vi: 'Tiếng Việt',
+        en: 'English',
+        viShort: 'VI',
+        enShort: 'EN',
+      },
+    },
+    nav: {
+      home: 'Trang chủ',
+      demo: 'Trang mẫu',
+      login: 'Đăng nhập',
+      forbidden: '403 - Bị từ chối truy cập',
+      notFound: 'Không tìm thấy trang',
+    },
+    landing: {
+      welcome: 'Chào mừng bạn đến với {{brand}}',
+      viewDemo: 'Xem trang mẫu',
+    },
+    notFound: {
+      title: '404 - Không tìm thấy trang',
+      message: 'Đường dẫn bạn yêu cầu không tồn tại hoặc đã được di chuyển.',
+      backHome: 'Về trang chủ',
+    },
+    forbidden: {
+      title: '403 - Bị từ chối truy cập',
+      message: 'Bạn không có quyền truy cập vào trang này.',
+      backHome: 'Về trang chủ',
+    },
+    auth: {
+      login: {
+        title: 'Đăng nhập',
+        subtitle: 'Nhập thông tin tài khoản',
+        username: 'Tên đăng nhập',
+        password: 'Mật khẩu',
+        submit: 'Đăng nhập',
+        loggingIn: 'Đang đăng nhập...',
+        usernameRequired: 'Nhập tên đăng nhập',
+        passwordRequired: 'Nhập mật khẩu',
+      },
+    },
+    demo: {
+      counter: { label: 'Số lần bấm: {{count}}', increment: 'Tăng' },
+      card: { title: 'Trình diễn Component PrimeNG', description: 'Kiểm chứng' },
+      select: { placeholder: 'Chọn thành phố' },
+      toggle: { label: 'Kích hoạt tính năng' },
+      toast: { button: 'Hiển thị', summary: 'Thành công', detail: 'OK' },
+      aria: { citySelect: 'Chọn thành phố', featureToggle: 'Bật/tắt' },
+      cities: { hn: 'Hà Nội', hcm: 'Hồ Chí Minh', dn: 'Đà Nẵng' },
+      layer: { test: 'Kiểm thử Layer', control: 'Đối chứng Layer' },
+      date: { sample: 'Hôm nay: {{date}}' },
+      number: { sample: 'Số: {{val}}' },
+    },
+  };
+
+  beforeAll(async () => {
+    await import('@features/demo/demo');
+  });
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    );
+
+    authServiceMock = {
+      sessionState: signal<SessionState>('anonymous'),
+      sessionEpoch: signal<number>(1),
+      currentRole: signal<string | null>(null),
+      bootstrap: vi.fn().mockResolvedValue(undefined),
+      role: signal<string | null>(null),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter(routes),
+        providePrimeNG(),
+        MessageService,
+        LanguageService,
+        ThemeService,
+        { provide: AuthService, useValue: authServiceMock },
+        provideTranslateService({
+          fallbackLang: 'vi',
+          loader: provideTranslateHttpLoader({
+            prefix: '/i18n/',
+            suffix: '.json',
+            failOnError: true,
+          }),
+        }),
+      ],
+    });
+
+    httpTesting = TestBed.inject(HttpTestingController);
+    TestBed.inject(LanguageService).init();
+    TestBed.inject(ThemeService).init();
+    const initReqs = httpTesting.match('/i18n/vi.json');
+    for (const r of initReqs) {
+      r.flush(mockTranslations);
+    }
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    if (httpTesting) {
+      const reqs = httpTesting.match('/i18n/vi.json');
+      for (const r of reqs) {
+        r.flush(mockTranslations);
+      }
+      const meReqs = httpTesting.match((r) => r.url.endsWith('/api/account/me'));
+      for (const r of meReqs) {
+        r.flush({ username: 'testuser', role: 'OrchardOwner' });
+      }
+      httpTesting.verify();
+    }
+    TestBed.resetTestingModule();
+  });
+
+  it('should recursively resolve route tree and wire every item in ROUTES_REGISTRY exactly once with matching metadata, canonical URL, and identity', async () => {
+    const registryItems: RouterItemModel[] = Object.values(ROUTES_REGISTRY);
+    const { leaves, technicalRoutes } = await resolveRouteTree(routes);
+
+    // 1. Coverage 1-1: Exact count of leaves must match registry
+    expect(leaves).toHaveLength(registryItems.length);
+
+    // 2. Invariants for each registry item
+    for (const item of registryItems) {
+      const matchedLeaves = leaves.filter((l) => l.data?.['routeItem'] === item);
+      expect(matchedLeaves).toHaveLength(1);
+
+      const leaf = matchedLeaves[0];
+      // Canonical URL matched
+      expect(leaf.canonicalUrl).toBe(item.router);
+      if (item === ROUTES_REGISTRY.home) {
+        expect(leaf.canonicalUrl).toBe('/home');
+      }
+      // Identity preservation (exact reference)
+      expect(leaf.data?.['routeItem']).toBe(item);
+      // Title concordance
+      expect(leaf.title).toBe(item.title);
+
+      // Guard concordance
+      if (item.protected) {
+        expect(leaf.canActivate).toContain(authGuard);
+        if (item.role !== undefined) {
+          expect(leaf.data?.['roles']).toEqual(item.role);
+        }
+      } else if (item.guestOnly) {
+        expect(leaf.canActivate).toContain(guestGuard);
+      } else {
+        expect(leaf.canActivate).toBeUndefined();
+      }
+    }
+
+    // 3. Technical routes: shell layout, lazy delegates, wildcard, and redirects
+    expect(technicalRoutes.length).toBeGreaterThan(0);
+    const redirectRoutes = technicalRoutes.filter((t) => t.type === 'redirect');
+    expect(redirectRoutes).toHaveLength(ALLOWED_REDIRECT_PATHS.size);
+    const redirectPaths = redirectRoutes.map((r) => r.path);
+    expect(new Set(redirectPaths)).toEqual(ALLOWED_REDIRECT_PATHS);
+
+    // Verify each allowed redirect path appears exactly once
+    for (const expectedPath of ALLOWED_REDIRECT_PATHS) {
+      const matched = redirectRoutes.filter((r) => r.path === expectedPath);
+      expect(matched).toHaveLength(1);
+    }
+
+    for (const tech of technicalRoutes) {
+      // Must not carry title, auth guard, data, or providers (no implicit auth or titles on shells/mounts)
+      expect(tech.route.title).toBeUndefined();
+      expect(tech.route.canActivate).toBeUndefined();
+      expect(tech.route.data).toBeUndefined();
+      expect(tech.route.providers).toBeUndefined();
+
+      if (tech.type === 'shell-layout') {
+        expect(tech.route.path).toBe('');
+        expect(tech.route.component).toBe(AppLayout);
+      } else if (tech.type === 'lazy-delegate') {
+        expect(tech.route.path).toBe('');
+        expect(tech.route.loadChildren).toBeDefined();
+      } else if (tech.type === 'wildcard') {
+        expect(tech.route.path).toBe('**');
+        expect(tech.route.redirectTo).toBe(ROUTES_REGISTRY.notFound.router);
+      } else if (tech.type === 'redirect') {
+        expect(tech.canonicalUrl).toBe(tech.path ? '/' + tech.path : '/');
+        expect(tech.route.pathMatch).toBe('full');
+        expect(tech.route.children).toBeUndefined();
+        expect(Object.keys(tech.route).sort()).toEqual(['path', 'pathMatch', 'redirectTo'].sort());
+        expect(
+          typeof tech.route.redirectTo === 'string' || typeof tech.route.redirectTo === 'function',
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('should reject non-whitelisted routes, wrapper routes with children, or unauthorized technical metadata', async () => {
+    // 1. Unauthorized wrapper route with children (matching Navigator mutant nav-12)
+    const treeWithUnauthorizedWrapper: Routes = [
+      {
+        path: '',
+        title: 'nav.login',
+        data: { forbiddenTechnicalMetadata: true },
+        children: routes,
+      },
+    ];
+    await expect(resolveRouteTree(treeWithUnauthorizedWrapper)).rejects.toThrow(
+      /Unauthorized route with children/,
+    );
+
+    // 2. Shell layout carrying unauthorized title or data
+    const treeWithShellMetadata: Routes = [
+      {
+        path: '',
+        component: AppLayout,
+        title: 'nav.home',
+        children: [],
+      },
+    ];
+    await expect(resolveRouteTree(treeWithShellMetadata)).rejects.toThrow(
+      /Shell layout route carries unauthorized/,
+    );
+
+    // 3. Lazy delegate carrying unauthorized data
+    const treeWithLazyMetadata: Routes = [
+      {
+        path: '',
+        data: { test: true },
+        loadChildren: () => Promise.resolve([]),
+      },
+    ];
+    await expect(resolveRouteTree(treeWithLazyMetadata)).rejects.toThrow(
+      /Lazy delegate route carries unauthorized/,
+    );
+
+    // 4. Unauthorized redirect path outside whitelist
+    const treeWithUnwhitelistedRedirect: Routes = [
+      {
+        path: 'extra',
+        pathMatch: 'full',
+        redirectTo: '/auth/login',
+      },
+    ];
+    await expect(resolveRouteTree(treeWithUnwhitelistedRedirect)).rejects.toThrow(
+      /Unauthorized redirect route: path='extra' is not in ALLOWED_REDIRECT_PATHS whitelist/,
+    );
+
+    // 5. Redirect route missing pathMatch: 'full'
+    const treeWithMissingPathMatch: Routes = [
+      {
+        path: 'login',
+        redirectTo: '/auth/login',
+      },
+    ];
+    await expect(resolveRouteTree(treeWithMissingPathMatch)).rejects.toThrow(
+      /must specify pathMatch: 'full'/,
+    );
+
+    // 5b. Root redirect route missing pathMatch: 'full'
+    const rootRedirectMissingPathMatch: Routes = [
+      {
+        path: '',
+        redirectTo: '/auth/login',
+      },
+    ];
+    await expect(resolveRouteTree(rootRedirectMissingPathMatch)).rejects.toThrow(
+      /Redirect route '' must specify pathMatch: 'full'/,
+    );
+
+    // 6. Redirect route carrying unauthorized metadata (data/title/guards)
+    const treeWithRedirectMetadata: Routes = [
+      {
+        path: 'login',
+        pathMatch: 'full',
+        redirectTo: '/auth/login',
+        title: 'nav.login',
+      },
+    ];
+    await expect(resolveRouteTree(treeWithRedirectMetadata)).rejects.toThrow(
+      /carries unauthorized properties or executable metadata: title/,
+    );
+
+    // 6b. Root redirect route carrying unauthorized metadata
+    const rootRedirectWithMetadata: Routes = [
+      {
+        path: '',
+        pathMatch: 'full',
+        redirectTo: '/auth/login',
+        title: 'Root',
+      },
+    ];
+    await expect(resolveRouteTree(rootRedirectWithMetadata)).rejects.toThrow(
+      /carries unauthorized properties or executable metadata: title/,
+    );
+
+    // 7. Redirect route at nested location (parentSegments not empty)
+    const nestedRedirectRoute: Routes = [
+      {
+        path: 'login',
+        pathMatch: 'full',
+        redirectTo: '/auth/login',
+      },
+    ];
+    await expect(resolveRouteTree(nestedRedirectRoute, ['nested'])).rejects.toThrow(
+      /Unauthorized nested redirect route: path='login' must only be declared at top-level/,
+    );
+
+    // 8. Redirect route carrying providers or executable metadata
+    const redirectWithProviders: Routes = [
+      {
+        path: 'auth',
+        pathMatch: 'full',
+        redirectTo: '/auth/login',
+        providers: [{ provide: 'UnapprovedRedirectProvider', useValue: true }],
+      },
+    ];
+    await expect(resolveRouteTree(redirectWithProviders)).rejects.toThrow(
+      /carries unauthorized properties or executable metadata: providers/,
+    );
+
+    // 9. Duplicate redirect route with the same path
+    const duplicateRedirectRoutes: Routes = [
+      {
+        path: 'login',
+        pathMatch: 'full',
+        redirectTo: '/auth/login',
+      },
+      {
+        path: 'login',
+        pathMatch: 'full',
+        redirectTo: '/auth/login',
+      },
+    ];
+    await expect(resolveRouteTree(duplicateRedirectRoutes)).rejects.toThrow(
+      /Duplicate redirect route: path='login' appears more than once/,
+    );
+
+    // 10. Redirect route carrying canMatch or resolve handler
+    const redirectWithCanMatch: Routes = [
+      {
+        path: 'login',
+        pathMatch: 'full',
+        redirectTo: '/auth/login',
+        canMatch: [() => true],
+      },
+    ];
+    await expect(resolveRouteTree(redirectWithCanMatch)).rejects.toThrow(
+      /carries unauthorized properties or executable metadata: canMatch/,
+    );
+  });
+
+  it('should redirect root URL / to /auth/login and render Login component', async () => {
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/', Login);
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(Login);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/auth/login');
+  });
+
+  it('should navigate to Landing via loadChildren on /home inside AppLayout', async () => {
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/home');
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(AppLayout);
+    const landingEl = harness.routeNativeElement?.querySelector('app-landing');
+    expect(landingEl).toBeTruthy();
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/home');
+  });
+
+  it('should lazy load Demo component inside AppLayout when navigating to /demo', async () => {
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/demo');
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+    await harness.fixture.whenStable();
+
+    expect(component).toBeInstanceOf(AppLayout);
+    const demoEl = harness.routeNativeElement?.querySelector('app-demo');
+    expect(demoEl).toBeTruthy();
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/demo');
+  });
+
+  it('should lazy load Login component when navigating to /auth/login', async () => {
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/auth/login', Login);
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(Login);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/auth/login');
+  });
+
+  it('should fall through to /404 when navigating to /auth/register', async () => {
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/auth/register', NotFound);
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(NotFound);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/404');
+  });
+
+  it('should redirect /auth to /auth/login and preserve query params and fragment', async () => {
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/auth?returnUrl=%2Fdemo#top', Login);
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(Login);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/auth/login?returnUrl=%2Fdemo#top');
+  });
+
+  it('should redirect backward-compatible /login to /auth/login and preserve query params and fragment', async () => {
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl(
+      '/login?returnUrl=%2Fdemo%3Ffoo%3Dbar#section',
+      Login,
+    );
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(Login);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/auth/login?returnUrl=%2Fdemo%3Ffoo%3Dbar#section');
+  });
+
+  it('should fall through to /404 when navigating to /register', async () => {
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/register', NotFound);
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(NotFound);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/404');
+  });
+
+  it('should not redirect and fall through to /404 for invalid subpath /auth/unknown due to pathMatch full', async () => {
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/auth/unknown', NotFound);
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(NotFound);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/404');
+  });
+
+  it('should not redirect and fall through to /404 for invalid subpath /login/extra due to pathMatch full', async () => {
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/login/extra', NotFound);
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(NotFound);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/404');
+  });
+
+  it('should not redirect and fall through to /404 for invalid subpath /register/step2 due to pathMatch full', async () => {
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/register/step2', NotFound);
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(NotFound);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/404');
+  });
+
+  it('should lazy load Forbidden component when navigating to /403', async () => {
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/403', Forbidden);
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(Forbidden);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/403');
+  });
+
+  it('should redirect unknown route to /404 and render NotFound component', async () => {
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/duong-dan-khong-ton-tai', NotFound);
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(NotFound);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/404');
+
+    const link: HTMLAnchorElement | null =
+      harness.routeNativeElement?.querySelector('a#back-home-button') ?? null;
+    expect(link).toBeTruthy();
+    expect(link?.getAttribute('href')).toBe(ROUTES_REGISTRY.home.router);
+  });
+});

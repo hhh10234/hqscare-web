@@ -1,0 +1,47 @@
+@if (!isHidden()) {
+  <div class="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-color">
+    <!-- Left block: Navigation buttons followed immediately by page size dropdown -->
+    <div class="flex flex-wrap items-center gap-2">
+      <p-paginator
+        [first]="safeFirst()"
+        [rows]="pageSize()"
+        [totalRecords]="totalRecords()"
+        [pageLinkSize]="effectivePageLinkSize()"
+        [showFirstLastIcon]="true"
+        [showPageLinks]="true"
+        [showCurrentPageReport]="false"
+        [pt]="paginatorPt()"
+        styleClass="p-0 border-none bg-transparent"
+        (onPageChange)="onPaginatorChange($event)"
+      />
+      <p-select
+        [id]="selectHostId"
+        [inputId]="selectInputId"
+        [options]="pageSizeOptions"
+        optionLabel="label"
+        optionValue="value"
+        [ngModel]="pageSize()"
+        (onChange)="onPageSizeChange($event.value)"
+        [ariaLabel]="'Rows per page' | translate"
+        size="small"
+        styleClass="w-20"
+      />
+    </div>
+
+    <!-- Right block: Summary statistics text -->
+    <div class="app-pagination-stats text-sm text-muted-color">
+      <span>
+        {{
+          showingKey
+            | translate
+              : {
+                  from: range().from,
+                  to: range().to,
+                  total: totalRecords(),
+                  listName: listName(),
+                }
+        }}
+      </span>
+    </div>
+  </div>
+}

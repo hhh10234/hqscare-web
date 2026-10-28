@@ -1,0 +1,115 @@
+/**
+ * Tailwind CSS v4 Entry Point.
+ * Scoped scanner, PrimeUI plugin, self-hosted Inter font, and dark variant.
+ */
+@import 'tailwindcss' source('../src');
+@import 'tailwindcss-primeui';
+
+@custom-variant dark (&:where(.app-dark, .app-dark *));
+
+/* Self-hosted Inter font faces (Full font, no character range restrictions) */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/inter/Inter-Regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/inter/Inter-Medium.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/inter/Inter-SemiBold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/inter/Inter-Bold.woff2') format('woff2');
+}
+
+@theme {
+  --font-sans:
+    'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+@layer base {
+  :root {
+    --app-page-bg: var(--p-surface-50);
+    --app-surface-raised: var(--p-surface-100);
+    --app-divider: var(--p-surface-200);
+    --app-control-border: var(--p-form-field-border-color);
+    --app-control-border-hover: var(--p-form-field-hover-border-color);
+    --app-danger-text: var(--p-form-field-invalid-border-color);
+    --app-warn-color: var(--p-yellow-600);
+    --app-warn-bg: var(--p-yellow-50);
+    --app-warn-border: var(--p-yellow-200);
+    --app-warn-text: var(--p-yellow-900);
+  }
+
+  :root.app-dark {
+    --app-page-bg: var(--p-surface-950);
+    --app-surface-raised: var(--p-surface-800);
+    --app-divider: var(--p-surface-700);
+    --app-control-border: var(--p-form-field-border-color);
+    --app-control-border-hover: var(--p-form-field-hover-border-color);
+    --app-danger-text: var(--p-form-field-invalid-border-color);
+    --app-warn-color: var(--p-yellow-400);
+    --app-warn-bg: color-mix(in srgb, var(--p-yellow-950), transparent 70%);
+    --app-warn-border: var(--p-yellow-800);
+    --app-warn-text: var(--p-yellow-300);
+  }
+
+  html {
+    font-family:
+      'Inter',
+      system-ui,
+      -apple-system,
+      BlinkMacSystemFont,
+      'Segoe UI',
+      Roboto,
+      sans-serif;
+    font-size: 14px;
+  }
+
+  body {
+    font-size: 1rem; /* 14px */
+    line-height: 1.5;
+    color: var(--p-text-color);
+    background-color: var(--app-page-bg);
+  }
+}
+
+/* Density utilities for Management Shell and Worker Portal */
+.control-management {
+  min-height: 44px;
+}
+
+.control-worker {
+  min-height: 48px;
+  min-width: 44px;
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,13 @@
+<label
+  [attr.for]="for() || null"
+  class="inline-flex items-center text-sm font-semibold text-surface-900 dark:text-surface-100 forced-colors:text-[CanvasText]"
+>
+  <ng-content />
+  @if (required()) {
+    <span
+      aria-hidden="true"
+      class="text-[var(--app-danger-text)] select-none ml-1 forced-colors:text-[CanvasText]"
+      >*</span
+    >
+  }
+</label>

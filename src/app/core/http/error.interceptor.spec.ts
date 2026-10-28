@@ -1,0 +1,1274 @@
+import {
+  HttpClient,
+  HttpContext,
+  HttpErrorResponse,
+  provideHttpClient,
+  withInterceptors,
+} from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { AuthService } from '@core/auth/auth.service';
+import {
+  IS_LOGOUT_REQUEST,
+  ORIGIN_SESSION_EPOCH,
+  SKIP_REFRESH,
+} from '@core/constants/http-context.constants';
+import { SessionDiscardedError } from '@core/auth/utils/auth-errors.util';
+import { TokenStorageService } from '@core/auth/token-storage.service';
+import { LanguageService } from '@core/i18n/language.service';
+import { SettlementState } from '@core/i18n/models/language.model';
+import { environment } from '@env/environment';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
+import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
+import { MessageService } from 'primeng/api';
+import { of, Subject, throwError } from 'rxjs';
+import { bearerInterceptor } from './bearer.interceptor';
+import { errorInterceptor } from './error.interceptor';
+import { HandledHttpError, isProblemDetails, ValidationErrors } from './utils/http-error.util';
+import { refreshInterceptor } from './refresh.interceptor';
+
+interface FsModule {
+  readFileSync: (path: string, encoding: string) => string;
+}
+interface PathModule {
+  resolve: (...paths: string[]) => string;
+}
+interface NodeRequire {
+  (id: 'fs'): FsModule;
+  (id: 'path'): PathModule;
+}
+declare const require: NodeRequire;
+declare const process: { cwd: () => string };
+
+const fs = require('fs');
+const path = require('path');
+const viContent = fs.readFileSync(path.resolve(process.cwd(), 'public/i18n/vi.json'), 'utf-8');
+const enContent = fs.readFileSync(path.resolve(process.cwd(), 'public/i18n/en.json'), 'utf-8');
+const viDict: Record<string, unknown> = JSON.parse(viContent);
+const enDict: Record<string, unknown> = JSON.parse(enContent);
+
+function lookupDict(dict: Record<string, unknown>, key: string): string | null {
+  const direct = dict[key];
+  if (typeof direct === 'string') {
+    return direct;
+  }
+  const parts = key.split('.');
+  let current: unknown = dict;
+  for (const part of parts) {
+    if (typeof current === 'object' && current !== null && part in current) {
+      current = Reflect.get(current, part);
+    } else {
+      return null;
+    }
+  }
+  return typeof current === 'string' ? current : null;
+}
+
+function interpolate(template: string, params?: Record<string, unknown>): string {
+  if (!params) return template;
+  let res = template;
+  for (const [k, v] of Object.entries(params)) {
+    res = res.replace(new RegExp(`{{\\s*${k}\\s*}}`, 'g'), String(v));
+  }
+  return res;
+}
+
+describe('errorInterceptor & Interceptor Chain Integration', () => {
+  let http: HttpClient;
+  let httpTesting: HttpTestingController;
+  let tokenStorage: TokenStorageService;
+  let routerMock: { navigate: ReturnType<typeof vi.fn> };
+  let messageServiceMock: { add: ReturnType<typeof vi.fn> };
+  let authServiceMock: {
+    currentEpoch: number;
+    refreshToken: ReturnType<typeof vi.fn>;
+    logout: ReturnType<typeof vi.fn>;
+  };
+  let mockTranslate: { instant: ReturnType<typeof vi.fn> };
+  let mockLanguageService: { waitForSettlement: ReturnType<typeof vi.fn> };
+
+  beforeEach(() => {
+    localStorage.clear();
+    document.cookie.split(';').forEach((c) => {
+      const eqPos = c.indexOf('=');
+      const name = eqPos > -1 ? c.substring(0, eqPos).trim() : c.trim();
+      document.cookie = `${name}=; Path=/; Max-Age=0; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax`;
+    });
+
+    routerMock = {
+      navigate: vi.fn().mockResolvedValue(true),
+    };
+
+    messageServiceMock = {
+      add: vi.fn(),
+    };
+
+    authServiceMock = {
+      currentEpoch: 1,
+      refreshToken: vi.fn(),
+      logout: vi.fn().mockResolvedValue(undefined),
+    };
+
+    mockTranslate = {
+      instant: vi.fn((key: string, params?: Record<string, unknown>) => {
+        if (key === 'Account Locked') return 'Account Locked';
+        if (key === 'Temporary Lock') return 'Khóa tạm thời';
+        if (key === 'You do not have permission to perform this action.') return 'Forbidden';
+        if (key === 'Too Many Requests') return 'Too Many Requests';
+        if (key === 'Please try again in {{seconds}} seconds.')
+          return `Please try again after ${params?.['seconds']} seconds.`;
+        if (key === 'Sign Out Error') return 'Logout Failed';
+        if (key === 'Server sign out failed (Trace ID: {{traceId}}). Local session was cleared.')
+          return `Logout failed (${params?.['traceId']})`;
+        if (key === 'Server sign out failed. Local session was cleared.') return 'Logout failed';
+        if (key === 'Security Warning') return 'Security Warning';
+        if (key === 'Insecure session detected or refresh token reused. You have been signed out.')
+          return 'Token reused';
+        if (key === ' (Trace ID: {{traceId}})') return ` (Mã vết: ${params?.['traceId']})`;
+        if (key === 'Forbidden') return 'Forbidden';
+        if (key === 'Internal server error. Please try again later.') return 'Lỗi máy chủ';
+        if (key === 'Could not connect to server. Please check your network connection.')
+          return 'Không thể kết nối máy chủ';
+        if (key === 'An unexpected error occurred.') return 'Lỗi không xác định';
+        return key;
+      }),
+    };
+
+    mockLanguageService = {
+      waitForSettlement: vi.fn().mockReturnValue(
+        of<SettlementState>({
+          status: 'target-success',
+          lang: 'vi',
+          requestId: 1,
+        }),
+      ),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(
+          withInterceptors([errorInterceptor, refreshInterceptor, bearerInterceptor]),
+        ),
+        provideHttpClientTesting(),
+        TokenStorageService,
+        { provide: Router, useValue: routerMock },
+        { provide: MessageService, useValue: messageServiceMock },
+        { provide: AuthService, useValue: authServiceMock },
+        { provide: TranslateService, useValue: mockTranslate },
+        { provide: LanguageService, useValue: mockLanguageService },
+      ],
+    });
+
+    http = TestBed.inject(HttpClient);
+    httpTesting = TestBed.inject(HttpTestingController);
+    tokenStorage = TestBed.inject(TokenStorageService);
+    tokenStorage.setSharedEpoch(1);
+  });
+
+  afterEach(() => {
+    httpTesting.verify();
+    localStorage.clear();
+  });
+
+  it('should pass normal successful response through when epoch matches', () => {
+    const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+    let responseData: unknown = null;
+
+    http.get(targetUrl).subscribe((res) => {
+      responseData = res;
+    });
+
+    const req = httpTesting.expectOne(targetUrl);
+    req.flush({ id: 1, name: 'Alice' });
+
+    expect(responseData).toEqual({ id: 1, name: 'Alice' });
+  });
+
+  it('should discard successful response with SessionDiscardedError if epoch changed in storage during request', () => {
+    const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+    const context = new HttpContext().set(ORIGIN_SESSION_EPOCH, 1);
+
+    let errorReceived: unknown = null;
+    http.get(targetUrl, { context }).subscribe({
+      error: (err: unknown) => {
+        errorReceived = err;
+      },
+    });
+
+    // Advance shared epoch in storage to simulate concurrent logout
+    tokenStorage.setSharedEpoch(2);
+
+    const req = httpTesting.expectOne(targetUrl);
+    req.flush({ id: 1 });
+
+    expect(errorReceived).toBeInstanceOf(SessionDiscardedError);
+  });
+
+  it('should show error toast on 403 Forbidden without redirecting to /403 and rethrow HandledHttpError', () => {
+    const targetUrl = `${environment.apiBaseUrl}/api/admin/users`;
+    let errorReceived: unknown = null;
+
+    http.get(targetUrl).subscribe({
+      error: (err: unknown) => {
+        errorReceived = err;
+      },
+    });
+
+    const req = httpTesting.expectOne(targetUrl);
+    req.flush({ title: 'Forbidden', status: 403 }, { status: 403, statusText: 'Forbidden' });
+
+    expect(routerMock.navigate).not.toHaveBeenCalledWith(['/403']);
+    expect(messageServiceMock.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        summary: 'Forbidden',
+      }),
+    );
+    expect(errorReceived).toBeInstanceOf(HandledHttpError);
+    if (errorReceived instanceof HandledHttpError) {
+      expect(errorReceived.status).toBe(403);
+    }
+  });
+
+  it('should show account locked toast on 403 with errorCode User.AccountLocked', () => {
+    const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+
+    http.get(targetUrl).subscribe({
+      error: () => {
+        // Expected
+      },
+    });
+
+    const req = httpTesting.expectOne(targetUrl);
+    req.flush(
+      {
+        errorCode: 'User.AccountLocked',
+        detail: 'Tài khoản của bạn đã bị khóa',
+        status: 403,
+      },
+      { status: 403, statusText: 'Forbidden' },
+    );
+
+    expect(messageServiceMock.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        summary: 'Account Locked',
+      }),
+    );
+  });
+
+  it('should show warning toast and throw HandledHttpError on 403 User.AccountLockedTemporarily at login endpoint without redirecting to /403', () => {
+    const loginUrl = `${environment.apiBaseUrl}/api/auth/login`;
+    let errorReceived: unknown = null;
+
+    http.post(loginUrl, {}).subscribe({
+      error: (err: unknown) => {
+        errorReceived = err;
+      },
+    });
+
+    const req = httpTesting.expectOne(loginUrl);
+    req.flush(
+      { errorCode: 'User.AccountLockedTemporarily', status: 403, traceId: 'tr-lock-temp' },
+      { status: 403, statusText: 'Forbidden' },
+    );
+
+    expect(routerMock.navigate).not.toHaveBeenCalled();
+    expect(messageServiceMock.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'warn',
+        summary: 'Khóa tạm thời',
+      }),
+    );
+    expect(errorReceived).toBeInstanceOf(HandledHttpError);
+    if (errorReceived instanceof HandledHttpError) {
+      expect(errorReceived.status).toBe(403);
+      expect(errorReceived.errorCode).toBe('User.AccountLockedTemporarily');
+      expect(errorReceived.traceId).toBe('tr-lock-temp');
+    }
+  });
+
+  it('should fall back safely when primary key is missing and never show raw translation key in toast summary for 403 User.AccountLockedTemporarily', () => {
+    const loginUrl = `${environment.apiBaseUrl}/api/auth/login`;
+    let errorReceived: unknown = null;
+
+    mockTranslate.instant.mockImplementation((key: string) => {
+      if (key === 'Temporary Lock') {
+        return 'Tài khoản bị khóa tạm thời';
+      }
+      return key; // Simulates missing key behavior where ngx-translate returns key
+    });
+
+    http.post(loginUrl, {}).subscribe({
+      error: (err: unknown) => {
+        errorReceived = err;
+      },
+    });
+
+    const req = httpTesting.expectOne(loginUrl);
+    req.flush(
+      { errorCode: 'User.AccountLockedTemporarily', status: 403, traceId: 'tr-fallback-test' },
+      { status: 403, statusText: 'Forbidden' },
+    );
+
+    expect(messageServiceMock.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'warn',
+        summary: 'Tài khoản bị khóa tạm thời',
+      }),
+    );
+    expect(messageServiceMock.add).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        summary: 'errors.auth.accountLockedTempSummary',
+      }),
+    );
+    expect(errorReceived).toBeInstanceOf(HandledHttpError);
+  });
+
+  describe('Production Dictionary Keys & Fallback Verification (R2.1)', () => {
+    it('should verify production dictionaries contain all error keys used by error.interceptor', () => {
+      const requiredKeys = [
+        'Account Locked',
+        'Temporary Lock',
+        'Sign Out Error',
+        'Server sign out failed (Trace ID: {{traceId}}). Local session was cleared.',
+        'Server sign out failed. Local session was cleared.',
+        'Security Warning',
+        'Insecure session detected or refresh token reused. You have been signed out.',
+        'Synchronization Timeout',
+        'Multi-tab session synchronization timed out. Please retry manually or sign in again.',
+        'You do not have permission to perform this action.',
+        'Data conflict.',
+        'Too Many Requests',
+        'Please try again in {{seconds}} seconds.',
+        'Could not connect to server. Please check your network connection.',
+        'Internal server error. Please try again later.',
+        'An unexpected error occurred.',
+        ' (Trace ID: {{traceId}})',
+      ];
+
+      for (const key of requiredKeys) {
+        const viVal = lookupDict(viDict, key);
+        expect(viVal, `Key "${key}" missing from vi.json`).toBeTruthy();
+        expect(typeof viVal).toBe('string');
+        expect(viVal?.length).toBeGreaterThan(0);
+      }
+
+      // en.json is empty {} per the new English sentence key convention
+      expect(enDict).toEqual({});
+    });
+
+    it('should produce toast messages from real production vi.json without leaking raw keys', () => {
+      mockTranslate.instant.mockImplementation((key: string, params?: Record<string, unknown>) => {
+        const val = lookupDict(viDict, key);
+        if (val) {
+          return interpolate(val, params);
+        }
+        return key;
+      });
+
+      const loginUrl = `${environment.apiBaseUrl}/api/auth/login`;
+      http.post(loginUrl, {}).subscribe({ error: () => undefined });
+
+      const req = httpTesting.expectOne(loginUrl);
+      req.flush(
+        { errorCode: 'User.AccountLockedTemporarily', status: 403, traceId: 'tr-vi-prod' },
+        { status: 403, statusText: 'Forbidden' },
+      );
+
+      const expectedSummary = lookupDict(viDict, 'Temporary Lock');
+      const expectedDetailPrefix = lookupDict(
+        viDict,
+        'Account is temporarily locked due to multiple failed login attempts. Please try again later.',
+      );
+      expect(typeof expectedDetailPrefix === 'string').toBe(true);
+      const safeDetailPrefix = typeof expectedDetailPrefix === 'string' ? expectedDetailPrefix : '';
+
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'warn',
+          summary: expectedSummary,
+          detail: expect.stringContaining(safeDetailPrefix),
+        }),
+      );
+      expect(messageServiceMock.add).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          summary: expect.stringMatching(/^errors\./),
+        }),
+      );
+    });
+
+    it('should produce toast messages in English when en dictionary is empty without leaking raw keys', () => {
+      mockTranslate.instant.mockImplementation((key: string, params?: Record<string, unknown>) => {
+        return interpolate(key, params);
+      });
+
+      const loginUrl = `${environment.apiBaseUrl}/api/auth/login`;
+      http.post(loginUrl, {}).subscribe({ error: () => undefined });
+
+      const req = httpTesting.expectOne(loginUrl);
+      req.flush(
+        { errorCode: 'User.AccountLockedTemporarily', status: 403, traceId: 'tr-en-prod' },
+        { status: 403, statusText: 'Forbidden' },
+      );
+
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'warn',
+          summary: 'Temporary Lock',
+          detail: expect.stringContaining(
+            'Account is temporarily locked due to multiple failed login attempts. Please try again later.',
+          ),
+        }),
+      );
+      expect(messageServiceMock.add).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          summary: expect.stringMatching(/^errors\./),
+        }),
+      );
+      expect(messageServiceMock.add).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          summary: 'Khóa tạm thời',
+        }),
+      );
+    });
+
+    it('should fall back to general status key and unexpected error when errorCode is not mapped, without raw keys or hardcoded text', () => {
+      mockTranslate.instant.mockImplementation((key: string, params?: Record<string, unknown>) => {
+        return interpolate(key, params);
+      });
+
+      const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+      http.get(targetUrl).subscribe({ error: () => undefined });
+
+      const req = httpTesting.expectOne(targetUrl);
+      req.flush(
+        { errorCode: 'Unknown.UnmappedError', status: 403, traceId: 'tr-fb-en' },
+        { status: 403, statusText: 'Forbidden' },
+      );
+
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'You do not have permission to perform this action.',
+          detail: expect.stringContaining('You do not have permission to perform this action.'),
+        }),
+      );
+      expect(messageServiceMock.add).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          summary: expect.stringMatching(/^errors\./),
+        }),
+      );
+      expect(messageServiceMock.add).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          summary: 'Khóa tạm thời',
+        }),
+      );
+    });
+  });
+
+  it('should show error toast and throw HandledHttpError on 403 User.AccountLocked at login endpoint without redirecting to /403', () => {
+    const loginUrl = `${environment.apiBaseUrl}/api/auth/login`;
+    let errorReceived: unknown = null;
+
+    http.post(loginUrl, {}).subscribe({
+      error: (err: unknown) => {
+        errorReceived = err;
+      },
+    });
+
+    const req = httpTesting.expectOne(loginUrl);
+    req.flush(
+      { errorCode: 'User.AccountLocked', status: 403, traceId: 'tr-lock-perm' },
+      { status: 403, statusText: 'Forbidden' },
+    );
+
+    expect(routerMock.navigate).not.toHaveBeenCalled();
+    expect(messageServiceMock.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        summary: 'Account Locked',
+      }),
+    );
+    expect(errorReceived).toBeInstanceOf(HandledHttpError);
+    if (errorReceived instanceof HandledHttpError) {
+      expect(errorReceived.status).toBe(403);
+      expect(errorReceived.errorCode).toBe('User.AccountLocked');
+    }
+  });
+
+  it('should rethrow ValidationErrors without toast on 400 Bad Request with validationErrors array', () => {
+    const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+    let errorReceived: unknown = null;
+
+    http.post(targetUrl, {}).subscribe({
+      error: (err: unknown) => {
+        errorReceived = err;
+      },
+    });
+
+    const req = httpTesting.expectOne(targetUrl);
+    req.flush(
+      {
+        status: 400,
+        title: 'Validation Failed',
+        traceId: 'tr-val-400',
+        errorCode: 'Common.ValidationFailed',
+        validationErrors: [
+          { field: 'email', code: 'User.Email.Invalid', message: 'Email is invalid' },
+        ],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+    expect(errorReceived).toBeInstanceOf(ValidationErrors);
+    if (errorReceived instanceof ValidationErrors) {
+      expect(errorReceived.traceId).toBe('tr-val-400');
+      expect(errorReceived.validationErrors).toEqual([
+        { field: 'email', code: 'User.Email.Invalid', message: 'Email is invalid' },
+      ]);
+    }
+  });
+
+  it('should rethrow ValidationErrors without toast on 400 Bad Request with errors map', () => {
+    const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+    let errorReceived: unknown = null;
+
+    http.post(targetUrl, {}).subscribe({
+      error: (err: unknown) => {
+        errorReceived = err;
+      },
+    });
+
+    const req = httpTesting.expectOne(targetUrl);
+    req.flush(
+      {
+        status: 400,
+        title: 'Validation Failed',
+        traceId: 'tr-val-map',
+        errors: {
+          password: ['Password too short'],
+        },
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+    expect(errorReceived).toBeInstanceOf(ValidationErrors);
+    if (errorReceived instanceof ValidationErrors) {
+      expect(errorReceived.validationErrors).toEqual([
+        { field: 'password', message: 'Password too short' },
+      ]);
+    }
+  });
+
+  it('should rethrow ProblemDetails without toast on 400 Bad Request without validation errors', () => {
+    const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+    let errorReceived: unknown = null;
+
+    http.post(targetUrl, {}).subscribe({
+      error: (err: unknown) => {
+        errorReceived = err;
+      },
+    });
+
+    const req = httpTesting.expectOne(targetUrl);
+    req.flush(
+      {
+        status: 400,
+        title: 'Bad Request',
+        errorCode: 'Common.InvalidState',
+        detail: 'Cannot perform operation in current state',
+        traceId: 'tr-state-400',
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+    expect(errorReceived).not.toBeInstanceOf(ValidationErrors);
+    expect(errorReceived).not.toBeInstanceOf(HandledHttpError);
+    expect(isProblemDetails(errorReceived)).toBe(true);
+  });
+
+  it('should rethrow ProblemDetails without toast or navigation on 401 at /api/auth/login', () => {
+    const loginUrl = `${environment.apiBaseUrl}/api/auth/login`;
+    let errorReceived: unknown = null;
+
+    http.post(loginUrl, {}).subscribe({
+      error: (err: unknown) => {
+        errorReceived = err;
+      },
+    });
+
+    const req = httpTesting.expectOne(loginUrl);
+    req.flush(
+      {
+        status: 401,
+        title: 'Unauthorized',
+        errorCode: 'User.InvalidCredentials',
+        traceId: 'tr-login-401',
+      },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+    expect(routerMock.navigate).not.toHaveBeenCalled();
+    expect(isProblemDetails(errorReceived)).toBe(true);
+  });
+
+  it('should bypass toast and rethrow ProblemDetails on 409 Conflict at /api/auth/register', () => {
+    const registerUrl = `${environment.apiBaseUrl}/api/auth/register`;
+    let errorReceived: unknown = null;
+
+    http.post(registerUrl, {}).subscribe({
+      error: (err: unknown) => {
+        errorReceived = err;
+      },
+    });
+
+    const req = httpTesting.expectOne(registerUrl);
+    req.flush(
+      {
+        status: 409,
+        title: 'Conflict',
+        errorCode: 'User.EmailAlreadyExists',
+        traceId: 'tr-reg-409',
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+    expect(isProblemDetails(errorReceived)).toBe(true);
+    if (isProblemDetails(errorReceived)) {
+      expect(errorReceived.errorCode).toBe('User.EmailAlreadyExists');
+    }
+  });
+
+  it('should show toast and throw HandledHttpError on 409 Conflict at non-register endpoint', () => {
+    const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+    let errorReceived: unknown = null;
+
+    http.post(targetUrl, {}).subscribe({
+      error: (err: unknown) => {
+        errorReceived = err;
+      },
+    });
+
+    const req = httpTesting.expectOne(targetUrl);
+    req.flush(
+      {
+        status: 409,
+        title: 'Conflict',
+        errorCode: 'Resource.Conflict',
+        traceId: 'tr-conflict-other',
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+
+    expect(messageServiceMock.add).toHaveBeenCalled();
+    expect(errorReceived).toBeInstanceOf(HandledHttpError);
+    if (errorReceived instanceof HandledHttpError) {
+      expect(errorReceived.status).toBe(409);
+    }
+  });
+
+  it('should ignore non-API 403 (e.g. /i18n/vi.json) without error handling', () => {
+    http.get('/i18n/vi.json').subscribe({
+      error: () => {
+        // Expected
+      },
+    });
+
+    const req = httpTesting.expectOne('/i18n/vi.json');
+    req.flush({}, { status: 403, statusText: 'Forbidden' });
+
+    expect(routerMock.navigate).not.toHaveBeenCalled();
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+  });
+
+  it('should parse Retry-After header on 429 and show toast with exact seconds (including 0)', () => {
+    const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+    let errorReceived: unknown = null;
+
+    http.get(targetUrl).subscribe({
+      error: (err: unknown) => {
+        errorReceived = err;
+      },
+    });
+
+    const req = httpTesting.expectOne(targetUrl);
+    req.flush(
+      { title: 'Too Many Requests', status: 429, traceId: 'tr-429-0' },
+      {
+        status: 429,
+        statusText: 'Too Many Requests',
+        headers: { 'Retry-After': '0' },
+      },
+    );
+
+    expect(messageServiceMock.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'warn',
+        summary: 'Too Many Requests',
+        detail: 'Please try again after 0 seconds. (Mã vết: tr-429-0)',
+      }),
+    );
+    expect(errorReceived).toBeInstanceOf(HandledHttpError);
+    if (errorReceived instanceof HandledHttpError) {
+      expect(errorReceived.status).toBe(429);
+      expect(errorReceived.retryAfter).toBe(0);
+      expect(errorReceived.traceId).toBe('tr-429-0');
+    }
+  });
+
+  it('should parse Retry-After header with positive seconds (e.g. 45s) on 429 and throw HandledHttpError', () => {
+    const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+    let errorReceived: unknown = null;
+
+    http.get(targetUrl).subscribe({
+      error: (err: unknown) => {
+        errorReceived = err;
+      },
+    });
+
+    const req = httpTesting.expectOne(targetUrl);
+    req.flush(
+      { title: 'Too Many Requests', status: 429 },
+      {
+        status: 429,
+        statusText: 'Too Many Requests',
+        headers: { 'Retry-After': '45' },
+      },
+    );
+
+    expect(messageServiceMock.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'warn',
+        summary: 'Too Many Requests',
+        detail: 'Please try again after 45 seconds.',
+      }),
+    );
+    expect(errorReceived).toBeInstanceOf(HandledHttpError);
+    if (errorReceived instanceof HandledHttpError) {
+      expect(errorReceived.status).toBe(429);
+      expect(errorReceived.retryAfter).toBe(45);
+    }
+  });
+
+  it('should centrally toast 429 on /api/auth/login and /api/auth/register and throw HandledHttpError', () => {
+    const loginUrl = `${environment.apiBaseUrl}/api/auth/login`;
+    let loginErr: unknown = null;
+    http.post(loginUrl, {}).subscribe({
+      error: (err: unknown) => {
+        loginErr = err;
+      },
+    });
+    httpTesting
+      .expectOne(loginUrl)
+      .flush(
+        { status: 429, title: 'Too Many Requests' },
+        { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '60' } },
+      );
+    expect(messageServiceMock.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'warn',
+        summary: 'Too Many Requests',
+        detail: 'Please try again after 60 seconds.',
+      }),
+    );
+    expect(loginErr).toBeInstanceOf(HandledHttpError);
+    if (loginErr instanceof HandledHttpError) {
+      expect(loginErr.retryAfter).toBe(60);
+    }
+
+    messageServiceMock.add.mockClear();
+
+    const registerUrl = `${environment.apiBaseUrl}/api/auth/register`;
+    let regErr: unknown = null;
+    http.post(registerUrl, {}).subscribe({
+      error: (err: unknown) => {
+        regErr = err;
+      },
+    });
+    httpTesting
+      .expectOne(registerUrl)
+      .flush(
+        { status: 429, title: 'Too Many Requests' },
+        { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '15' } },
+      );
+    expect(messageServiceMock.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'warn',
+        summary: 'Too Many Requests',
+        detail: 'Please try again after 15 seconds.',
+      }),
+    );
+    expect(regErr).toBeInstanceOf(HandledHttpError);
+    if (regErr instanceof HandledHttpError) {
+      expect(regErr.retryAfter).toBe(15);
+    }
+  });
+
+  it('should completely bypass error.interceptor for /api/auth/refresh-token and rethrow raw HttpErrorResponse without toast', () => {
+    const refreshUrl = `${environment.apiBaseUrl}/api/auth/refresh-token`;
+    let errorReceived: unknown = null;
+
+    http.post(refreshUrl, {}).subscribe({
+      error: (err: unknown) => {
+        errorReceived = err;
+      },
+    });
+
+    httpTesting
+      .expectOne(refreshUrl)
+      .flush(
+        { errorCode: 'Common.TooManyRequests', status: 429 },
+        { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '30' } },
+      );
+
+    // No global toast
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+    // Raw HttpErrorResponse rethrown unmolested
+    expect(errorReceived).toBeInstanceOf(HttpErrorResponse);
+    if (errorReceived instanceof HttpErrorResponse) {
+      expect(errorReceived.status).toBe(429);
+      expect(errorReceived.headers.get('Retry-After')).toBe('30');
+    }
+  });
+
+  it('should show toast with traceId on logout failure when traceId is present', () => {
+    const logoutUrl = `${environment.apiBaseUrl}/api/auth/logout`;
+    const context = new HttpContext().set(IS_LOGOUT_REQUEST, true);
+
+    http.post(logoutUrl, {}, { context }).subscribe({
+      error: () => {
+        // Expected
+      },
+    });
+
+    const req = httpTesting.expectOne(logoutUrl);
+    req.flush(
+      {
+        errorCode: 'Auth.ServerLogoutFailed',
+        traceId: 'trace-xyz-789',
+        status: 500,
+      },
+      { status: 500, statusText: 'Server Error' },
+    );
+
+    expect(messageServiceMock.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'warn',
+        summary: 'Logout Failed',
+        detail: expect.stringContaining('trace-xyz-789'),
+      }),
+    );
+  });
+
+  it('should suppress toast and navigation on 401 Auth.RefreshTokenReused for refresh endpoint (auth.service handles it)', () => {
+    const targetUrl = `${environment.apiBaseUrl}/api/auth/refresh-token`;
+
+    http.post(targetUrl, {}).subscribe({
+      error: () => {
+        // Expected
+      },
+    });
+
+    const req = httpTesting.expectOne(targetUrl);
+    req.flush(
+      {
+        errorCode: 'Auth.RefreshTokenReused',
+        status: 401,
+      },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+    expect(routerMock.navigate).not.toHaveBeenCalled();
+  });
+
+  it('should show security warning and navigate to /auth/login on 401 Auth.RefreshTokenReused for non-refresh endpoint', () => {
+    const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+    const context = new HttpContext().set(SKIP_REFRESH, true);
+
+    http.get(targetUrl, { context }).subscribe({
+      error: () => {
+        // Expected
+      },
+    });
+
+    const req = httpTesting.expectOne(targetUrl);
+    req.flush(
+      {
+        errorCode: 'Auth.RefreshTokenReused',
+        status: 401,
+      },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+
+    expect(messageServiceMock.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        summary: 'Security Warning',
+      }),
+    );
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/auth/login']);
+  });
+
+  it('should verify full interceptor chain flow: 401 -> refresh -> replay 200 -> caller receives 200', async () => {
+    tokenStorage.setAccessToken('expired-token');
+    authServiceMock.refreshToken.mockImplementation(async () => {
+      tokenStorage.setAccessToken('refreshed-token');
+      return 'refreshed-token';
+    });
+
+    const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+    let responseData: unknown = null;
+
+    http.get(targetUrl).subscribe((res) => {
+      responseData = res;
+    });
+
+    // 1st request receives 401
+    const req1 = httpTesting.expectOne(targetUrl);
+    expect(req1.request.headers.get('Authorization')).toBe('Bearer expired-token');
+    req1.flush({}, { status: 401, statusText: 'Unauthorized' });
+
+    await new Promise((r) => setTimeout(r, 10));
+
+    // Replay request with new Bearer token succeeds with 200
+    const req2 = httpTesting.expectOne(targetUrl);
+    expect(req2.request.headers.get('Authorization')).toBe('Bearer refreshed-token');
+    req2.flush({ id: 10, email: 'user@example.com' });
+
+    // Caller receives 200
+    expect(responseData).toEqual({ id: 10, email: 'user@example.com' });
+    // errorInterceptor should NOT have triggered error handling (no 403/429/error toasts)
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+    expect(routerMock.navigate).not.toHaveBeenCalled();
+  });
+
+  it('Q13: status without translation key falls back to unexpected error and does NOT display raw status key in toast summary', () => {
+    mockTranslate.instant.mockImplementation((key: string) => {
+      if (key === 'Internal server error. Please try again later.') return 'Lỗi máy chủ nội bộ';
+      if (key === 'An unexpected error occurred.') return 'Lỗi không xác định';
+      return key;
+    });
+
+    const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+    http.get(targetUrl).subscribe({
+      error: () => undefined,
+    });
+
+    const req = httpTesting.expectOne(targetUrl);
+    req.flush(null, { status: 503, statusText: 'Service Unavailable' });
+
+    expect(messageServiceMock.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        summary: 'Lỗi máy chủ nội bộ',
+        detail: 'Lỗi không xác định',
+      }),
+    );
+  });
+
+  describe('Readiness Boundary & Async Toast Handling (r3/r4 requirements)', () => {
+    it('Case 1: should reject stale settlement when new generation is pending and follow latest settlement', () => {
+      const settlementSubject = new Subject<SettlementState>();
+      mockLanguageService.waitForSettlement.mockReturnValue(settlementSubject.asObservable());
+
+      const targetUrl = `${environment.apiBaseUrl}/api/admin/users`;
+      let errorReceived: unknown = null;
+
+      http.get(targetUrl).subscribe({
+        error: (err: unknown) => {
+          errorReceived = err;
+        },
+      });
+
+      const req = httpTesting.expectOne(targetUrl);
+      req.flush({ title: 'Forbidden', status: 403 }, { status: 403, statusText: 'Forbidden' });
+
+      // Caller receives error immediately without waiting for settlement
+      expect(errorReceived).toBeTruthy();
+      // Toast has not been emitted yet because settlementSubject is waiting
+      expect(messageServiceMock.add).not.toHaveBeenCalled();
+
+      // Emit latest settlement
+      settlementSubject.next({
+        status: 'target-success',
+        lang: 'en',
+        requestId: 2,
+      });
+
+      // Now toast is emitted
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'Forbidden',
+        }),
+      );
+    });
+
+    it('Case 2a: should complete safely without showing API toast when settlement status is all-failed', () => {
+      mockLanguageService.waitForSettlement.mockReturnValue(
+        of<SettlementState>({
+          status: 'all-failed',
+          lang: 'vi',
+          requestId: 1,
+        }),
+      );
+
+      const targetUrl = `${environment.apiBaseUrl}/api/admin/users`;
+      let errorReceived: unknown = null;
+
+      http.get(targetUrl).subscribe({
+        error: (err: unknown) => {
+          errorReceived = err;
+        },
+      });
+
+      const req = httpTesting.expectOne(targetUrl);
+      req.flush({ title: 'Forbidden', status: 403 }, { status: 403, statusText: 'Forbidden' });
+
+      expect(errorReceived).toBeTruthy();
+      // all-failed must not trigger API toast
+      expect(messageServiceMock.add).not.toHaveBeenCalled();
+    });
+
+    it('Case 2b: should complete safely under boundary timeout/null/error without leaking toasts or throwing TypeError', () => {
+      // Simulate error in waitForSettlement observable
+      mockLanguageService.waitForSettlement.mockReturnValue(
+        throwError(() => new Error('Settlement stream error')),
+      );
+
+      const targetUrl = `${environment.apiBaseUrl}/api/admin/users`;
+      let errorReceived: unknown = null;
+
+      expect(() => {
+        http.get(targetUrl).subscribe({
+          error: (err: unknown) => {
+            errorReceived = err;
+          },
+        });
+      }).not.toThrow();
+
+      const req = httpTesting.expectOne(targetUrl);
+      req.flush({ title: 'Forbidden', status: 403 }, { status: 403, statusText: 'Forbidden' });
+
+      expect(errorReceived).toBeTruthy();
+      expect(messageServiceMock.add).not.toHaveBeenCalled();
+    });
+
+    it('should discard error toast if session epoch changed in storage during async settlement wait', () => {
+      const settlementSubject = new Subject<SettlementState>();
+      mockLanguageService.waitForSettlement.mockReturnValue(settlementSubject.asObservable());
+
+      const targetUrl = `${environment.apiBaseUrl}/api/admin/users`;
+      http.get(targetUrl).subscribe({
+        error: () => undefined,
+      });
+
+      const req = httpTesting.expectOne(targetUrl);
+      req.flush({ title: 'Forbidden', status: 403 }, { status: 403, statusText: 'Forbidden' });
+
+      // Change epoch in storage before settlement arrives
+      tokenStorage.setSharedEpoch(2);
+
+      // Now settlement arrives
+      settlementSubject.next({
+        status: 'target-success',
+        lang: 'vi',
+        requestId: 1,
+      });
+
+      // Toast must be discarded due to epoch mismatch
+      expect(messageServiceMock.add).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Real TranslateLoader Integration with HttpTestingController (R4)', () => {
+    let realHttp: HttpClient;
+    let realHttpTesting: HttpTestingController;
+    let realLanguageService: LanguageService;
+    let realTokenStorage: TokenStorageService;
+    let realMessageServiceMock: { add: ReturnType<typeof vi.fn> };
+    let realRouterMock: { navigate: ReturnType<typeof vi.fn> };
+
+    const viTranslations: Record<string, string> = {
+      'You do not have permission to perform this action.': 'Bị cấm truy cập',
+      'Sign Out Error': 'Đăng xuất thất bại',
+      'Server sign out failed (Trace ID: {{traceId}}). Local session was cleared.':
+        'Lỗi đăng xuất trên máy chủ (Mã vết: {{traceId}})',
+      'Server sign out failed. Local session was cleared.': 'Lỗi đăng xuất trên máy chủ',
+      ' (Trace ID: {{traceId}})': ' (Mã vết: {{traceId}})',
+      'An unexpected error occurred.': 'Đã xảy ra lỗi không xác định.',
+    };
+
+    beforeEach(() => {
+      realMessageServiceMock = { add: vi.fn() };
+      realRouterMock = { navigate: vi.fn().mockResolvedValue(true) };
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(withInterceptors([errorInterceptor, bearerInterceptor])),
+          provideHttpClientTesting(),
+          TokenStorageService,
+          LanguageService,
+          { provide: MessageService, useValue: realMessageServiceMock },
+          { provide: Router, useValue: realRouterMock },
+          provideTranslateService({
+            loader: provideTranslateHttpLoader({
+              prefix: '/i18n/',
+              suffix: '.json',
+              failOnError: true,
+            }),
+          }),
+        ],
+      });
+
+      realHttp = TestBed.inject(HttpClient);
+      realHttpTesting = TestBed.inject(HttpTestingController);
+      realLanguageService = TestBed.inject(LanguageService);
+      realTokenStorage = TestBed.inject(TokenStorageService);
+      realTokenStorage.setSharedEpoch(1);
+    });
+
+    afterEach(() => {
+      realHttpTesting.verify();
+      TestBed.resetTestingModule();
+    });
+
+    it('should coordinate real HTTP loader: warm vi -> en pending -> API 403 rethrows immediately -> en 500 error -> vi fallback -> toast emitted with translated text & traceId', async () => {
+      // 1. Warm vi successfully
+      realLanguageService.init();
+      const viInitReq = realHttpTesting.expectOne('/i18n/vi.json');
+      viInitReq.flush(viTranslations);
+
+      // 2. Set language to en (pending in HttpTestingController)
+      realLanguageService.setLanguage('en');
+      const enReq = realHttpTesting.expectOne('/i18n/en.json');
+
+      // 3. API 403 request with traceId
+      let apiErrorReceived: unknown = null;
+      realHttp.get(`${environment.apiBaseUrl}/api/admin/users`).subscribe({
+        error: (err: unknown) => {
+          apiErrorReceived = err;
+        },
+      });
+
+      const apiReq = realHttpTesting.expectOne(`${environment.apiBaseUrl}/api/admin/users`);
+      apiReq.flush(
+        { title: 'Forbidden', status: 403, traceId: 'trace-int-real-403' },
+        { status: 403, statusText: 'Forbidden' },
+      );
+
+      // Caller receives error immediately without waiting for settlement
+      expect(apiErrorReceived).toBeTruthy();
+      expect(realMessageServiceMock.add).not.toHaveBeenCalled();
+
+      // 4. en loader fails with 500
+      enReq.flush(null, { status: 500, statusText: 'Server Error' });
+
+      // Fallback to vi triggered by ngx-translate / LanguageService (flush if re-requested, or served from cache)
+      const viFallbackReqs = realHttpTesting.match('/i18n/vi.json');
+      for (const req of viFallbackReqs) {
+        req.flush(viTranslations);
+      }
+
+      // Wait microtasks for settlement resolution
+      await Promise.resolve();
+      await Promise.resolve();
+
+      // Toast must appear with correctly translated text and traceId
+      expect(realMessageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'Bị cấm truy cập',
+          detail: expect.stringContaining('trace-int-real-403'),
+        }),
+      );
+    });
+
+    it('should drop toast safely when waitForSettlement exceeds 3000ms timeout using controlled clock', () => {
+      vi.useFakeTimers();
+      try {
+        // Pending en load that never resolves
+        realLanguageService.setLanguage('en');
+        const enReq = realHttpTesting.expectOne('/i18n/en.json');
+
+        let apiErrorReceived: unknown = null;
+        realHttp.get(`${environment.apiBaseUrl}/api/admin/users`).subscribe({
+          error: (err: unknown) => {
+            apiErrorReceived = err;
+          },
+        });
+
+        const apiReq = realHttpTesting.expectOne(`${environment.apiBaseUrl}/api/admin/users`);
+        apiReq.flush(
+          { title: 'Forbidden', status: 403, traceId: 'trace-timeout' },
+          { status: 403, statusText: 'Forbidden' },
+        );
+
+        expect(apiErrorReceived).toBeTruthy();
+        expect(realMessageServiceMock.add).not.toHaveBeenCalled();
+
+        // Advance fake timers beyond 3000ms timeout
+        vi.advanceTimersByTime(3001);
+
+        // Toast dropped safely due to timeout
+        expect(realMessageServiceMock.add).not.toHaveBeenCalled();
+
+        // Clean up pending request
+        enReq.flush(null, { status: 500, statusText: 'Server Error' });
+        const viReq = realHttpTesting.match('/i18n/vi.json');
+        for (const r of viReq) {
+          r.flush(viTranslations);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('should display logout error toast with traceId after settlement completes when logout fails', async () => {
+      // Warm vi
+      realLanguageService.init();
+      realHttpTesting.expectOne('/i18n/vi.json').flush(viTranslations);
+
+      const logoutUrl = `${environment.apiBaseUrl}/api/auth/logout`;
+      const context = new HttpContext().set(IS_LOGOUT_REQUEST, true);
+
+      let logoutErrorReceived: unknown = null;
+      realHttp.post(logoutUrl, {}, { context }).subscribe({
+        error: (err: unknown) => {
+          logoutErrorReceived = err;
+        },
+      });
+
+      const logoutReq = realHttpTesting.expectOne(logoutUrl);
+      logoutReq.flush(
+        {
+          errorCode: 'Auth.ServerLogoutFailed',
+          traceId: 'trace-logout-real-500',
+          status: 500,
+        },
+        { status: 500, statusText: 'Server Error' },
+      );
+
+      expect(logoutErrorReceived).toBeTruthy();
+
+      await Promise.resolve();
+
+      expect(realMessageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'warn',
+          summary: 'Đăng xuất thất bại',
+          detail: expect.stringContaining('trace-logout-real-500'),
+        }),
+      );
+    });
+  });
+});

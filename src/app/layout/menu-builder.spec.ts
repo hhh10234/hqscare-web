@@ -1,0 +1,610 @@
+import { RouterChildModel } from '@core/routing/models/router-item.model';
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+
+import { AppNavMenuItem, buildMenuItems } from './menu-builder';
+
+describe('menu-builder', () => {
+  const mockNavLabelsVi: Record<string, string> = {
+    Home: 'Trang chủ',
+    Demo: 'Trang mẫu',
+    Login: 'Đăng nhập',
+    Logout: 'Đăng xuất',
+    '404 - Not Found': 'Không tìm thấy trang',
+  };
+
+  it('should build menu items from ROUTES_REGISTRY when user is anonymous (not authenticated)', () => {
+    const items = buildMenuItems(ROUTES_REGISTRY, mockNavLabelsVi, false);
+
+    // Displays Home, Demo, Login (notFound, forbidden, and removed register are excluded)
+    expect(items).toHaveLength(3);
+
+    const homeItem = items.find((i) => i.routerLink === '/home');
+    expect(homeItem).toBeDefined();
+    expect(homeItem?.label).toBe('Trang chủ');
+    expect(homeItem?.icon).toBe('pi pi-home');
+    expect(homeItem?.routerLinkActiveOptions).toBeUndefined();
+    expect(homeItem?.items).toBeUndefined();
+
+    const demoItem = items.find((i) => i.routerLink === '/demo');
+    expect(demoItem).toBeDefined();
+    expect(demoItem?.label).toBe('Trang mẫu');
+    expect(demoItem?.icon).toBe('pi pi-box');
+    expect(demoItem?.items).toBeUndefined();
+
+    const notFoundItem = items.find((i) => i.routerLink === '/404');
+    expect(notFoundItem).toBeUndefined();
+
+    const loginItem = items.find((i) => i.routerLink === '/auth/login');
+    expect(loginItem).toBeDefined();
+    expect(loginItem?.label).toBe('Đăng nhập');
+
+    const registerItem = items.find((i) => i.routerLink === '/auth/register');
+    expect(registerItem).toBeUndefined();
+
+    const logoutItem = items.find((i) => i.label === 'Đăng xuất');
+    expect(logoutItem).toBeUndefined();
+  });
+
+  it('should build menu items from ROUTES_REGISTRY when user is authenticated', () => {
+    const onLogoutSpy = vi.fn();
+    const items = buildMenuItems(ROUTES_REGISTRY, mockNavLabelsVi, true, onLogoutSpy);
+
+    // Displays Home, Demo, Logout (Login excluded because guestOnly: true)
+    expect(items).toHaveLength(3);
+
+    const homeItem = items.find((i) => i.routerLink === '/home');
+    expect(homeItem).toBeDefined();
+
+    const demoItem = items.find((i) => i.routerLink === '/demo');
+    expect(demoItem).toBeDefined();
+
+    const loginItem = items.find((i) => i.routerLink === '/auth/login');
+    expect(loginItem).toBeUndefined();
+
+    const registerItem = items.find((i) => i.routerLink === '/auth/register');
+    expect(registerItem).toBeUndefined();
+
+    const logoutItem = items.find((i) => i.label === 'Đăng xuất');
+    expect(logoutItem).toBeDefined();
+    expect(logoutItem?.icon).toBe('pi pi-sign-out');
+
+    logoutItem?.command?.({ item: logoutItem });
+    expect(onLogoutSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('should exclude logout item when user is authenticated but onLogout is omitted', () => {
+    const items = buildMenuItems(ROUTES_REGISTRY, mockNavLabelsVi, true);
+    expect(items.find((i) => i.id === 'logout')).toBeUndefined();
+    expect(items.find((i) => i.label === 'Đăng xuất')).toBeUndefined();
+  });
+
+  it('should handle nested groups and exclude empty groups', () => {
+    const registryWithGroups: RouterChildModel = {
+      services: {
+        title: 'nav.services',
+        icon: 'pi pi-cog',
+        displayInNav: true,
+        protected: false,
+        child: {
+          subA: {
+            path: 'sub-a',
+            router: '/services/sub-a',
+            title: 'nav.subA',
+            displayInNav: true,
+            protected: false,
+          },
+          subB: {
+            path: 'sub-b',
+            router: '/services/sub-b',
+            title: 'nav.subB',
+            displayInNav: false,
+            protected: false,
+          },
+        },
+      },
+      emptyGroup: {
+        title: 'nav.emptyGroup',
+        icon: 'pi pi-folder',
+        displayInNav: true,
+        protected: false,
+        child: {
+          hiddenChild: {
+            path: 'hidden',
+            router: '/hidden',
+            title: 'nav.hidden',
+            displayInNav: false,
+            protected: false,
+          },
+        },
+      },
+    };
+
+    const navLabels: Record<string, string> = {
+      services: 'Dịch vụ',
+      subA: 'Dịch vụ con A',
+      subB: 'Dịch vụ con B',
+      emptyGroup: 'Nhóm rỗng',
+      hidden: 'Ẩn',
+    };
+
+    const items = buildMenuItems(registryWithGroups, navLabels);
+
+    // services has 1 visible child, emptyGroup has 0 visible children
+    expect(items).toHaveLength(1);
+    expect(items[0].label).toBe('Dịch vụ');
+    expect(items[0].routerLink).toBeUndefined();
+    expect(items[0].items).toHaveLength(1);
+    expect(items[0].items?.[0].label).toBe('Dịch vụ con A');
+    expect(items[0].items?.[0].routerLink).toBe('/services/sub-a');
+  });
+
+  it('should render node with router and hidden children as a leaf link with items: undefined', () => {
+    const registryWithRouterAndHiddenChildren: RouterChildModel = {
+      dashboard: {
+        path: 'dashboard',
+        router: '/dashboard',
+        title: 'nav.dashboard',
+        icon: 'pi pi-chart-bar',
+        displayInNav: true,
+        protected: false,
+        child: {
+          secretWidget: {
+            path: 'secret',
+            router: '/dashboard/secret',
+            title: 'nav.secret',
+            displayInNav: false,
+            protected: false,
+          },
+        },
+      },
+    };
+
+    const navLabels: Record<string, string> = {
+      dashboard: 'Bảng điều khiển',
+      secret: 'Bí mật',
+    };
+
+    const items = buildMenuItems(registryWithRouterAndHiddenChildren, navLabels);
+
+    expect(items).toHaveLength(1);
+    const item = items[0];
+    expect(item.label).toBe('Bảng điều khiển');
+    expect(item.routerLink).toBe('/dashboard');
+    expect(item.items).toBeUndefined();
+  });
+
+  it('should fallback to empty string label when navLabels missing key', () => {
+    const singleItemRegistry: RouterChildModel = {
+      demo: {
+        path: 'demo',
+        router: '/demo',
+        title: 'nav.missingKey',
+        displayInNav: true,
+        protected: false,
+      },
+    };
+
+    const items = buildMenuItems(singleItemRegistry, {});
+    expect(items).toHaveLength(1);
+    expect(items[0].label).toBe('');
+  });
+
+  it('should attach onItemSelect command to link items when callback is provided', () => {
+    const onItemSelectSpy = vi.fn();
+    const items = buildMenuItems(
+      ROUTES_REGISTRY,
+      mockNavLabelsVi,
+      false,
+      undefined,
+      onItemSelectSpy,
+    );
+
+    const homeItem = items.find((i) => i.routerLink === '/home');
+    expect(homeItem).toBeDefined();
+    expect(homeItem?.command).toBeDefined();
+
+    homeItem?.command?.({ item: homeItem });
+    expect(onItemSelectSpy).toHaveBeenCalledTimes(1);
+
+    const demoItem = items.find((i) => i.routerLink === '/demo');
+    expect(demoItem).toBeDefined();
+    expect(demoItem?.command).toBeDefined();
+
+    demoItem?.command?.({ item: demoItem });
+    expect(onItemSelectSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('should invoke both onLogout and onItemSelect when authenticated logout item is clicked', () => {
+    const onLogoutSpy = vi.fn();
+    const onItemSelectSpy = vi.fn();
+    const items = buildMenuItems(
+      ROUTES_REGISTRY,
+      mockNavLabelsVi,
+      true,
+      onLogoutSpy,
+      onItemSelectSpy,
+    );
+
+    const logoutItem = items.find((i) => i.label === 'Đăng xuất');
+    expect(logoutItem).toBeDefined();
+
+    logoutItem?.command?.({ item: logoutItem });
+    expect(onLogoutSpy).toHaveBeenCalledTimes(1);
+    expect(onItemSelectSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('should propagate onItemSelect callback to nested child items', () => {
+    const onItemSelectSpy = vi.fn();
+    const registryWithNested: RouterChildModel = {
+      group: {
+        title: 'nav.services',
+        icon: 'pi pi-folder',
+        displayInNav: true,
+        protected: false,
+        child: {
+          subItem: {
+            path: 'sub-item',
+            router: '/group/sub-item',
+            title: 'nav.subItem',
+            displayInNav: true,
+            protected: false,
+          },
+        },
+      },
+    };
+
+    const navLabels: Record<string, string> = {
+      services: 'Dịch vụ',
+      subItem: 'Dịch vụ con',
+    };
+
+    const items = buildMenuItems(registryWithNested, navLabels, false, undefined, onItemSelectSpy);
+
+    expect(items).toHaveLength(1);
+    const childItem = items[0].items?.[0];
+    expect(childItem).toBeDefined();
+    expect(childItem?.command).toBeDefined();
+
+    childItem?.command?.({ item: childItem });
+    expect(onItemSelectSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('should not define command on link items when onItemSelect is not provided', () => {
+    const items = buildMenuItems(ROUTES_REGISTRY, mockNavLabelsVi, false);
+    const homeItem = items.find((i) => i.routerLink === '/home');
+    expect(homeItem).toBeDefined();
+    expect(homeItem?.command).toBeUndefined();
+  });
+
+  describe('D1 — Active route matching and hierarchy', () => {
+    const nestedRegistry: RouterChildModel = {
+      home: {
+        path: '',
+        router: '/',
+        title: 'nav.home',
+        icon: 'pi pi-home',
+        displayInNav: true,
+        protected: false,
+      },
+      services: {
+        path: 'services',
+        router: '/services',
+        title: 'nav.services',
+        icon: 'pi pi-cog',
+        displayInNav: true,
+        protected: false,
+        child: {
+          subA: {
+            path: 'sub-a',
+            router: '/services/sub-a',
+            title: 'nav.subA',
+            icon: 'pi pi-file',
+            displayInNav: true,
+            protected: false,
+          },
+          subB: {
+            path: 'sub-b',
+            router: '/services/sub-b',
+            title: 'nav.subB',
+            icon: 'pi pi-folder',
+            displayInNav: true,
+            protected: false,
+            child: {
+              leaf1: {
+                path: 'leaf-1',
+                router: '/services/sub-b/leaf-1',
+                title: 'nav.leaf1',
+                displayInNav: true,
+                protected: false,
+              },
+            },
+          },
+        },
+      },
+      groupOnly: {
+        title: 'nav.groupOnly',
+        icon: 'pi pi-list',
+        displayInNav: true,
+        protected: false,
+        child: {
+          groupChild: {
+            path: 'child',
+            router: '/group/child',
+            title: 'nav.groupChild',
+            displayInNav: true,
+            protected: false,
+          },
+        },
+      },
+    };
+
+    const nestedLabels: Record<string, string> = {
+      home: 'Trang chủ',
+      services: 'Dịch vụ',
+      subA: 'Dịch vụ A',
+      subB: 'Dịch vụ B',
+      leaf1: 'Chi tiết 1',
+      groupOnly: 'Nhóm thuần',
+      groupChild: 'Mục nhóm',
+    };
+
+    it('should mark Home as current-route when active route is root path', () => {
+      const isRouteActive = (path: string) => path === '/';
+      const items = buildMenuItems(
+        nestedRegistry,
+        nestedLabels,
+        false,
+        undefined,
+        undefined,
+        isRouteActive,
+      );
+
+      const homeItem = items.find((i) => i.id === 'home');
+      expect(homeItem?.isCurrentRoute).toBe(true);
+      expect(homeItem?.isAncestorActive).toBe(false);
+      expect(homeItem?.styleClass).toContain('current-route');
+
+      const servicesItem = items.find((i) => i.id === 'services');
+      expect(servicesItem?.isCurrentRoute).toBe(false);
+      expect(servicesItem?.isAncestorActive).toBe(false);
+    });
+
+    it('should ignore query params and fragments in route active predicate and select Demo', () => {
+      // Simulating router.isActive('/demo', { paths: 'exact', queryParams: 'ignored', fragment: 'ignored' })
+      const isRouteActive = (path: string) => path === '/demo';
+      const items = buildMenuItems(
+        ROUTES_REGISTRY,
+        mockNavLabelsVi,
+        false,
+        undefined,
+        undefined,
+        isRouteActive,
+      );
+
+      const demoItem = items.find((i) => i.routerLink === '/demo');
+      expect(demoItem?.isCurrentRoute).toBe(true);
+      expect(demoItem?.styleClass).toContain('current-route');
+
+      const homeItem = items.find((i) => i.routerLink === '/home');
+      expect(homeItem?.isCurrentRoute).toBe(false);
+      expect(homeItem?.styleClass).not.toContain('current-route');
+    });
+
+    it('should reject near-prefix paths like /demo-extra and select exactly 0 current items', () => {
+      const isRouteActive = (path: string) => path === '/demo-extra';
+      const items = buildMenuItems(
+        ROUTES_REGISTRY,
+        mockNavLabelsVi,
+        false,
+        undefined,
+        undefined,
+        isRouteActive,
+      );
+
+      const currentItems = items.filter((i) => i.isCurrentRoute);
+      expect(currentItems).toHaveLength(0);
+    });
+
+    it('should mark child as current-route and parent as ancestor-active in nested hierarchy', () => {
+      const isRouteActive = (path: string) => path === '/services/sub-a';
+      const items = buildMenuItems(
+        nestedRegistry,
+        nestedLabels,
+        false,
+        undefined,
+        undefined,
+        isRouteActive,
+      );
+
+      const servicesParent = items.find((i) => i.id === 'services');
+      expect(servicesParent?.isCurrentRoute).toBe(false);
+      expect(servicesParent?.isAncestorActive).toBe(true);
+      expect(servicesParent?.styleClass).toContain('ancestor-active');
+
+      const subAChild = servicesParent?.items?.find((i) => i.id === 'services.subA');
+      expect(subAChild?.isCurrentRoute).toBe(true);
+      expect(subAChild?.isAncestorActive).toBe(false);
+      expect(subAChild?.styleClass).toContain('current-route');
+    });
+
+    it('should mark deep grandchild as current-route and all lineage nodes as ancestor-active', () => {
+      const isRouteActive = (path: string) => path === '/services/sub-b/leaf-1';
+      const items = buildMenuItems(
+        nestedRegistry,
+        nestedLabels,
+        false,
+        undefined,
+        undefined,
+        isRouteActive,
+      );
+
+      const servicesRoot = items.find((i) => i.id === 'services');
+      expect(servicesRoot?.isCurrentRoute).toBe(false);
+      expect(servicesRoot?.isAncestorActive).toBe(true);
+
+      const subBNode = servicesRoot?.items?.find((i) => i.id === 'services.subB');
+      expect(subBNode?.isCurrentRoute).toBe(false);
+      expect(subBNode?.isAncestorActive).toBe(true);
+
+      const leafNode = subBNode?.items?.find((i) => i.id === 'services.subB.leaf1');
+      expect(leafNode?.isCurrentRoute).toBe(true);
+      expect(leafNode?.isAncestorActive).toBe(false);
+    });
+
+    it('should mark parent as current-route (not ancestor) when direct URL matches parent', () => {
+      const isRouteActive = (path: string) => path === '/services';
+      const items = buildMenuItems(
+        nestedRegistry,
+        nestedLabels,
+        false,
+        undefined,
+        undefined,
+        isRouteActive,
+      );
+
+      const servicesParent = items.find((i) => i.id === 'services');
+      expect(servicesParent?.isCurrentRoute).toBe(true);
+      expect(servicesParent?.isAncestorActive).toBe(false);
+      expect(servicesParent?.styleClass).toContain('current-route');
+
+      const subAChild = servicesParent?.items?.find((i) => i.id === 'services.subA');
+      expect(subAChild?.isCurrentRoute).toBe(false);
+      expect(subAChild?.isAncestorActive).toBe(false);
+    });
+
+    it('should mark group without router as ancestor-active when its child is active', () => {
+      const isRouteActive = (path: string) => path === '/group/child';
+      const items = buildMenuItems(
+        nestedRegistry,
+        nestedLabels,
+        false,
+        undefined,
+        undefined,
+        isRouteActive,
+      );
+
+      const groupNode = items.find((i) => i.id === 'groupOnly');
+      expect(groupNode?.routerLink).toBeUndefined();
+      expect(groupNode?.isAncestorActive).toBe(true);
+      expect(groupNode?.isCurrentRoute).toBe(false);
+
+      const childNode = groupNode?.items?.find((i) => i.id === 'groupOnly.groupChild');
+      expect(childNode?.isCurrentRoute).toBe(true);
+    });
+
+    it('should not mark parent as ancestor when matching descendant is filtered out', () => {
+      const registryWithHiddenDescendant: RouterChildModel = {
+        adminGroup: {
+          title: 'nav.admin',
+          icon: 'pi pi-lock',
+          displayInNav: true,
+          protected: true, // Only for authenticated users
+          child: {
+            adminChild: {
+              path: 'secret',
+              router: '/admin/secret',
+              title: 'nav.secret',
+              displayInNav: true,
+              protected: true,
+            },
+          },
+        },
+      };
+
+      const isRouteActive = (path: string) => path === '/admin/secret';
+      // User is anonymous (false), so adminGroup and adminChild are filtered out
+      const items = buildMenuItems(
+        registryWithHiddenDescendant,
+        { admin: 'Quản trị', secret: 'Bí mật' },
+        false,
+        undefined,
+        undefined,
+        isRouteActive,
+      );
+
+      expect(items).toHaveLength(0);
+    });
+
+    it('should select exactly 0 current items when URL matches no menu item', () => {
+      const isRouteActive = (path: string) => path === '/unmatched-route';
+      const items = buildMenuItems(
+        nestedRegistry,
+        nestedLabels,
+        false,
+        undefined,
+        undefined,
+        isRouteActive,
+      );
+
+      const flatten = (list: AppNavMenuItem[]): AppNavMenuItem[] => {
+        return list.flatMap((item) => [item, ...(item.items ? flatten(item.items) : [])]);
+      };
+
+      const allItems = flatten(items);
+      const currentList = allItems.filter((i) => i.isCurrentRoute);
+      const ancestorList = allItems.filter((i) => i.isAncestorActive);
+
+      expect(currentList).toHaveLength(0);
+      expect(ancestorList).toHaveLength(0);
+    });
+
+    it('should distinguish user-expanded items from ancestor-active items', () => {
+      // Active route is Home
+      const isRouteActive = (path: string) => path === '/';
+      // User manually expanded services panel
+      const expandedItemIds = new Set(['services']);
+
+      const items = buildMenuItems(
+        nestedRegistry,
+        nestedLabels,
+        false,
+        undefined,
+        undefined,
+        isRouteActive,
+        expandedItemIds,
+      );
+
+      const servicesItem = items.find((i) => i.id === 'services');
+      expect(servicesItem?.expanded).toBe(true);
+      expect(servicesItem?.isAncestorActive).toBe(false);
+      expect(servicesItem?.isCurrentRoute).toBe(false);
+      expect(servicesItem?.styleClass).toBe('app-nav-item');
+    });
+
+    it('should preserve user manual collapse even if item is an ancestor of active route', () => {
+      const isRouteActive = (path: string) => path === '/services/sub-a';
+      // User explicitly collapsed services panel (empty set)
+      const expandedItemIds = new Set<string>();
+
+      const items = buildMenuItems(
+        nestedRegistry,
+        nestedLabels,
+        false,
+        undefined,
+        undefined,
+        isRouteActive,
+        expandedItemIds,
+      );
+
+      const servicesItem = items.find((i) => i.id === 'services');
+      expect(servicesItem?.isAncestorActive).toBe(true);
+      expect(servicesItem?.expanded).toBe(false);
+    });
+
+    it('should auto-expand ancestor items by default when expandedItemIds is not provided', () => {
+      const isRouteActive = (path: string) => path === '/services/sub-a';
+      const items = buildMenuItems(
+        nestedRegistry,
+        nestedLabels,
+        false,
+        undefined,
+        undefined,
+        isRouteActive,
+      );
+
+      const servicesParent = items.find((i) => i.id === 'services');
+      expect(servicesParent?.isAncestorActive).toBe(true);
+      expect(servicesParent?.expanded).toBe(true);
+    });
+  });
+});

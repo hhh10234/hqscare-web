@@ -1,0 +1,1019 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { AuthService } from '@core/auth/auth.service';
+import { SessionState } from '@core/auth/models/auth.model';
+import { SITE_IDENTITY } from '@core/constants/site-identity.constants';
+import { LanguageService } from '@core/i18n/language.service';
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { RouterChildModel } from '@core/routing/models/router-item.model';
+import { AppPreset } from '@core/theme/constants/app-preset.constants';
+import { ThemeService } from '@core/theme/theme.service';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
+import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
+import { providePrimeNG } from 'primeng/config';
+
+import { AppNavMenuItem } from '../menu-builder';
+import { Sidebar } from './sidebar';
+
+@Component({
+  template: '<div class="test-stub">Stub Page</div>',
+})
+class StubPageComponent {}
+
+const testNestedRegistry: RouterChildModel = {
+  ...ROUTES_REGISTRY,
+  services: {
+    title: 'Services',
+    icon: 'pi pi-cog',
+    displayInNav: true,
+    protected: false,
+    child: {
+      mgmt: {
+        title: 'Management',
+        icon: 'pi pi-folder',
+        displayInNav: true,
+        protected: false,
+        child: {
+          users: {
+            path: 'users',
+            router: '/services/mgmt/users',
+            title: 'Users',
+            icon: 'pi pi-users',
+            displayInNav: true,
+            protected: false,
+          },
+        },
+      },
+    },
+  },
+};
+
+@Component({
+  imports: [Sidebar],
+  template: `
+    <app-sidebar
+      [isMobileViewport]="isMobile()"
+      [isMobileDrawerOpen]="isDrawerOpen()"
+      [isDesktopSidebarCollapsed]="isCollapsed()"
+      [routesRegistry]="routesRegistry"
+      (mobileDrawerChange)="onDrawerChange($event)"
+      (mobileDrawerClosed)="onDrawerClosed()"
+      (logoutRequested)="onLogout()"
+    />
+  `,
+})
+class SidebarTestHost {
+  public isMobile = signal(false);
+  public isDrawerOpen = signal(false);
+  public isCollapsed = signal(false);
+  public routesRegistry: RouterChildModel = testNestedRegistry;
+
+  public drawerChangeEvents: boolean[] = [];
+  public drawerClosedCount = 0;
+  public logoutCount = 0;
+
+  public onDrawerChange(visible: boolean): void {
+    this.drawerChangeEvents.push(visible);
+    this.isDrawerOpen.set(visible);
+  }
+
+  public onDrawerClosed(): void {
+    this.drawerClosedCount++;
+  }
+
+  public onLogout(): void {
+    this.logoutCount++;
+  }
+}
+
+function getSidebar(fixture: ComponentFixture<SidebarTestHost>): Sidebar {
+  const instance = fixture.debugElement.children[0]?.componentInstance;
+  if (!(instance instanceof Sidebar)) {
+    throw new Error('Sidebar instance not found');
+  }
+  return instance;
+}
+
+describe('Sidebar', () => {
+  let fixture: ComponentFixture<SidebarTestHost>;
+  let host: SidebarTestHost;
+  let httpTesting: HttpTestingController;
+  let authServiceMock: {
+    sessionState: ReturnType<typeof signal<SessionState>>;
+    sessionEpoch: ReturnType<typeof signal<number>>;
+    currentRole: ReturnType<typeof signal<string | null>>;
+    logout: ReturnType<typeof vi.fn>;
+  };
+  let router: Router;
+  let translateService: TranslateService;
+
+  const mockTranslationsVi = {
+    HQSCare: 'HQSCare',
+    'Sidebar navigation': 'Thanh điều hướng bên',
+    'Mobile navigation drawer': 'Thanh điều hướng di động',
+    'Close navigation drawer': 'Đóng menu điều hướng',
+    Home: 'Trang chủ',
+    Demo: 'Trang mẫu',
+    Login: 'Đăng nhập',
+    Logout: 'Đăng xuất',
+    'Log out': 'Đăng xuất',
+    Account: 'Tài khoản',
+    'Cooperative Representative': 'Đại diện hợp tác xã',
+    'Orchard Owner': 'Chủ vườn',
+    '403 - Forbidden': '403 - Bị từ chối truy cập',
+    '404 - Not Found': '404 - Không tìm thấy trang',
+    Services: 'Dịch vụ',
+    Management: 'Quản trị',
+    Users: 'Người dùng',
+  };
+
+  const mockTranslationsEn = {};
+
+  beforeEach(async () => {
+    TestBed.resetTestingModule();
+    authServiceMock = {
+      sessionState: signal<SessionState>('anonymous'),
+      sessionEpoch: signal<number>(1),
+      currentRole: signal<string | null>(null),
+      logout: vi.fn().mockResolvedValue(undefined),
+    };
+
+    await TestBed.configureTestingModule({
+      imports: [SidebarTestHost],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([
+          { path: '', title: 'nav.home', component: StubPageComponent },
+          { path: 'demo', title: 'nav.demo', component: StubPageComponent },
+          {
+            path: 'services',
+            children: [
+              {
+                path: 'mgmt',
+                children: [{ path: 'users', title: 'nav.users', component: StubPageComponent }],
+              },
+            ],
+          },
+          { path: 'auth/login', component: StubPageComponent },
+          { path: '**', component: StubPageComponent },
+        ]),
+        { provide: AuthService, useValue: authServiceMock },
+        providePrimeNG({
+          theme: {
+            preset: AppPreset,
+            options: {
+              darkModeSelector: '.app-dark',
+            },
+          },
+        }),
+        LanguageService,
+        ThemeService,
+        provideTranslateService({
+          loader: provideTranslateHttpLoader({
+            prefix: '/i18n/',
+            suffix: '.json',
+            failOnError: true,
+          }),
+        }),
+      ],
+    }).compileComponents();
+
+    httpTesting = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+    translateService = TestBed.inject(TranslateService);
+    TestBed.inject(LanguageService).init();
+    TestBed.inject(ThemeService).init();
+
+    const viReqs = httpTesting.match('/i18n/vi.json');
+    for (const r of viReqs) {
+      r.flush(mockTranslationsVi);
+    }
+
+    fixture = TestBed.createComponent(SidebarTestHost);
+    host = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    document.querySelectorAll('.p-drawer-mask, .p-drawer').forEach((el) => el.remove());
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslationsVi);
+    }
+    const meReqs = httpTesting.match((r) => r.url.endsWith('/api/account/me'));
+    for (const r of meReqs) {
+      r.flush({ username: 'testuser', role: 'OrchardOwner' });
+    }
+    httpTesting.verify();
+    TestBed.resetTestingModule();
+  });
+
+  it('should render desktop sidebar with prominent left-aligned brand logo and navigation items', () => {
+    const compiled: HTMLElement = fixture.nativeElement;
+    const desktopAside: HTMLElement | null = compiled.querySelector('#app-desktop-sidebar');
+    expect(desktopAside).toBeTruthy();
+    expect(desktopAside?.classList.contains('w-72')).toBe(true);
+    expect(desktopAside?.classList.contains('w-64')).toBe(false);
+
+    const logoContainer = desktopAside?.querySelector('div.shrink-0');
+    expect(logoContainer).toBeTruthy();
+    expect(logoContainer?.classList.contains('justify-start')).toBe(true);
+    expect(logoContainer?.classList.contains('border-b')).toBe(false);
+    expect(logoContainer?.classList.contains('h-20')).toBe(false);
+
+    const logoImg: HTMLImageElement | null = desktopAside?.querySelector('img') ?? null;
+    expect(logoImg).toBeTruthy();
+    expect(logoImg?.getAttribute('src')).toBe(SITE_IDENTITY.logo);
+    expect(logoImg?.getAttribute('alt')).toBe(SITE_IDENTITY.title);
+    expect(logoImg?.classList.contains('object-contain')).toBe(true);
+    expect(logoImg?.classList.contains('w-32')).toBe(true);
+    expect(logoImg?.classList.contains('h-auto')).toBe(true);
+    expect(logoImg?.getAttribute('width')).toBe('128');
+    expect(logoImg?.getAttribute('height')).toBe('116');
+
+    const sidebar = fixture.debugElement.children[0]?.componentInstance;
+    expect(sidebar instanceof Sidebar).toBe(true);
+    if (sidebar instanceof Sidebar) {
+      const menuItems: AppNavMenuItem[] = sidebar['menuItems']();
+      expect(menuItems.length).toBeGreaterThan(0);
+      expect(menuItems[0]?.label).toBe('Trang chủ');
+    }
+  });
+
+  it('should render mobile drawer header with full logo when drawer is open', () => {
+    host.isMobile.set(true);
+    host.isDrawerOpen.set(true);
+    fixture.detectChanges();
+
+    const compiled: HTMLElement = fixture.nativeElement;
+    const drawerHost = compiled.querySelector('.p-drawer') ?? document.querySelector('.p-drawer');
+    const headerContainer = drawerHost?.querySelector('.p-drawer-header > div');
+    expect(headerContainer?.classList.contains('justify-start')).toBe(true);
+
+    const headerLogo: HTMLImageElement | null =
+      drawerHost?.querySelector('.p-drawer-header img') ?? null;
+    expect(headerLogo).toBeTruthy();
+    expect(headerLogo?.getAttribute('src')).toBe(SITE_IDENTITY.logo);
+    expect(headerLogo?.getAttribute('alt')).toBe(SITE_IDENTITY.title);
+    expect(headerLogo?.classList.contains('w-28')).toBe(true);
+    expect(headerLogo?.classList.contains('h-auto')).toBe(true);
+    expect(headerLogo?.getAttribute('width')).toBe('112');
+    expect(headerLogo?.getAttribute('height')).toBe('102');
+  });
+
+  it('should keep desktop sidebar permanently open with w-72, immune to stale collapsed state', () => {
+    const compiled: HTMLElement = fixture.nativeElement;
+    const desktopAside: HTMLElement | null = compiled.querySelector('#app-desktop-sidebar');
+    expect(desktopAside).toBeTruthy();
+    expect(desktopAside?.classList.contains('w-72')).toBe(true);
+    expect(desktopAside?.classList.contains('w-64')).toBe(false);
+    expect(desktopAside?.classList.contains('w-0')).toBe(false);
+    expect(desktopAside?.hasAttribute('inert')).toBe(false);
+
+    // Stale collapsed input must NOT collapse desktop sidebar
+    host.isCollapsed.set(true);
+    fixture.detectChanges();
+
+    expect(desktopAside?.classList.contains('w-72')).toBe(true);
+    expect(desktopAside?.classList.contains('w-64')).toBe(false);
+    expect(desktopAside?.classList.contains('w-0')).toBe(false);
+    expect(desktopAside?.hasAttribute('inert')).toBe(false);
+  });
+
+  it('should render anonymous items when anonymous and authenticated items without duplicate logout when authenticated', () => {
+    const sidebar = fixture.debugElement.children[0]?.componentInstance;
+    expect(sidebar instanceof Sidebar).toBe(true);
+    if (sidebar instanceof Sidebar) {
+      const anonItems: AppNavMenuItem[] = sidebar['menuItems']();
+      const loginItem = anonItems.find((i) => i.id === 'login');
+      const logoutItemAnon = anonItems.find((i) => i.id === 'logout');
+      expect(loginItem).toBeTruthy();
+      expect(logoutItemAnon).toBeUndefined();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="desktop-account-footer"]'),
+      ).toBeNull();
+
+      authServiceMock.sessionState.set('authenticated');
+      fixture.detectChanges();
+
+      const authItems: AppNavMenuItem[] = sidebar['menuItems']();
+      const loginItemAuth = authItems.find((i) => i.id === 'login');
+      const logoutItem = authItems.find((i) => i.id === 'logout');
+      expect(loginItemAuth).toBeUndefined();
+      // Crucial: Logout is deduplicated and excluded from menuItems!
+      expect(logoutItem).toBeUndefined();
+
+      // Account footer is displayed instead
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="desktop-account-footer"]'),
+      ).toBeTruthy();
+    }
+  });
+
+  it('should emit logoutRequested and close drawer when logout button is clicked in account footer', () => {
+    authServiceMock.sessionState.set('authenticated');
+    fixture.detectChanges();
+
+    const sidebar = fixture.debugElement.children[0]?.componentInstance;
+    expect(sidebar instanceof Sidebar).toBe(true);
+
+    const logoutBtn: HTMLButtonElement | null = fixture.nativeElement.querySelector(
+      '[data-testid="desktop-account-footer"] button',
+    );
+    expect(logoutBtn).toBeTruthy();
+    logoutBtn?.click();
+
+    expect(host.logoutCount).toBe(1);
+  });
+
+  it('should render desktop account footer with large avatar, trimmed fullName, role, and danger logout button', () => {
+    authServiceMock.currentRole.set('OrchardOwner');
+    authServiceMock.sessionState.set('authenticated');
+    fixture.detectChanges();
+
+    const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+    meReq.flush({
+      id: 'user-001',
+      username: 'tiendat',
+      fullName: '  nguyen van a  ',
+      email: 'dat@example.com',
+      role: 'CooperativeRepresentative',
+      phoneNumber: null,
+    });
+    fixture.detectChanges();
+
+    const sidebar = getSidebar(fixture);
+    const footer: HTMLElement | null = fixture.nativeElement.querySelector(
+      '[data-testid="desktop-account-footer"]',
+    );
+    expect(footer).toBeTruthy();
+    expect(footer?.classList.contains('shrink-0')).toBe(true);
+    expect(footer?.classList.contains('border-t')).toBe(true);
+
+    // Avatar displays first character uppercase from lowercase fullName (N), NOT from username (T)
+    expect(sidebar.avatarLabel()).toBe('N');
+    const avatar = footer?.querySelector('p-avatar');
+    expect(avatar).toBeTruthy();
+    expect(avatar?.classList.contains('p-avatar-lg')).toBe(true);
+    expect(avatar?.textContent?.trim()).toBe('N');
+
+    // Name display with trimmed fullName, truncate, title attribute, and text-base font-medium
+    expect(sidebar.displayName()).toBe('nguyen van a');
+    const nameSpan = footer?.querySelector('span[title="nguyen van a"]');
+    expect(nameSpan).toBeTruthy();
+    expect(nameSpan?.textContent?.trim()).toBe('nguyen van a');
+    expect(nameSpan?.classList.contains('truncate')).toBe(true);
+    expect(nameSpan?.classList.contains('text-base')).toBe(true);
+    expect(nameSpan?.classList.contains('font-medium')).toBe(true);
+
+    // Role display with centralized mapping, i18n, and text-sm
+    expect(sidebar.displayRole()).toBe('Đại diện hợp tác xã');
+    const roleSpan = footer?.querySelectorAll('span.truncate')[1];
+    expect(roleSpan).toBeTruthy();
+    expect(roleSpan?.textContent?.trim()).toBe('Đại diện hợp tác xã');
+    expect(roleSpan?.classList.contains('text-sm')).toBe(true);
+
+    // Logout button with severity danger, rounded, text, aria-label
+    const logoutBtn = footer?.querySelector('p-button button');
+    expect(logoutBtn).toBeTruthy();
+    expect(logoutBtn?.getAttribute('aria-label')).toBe('Đăng xuất');
+    expect(logoutBtn?.querySelector('.pi.pi-sign-out')).toBeTruthy();
+  });
+
+  it('should fallback to username when fullName is literal empty string or whitespace-only on desktop', () => {
+    authServiceMock.currentRole.set('OrchardOwner');
+    authServiceMock.sessionState.set('authenticated');
+    fixture.detectChanges();
+
+    // 1. Literal empty string
+    const meReq1 = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+    meReq1.flush({
+      id: 'user-002a',
+      username: 'orchardboss',
+      fullName: '',
+      email: 'boss@example.com',
+      role: 'OrchardOwner',
+      phoneNumber: null,
+    });
+    fixture.detectChanges();
+
+    const sidebar = getSidebar(fixture);
+    const footer: HTMLElement | null = fixture.nativeElement.querySelector(
+      '[data-testid="desktop-account-footer"]',
+    );
+    expect(footer).toBeTruthy();
+
+    expect(sidebar.displayName()).toBe('orchardboss');
+    const nameSpan = footer?.querySelector('span[title="orchardboss"]');
+    expect(nameSpan).toBeTruthy();
+    expect(nameSpan?.textContent?.trim()).toBe('orchardboss');
+    expect(sidebar.avatarLabel()).toBe('O');
+
+    // 2. Whitespace-only string
+    authServiceMock.sessionEpoch.set(2);
+    fixture.detectChanges();
+    const meReq2 = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+    meReq2.flush({
+      id: 'user-002b',
+      username: 'orchardboss',
+      fullName: '     ',
+      email: 'boss@example.com',
+      role: 'OrchardOwner',
+      phoneNumber: null,
+    });
+    fixture.detectChanges();
+
+    expect(sidebar.displayName()).toBe('orchardboss');
+    expect(sidebar.avatarLabel()).toBe('O');
+  });
+
+  it('should handle Unicode astral plane characters and combining accents in avatar initial and display name', () => {
+    authServiceMock.currentRole.set('OrchardOwner');
+    authServiceMock.sessionState.set('authenticated');
+    fixture.detectChanges();
+
+    // Astral plane non-BMP character: 𠮷田 (surrogate pair)
+    const meReq1 = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+    meReq1.flush({
+      id: 'user-astral',
+      username: 'yoshida',
+      fullName: '  𠮷田  ',
+      email: 'yoshida@example.com',
+      role: 'OrchardOwner',
+      phoneNumber: null,
+    });
+    fixture.detectChanges();
+
+    const sidebar = getSidebar(fixture);
+    const footer: HTMLElement | null = fixture.nativeElement.querySelector(
+      '[data-testid="desktop-account-footer"]',
+    );
+    expect(footer).toBeTruthy();
+
+    // Grapheme preserved without surrogate corruption
+    expect(sidebar.avatarLabel()).toBe('𠮷');
+    const avatar = footer?.querySelector('p-avatar');
+    expect(avatar?.textContent?.trim()).toBe('𠮷');
+    expect(sidebar.displayName()).toBe('𠮷田');
+
+    // Combining accent character: ánh ('a' + '́')
+    authServiceMock.sessionEpoch.set(3);
+    fixture.detectChanges();
+    const meReq2 = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+    meReq2.flush({
+      id: 'user-combining',
+      username: 'anhuser',
+      fullName: 'ánh',
+      email: 'anh@example.com',
+      role: 'OrchardOwner',
+      phoneNumber: null,
+    });
+    fixture.detectChanges();
+
+    expect(sidebar.avatarLabel()).toBe('Á');
+    const updatedAvatar = footer?.querySelector('p-avatar');
+    expect(updatedAvatar?.textContent?.trim()).toBe('Á');
+    expect(sidebar.displayName()).toBe('ánh');
+  });
+
+  it('should display fallback icon pi-user with large size when both fullName and username are loading, empty, or whitespace-only', () => {
+    authServiceMock.currentRole.set('OrchardOwner');
+    authServiceMock.sessionState.set('authenticated');
+    fixture.detectChanges();
+
+    const sidebar = getSidebar(fixture);
+    const footer: HTMLElement | null = fixture.nativeElement.querySelector(
+      '[data-testid="desktop-account-footer"]',
+    );
+    expect(footer).toBeTruthy();
+
+    // While loading, avatar label is empty -> icon pi-user rendered with size large
+    expect(sidebar.avatarLabel()).toBe('');
+    const loadingAvatar = footer?.querySelector('p-avatar');
+    expect(loadingAvatar?.classList.contains('p-avatar-lg')).toBe(true);
+    expect(footer?.querySelector('.pi.pi-user')).toBeTruthy();
+
+    // Now flush empty username and empty fullName
+    const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+    meReq.flush({
+      id: 'user-003',
+      username: '   ',
+      fullName: '   ',
+      email: 'noname@example.com',
+      role: 'OrchardOwner',
+      phoneNumber: null,
+    });
+    fixture.detectChanges();
+
+    expect(sidebar.avatarLabel()).toBe('');
+    const emptyUserAvatar = footer?.querySelector('p-avatar');
+    expect(emptyUserAvatar?.classList.contains('p-avatar-lg')).toBe(true);
+    expect(footer?.querySelector('.pi.pi-user')).toBeTruthy();
+    expect(footer?.querySelector('.p-avatar-label')).toBeNull();
+  });
+
+  it('should display fallback Account label when profile fetch fails, without hiding logout button', () => {
+    authServiceMock.currentRole.set('OrchardOwner');
+    authServiceMock.sessionState.set('authenticated');
+    fixture.detectChanges();
+
+    const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+    meReq.flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+    fixture.detectChanges();
+
+    const sidebar = getSidebar(fixture);
+    const footer: HTMLElement | null = fixture.nativeElement.querySelector(
+      '[data-testid="desktop-account-footer"]',
+    );
+    expect(footer).toBeTruthy();
+
+    // Fallback name is localized "Tài khoản" with title attribute and text-base font-medium
+    expect(sidebar.displayName()).toBe('Tài khoản');
+    expect(footer?.textContent).toContain('Tài khoản');
+    const nameSpan = footer?.querySelector('span[title="Tài khoản"]');
+    expect(nameSpan).toBeTruthy();
+    expect(nameSpan?.classList.contains('text-base')).toBe(true);
+    expect(nameSpan?.classList.contains('font-medium')).toBe(true);
+
+    // Role falls back to currentRole
+    expect(sidebar.displayRole()).toBe('Chủ vườn');
+    expect(footer?.textContent).toContain('Chủ vườn');
+
+    // Avatar falls back to pi-user icon with large size, does not generate 'A' from 'Account'
+    expect(sidebar.avatarLabel()).toBe('');
+    const avatar = footer?.querySelector('p-avatar');
+    expect(avatar?.classList.contains('p-avatar-lg')).toBe(true);
+    expect(footer?.querySelector('.pi.pi-user')).toBeTruthy();
+
+    // Logout button is still operable
+    const logoutBtn: HTMLButtonElement | null = footer?.querySelector('button') ?? null;
+    expect(logoutBtn).toBeTruthy();
+    logoutBtn?.click();
+    expect(host.logoutCount).toBe(1);
+  });
+
+  it('should render mobile drawer account footer with large avatar, trimmed fullName, role and close drawer on logout', () => {
+    host.isMobile.set(true);
+    host.isDrawerOpen.set(true);
+    authServiceMock.sessionState.set('authenticated');
+    fixture.detectChanges();
+
+    const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+    meReq.flush({
+      id: 'user-004',
+      username: 'mobileuser',
+      fullName: '  tran thi b  ',
+      email: 'mobile@example.com',
+      role: 'OrchardOwner',
+      phoneNumber: null,
+    });
+    fixture.detectChanges();
+
+    const mobileFooter = document.querySelector('[data-testid="mobile-account-footer"]');
+    expect(mobileFooter).toBeTruthy();
+
+    // Large avatar with initial 'T' uppercase from lowercase fullName (tran thi b), not 'M' from username (mobileuser)
+    const avatar = mobileFooter?.querySelector('p-avatar');
+    expect(avatar?.classList.contains('p-avatar-lg')).toBe(true);
+    expect(avatar?.textContent?.trim()).toBe('T');
+
+    // Trimmed full name with title attribute and text-base font-medium
+    const nameSpan = mobileFooter?.querySelector('span[title="tran thi b"]');
+    expect(nameSpan).toBeTruthy();
+    expect(nameSpan?.textContent?.trim()).toBe('tran thi b');
+    expect(nameSpan?.classList.contains('text-base')).toBe(true);
+    expect(nameSpan?.classList.contains('font-medium')).toBe(true);
+
+    // Role with text-sm
+    const roleSpan = mobileFooter?.querySelectorAll('span.truncate')[1];
+    expect(roleSpan?.textContent?.trim()).toBe('Chủ vườn');
+    expect(roleSpan?.classList.contains('text-sm')).toBe(true);
+
+    const mobileLogoutBtn: HTMLButtonElement | null = mobileFooter?.querySelector('button') ?? null;
+    expect(mobileLogoutBtn).toBeTruthy();
+    mobileLogoutBtn?.click();
+
+    expect(host.logoutCount).toBe(1);
+    expect(host.drawerChangeEvents).toContain(false);
+  });
+
+  it('should cover mobile drawer account footer matrix: pending profile, empty/whitespace fallback to username, both empty to icon pi-user, and profile error', () => {
+    host.isMobile.set(true);
+    host.isDrawerOpen.set(true);
+    authServiceMock.sessionState.set('authenticated');
+    fixture.detectChanges();
+
+    // 0. Profile request is pending: verify active drawer DOM, loading policy, and large icon with no label
+    const mobileFooter = document.querySelector('[data-testid="mobile-account-footer"]');
+    expect(mobileFooter).toBeTruthy();
+
+    const pendingAvatar = mobileFooter?.querySelector('p-avatar');
+    expect(pendingAvatar?.classList.contains('p-avatar-lg')).toBe(true);
+    expect(pendingAvatar?.querySelector('.p-avatar-label')).toBeNull();
+    expect(mobileFooter?.querySelector('.pi.pi-user')).toBeTruthy();
+
+    const pendingNameSpan = mobileFooter?.querySelector('span.truncate.text-base');
+    expect(pendingNameSpan).toBeTruthy();
+    expect(pendingNameSpan?.getAttribute('title')).toBe('');
+    expect(pendingNameSpan?.textContent?.trim()).toBe('');
+
+    // 1. Literal empty string fullName falls back to username
+    const meReq1 = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+    meReq1.flush({
+      id: 'user-mob-empty',
+      username: 'mobfallback',
+      fullName: '',
+      email: 'mob@example.com',
+      role: 'OrchardOwner',
+      phoneNumber: null,
+    });
+    fixture.detectChanges();
+
+    const nameSpan1 = mobileFooter?.querySelector('span[title="mobfallback"]');
+    expect(nameSpan1).toBeTruthy();
+    expect(nameSpan1?.textContent?.trim()).toBe('mobfallback');
+
+    const avatar1 = mobileFooter?.querySelector('p-avatar');
+    expect(avatar1?.classList.contains('p-avatar-lg')).toBe(true);
+    expect(avatar1?.textContent?.trim()).toBe('M');
+
+    // 2. Whitespace-only fullName with valid username falls back to username and capitalizes initial
+    authServiceMock.sessionEpoch.set(2);
+    fixture.detectChanges();
+    const meReq2 = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+    meReq2.flush({
+      id: 'user-mob-whitespace',
+      username: 'whitespaceuser',
+      fullName: '     ',
+      email: 'white@example.com',
+      role: 'OrchardOwner',
+      phoneNumber: null,
+    });
+    fixture.detectChanges();
+
+    const nameSpan2 = mobileFooter?.querySelector('span[title="whitespaceuser"]');
+    expect(nameSpan2).toBeTruthy();
+    expect(nameSpan2?.textContent?.trim()).toBe('whitespaceuser');
+
+    const avatar2 = mobileFooter?.querySelector('p-avatar');
+    expect(avatar2?.classList.contains('p-avatar-lg')).toBe(true);
+    expect(avatar2?.textContent?.trim()).toBe('W');
+
+    // 3. Both fullName and username blank (empty/whitespace) fall back to pi-user icon with large size
+    authServiceMock.sessionEpoch.set(3);
+    fixture.detectChanges();
+    const meReq3 = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+    meReq3.flush({
+      id: 'user-mob-both-empty',
+      username: '   ',
+      fullName: '',
+      email: 'none@example.com',
+      role: 'OrchardOwner',
+      phoneNumber: null,
+    });
+    fixture.detectChanges();
+
+    expect(mobileFooter?.querySelector('.pi.pi-user')).toBeTruthy();
+    const emptyAvatar = mobileFooter?.querySelector('p-avatar');
+    expect(emptyAvatar?.classList.contains('p-avatar-lg')).toBe(true);
+    expect(emptyAvatar?.querySelector('.p-avatar-label')).toBeNull();
+
+    // 4. Profile error displays localized 'Tài khoản' and pi-user icon without hiding logout button
+    authServiceMock.sessionEpoch.set(4);
+    fixture.detectChanges();
+    const meReq4 = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+    meReq4.flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
+    fixture.detectChanges();
+
+    const errorNameSpan = mobileFooter?.querySelector('span[title="Tài khoản"]');
+    expect(errorNameSpan).toBeTruthy();
+    expect(errorNameSpan?.textContent?.trim()).toBe('Tài khoản');
+    expect(mobileFooter?.querySelector('.pi.pi-user')).toBeTruthy();
+
+    const logoutBtn: HTMLButtonElement | null = mobileFooter?.querySelector('button') ?? null;
+    expect(logoutBtn).toBeTruthy();
+    logoutBtn?.click();
+    expect(host.logoutCount).toBe(1);
+    expect(host.drawerChangeEvents).toContain(false);
+  });
+
+  it('should enforce layout geometry: aside has no overflow-y-auto, nav has flex-1 min-h-0 overflow-y-auto, footer has shrink-0', () => {
+    authServiceMock.sessionState.set('authenticated');
+    fixture.detectChanges();
+
+    const desktopAside: HTMLElement | null =
+      fixture.nativeElement.querySelector('#app-desktop-sidebar');
+    expect(desktopAside).toBeTruthy();
+    expect(desktopAside?.classList.contains('overflow-y-auto')).toBe(false);
+
+    const nav = desktopAside?.querySelector('nav');
+    expect(nav).toBeTruthy();
+    expect(nav?.classList.contains('flex-1')).toBe(true);
+    expect(nav?.classList.contains('min-h-0')).toBe(true);
+    expect(nav?.classList.contains('overflow-y-auto')).toBe(true);
+
+    const footer = desktopAside?.querySelector('[data-testid="desktop-account-footer"]');
+    expect(footer).toBeTruthy();
+    expect(footer?.classList.contains('shrink-0')).toBe(true);
+    expect(footer?.classList.contains('border-t')).toBe(true);
+  });
+
+  it('should emit mobileDrawerChange(false) when requestCloseDrawer is triggered', () => {
+    host.isMobile.set(true);
+    host.isDrawerOpen.set(true);
+    fixture.detectChanges();
+
+    const sidebar = fixture.debugElement.children[0]?.componentInstance;
+    expect(sidebar instanceof Sidebar).toBe(true);
+    if (sidebar instanceof Sidebar) {
+      sidebar.requestCloseDrawer();
+      expect(host.drawerChangeEvents).toContain(false);
+    }
+  });
+
+  it('should emit mobileDrawerClosed when overlay unmounts', async () => {
+    host.isMobile.set(true);
+    host.isDrawerOpen.set(true);
+    fixture.detectChanges();
+
+    const sidebar = fixture.debugElement.children[0]?.componentInstance;
+    expect(sidebar instanceof Sidebar).toBe(true);
+    if (sidebar instanceof Sidebar) {
+      host.isDrawerOpen.set(false);
+      fixture.detectChanges();
+
+      await fixture.whenStable();
+      expect(host.drawerClosedCount).toBe(1);
+    }
+  });
+
+  it('should cancel close completion if drawer is reopened before completion', async () => {
+    host.isMobile.set(true);
+    host.isDrawerOpen.set(true);
+    fixture.detectChanges();
+
+    // Request close
+    host.isDrawerOpen.set(false);
+    fixture.detectChanges();
+
+    // Immediately reopen before any asynchronous DOM unmount mutation
+    host.isDrawerOpen.set(true);
+    fixture.detectChanges();
+
+    await fixture.whenStable();
+    expect(host.drawerClosedCount).toBe(0);
+  });
+
+  it('should reconcile aria-current="page" on matching active link and remove from others', async () => {
+    await router.navigateByUrl('/demo');
+    fixture.detectChanges();
+    TestBed.flushEffects();
+    await fixture.whenStable();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    const compiled: HTMLElement = fixture.nativeElement;
+    const activeLink: HTMLAnchorElement | null = compiled.querySelector(
+      'nav[data-layout-nav="desktop"] a[aria-current="page"]',
+    );
+    expect(activeLink).toBeTruthy();
+    expect(activeLink?.getAttribute('data-route-id')).toBe('demo');
+
+    // Anchors for non-active routes must not have aria-current
+    const homeLink: HTMLAnchorElement | null = compiled.querySelector(
+      'nav[data-layout-nav="desktop"] a[data-route-id="home"]',
+    );
+    expect(homeLink?.hasAttribute('aria-current')).toBe(false);
+  });
+
+  it('should preserve expanded item state when language is changed', async () => {
+    await router.navigateByUrl('/services/mgmt/users');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const sidebar = getSidebar(fixture);
+    expect(sidebar instanceof Sidebar).toBe(true);
+
+    expect(sidebar.expandedItemIds().has('services')).toBe(true);
+    expect(sidebar.expandedItemIds().has('services.mgmt')).toBe(true);
+
+    translateService.use('en');
+    const enReqs = httpTesting.match('/i18n/en.json');
+    for (const r of enReqs) {
+      r.flush(mockTranslationsEn);
+    }
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const itemsEn: AppNavMenuItem[] = sidebar.menuItems();
+    expect(itemsEn[0]?.label).toBe('Home');
+    expect(sidebar.expandedItemIds().has('services')).toBe(true);
+    expect(sidebar.expandedItemIds().has('services.mgmt')).toBe(true);
+    const servicesItem = itemsEn.find((i) => i.id === 'services');
+    expect(servicesItem?.expanded).toBe(true);
+  });
+
+  it('should emit mobileDrawerClosed at most once when overlay is absent, ignoring duplicate onHide/visibleChange', async () => {
+    host.isMobile.set(true);
+    host.isDrawerOpen.set(true);
+    fixture.detectChanges();
+
+    const sidebar = getSidebar(fixture);
+    expect(sidebar instanceof Sidebar).toBe(true);
+
+    // Initial close request (overlay absent in test environment)
+    sidebar.requestCloseDrawer();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(host.drawerClosedCount).toBe(1);
+
+    // Subsequent duplicate events in same close cycle (e.g. PrimeNG onHide or visibleChange)
+    sidebar.onDrawerHide();
+    sidebar.onDrawerVisibleChange(false);
+    sidebar.initiateCloseCompletion();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    // Must strictly remain 1 (no duplicate emission)
+    expect(host.drawerClosedCount).toBe(1);
+  });
+
+  it('should coordinate reopen during close by delaying reopen until closing overlay unmounts without stale completion', async () => {
+    host.isMobile.set(true);
+    host.isDrawerOpen.set(true);
+    fixture.detectChanges();
+
+    const sidebar = getSidebar(fixture);
+    expect(sidebar instanceof Sidebar).toBe(true);
+
+    // Attach mock overlay to drawerHost to simulate pending unmount
+    const hostEl = sidebar.drawerHost?.nativeElement;
+    const mockOverlay = document.createElement('div');
+    mockOverlay.setAttribute('role', 'complementary');
+    hostEl?.appendChild(mockOverlay);
+
+    // Parent initiates close
+    host.isDrawerOpen.set(false);
+    fixture.detectChanges();
+
+    expect(sidebar.closeCompletionObserver).toBeDefined();
+    expect(host.drawerClosedCount).toBe(0);
+
+    // Parent reopens drawer before mockOverlay is removed
+    host.isDrawerOpen.set(true);
+    fixture.detectChanges();
+
+    // The observer MUST REMAIN ACTIVE to wait for the closing overlay to leave the DOM,
+    // and reopenPending must be true to coordinate clean remounting.
+    expect(sidebar.closeCompletionObserver).toBeDefined();
+    expect(sidebar.isReopenPending).toBe(true);
+    expect(sidebar.effectiveDrawerVisible()).toBe(false);
+
+    // Now remove mockOverlay as if unmount completed
+    mockOverlay.remove();
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+
+    // Observer is cleaned up
+    expect(sidebar.closeCompletionObserver).toBeUndefined();
+    expect(sidebar.isReopenPending).toBe(false);
+    expect(sidebar.effectiveDrawerVisible()).toBe(true);
+
+    // Stale completion must not emit because this was a reopen
+    expect(host.drawerClosedCount).toBe(0);
+  });
+
+  it('should preserve drawer modality (mask and body scroll lock) across reopen during closing lifecycle', async () => {
+    host.isMobile.set(true);
+    host.isDrawerOpen.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const sidebar = getSidebar(fixture);
+    expect(sidebar.effectiveDrawerVisible()).toBe(true);
+
+    // Initial open: verify modal mask, overlay, and body scroll lock are present
+    const initialOverlay =
+      sidebar.drawerHost?.nativeElement.querySelector('[role="complementary"]');
+    const initialMask = document.querySelector('.p-drawer-mask');
+    expect(initialOverlay).toBeTruthy();
+    expect(initialMask).toBeTruthy();
+    expect(document.body.classList.contains('p-overflow-hidden')).toBe(true);
+
+    // Close initiated while overlay and mask are still in DOM (simulating leave animation in progress)
+    sidebar.requestCloseDrawer();
+    fixture.detectChanges();
+
+    expect(sidebar.effectiveDrawerVisible()).toBe(false);
+    expect(sidebar.closeCompletionObserver).toBeDefined();
+
+    // Reopen drawer while closing overlay is still mounted in drawerHost
+    host.isDrawerOpen.set(true);
+    fixture.detectChanges();
+
+    // Closing overlay leave animation completes: mask animationend fires and unmounts old container
+    initialMask?.dispatchEvent(new Event('animationend'));
+    initialOverlay?.remove();
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    // Reopen is coordinated: effectiveDrawerVisible remounts cleanly with brand-new modality
+    expect(sidebar.effectiveDrawerVisible()).toBe(true);
+    const newMask = document.querySelector('.p-drawer-mask');
+    expect(newMask).toBeTruthy();
+    expect(document.body.classList.contains('p-overflow-hidden')).toBe(true);
+    expect(host.drawerClosedCount).toBe(0);
+
+    // Teardown cleanly
+    host.isDrawerOpen.set(false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    newMask?.dispatchEvent(new Event('animationend'));
+  });
+
+  it('should disconnect closeCompletionObserver on destroy without emitting stale closed event', () => {
+    host.isMobile.set(true);
+    host.isDrawerOpen.set(true);
+    fixture.detectChanges();
+
+    const sidebar = getSidebar(fixture);
+    const hostEl = sidebar.drawerHost?.nativeElement;
+    const mockOverlay = document.createElement('div');
+    mockOverlay.setAttribute('role', 'complementary');
+    hostEl?.appendChild(mockOverlay);
+
+    sidebar.initiateCloseCompletion();
+    expect(sidebar.closeCompletionObserver).toBeDefined();
+
+    fixture.destroy();
+
+    expect(sidebar.closeCompletionObserver).toBeUndefined();
+    expect(host.drawerClosedCount).toBe(0);
+  });
+
+  it('should observe overlay unmount specifically on role="complementary" container and not prematurely on mask', async () => {
+    host.isMobile.set(true);
+    host.isDrawerOpen.set(true);
+    fixture.detectChanges();
+
+    const sidebar = getSidebar(fixture);
+    const hostEl = sidebar.drawerHost?.nativeElement;
+
+    const mockMask = document.createElement('div');
+    mockMask.className = 'p-drawer-mask';
+    const mockOverlay = document.createElement('div');
+    mockOverlay.setAttribute('role', 'complementary');
+    hostEl?.appendChild(mockMask);
+    hostEl?.appendChild(mockOverlay);
+
+    // Parent initiates close so PrimeNG unmounts its internal tree while mock elements simulate pending unmount
+    host.isDrawerOpen.set(false);
+    fixture.detectChanges();
+
+    expect(sidebar.closeCompletionObserver).toBeDefined();
+
+    // Removing mask alone must NOT emit completion while overlay is still present
+    mockMask.remove();
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    expect(host.drawerClosedCount).toBe(0);
+
+    // Removing overlay triggers completion
+    mockOverlay.remove();
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    expect(host.drawerClosedCount).toBe(1);
+  });
+
+  it('should handle Escape key by requesting mobile drawer close when open', () => {
+    host.isMobile.set(true);
+    host.isDrawerOpen.set(true);
+    fixture.detectChanges();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+
+    expect(host.drawerChangeEvents).toContain(false);
+  });
+
+  it('should not emit mobileDrawerClosed or change when clicking navigation link on desktop in initial closed state', () => {
+    host.isMobile.set(false);
+    host.isDrawerOpen.set(false);
+    fixture.detectChanges();
+
+    const homeAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
+      'nav[data-layout-nav="desktop"] a[data-route-id="home"]',
+    );
+    expect(homeAnchor).toBeTruthy();
+    homeAnchor?.click();
+    fixture.detectChanges();
+
+    expect(host.drawerClosedCount).toBe(0);
+    expect(host.drawerChangeEvents).toHaveLength(0);
+  });
+});

@@ -1,0 +1,40 @@
+<div class="relative w-full">
+  <input
+    #nativeInput
+    [id]="resolvedInputId()"
+    [name]="name() || null"
+    [type]="type()"
+    pInputText
+    [value]="value()"
+    [placeholder]="placeholder()"
+    [autocomplete]="autocomplete() || null"
+    [required]="required()"
+    [readOnly]="readonly()"
+    [disabled]="effectiveDisabled()"
+    [invalid]="invalid()"
+    [attr.maxlength]="maxlength() !== null ? maxlength() : null"
+    [attr.minlength]="minlength() !== null ? minlength() : null"
+    [attr.inputmode]="inputmode() || null"
+    [attr.aria-label]="ariaLabel() || null"
+    [attr.aria-labelledby]="ariaLabelledby() || null"
+    [attr.aria-describedby]="ariaDescribedby() || null"
+    [attr.aria-invalid]="ariaInvalid() !== null ? ariaInvalid() : invalid() ? true : null"
+    [attr.aria-required]="ariaRequired() !== null ? ariaRequired() : required() ? true : null"
+    [class]="inputClasses()"
+    (input)="onInput($event)"
+    (compositionstart)="onCompositionStart()"
+    (compositionend)="onCompositionEnd($event)"
+    (focus)="onFocus($event)"
+    (blur)="onBlur($event)"
+  />
+  @if (showClear() && !!value() && !effectiveDisabled() && !readonly()) {
+    <button
+      type="button"
+      class="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 min-w-[24px] min-h-[24px] p-0 border-0 bg-transparent flex items-center justify-center cursor-pointer text-surface-600 hover:text-surface-900 dark:text-surface-400 dark:hover:text-surface-100 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-primary forced-colors:text-[CanvasText] transition-colors duration-150"
+      (click)="onClear($event)"
+      [attr.aria-label]="'Clear input' | translate"
+    >
+      <i class="pi pi-times text-base leading-none" aria-hidden="true"></i>
+    </button>
+  }
+</div>
