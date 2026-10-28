@@ -89,9 +89,14 @@ npm run api:check
 
 ## 5. Bằng chứng kiểm chứng lịch sử & Lưu ý về bản sao phân tán
 
-- **Bằng chứng kiểm chứng cục bộ:** Toàn bộ bằng chứng chạy lệnh (`.sdd/evidence/`) và chẩn đoán cục bộ (`.sdd/diagnostics/`) được giữ nguyên vẹn trên máy phát triển và nằm trong danh mục loại trừ Git (`.gitignore` theo Quyết định PA2 đã phê duyệt). Khi clone repo sang máy khác, các thư mục này sẽ **không đi cùng**; các đường dẫn tham chiếu lịch sử trong tài liệu kế hoạch `.sdd/plans/*.md` có thể chỉ tra cứu được trên máy review cục bộ.
+- **Bằng chứng kiểm chứng cục bộ:** Toàn bộ bằng chứng chạy lệnh (`.sdd/evidence/`) và chẩn đoán cục bộ (`.sdd/diagnostics/`) được giữ nguyên vẹn trên máy phát triển và nằm trong danh mục loại trừ Git (`.gitignore`). Khi clone repo sang máy khác, các thư mục này sẽ **không đi cùng**; các đường dẫn tham chiếu lịch sử trong tài liệu kế hoạch `.sdd/plans/*.md` có thể chỉ tra cứu được trên máy review cục bộ.
 - **Snapshots của Navigator:** Các mốc snapshot nghiệm thu của Navigator được lưu trữ hoàn toàn **bên ngoài repo** (tại thư mục workspace của Navigator), không nằm trong cây thư mục frontend và không chịu sự quản lý của `.gitignore`.
-- **Giới hạn mô phỏng ignore:** Kiểm tra thành viên `.gitignore` trong task này là mô phỏng bộ quy tắc loại trừ dựa trên cú pháp Git; danh sách các file được theo dõi (staged list) thực tế sẽ được xác thực lần cuối khi người dùng chính thức ra lệnh khởi tạo kho Git.
+- **Hồ sơ SDD Local Plans & Quy ước Gitignore:** Đồng bộ với backend (`HQSCare_Server`), thư mục `/.sdd/plans/*` được loại trừ trên Git nhằm giữ cây mã nguồn remote sạch sẽ, chỉ duy nhất mẫu kế hoạch `!/.sdd/plans/_template.md` được theo dõi. Các tài liệu đặc tả kiến trúc (`.sdd/specs/`), quyết định thiết kế (`.sdd/rfcs/`) và quy tắc phát triển (`.rules/`) vẫn được theo dõi 100% trên Git.
+- **Cảnh báo chuyển đổi nhánh & Clone khác:** Khi chuyển đổi nhánh (`git checkout`) giữa các commit cũ từng theo dõi file plan và commit mới, hoặc khi thực hiện `git pull`/`checkout` tại bản sao clone khác, Git có thể gỡ bỏ các file untracked nếu thao tác không thận trọng. Tuyệt đối **không** sử dụng `git reset --hard` hoặc `git clean -fd` vì có nguy cơ xóa mất các file plan đang làm việc cục bộ.
+- **Quy trình Sao lưu & Phục hồi (SDD Plans Backup & Restore):**
+  - Toàn bộ các file plan làm việc cục bộ được bảo toàn trong thư mục sao lưu độc lập ngoài repository (mặc định tại `$env:USERPROFILE\.claude\backups\sdd-plans-backup-20261029` kèm tập tin chỉ mục `manifest.json` ghi nhận mã băm SHA-256).
+  - Khi cần phục hồi lại các file plan bị mất do thao tác Git giữa các nhánh cũ: Người phát triển sao chép các file từ thư mục sao lưu vào `.sdd/plans/` dựa theo `manifest.json`.
+  - Nguyên tắc an toàn: Luôn đối chiếu mã băm SHA-256, tuyệt đối không ghi đè mù quáng lên các file plan cục bộ đang có nội dung mới hơn khi chưa so sánh đối chiếu mã băm.
 
 ---
 

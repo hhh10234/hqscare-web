@@ -1,0 +1,209 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - develop
+      - main
+  pull_request:
+    branches:
+      - develop
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  fetch-backend-schema:
+    name: Fetch Backend OpenAPI Schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Validate BACKEND_REPO_READ_TOKEN secret presence
+        env:
+          BACKEND_TOKEN: ${{ secrets.BACKEND_REPO_READ_TOKEN }}
+        run: |
+          if [ -z "$BACKEND_TOKEN" ]; then
+            echo "::error::Missing required secret BACKEND_REPO_READ_TOKEN. Cannot checkout private backend repository."
+            echo "Note: For pull requests from external forks, GitHub automatically withholds repository secrets for security."
+            exit 1
+          fi
+
+      - name: Checkout backend repository (read-only)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: 'hhh10234/hqscare-server'
+          ref: 'develop'
+          token: ${{ secrets.BACKEND_REPO_READ_TOKEN }}
+          path: '.backend-source'
+          persist-credentials: false
+
+      - name: Stage schema and commit metadata
+        run: |
+          if [ ! -f .backend-source/src/Api/openapi.json ]; then
+            echo "::error::Backend OpenAPI specification not found at src/Api/openapi.json"
+            exit 1
+          fi
+          mkdir -p backend-contract-staged
+          cp .backend-source/src/Api/openapi.json backend-contract-staged/openapi.json
+          BE_SHA=$(git -C .backend-source rev-parse HEAD)
+          if ! [[ "$BE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Extracted backend commit SHA is not a valid 40-character hex string: $BE_SHA"
+            exit 1
+          fi
+          echo "$BE_SHA" > backend-contract-staged/backend-commit-sha.txt
+          echo "Extracted backend commit SHA: $BE_SHA"
+
+      - name: Upload isolated schema artifact
+        uses: actions/upload-artifact@4cec3d8aa04e39d1a68397de0c4cd6fb9dce8ec1 # v4.6.1
+        with:
+          name: backend-contract-schema
+          path: |
+            backend-contract-staged/openapi.json
+            backend-contract-staged/backend-commit-sha.txt
+          retention-days: 1
+          if-no-files-found: error
+
+  frontend-quality-checks:
+    name: Frontend Quality & Verification Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout frontend repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24.20.0
+        uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.2.0
+        with:
+          node-version: '24.20.0'
+          cache: 'npm'
+
+      - name: Provision exact npm version on runner
+        run: npm install --global npm@12.0.2
+
+      - name: Enforce exact toolchain versions
+        run: |
+          NODE_VER=$(node -v)
+          NPM_VER=$(npm -v)
+          echo "Node.js runtime: $NODE_VER"
+          echo "npm runtime: $NPM_VER"
+          if [ "$NODE_VER" != "v24.20.0" ]; then
+            echo "::error::Node.js version mismatch! Expected v24.20.0, got $NODE_VER"
+            exit 1
+          fi
+          if [ "$NPM_VER" != "12.0.2" ]; then
+            echo "::error::npm version mismatch! Expected 12.0.2, got $NPM_VER"
+            exit 1
+          fi
+
+      - name: Install dependencies via npm ci
+        run: npm ci
+
+      - name: Check code formatting (Prettier)
+        run: npm run format:check
+
+      - name: Lint code (ESLint / angular-eslint)
+        run: npm run lint
+
+      - name: Check dependency licenses
+        run: npm run check:licenses
+
+      - name: Check site identity
+        run: npm run check:site-identity
+
+      - name: Run script tests
+        run: npm run test:scripts
+
+      - name: Run Angular unit tests (Vitest)
+        run: npm test -- --watch=false
+
+      - name: Build production bundle
+        run: npm run build
+
+  backend-contract-verification:
+    name: Backend Contract Drift Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [fetch-backend-schema]
+    # Run even if frontend-quality-checks failed so both checks report independent evidence
+    if: always()
+    steps:
+      - name: Check fetch-backend-schema dependency status
+        run: |
+          if [ "${{ needs.fetch-backend-schema.result }}" != "success" ]; then
+            echo "::error::Backend schema fetch failed or was cancelled (result: ${{ needs.fetch-backend-schema.result }})."
+            echo "Cannot verify backend contract drift without backend schema."
+            exit 1
+          fi
+
+      - name: Checkout frontend repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24.20.0
+        uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.2.0
+        with:
+          node-version: '24.20.0'
+          cache: 'npm'
+
+      - name: Provision exact npm version on runner
+        run: npm install --global npm@12.0.2
+
+      - name: Enforce exact toolchain versions
+        run: |
+          NODE_VER=$(node -v)
+          NPM_VER=$(npm -v)
+          echo "Node.js runtime: $NODE_VER"
+          echo "npm runtime: $NPM_VER"
+          if [ "$NODE_VER" != "v24.20.0" ]; then
+            echo "::error::Node.js version mismatch! Expected v24.20.0, got $NODE_VER"
+            exit 1
+          fi
+          if [ "$NPM_VER" != "12.0.2" ]; then
+            echo "::error::npm version mismatch! Expected 12.0.2, got $NPM_VER"
+            exit 1
+          fi
+
+      - name: Install dependencies via npm ci
+        run: npm ci
+
+      - name: Download backend schema artifact
+        uses: actions/download-artifact@cc203385981b70ca67e1cc392babf9cc229d5806 # v4.1.9
+        with:
+          name: backend-contract-schema
+          path: backend-contract-downloaded/
+
+      - name: Record backend commit SHA in step summary
+        run: |
+          if [ ! -f backend-contract-downloaded/openapi.json ]; then
+            echo "::error::Downloaded schema not found at backend-contract-downloaded/openapi.json"
+            exit 1
+          fi
+          if [ ! -f backend-contract-downloaded/backend-commit-sha.txt ]; then
+            echo "::error::Downloaded backend commit SHA not found at backend-contract-downloaded/backend-commit-sha.txt"
+            exit 1
+          fi
+          BE_SHA=$(cat backend-contract-downloaded/backend-commit-sha.txt)
+          if ! [[ "$BE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Downloaded backend commit SHA is not a valid 40-character hex string: $BE_SHA"
+            exit 1
+          fi
+          echo "Backend Commit SHA: $BE_SHA"
+          echo "### Backend Contract Verification" >> $GITHUB_STEP_SUMMARY
+          echo "- **Repository**: \`hhh10234/hqscare-server\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Branch / Ref**: \`develop\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit SHA**: \`$BE_SHA\`" >> $GITHUB_STEP_SUMMARY
+          echo "- **Schema Source**: Downloaded isolated artifact \`openapi.json\`" >> $GITHUB_STEP_SUMMARY
+
+      - name: Run OpenAPI contract drift & code generation check
+        env:
+          OPENAPI_SOURCE: 'backend-contract-downloaded/openapi.json'
+        run: npm run api:check

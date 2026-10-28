@@ -32,9 +32,13 @@ pnpm-debug.log*
 .claude/.state/
 .claude/settings.local.json
 
-# SDD local verification evidence & diagnostics (kept locally, excluded from git baseline)
+# SDD local execution records; SPEC, ADR, and plan template remain tracked
 /.sdd/evidence/
 /.sdd/diagnostics/
+/.sdd/snapshots/
+/.sdd/sandboxes/
+/.sdd/plans/*
+!/.sdd/plans/_template.md
 
 # IDEs and editors
 .idea/
