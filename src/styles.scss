@@ -1,0 +1,15 @@
+/**
+ * Global SCSS Entry Point.
+ * Global base browser resets, print styles, and global accessibility fallbacks only.
+ * No Tailwind imports, no @apply, no ::ng-deep.
+ */
+
+/* Forced colors fallback for form fields (box-shadow is stripped by browsers in forced-colors mode) */
+@media (forced-colors: active) {
+  .p-inputtext:enabled:focus,
+  .p-textarea:enabled:focus,
+  .p-select:not(.p-disabled).p-focus {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+}

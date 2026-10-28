@@ -1,0 +1,16 @@
+# Tài liệu và luật (quản lý bởi navigator)
+AGENTS.md
+CLAUDE.md
+CONSTITUTION.md
+.rules/**
+.sdd/**
+.claude/**
+.github/**
+
+# Mã sinh và file build
+src/app/core/api/**
+openapi/**
+dist/**
+coverage/**
+.angular/**
+package-lock.json

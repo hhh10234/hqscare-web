@@ -1,0 +1,991 @@
+<div class="space-y-8 pb-12">
+  <!-- Original Demo Regression Section (Preserved for 100% test compatibility) -->
+  <div class="space-y-4">
+    <h1 class="text-2xl font-bold">{{ 'PrimeNG Component Showcase' | translate }}</h1>
+
+    <p-card
+      [header]="'PrimeNG Component Showcase' | translate"
+      [subheader]="'Zoneless, Theme, and i18n Verification' | translate"
+    >
+      <div class="space-y-4">
+        <div>
+          <p class="count-display my-2">
+            {{ clickCountKey | translate: { count: count() } }}
+          </p>
+          <p-button
+            id="increment-button"
+            (onClick)="increment()"
+            [label]="'Increment' | translate"
+          />
+        </div>
+
+        <div class="space-y-1">
+          <p class="date-sample">
+            {{
+              dateSampleKey
+                | translate
+                  : {
+                      date:
+                        sampleDate | date: undefined : undefined : languageService.currentLang(),
+                    }
+            }}
+          </p>
+          <p class="number-sample">
+            {{
+              numberSampleKey
+                | translate
+                  : {
+                      val: sampleAmount | number: '1.2-2' : languageService.currentLang(),
+                    }
+            }}
+          </p>
+        </div>
+
+        <div class="flex items-center gap-4 py-2">
+          <p-select
+            [options]="cities()"
+            optionLabel="name"
+            optionValue="code"
+            [placeholder]="'Select a city' | translate"
+            [ngModel]="selectedCity()"
+            (ngModelChange)="selectedCity.set($event)"
+            [ariaLabel]="'Select city' | translate"
+          />
+
+          <div class="flex items-center gap-2">
+            <p-toggleswitch
+              [ngModel]="featureEnabled()"
+              (ngModelChange)="featureEnabled.set($event)"
+              [ariaLabel]="'Toggle feature on or off' | translate"
+            />
+            <span>{{ 'Enable feature' | translate }}</span>
+          </div>
+        </div>
+
+        <div>
+          <p-button
+            id="show-toast-button"
+            (onClick)="showToast()"
+            [label]="'Show Notification' | translate"
+          />
+        </div>
+
+        <div class="flex gap-4 items-center pt-2">
+          <p-button
+            id="layer-test-button"
+            styleClass="rounded-none border-dashed"
+            [label]="'Layer Test' | translate"
+          />
+          <p-button id="layer-control-button" [label]="'Layer Control' | translate" />
+        </div>
+      </div>
+    </p-card>
+  </div>
+
+  <hr class="border-t border-[var(--app-divider)]" />
+
+  <!-- Showcase Header -->
+  <header class="space-y-2">
+    <h2 class="text-2xl lg:text-[1.75rem] font-semibold text-color">
+      {{ 'Brand Identity & Component Showcase' | translate }}
+    </h2>
+    <p class="text-sm sm:text-base text-muted-color">
+      {{ 'HQSCare Design Foundation (Design Tokens, WCAG AA, Density & State)' | translate }}
+    </p>
+    <div
+      class="inline-flex items-center gap-2 px-3 py-1 rounded bg-[var(--app-surface-raised)] border border-[var(--app-divider)] text-xs text-muted-color mt-2"
+    >
+      <i class="pi pi-info-circle" aria-hidden="true"></i>
+      <span>{{ 'Mock UI Data' | translate }}</span>
+    </div>
+  </header>
+
+  <!-- 1. Typography & Scale -->
+  <section class="space-y-4" aria-labelledby="section-typography">
+    <h3 id="section-typography" class="text-lg lg:text-xl font-semibold text-color">
+      {{ '1. Typography & Scale' | translate }}
+    </h3>
+    <p-card>
+      <div class="space-y-4">
+        <div>
+          <span class="text-xs text-muted-color block">{{
+            'Page Title (24-28px / 600):' | translate
+          }}</span>
+          <h2 class="text-2xl lg:text-[1.75rem] font-semibold text-color">
+            {{ 'Page Title (24-28px / 600)' | translate }}
+          </h2>
+        </div>
+        <div>
+          <span class="text-xs text-muted-color block">{{
+            'Section Title (18-20px / 600):' | translate
+          }}</span>
+          <h3 class="text-lg lg:text-xl font-semibold text-color">
+            {{ 'Section Title (18-20px / 600)' | translate }}
+          </h3>
+        </div>
+        <div>
+          <span class="text-xs text-muted-color block">{{
+            'Body Text / Forms / Buttons (16px / line-height 1.5):' | translate
+          }}</span>
+          <p class="text-base leading-relaxed text-color">
+            {{
+              'Standard body text, forms, and buttons (16px / line-height 1.5). Meets minimum 4.5:1 contrast on standard surface.'
+                | translate
+            }}
+          </p>
+        </div>
+        <div>
+          <span class="text-xs text-muted-color block">{{
+            'Caption / Metadata (12-14px):' | translate
+          }}</span>
+          <p class="text-xs sm:text-sm text-muted-color">
+            {{ 'Notes, captions, and metadata (12-14px).' | translate }}
+          </p>
+        </div>
+        <div>
+          <span class="text-xs text-muted-color block">{{
+            'Important Hint / Error (>= 14px):' | translate
+          }}</span>
+          <p class="text-sm font-medium text-color">
+            {{ 'Important notice, hint, or warning (minimum 14px).' | translate }}
+          </p>
+        </div>
+        <div class="p-3 rounded bg-[var(--app-surface-raised)] border border-[var(--app-divider)]">
+          <span class="text-xs text-muted-color block">{{
+            'Agricultural Tabular Metrics (>= 14px):' | translate
+          }}</span>
+          <p class="text-base font-medium tabular-nums text-right text-color">
+            {{
+              tabularMeasurementKey
+                | translate
+                  : {
+                      val: 1234567 | number: '1.0-0' : languageService.currentLang(),
+                    }
+            }}
+          </p>
+        </div>
+      </div>
+    </p-card>
+  </section>
+
+  <!-- 2. Palette & Semantic Colors -->
+  <section class="space-y-4" aria-labelledby="section-palette">
+    <h3 id="section-palette" class="text-lg lg:text-xl font-semibold text-color">
+      {{ '2. Palette & Semantic Tokens' | translate }}
+    </h3>
+    <p-card>
+      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+        <div
+          class="p-4 rounded-lg bg-primary text-primary-contrast flex flex-col justify-between shadow-sm"
+        >
+          <span class="font-semibold text-sm">{{ 'Primary' | translate }}</span>
+          <span class="text-xs opacity-90">bg-primary</span>
+        </div>
+        <div
+          class="p-4 rounded-lg bg-[var(--p-primary-hover-color)] text-primary-contrast flex flex-col justify-between shadow-sm"
+        >
+          <span class="font-semibold text-sm">{{ 'Primary Hover' | translate }}</span>
+          <span class="text-xs opacity-90">hover-color</span>
+        </div>
+        <div
+          class="p-4 rounded-lg bg-[var(--p-primary-contrast-color)] text-[var(--p-primary-color)] border border-[var(--app-divider)] flex flex-col justify-between shadow-sm"
+        >
+          <span class="font-semibold text-sm">{{ 'Primary Contrast' | translate }}</span>
+          <span class="text-xs">contrast-color</span>
+        </div>
+        <div
+          class="p-4 rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface text-color flex flex-col justify-between shadow-sm"
+        >
+          <span class="font-semibold text-sm">{{ 'Surface' | translate }}</span>
+          <span class="text-xs text-muted-color">surface-0 / 900</span>
+        </div>
+        <div
+          class="p-4 rounded-lg bg-[var(--app-surface-raised)] border border-[var(--app-divider)] text-color flex flex-col justify-between shadow-sm"
+        >
+          <span class="font-semibold text-sm">{{ 'Surface Raised' | translate }}</span>
+          <span class="text-xs text-muted-color">--app-surface-raised</span>
+        </div>
+        <div
+          class="p-4 rounded-lg bg-[var(--app-page-bg)] border border-[var(--app-divider)] text-color flex flex-col justify-between shadow-sm"
+        >
+          <span class="font-semibold text-sm">{{ 'Text Color' | translate }}</span>
+          <span class="text-xs text-muted-color">text-color</span>
+        </div>
+        <div
+          class="p-4 rounded-lg bg-[var(--app-divider)] text-color flex flex-col justify-between shadow-sm"
+        >
+          <span class="font-semibold text-sm">{{ 'Divider' | translate }}</span>
+          <span class="text-xs text-muted-color">--app-divider</span>
+        </div>
+        <div
+          class="p-4 rounded-lg bg-[var(--app-page-bg)] border border-[var(--app-control-border)] text-color flex flex-col justify-between"
+        >
+          <span class="font-semibold text-sm">{{ 'Control Border' | translate }}</span>
+          <span class="text-xs text-muted-color">&ge; 3:1 boundary</span>
+        </div>
+        <div
+          class="p-4 rounded-lg bg-[var(--app-page-bg)] border border-[var(--app-divider)] text-muted-color flex flex-col justify-between"
+        >
+          <span class="font-semibold text-sm">{{ 'Text Muted' | translate }}</span>
+          <span class="text-xs">&ge; 4.5:1 text</span>
+        </div>
+      </div>
+
+      <div class="mt-6 flex flex-wrap gap-3 items-center">
+        <span class="text-sm font-medium text-color mr-2">{{ 'Status Badges:' | translate }}</span>
+        <p-tag severity="success" [value]="'Success' | translate" />
+        <p-tag severity="warn" [value]="'Warning' | translate" />
+        <p-tag severity="danger" [value]="'Danger' | translate" />
+        <p-tag severity="info" [value]="'Info' | translate" />
+      </div>
+    </p-card>
+  </section>
+
+  <!-- 3. Controls & Buttons -->
+  <section class="space-y-4" aria-labelledby="section-controls">
+    <h3 id="section-controls" class="text-xl font-semibold text-color">
+      {{ '3. Controls & Interactive Elements' | translate }}
+    </h3>
+    <p-card>
+      <div class="flex flex-wrap gap-4 items-center">
+        <p-button [label]="'Primary Button' | translate" />
+        <p-button severity="secondary" [label]="'Secondary Button' | translate" />
+        <p-button [outlined]="true" [label]="'Outlined Button' | translate" />
+        <p-button [text]="true" [label]="'Text Button' | translate" />
+        <p-button
+          severity="danger"
+          styleClass="btn-danger-filled"
+          [label]="'Delete Data (Danger)' | translate"
+        />
+        <p-button
+          id="disabled-test-button"
+          [disabled]="true"
+          [label]="'Disabled Button' | translate"
+        />
+        <p-button id="loading-test-button" [loading]="true" [label]="'Loading...' | translate" />
+        <p-button icon="pi pi-cog" [outlined]="true" [ariaLabel]="'Settings action' | translate" />
+      </div>
+    </p-card>
+  </section>
+
+  <!-- 4. Form Inputs & Validation -->
+  <section class="space-y-4" aria-labelledby="section-forms">
+    <h3 id="section-forms" class="text-lg lg:text-xl font-semibold text-color">
+      {{ '4. Forms & Validation' | translate }}
+    </h3>
+    <p-card>
+      <form class="space-y-6 max-w-xl" (submit)="$event.preventDefault()">
+        <!-- Accessible InputText with Inline Validation -->
+        <div class="space-y-2">
+          <label for="crop-name-input" class="block text-sm font-medium text-color">
+            {{ 'Crop Name' | translate }}
+            <span class="text-[var(--app-danger-text)]">*</span>
+          </label>
+          <input
+            pInputText
+            id="crop-name-input"
+            name="cropName"
+            type="text"
+            class="w-full"
+            [class.p-invalid]="cropNameInvalid()"
+            [ngModel]="cropName()"
+            [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="onCropNameInput($event)"
+            (blur)="onCropNameBlur()"
+            [attr.aria-invalid]="cropNameInvalid()"
+            [attr.aria-describedby]="cropNameInvalid() ? 'crop-name-error' : 'crop-name-hint'"
+            [placeholder]="'Enter crop variety name...' | translate"
+          />
+          @if (cropNameInvalid()) {
+            <p
+              id="crop-name-error"
+              role="alert"
+              class="text-sm font-medium text-[var(--app-danger-text)]"
+            >
+              {{ 'Crop name is required and must be at least 3 characters.' | translate }}
+            </p>
+          } @else {
+            <p id="crop-name-hint" class="text-sm text-muted-color">
+              {{ 'Common name used for plot classification.' | translate }}
+            </p>
+          }
+        </div>
+
+        <!-- Select Component -->
+        <div class="space-y-2">
+          <label for="density-select" class="block text-sm font-medium text-color">
+            {{ 'Planting Density' | translate }}
+          </label>
+          <p-select
+            inputId="density-select"
+            name="density"
+            styleClass="w-full"
+            [options]="densityOptions"
+            optionLabel="label"
+            optionValue="value"
+            [placeholder]="'Select planting density...' | translate"
+            [ngModel]="selectedDensity()"
+            [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="selectedDensity.set($event)"
+          >
+            <ng-template #item let-item>
+              {{ item.label | translate }}
+            </ng-template>
+            <ng-template #selectedItem let-selectedItem>
+              @if (selectedItem) {
+                {{ selectedItem.label | translate }}
+              }
+            </ng-template>
+          </p-select>
+        </div>
+
+        <!-- ToggleSwitch -->
+        <div class="flex items-center gap-3">
+          <p-toggleswitch
+            inputId="monitoring-toggle"
+            name="monitoring"
+            [ngModel]="monitoringEnabled()"
+            [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="monitoringEnabled.set($event)"
+          />
+          <label for="monitoring-toggle" class="text-sm text-color cursor-pointer">
+            {{ 'Auto-enable humidity sensors' | translate }}
+          </label>
+        </div>
+
+        <!-- Read-only Field -->
+        <div class="space-y-2">
+          <label for="readonly-input" class="block text-sm font-medium text-color">
+            {{ 'Plot Identifier (Read-only)' | translate }}
+          </label>
+          <input
+            pInputText
+            id="readonly-input"
+            type="text"
+            class="w-full bg-[var(--p-form-field-disabled-background)]"
+            [readonly]="true"
+            [value]="'LO-DAT-2026-X99' | translate"
+          />
+        </div>
+      </form>
+    </p-card>
+  </section>
+
+  <!-- 5. Data Table & Tabular Numbers -->
+  <section class="space-y-4" aria-labelledby="section-table">
+    <h3 id="section-table" class="text-lg lg:text-xl font-semibold text-color">
+      {{ '5. Data Table & Tabular Numbers' | translate }}
+    </h3>
+    <p-card>
+      <div class="overflow-x-auto w-full">
+        <p-table
+          [value]="harvestPlots()"
+          [paginator]="true"
+          [rows]="3"
+          [tableStyle]="{ 'min-width': '40rem' }"
+        >
+          <ng-template #header>
+            <tr>
+              <th scope="col" pSortableColumn="code" id="th-plot-code">
+                {{ 'Plot Code' | translate }}
+                <p-sortIcon field="code" />
+              </th>
+              <th scope="col">
+                {{ 'Plot Name' | translate }}
+              </th>
+              <th scope="col" pSortableColumn="quantity" class="text-right" id="th-plot-quantity">
+                {{ 'Yield (kg)' | translate }}
+                <p-sortIcon field="quantity" />
+              </th>
+              <th scope="col" class="text-right">
+                {{ 'Revenue' | translate }}
+              </th>
+              <th scope="col">{{ 'Status' | translate }}</th>
+              <th scope="col">{{ 'Action' | translate }}</th>
+            </tr>
+          </ng-template>
+          <ng-template #body let-plot>
+            <tr>
+              <td class="font-medium text-color plot-code-cell">{{ plot.code }}</td>
+              <td class="text-color plot-name-cell">{{ plot.nameKey | translate }}</td>
+              <td class="text-right tabular-nums text-color font-medium plot-quantity-cell">
+                {{ plot.quantity | number: '1.0-0' : languageService.currentLang() }}
+              </td>
+              <td class="text-right tabular-nums text-color font-medium plot-revenue-cell">
+                {{ plot.revenue | number: '1.0-0' : languageService.currentLang() }} đ
+              </td>
+              <td>
+                <p-tag [severity]="plot.severity" [value]="plot.status | titlecase | translate" />
+              </td>
+              <td>
+                <p-button [text]="true" size="small" [label]="'View Details' | translate" />
+              </td>
+            </tr>
+          </ng-template>
+        </p-table>
+      </div>
+    </p-card>
+  </section>
+
+  <!-- 6. Dialog & Destructive Confirmation -->
+  <section class="space-y-4" aria-labelledby="section-dialog">
+    <h3 id="section-dialog" class="text-lg lg:text-xl font-semibold text-color">
+      {{ '6. Dialog & Destructive Confirmation' | translate }}
+    </h3>
+    <p-card>
+      <div class="space-y-4">
+        <p-button
+          #openDialogBtn
+          id="open-dialog-button"
+          severity="danger"
+          (onClick)="openDialog($event)"
+          [label]="'Open Cancel Confirmation Dialog' | translate"
+        />
+
+        <p-dialog
+          [(visible)]="dialogVisible"
+          [modal]="true"
+          [header]="'Confirm Plan Cancellation' | translate"
+          [style]="{ width: '90vw', maxWidth: '30rem' }"
+          [closable]="true"
+          (onHide)="onDialogHide()"
+        >
+          <p class="text-base text-color leading-relaxed my-4">
+            {{
+              'Are you sure you want to cancel harvest plan for Plot LO-DAT-2026-X99? This action cannot be undone.'
+                | translate
+            }}
+          </p>
+          <div class="flex justify-end gap-3 pt-4 border-t border-[var(--app-divider)]">
+            <p-button
+              id="dialog-cancel-button"
+              severity="secondary"
+              (onClick)="cancelDialog()"
+              [label]="'Keep Plan' | translate"
+            />
+            <p-button
+              id="dialog-confirm-button"
+              severity="danger"
+              (onClick)="confirmDialog()"
+              [label]="'Cancel Plan' | translate"
+            />
+          </div>
+        </p-dialog>
+      </div>
+    </p-card>
+  </section>
+
+  <!-- 7. Feedback & 7 UI States -->
+  <section class="space-y-4" aria-labelledby="section-states">
+    <h3 id="section-states" class="text-lg lg:text-xl font-semibold text-color">
+      {{ '7. Feedback & 7 UI States' | translate }}
+    </h3>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <!-- State 1: Loading Skeleton -->
+      <p-card [header]="'Loading Skeleton State' | translate">
+        <div class="space-y-3">
+          <p-skeleton width="60%" height="1.5rem" />
+          <p-skeleton width="100%" height="1rem" />
+          <p-skeleton width="80%" height="1rem" />
+          <p-skeleton width="40%" height="2.5rem" borderRadius="6px" />
+        </div>
+      </p-card>
+
+      <!-- State 2: Empty State -->
+      <p-card [header]="'Empty State' | translate">
+        <div class="py-6 flex flex-col items-center text-center space-y-3">
+          <i class="pi pi-inbox text-4xl text-muted-color" aria-hidden="true"></i>
+          <p class="text-sm text-muted-color max-w-xs">
+            {{ 'No farming logs recorded for this cultivation cycle.' | translate }}
+          </p>
+          <p-button size="small" [label]="'Create New Log' | translate" />
+        </div>
+      </p-card>
+
+      <!-- State 3: Error & Retry Flow -->
+      <p-card [header]="'Error & Retry Flow State' | translate">
+        <div class="space-y-3">
+          @if (retryState() === 'error') {
+            <p-message severity="error">
+              {{ 'Lost connection to monitoring station telemetry server.' | translate }}
+            </p-message>
+            <p-button
+              id="retry-button"
+              severity="danger"
+              size="small"
+              icon="pi pi-refresh"
+              (onClick)="onRetry()"
+              [label]="'Retry Connection' | translate"
+            />
+          } @else if (retryState() === 'loading') {
+            <div class="flex items-center gap-2 py-3 text-color text-sm">
+              <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+              <span>{{ 'Reconnecting...' | translate }}</span>
+            </div>
+          } @else {
+            <p-message severity="success">
+              {{ 'Connection restored successfully!' | translate }}
+            </p-message>
+          }
+        </div>
+      </p-card>
+
+      <!-- State 4: Read-Only State -->
+      <p-card [header]="'Read-Only State' | translate">
+        <p class="text-sm text-muted-color">
+          {{ 'Audit figures have been locked and cannot be edited.' | translate }}
+        </p>
+        <div
+          class="mt-3 p-3 rounded bg-[var(--app-surface-raised)] border border-[var(--app-divider)]"
+        >
+          <span class="text-xs text-muted-color block">{{ 'Certificate Code:' | translate }}</span>
+          <span class="text-sm font-semibold text-color">CERT-2026-VIETGAP-98765</span>
+        </div>
+      </p-card>
+
+      <!-- State 5: Disabled State -->
+      <p-card [header]="'Disabled State' | translate">
+        <p class="text-sm text-muted-color mb-3">
+          {{ 'Feature temporarily locked according to maintenance schedule.' | translate }}
+        </p>
+        <p-button [disabled]="true" [label]="'Disabled Button' | translate" />
+      </p-card>
+
+      <!-- State 6: Permission Denied State -->
+      <p-card [header]="'Permission Denied State (403)' | translate">
+        <div
+          class="flex items-start gap-3 p-3 rounded bg-[var(--app-warn-bg)] border border-[var(--app-warn-border)] text-[var(--app-warn-text)]"
+        >
+          <i class="pi pi-lock text-xl mt-0.5" aria-hidden="true"></i>
+          <p class="text-sm leading-relaxed">
+            {{ 'Your account does not have permission to approve inspection reports.' | translate }}
+          </p>
+        </div>
+      </p-card>
+
+      <!-- State 7: Destructive Confirmation State -->
+      <p-card [header]="'Destructive Confirmation State' | translate" class="md:col-span-2">
+        <p class="text-sm text-muted-color leading-relaxed">
+          {{ 'Operations with permanent impact require modal dialog confirmation.' | translate }}
+        </p>
+      </p-card>
+    </div>
+  </section>
+
+  <!-- 8. Layout & Density Demonstration -->
+  <section class="space-y-4" aria-labelledby="section-density">
+    <h3 id="section-density" class="text-lg lg:text-xl font-semibold text-color">
+      {{ '8. Layout & Density Demonstration' | translate }}
+    </h3>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Management Shell (44px min-height) -->
+      <p-card [header]="'Management Shell Demonstration (44px min-height)' | translate">
+        <p class="text-sm text-muted-color mb-4">
+          {{
+            'Optimized for desktop display, high interaction frequency, and dense data tables.'
+              | translate
+          }}
+        </p>
+        <div class="space-y-3">
+          <div>
+            <label for="management-search-input" class="sr-only">
+              {{ 'Search management records' | translate }}
+            </label>
+            <input
+              pInputText
+              id="management-search-input"
+              type="text"
+              class="control-management w-full"
+              [placeholder]="'Management search input (min-height 44px)...' | translate"
+              [attr.aria-label]="'Search management records' | translate"
+            />
+          </div>
+          <div class="flex gap-3">
+            <p-button styleClass="control-management" [label]="'Primary Button' | translate" />
+            <p-button
+              severity="secondary"
+              styleClass="control-management"
+              [label]="'Secondary Button' | translate"
+            />
+          </div>
+        </div>
+      </p-card>
+
+      <!-- Worker Portal Mobile Card (48px min-height, Touch Target >= 44x44px) -->
+      <p-card [header]="'Worker Portal Mobile Card (48px min-height)' | translate">
+        <p class="text-sm text-muted-color mb-4">
+          {{
+            'Optimized for field mobile touch interactions (Touch target >= 44x44px).' | translate
+          }}
+        </p>
+        <div
+          class="p-4 rounded-xl border border-[var(--app-control-border)] bg-[var(--app-surface-raised)] space-y-4"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <h4 class="font-semibold text-base text-color leading-snug">
+              {{ 'Harvest Cat Chu Mango - Plot A12' | translate }}
+            </h4>
+            <p-tag severity="info" [value]="'Harvesting' | translate" />
+          </div>
+
+          <p class="text-sm text-muted-color flex items-start gap-2">
+            <i class="pi pi-map-marker mt-1 text-primary" aria-hidden="true"></i>
+            <span>{{
+              'East Garden - Tan Thuan Agricultural Cooperative, Binh Hang Trung, Cao Lanh, Dong Thap'
+                | translate
+            }}</span>
+          </p>
+
+          <p class="text-sm font-medium text-color flex items-center gap-2">
+            <i class="pi pi-clock text-[var(--app-warn-color)]" aria-hidden="true"></i>
+            <span>{{ 'Deadline: 16:30 today' | translate }}</span>
+          </p>
+
+          <!-- Worker Action Buttons (CTA): Start, Progress, Finish - NO approval CTA! -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+            <p-button
+              id="worker-btn-start"
+              styleClass="control-worker w-full"
+              (onClick)="onWorkerStart()"
+              [label]="'Start' | translate"
+            />
+            <p-button
+              id="worker-btn-progress"
+              severity="secondary"
+              styleClass="control-worker w-full"
+              (onClick)="onWorkerProgress()"
+              [label]="'Update Progress' | translate"
+            />
+            <p-button
+              id="worker-btn-finish"
+              severity="secondary"
+              styleClass="control-worker w-full"
+              (onClick)="onWorkerFinish()"
+              [label]="'Report Completed' | translate"
+            />
+          </div>
+        </div>
+      </p-card>
+    </div>
+  </section>
+
+  <!-- Section 9: Shared App-Filter Showcase -->
+  <section class="demo-section flex flex-col gap-4 mt-6" aria-labelledby="section-filter-heading">
+    <div class="flex flex-col gap-1">
+      <h2 id="section-filter-heading" class="text-xl font-semibold text-color">
+        {{ 'Shared Filter Component Showcase (app-filter)' | translate }}
+      </h2>
+      <p class="text-muted-color text-sm">
+        {{
+          'Demonstrates 7 data type configurations, form validation, WCAG AA accessibility, and event stream.'
+            | translate
+        }}
+      </p>
+    </div>
+
+    <!-- Controls for Loading and Disabled state simulation -->
+    <div
+      class="flex flex-wrap items-center gap-4 p-4 rounded-lg border border-[var(--app-border-color)] bg-[var(--app-surface-color)]"
+    >
+      <div class="flex items-center gap-2">
+        <p-toggleswitch
+          inputId="filter-loading-toggle"
+          [ngModel]="demoFilterLoading()"
+          (ngModelChange)="toggleDemoFilterLoading()"
+        />
+        <label for="filter-loading-toggle" class="text-sm font-medium text-color cursor-pointer">
+          {{ 'Loading State' | translate }}
+        </label>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <p-toggleswitch
+          inputId="filter-disabled-toggle"
+          [ngModel]="demoFilterDisabled()"
+          (ngModelChange)="toggleDemoFilterDisabled()"
+        />
+        <label for="filter-disabled-toggle" class="text-sm font-medium text-color cursor-pointer">
+          {{ 'Disabled State Toggle' | translate }}
+        </label>
+      </div>
+
+      <div class="flex items-center gap-4 text-xs text-muted-color ml-auto">
+        <span
+          >Apply count: <strong>{{ applyCount() }}</strong></span
+        >
+        <span
+          >Reset count: <strong>{{ resetCount() }}</strong></span
+        >
+      </div>
+    </div>
+
+    <!-- The Reusable Filter Component -->
+    <app-filter
+      [fields]="demoFilterFields"
+      [initialValues]="demoFilterInitialValues"
+      [initialSort]="demoFilterInitialSort"
+      [loading]="demoFilterLoading()"
+      [disabled]="demoFilterDisabled()"
+      (valuesChange)="onDemoFilterChange($event)"
+      (filterApply)="onDemoFilterApply($event)"
+      (filterReset)="onDemoFilterReset($event)"
+    />
+
+    <!-- Event Inspection Panels -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-2">
+      <!-- Draft Panel -->
+      <div
+        class="p-4 rounded-lg border border-[var(--app-divider)] bg-[var(--app-page-bg)] flex flex-col gap-2"
+      >
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold text-color">
+            {{ 'Draft Values (valuesChange):' | translate }}
+          </span>
+          @if (draftFilterState(); as draft) {
+            <div class="flex items-center gap-1">
+              <p-tag
+                [severity]="draft.valid ? 'success' : 'danger'"
+                [value]="(draft.valid ? 'Valid' : 'Invalid') | translate"
+              />
+              <p-tag
+                [severity]="draft.dirty ? 'warn' : 'secondary'"
+                [value]="(draft.dirty ? 'Dirty' : 'Pristine') | translate"
+              />
+            </div>
+          }
+        </div>
+        <pre
+          class="text-xs bg-[var(--app-surface-raised)] border border-[var(--app-divider)] p-2 rounded overflow-x-auto text-color max-h-48"
+          >{{ draftFilterState() | json }}</pre>
+      </div>
+
+      <!-- Applied Panel -->
+      <div
+        class="p-4 rounded-lg border border-[var(--app-divider)] bg-[var(--app-page-bg)] flex flex-col gap-2"
+      >
+        <span class="text-xs font-semibold text-color">
+          {{ 'Applied Values (filterApply):' | translate }}
+        </span>
+        <pre
+          class="text-xs bg-[var(--app-surface-raised)] border border-[var(--app-divider)] p-2 rounded overflow-x-auto text-color max-h-48"
+          >{{ lastAppliedFilter() | json }}</pre>
+      </div>
+
+      <!-- Reset Panel -->
+      <div
+        class="p-4 rounded-lg border border-[var(--app-divider)] bg-[var(--app-page-bg)] flex flex-col gap-2"
+      >
+        <span class="text-xs font-semibold text-color">
+          {{ 'Reset Values (filterReset):' | translate }}
+        </span>
+        <pre
+          class="text-xs bg-[var(--app-surface-raised)] border border-[var(--app-divider)] p-2 rounded overflow-x-auto text-color max-h-48"
+          >{{ lastResetFilter() | json }}</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 10: Shared App-Table Showcase -->
+  <section
+    class="demo-section flex flex-col gap-4 mt-6"
+    aria-labelledby="section-table-showcase-heading"
+  >
+    <div class="flex flex-col gap-1">
+      <h2 id="section-table-showcase-heading" class="text-xl font-semibold text-color">
+        {{ 'Shared Data Table (app-table)' | translate }}
+      </h2>
+      <p class="text-muted-color text-sm">
+        {{
+          'Demonstrates diverse column data types (text, number, date, boolean, custom template), WCAG AA accessibility, and identity preservation.'
+            | translate
+        }}
+      </p>
+    </div>
+
+    <!-- Controls for Loading and Empty state simulation -->
+    <div
+      class="flex flex-wrap items-center gap-4 p-4 rounded-lg border border-[var(--app-border-color)] bg-[var(--app-surface-color)]"
+    >
+      <div class="flex items-center gap-2">
+        <p-toggleswitch
+          inputId="table-loading-toggle"
+          [ngModel]="demoTableLoading()"
+          (ngModelChange)="toggleDemoTableLoading()"
+        />
+        <label for="table-loading-toggle" class="text-sm font-medium text-color cursor-pointer">
+          {{ 'Loading State' | translate }}
+        </label>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <p-toggleswitch
+          inputId="table-empty-toggle"
+          [ngModel]="demoTableEmpty()"
+          (ngModelChange)="toggleDemoTableEmpty()"
+        />
+        <label for="table-empty-toggle" class="text-sm font-medium text-color cursor-pointer">
+          {{ 'Empty State Toggle' | translate }}
+        </label>
+      </div>
+
+      @if (lastSelectedPlot(); as plot) {
+        <div class="text-xs text-color ml-auto flex items-center gap-2">
+          <span class="text-muted-color">{{ 'Last selected plot:' | translate }}</span>
+          <strong id="table-last-selected-plot">{{ plot.code }} - {{ plot.name }}</strong>
+        </div>
+      }
+    </div>
+
+    <!-- The Reusable Table Component -->
+    <app-table
+      [columns]="demoTableColumns()"
+      [data]="effectiveTableData()"
+      [rowKey]="'code'"
+      [loading]="demoTableLoading()"
+      [emptyMessage]="'No matching harvest plots found.' | translate"
+      [locale]="languageService.currentLang()"
+      [caption]="'Agricultural Produce Harvest Plot List' | translate"
+      [ariaLabel]="'Harvest plots data table' | translate"
+    >
+      <!-- Custom Template for Status Badge -->
+      <ng-template appTableCell="statusCol" [appTableCellType]="effectiveTableData()" let-row="row">
+        @switch (row.status) {
+          @case ('harvesting') {
+            <p-tag severity="info" [value]="'Harvesting' | translate" />
+          }
+          @case ('verified') {
+            <p-tag severity="success" [value]="'Verified' | translate" />
+          }
+          @case ('pending') {
+            <p-tag severity="warn" [value]="'Pending' | translate" />
+          }
+        }
+      </ng-template>
+
+      <!-- Custom Template for Action Button -->
+      <ng-template
+        appTableCell="actionsCol"
+        [appTableCellType]="effectiveTableData()"
+        let-row="row"
+      >
+        <p-button
+          [label]="'View' | translate"
+          severity="secondary"
+          size="small"
+          class="demo-plot-view-btn"
+          [attr.data-plot-code]="row.code"
+          (onClick)="onSelectPlot(row)"
+        />
+      </ng-template>
+    </app-table>
+  </section>
+
+  <!-- Section 11: Shared App-Pagination Showcase -->
+  <section
+    class="demo-section flex flex-col gap-4 mt-6"
+    aria-labelledby="section-pagination-showcase-heading"
+  >
+    <div class="flex flex-col gap-1">
+      <h2 id="section-pagination-showcase-heading" class="text-xl font-semibold text-color">
+        {{ 'Shared Pagination Component (app-pagination)' | translate }}
+      </h2>
+      <p class="text-muted-color text-sm">
+        {{
+          'Demonstrates controlled navigation, page size selection (12, 25, 50), responsive 375px layout, and zero-record auto-hide.'
+            | translate
+        }}
+      </p>
+    </div>
+
+    <!-- Controls for TotalRecords and PageIndex simulation -->
+    <div
+      class="flex flex-wrap items-center gap-3 p-4 rounded-lg border border-[var(--app-border-color)] bg-[var(--app-surface-color)]"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-semibold text-color mr-1">
+          {{ 'Total Records' | translate }}:
+        </span>
+        <p-button
+          id="btn-pagination-total-120"
+          size="small"
+          [severity]="demoPaginationTotalRecords() === 120 ? 'primary' : 'secondary'"
+          [label]="'120 records' | translate"
+          (onClick)="setDemoPaginationTotal(120)"
+        />
+        <p-button
+          id="btn-pagination-total-25"
+          size="small"
+          [severity]="demoPaginationTotalRecords() === 25 ? 'primary' : 'secondary'"
+          [label]="'25 records' | translate"
+          (onClick)="setDemoPaginationTotal(25)"
+        />
+        <p-button
+          id="btn-pagination-total-0"
+          size="small"
+          [severity]="demoPaginationTotalRecords() === 0 ? 'primary' : 'secondary'"
+          [label]="'0 records (Hidden)' | translate"
+          (onClick)="setDemoPaginationTotal(0)"
+        />
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 border-l border-[var(--app-divider)] pl-3 ml-1">
+        <p-button
+          id="btn-pagination-page-0"
+          size="small"
+          severity="secondary"
+          [label]="'Page 1 (Index 0)' | translate"
+          (onClick)="setDemoPaginationPage(0)"
+        />
+        <p-button
+          id="btn-pagination-page-1"
+          size="small"
+          severity="secondary"
+          [label]="'Page 2 (Index 1)' | translate"
+          (onClick)="setDemoPaginationPage(1)"
+        />
+      </div>
+    </div>
+
+    <!-- Pagination Wrapper: zero padding/margin on wrapper so when hidden it leaves 0 space -->
+    <div id="demo-pagination-container">
+      <app-pagination
+        [pageIndex]="demoPaginationPageIndex()"
+        [pageSize]="demoPaginationPageSize()"
+        [totalRecords]="demoPaginationTotalRecords()"
+        [listName]="demoPaginationListName()"
+        (pageChange)="onDemoPaginationChange($event)"
+      />
+    </div>
+
+    <!-- Event Inspection Panel -->
+    <div
+      class="p-4 rounded-lg border border-[var(--app-divider)] bg-[var(--app-page-bg)] flex flex-col gap-2"
+    >
+      <div class="flex items-center justify-between">
+        <span class="text-xs font-semibold text-color">
+          {{ 'Page Navigation Event Monitor' | translate }}
+        </span>
+        <span id="demo-pagination-event-count" class="text-xs font-medium text-color">
+          {{ totalEventsReceivedKey | translate: { count: demoPaginationEventCount() } }}
+        </span>
+      </div>
+
+      <div class="text-xs text-muted-color">
+        @if (demoPaginationLastEvent(); as lastEvent) {
+          <div
+            id="demo-pagination-last-event"
+            class="flex flex-wrap gap-4 font-mono bg-[var(--app-surface-raised)] border border-[var(--app-divider)] p-3 rounded"
+          >
+            <span>{{ pageIndexKey | translate: { pageIndex: lastEvent.pageIndex } }}</span>
+            <span>{{ pageSizeKey | translate: { pageSize: lastEvent.pageSize } }}</span>
+            <span>{{ firstOffsetKey | translate: { first: lastEvent.first } }}</span>
+          </div>
+        } @else {
+          <span id="demo-pagination-no-events">
+            {{ 'No events emitted yet.' | translate }}
+          </span>
+        }
+      </div>
+    </div>
+  </section>
+</div>

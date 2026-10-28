@@ -1,0 +1,250 @@
+import { RouterChildModel } from './models/router-item.model';
+import { ROUTES_REGISTRY } from './constants/routes.constants';
+
+interface FsModule {
+  readFileSync: (path: string, encoding: string) => string;
+}
+
+interface PathModule {
+  resolve: (...paths: string[]) => string;
+}
+
+interface NodeRequire {
+  (id: 'fs'): FsModule;
+  (id: 'path'): PathModule;
+}
+
+declare const require: NodeRequire;
+declare const process: { cwd: () => string };
+
+const fs = require('fs');
+const path = require('path');
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function parseJson(content: string): Record<string, unknown> {
+  const parsed: unknown = JSON.parse(content);
+  if (isRecord(parsed)) {
+    return parsed;
+  }
+  return {};
+}
+
+function getFlatKeySet(obj: Record<string, unknown>, prefix = ''): Set<string> {
+  const result = new Set<string>();
+  for (const [key, value] of Object.entries(obj)) {
+    const fullKey = prefix ? `${prefix}.${key}` : key;
+    if (isRecord(value)) {
+      const nested = getFlatKeySet(value, fullKey);
+      for (const k of nested) {
+        result.add(k);
+      }
+    } else {
+      result.add(fullKey);
+    }
+  }
+  return result;
+}
+
+export function validateRegistryStructure(
+  registry: RouterChildModel,
+  ancestorPaths: string[] = [],
+): void {
+  const siblingPaths = new Set<string>();
+
+  for (const [key, item] of Object.entries(registry)) {
+    if (item.path === undefined) {
+      throw new Error(`Route "${key}" is missing path.`);
+    }
+
+    if (siblingPaths.has(item.path)) {
+      throw new Error(`Duplicate sibling path "${item.path}" at route "${key}".`);
+    }
+    siblingPaths.add(item.path);
+
+    if (item.protected !== false) {
+      throw new Error(`Route "${key}" must explicitly have protected: false.`);
+    }
+
+    if (item.role !== undefined) {
+      throw new Error(`Route "${key}" must not specify role.`);
+    }
+
+    if (!item.title || typeof item.title !== 'string' || item.title.trim().length === 0) {
+      throw new Error(`Route "${key}" title must be a non-empty string.`);
+    }
+
+    const child = item.child;
+    const hasChild = child !== undefined && Object.keys(child).length > 0;
+    const hasRouter = item.router !== undefined;
+
+    if (hasChild && !hasRouter) {
+      if (child) {
+        validateRegistryStructure(child, [...ancestorPaths, item.path]);
+      }
+    } else if (!hasChild && hasRouter) {
+      const expectedRouter = '/' + [...ancestorPaths, item.path].filter((p) => p !== '').join('/');
+      if (item.router !== expectedRouter) {
+        throw new Error(
+          `Route "${key}" router mismatch. Expected "${expectedRouter}", got "${item.router}".`,
+        );
+      }
+    } else if (hasChild && hasRouter) {
+      const expectedRouter = '/' + [...ancestorPaths, item.path].filter((p) => p !== '').join('/');
+      if (item.router !== expectedRouter) {
+        throw new Error(
+          `Route "${key}" router mismatch. Expected "${expectedRouter}", got "${item.router}".`,
+        );
+      }
+      if (child) {
+        validateRegistryStructure(child, [...ancestorPaths, item.path]);
+      }
+    } else {
+      throw new Error(
+        `Route "${key}" is invalid: must be either a link with router or group with child.`,
+      );
+    }
+  }
+}
+
+export function validateRegistryI18nKeys(registry: RouterChildModel, viKeys: Set<string>): void {
+  for (const [key, item] of Object.entries(registry)) {
+    if (item.title) {
+      if (!viKeys.has(item.title)) {
+        throw new Error(`Title key "${item.title}" for route "${key}" is missing in vi.json.`);
+      }
+    }
+    if (item.child) {
+      validateRegistryI18nKeys(item.child, viKeys);
+    }
+  }
+}
+
+describe('RoutesRegistry', () => {
+  it('should validate structure invariants of ROUTES_REGISTRY', () => {
+    expect(() => validateRegistryStructure(ROUTES_REGISTRY)).not.toThrow();
+  });
+
+  it('should pass recursive structural validation on valid nested fixture', () => {
+    const validNestedFixture: RouterChildModel = {
+      admin: {
+        path: 'admin',
+        title: 'nav.admin',
+        protected: false,
+        child: {
+          users: {
+            path: 'users',
+            title: 'nav.adminUsers',
+            protected: false,
+            router: '/admin/users',
+          },
+        },
+      },
+    };
+
+    expect(() => validateRegistryStructure(validNestedFixture)).not.toThrow();
+  });
+
+  it('should fail structural validation on nested fixture with invalid router path', () => {
+    const invalidNestedFixture: RouterChildModel = {
+      admin: {
+        path: 'admin',
+        title: 'nav.admin',
+        protected: false,
+        child: {
+          users: {
+            path: 'users',
+            title: 'nav.adminUsers',
+            protected: false,
+            router: '/users', // Invalid: should be '/admin/users'
+          },
+        },
+      },
+    };
+
+    expect(() => validateRegistryStructure(invalidNestedFixture)).toThrowError(/router mismatch/);
+  });
+
+  it('should reject route with missing path or duplicate sibling paths', () => {
+    const duplicatePathFixture: RouterChildModel = {
+      p1: {
+        path: 'dup',
+        router: '/dup',
+        title: 'nav.p1',
+        protected: false,
+      },
+      p2: {
+        path: 'dup',
+        router: '/dup',
+        title: 'nav.p2',
+        protected: false,
+      },
+    };
+
+    expect(() => validateRegistryStructure(duplicatePathFixture)).toThrowError(
+      /Duplicate sibling path/,
+    );
+  });
+
+  it('should reject route when protected is not false', () => {
+    const protectedTrueFixture: RouterChildModel = {
+      p1: {
+        path: 'p1',
+        router: '/p1',
+        title: 'nav.p1',
+        protected: true,
+      },
+    };
+
+    expect(() => validateRegistryStructure(protectedTrueFixture)).toThrowError(
+      /must explicitly have protected: false/,
+    );
+  });
+
+  it('should reject route with role specified', () => {
+    const roleFixture: RouterChildModel = {
+      p1: {
+        path: 'p1',
+        router: '/p1',
+        title: 'nav.p1',
+        protected: false,
+        role: ['CooperativeRepresentative'],
+      },
+    };
+
+    expect(() => validateRegistryStructure(roleFixture)).toThrowError(/must not specify role/);
+  });
+
+  it('should reject route with empty title', () => {
+    const invalidTitleFixture: RouterChildModel = {
+      p1: {
+        path: 'p1',
+        router: '/p1',
+        title: '',
+        protected: false,
+      },
+    };
+
+    expect(() => validateRegistryStructure(invalidTitleFixture)).toThrowError(
+      /must be a non-empty string/,
+    );
+  });
+
+  it('should validate all ROUTES_REGISTRY title keys exist in real vi.json', () => {
+    const viPath = path.resolve(process.cwd(), 'public/i18n/vi.json');
+    const viContent = fs.readFileSync(viPath, 'utf-8');
+    const viKeys = getFlatKeySet(parseJson(viContent));
+
+    expect(() => validateRegistryI18nKeys(ROUTES_REGISTRY, viKeys)).not.toThrow();
+  });
+
+  it('should fail validateRegistryI18nKeys when a title key is missing in vi.json', () => {
+    const allKeys = ['Home', 'Demo', 'Login', '403 - Forbidden', '404 - Not Found'];
+    const incompleteViKeys = new Set(allKeys.filter((k) => k !== 'Login'));
+    expect(() => validateRegistryI18nKeys(ROUTES_REGISTRY, incompleteViKeys)).toThrowError(
+      /missing in vi\.json/,
+    );
+  });
+});

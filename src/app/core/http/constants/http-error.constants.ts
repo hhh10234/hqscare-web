@@ -1,0 +1,113 @@
+/**
+ * Centralized HTTP error constants and partial mappings from backend error codes and HTTP statuses to English text translation keys.
+ * Used for typed partial lookups and localized error message resolution.
+ */
+
+/**
+ * Partial mapping from backend error codes to standard English text translation keys.
+ */
+export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
+  'Auth.Unauthorized': 'Unauthorized request.',
+  'Auth.Forbidden': 'You do not have permission to perform this action.',
+  'Auth.RefreshTokenReused': 'Refresh token was reused.',
+  'Auth.InvalidRefreshToken': 'Refresh token is invalid or expired.',
+  'Auth.RefreshToken.Required': 'Refresh token is required.',
+  'User.InvalidCredentials': 'Username or password is incorrect.',
+  'User.AccountLocked': 'Your account has been locked. Please contact administrator.',
+  'User.AccountLockedTemporarily':
+    'Account is temporarily locked due to multiple failed login attempts. Please try again later.',
+  'User.UsernameAlreadyExists': 'This username is already in use.',
+  'User.Username.Required': 'Username is required.',
+  'User.Username.InvalidFormat': 'Invalid username format.',
+  'User.Username.TooShort': 'Username is too short.',
+  'User.Username.TooLong': 'Username is too long.',
+  'User.EmailAlreadyExists': 'This email is already in use.',
+  'User.Email.Required': 'Email is required.',
+  'User.Email.InvalidFormat': 'Invalid email format.',
+  'User.Email.TooLong': 'Email is too long.',
+  'User.Password.Required': 'Password is required.',
+  'User.Password.TooShort': 'Password is too short.',
+  'User.Password.MissingUppercase': 'Password must contain at least one uppercase letter.',
+  'User.Password.MissingLowercase': 'Password must contain at least one lowercase letter.',
+  'User.Password.MissingDigit': 'Password must contain at least one digit.',
+  'User.Password.MissingSpecialChar': 'Password must contain at least one special character.',
+  'User.FullName.Required': 'Full name is required.',
+  'User.FullName.TooLong': 'Full name is too long.',
+  'User.PhoneNumber.TooLong': 'Phone number is too long.',
+  'User.PhoneNumber.InvalidFormat': 'Invalid phone number format.',
+  'Common.ConcurrencyConflict': 'Concurrency conflict. Please try again.',
+  'Common.UnexpectedError': 'An unexpected system error occurred.',
+  'Common.TooManyRequests': 'System is busy due to too many requests. Please try again later.',
+  'Common.EndpointNotFound': 'API endpoint not found.',
+  'Common.MethodNotAllowed': 'HTTP method not allowed.',
+  'Common.UnsupportedMediaType': 'Unsupported media type.',
+  'Common.ValidationFailed': 'Submitted data is invalid.',
+  'Common.InvalidJsonFormat': 'Invalid JSON format.',
+  'Common.InvalidInputType': 'Invalid input type.',
+  'Common.InvalidInput': 'Invalid input data.',
+};
+
+/**
+ * Partial mapping from HTTP status codes to standard English text translation keys.
+ */
+export const HTTP_STATUS_MESSAGES: Readonly<Partial<Record<number, string>>> = {
+  400: 'Invalid request.',
+  401: 'Unauthorized request.',
+  403: 'You do not have permission to perform this action.',
+  404: 'Requested resource not found.',
+  409: 'Data conflict.',
+  429: 'System is busy due to too many requests. Please try again later.',
+  500: 'Internal server error. Please try again later.',
+};
+
+/**
+ * Standard English text key for network connection failures (status 0).
+ */
+export const NETWORK_ERROR_MESSAGE =
+  'Could not connect to server. Please check your network connection.';
+
+/**
+ * Standard English text key for unclassified or unexpected errors.
+ */
+export const UNKNOWN_ERROR_MESSAGE = 'An unexpected error occurred.';
+
+/**
+ * English translation key template for appending RFC 9457 traceId suffix.
+ */
+export const TRACE_ID_SUFFIX_TEMPLATE = ' (Trace ID: {{traceId}})';
+
+/**
+ * Safely retrieves the mapped English error message key for a backend error code.
+ * Uses own property lookup to prevent prototype pollution from keys like 'toString' or 'constructor'.
+ *
+ * @param {string | undefined | null} code - The backend error code string to look up.
+ * @returns {string | undefined} The corresponding English text key, or undefined if unmapped or inherited.
+ */
+export function getBackendErrorMessageKey(code: string | undefined | null): string | undefined {
+  if (!code || typeof code !== 'string') {
+    return undefined;
+  }
+  if (!Object.prototype.hasOwnProperty.call(BACKEND_ERROR_MESSAGES, code)) {
+    return undefined;
+  }
+  const key = BACKEND_ERROR_MESSAGES[code];
+  return typeof key === 'string' ? key : undefined;
+}
+
+/**
+ * Safely retrieves the mapped English error message key for an HTTP status code.
+ * Uses own property lookup to prevent prototype pollution.
+ *
+ * @param {number | undefined | null} status - The HTTP status code number to look up.
+ * @returns {string | undefined} The corresponding English text key, or undefined if unmapped or inherited.
+ */
+export function getHttpStatusMessageKey(status: number | undefined | null): string | undefined {
+  if (status === null || status === undefined || typeof status !== 'number') {
+    return undefined;
+  }
+  if (!Object.prototype.hasOwnProperty.call(HTTP_STATUS_MESSAGES, status)) {
+    return undefined;
+  }
+  const key = HTTP_STATUS_MESSAGES[status];
+  return typeof key === 'string' ? key : undefined;
+}

@@ -1,0 +1,37 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__primeng__get_tailwind_guide",
+      "mcp__primeng__get_passthrough_guide",
+      "mcp__chrome-devtools__new_page",
+      "mcp__chrome-devtools__press_key"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-web.ps1\"",
+            "timeout": 60,
+            "statusMessage": "Formatting web source file..."
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$CLAUDE_PROJECT_DIR/.claude/hooks/build-check.ps1\"",
+            "timeout": 600,
+            "statusMessage": "Running ng build / ng lint after web edits..."
+          }
+        ]
+      }
+    ]
+  }
+}

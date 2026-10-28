@@ -1,0 +1,50 @@
+import { Routes } from '@angular/router';
+import { routeFor } from '@core/routing/route-for';
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { AppLayout } from './layout/app-layout';
+
+export const routes: Routes = [
+  // 0. Technical redirect root "/" -> /auth/login
+  {
+    path: '',
+    pathMatch: 'full',
+    redirectTo: ROUTES_REGISTRY.login.router,
+  },
+
+  // 1. Nhánh Shell Layout (chứa các trang có AppLayout, không ngụ ý yêu cầu auth)
+  {
+    path: '',
+    component: AppLayout,
+    children: [
+      {
+        path: '',
+        loadChildren: () =>
+          import('@features/landing/landing.routes').then((m) => m.LANDING_ROUTES),
+      },
+      {
+        path: '',
+        loadChildren: () => import('@features/demo/demo.routes').then((m) => m.DEMO_ROUTES),
+      },
+    ],
+  },
+
+  // 2. Nhánh Auth (độc lập, không có AppLayout, nạp lazy qua loadChildren)
+  {
+    path: '',
+    loadChildren: () => import('@features/auth/auth.routes').then((m) => m.AUTH_ROUTES),
+  },
+
+  // 3. Nhánh Standalone Pages (không có AppLayout, nạp lazy qua loadComponent)
+  routeFor(ROUTES_REGISTRY.forbidden, {
+    loadComponent: () => import('@features/forbidden/forbidden').then((m) => m.Forbidden),
+  }),
+  routeFor(ROUTES_REGISTRY.notFound, {
+    loadComponent: () => import('@features/not-found/not-found').then((m) => m.NotFound),
+  }),
+
+  // 4. Wildcard redirection
+  {
+    path: '**',
+    redirectTo: ROUTES_REGISTRY.notFound.router,
+  },
+];
