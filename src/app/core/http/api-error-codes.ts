@@ -15,11 +15,29 @@ export const API_ERROR_CODES = {
    */
   Auth_Forbidden: 'Auth.Forbidden',
   /**
+   * The password reset code is invalid, expired, already consumed, exhausted, or the associated account does not exist or is inactive.
+   * HTTP 401 | Default location hint: errorCode
+   * Conditions: Account does not exist, is inactive or soft-deleted, password reset code is incorrect, expired, already consumed, or exceeded maximum failed attempts (5).
+   */
+  Auth_InvalidPasswordResetCode: 'Auth.InvalidPasswordResetCode',
+  /**
    * The refresh token is invalid, expired, or belongs to a revoked user/session.
    * HTTP 401 | Default location hint: errorCode
    * Conditions: Refresh token is not found, expired, or invalidated by user-wide revocation or session logout. Distinct from token reuse.
    */
   Auth_InvalidRefreshToken: 'Auth.InvalidRefreshToken',
+  /**
+   * Password reset code format is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Password reset code does not match exactly 6 numeric digits.
+   */
+  Auth_PasswordResetCode_InvalidFormat: 'Auth.PasswordResetCode.InvalidFormat',
+  /**
+   * Password reset code is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Password reset code parameter is missing, null, or empty string.
+   */
+  Auth_PasswordResetCode_Required: 'Auth.PasswordResetCode.Required',
   /**
    * Refresh token is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -38,6 +56,145 @@ export const API_ERROR_CODES = {
    * Conditions: Request lacks valid JWT Bearer token, signature is invalid, token expired, or session was revoked.
    */
   Auth_Unauthorized: 'Auth.Unauthorized',
+  /**
+   * Total allocated quantity exceeds purchased quantity.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The sum of allocated quantities across all orchard demands exceeds the purchased quantity for the campaign item.
+   */
+  CampaignItem_AllocationExceedsPurchasedQuantity:
+    'CampaignItem.AllocationExceedsPurchasedQuantity',
+  /**
+   * Required contextual input demands could not be resolved or contain mismatched campaign item references.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to allocate input demand when contextual demands are unresolved or do not match the campaign item.
+   */
+  CampaignItem_ContextResolutionFailed: 'CampaignItem.ContextResolutionFailed',
+  /**
+   * The campaign item was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified campaign item identifier does not exist.
+   */
+  CampaignItem_NotFound: 'CampaignItem.NotFound',
+  /**
+   * Purchased quantity and unit price are required upon purchase confirmation.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Confirming purchase with missing or negative purchased quantity or unit price.
+   */
+  CampaignItem_PurchasedQuantityAndPriceRequired: 'CampaignItem.PurchasedQuantityAndPriceRequired',
+  /**
+   * Cancellation reason is required when cancelling a care task.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to cancel a care task with an empty or whitespace cancellation reason.
+   */
+  CareTask_CancellationReasonRequired: 'CareTask.CancellationReasonRequired',
+  /**
+   * Completion report requires at least one photo attachment.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to complete a care task without providing at least one valid photo attachment ID, or verifying a task without a current completion report.
+   */
+  CareTask_CompletionReportRequired: 'CareTask.CompletionReportRequired',
+  /**
+   * Routine care task requires an active crop season.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to create a RoutineCare task linked to a CropSeason that is not in Active status.
+   */
+  CareTask_CropSeasonNotActive: 'CareTask.CropSeasonNotActive',
+  /**
+   * Routine care task requires a crop season and crop season stage.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create a RoutineCare task without a valid CropSeasonId and CropSeasonStageId.
+   */
+  CareTask_CropSeasonRequired: 'CareTask.CropSeasonRequired',
+  /**
+   * Care task target or linked entity belongs to a different orchard or invalid scope.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Target Zone, Row, Plant, SpecificPlants item, CropSeason, ExpectedCare, Finding, Worker, or InventoryItem does not match the task's MemberOrchardId or TargetScope.
+   */
+  CareTask_CrossOrchardTarget: 'CareTask.CrossOrchardTarget',
+  /**
+   * Care task execution details are locked after the task has started.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to modify ExecutionDate, TargetScope, Targets, WorkInstructions, or planned resources when Status is no longer Scheduled.
+   */
+  CareTask_DetailsLockedAfterStart: 'CareTask.DetailsLockedAfterStart',
+  /**
+   * Duplicate inventory item or worker on the same care task.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to allocate the same InventoryItemId or join the same WorkerId twice on the same CareTask.
+   */
+  CareTask_DuplicateAssignment: 'CareTask.DuplicateAssignment',
+  /**
+   * Insufficient reserved material quantity to release.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to release a material reservation quantity greater than the item's current ReservedQuantity.
+   */
+  CareTask_InsufficientMaterialReservation: 'CareTask.InsufficientMaterialReservation',
+  /**
+   * Planned resource quantity is invalid.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: PlannedQuantity is less than or equal to zero.
+   */
+  CareTask_InvalidPlannedQuantity: 'CareTask.InvalidPlannedQuantity',
+  /**
+   * Task resource quantity is invalid.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: PlannedQuantity is less than or equal to zero, or actual/returned/damaged/lost quantity is negative.
+   */
+  CareTask_InvalidResourceQuantity: 'CareTask.InvalidResourceQuantity',
+  /**
+   * Invalid care task lifecycle status transition.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to perform an operation or status transition not permitted from the current CareTaskStatus.
+   */
+  CareTask_InvalidStatusTransition: 'CareTask.InvalidStatusTransition',
+  /**
+   * Worker invitation token or state is invalid.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The worker invitation token hash or protected token is empty, invalid, or the invitation is inactive.
+   */
+  CareTask_InvitationInvalid: 'CareTask.InvitationInvalid',
+  /**
+   * Worker invitation can only be activated when the task is Scheduled or InProgress.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to activate or use a worker invitation when CareTaskStatus is Completed, Verified, or Cancelled, or when ExecutionMethod is Personal.
+   */
+  CareTask_InvitationNotAllowed: 'CareTask.InvitationNotAllowed',
+  /**
+   * The care task was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The requested care task ID does not exist in the database.
+   */
+  CareTask_NotFound: 'CareTask.NotFound',
+  /**
+   * Only the orchard owner can verify or request rework on a care task.
+   * HTTP 403 | Default location hint: errorCode
+   * Conditions: A user who is not the owner of the member orchard attempts to verify or request rework on a care task.
+   */
+  CareTask_OnlyOwnerCanVerify: 'CareTask.OnlyOwnerCanVerify',
+  /**
+   * Execution date cannot be in the past when rescheduling a care task.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to reschedule a Scheduled care task to a new ExecutionDate earlier than today in Vietnam timezone.
+   */
+  CareTask_PastExecutionDateNotAllowed: 'CareTask.PastExecutionDateNotAllowed',
+  /**
+   * Rework reason is required when requesting rework.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to request rework on a completed care task with an empty or whitespace reason.
+   */
+  CareTask_ReworkReasonRequired: 'CareTask.ReworkReasonRequired',
+  /**
+   * Reusable tool reconciliation quantities do not equal planned quantity.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: During verification, ReturnedQuantity + DamagedQuantity + LostQuantity does not equal PlannedQuantity for a tool resource.
+   */
+  CareTask_ToolQuantityMismatch: 'CareTask.ToolQuantityMismatch',
+  /**
+   * Corrective care task requires a chosen treatment and an active finding.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Creating a Corrective care task without ChosenTreatment or without an active Finding.
+   */
+  CareTask_TreatmentRequired: 'CareTask.TreatmentRequired',
   /**
    * The record was modified by another user.
    * HTTP 409 | Default location hint: errorCode
@@ -129,6 +286,228 @@ export const API_ERROR_CODES = {
    */
   Common_ValidationFailed: 'Common.ValidationFailed',
   /**
+   * Allocated quantity cannot be negative.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Allocated quantity is strictly less than zero.
+   */
+  ContractAllocation_NegativeAllocatedQuantity: 'ContractAllocation.NegativeAllocatedQuantity',
+  /**
+   * The contract allocation was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified contract allocation identifier does not exist or does not belong to the orchard.
+   */
+  ContractAllocation_NotFound: 'ContractAllocation.NotFound',
+  /**
+   * The contract item was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified contract item identifier does not exist.
+   */
+  ContractItem_NotFound: 'ContractItem.NotFound',
+  /**
+   * Quality criteria is mandatory and cannot be empty.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Contract item quality criteria is null, empty, or whitespace.
+   */
+  ContractItem_QualityCriteriaRequired: 'ContractItem.QualityCriteriaRequired',
+  /**
+   * An active crop season already exists for this zone and variety.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to activate or open a crop season when one is already active in the same zone.
+   */
+  CropSeason_ActiveSeasonAlreadyExists: 'CropSeason.ActiveSeasonAlreadyExists',
+  /**
+   * An active stage already exists for this crop season.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to activate multiple stages concurrently within a single crop season.
+   */
+  CropSeason_ActiveStageAlreadyExists: 'CropSeason.ActiveStageAlreadyExists',
+  /**
+   * Care plan adjustment reason cannot be empty.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to adjust a care plan rule without providing a mandatory justification.
+   */
+  CropSeason_AdjustmentReasonRequired: 'CropSeason.AdjustmentReasonRequired',
+  /**
+   * Care action was not found in the seasonal care plan.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: Attempting to adjust an action that is not present in the current care plan.
+   */
+  CropSeason_CareActionNotFound: 'CropSeason.CareActionNotFound',
+  /**
+   * Seasonal care plan has already been applied to this crop season.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to apply a care plan to a crop season that already has an existing care plan.
+   */
+  CropSeason_CarePlanAlreadyApplied: 'CropSeason.CarePlanAlreadyApplied',
+  /**
+   * Operational expense cannot reference a crop season from a different member orchard.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to associate an operational expense with a crop season belonging to another orchard.
+   */
+  CropSeason_CrossOrchardExpense: 'CropSeason.CrossOrchardExpense',
+  /**
+   * Initial seasonal stage does not belong to the selected current lifecycle stage.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create a crop season with an initial seasonal stage not matching the lifecycle stage.
+   */
+  CropSeason_InitialSeasonalStageMismatch: 'CropSeason.InitialSeasonalStageMismatch',
+  /**
+   * Season end date must be greater than or equal to start date.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to close or set a season end date earlier than the start date.
+   */
+  CropSeason_InvalidDates: 'CropSeason.InvalidDates',
+  /**
+   * Invalid crop season stage transition.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting an invalid stage lifecycle state transition (e.g. from closed to active).
+   */
+  CropSeason_InvalidStageTransition: 'CropSeason.InvalidStageTransition',
+  /**
+   * Keep decision requires a non-empty reason and a future review date.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to retain current stage without reason or with non-future review date.
+   */
+  CropSeason_KeepReviewRequiresReasonAndNextDate: 'CropSeason.KeepReviewRequiresReasonAndNextDate',
+  /**
+   * The crop season was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The requested crop season ID does not exist in the database.
+   */
+  CropSeason_NotFound: 'CropSeason.NotFound',
+  /**
+   * Field observations cannot be empty.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to record a stage review without entering field observations.
+   */
+  CropSeason_ObservationsRequired: 'CropSeason.ObservationsRequired',
+  /**
+   * Expected date is required for one-time care action.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to schedule one-time care action without concrete date supplied by orchard owner.
+   */
+  CropSeason_OneTimeExpectedDateRequired: 'CropSeason.OneTimeExpectedDateRequired',
+  /**
+   * Season name cannot be empty.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create or update a crop season without a season name.
+   */
+  CropSeason_SeasonNameRequired: 'CropSeason.SeasonNameRequired',
+  /**
+   * Operation requires an active crop season.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to apply care plans, adjust tasks, or review stages on a closed season.
+   */
+  CropSeason_SeasonNotActive: 'CropSeason.SeasonNotActive',
+  /**
+   * Crop season stage was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: Attempting to review or transition a stage ID that does not exist in the crop season.
+   */
+  CropSeason_StageNotFound: 'CropSeason.StageNotFound',
+  /**
+   * Cannot transition or close stage while unfinished care tasks remain.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to transition stage before all tasks are verified or cancelled with reason.
+   */
+  CropSeason_UnfinishedTasksRemain: 'CropSeason.UnfinishedTasksRemain',
+  /**
+   * Required contextual entities could not be resolved or contain mismatched identifiers.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: One or more required context entities are null or identifier arguments do not match context entity IDs.
+   */
+  DeliveryLot_ContextResolutionFailed: 'DeliveryLot.ContextResolutionFailed',
+  /**
+   * Delivered quantity must be greater than zero.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Delivered quantity is less than or equal to zero.
+   */
+  DeliveryLot_DeliveredQuantityMustBePositive: 'DeliveryLot.DeliveredQuantityMustBePositive',
+  /**
+   * Harvest record does not match the season, zone, or delivering orchard.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: HarvestRecordId is supplied but does not match CropSeasonId, ZoneId, or orchard ownership.
+   */
+  DeliveryLot_HarvestRecordMismatch: 'DeliveryLot.HarvestRecordMismatch',
+  /**
+   * Delivery lot is not in Delivered status for quality inspection.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: DeliveryLot.Status != DeliveryLotStatus.Delivered.
+   */
+  DeliveryLot_InvalidStatusForInspection: 'DeliveryLot.InvalidStatusForInspection',
+  /**
+   * QC mass conservation violation or scale limit exceeded.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: AcceptedQuantity + RejectedQuantity != DeliveredQuantity or scale exceeds 4 decimal places.
+   */
+  DeliveryLot_MassConservationViolation: 'DeliveryLot.MassConservationViolation',
+  /**
+   * The delivery lot was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified delivery lot identifier does not exist or does not belong to the orchard.
+   */
+  DeliveryLot_NotFound: 'DeliveryLot.NotFound',
+  /**
+   * Orchard is not eligible for delivery for this contract item.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Member orchard has neither an active contract allocation nor an open supplementary request for the requested item.
+   */
+  DeliveryLot_OrchardNotEligibleForDelivery: 'DeliveryLot.OrchardNotEligibleForDelivery',
+  /**
+   * Crop season or zone does not belong to the delivering member orchard.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: CropSeason.ZoneId != DeliveryLot.ZoneId or CropSeason.Zone.MemberOrchardId != DeliveryLot.MemberOrchardId.
+   */
+  DeliveryLot_OriginOrchardMismatch: 'DeliveryLot.OriginOrchardMismatch',
+  /**
+   * Quality result conclusion is required for inspection.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: QualityResult is null, empty, or whitespace when performing inspection.
+   */
+  DeliveryLot_QualityResultRequired: 'DeliveryLot.QualityResultRequired',
+  /**
+   * Rejection reason is required when rejected quantity is positive.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: RejectedQuantity > 0 and RejectionReason is empty or null.
+   */
+  DeliveryLot_RejectionReasonRequired: 'DeliveryLot.RejectionReasonRequired',
+  /**
+   * Supplementary request does not match orchard, contract item, or is not in Open status.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: SupplementaryRequestId is supplied but does not match MemberOrchardId, ContractItemId, or is not Open.
+   */
+  DeliveryLot_SupplementaryRequestMismatch: 'DeliveryLot.SupplementaryRequestMismatch',
+  /**
+   * The finding is already resolved.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to modify, transition, or resolve a Finding whose Status is already Resolved.
+   */
+  Finding_AlreadyResolved: 'Finding.AlreadyResolved',
+  /**
+   * Affected target or inspection result belongs to a different orchard.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Affected Zone, Row, Plant, or linked InspectionResult does not belong to the finding's MemberOrchardId.
+   */
+  Finding_CrossOrchardTarget: 'Finding.CrossOrchardTarget',
+  /**
+   * Finding affected scope is invalid or inconsistent with target identifiers.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: AffectedScope does not match the provided AffectedZoneId, AffectedRowId, or AffectedPlantId, or more than one target is set.
+   */
+  Finding_InvalidScope: 'Finding.InvalidScope',
+  /**
+   * The abnormal finding was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The requested finding ID does not exist in the database.
+   */
+  Finding_NotFound: 'Finding.NotFound',
+  /**
+   * Finding description or observation content is required.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create a Finding with an empty Description, or adding a FindingObservation with an empty Observation.
+   */
+  Finding_ObservationRequired: 'Finding.ObservationRequired',
+  /**
    * The fruit type is already active.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to activate a fruit type that is already in Active status.
@@ -147,6 +526,365 @@ export const API_ERROR_CODES = {
    */
   FruitType_NotFound: 'FruitType.NotFound',
   /**
+   * Cannot delete or alter referenced harvest grade.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to delete or alter a harvest grade that is referenced by harvest records or summary reports.
+   */
+  HarvestGrade_CannotDeleteReferenced: 'HarvestGrade.CannotDeleteReferenced',
+  /**
+   * Description exceeds maximum allowed length.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Description exceeds 500 characters.
+   */
+  HarvestGrade_DescriptionExceedsLength: 'HarvestGrade.DescriptionExceedsLength',
+  /**
+   * Duplicate harvest grade name in orchard and variety.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to create or update a harvest grade with a name already existing for the same orchard and variety.
+   */
+  HarvestGrade_DuplicateName: 'HarvestGrade.DuplicateName',
+  /**
+   * Grade name exceeds maximum allowed length.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Grade name exceeds 50 characters.
+   */
+  HarvestGrade_GradeNameExceedsLength: 'HarvestGrade.GradeNameExceedsLength',
+  /**
+   * Grade name is required.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Grade name is null, empty, or whitespace.
+   */
+  HarvestGrade_GradeNameRequired: 'HarvestGrade.GradeNameRequired',
+  /**
+   * Invalid harvest grade display order.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The specified grade order is less than or equal to zero.
+   */
+  HarvestGrade_InvalidOrder: 'HarvestGrade.InvalidOrder',
+  /**
+   * Invalid harvest grade lifecycle status transition.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to transition from Retired back to Active.
+   */
+  HarvestGrade_InvalidStatusTransition: 'HarvestGrade.InvalidStatusTransition',
+  /**
+   * Member orchard identifier is required for harvest grade.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Member orchard identifier is Guid.Empty.
+   */
+  HarvestGrade_MemberOrchardIdRequired: 'HarvestGrade.MemberOrchardIdRequired',
+  /**
+   * The harvest grade was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified harvest grade ID does not exist.
+   */
+  HarvestGrade_NotFound: 'HarvestGrade.NotFound',
+  /**
+   * Orchard ownership mismatch for harvest grade.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The harvest grade does not belong to the orchard owned by the current user.
+   */
+  HarvestGrade_OrchardOwnershipMismatch: 'HarvestGrade.OrchardOwnershipMismatch',
+  /**
+   * Variety identifier is required for harvest grade.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Variety identifier is Guid.Empty.
+   */
+  HarvestGrade_VarietyIdRequired: 'HarvestGrade.VarietyIdRequired',
+  /**
+   * Harvest grade identifier is required for grade quantity line.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The harvest grade ID is Guid.Empty.
+   */
+  HarvestGradeQuantity_HarvestGradeIdRequired: 'HarvestGradeQuantity.HarvestGradeIdRequired',
+  /**
+   * Harvest record identifier is required for grade quantity line.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The harvest record ID is Guid.Empty.
+   */
+  HarvestGradeQuantity_HarvestRecordIdRequired: 'HarvestGradeQuantity.HarvestRecordIdRequired',
+  /**
+   * Accumulation arithmetic overflow during quantity summation.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Summation of grade breakdown quantities and discarded quantity exceeds decimal capacity.
+   */
+  HarvestRecord_AccumulationOverflow: 'HarvestRecord.AccumulationOverflow',
+  /**
+   * Correction reason exceeds maximum allowed length.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Correction reason exceeds 500 characters.
+   */
+  HarvestRecord_CorrectionReasonExceedsLength: 'HarvestRecord.CorrectionReasonExceedsLength',
+  /**
+   * Correction reason is mandatory for closed season correction.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to correct a harvest record in a closed crop season without providing a non-empty correction reason.
+   */
+  HarvestRecord_CorrectionReasonRequired: 'HarvestRecord.CorrectionReasonRequired',
+  /**
+   * Crop season ID does not match crop season context.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: cropSeasonId parameter does not match cropSeason.Id.
+   */
+  HarvestRecord_CropSeasonIdMismatch: 'HarvestRecord.CropSeasonIdMismatch',
+  /**
+   * Crop season identifier is required for harvest record.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The crop season ID is Guid.Empty.
+   */
+  HarvestRecord_CropSeasonIdRequired: 'HarvestRecord.CropSeasonIdRequired',
+  /**
+   * Crop season context is required for harvest record invariant validation.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Crop season context is null.
+   */
+  HarvestRecord_CropSeasonRequired: 'HarvestRecord.CropSeasonRequired',
+  /**
+   * Estimated discarded quantity exceeds allowed range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Estimated discarded harvest quantity exceeds 99,999,999,999,999.9999.
+   */
+  HarvestRecord_DiscardedQuantityExceedsAllowedRange:
+    'HarvestRecord.DiscardedQuantityExceedsAllowedRange',
+  /**
+   * Estimated discarded quantity must be non-negative.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Estimated discarded harvest quantity is strictly less than zero.
+   */
+  HarvestRecord_DiscardedQuantityMustBeNonNegative:
+    'HarvestRecord.DiscardedQuantityMustBeNonNegative',
+  /**
+   * Estimated discarded quantity scale exceeded.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Estimated discarded harvest quantity has more than 4 significant decimal places.
+   */
+  HarvestRecord_DiscardedQuantityScaleExceeded: 'HarvestRecord.DiscardedQuantityScaleExceeded',
+  /**
+   * Entered quantity exceeds maximum allowed range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Entered harvest quantity exceeds 99,999,999,999,999.9999.
+   */
+  HarvestRecord_EnteredQuantityExceedsAllowedRange:
+    'HarvestRecord.EnteredQuantityExceedsAllowedRange',
+  /**
+   * Entered quantity must be greater than zero.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Entered harvest quantity is less than or equal to zero.
+   */
+  HarvestRecord_EnteredQuantityMustBePositive: 'HarvestRecord.EnteredQuantityMustBePositive',
+  /**
+   * Entered quantity scale exceeded maximum precision.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Entered harvest quantity has more than 4 significant decimal places.
+   */
+  HarvestRecord_EnteredQuantityScaleExceeded: 'HarvestRecord.EnteredQuantityScaleExceeded',
+  /**
+   * Sum of graded and discarded quantities exceeds total harvested.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Sum of all grade breakdown quantities plus discarded quantity is strictly greater than normalized total harvested quantity.
+   */
+  HarvestRecord_ExceedsTotalHarvested: 'HarvestRecord.ExceedsTotalHarvested',
+  /**
+   * Cross-orchard grade assignment is forbidden.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Assigned harvest grade belongs to a different member orchard.
+   */
+  HarvestRecord_GradeCrossOrchardNotAllowed: 'HarvestRecord.GradeCrossOrchardNotAllowed',
+  /**
+   * Grade breakdown quantity exceeds allowed range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: A harvest grade breakdown quantity exceeds 99,999,999,999,999.9999.
+   */
+  HarvestRecord_GradeQuantityExceedsAllowedRange: 'HarvestRecord.GradeQuantityExceedsAllowedRange',
+  /**
+   * Grade breakdown quantity must be positive.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: A harvest grade breakdown quantity is less than or equal to zero.
+   */
+  HarvestRecord_GradeQuantityMustBePositive: 'HarvestRecord.GradeQuantityMustBePositive',
+  /**
+   * Grade breakdown quantity scale exceeded.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: A harvest grade breakdown quantity has more than 4 significant decimal places.
+   */
+  HarvestRecord_GradeQuantityScaleExceeded: 'HarvestRecord.GradeQuantityScaleExceeded',
+  /**
+   * Grade variety does not match season variety.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Selected harvest grade is configured for a different crop variety than the season variety.
+   */
+  HarvestRecord_GradeVarietyMismatch: 'HarvestRecord.GradeVarietyMismatch',
+  /**
+   * Invalid mass measurement unit for harvest record.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The specified measurement unit does not belong to the allowed mass unit codes (KG, TA, TAN).
+   */
+  HarvestRecord_InvalidMassUnit: 'HarvestRecord.InvalidMassUnit',
+  /**
+   * Measurement unit identifier is required for harvest record.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The measurement unit ID is Guid.Empty.
+   */
+  HarvestRecord_MeasurementUnitIdRequired: 'HarvestRecord.MeasurementUnitIdRequired',
+  /**
+   * Normalized quantity overflow after unit conversion.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Entered quantity multiplied by unit conversion factor exceeds 99,999,999,999,999.9999 kg.
+   */
+  HarvestRecord_NormalizedQuantityOverflow: 'HarvestRecord.NormalizedQuantityOverflow',
+  /**
+   * The harvest record was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified harvest record ID does not exist.
+   */
+  HarvestRecord_NotFound: 'HarvestRecord.NotFound',
+  /**
+   * Orchard ownership mismatch for harvest record.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The harvest record does not belong to the orchard owned by the current user.
+   */
+  HarvestRecord_OrchardOwnershipMismatch: 'HarvestRecord.OrchardOwnershipMismatch',
+  /**
+   * Retired grade not allowed for new selection.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to select a retired harvest grade when creating a record or adding a new grade line during correction.
+   */
+  HarvestRecord_RetiredGradeNotAllowedForNewSelection:
+    'HarvestRecord.RetiredGradeNotAllowedForNewSelection',
+  /**
+   * Cannot create harvest record in a closed crop season.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create a new harvest record for a season that is already closed.
+   */
+  HarvestRecord_SeasonClosed: 'HarvestRecord.SeasonClosed',
+  /**
+   * Zone context is required to verify orchard invariants for harvest record.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Crop season zone navigation is null when verifying orchard boundaries.
+   */
+  HarvestRecord_ZoneContextRequired: 'HarvestRecord.ZoneContextRequired',
+  /**
+   * Zone identifier is required for harvest record.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The zone ID is Guid.Empty.
+   */
+  HarvestRecord_ZoneIdRequired: 'HarvestRecord.ZoneIdRequired',
+  /**
+   * Zone does not match crop season zone.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Specified ZoneId does not match the ZoneId configured on the referenced crop season.
+   */
+  HarvestRecord_ZoneMismatchCropSeason: 'HarvestRecord.ZoneMismatchCropSeason',
+  /**
+   * Campaign is already closed or purchased.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting an operation restricted to earlier lifecycle stages on a purchased or closed campaign.
+   */
+  InputCampaign_CampaignAlreadyClosed: 'InputCampaign.CampaignAlreadyClosed',
+  /**
+   * The input campaign is not open for registration.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to register, modify, or withdraw demand when the campaign status is not Open.
+   */
+  InputCampaign_CampaignNotOpen: 'InputCampaign.CampaignNotOpen',
+  /**
+   * Campaign is not ready for purchase confirmation.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to confirm purchase when campaign is not in RegistrationClosed status.
+   */
+  InputCampaign_CampaignNotReadyForPurchase: 'InputCampaign.CampaignNotReadyForPurchase',
+  /**
+   * Cannot publish campaign without items or valid registration deadline.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to publish an input campaign that has no items or whose registration deadline has already passed.
+   */
+  InputCampaign_CannotPublishWithoutItemsOrValidDeadline:
+    'InputCampaign.CannotPublishWithoutItemsOrValidDeadline',
+  /**
+   * Required campaign demands could not be resolved or contain demands belonging to a different campaign.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Confirming purchase when campaign demands are unresolved or belong to another campaign.
+   */
+  InputCampaign_ContextResolutionFailed: 'InputCampaign.ContextResolutionFailed',
+  /**
+   * Offered quantity must be positive for limited offer campaigns.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Campaign mode is QuantityLimitedOffer and offered quantity is less than or equal to zero.
+   */
+  InputCampaign_InvalidOfferedQuantity: 'InputCampaign.InvalidOfferedQuantity',
+  /**
+   * The input campaign was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified input campaign identifier does not exist.
+   */
+  InputCampaign_NotFound: 'InputCampaign.NotFound',
+  /**
+   * Registration deadline has expired.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to register, modify, or withdraw demand after the campaign registration deadline has passed.
+   */
+  InputCampaign_RegistrationDeadlineExpired: 'InputCampaign.RegistrationDeadlineExpired',
+  /**
+   * A demand for this campaign item has already been submitted by the orchard.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Orchard attempts to register multiple demands for the same campaign item.
+   */
+  InputDemand_DemandAlreadySubmitted: 'InputDemand.DemandAlreadySubmitted',
+  /**
+   * Allocated quantity cannot be negative.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Allocated quantity is strictly less than zero.
+   */
+  InputDemand_NegativeAllocatedQuantity: 'InputDemand.NegativeAllocatedQuantity',
+  /**
+   * The input demand record was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified input demand identifier does not exist or does not belong to the orchard.
+   */
+  InputDemand_NotFound: 'InputDemand.NotFound',
+  /**
+   * Requested demand quantity must be greater than zero.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Submitted requested quantity is less than or equal to zero.
+   */
+  InputDemand_QuantityMustBePositive: 'InputDemand.QuantityMustBePositive',
+  /**
+   * Discrepancy reason is required when received quantity differs from handover quantity.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: ReceivedQuantity != HandoverQuantity and DiscrepancyReason is empty or null.
+   */
+  InputHandover_DiscrepancyReasonRequired: 'InputHandover.DiscrepancyReasonRequired',
+  /**
+   * Handover quantity exceeds remaining allocated quantity for the orchard.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create a handover line where HandoverQuantity exceeds the remaining allocated quota.
+   */
+  InputHandover_HandoverExceedsAllocation: 'InputHandover.HandoverExceedsAllocation',
+  /**
+   * Handover quantity exceeds available cooperative stock.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create a handover line where HandoverQuantity exceeds the total received from supplier minus already handed over.
+   */
+  InputHandover_HandoverExceedsAvailableStock: 'InputHandover.HandoverExceedsAvailableStock',
+  /**
+   * Invalid handover status for this operation.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to confirm or modify a handover record that is not in WaitingForConfirmation status.
+   */
+  InputHandover_InvalidHandoverStatus: 'InputHandover.InvalidHandoverStatus',
+  /**
+   * The input handover record was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified input handover identifier does not exist or does not belong to the orchard.
+   */
+  InputHandover_NotFound: 'InputHandover.NotFound',
+  /**
+   * Received quantity is required and must be non-negative.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Confirming handover with missing or negative received quantity.
+   */
+  InputHandover_ReceivedQuantityRequired: 'InputHandover.ReceivedQuantityRequired',
+  /**
    * The input product is already active.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to activate an input product that is already in Active status.
@@ -164,6 +902,108 @@ export const API_ERROR_CODES = {
    * Conditions: The requested input product ID does not exist in the database.
    */
   InputProduct_NotFound: 'InputProduct.NotFound',
+  /**
+   * Inspection target belongs to a different orchard.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Target Zone, Row, or Plant does not belong to the inspection result's MemberOrchardId.
+   */
+  Inspection_CrossOrchardTarget: 'Inspection.CrossOrchardTarget',
+  /**
+   * Inspection date cannot be in the future.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to record an InspectionResult with an InspectionDate later than today in Vietnam timezone.
+   */
+  Inspection_FutureDateNotAllowed: 'Inspection.FutureDateNotAllowed',
+  /**
+   * Inspection scope is invalid or inconsistent with target identifiers.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Scope does not match the provided TargetZoneId, TargetRowId, or TargetPlantId, or more than one target is set.
+   */
+  Inspection_InvalidScope: 'Inspection.InvalidScope',
+  /**
+   * The inspection result was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The requested inspection result ID does not exist in the database.
+   */
+  Inspection_NotFound: 'Inspection.NotFound',
+  /**
+   * Adjustment reason is required.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to record a stock adjustment without providing a mandatory reason.
+   */
+  InventoryItem_AdjustmentReasonRequired: 'InventoryItem.AdjustmentReasonRequired',
+  /**
+   * Inventory item is already retired.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to retire an inventory item that is already in Retired status.
+   */
+  InventoryItem_AlreadyRetired: 'InventoryItem.AlreadyRetired',
+  /**
+   * Insufficient source pool quantity.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to transition tool status when the source pool does not have sufficient quantity.
+   */
+  InventoryItem_InsufficientSourcePool: 'InventoryItem.InsufficientSourcePool',
+  /**
+   * Invalid conversion factor.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create a consumable material with conversion factor less than or equal to zero.
+   */
+  InventoryItem_InvalidConversionFactor: 'InventoryItem.InvalidConversionFactor',
+  /**
+   * Operation is not supported for this inventory item type.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to perform a material operation on a tool or a tool operation on a material.
+   */
+  InventoryItem_InvalidItemType: 'InventoryItem.InvalidItemType',
+  /**
+   * Invalid receipt quantity or price.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to record a stock receipt with package quantity or package price less than or equal to zero.
+   */
+  InventoryItem_InvalidReceiptPrice: 'InventoryItem.InvalidReceiptPrice',
+  /**
+   * Invalid tool purchase price.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to record a tool purchase without a price or with a negative price.
+   */
+  InventoryItem_InvalidToolPrice: 'InventoryItem.InvalidToolPrice',
+  /**
+   * Invalid tool quantity.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to purchase or transition tool with non-positive integer quantity.
+   */
+  InventoryItem_InvalidToolQuantity: 'InventoryItem.InvalidToolQuantity',
+  /**
+   * Invalid tool status transition.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to transition tool status using an unsupported edge or invalid status.
+   */
+  InventoryItem_InvalidTransition: 'InventoryItem.InvalidTransition',
+  /**
+   * Inventory item name is required.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create an inventory item with an empty or whitespace name.
+   */
+  InventoryItem_ItemNameRequired: 'InventoryItem.ItemNameRequired',
+  /**
+   * Physical stock count cannot be negative.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to record a stock adjustment with a negative physical count.
+   */
+  InventoryItem_NegativePhysicalCount: 'InventoryItem.NegativePhysicalCount',
+  /**
+   * The inventory item was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The requested inventory item ID does not exist in the database.
+   */
+  InventoryItem_NotFound: 'InventoryItem.NotFound',
+  /**
+   * Stock unit cannot be changed after movements.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to modify stock unit of an inventory item that already has recorded movements.
+   */
+  InventoryItem_UnitCannotBeChanged: 'InventoryItem.UnitCannotBeChanged',
   /**
    * The orchard is already active.
    * HTTP 409 | Default location hint: errorCode
@@ -212,6 +1052,103 @@ export const API_ERROR_CODES = {
    * Conditions: Deactivating or activating an orchard requires a non-empty explanation.
    */
   MemberOrchard_ReasonRequired: 'MemberOrchard.ReasonRequired',
+  /**
+   * RelatedCareTask entity ID does not match RelatedCareTaskId.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The provided CareTask entity has an Id that differs from RelatedCareTaskId.
+   */
+  OperationalExpense_CareTaskMismatch: 'OperationalExpense.CareTaskMismatch',
+  /**
+   * Expense category cannot be empty.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create an operational expense without a category.
+   */
+  OperationalExpense_CategoryRequired: 'OperationalExpense.CategoryRequired',
+  /**
+   * Operational expense cannot be linked to a care task belonging to a different orchard.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The linked CareTask belongs to a MemberOrchardId different from the operational expense's MemberOrchardId.
+   */
+  OperationalExpense_CrossOrchardCareTask: 'OperationalExpense.CrossOrchardCareTask',
+  /**
+   * Linking to care tasks is deferred and not supported in Batch 4.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to specify non-null RelatedCareTaskId before Batch 5.
+   */
+  OperationalExpense_DeferredTargetNotSupported: 'OperationalExpense.DeferredTargetNotSupported',
+  /**
+   * Operational expense amount must be greater than zero.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create an operational expense with an amount less than or equal to zero.
+   */
+  OperationalExpense_InvalidAmount: 'OperationalExpense.InvalidAmount',
+  /**
+   * The operational expense was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The requested operational expense ID does not exist in the database.
+   */
+  OperationalExpense_NotFound: 'OperationalExpense.NotFound',
+  /**
+   * Related care task entity is required when RelatedCareTaskId is specified.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create an operational expense with a non-null RelatedCareTaskId without providing the CareTask entity.
+   */
+  OperationalExpense_RelatedCareTaskRequired: 'OperationalExpense.RelatedCareTaskRequired',
+  /**
+   * Invalid status transition for orchard supply request.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting an invalid status transition (e.g. publishing an already published request).
+   */
+  OrchardSupplyRequest_InvalidStatusTransition: 'OrchardSupplyRequest.InvalidStatusTransition',
+  /**
+   * The orchard supply request was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified supply request identifier does not exist.
+   */
+  OrchardSupplyRequest_NotFound: 'OrchardSupplyRequest.NotFound',
+  /**
+   * The output commitment was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified output commitment identifier does not exist or does not belong to the orchard.
+   */
+  OutputCommitment_NotFound: 'OutputCommitment.NotFound',
+  /**
+   * Committed quantity must be greater than zero.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Committed quantity is less than or equal to zero.
+   */
+  OutputCommitment_QuantityMustBePositive: 'OutputCommitment.QuantityMustBePositive',
+  /**
+   * Response deadline for this supply request item has expired.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Submitting, revising, or withdrawing a commitment after ResponseDeadline.
+   */
+  OutputCommitment_ResponseDeadlineExpired: 'OutputCommitment.ResponseDeadlineExpired',
+  /**
+   * The output contract has already been completed.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create delivery lots, modify items, or issue requests on a completed contract.
+   */
+  OutputContract_ContractAlreadyCompleted: 'OutputContract.ContractAlreadyCompleted',
+  /**
+   * Contract completion conditions have not been met.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to complete contract when accepted quantity is insufficient, lots remain pending QC, or final handover details are missing.
+   */
+  OutputContract_ContractCompletionConditionsNotMet:
+    'OutputContract.ContractCompletionConditionsNotMet',
+  /**
+   * Contract expiry date cannot precede the signing date.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: ExpiryDate is strictly earlier than SigningDate.
+   */
+  OutputContract_ExpiryDatePrecedesSigning: 'OutputContract.ExpiryDatePrecedesSigning',
+  /**
+   * The output contract was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified output contract identifier does not exist.
+   */
+  OutputContract_NotFound: 'OutputContract.NotFound',
   /**
    * An active plant already exists at this plant position.
    * HTTP 409 | Default location hint: errorCode
@@ -363,6 +1300,327 @@ export const API_ERROR_CODES = {
    * Conditions: The planting row line extends outside or is not contained within the zone polygon.
    */
   PlantingRow_NotWithinZonePolygon: 'PlantingRow.NotWithinZonePolygon',
+  /**
+   * Revenue amount exceeds allowed upper range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Transaction amount exceeds 9,999,999,999,999,999.99.
+   */
+  RevenueTransaction_AmountExceedsAllowedRange: 'RevenueTransaction.AmountExceedsAllowedRange',
+  /**
+   * Revenue transaction amount must be greater than zero.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Transaction amount is less than or equal to zero.
+   */
+  RevenueTransaction_AmountMustBeGreaterThanZero: 'RevenueTransaction.AmountMustBeGreaterThanZero',
+  /**
+   * Revenue amount scale exceeded maximum precision.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Transaction amount has more than 2 decimal digits for VND currency.
+   */
+  RevenueTransaction_AmountScaleExceeded: 'RevenueTransaction.AmountScaleExceeded',
+  /**
+   * Crop season ID does not match crop season context.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: cropSeasonId parameter does not match cropSeason.Id.
+   */
+  RevenueTransaction_CropSeasonIdMismatch: 'RevenueTransaction.CropSeasonIdMismatch',
+  /**
+   * Crop season identifier is required for revenue transaction.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The crop season ID is Guid.Empty.
+   */
+  RevenueTransaction_CropSeasonIdRequired: 'RevenueTransaction.CropSeasonIdRequired',
+  /**
+   * Crop season context is required for revenue transaction.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Crop season context is null.
+   */
+  RevenueTransaction_CropSeasonRequired: 'RevenueTransaction.CropSeasonRequired',
+  /**
+   * Assigned harvest grade is retired or not found.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Specified optional harvest grade is not found or is in retired status.
+   */
+  RevenueTransaction_GradeRetiredOrNotFound: 'RevenueTransaction.GradeRetiredOrNotFound',
+  /**
+   * Harvest grade ID does not match harvest grade context.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: harvestGradeId parameter does not match harvestGrade.Id.
+   */
+  RevenueTransaction_HarvestGradeIdMismatch: 'RevenueTransaction.HarvestGradeIdMismatch',
+  /**
+   * Harvest grade context is required when harvest grade ID is specified.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: harvestGradeId has value but harvestGrade navigation is null.
+   */
+  RevenueTransaction_HarvestGradeRequired: 'RevenueTransaction.HarvestGradeRequired',
+  /**
+   * Invalid revenue transaction source.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The specified RevenueSource enum value is not defined in RevenueSource.
+   */
+  RevenueTransaction_InvalidRevenueSource: 'RevenueTransaction.InvalidRevenueSource',
+  /**
+   * The revenue transaction was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified revenue transaction ID does not exist.
+   */
+  RevenueTransaction_NotFound: 'RevenueTransaction.NotFound',
+  /**
+   * Note exceeds maximum allowed length.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Note string exceeds 500 characters.
+   */
+  RevenueTransaction_NoteExceedsLength: 'RevenueTransaction.NoteExceedsLength',
+  /**
+   * Orchard ownership mismatch for revenue transaction.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The revenue transaction does not belong to the orchard owned by the current user.
+   */
+  RevenueTransaction_OrchardOwnershipMismatch: 'RevenueTransaction.OrchardOwnershipMismatch',
+  /**
+   * Revenue transaction quantity exceeds maximum allowed range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Specified quantity exceeds 99,999,999,999,999.9999.
+   */
+  RevenueTransaction_QuantityExceedsAllowedRange: 'RevenueTransaction.QuantityExceedsAllowedRange',
+  /**
+   * Revenue transaction quantity must be greater than zero.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Specified quantity is less than or equal to zero.
+   */
+  RevenueTransaction_QuantityMustBePositive: 'RevenueTransaction.QuantityMustBePositive',
+  /**
+   * Revenue transaction quantity scale exceeded.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Specified quantity has more than 4 decimal places.
+   */
+  RevenueTransaction_QuantityScaleExceeded: 'RevenueTransaction.QuantityScaleExceeded',
+  /**
+   * Reference exceeds maximum allowed length.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Reference string exceeds 100 characters.
+   */
+  RevenueTransaction_ReferenceExceedsLength: 'RevenueTransaction.ReferenceExceedsLength',
+  /**
+   * Transaction date is mandatory.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Transaction date is default or missing.
+   */
+  RevenueTransaction_TransactionDateRequired: 'RevenueTransaction.TransactionDateRequired',
+  /**
+   * Unit price exceeds maximum allowed range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Specified unit price exceeds 9,999,999,999,999,999.99.
+   */
+  RevenueTransaction_UnitPriceExceedsAllowedRange:
+    'RevenueTransaction.UnitPriceExceedsAllowedRange',
+  /**
+   * Unit price must be greater than zero.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Specified unit price is less than or equal to zero.
+   */
+  RevenueTransaction_UnitPriceMustBePositive: 'RevenueTransaction.UnitPriceMustBePositive',
+  /**
+   * Unit price scale exceeded.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Specified unit price has more than 2 decimal places.
+   */
+  RevenueTransaction_UnitPriceScaleExceeded: 'RevenueTransaction.UnitPriceScaleExceeded',
+  /**
+   * Zone context is required to verify orchard invariants for revenue transaction.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Crop season zone navigation is null when verifying orchard boundaries.
+   */
+  RevenueTransaction_ZoneContextRequired: 'RevenueTransaction.ZoneContextRequired',
+  /**
+   * Zone identifier is required for revenue transaction.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The zone ID is Guid.Empty.
+   */
+  RevenueTransaction_ZoneIdRequired: 'RevenueTransaction.ZoneIdRequired',
+  /**
+   * Zone does not match crop season zone.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Specified ZoneId on the revenue transaction does not match season.ZoneId.
+   */
+  RevenueTransaction_ZoneMismatchCropSeason: 'RevenueTransaction.ZoneMismatchCropSeason',
+  /**
+   * Season production summary has already been published.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to publish a summary for a crop season that already has a published summary.
+   */
+  SeasonProductionSummary_AlreadyPublished: 'SeasonProductionSummary.AlreadyPublished',
+  /**
+   * Crop season identifier is required for season production summary.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The crop season ID is Guid.Empty.
+   */
+  SeasonProductionSummary_CropSeasonIdRequired: 'SeasonProductionSummary.CropSeasonIdRequired',
+  /**
+   * Cannot publish summary for a season without harvest records.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to publish seasonal production summary when no harvest records exist for the season.
+   */
+  SeasonProductionSummary_NoHarvestRecords: 'SeasonProductionSummary.NoHarvestRecords',
+  /**
+   * Season production summary was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified summary ID does not exist.
+   */
+  SeasonProductionSummary_NotFound: 'SeasonProductionSummary.NotFound',
+  /**
+   * Publisher user identifier is required for season production summary.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The publisher user ID is Guid.Empty.
+   */
+  SeasonProductionSummary_PublishedByUserIdRequired:
+    'SeasonProductionSummary.PublishedByUserIdRequired',
+  /**
+   * User is not authorized to publish season production summary.
+   * HTTP 403 | Default location hint: errorCode
+   * Conditions: The current user does not have permission to publish production summaries for this orchard or season.
+   */
+  SeasonProductionSummary_PublisherUnauthorized: 'SeasonProductionSummary.PublisherUnauthorized',
+  /**
+   * Total yield exceeds maximum allowed range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Total yield exceeds 99,999,999,999,999.9999.
+   */
+  SeasonProductionSummary_TotalYieldExceedsAllowedRange:
+    'SeasonProductionSummary.TotalYieldExceedsAllowedRange',
+  /**
+   * Total yield must be greater than zero for season production summary.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Total yield is less than or equal to zero.
+   */
+  SeasonProductionSummary_TotalYieldMustBePositive:
+    'SeasonProductionSummary.TotalYieldMustBePositive',
+  /**
+   * Total yield scale exceeded maximum allowed precision.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Total yield has more than 4 decimal places.
+   */
+  SeasonProductionSummary_TotalYieldScaleExceeded:
+    'SeasonProductionSummary.TotalYieldScaleExceeded',
+  /**
+   * Harvest grade identifier is required.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The harvest grade ID is Guid.Empty.
+   */
+  SeasonProductionSummaryGrades_GradeIdRequired: 'SeasonProductionSummaryGrades.GradeIdRequired',
+  /**
+   * Grade name exceeds maximum allowed length.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Grade name exceeds 50 characters.
+   */
+  SeasonProductionSummaryGrades_GradeNameExceedsLength:
+    'SeasonProductionSummaryGrades.GradeNameExceedsLength',
+  /**
+   * Grade name is required for summary snapshot line.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Grade name is null, empty, or whitespace.
+   */
+  SeasonProductionSummaryGrades_GradeNameRequired:
+    'SeasonProductionSummaryGrades.GradeNameRequired',
+  /**
+   * Summary grade quantity exceeds allowed range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Grade breakdown quantity exceeds 99,999,999,999,999.9999.
+   */
+  SeasonProductionSummaryGrades_QuantityExceedsAllowedRange:
+    'SeasonProductionSummaryGrades.QuantityExceedsAllowedRange',
+  /**
+   * Summary grade quantity must be positive.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Grade breakdown quantity is less than or equal to zero.
+   */
+  SeasonProductionSummaryGrades_QuantityMustBePositive:
+    'SeasonProductionSummaryGrades.QuantityMustBePositive',
+  /**
+   * Summary grade quantity scale exceeded.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Grade breakdown quantity has more than 4 decimal places.
+   */
+  SeasonProductionSummaryGrades_QuantityScaleExceeded:
+    'SeasonProductionSummaryGrades.QuantityScaleExceeded',
+  /**
+   * Season production summary identifier is required.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The parent summary ID is Guid.Empty.
+   */
+  SeasonProductionSummaryGrades_SummaryIdRequired:
+    'SeasonProductionSummaryGrades.SummaryIdRequired',
+  /**
+   * Additional requested quantity must be greater than zero.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Additional quantity is less than or equal to zero.
+   */
+  SupplementaryRequest_AdditionalQuantityMustBePositive:
+    'SupplementaryRequest.AdditionalQuantityMustBePositive',
+  /**
+   * The supplementary request was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified supplementary request identifier does not exist or does not belong to the orchard.
+   */
+  SupplementaryRequest_NotFound: 'SupplementaryRequest.NotFound',
+  /**
+   * Supplementary request cannot be created when shortage condition is not met.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create a supplementary request when total QC accepted quantity already meets or exceeds required quantity.
+   */
+  SupplementaryRequest_ShortageConditionNotMet: 'SupplementaryRequest.ShortageConditionNotMet',
+  /**
+   * Note is required when total received quantity exceeds purchased quantity.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Receipt from supplier exceeds the purchased quantity and no explanatory note is provided.
+   */
+  SupplierDelivery_ExcessDeliveryNoteRequired: 'SupplierDelivery.ExcessDeliveryNoteRequired',
+  /**
+   * Explicit confirmation is required when cumulative delivery receipts exceed purchased quantity.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Cumulative delivery receipts exceed purchased quantity and explanatory note is provided, but explicit confirmation is not given.
+   */
+  SupplierDelivery_ExcessReceiptConfirmationRequired:
+    'SupplierDelivery.ExcessReceiptConfirmationRequired',
+  /**
+   * Prior received quantity from other deliveries cannot be negative.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Adding a delivery line when prior received quantity from other deliveries is less than zero.
+   */
+  SupplierDelivery_InvalidPriorReceivedQuantity: 'SupplierDelivery.InvalidPriorReceivedQuantity',
+  /**
+   * The supplier delivery record was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified supplier delivery identifier does not exist.
+   */
+  SupplierDelivery_NotFound: 'SupplierDelivery.NotFound',
+  /**
+   * Received quantity must be greater than zero.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Adding a delivery line or creating a delivery line with received quantity less than or equal to zero.
+   */
+  SupplierDelivery_ReceivedQuantityMustBePositive:
+    'SupplierDelivery.ReceivedQuantityMustBePositive',
+  /**
+   * The supply request item was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified supply request item identifier does not exist.
+   */
+  SupplyRequestItem_NotFound: 'SupplyRequestItem.NotFound',
+  /**
+   * Quality criteria is mandatory and cannot be empty.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Supply request item quality criteria is null, empty, or whitespace.
+   */
+  SupplyRequestItem_QualityCriteriaRequired: 'SupplyRequestItem.QualityCriteriaRequired',
+  /**
+   * Response deadline cannot exceed the delivery deadline.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: ResponseDeadline is strictly later than DeliveryDeadline.
+   */
+  SupplyRequestItem_ResponseDeadlineExceedsDelivery:
+    'SupplyRequestItem.ResponseDeadlineExceedsDelivery',
   /**
    * The unit is already active.
    * HTTP 409 | Default location hint: errorCode
@@ -622,6 +1880,90 @@ export const API_ERROR_CODES = {
    */
   Variety_NotFound: 'Variety.NotFound',
   /**
+   * Care action care type cannot be empty.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to define a care action without specifying the care type.
+   */
+  VarietyLifecycle_CareTypeRequired: 'VarietyLifecycle.CareTypeRequired',
+  /**
+   * Default inventory item must belong to the same member orchard.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to link a care action to an inventory item of a different orchard.
+   */
+  VarietyLifecycle_CrossOrchardInventoryItem: 'VarietyLifecycle.CrossOrchardInventoryItem',
+  /**
+   * Duplicate stage order within the same lifecycle parent scope.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to assign a stage order that already exists within the same parent lifecycle stage.
+   */
+  VarietyLifecycle_DuplicateStageOrder: 'VarietyLifecycle.DuplicateStageOrder',
+  /**
+   * Default quantity must be greater than zero when specified.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to specify a non-positive default material quantity for a care action.
+   */
+  VarietyLifecycle_InvalidDefaultQuantity: 'VarietyLifecycle.InvalidDefaultQuantity',
+  /**
+   * Care action recurrence rule is invalid.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Recurring action lacks positive cycle interval or specifies milestone; or one-time action lacks milestone or specifies cycle interval.
+   */
+  VarietyLifecycle_InvalidRecurrenceRule: 'VarietyLifecycle.InvalidRecurrenceRule',
+  /**
+   * Stage order must be greater than zero.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to assign a stage order less than or equal to zero.
+   */
+  VarietyLifecycle_InvalidStageOrder: 'VarietyLifecycle.InvalidStageOrder',
+  /**
+   * Lifecycle version must be greater than or equal to one.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to initialize a variety lifecycle template with a version less than one.
+   */
+  VarietyLifecycle_InvalidVersion: 'VarietyLifecycle.InvalidVersion',
+  /**
+   * The variety lifecycle template was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The requested variety lifecycle template ID does not exist in the database.
+   */
+  VarietyLifecycle_NotFound: 'VarietyLifecycle.NotFound',
+  /**
+   * At least one lifecycle stage must contain seasonal stages.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to validate a variety lifecycle template where no stage contains seasonal stages.
+   */
+  VarietyLifecycle_SeasonalStagesRequired: 'VarietyLifecycle.SeasonalStagesRequired',
+  /**
+   * Stage name cannot be empty.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create a lifecycle stage or seasonal stage with an empty name.
+   */
+  VarietyLifecycle_StageNameRequired: 'VarietyLifecycle.StageNameRequired',
+  /**
+   * Variety lifecycle must contain at least one lifecycle stage.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create or validate a variety lifecycle template without any lifecycle stages.
+   */
+  VarietyLifecycle_StagesRequired: 'VarietyLifecycle.StagesRequired',
+  /**
+   * A worker with the same phone number already exists in this orchard.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to create or update a worker with a PhoneNumber that already exists within the same MemberOrchardId.
+   */
+  Worker_DuplicatePhoneInOrchard: 'Worker.DuplicatePhoneInOrchard',
+  /**
+   * Worker phone number or name is invalid.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create or update a worker with an empty or overly long Name (max 100) or PhoneNumber (max 20).
+   */
+  Worker_InvalidPhone: 'Worker.InvalidPhone',
+  /**
+   * The worker was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The requested worker ID does not exist in the database.
+   */
+  Worker_NotFound: 'Worker.NotFound',
+  /**
    * Cannot delete zone that contains planting rows.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to delete a zone that still has associated planting rows.
@@ -671,9 +2013,34 @@ export const API_ERROR_CODES = {
  */
 export const ROOT_ERROR_CODES = {
   Auth_Forbidden: 'Auth.Forbidden',
+  Auth_InvalidPasswordResetCode: 'Auth.InvalidPasswordResetCode',
   Auth_InvalidRefreshToken: 'Auth.InvalidRefreshToken',
   Auth_RefreshTokenReused: 'Auth.RefreshTokenReused',
   Auth_Unauthorized: 'Auth.Unauthorized',
+  CampaignItem_AllocationExceedsPurchasedQuantity:
+    'CampaignItem.AllocationExceedsPurchasedQuantity',
+  CampaignItem_ContextResolutionFailed: 'CampaignItem.ContextResolutionFailed',
+  CampaignItem_NotFound: 'CampaignItem.NotFound',
+  CampaignItem_PurchasedQuantityAndPriceRequired: 'CampaignItem.PurchasedQuantityAndPriceRequired',
+  CareTask_CancellationReasonRequired: 'CareTask.CancellationReasonRequired',
+  CareTask_CompletionReportRequired: 'CareTask.CompletionReportRequired',
+  CareTask_CropSeasonNotActive: 'CareTask.CropSeasonNotActive',
+  CareTask_CropSeasonRequired: 'CareTask.CropSeasonRequired',
+  CareTask_CrossOrchardTarget: 'CareTask.CrossOrchardTarget',
+  CareTask_DetailsLockedAfterStart: 'CareTask.DetailsLockedAfterStart',
+  CareTask_DuplicateAssignment: 'CareTask.DuplicateAssignment',
+  CareTask_InsufficientMaterialReservation: 'CareTask.InsufficientMaterialReservation',
+  CareTask_InvalidPlannedQuantity: 'CareTask.InvalidPlannedQuantity',
+  CareTask_InvalidResourceQuantity: 'CareTask.InvalidResourceQuantity',
+  CareTask_InvalidStatusTransition: 'CareTask.InvalidStatusTransition',
+  CareTask_InvitationInvalid: 'CareTask.InvitationInvalid',
+  CareTask_InvitationNotAllowed: 'CareTask.InvitationNotAllowed',
+  CareTask_NotFound: 'CareTask.NotFound',
+  CareTask_OnlyOwnerCanVerify: 'CareTask.OnlyOwnerCanVerify',
+  CareTask_PastExecutionDateNotAllowed: 'CareTask.PastExecutionDateNotAllowed',
+  CareTask_ReworkReasonRequired: 'CareTask.ReworkReasonRequired',
+  CareTask_ToolQuantityMismatch: 'CareTask.ToolQuantityMismatch',
+  CareTask_TreatmentRequired: 'CareTask.TreatmentRequired',
   Common_ConcurrencyConflict: 'Common.ConcurrencyConflict',
   Common_EndpointNotFound: 'Common.EndpointNotFound',
   Common_MethodNotAllowed: 'Common.MethodNotAllowed',
@@ -682,12 +2049,130 @@ export const ROOT_ERROR_CODES = {
   Common_UniqueConstraintViolation: 'Common.UniqueConstraintViolation',
   Common_UnsupportedMediaType: 'Common.UnsupportedMediaType',
   Common_ValidationFailed: 'Common.ValidationFailed',
+  ContractAllocation_NegativeAllocatedQuantity: 'ContractAllocation.NegativeAllocatedQuantity',
+  ContractAllocation_NotFound: 'ContractAllocation.NotFound',
+  ContractItem_NotFound: 'ContractItem.NotFound',
+  ContractItem_QualityCriteriaRequired: 'ContractItem.QualityCriteriaRequired',
+  CropSeason_ActiveSeasonAlreadyExists: 'CropSeason.ActiveSeasonAlreadyExists',
+  CropSeason_ActiveStageAlreadyExists: 'CropSeason.ActiveStageAlreadyExists',
+  CropSeason_AdjustmentReasonRequired: 'CropSeason.AdjustmentReasonRequired',
+  CropSeason_CareActionNotFound: 'CropSeason.CareActionNotFound',
+  CropSeason_CarePlanAlreadyApplied: 'CropSeason.CarePlanAlreadyApplied',
+  CropSeason_CrossOrchardExpense: 'CropSeason.CrossOrchardExpense',
+  CropSeason_InitialSeasonalStageMismatch: 'CropSeason.InitialSeasonalStageMismatch',
+  CropSeason_InvalidDates: 'CropSeason.InvalidDates',
+  CropSeason_InvalidStageTransition: 'CropSeason.InvalidStageTransition',
+  CropSeason_KeepReviewRequiresReasonAndNextDate: 'CropSeason.KeepReviewRequiresReasonAndNextDate',
+  CropSeason_NotFound: 'CropSeason.NotFound',
+  CropSeason_ObservationsRequired: 'CropSeason.ObservationsRequired',
+  CropSeason_OneTimeExpectedDateRequired: 'CropSeason.OneTimeExpectedDateRequired',
+  CropSeason_SeasonNameRequired: 'CropSeason.SeasonNameRequired',
+  CropSeason_SeasonNotActive: 'CropSeason.SeasonNotActive',
+  CropSeason_StageNotFound: 'CropSeason.StageNotFound',
+  CropSeason_UnfinishedTasksRemain: 'CropSeason.UnfinishedTasksRemain',
+  DeliveryLot_ContextResolutionFailed: 'DeliveryLot.ContextResolutionFailed',
+  DeliveryLot_DeliveredQuantityMustBePositive: 'DeliveryLot.DeliveredQuantityMustBePositive',
+  DeliveryLot_HarvestRecordMismatch: 'DeliveryLot.HarvestRecordMismatch',
+  DeliveryLot_InvalidStatusForInspection: 'DeliveryLot.InvalidStatusForInspection',
+  DeliveryLot_MassConservationViolation: 'DeliveryLot.MassConservationViolation',
+  DeliveryLot_NotFound: 'DeliveryLot.NotFound',
+  DeliveryLot_OrchardNotEligibleForDelivery: 'DeliveryLot.OrchardNotEligibleForDelivery',
+  DeliveryLot_OriginOrchardMismatch: 'DeliveryLot.OriginOrchardMismatch',
+  DeliveryLot_QualityResultRequired: 'DeliveryLot.QualityResultRequired',
+  DeliveryLot_RejectionReasonRequired: 'DeliveryLot.RejectionReasonRequired',
+  DeliveryLot_SupplementaryRequestMismatch: 'DeliveryLot.SupplementaryRequestMismatch',
+  Finding_AlreadyResolved: 'Finding.AlreadyResolved',
+  Finding_CrossOrchardTarget: 'Finding.CrossOrchardTarget',
+  Finding_InvalidScope: 'Finding.InvalidScope',
+  Finding_NotFound: 'Finding.NotFound',
+  Finding_ObservationRequired: 'Finding.ObservationRequired',
   FruitType_AlreadyActive: 'FruitType.AlreadyActive',
   FruitType_AlreadyInactive: 'FruitType.AlreadyInactive',
   FruitType_NotFound: 'FruitType.NotFound',
+  HarvestGrade_CannotDeleteReferenced: 'HarvestGrade.CannotDeleteReferenced',
+  HarvestGrade_DescriptionExceedsLength: 'HarvestGrade.DescriptionExceedsLength',
+  HarvestGrade_DuplicateName: 'HarvestGrade.DuplicateName',
+  HarvestGrade_GradeNameExceedsLength: 'HarvestGrade.GradeNameExceedsLength',
+  HarvestGrade_GradeNameRequired: 'HarvestGrade.GradeNameRequired',
+  HarvestGrade_InvalidOrder: 'HarvestGrade.InvalidOrder',
+  HarvestGrade_InvalidStatusTransition: 'HarvestGrade.InvalidStatusTransition',
+  HarvestGrade_MemberOrchardIdRequired: 'HarvestGrade.MemberOrchardIdRequired',
+  HarvestGrade_NotFound: 'HarvestGrade.NotFound',
+  HarvestGrade_OrchardOwnershipMismatch: 'HarvestGrade.OrchardOwnershipMismatch',
+  HarvestGrade_VarietyIdRequired: 'HarvestGrade.VarietyIdRequired',
+  HarvestGradeQuantity_HarvestGradeIdRequired: 'HarvestGradeQuantity.HarvestGradeIdRequired',
+  HarvestGradeQuantity_HarvestRecordIdRequired: 'HarvestGradeQuantity.HarvestRecordIdRequired',
+  HarvestRecord_AccumulationOverflow: 'HarvestRecord.AccumulationOverflow',
+  HarvestRecord_CorrectionReasonExceedsLength: 'HarvestRecord.CorrectionReasonExceedsLength',
+  HarvestRecord_CorrectionReasonRequired: 'HarvestRecord.CorrectionReasonRequired',
+  HarvestRecord_CropSeasonIdMismatch: 'HarvestRecord.CropSeasonIdMismatch',
+  HarvestRecord_CropSeasonIdRequired: 'HarvestRecord.CropSeasonIdRequired',
+  HarvestRecord_CropSeasonRequired: 'HarvestRecord.CropSeasonRequired',
+  HarvestRecord_DiscardedQuantityExceedsAllowedRange:
+    'HarvestRecord.DiscardedQuantityExceedsAllowedRange',
+  HarvestRecord_DiscardedQuantityMustBeNonNegative:
+    'HarvestRecord.DiscardedQuantityMustBeNonNegative',
+  HarvestRecord_DiscardedQuantityScaleExceeded: 'HarvestRecord.DiscardedQuantityScaleExceeded',
+  HarvestRecord_EnteredQuantityExceedsAllowedRange:
+    'HarvestRecord.EnteredQuantityExceedsAllowedRange',
+  HarvestRecord_EnteredQuantityMustBePositive: 'HarvestRecord.EnteredQuantityMustBePositive',
+  HarvestRecord_EnteredQuantityScaleExceeded: 'HarvestRecord.EnteredQuantityScaleExceeded',
+  HarvestRecord_ExceedsTotalHarvested: 'HarvestRecord.ExceedsTotalHarvested',
+  HarvestRecord_GradeCrossOrchardNotAllowed: 'HarvestRecord.GradeCrossOrchardNotAllowed',
+  HarvestRecord_GradeQuantityExceedsAllowedRange: 'HarvestRecord.GradeQuantityExceedsAllowedRange',
+  HarvestRecord_GradeQuantityMustBePositive: 'HarvestRecord.GradeQuantityMustBePositive',
+  HarvestRecord_GradeQuantityScaleExceeded: 'HarvestRecord.GradeQuantityScaleExceeded',
+  HarvestRecord_GradeVarietyMismatch: 'HarvestRecord.GradeVarietyMismatch',
+  HarvestRecord_InvalidMassUnit: 'HarvestRecord.InvalidMassUnit',
+  HarvestRecord_MeasurementUnitIdRequired: 'HarvestRecord.MeasurementUnitIdRequired',
+  HarvestRecord_NormalizedQuantityOverflow: 'HarvestRecord.NormalizedQuantityOverflow',
+  HarvestRecord_NotFound: 'HarvestRecord.NotFound',
+  HarvestRecord_OrchardOwnershipMismatch: 'HarvestRecord.OrchardOwnershipMismatch',
+  HarvestRecord_RetiredGradeNotAllowedForNewSelection:
+    'HarvestRecord.RetiredGradeNotAllowedForNewSelection',
+  HarvestRecord_SeasonClosed: 'HarvestRecord.SeasonClosed',
+  HarvestRecord_ZoneContextRequired: 'HarvestRecord.ZoneContextRequired',
+  HarvestRecord_ZoneIdRequired: 'HarvestRecord.ZoneIdRequired',
+  HarvestRecord_ZoneMismatchCropSeason: 'HarvestRecord.ZoneMismatchCropSeason',
+  InputCampaign_CampaignAlreadyClosed: 'InputCampaign.CampaignAlreadyClosed',
+  InputCampaign_CampaignNotOpen: 'InputCampaign.CampaignNotOpen',
+  InputCampaign_CampaignNotReadyForPurchase: 'InputCampaign.CampaignNotReadyForPurchase',
+  InputCampaign_CannotPublishWithoutItemsOrValidDeadline:
+    'InputCampaign.CannotPublishWithoutItemsOrValidDeadline',
+  InputCampaign_ContextResolutionFailed: 'InputCampaign.ContextResolutionFailed',
+  InputCampaign_InvalidOfferedQuantity: 'InputCampaign.InvalidOfferedQuantity',
+  InputCampaign_NotFound: 'InputCampaign.NotFound',
+  InputCampaign_RegistrationDeadlineExpired: 'InputCampaign.RegistrationDeadlineExpired',
+  InputDemand_DemandAlreadySubmitted: 'InputDemand.DemandAlreadySubmitted',
+  InputDemand_NegativeAllocatedQuantity: 'InputDemand.NegativeAllocatedQuantity',
+  InputDemand_NotFound: 'InputDemand.NotFound',
+  InputDemand_QuantityMustBePositive: 'InputDemand.QuantityMustBePositive',
+  InputHandover_DiscrepancyReasonRequired: 'InputHandover.DiscrepancyReasonRequired',
+  InputHandover_HandoverExceedsAllocation: 'InputHandover.HandoverExceedsAllocation',
+  InputHandover_HandoverExceedsAvailableStock: 'InputHandover.HandoverExceedsAvailableStock',
+  InputHandover_InvalidHandoverStatus: 'InputHandover.InvalidHandoverStatus',
+  InputHandover_NotFound: 'InputHandover.NotFound',
+  InputHandover_ReceivedQuantityRequired: 'InputHandover.ReceivedQuantityRequired',
   InputProduct_AlreadyActive: 'InputProduct.AlreadyActive',
   InputProduct_AlreadyInactive: 'InputProduct.AlreadyInactive',
   InputProduct_NotFound: 'InputProduct.NotFound',
+  Inspection_CrossOrchardTarget: 'Inspection.CrossOrchardTarget',
+  Inspection_FutureDateNotAllowed: 'Inspection.FutureDateNotAllowed',
+  Inspection_InvalidScope: 'Inspection.InvalidScope',
+  Inspection_NotFound: 'Inspection.NotFound',
+  InventoryItem_AdjustmentReasonRequired: 'InventoryItem.AdjustmentReasonRequired',
+  InventoryItem_AlreadyRetired: 'InventoryItem.AlreadyRetired',
+  InventoryItem_InsufficientSourcePool: 'InventoryItem.InsufficientSourcePool',
+  InventoryItem_InvalidConversionFactor: 'InventoryItem.InvalidConversionFactor',
+  InventoryItem_InvalidItemType: 'InventoryItem.InvalidItemType',
+  InventoryItem_InvalidReceiptPrice: 'InventoryItem.InvalidReceiptPrice',
+  InventoryItem_InvalidToolPrice: 'InventoryItem.InvalidToolPrice',
+  InventoryItem_InvalidToolQuantity: 'InventoryItem.InvalidToolQuantity',
+  InventoryItem_InvalidTransition: 'InventoryItem.InvalidTransition',
+  InventoryItem_ItemNameRequired: 'InventoryItem.ItemNameRequired',
+  InventoryItem_NegativePhysicalCount: 'InventoryItem.NegativePhysicalCount',
+  InventoryItem_NotFound: 'InventoryItem.NotFound',
+  InventoryItem_UnitCannotBeChanged: 'InventoryItem.UnitCannotBeChanged',
   MemberOrchard_AlreadyActive: 'MemberOrchard.AlreadyActive',
   MemberOrchard_AlreadyHasOwner: 'MemberOrchard.AlreadyHasOwner',
   MemberOrchard_AlreadyInactive: 'MemberOrchard.AlreadyInactive',
@@ -696,6 +2181,23 @@ export const ROOT_ERROR_CODES = {
   MemberOrchard_InvalidOwnerId: 'MemberOrchard.InvalidOwnerId',
   MemberOrchard_NotFound: 'MemberOrchard.NotFound',
   MemberOrchard_ReasonRequired: 'MemberOrchard.ReasonRequired',
+  OperationalExpense_CareTaskMismatch: 'OperationalExpense.CareTaskMismatch',
+  OperationalExpense_CategoryRequired: 'OperationalExpense.CategoryRequired',
+  OperationalExpense_CrossOrchardCareTask: 'OperationalExpense.CrossOrchardCareTask',
+  OperationalExpense_DeferredTargetNotSupported: 'OperationalExpense.DeferredTargetNotSupported',
+  OperationalExpense_InvalidAmount: 'OperationalExpense.InvalidAmount',
+  OperationalExpense_NotFound: 'OperationalExpense.NotFound',
+  OperationalExpense_RelatedCareTaskRequired: 'OperationalExpense.RelatedCareTaskRequired',
+  OrchardSupplyRequest_InvalidStatusTransition: 'OrchardSupplyRequest.InvalidStatusTransition',
+  OrchardSupplyRequest_NotFound: 'OrchardSupplyRequest.NotFound',
+  OutputCommitment_NotFound: 'OutputCommitment.NotFound',
+  OutputCommitment_QuantityMustBePositive: 'OutputCommitment.QuantityMustBePositive',
+  OutputCommitment_ResponseDeadlineExpired: 'OutputCommitment.ResponseDeadlineExpired',
+  OutputContract_ContractAlreadyCompleted: 'OutputContract.ContractAlreadyCompleted',
+  OutputContract_ContractCompletionConditionsNotMet:
+    'OutputContract.ContractCompletionConditionsNotMet',
+  OutputContract_ExpiryDatePrecedesSigning: 'OutputContract.ExpiryDatePrecedesSigning',
+  OutputContract_NotFound: 'OutputContract.NotFound',
   Plant_ActivePlantAlreadyExistsAtPosition: 'Plant.ActivePlantAlreadyExistsAtPosition',
   Plant_AlreadyActive: 'Plant.AlreadyActive',
   Plant_CannotChangeTerminalPlant: 'Plant.CannotChangeTerminalPlant',
@@ -722,6 +2224,72 @@ export const ROOT_ERROR_CODES = {
   PlantingRow_InvalidSrid: 'PlantingRow.InvalidSrid',
   PlantingRow_NotFound: 'PlantingRow.NotFound',
   PlantingRow_NotWithinZonePolygon: 'PlantingRow.NotWithinZonePolygon',
+  RevenueTransaction_AmountExceedsAllowedRange: 'RevenueTransaction.AmountExceedsAllowedRange',
+  RevenueTransaction_AmountMustBeGreaterThanZero: 'RevenueTransaction.AmountMustBeGreaterThanZero',
+  RevenueTransaction_AmountScaleExceeded: 'RevenueTransaction.AmountScaleExceeded',
+  RevenueTransaction_CropSeasonIdMismatch: 'RevenueTransaction.CropSeasonIdMismatch',
+  RevenueTransaction_CropSeasonIdRequired: 'RevenueTransaction.CropSeasonIdRequired',
+  RevenueTransaction_CropSeasonRequired: 'RevenueTransaction.CropSeasonRequired',
+  RevenueTransaction_GradeRetiredOrNotFound: 'RevenueTransaction.GradeRetiredOrNotFound',
+  RevenueTransaction_HarvestGradeIdMismatch: 'RevenueTransaction.HarvestGradeIdMismatch',
+  RevenueTransaction_HarvestGradeRequired: 'RevenueTransaction.HarvestGradeRequired',
+  RevenueTransaction_InvalidRevenueSource: 'RevenueTransaction.InvalidRevenueSource',
+  RevenueTransaction_NotFound: 'RevenueTransaction.NotFound',
+  RevenueTransaction_NoteExceedsLength: 'RevenueTransaction.NoteExceedsLength',
+  RevenueTransaction_OrchardOwnershipMismatch: 'RevenueTransaction.OrchardOwnershipMismatch',
+  RevenueTransaction_QuantityExceedsAllowedRange: 'RevenueTransaction.QuantityExceedsAllowedRange',
+  RevenueTransaction_QuantityMustBePositive: 'RevenueTransaction.QuantityMustBePositive',
+  RevenueTransaction_QuantityScaleExceeded: 'RevenueTransaction.QuantityScaleExceeded',
+  RevenueTransaction_ReferenceExceedsLength: 'RevenueTransaction.ReferenceExceedsLength',
+  RevenueTransaction_TransactionDateRequired: 'RevenueTransaction.TransactionDateRequired',
+  RevenueTransaction_UnitPriceExceedsAllowedRange:
+    'RevenueTransaction.UnitPriceExceedsAllowedRange',
+  RevenueTransaction_UnitPriceMustBePositive: 'RevenueTransaction.UnitPriceMustBePositive',
+  RevenueTransaction_UnitPriceScaleExceeded: 'RevenueTransaction.UnitPriceScaleExceeded',
+  RevenueTransaction_ZoneContextRequired: 'RevenueTransaction.ZoneContextRequired',
+  RevenueTransaction_ZoneIdRequired: 'RevenueTransaction.ZoneIdRequired',
+  RevenueTransaction_ZoneMismatchCropSeason: 'RevenueTransaction.ZoneMismatchCropSeason',
+  SeasonProductionSummary_AlreadyPublished: 'SeasonProductionSummary.AlreadyPublished',
+  SeasonProductionSummary_CropSeasonIdRequired: 'SeasonProductionSummary.CropSeasonIdRequired',
+  SeasonProductionSummary_NoHarvestRecords: 'SeasonProductionSummary.NoHarvestRecords',
+  SeasonProductionSummary_NotFound: 'SeasonProductionSummary.NotFound',
+  SeasonProductionSummary_PublishedByUserIdRequired:
+    'SeasonProductionSummary.PublishedByUserIdRequired',
+  SeasonProductionSummary_PublisherUnauthorized: 'SeasonProductionSummary.PublisherUnauthorized',
+  SeasonProductionSummary_TotalYieldExceedsAllowedRange:
+    'SeasonProductionSummary.TotalYieldExceedsAllowedRange',
+  SeasonProductionSummary_TotalYieldMustBePositive:
+    'SeasonProductionSummary.TotalYieldMustBePositive',
+  SeasonProductionSummary_TotalYieldScaleExceeded:
+    'SeasonProductionSummary.TotalYieldScaleExceeded',
+  SeasonProductionSummaryGrades_GradeIdRequired: 'SeasonProductionSummaryGrades.GradeIdRequired',
+  SeasonProductionSummaryGrades_GradeNameExceedsLength:
+    'SeasonProductionSummaryGrades.GradeNameExceedsLength',
+  SeasonProductionSummaryGrades_GradeNameRequired:
+    'SeasonProductionSummaryGrades.GradeNameRequired',
+  SeasonProductionSummaryGrades_QuantityExceedsAllowedRange:
+    'SeasonProductionSummaryGrades.QuantityExceedsAllowedRange',
+  SeasonProductionSummaryGrades_QuantityMustBePositive:
+    'SeasonProductionSummaryGrades.QuantityMustBePositive',
+  SeasonProductionSummaryGrades_QuantityScaleExceeded:
+    'SeasonProductionSummaryGrades.QuantityScaleExceeded',
+  SeasonProductionSummaryGrades_SummaryIdRequired:
+    'SeasonProductionSummaryGrades.SummaryIdRequired',
+  SupplementaryRequest_AdditionalQuantityMustBePositive:
+    'SupplementaryRequest.AdditionalQuantityMustBePositive',
+  SupplementaryRequest_NotFound: 'SupplementaryRequest.NotFound',
+  SupplementaryRequest_ShortageConditionNotMet: 'SupplementaryRequest.ShortageConditionNotMet',
+  SupplierDelivery_ExcessDeliveryNoteRequired: 'SupplierDelivery.ExcessDeliveryNoteRequired',
+  SupplierDelivery_ExcessReceiptConfirmationRequired:
+    'SupplierDelivery.ExcessReceiptConfirmationRequired',
+  SupplierDelivery_InvalidPriorReceivedQuantity: 'SupplierDelivery.InvalidPriorReceivedQuantity',
+  SupplierDelivery_NotFound: 'SupplierDelivery.NotFound',
+  SupplierDelivery_ReceivedQuantityMustBePositive:
+    'SupplierDelivery.ReceivedQuantityMustBePositive',
+  SupplyRequestItem_NotFound: 'SupplyRequestItem.NotFound',
+  SupplyRequestItem_QualityCriteriaRequired: 'SupplyRequestItem.QualityCriteriaRequired',
+  SupplyRequestItem_ResponseDeadlineExceedsDelivery:
+    'SupplyRequestItem.ResponseDeadlineExceedsDelivery',
   Unit_AlreadyActive: 'Unit.AlreadyActive',
   Unit_AlreadyInactive: 'Unit.AlreadyInactive',
   Unit_NotFound: 'Unit.NotFound',
@@ -737,6 +2305,20 @@ export const ROOT_ERROR_CODES = {
   Variety_AlreadyActive: 'Variety.AlreadyActive',
   Variety_AlreadyInactive: 'Variety.AlreadyInactive',
   Variety_NotFound: 'Variety.NotFound',
+  VarietyLifecycle_CareTypeRequired: 'VarietyLifecycle.CareTypeRequired',
+  VarietyLifecycle_CrossOrchardInventoryItem: 'VarietyLifecycle.CrossOrchardInventoryItem',
+  VarietyLifecycle_DuplicateStageOrder: 'VarietyLifecycle.DuplicateStageOrder',
+  VarietyLifecycle_InvalidDefaultQuantity: 'VarietyLifecycle.InvalidDefaultQuantity',
+  VarietyLifecycle_InvalidRecurrenceRule: 'VarietyLifecycle.InvalidRecurrenceRule',
+  VarietyLifecycle_InvalidStageOrder: 'VarietyLifecycle.InvalidStageOrder',
+  VarietyLifecycle_InvalidVersion: 'VarietyLifecycle.InvalidVersion',
+  VarietyLifecycle_NotFound: 'VarietyLifecycle.NotFound',
+  VarietyLifecycle_SeasonalStagesRequired: 'VarietyLifecycle.SeasonalStagesRequired',
+  VarietyLifecycle_StageNameRequired: 'VarietyLifecycle.StageNameRequired',
+  VarietyLifecycle_StagesRequired: 'VarietyLifecycle.StagesRequired',
+  Worker_DuplicatePhoneInOrchard: 'Worker.DuplicatePhoneInOrchard',
+  Worker_InvalidPhone: 'Worker.InvalidPhone',
+  Worker_NotFound: 'Worker.NotFound',
   Zone_CannotDeleteWithRows: 'Zone.CannotDeleteWithRows',
   Zone_DoesNotContainAllPlantingRows: 'Zone.DoesNotContainAllPlantingRows',
   Zone_InvalidGeometry: 'Zone.InvalidGeometry',
@@ -751,6 +2333,8 @@ export const ROOT_ERROR_CODES = {
  * NOTE: Location is a catalog hint, not a runtime allowlist. Actual response contract governs.
  */
 export const VALIDATION_ERROR_CODES = {
+  Auth_PasswordResetCode_InvalidFormat: 'Auth.PasswordResetCode.InvalidFormat',
+  Auth_PasswordResetCode_Required: 'Auth.PasswordResetCode.Required',
   Auth_RefreshToken_Required: 'Auth.RefreshToken.Required',
   Common_InvalidInput: 'Common.InvalidInput',
   Common_InvalidInputType: 'Common.InvalidInputType',

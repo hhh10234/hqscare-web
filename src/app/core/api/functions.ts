@@ -13,6 +13,10 @@ export type { AuthRefreshToken$Params as AuthRefreshToken$Params } from './fn/au
 export { authRefreshToken as authRefreshToken } from './fn/auth/auth-refresh-token';
 export type { AuthLogout$Params as AuthLogout$Params } from './fn/auth/auth-logout';
 export { authLogout as authLogout } from './fn/auth/auth-logout';
+export type { AuthRequestPasswordReset$Params as AuthRequestPasswordReset$Params } from './fn/auth/auth-request-password-reset';
+export { authRequestPasswordReset as authRequestPasswordReset } from './fn/auth/auth-request-password-reset';
+export type { AuthConfirmPasswordReset$Params as AuthConfirmPasswordReset$Params } from './fn/auth/auth-confirm-password-reset';
+export { authConfirmPasswordReset as authConfirmPasswordReset } from './fn/auth/auth-confirm-password-reset';
 export type { UsersCreateOrchardOwner$Params as UsersCreateOrchardOwner$Params } from './fn/users/users-create-orchard-owner';
 export { usersCreateOrchardOwner as usersCreateOrchardOwner } from './fn/users/users-create-orchard-owner';
 export type { UsersGetUsers$Params as UsersGetUsers$Params } from './fn/users/users-get-users';

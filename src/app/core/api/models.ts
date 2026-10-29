@@ -3,6 +3,7 @@
 
 export type { AuthResponseDto } from './models/auth-response-dto';
 export type { ChangePasswordCommand } from './models/change-password-command';
+export type { ConfirmPasswordResetCommand } from './models/confirm-password-reset-command';
 export type { CreateOrchardOwnerCommand } from './models/create-orchard-owner-command';
 export type { CreateOrchardOwnerResponseDto } from './models/create-orchard-owner-response-dto';
 export type { LoginCommand } from './models/login-command';
@@ -11,6 +12,7 @@ export type { PaginatedListOfUserDto } from './models/paginated-list-of-user-dto
 export type { PaginationMetadata } from './models/pagination-metadata';
 export type { ProblemDetails } from './models/problem-details';
 export type { RefreshTokenCommand } from './models/refresh-token-command';
+export type { RequestPasswordResetCommand } from './models/request-password-reset-command';
 export type { UpdateProfileCommand } from './models/update-profile-command';
 export type { UpdateUserStatusRequest } from './models/update-user-status-request';
 export type { UserDto } from './models/user-dto';
