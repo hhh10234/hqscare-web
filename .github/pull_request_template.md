@@ -1,6 +1,12 @@
 ## Thay đổi gì
 
-<!-- 1–3 câu. Repo hiện chưa git: checklist này vẫn dùng trong /check-constraints, không yêu cầu tạo PR. -->
+<!-- 1–3 câu. Chỉ tạo PR khi có quyền Git trong giao việc/approval; nhánh riêng vào develop, không tự merge. -->
+
+Issue: Refs #____
+<!-- Chỉ Navigator chuyển sang Closes #N sau nghiệm thu và khi PR hoàn tất toàn issue. Task cũ không bắt tạo issue hồi tố. -->
+Estimate: ____ · Confidence: ____ · Đối chiếu/chênh lệch đã chốt: ____
+Navigator acceptance: Pending
+<!-- Chỉ ghi tên plan và metadata an toàn; không upload plan/log/transcript thô. -->
 
 Plan: `.sdd/plans/____.md` · SPEC: `____` hoặc N/A (SHELL)
 Snapshot trước duyệt: `____` · Approval đúng phiên bản plan: `____`

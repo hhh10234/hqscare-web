@@ -8,14 +8,15 @@ Tiếp tục task đang dở. Không dựa vào trí nhớ của session trướ
    - Nếu có tham số: dùng `.sdd/plans/` file khớp với "$ARGUMENTS".
    - Nếu không: tìm trong `.sdd/plans/` (bỏ `_template.md`) các file có Status `IN PROGRESS` hoặc `BLOCKED`. Có đúng
      một thì dùng nó. Có nhiều thì liệt kê và hỏi, rồi dừng. Không có thì báo và dừng.
-2. Đọc toàn bộ file plan, đặc biệt: Execution Plan, Issues Encountered, Failed Attempts.
+2. Đọc toàn bộ file plan, đặc biệt: Execution Plan, Issues Encountered, Failed Attempts. Đọc `.rules/task-management.md` và issue liên kết nếu có. Sửa sau REVIEW giữ cùng issue/plan, nêu review đang trả sửa và baseline cụ thể; không chạy `/start-task` hoặc tạo plan mới nếu scope không đổi. Plan cũ thiếu issue không bắt hồi tố. Nếu scope/AC/estimate/phụ thuộc thay đổi, báo Navigator và dừng phần chưa duyệt, không sửa issue để lách approval.
 3. Đọc lại các `.rules/*.md` được ghi ở dòng "Rule đã đọc" trong plan.
 4. Kiểm plan đã có snapshot navigator + approval đúng phạm vi. Nếu DRAFT/APPROVED chưa đủ mốc, BLOCKED,
    hoặc có quyết định đang chờ người dùng: báo trạng thái và DỪNG, không tự install/build/code.
-   Plan APPROVED đủ mốc: đổi Status sang IN PROGRESS rồi làm tiếp từ bước 5. Không sửa mục "Cổng review".
+   Plan REVIEW chỉ được trả sửa khi có chỉ dẫn review + approval đúng phần sửa và baseline; giữ issue/plan, không tự coi mọi REVIEW là quyền code tiếp.
+   Plan APPROVED đủ mốc (hoặc REVIEW được giao trả sửa hợp lệ): đổi Status sang IN PROGRESS rồi làm tiếp từ bước 5. Không sửa mục "Cổng review".
 5. Task IN PROGRESS được phép tiếp tục: chạy `npm run build` với evidence giữ exit code thật. Chưa có package.json
    (vd. plan scaffold chưa chạy `ng new`) thì ghi N/A chưa scaffold, không build; có package nhưng thiếu dependency
    thì báo, không tự chạy npx tải latest.
 6. Thêm dòng Session mới từ `Get-Date -Format 'yyyy-MM-dd HH:mm zzz'`, không đoán giờ. Báo bước tiếp theo và issue mở.
 7. Làm từ checkbox **tiến độ** chưa hoàn tất, không dựa vào DoD/AC (chỉ navigator tick). Cập nhật plan sau mỗi bước.
-8. Không lặp Failed Attemp ts trừ khi giải thích điều đã khác. Xong dừng REVIEW, không tự DONE.
+8. Không lặp Failed Attempts trừ khi giải thích điều đã khác. Xong dừng REVIEW, không tự DONE.

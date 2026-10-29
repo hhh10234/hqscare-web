@@ -3,7 +3,7 @@ description: Tự rà task với bằng chứng thật, báo REVIEW cho navigato
 ---
 
 1. Xác định plan từ "$ARGUMENTS" hoặc task IN PROGRESS duy nhất; nhiều plan thì hỏi, không đoán.
-   Đọc lại phạm vi, các file đổi, `.github/pull_request_template.md` và rule liên quan.
+   Đọc lại phạm vi, các file đổi, `.github/pull_request_template.md`, `.rules/task-management.md` và rule liên quan. Đối chiếu issue liên kết: scope/AC/phụ thuộc/estimate; plan cũ không bắt tạo issue hồi tố. Báo sai lệch để Navigator quyết, không tự tick AC/đóng issue. PR chưa nghiệm thu hoặc giao một phần dùng `Refs #N`; chỉ Navigator chuyển `Closes #N` khi đã nghiệm thu trọn issue. Kiểm link issue/plan/PR không thay kiểm chứng kỹ thuật.
 2. Báo từng mục PASS/FAIL/N/A/UNVERIFIED kèm bằng chứng/lý do. Checklist là mức tối thiểu; SPEC/plan có tiêu chí
    riêng vẫn phải kiểm. Mục dành navigator/người dùng ghi N/A (chưa review), không giả đã tự xác nhận thay.
 3. CORE: đối chiếu SHALL, Out of Scope và AC; không sửa SPEC/ADR/checkbox nghiệm thu.
