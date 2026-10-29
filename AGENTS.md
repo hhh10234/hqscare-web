@@ -14,7 +14,7 @@
   **Chỉ navigator tick tiêu chí nghiệm thu và đánh dấu DONE.** Agent được cập nhật checkbox tiến độ, không tick DoD/AC.
 - Hiện chỉ dựng khung gọi API đang có, chưa triển khai PRD Owner/Manager/Worker. Auth và phân quyền là CORE,
   cần SPEC FE `APPROVED`; không gộp vào scaffold.
-- Repo đích `D:\HQSCare_Web`. Người dùng chọn **chưa git**: không `git init`, commit hoặc push.
+- Repo đích `D:\HQSCare_Web` đã có Git; default branch `develop` (người dùng chốt 2026-10-29). Theo `.rules/task-management.md`: task mới có issue, Git chỉ làm khi được giao/duyệt, nhánh riêng → PR vào `develop`; không tự init lại, push thẳng `main`/`develop` hoặc merge.
 - Trả lời bằng tiếng Việt. Tên định danh, comment và string kỹ thuật trong code dùng tiếng Anh. Text UI đặt trong
   tài nguyên i18n; giá trị bản dịch dùng ngôn ngữ tương ứng (`vi.json` được viết tiếng Việt).
 
@@ -73,6 +73,7 @@ lại từng lệnh thuộc danh sách đó. Ngoài danh sách → dừng xin b�
 
 | Task chạm tới | Bắt buộc đọc đầy đủ |
 | --- | --- |
+| Mọi task mới, tiếp tục, review, issue/estimate/Git/PR | `.rules/task-management.md` |
 | Component, service, signal, form, thư mục, import/alias | `.rules/angular.md` |
 | Style, PrimeNG, theme, icon | `.rules/styling.md` |
 | API, model sinh, `api:sync`, `api:check`, environment | `.rules/api-client.md` |

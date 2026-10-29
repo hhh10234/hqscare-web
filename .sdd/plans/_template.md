@@ -10,6 +10,11 @@ Agent triển khai KHÔNG sửa SPEC/ADR và KHÔNG tick tiêu chí nghiệm thu
 (agent triển khai dừng ở REVIEW; chỉ navigator tick DoD/AC và đặt DONE)
 **Loại:** CORE (cần SPEC) | SHELL
 **Spec:** `.sdd/specs/feat-*/SPEC.md` hoặc "không cần — SHELL"
+**Issue:** [URL/số issue Navigator giao; task cũ không bắt hồi tố]
+**Estimate sơ bộ trong issue:** [S/M/L/XL · High/Medium/Low · lý do]
+**Agent đối chiếu estimate:** [giữ nguyên / đề xuất size + confidence + lý do; Navigator chốt trước approval nếu khác đáng kể]
+**Phụ thuộc / thời gian chờ:** [đã đáp ứng / blocker; tách khỏi công sức triển khai, test và review]
+**Ngày mục tiêu (tùy chọn):** [chưa chốt / ngày được duyệt]
 **Session:** [YYYY-MM-DD HH:mm +07:00] (thêm dòng mới mỗi lần mở session tiếp tục)
 (lấy giờ bằng lệnh `Get-Date -Format 'yyyy-MM-dd HH:mm zzz'` — **không đoán giờ**; ghi kèm múi giờ)
 
@@ -65,9 +70,9 @@ không tự xem approval cũ bao trùm phần bổ sung. Chỉ navigator ghi m�
 
 ## Rollback Point
 
-[Repo chưa git → snapshot navigator bất biến + manifest; danh sách file tạo/sửa/xoá thực tế.
-Global package không nằm trong snapshot: ghi version trước/sau và cách hoàn tác cần người dùng duyệt.
-Không tự restore/xoá file để rollback. Khi đã có git theo quyết định sau này: thêm commit hash nền.]
+[Nhánh + commit hash nền đã kiểm; snapshot navigator bất biến + manifest; danh sách file tạo/sửa/xoá thực tế.
+Global package và file local không được Git track không nằm trong commit: ghi trạng thái/version trước/sau và cách hoàn tác cần người dùng duyệt.
+Không tự restore/xoá file để rollback; không ghi đè thay đổi có sẵn của người dùng.]
 
 ## Kết quả cuối
 

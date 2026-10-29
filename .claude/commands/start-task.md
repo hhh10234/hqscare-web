@@ -4,7 +4,7 @@ description: Bắt đầu một task mới theo ADD — nạp rule, viết Execu
 
 Bắt đầu task dưới đây theo quy trình ADD. Làm đúng thứ tự:
 
-1. Nếu `AGENTS.md` chưa có trong context, đọc nó ở thư mục gốc repo.
+1. Nếu `AGENTS.md` chưa có trong context, đọc nó ở thư mục gốc repo. Đọc `.rules/task-management.md` và issue Navigator đã giao trong yêu cầu; thiếu link/số issue thì báo Navigator và dừng, không tự tạo issue. Đối chiếu mục tiêu, phạm vi, AC, phụ thuộc và estimate S/M/L/XL (lý do + confidence). Ghi issue/estimate vào plan; khác đáng kể thì đề xuất kèm lý do để Navigator cập nhật trước approval, không tự giảm AC/test hoặc mở scope.
 2. Tra bảng "ĐỌC GÌ TRƯỚC KHI LÀM GÌ" trong `AGENTS.md`, xác định các file `.rules/*.md` liên quan. Đọc TOÀN BỘ các
    file đó, không đọc lướt. Task dùng component PrimeNG: tra MCP `primeng` cho từng component sẽ dùng.
 3. Phân loại task là CORE hay SHELL (ranh giới ở `CLAUDE.md` › "HÀNH VI MONG ĐỢI").

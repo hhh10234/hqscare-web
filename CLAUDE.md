@@ -13,7 +13,7 @@ Dựng frontend Angular 21 + PrimeNG 21 + Tailwind v4 gọi các API backend hi�
 Chưa làm theo PRD Owner/Manager/Worker. Backend hiện có Admin/Customer; thiết kế role phải dễ đổi.
 Scaffold Bước 0–5 **không làm auth/guard/nghiệp vụ**. Các task đó cần SPEC FE APPROVED sau scaffold.
 
-Repo `D:\HQSCare_Web`, hiện chưa git theo lựa chọn người dùng. Không tự init/commit/push.
+Repo `D:\HQSCare_Web` đã có Git; default branch `develop` (2026-10-29). Task mới theo `.rules/task-management.md`: Issue → plan local → PR. Chỉ commit/push khi được giao/duyệt; nhánh riêng vào `develop`, không tự init lại/push thẳng/merge.
 Navigator ở `C:\Users\hhhtt\Downloads\hqscare-fe-navigator`, bộ mẫu ở `C:\Users\hhhtt\Downloads\ai-rules\frontend`.
 Agent triển khai chạy trong repo FE. Navigator không viết code tính năng.
 
