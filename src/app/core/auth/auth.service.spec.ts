@@ -2,7 +2,8 @@ import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { Api } from '@api/api';
-import { authLogout, authRefreshToken } from '@api/functions';
+import { authLogout } from '@api/fn/auth/auth-logout';
+import { authRefreshToken } from '@api/fn/auth/auth-refresh-token';
 import { AuthResponseDto } from '@api/models/auth-response-dto';
 import { AuthService } from './auth.service';
 import {

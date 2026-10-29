@@ -111,9 +111,9 @@ describe('api-error-codes contract and type parity', () => {
   const catalog = loadCatalog();
   const catalogEntries = Object.values(catalog.codes);
 
-  it('should match all 109 catalog error codes 1:1 in API_ERROR_CODES', () => {
-    expect(catalogEntries.length).toBe(109);
-    expect(Object.keys(API_ERROR_CODES).length).toBe(109);
+  it('should match all 329 catalog error codes 1:1 in API_ERROR_CODES', () => {
+    expect(catalogEntries.length).toBe(329);
+    expect(Object.keys(API_ERROR_CODES).length).toBe(329);
     const apiCodesRecord: Record<string, string> = API_ERROR_CODES;
 
     for (const entry of catalogEntries) {
@@ -126,8 +126,8 @@ describe('api-error-codes contract and type parity', () => {
     const rootExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'errorCode' || e.defaultLocation === 'both',
     );
-    expect(rootExpected.length).toBe(73);
-    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(73);
+    expect(rootExpected.length).toBe(291);
+    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(291);
     const rootCodesRecord: Record<string, string> = ROOT_ERROR_CODES;
 
     for (const entry of rootExpected) {
@@ -140,8 +140,8 @@ describe('api-error-codes contract and type parity', () => {
     const validationExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'validationErrorItem' || e.defaultLocation === 'both',
     );
-    expect(validationExpected.length).toBe(39);
-    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(39);
+    expect(validationExpected.length).toBe(41);
+    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(41);
     const validationCodesRecord: Record<string, string> = VALIDATION_ERROR_CODES;
 
     for (const entry of validationExpected) {
@@ -164,7 +164,7 @@ describe('api-error-codes contract and type parity', () => {
     const errorCodeOnly = catalogEntries
       .filter((e) => e.defaultLocation === 'errorCode')
       .map((e) => e.code);
-    expect(errorCodeOnly.length).toBe(70);
+    expect(errorCodeOnly.length).toBe(288);
     for (const code of errorCodeOnly) {
       expect(rootValues.has(code)).toBe(true);
       expect(validationValues.has(code)).toBe(false);
@@ -173,7 +173,7 @@ describe('api-error-codes contract and type parity', () => {
     const validationOnly = catalogEntries
       .filter((e) => e.defaultLocation === 'validationErrorItem')
       .map((e) => e.code);
-    expect(validationOnly.length).toBe(36);
+    expect(validationOnly.length).toBe(38);
     for (const code of validationOnly) {
       expect(validationValues.has(code)).toBe(true);
       expect(rootValues.has(code)).toBe(false);
