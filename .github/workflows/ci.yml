@@ -45,18 +45,40 @@ jobs:
 
       - name: Stage schema and commit metadata
         run: |
-          if [ ! -f .backend-source/src/Api/openapi.json ]; then
-            echo "::error::Backend OpenAPI specification not found at src/Api/openapi.json"
+          if [ ! -f .backend-source/src/Api/openapi.json ] || [ -L .backend-source/src/Api/openapi.json ]; then
+            echo "::error::Backend OpenAPI specification must exist as a regular file and must not be a symlink."
             exit 1
           fi
-          mkdir -p backend-contract-staged
-          cp .backend-source/src/Api/openapi.json backend-contract-staged/openapi.json
-          BE_SHA=$(git -C .backend-source rev-parse HEAD)
+          if ! node -e "
+            const fs = require('fs');
+            try {
+              const stat = fs.lstatSync(process.argv[1]);
+              if (!stat.isFile() || stat.isSymbolicLink()) process.exit(1);
+              const d = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
+              if (!d || typeof d !== 'object' || Array.isArray(d)) process.exit(1);
+            } catch {
+              process.exit(1);
+            }
+          " .backend-source/src/Api/openapi.json; then
+            echo "::error::Backend OpenAPI specification is not valid JSON or not a non-null object."
+            exit 1
+          fi
+          BE_SHA=$(git -C .backend-source rev-parse HEAD 2>/dev/null)
           if ! [[ "$BE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
             echo "::error::Extracted backend commit SHA is not a valid 40-character hex string: $BE_SHA"
             exit 1
           fi
+          mkdir -p backend-contract-staged
+          cp .backend-source/src/Api/openapi.json backend-contract-staged/openapi.json
           echo "$BE_SHA" > backend-contract-staged/backend-commit-sha.txt
+          if [ ! -f backend-contract-staged/openapi.json ] || [ -L backend-contract-staged/openapi.json ]; then
+            echo "::error::Staged openapi.json must exist as a regular file and must not be a symlink."
+            exit 1
+          fi
+          if [ ! -f backend-contract-staged/backend-commit-sha.txt ] || [ -L backend-contract-staged/backend-commit-sha.txt ]; then
+            echo "::error::Staged backend-commit-sha.txt must exist as a regular file and must not be a symlink."
+            exit 1
+          fi
           echo "Extracted backend commit SHA: $BE_SHA"
 
       - name: Upload isolated schema artifact
@@ -183,12 +205,26 @@ jobs:
 
       - name: Record backend commit SHA in step summary
         run: |
-          if [ ! -f backend-contract-downloaded/openapi.json ]; then
-            echo "::error::Downloaded schema not found at backend-contract-downloaded/openapi.json"
+          if [ ! -f backend-contract-downloaded/openapi.json ] || [ -L backend-contract-downloaded/openapi.json ]; then
+            echo "::error::Downloaded schema must exist as a regular file and must not be a symlink."
             exit 1
           fi
-          if [ ! -f backend-contract-downloaded/backend-commit-sha.txt ]; then
-            echo "::error::Downloaded backend commit SHA not found at backend-contract-downloaded/backend-commit-sha.txt"
+          if [ ! -f backend-contract-downloaded/backend-commit-sha.txt ] || [ -L backend-contract-downloaded/backend-commit-sha.txt ]; then
+            echo "::error::Downloaded backend commit SHA must exist as a regular file and must not be a symlink."
+            exit 1
+          fi
+          if ! node -e "
+            const fs = require('fs');
+            try {
+              const stat = fs.lstatSync(process.argv[1]);
+              if (!stat.isFile() || stat.isSymbolicLink()) process.exit(1);
+              const d = JSON.parse(fs.readFileSync(process.argv[1], 'utf8'));
+              if (!d || typeof d !== 'object' || Array.isArray(d)) process.exit(1);
+            } catch {
+              process.exit(1);
+            }
+          " backend-contract-downloaded/openapi.json; then
+            echo "::error::Downloaded schema is not valid JSON or not a non-null object."
             exit 1
           fi
           BE_SHA=$(cat backend-contract-downloaded/backend-commit-sha.txt)
