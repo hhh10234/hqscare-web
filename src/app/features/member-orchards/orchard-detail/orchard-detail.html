@@ -1,0 +1,152 @@
+<section class="mx-auto flex max-w-3xl flex-col gap-5">
+  <a [routerLink]="registry.orchards.router" queryParamsHandling="preserve">{{
+    'Member orchards' | translate
+  }}</a>
+  <h1 class="text-2xl font-semibold">{{ 'Orchard details' | translate }}</h1>
+  @if (loading()) {
+    <p role="status">{{ 'Loading…' | translate }}</p>
+  }
+  @if (notice()) {
+    <p-message severity="success" size="small">{{ notice() | translate }}</p-message>
+  }
+  @if (!confirmVisible() && error(); as failure) {
+    <p-message severity="error" size="small"
+      >{{ failure.key | translate }}
+      @if (failure.traceId) {
+        {{ 'Trace ID: {{traceId}}' | translate:{traceId:failure.traceId} }}
+      }
+    </p-message>
+  }
+  <div class="flex flex-wrap gap-3">
+    <p-button
+      [label]="'Reload record' | translate"
+      [disabled]="saving() || loading()"
+      (onClick)="load(form.dirty || !!error()?.conflict)"
+    />
+  </div>
+  @if (latest(); as value) {
+    <div class="flex flex-col gap-3 rounded-lg border border-surface p-4">
+      <h2 class="font-semibold">{{ 'Latest server version' | translate }}</h2>
+      <dl class="grid gap-2">
+        <dt>{{ 'Orchard name' | translate }}</dt>
+        <dd>{{ value.orchardName }}</dd>
+        <dt>{{ 'Address' | translate }}</dt>
+        <dd>{{ value.address }}</dd>
+        <dt>{{ 'Area (m²)' | translate }}</dt>
+        <dd>{{ value.approximateArea ?? '—' }}</dd>
+        <dt>{{ 'Contact information' | translate }}</dt>
+        <dd>{{ value.contactInformation ?? '—' }}</dd>
+        <dt>{{ 'Status' | translate }}</dt>
+        <dd>{{ value.status | translate }}</dd>
+      </dl>
+      <p-button
+        [label]="'Keep my draft with this version' | translate"
+        (onClick)="acceptLatest(true)"
+      /><p-button [label]="'Use server values' | translate" (onClick)="acceptLatest(false)" />
+    </div>
+  }
+  @if (item(); as current) {
+    <p>{{ 'Status' | translate }}: {{ current.status | translate }}</p>
+    <form
+      [formGroup]="form"
+      (ngSubmit)="save()"
+      class="grid gap-4"
+      [attr.data-form-state]="formTick()"
+    >
+      @for (field of fields; track field.key) {
+        <div class="flex flex-col gap-2">
+          <label [for]="field.key">{{ field.label | translate }}</label
+          ><input
+            pInputText
+            [id]="field.key"
+            [formControlName]="field.key"
+            [readonly]="saving() || loading() || field.key === 'orchardCode'"
+            [attr.inputmode]="field.key === 'approximateArea' ? 'decimal' : null"
+            [invalid]="!!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]"
+            [attr.aria-invalid]="
+              !!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]
+            "
+            [attr.aria-describedby]="
+              controlError(form.controls[field.key]) || error()?.fields?.[field.key]
+                ? field.key + '-error'
+                : null
+            "
+          />
+          @if (error()?.fields?.[field.key] || controlError(form.controls[field.key]); as message) {
+            <p-message [id]="field.key + '-error'" severity="error" variant="simple" size="small">{{
+              message | translate
+            }}</p-message>
+          }
+        </div>
+      }
+      <p-button
+        type="submit"
+        [label]="'Save changes' | translate"
+        [loading]="saving()"
+        [disabled]="saving() || loading() || !versionReady()"
+      />
+    </form>
+    <p-button
+      [label]="
+        (current.status === 'Active' ? 'Deactivate orchard' : 'Reactivate orchard') | translate
+      "
+      [disabled]="saving() || loading() || !versionReady() || form.dirty"
+      (onClick)="confirmStatus()"
+    />
+    @if (form.dirty) {
+      <p>{{ 'Save or reload your draft before changing status.' | translate }}</p>
+    }
+  }
+  <p-dialog
+    [header]="'Confirm status change' | translate"
+    [visible]="confirmVisible()"
+    (visibleChange)="confirmVisible.set($event)"
+    [modal]="true"
+    [closable]="!saving()"
+    [closeOnEscape]="!saving()"
+    styleClass="w-full max-w-lg mx-4"
+  >
+    @if (error(); as failure) {
+      <p-message severity="error" size="small"
+        >{{ failure.key | translate }}
+        @if (failure.traceId) {
+          {{ ('Trace ID: {{traceId}}' | translate: {traceId:failure.traceId}) }}
+        }
+      </p-message>
+    }
+    @if (!targetActive()) {
+      <div class="flex flex-col gap-2">
+        <label for="reason">{{ 'Reason for deactivation' | translate }}</label
+        ><textarea
+          pTextarea
+          id="reason"
+          [formControl]="reason"
+          [readonly]="saving()"
+          [invalid]="!!controlError(reason) || !!error()?.fields?.['reason']"
+          [attr.aria-invalid]="!!controlError(reason) || !!error()?.fields?.['reason']"
+          [attr.aria-describedby]="
+            controlError(reason) || error()?.fields?.['reason'] ? 'reason-error' : null
+          "
+        ></textarea>
+        @if (error()?.fields?.['reason'] || controlError(reason); as message) {
+          <p-message id="reason-error" severity="error" variant="simple" size="small">{{
+            message | translate
+          }}</p-message>
+        }
+      </div>
+    }
+    <p>{{ 'Confirm this status change?' | translate }}</p>
+    <div class="mt-4 flex flex-wrap gap-3">
+      <p-button
+        [label]="'Confirm' | translate"
+        [loading]="saving()"
+        [disabled]="saving() || loading() || !versionReady()"
+        (onClick)="changeStatus()"
+      /><p-button
+        [label]="'Cancel' | translate"
+        [disabled]="saving()"
+        (onClick)="confirmVisible.set(false)"
+      />
+    </div>
+  </p-dialog>
+</section>

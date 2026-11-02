@@ -19,6 +19,18 @@ export const routes: Routes = [
       {
         path: '',
         loadChildren: () =>
+          import('@features/member-orchards/member-orchards.routes').then(
+            (m) => m.MEMBER_ORCHARDS_ROUTES,
+          ),
+      },
+      {
+        path: '',
+        loadChildren: () =>
+          import('@features/catalogs/catalogs.routes').then((m) => m.CATALOGS_ROUTES),
+      },
+      {
+        path: '',
+        loadChildren: () =>
           import('@features/landing/landing.routes').then((m) => m.LANDING_ROUTES),
       },
       {

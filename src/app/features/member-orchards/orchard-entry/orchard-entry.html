@@ -1,0 +1,117 @@
+<section class="flex flex-col gap-5">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-2xl font-semibold">{{ 'Member orchards' | translate }}</h1>
+    <a [routerLink]="registry.orchardRegister.router" queryParamsHandling="preserve">{{
+      'Register orchard' | translate
+    }}</a>
+  </div>
+  <form (ngSubmit)="filter()" class="flex flex-wrap items-end gap-3">
+    <div class="flex flex-col gap-2">
+      <label for="orchard-search">{{ 'Search code or name' | translate }}</label>
+      <input
+        pInputText
+        id="orchard-search"
+        [formControl]="search"
+        maxlength="100"
+        [invalid]="search.invalid && (search.touched || search.dirty)"
+        [attr.aria-invalid]="search.invalid && (search.touched || search.dirty)"
+        [attr.aria-describedby]="
+          search.invalid && (search.touched || search.dirty) ? 'orchard-search-error' : null
+        "
+      />
+      @if (search.invalid && (search.touched || search.dirty)) {
+        <p-message id="orchard-search-error" severity="error" variant="simple" size="small">{{
+          'This value is too long.' | translate
+        }}</p-message>
+      }
+    </div>
+    <div class="flex flex-col gap-2">
+      <label for="orchard-status">{{ 'Status' | translate }}</label>
+      <p-select
+        inputId="orchard-status"
+        [formControl]="status"
+        (onChange)="filter()"
+        [options]="[
+          { label: ('All statuses' | translate), value: '' },
+          { label: ('Active' | translate), value: 'Active' },
+          { label: ('Inactive' | translate), value: 'Inactive' },
+        ]"
+        optionLabel="label"
+        optionValue="value"
+      />
+    </div>
+    <p-button type="submit" [label]="'Search' | translate" />
+    <p-button type="button" [label]="'Reset filters' | translate" (onClick)="reset()" />
+  </form>
+  @if (error(); as failure) {
+    <p-message severity="error" size="small"
+      >{{ failure.key | translate }}
+      @if (failure.traceId) {
+        {{('Trace ID: {{traceId}}' | translate:{traceId:failure.traceId})}}
+      }
+    </p-message>
+  }
+  @if (loadFailed()) {
+    <p-button [label]="'Retry' | translate" (onClick)="load()" [disabled]="loading()" />
+  }
+  <app-table
+    [data]="rows()"
+    [columns]="[
+      { kind: 'data', field: 'orchardCode', name: ('Orchard code' | translate) },
+      { kind: 'data', field: 'orchardName', name: ('Orchard name' | translate) },
+      { kind: 'data', field: 'address', name: ('Address' | translate) },
+      {
+        kind: 'data',
+        field: 'approximateArea',
+        type: 'number',
+        numberFormat: '1.0-4',
+        name: ('Area (m²)' | translate),
+      },
+      { kind: 'custom', key: 'status', name: ('Status' | translate) },
+      { kind: 'custom', key: 'actions', name: ('Actions' | translate) },
+    ]"
+    rowKey="id"
+    [loading]="loading()"
+    [ariaLabel]="'Member orchards' | translate"
+    [emptyMessage]="
+      (loadFailed() ? 'The list could not be loaded.' : 'No records found.') | translate
+    "
+  >
+    <ng-template appTableCell="status" [appTableCellType]="rows()" let-row
+      ><p-tag
+        [value]="row.status | translate"
+        [severity]="row.status === 'Active' ? 'success' : 'secondary'"
+    /></ng-template>
+    <ng-template appTableCell="actions" [appTableCellType]="rows()" let-row
+      ><a [routerLink]="detailUrl(row.id)" queryParamsHandling="preserve">{{
+        'View' | translate
+      }}</a></ng-template
+    >
+  </app-table>
+  <app-pagination
+    [pageIndex]="(metadata()?.pageNumber ?? 1) - 1"
+    [pageSize]="pageSize()"
+    [totalRecords]="metadata()?.totalCount ?? 0"
+    [listName]="'Member orchards' | translate"
+    (pageChange)="paginate($event)"
+  />
+  <form (ngSubmit)="open()" class="flex flex-wrap items-end gap-3">
+    <div class="flex flex-col gap-2">
+      <label for="orchard-id">{{ 'Orchard ID' | translate }}</label
+      ><input
+        pInputText
+        id="orchard-id"
+        [formControl]="id"
+        [invalid]="invalidId()"
+        [attr.aria-invalid]="invalidId()"
+        [attr.aria-describedby]="invalidId() ? 'orchard-id-error' : null"
+      />
+    </div>
+    <p-button type="submit" [label]="'Open orchard' | translate" />
+  </form>
+  @if (invalidId()) {
+    <p-message id="orchard-id-error" severity="error" variant="simple" size="small">{{
+      'Enter a valid record ID.' | translate
+    }}</p-message>
+  }
+</section>

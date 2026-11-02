@@ -10,6 +10,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
 import {
+  FEATURE_FORM_ERRORS,
   IS_LOGOUT_REQUEST,
   ORIGIN_SESSION_EPOCH,
   SKIP_REFRESH,
@@ -169,6 +170,45 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
   afterEach(() => {
     httpTesting.verify();
     localStorage.clear();
+  });
+
+  it('delegates opt-in feature business errors without a global toast', () => {
+    let received: unknown;
+    http
+      .put(
+        `${environment.apiBaseUrl}/api/units/test`,
+        {},
+        { context: new HttpContext().set(FEATURE_FORM_ERRORS, true) },
+      )
+      .subscribe({
+        error: (error: unknown) => {
+          received = error;
+        },
+      });
+    httpTesting
+      .expectOne(`${environment.apiBaseUrl}/api/units/test`)
+      .flush(
+        { errorCode: 'Unit.CodeAlreadyExists', traceId: 'trace' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    expect(received).toBeInstanceOf(HttpErrorResponse);
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+  });
+
+  it('discards stale-session feature errors before delegating them to a form', () => {
+    let received: unknown;
+    const context = new HttpContext().set(FEATURE_FORM_ERRORS, true).set(ORIGIN_SESSION_EPOCH, 1);
+    http.put(`${environment.apiBaseUrl}/api/units/test`, {}, { context }).subscribe({
+      error: (error: unknown) => {
+        received = error;
+      },
+    });
+    tokenStorage.setSharedEpoch(2);
+    httpTesting
+      .expectOne(`${environment.apiBaseUrl}/api/units/test`)
+      .flush({ errorCode: 'Common.ConcurrencyConflict' }, { status: 409, statusText: 'Conflict' });
+    expect(received).toBeInstanceOf(SessionDiscardedError);
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
   });
 
   it('should pass normal successful response through when epoch matches', () => {

@@ -491,8 +491,15 @@ describe('AppLayout', () => {
     fixture.detectChanges();
 
     const menuItems = getSidebar(fixture).menuItems();
-    // Only Home, Demo in navigation menu — logout is excluded to prevent duplication
-    expect(menuItems).toHaveLength(2);
+    // Includes the four UC entries; logout remains exclusively in the account footer.
+    expect(menuItems.map((item) => item.routerLink)).toEqual([
+      '/home',
+      '/demo',
+      '/member-orchards',
+      '/catalogs/fruit-types',
+      '/catalogs/varieties',
+      '/catalogs/units',
+    ]);
     expect(menuItems[0]?.label).toBe('Trang chủ');
     expect(menuItems[1]?.label).toBe('Trang mẫu');
     expect(menuItems.find((i) => i.id === 'logout')).toBeUndefined();

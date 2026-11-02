@@ -6,7 +6,11 @@ import {
 } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { IS_LOGOUT_REQUEST, ORIGIN_SESSION_EPOCH } from '@core/constants/http-context.constants';
+import {
+  FEATURE_FORM_ERRORS,
+  IS_LOGOUT_REQUEST,
+  ORIGIN_SESSION_EPOCH,
+} from '@core/constants/http-context.constants';
 import { SessionDiscardedError, WaiterTimeoutError } from '@core/auth/utils/auth-errors.util';
 import { TokenStorageService } from '@core/auth/token-storage.service';
 import { LanguageService } from '@core/i18n/language.service';
@@ -212,6 +216,10 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       // G. Classification for Caller / Presentation Layer
 
       // HTTP 400 Bad Request
+      if (req.context.get(FEATURE_FORM_ERRORS) && [400, 404, 409].includes(err.status)) {
+        return throwError(() => err);
+      }
+
       if (err.status === 400) {
         const validationErrors = extractValidationErrors(problem);
         if (validationErrors.length > 0) {

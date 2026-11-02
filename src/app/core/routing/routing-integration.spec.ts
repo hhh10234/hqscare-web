@@ -1,3 +1,6 @@
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routeFor } from './route-for';
+import { ROUTES_REGISTRY } from './constants/routes.constants';
 import { registerLocaleData } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -561,5 +564,49 @@ describe('Routing Integration & Layout Shell Separation', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('.test-protected')).toBeTruthy();
+  });
+});
+
+describe('UC-010–013 actual guard metadata', () => {
+  it('rejects orchard URLs for owners and allows catalog read routes', async () => {
+    const registry = ROUTES_REGISTRY;
+    const fixtureRoutes: Routes = [
+      registry.orchards,
+      registry.orchardRegister,
+      registry.orchardDetail,
+      registry.fruitTypes,
+      registry.varieties,
+      registry.units,
+      registry.forbidden,
+    ].map((item) =>
+      routeFor(item, { loadComponent: () => Promise.resolve(TestProtectedComponent) }),
+    );
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(fixtureRoutes),
+        {
+          provide: AuthService,
+          useValue: {
+            sessionState: signal('authenticated'),
+            role: signal('OrchardOwner'),
+            bootstrap: vi.fn().mockResolvedValue(undefined),
+          },
+        },
+      ],
+    });
+    const harness = await RouterTestingHarness.create('/403');
+    const router = TestBed.inject(Router);
+    for (const url of [
+      '/member-orchards',
+      '/member-orchards/register',
+      '/member-orchards/11111111-1111-4111-8111-111111111111',
+    ]) {
+      await harness.navigateByUrl(url);
+      expect(router.url).toBe('/403');
+    }
+    for (const url of ['/catalogs/fruit-types', '/catalogs/varieties', '/catalogs/units']) {
+      await harness.navigateByUrl(url);
+      expect(router.url).toBe(url);
+    }
   });
 });

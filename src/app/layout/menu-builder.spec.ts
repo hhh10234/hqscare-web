@@ -16,6 +16,7 @@ describe('menu-builder', () => {
     const items = buildMenuItems(ROUTES_REGISTRY, mockNavLabelsVi, false);
 
     // Displays Home, Demo, Login (notFound, forbidden, and removed register are excluded)
+    expect(items.map((item) => item.routerLink)).toEqual(['/home', '/demo', '/auth/login']);
     expect(items).toHaveLength(3);
 
     const homeItem = items.find((i) => i.routerLink === '/home');
@@ -49,8 +50,16 @@ describe('menu-builder', () => {
     const onLogoutSpy = vi.fn();
     const items = buildMenuItems(ROUTES_REGISTRY, mockNavLabelsVi, true, onLogoutSpy);
 
-    // Displays Home, Demo, Logout (Login excluded because guestOnly: true)
-    expect(items).toHaveLength(3);
+    // Displays public pages, the four UC entries, and logout; filtering remains authentication-only.
+    expect(items.map((item) => item.routerLink).filter(Boolean)).toEqual([
+      '/home',
+      '/demo',
+      '/member-orchards',
+      '/catalogs/fruit-types',
+      '/catalogs/varieties',
+      '/catalogs/units',
+    ]);
+    expect(items).toHaveLength(7);
 
     const homeItem = items.find((i) => i.routerLink === '/home');
     expect(homeItem).toBeDefined();
