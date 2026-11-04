@@ -1342,5 +1342,32 @@ describe('Sidebar', () => {
       expect(iconSpan?.className).toContain('!text-primary-contrast');
       expect(iconSpan?.className).toContain('dark:!text-inherit');
     });
+
+    it('should render submenu chevron as span element with shrink-0 and zero svg elements to prevent vertical layout blowout', () => {
+      host.isMobile.set(false);
+      fixture.detectChanges();
+
+      const desktopNav = fixture.nativeElement.querySelector('nav[data-layout-nav="desktop"]');
+      const servicesAnchor = desktopNav?.querySelector('a[data-route-id="services"]');
+      expect(servicesAnchor).toBeTruthy();
+
+      // Label must have flex-1 min-w-0 truncate
+      const labelSpan = servicesAnchor?.querySelector('.p-panelmenu-item-label');
+      expect(labelSpan).toBeTruthy();
+      expect(labelSpan?.className).toContain('flex-1');
+      expect(labelSpan?.className).toContain('truncate');
+
+      // Submenu chevron must be a visible span with shrink-0, zero svg elements in DOM to prevent vertical layout blowout
+      const svg = servicesAnchor?.querySelector('svg');
+      expect(svg).toBeNull();
+
+      const submenuChevron = servicesAnchor?.querySelector('span.p-panelmenu-submenu-icon');
+      expect(submenuChevron).toBeTruthy();
+      expect(submenuChevron?.className).toContain('pi');
+      expect(submenuChevron?.className).toContain('shrink-0');
+      expect(submenuChevron?.className).toContain('order-last');
+      expect(submenuChevron?.className).toContain('ms-auto');
+      expect(submenuChevron?.className).toMatch(/pi-chevron-(right|down)/);
+    });
   });
 });

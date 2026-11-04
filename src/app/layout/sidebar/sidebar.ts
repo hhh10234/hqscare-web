@@ -473,7 +473,7 @@ export class Sidebar {
       : item.isAncestorActive
         ? 'text-primary dark:text-primary-300'
         : 'text-surface-500 dark:text-surface-400';
-    return `p-panelmenu-item-icon ${item.icon} ${color}`;
+    return `p-panelmenu-item-icon shrink-0 ${item.icon} ${color}`;
   }
 
   /**
@@ -493,7 +493,7 @@ export class Sidebar {
    * @returns {string} CSS class string for the submenu icon.
    */
   protected getSubmenuIconClass(item: AppNavMenuItem): string {
-    return `p-panelmenu-submenu-icon pi order-last ms-auto text-xs pi-${this.getChevronIcon(item)}`;
+    return `p-panelmenu-submenu-icon pi order-last ms-auto text-xs shrink-0 pi-${this.getChevronIcon(item)}`;
   }
 
   constructor() {

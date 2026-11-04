@@ -10,7 +10,6 @@
     "lint": "ng lint --max-warnings 0",
     "format:check": "prettier --check .",
     "format": "prettier --write .",
-    "preview:orchard": "ng serve --configuration orchard-preview",
     "api:sync": "node scripts/api-sync.mjs",
     "api:check": "node scripts/api-check.mjs",
     "api:generate-error-codes": "node scripts/generate-error-codes.mjs",

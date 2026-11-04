@@ -8,29 +8,61 @@
 
 .map-column {
   min-height: 0;
+  border-bottom-left-radius: var(--p-border-radius-lg, 0.5rem);
+  border-bottom-right-radius: var(--p-border-radius-lg, 0.5rem);
+  border-left-width: 1px;
+  border-right-width: 1px;
+  border-bottom-width: 1px;
+}
+
+.map-title-bar {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  flex-shrink: 0;
+  user-select: none;
+
+  .title-bar-leading {
+    width: 0.75rem;
+    border-top-width: 1px;
+    border-top-left-radius: var(--p-border-radius-lg, 0.5rem);
+    flex-shrink: 0;
+  }
+
+  .title-bar-trailing {
+    flex: 1 1 0%;
+    border-top-width: 1px;
+    border-top-right-radius: var(--p-border-radius-lg, 0.5rem);
+  }
 }
 
 .viewport-wrapper {
-  height: 14rem;
-
-  @media (min-width: 640px) {
-    height: 18rem;
-  }
+  min-height: 0;
 
   @media (min-width: 1024px) {
     height: 100%;
     flex: 1 1 0%;
+  }
+}
+
+.map-canvas-container {
+  height: 14rem;
+  min-height: 12rem;
+
+  @media (min-width: 640px) {
+    height: 18rem;
+    min-height: 16rem;
+  }
+
+  @media (min-width: 1024px) {
+    height: 100%;
     min-height: 0;
   }
 }
 
 .map-viewport {
   height: 100%;
-  min-height: 12rem;
-
-  @media (min-width: 640px) {
-    min-height: 16rem;
-  }
+  width: 100%;
 }
 
 .map-action-toolbar {
@@ -39,7 +71,7 @@
 
   @media (min-width: 1024px) {
     position: absolute;
-    top: 2.5rem;
+    top: 0.5rem;
     left: 0.5rem;
     z-index: 20;
     width: auto;

@@ -62,12 +62,6 @@
                   "with": "src/environments/environment.development.ts"
                 }
               ]
-            },
-            "orchard-preview": {
-              "browser": "src/preview/orchard/main.preview.ts",
-              "optimization": false,
-              "extractLicenses": false,
-              "sourceMap": true
             }
           },
           "defaultConfiguration": "production"
@@ -80,11 +74,6 @@
             },
             "development": {
               "buildTarget": "hqscare-web:build:development"
-            },
-            "orchard-preview": {
-              "buildTarget": "hqscare-web:build:orchard-preview",
-              "port": 4241,
-              "host": "127.0.0.1"
             }
           },
           "defaultConfiguration": "development"

@@ -835,11 +835,18 @@ describe('MapEditorComponent', () => {
       expect(labelsConfigured.some((l) => l.includes('Edit Boundary'))).toBe(false);
     });
 
-    it('R2-B: should anchor title tab at top-0 left-0 and provide >= 44px touch targets on zoom buttons', () => {
+    it('R2-B: should attach title tab to top border in flow layout and provide >= 44px touch targets on zoom buttons', () => {
       const titleTab = fixture.nativeElement.querySelector('.map-title-tab');
       expect(titleTab).toBeTruthy();
-      expect(titleTab.classList.contains('top-0')).toBe(true);
-      expect(titleTab.classList.contains('left-0')).toBe(true);
+      expect(titleTab.classList.contains('border-b')).toBe(false);
+      expect(titleTab.classList.contains('w-full')).toBe(false);
+      expect(titleTab.classList.contains('absolute')).toBe(false);
+      expect(titleTab.querySelector('.truncate')).toBeNull();
+
+      const titleBar = fixture.nativeElement.querySelector('.map-title-bar');
+      expect(titleBar).toBeTruthy();
+      expect(titleBar.querySelector('.title-bar-leading')).toBeTruthy();
+      expect(titleBar.querySelector('.title-bar-trailing')).toBeTruthy();
 
       const zoomButtons = fixture.nativeElement.querySelectorAll('.map-zoom-dock button');
       expect(zoomButtons.length).toBe(3);
@@ -847,6 +854,21 @@ describe('MapEditorComponent', () => {
         expect(btn.classList.contains('min-w-14')).toBe(true);
         expect(btn.classList.contains('min-h-14')).toBe(true);
       });
+    });
+
+    it('should render map icon and title text attached to frame header without floating badge styling', () => {
+      componentRef.setInput('title', 'Orchard Boundary Map');
+      fixture.detectChanges();
+
+      const titleTab = fixture.nativeElement.querySelector('.map-title-tab');
+      expect(titleTab).toBeTruthy();
+
+      const mapIcon = titleTab.querySelector('i.pi-map');
+      expect(mapIcon).toBeTruthy();
+      expect(titleTab.textContent).toContain('Orchard Boundary Map');
+
+      // Must not render floating badge styling (such as absolute)
+      expect(titleTab.classList.contains('absolute')).toBe(false);
     });
   });
 

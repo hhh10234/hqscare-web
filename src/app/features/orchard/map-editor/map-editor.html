@@ -2,37 +2,43 @@
   class="map-editor-container flex flex-col lg:flex-row gap-3 w-full flex-1 min-h-0 relative"
   [attr.aria-label]="title() || ('Geometry Map' | translate)"
 >
-  <!-- Left Column: Map Viewport with attached title tab and toolbar -->
+  <!-- Left Column: Map Viewport with integrated title header and toolbar -->
   <div
-    class="map-column h-auto sm:h-auto lg:h-full lg:flex-1 shrink-0 lg:shrink min-w-0 relative flex flex-col rounded-lg border border-surface bg-surface-0 dark:bg-surface-900"
+    class="map-column h-auto sm:h-auto lg:h-full lg:flex-1 shrink-0 lg:shrink min-w-0 relative flex flex-col border-surface bg-surface-0 dark:bg-surface-900"
   >
-    <!-- Map Title Tab & Validation Status (Attached to Top-Left Edge) -->
-    <div
-      class="map-title-tab absolute top-0 left-0 z-20 flex flex-wrap items-center gap-1.5 max-w-full pr-16 pointer-events-auto"
-    >
-      @if (title()) {
+    <!-- Map Frame Top Border with Integrated Tab/Legend -->
+    @if (title() || shouldShowValidation()) {
+      <div class="map-title-bar min-w-0">
+        <div class="title-bar-leading border-surface"></div>
         <div
-          class="inline-flex items-center px-3 py-1.5 rounded-md bg-surface-0 dark:bg-surface-900 border border-surface shadow-xs text-xs font-semibold text-color select-none"
+          class="map-title-tab inline-flex flex-wrap items-center gap-1.5 px-2 py-1 border border-surface rounded-md shadow-xs text-xs font-semibold text-color min-w-0"
         >
-          <i class="pi pi-map me-1 text-primary text-xs"></i>
-          <span>{{ title() }}</span>
-        </div>
-      }
+          @if (title()) {
+            <div class="inline-flex items-center gap-1.5 min-w-0">
+              <i class="pi pi-map text-primary text-xs shrink-0"></i>
+              <span class="break-words">{{ title() }}</span>
+            </div>
+          }
 
-      @if (shouldShowValidation(); as val) {
-        @if (!val.isValid) {
-          <p-tag
-            severity="danger"
-            size="small"
-            [value]="('Invalid geometry' | translate) + ' (' + val.errors.length + ')'"
-          ></p-tag>
-        } @else if (val.warnings.length > 0) {
-          <p-tag severity="warn" size="small" [value]="'Geometry warnings' | translate"></p-tag>
-        } @else if (ringCount() > 0) {
-          <p-tag severity="success" size="small" [value]="'Valid geometry' | translate"></p-tag>
-        }
-      }
-    </div>
+          @if (shouldShowValidation(); as val) {
+            @if (!val.isValid) {
+              <p-tag
+                severity="danger"
+                size="small"
+                [value]="('Invalid geometry' | translate) + ' (' + val.errors.length + ')'"
+              ></p-tag>
+            } @else if (val.warnings.length > 0) {
+              <p-tag severity="warn" size="small" [value]="'Geometry warnings' | translate"></p-tag>
+            } @else if (ringCount() > 0) {
+              <p-tag severity="success" size="small" [value]="'Valid geometry' | translate"></p-tag>
+            }
+          }
+        </div>
+        <div class="title-bar-trailing border-surface"></div>
+      </div>
+    } @else {
+      <div class="w-full border-t border-surface rounded-t-lg shrink-0"></div>
+    }
 
     <!-- Tile Error Warning Banner -->
     @if (tileError()) {
@@ -74,262 +80,175 @@
     }
 
     <!-- Map Viewport -->
-    <div class="viewport-wrapper relative w-full min-h-0">
-      <div
-        #mapElement
-        class="map-viewport w-full h-full relative bg-surface-50 dark:bg-surface-900"
-        [class.offline-grid]="!isTilesEnabled()"
-        tabindex="0"
-        role="region"
-        [attr.aria-label]="'Interactive map viewport' | translate"
-      ></div>
-
-      <!-- Base Map Toggle Control (Bottom-Left Inside Map) -->
-      <div
-        class="map-tiles-dock absolute bottom-1.5 left-1.5 z-20 flex items-center p-1 bg-surface-0 dark:bg-surface-900 rounded-lg border border-surface shadow-sm"
-        role="group"
-        [attr.aria-label]="'Base map controls' | translate"
-      >
-        <button
-          pButton
-          type="button"
-          icon="pi pi-map"
-          [severity]="isTilesEnabled() ? 'primary' : 'secondary'"
-          size="small"
-          [text]="!isTilesEnabled()"
-          class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-          (click)="toggleTiles()"
-          [pTooltip]="
-            (isTilesEnabled() ? 'Base map is enabled' : 'Base map is disabled') | translate
-          "
-          tooltipPosition="right"
-          [title]="'Toggle base map' | translate"
-          [attr.aria-label]="'Toggle base map' | translate"
-          [attr.aria-pressed]="isTilesEnabled()"
-        ></button>
-      </div>
-
-      <!-- Map Zoom Controls (Top-Right Inside Map, Stacked Vertically) -->
-      <div
-        class="map-zoom-dock absolute top-2 right-2 z-20 flex flex-col gap-1.5 p-1 bg-surface-0 dark:bg-surface-900 rounded-lg border border-surface shadow-sm"
-        role="group"
-        [attr.aria-label]="'Zoom controls' | translate"
-      >
-        <button
-          pButton
-          type="button"
-          icon="pi pi-plus"
-          severity="secondary"
-          size="small"
-          [text]="true"
-          class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-          (click)="zoomIn()"
-          [pTooltip]="'Zoom In' | translate"
-          tooltipPosition="left"
-          [title]="'Zoom In' | translate"
-          [attr.aria-label]="'Zoom In' | translate"
-        ></button>
-
-        <button
-          pButton
-          type="button"
-          icon="pi pi-minus"
-          severity="secondary"
-          size="small"
-          [text]="true"
-          class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-          (click)="zoomOut()"
-          [pTooltip]="'Zoom Out' | translate"
-          tooltipPosition="left"
-          [title]="'Zoom Out' | translate"
-          [attr.aria-label]="'Zoom Out' | translate"
-        ></button>
-
-        <button
-          pButton
-          type="button"
-          icon="pi pi-expand"
-          severity="secondary"
-          size="small"
-          [text]="true"
-          class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-          (click)="fitExtent()"
-          [pTooltip]="'Fit to Extent' | translate"
-          tooltipPosition="left"
-          [title]="'Fit to Extent' | translate"
-          [attr.aria-label]="'Fit to Extent' | translate"
-        ></button>
-      </div>
-
-      <!-- Permanent OpenTopoMap & OpenStreetMap Attribution -->
-      @if (isTilesEnabled()) {
+    <div class="viewport-wrapper relative w-full min-h-0 flex flex-col lg:block">
+      <!-- Canvas and In-Canvas Docks -->
+      <div class="map-canvas-container relative w-full min-h-0 flex-1">
         <div
-          class="map-attribution absolute bottom-1.5 left-20 right-20 z-20 text-xs text-muted-color text-center px-2 py-1 bg-surface-50 dark:bg-surface-900 border border-surface rounded shadow-sm flex flex-wrap justify-center gap-1"
+          #mapElement
+          class="map-viewport w-full h-full relative bg-surface-50 dark:bg-surface-900"
+          [class.offline-grid]="!isTilesEnabled()"
+          tabindex="0"
+          role="region"
+          [attr.aria-label]="'Interactive map viewport' | translate"
+        ></div>
+
+        <!-- Base Map Toggle Control (Bottom-Left Inside Map) -->
+        <div
+          class="map-tiles-dock absolute bottom-1.5 left-1.5 z-20 flex items-center p-1 bg-surface-0 dark:bg-surface-900 rounded-lg border border-surface shadow-sm"
+          role="group"
+          [attr.aria-label]="'Base map controls' | translate"
         >
-          <span>
-            &copy;
-            <a
-              href="https://www.openstreetmap.org/copyright"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-primary hover:underline"
-              >OpenStreetMap</a
-            >
-            {{ 'contributors,' | translate }}
-            <a
-              href="https://viewfinderpanoramas.org/"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-primary hover:underline"
-              >SRTM</a
-            >
-          </span>
-          <span>|</span>
-          <span>
-            {{ 'map style:' | translate }} &copy;
-            <a
-              href="https://opentopomap.org"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-primary hover:underline"
-              >OpenTopoMap</a
-            >
-            (<a
-              href="https://creativecommons.org/licenses/by-sa/3.0/"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-primary hover:underline"
-              >CC-BY-SA</a
-            >)
-          </span>
+          <button
+            pButton
+            type="button"
+            icon="pi pi-map"
+            [severity]="isTilesEnabled() ? 'primary' : 'secondary'"
+            size="small"
+            [text]="!isTilesEnabled()"
+            class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+            (click)="toggleTiles()"
+            [pTooltip]="
+              (isTilesEnabled() ? 'Base map is enabled' : 'Base map is disabled') | translate
+            "
+            tooltipPosition="right"
+            [title]="'Toggle base map' | translate"
+            [attr.aria-label]="'Toggle base map' | translate"
+            [attr.aria-pressed]="isTilesEnabled()"
+          ></button>
         </div>
-      }
-    </div>
 
-    <!-- Action Toolbar: Dedicated container below canvas on mobile, floating inside map on desktop -->
-    @if (!readOnly()) {
-      <div
-        class="map-action-toolbar relative z-10 w-full p-1 sm:p-1.5 flex flex-wrap items-center gap-1 sm:gap-1.5 bg-surface-0 dark:bg-surface-900 border-t border-surface overflow-x-auto pointer-events-auto shrink-0"
-        role="toolbar"
-        [attr.aria-label]="'Map toolbar' | translate"
-      >
-        @if (isConfigured()) {
-          <!-- Existing Canonical Boundary / Configured Item -->
-          @if (mode() === 'view') {
-            <button
-              pButton
-              type="button"
-              severity="primary"
-              size="small"
-              class="min-h-14"
-              icon="pi pi-pencil"
-              [label]="editActionLabel() | translate"
-              (click)="setMode('modify')"
-              [attr.aria-pressed]="false"
-              [attr.aria-label]="editActionLabel() | translate"
-            ></button>
-          } @else {
-            <button
-              pButton
-              type="button"
-              [text]="mode() !== 'view'"
-              [severity]="mode() === 'view' ? 'primary' : 'secondary'"
-              size="small"
-              class="min-h-14"
-              icon="pi pi-eye"
-              [label]="'Map View Mode' | translate"
-              (click)="setMode('view')"
-              [attr.aria-pressed]="mode() === 'view'"
-              [attr.aria-label]="'Map View Mode' | translate"
-            ></button>
+        <!-- Map Zoom Controls (Top-Right Inside Map, Stacked Vertically) -->
+        <div
+          class="map-zoom-dock absolute top-2 right-2 z-20 flex flex-col gap-1.5 p-1 bg-surface-0 dark:bg-surface-900 rounded-lg border border-surface shadow-sm"
+          role="group"
+          [attr.aria-label]="'Zoom controls' | translate"
+        >
+          <button
+            pButton
+            type="button"
+            icon="pi pi-plus"
+            severity="secondary"
+            size="small"
+            [text]="true"
+            class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+            (click)="zoomIn()"
+            [pTooltip]="'Zoom In' | translate"
+            tooltipPosition="left"
+            [title]="'Zoom In' | translate"
+            [attr.aria-label]="'Zoom In' | translate"
+          ></button>
 
-            <button
-              pButton
-              type="button"
-              [text]="mode() !== 'modify'"
-              [severity]="mode() === 'modify' ? 'primary' : 'secondary'"
-              size="small"
-              class="min-h-14"
-              icon="pi pi-arrows-alt"
-              [label]="'Modify Vertices' | translate"
-              [disabled]="ringCount() === 0"
-              (click)="setMode('modify')"
-              [attr.aria-pressed]="mode() === 'modify'"
-              [attr.aria-label]="'Modify Vertices' | translate"
-            ></button>
+          <button
+            pButton
+            type="button"
+            icon="pi pi-minus"
+            severity="secondary"
+            size="small"
+            [text]="true"
+            class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+            (click)="zoomOut()"
+            [pTooltip]="'Zoom Out' | translate"
+            tooltipPosition="left"
+            [title]="'Zoom Out' | translate"
+            [attr.aria-label]="'Zoom Out' | translate"
+          ></button>
 
-            <button
-              pButton
-              type="button"
-              [text]="mode() !== 'draw-hole'"
-              [severity]="mode() === 'draw-hole' ? 'primary' : 'secondary'"
-              size="small"
-              class="min-h-14"
-              icon="pi pi-minus-circle"
-              [label]="'Add Hole' | translate"
-              [disabled]="ringCount() === 0"
-              (click)="setMode('draw-hole')"
-              [attr.aria-pressed]="mode() === 'draw-hole'"
-              [attr.aria-label]="'Add Hole' | translate"
-            ></button>
-          }
-        } @else {
-          <!-- Empty / Unconfigured Boundary or New Zone Creation -->
-          @if (mode() === 'view') {
-            <button
-              pButton
-              type="button"
-              severity="primary"
-              size="small"
-              class="min-h-14"
-              icon="pi pi-pencil"
-              [label]="configureActionLabel() | translate"
-              (click)="setMode('draw-exterior')"
-              [attr.aria-pressed]="false"
-              [attr.aria-label]="configureActionLabel() | translate"
-            ></button>
-          } @else {
-            <button
-              pButton
-              type="button"
-              [text]="mode() !== 'view'"
-              [severity]="mode() === 'view' ? 'primary' : 'secondary'"
-              size="small"
-              class="min-h-14"
-              icon="pi pi-eye"
-              [label]="'Map View Mode' | translate"
-              (click)="setMode('view')"
-              [attr.aria-pressed]="mode() === 'view'"
-              [attr.aria-label]="'Map View Mode' | translate"
-            ></button>
+          <button
+            pButton
+            type="button"
+            icon="pi pi-expand"
+            severity="secondary"
+            size="small"
+            [text]="true"
+            class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+            (click)="fitExtent()"
+            [pTooltip]="'Fit to Extent' | translate"
+            tooltipPosition="left"
+            [title]="'Fit to Extent' | translate"
+            [attr.aria-label]="'Fit to Extent' | translate"
+          ></button>
+        </div>
 
-            <button
-              pButton
-              type="button"
-              [text]="mode() !== 'draw-exterior'"
-              [severity]="mode() === 'draw-exterior' ? 'primary' : 'secondary'"
-              size="small"
-              class="min-h-14"
-              icon="pi pi-pencil"
-              [label]="drawActionLabel() | translate"
-              (click)="setMode('draw-exterior')"
-              [attr.aria-pressed]="mode() === 'draw-exterior'"
-              [attr.aria-label]="drawActionLabel() | translate"
-            ></button>
+        <!-- Permanent OpenTopoMap & OpenStreetMap Attribution -->
+        @if (isTilesEnabled()) {
+          <div
+            class="map-attribution absolute bottom-1.5 left-20 right-20 z-20 text-xs text-muted-color text-center px-2 py-1 bg-surface-50 dark:bg-surface-900 border border-surface rounded shadow-sm flex flex-wrap justify-center gap-1"
+          >
+            <span>
+              &copy;
+              <a
+                href="https://www.openstreetmap.org/copyright"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-primary hover:underline"
+                >OpenStreetMap</a
+              >
+              {{ 'contributors,' | translate }}
+              <a
+                href="https://viewfinderpanoramas.org/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-primary hover:underline"
+                >SRTM</a
+              >
+            </span>
+            <span>|</span>
+            <span>
+              {{ 'map style:' | translate }} &copy;
+              <a
+                href="https://opentopomap.org"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-primary hover:underline"
+                >OpenTopoMap</a
+              >
+              (<a
+                href="https://creativecommons.org/licenses/by-sa/3.0/"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-primary hover:underline"
+                >CC-BY-SA</a
+              >)
+            </span>
+          </div>
+        }
+      </div>
 
-            @if (ringCount() > 0) {
+      <!-- Action Toolbar: Dedicated container below canvas on mobile, floating inside map on desktop -->
+      @if (!readOnly()) {
+        <div
+          class="map-action-toolbar relative z-10 w-full p-1 sm:p-1.5 flex flex-wrap items-center gap-1 sm:gap-1.5 bg-surface-0 dark:bg-surface-900 border-t border-surface overflow-x-auto pointer-events-auto shrink-0"
+          role="toolbar"
+          [attr.aria-label]="'Map toolbar' | translate"
+        >
+          @if (isConfigured()) {
+            <!-- Existing Canonical Boundary / Configured Item -->
+            @if (mode() === 'view') {
               <button
                 pButton
                 type="button"
-                [text]="mode() !== 'draw-hole'"
-                [severity]="mode() === 'draw-hole' ? 'primary' : 'secondary'"
+                severity="primary"
                 size="small"
                 class="min-h-14"
-                icon="pi pi-minus-circle"
-                [label]="'Add Hole' | translate"
-                (click)="setMode('draw-hole')"
-                [attr.aria-pressed]="mode() === 'draw-hole'"
-                [attr.aria-label]="'Add Hole' | translate"
+                icon="pi pi-pencil"
+                [label]="editActionLabel() | translate"
+                (click)="setMode('modify')"
+                [attr.aria-pressed]="false"
+                [attr.aria-label]="editActionLabel() | translate"
+              ></button>
+            } @else {
+              <button
+                pButton
+                type="button"
+                [text]="mode() !== 'view'"
+                [severity]="mode() === 'view' ? 'primary' : 'secondary'"
+                size="small"
+                class="min-h-14"
+                icon="pi pi-eye"
+                [label]="'Map View Mode' | translate"
+                (click)="setMode('view')"
+                [attr.aria-pressed]="mode() === 'view'"
+                [attr.aria-label]="'Map View Mode' | translate"
               ></button>
 
               <button
@@ -341,15 +260,105 @@
                 class="min-h-14"
                 icon="pi pi-arrows-alt"
                 [label]="'Modify Vertices' | translate"
+                [disabled]="ringCount() === 0"
                 (click)="setMode('modify')"
                 [attr.aria-pressed]="mode() === 'modify'"
                 [attr.aria-label]="'Modify Vertices' | translate"
               ></button>
+
+              <button
+                pButton
+                type="button"
+                [text]="mode() !== 'draw-hole'"
+                [severity]="mode() === 'draw-hole' ? 'primary' : 'secondary'"
+                size="small"
+                class="min-h-14"
+                icon="pi pi-minus-circle"
+                [label]="'Add Hole' | translate"
+                [disabled]="ringCount() === 0"
+                (click)="setMode('draw-hole')"
+                [attr.aria-pressed]="mode() === 'draw-hole'"
+                [attr.aria-label]="'Add Hole' | translate"
+              ></button>
+            }
+          } @else {
+            <!-- Empty / Unconfigured Boundary or New Zone Creation -->
+            @if (mode() === 'view') {
+              <button
+                pButton
+                type="button"
+                severity="primary"
+                size="small"
+                class="min-h-14"
+                icon="pi pi-pencil"
+                [label]="configureActionLabel() | translate"
+                (click)="setMode('draw-exterior')"
+                [attr.aria-pressed]="false"
+                [attr.aria-label]="configureActionLabel() | translate"
+              ></button>
+            } @else {
+              <button
+                pButton
+                type="button"
+                [text]="mode() !== 'view'"
+                [severity]="mode() === 'view' ? 'primary' : 'secondary'"
+                size="small"
+                class="min-h-14"
+                icon="pi pi-eye"
+                [label]="'Map View Mode' | translate"
+                (click)="setMode('view')"
+                [attr.aria-pressed]="mode() === 'view'"
+                [attr.aria-label]="'Map View Mode' | translate"
+              ></button>
+
+              <button
+                pButton
+                type="button"
+                [text]="mode() !== 'draw-exterior'"
+                [severity]="mode() === 'draw-exterior' ? 'primary' : 'secondary'"
+                size="small"
+                class="min-h-14"
+                icon="pi pi-pencil"
+                [label]="drawActionLabel() | translate"
+                (click)="setMode('draw-exterior')"
+                [attr.aria-pressed]="mode() === 'draw-exterior'"
+                [attr.aria-label]="drawActionLabel() | translate"
+              ></button>
+
+              @if (ringCount() > 0) {
+                <button
+                  pButton
+                  type="button"
+                  [text]="mode() !== 'draw-hole'"
+                  [severity]="mode() === 'draw-hole' ? 'primary' : 'secondary'"
+                  size="small"
+                  class="min-h-14"
+                  icon="pi pi-minus-circle"
+                  [label]="'Add Hole' | translate"
+                  (click)="setMode('draw-hole')"
+                  [attr.aria-pressed]="mode() === 'draw-hole'"
+                  [attr.aria-label]="'Add Hole' | translate"
+                ></button>
+
+                <button
+                  pButton
+                  type="button"
+                  [text]="mode() !== 'modify'"
+                  [severity]="mode() === 'modify' ? 'primary' : 'secondary'"
+                  size="small"
+                  class="min-h-14"
+                  icon="pi pi-arrows-alt"
+                  [label]="'Modify Vertices' | translate"
+                  (click)="setMode('modify')"
+                  [attr.aria-pressed]="mode() === 'modify'"
+                  [attr.aria-label]="'Modify Vertices' | translate"
+                ></button>
+              }
             }
           }
-        }
-      </div>
-    }
+        </div>
+      }
+    </div>
   </div>
 
   <!-- Right Column: Side Panel (Figma 2:405, 12:2507, 12:2993) -->
