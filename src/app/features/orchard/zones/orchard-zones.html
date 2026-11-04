@@ -1,0 +1,803 @@
+<div class="flex flex-col gap-3 w-full max-w-7xl mx-auto p-2 h-full min-h-0">
+  <!-- Loading Context State -->
+  @if (contextService.isLoading()) {
+    <div class="flex flex-col items-center justify-center p-8 gap-3 min-h-[300px] text-muted-color">
+      <i class="pi pi-spin pi-spinner text-3xl"></i>
+      <span class="text-sm">{{ 'Loading...' | translate }}</span>
+    </div>
+  }
+
+  <!-- No Orchard Assigned State -->
+  @if (contextService.isNoOrchard()) {
+    <p-message
+      data-testid="context-no-orchard"
+      severity="warn"
+      size="small"
+      role="alert"
+      class="w-full shrink-0"
+    >
+      <div class="flex items-center gap-2">
+        <i class="pi pi-exclamation-triangle text-xl"></i>
+        <div>
+          <div class="font-semibold">{{ 'No Orchard Assigned' | translate }}</div>
+          <div class="text-sm">
+            {{
+              'You do not have an assigned orchard. Please contact your system administrator to be assigned an orchard.'
+                | translate
+            }}
+          </div>
+        </div>
+      </div>
+    </p-message>
+  }
+
+  <!-- Context Load Error State -->
+  @if (contextService.isError()) {
+    <p-message
+      data-testid="context-error"
+      severity="error"
+      size="small"
+      role="alert"
+      class="w-full shrink-0"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+        <div>
+          <span class="font-semibold">{{ 'Failed to load orchard context' | translate }}: </span>
+          <span>
+            {{
+              (contextService.errorMessage() | translate) ||
+                ('An error occurred while loading orchard details.' | translate)
+            }}
+          </span>
+          @if (contextService.traceId()) {
+            <span class="ml-2 text-xs opacity-80" data-testid="context-error-trace">
+              ({{ 'Trace ID' | translate }}: {{ contextService.traceId() }})
+            </span>
+          }
+        </div>
+        <button
+          pButton
+          type="button"
+          severity="danger"
+          size="small"
+          icon="pi pi-refresh"
+          [label]="'Retry' | translate"
+          [attr.aria-label]="'Retry' | translate"
+          (click)="retryContextAndZones()"
+        ></button>
+      </div>
+    </p-message>
+  }
+
+  @if (contextService.isReady()) {
+    <!-- Page Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div>
+        <h1 class="text-2xl font-bold m-0 text-color">
+          {{ 'Zone Management' | translate }}
+        </h1>
+        <p class="text-sm text-muted-color mt-1">
+          {{ 'Orchard Identifier' | translate }}:
+          <span class="font-mono">{{ orchardId() }}</span>
+        </p>
+      </div>
+
+      <!-- Actions Toolbar: Reload -->
+      <div class="flex items-center gap-2">
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          icon="pi pi-refresh"
+          [label]="'Reload' | translate"
+          [loading]="isLoading()"
+          [disabled]="saveState() === 'SAVING_LOCKED'"
+          (click)="reloadZones()"
+          [attr.aria-label]="'Reload' | translate"
+        ></button>
+      </div>
+    </header>
+
+    <!-- Safe-Save Banner: UNKNOWN_OUTCOME_LOCKED -->
+    @if (saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
+      <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          <div>
+            <span class="font-semibold">{{ 'Server Connection Lost' | translate }}: </span>
+            <span>
+              {{
+                (saveError() | translate) ||
+                  ('Cannot determine save outcome on server. Save is locked to preserve your local draft.'
+                    | translate)
+              }}
+            </span>
+          </div>
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            size="small"
+            icon="pi pi-refresh"
+            [label]="'Retry Connection' | translate"
+            [attr.aria-label]="'Retry Connection' | translate"
+            (click)="reloadZones()"
+          ></button>
+        </div>
+      </p-message>
+    }
+
+    <!-- Safe-Save Banner: CONFLICT_409 -->
+    @if (saveState() === 'CONFLICT_409') {
+      <p-message severity="warn" size="small" role="alert" class="w-full shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          <div>
+            <span class="font-semibold">{{ 'Data Version Conflict' | translate }}: </span>
+            <span>
+              {{
+                (saveError() | translate) ||
+                  ('Zone was modified by another session. Please reload latest data.' | translate)
+              }}
+            </span>
+          </div>
+          <button
+            pButton
+            type="button"
+            severity="warn"
+            size="small"
+            icon="pi pi-download"
+            [label]="'Reload Latest Data' | translate"
+            [attr.aria-label]="'Reload Latest Data' | translate"
+            (click)="reloadZones()"
+          ></button>
+        </div>
+      </p-message>
+    }
+
+    <!-- Safe-Save Banner: BUSINESS_ERROR_409 -->
+    @if (saveState() === 'BUSINESS_ERROR_409') {
+      <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          <div>
+            <span class="font-semibold">{{ 'Zone Business Error' | translate }}: </span>
+            <span>{{ formatBusinessError(saveError()) }}</span>
+            @if (traceId(); as tid) {
+              <!-- prettier-ignore -->
+              <span class="block text-xs font-mono text-muted-color mt-1">{{ ' (Trace ID: {{traceId}})' | translate: { traceId: tid } }}</span>
+            }
+          </div>
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            size="small"
+            [label]="'Dismiss' | translate"
+            [attr.aria-label]="'Dismiss' | translate"
+            (click)="zoneService.setSaveState('IDLE_PRISTINE')"
+          ></button>
+        </div>
+      </p-message>
+    }
+
+    <!-- Validation Error Banner (HTTP 400 - Page Level) -->
+    @if (
+      saveState() === 'EDITING_DIRTY' &&
+      (saveError() || unmappedErrors().length > 0) &&
+      !isDialogOpen()
+    ) {
+      <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          <div>
+            <span class="font-semibold">{{ 'Validation Error' | translate }}: </span>
+            @if (saveError()) {
+              <span>{{ formatUnmappedError(saveError()!) }}</span>
+            }
+            @if (unmappedErrors().length > 0) {
+              <div class="mt-1 text-xs flex flex-col gap-1">
+                @for (uErr of unmappedErrors(); track uErr) {
+                  <span>• {{ formatUnmappedError(uErr) }}</span>
+                }
+              </div>
+            }
+            @if (traceId(); as tid) {
+              <span class="block text-xs font-mono text-muted-color mt-1"
+                >{{ 'Trace ID' | translate }}: {{ tid }}</span
+              >
+            }
+          </div>
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            size="small"
+            [label]="'Dismiss' | translate"
+            [attr.aria-label]="'Dismiss' | translate"
+            (click)="zoneService.setSaveState('IDLE_PRISTINE')"
+          ></button>
+        </div>
+      </p-message>
+    }
+
+    <!-- Load Error Notice -->
+    @if (loadError()) {
+      <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          <div>
+            <span class="font-semibold">{{ 'Failed to load zones' | translate }}: </span>
+            <span>
+              {{ 'An error occurred while loading zones data. Please click Reload.' | translate }}
+            </span>
+          </div>
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            size="small"
+            icon="pi pi-refresh"
+            class="min-h-14"
+            [label]="'Reload' | translate"
+            [attr.aria-label]="'Reload' | translate"
+            (click)="reloadZones()"
+          ></button>
+        </div>
+      </p-message>
+    }
+
+    <!-- Split Workspace: Map (Left) + Side Panel (Right) -->
+    <main class="w-full flex-1 min-h-0 flex flex-col">
+      <app-map-editor
+        class="w-full flex-1 min-h-0 flex flex-col"
+        [coordinates]="dialogCoordinates()"
+        [backgroundCoordinates]="boundaryCoordinates()"
+        [isConfigured]="isZoneConfigured()"
+        [entityType]="'zone'"
+        [(mode)]="mapMode"
+        [readOnly]="!isEditingOrCreate() || isSaveLocked() || loadError()"
+        [showCoordinates]="isEditingOrCreate()"
+        [hasActiveDraft]="isEditingOrCreate()"
+        [title]="'Zone Map' | translate"
+        (coordinatesChange)="onDialogCoordinatesChange($event)"
+        (validationChange)="onDialogValidationChange($event)"
+      >
+        <!-- Projected Header -->
+        <div editor-header class="p-3 border-b border-surface bg-surface-50 dark:bg-surface-900">
+          @if (panelMode() === 'list') {
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="font-semibold text-sm text-color">
+                  {{ 'Zones List' | translate }}
+                </span>
+                <p-tag severity="secondary" size="small" [value]="totalCount().toString()"></p-tag>
+              </div>
+              <button
+                pButton
+                type="button"
+                severity="primary"
+                size="small"
+                icon="pi pi-plus"
+                class="min-h-14"
+                [label]="'Create Zone' | translate"
+                [disabled]="isSaveLocked()"
+                (click)="openCreateDialog()"
+                [attr.aria-label]="'Create Zone' | translate"
+              ></button>
+            </div>
+          } @else {
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-sm text-color">
+                {{ dialogHeader() }}
+              </span>
+              <button
+                pButton
+                type="button"
+                severity="secondary"
+                size="small"
+                [text]="true"
+                icon="pi pi-times"
+                class="min-h-14 min-w-14"
+                [disabled]="isSaveLocked()"
+                (click)="closeDialog()"
+                [attr.aria-label]="'Close' | translate"
+              ></button>
+            </div>
+          }
+        </div>
+
+        <!-- Projected Body -->
+        <div editor-body class="p-3 flex flex-col gap-3">
+          @if (panelMode() === 'list') {
+            <!-- Desktop Zones Table -->
+            <div class="hidden md:block overflow-x-auto w-full">
+              <app-table
+                [columns]="columns()"
+                [data]="zones()"
+                [rowKey]="getZoneRowKey"
+                [loading]="isLoading()"
+                [ariaLabel]="'Zones Table' | translate"
+                [emptyMessage]="'No zones found' | translate"
+              >
+                <ng-template appTableCell="zoneCode" [appTableCellType]="zones()" let-zone>
+                  <span class="font-mono font-semibold text-color">
+                    {{ zone.zoneCode }}
+                  </span>
+                </ng-template>
+
+                <ng-template appTableCell="zoneName" [appTableCellType]="zones()" let-zone>
+                  <span class="text-color">{{ zone.zoneName }}</span>
+                </ng-template>
+
+                <ng-template appTableCell="geometry" [appTableCellType]="zones()" let-zone>
+                  @if (zone.zonePolygon?.coordinates; as coords) {
+                    <span class="text-xs text-muted-color whitespace-nowrap">
+                      {{ coords[0]?.length || 0 }} {{ 'points' | translate }}
+                      @if (coords.length > 1) {
+                        <span class="font-medium text-primary">
+                          ({{ coords.length - 1 }} {{ 'holes' | translate }})
+                        </span>
+                      }
+                    </span>
+                  }
+                </ng-template>
+
+                <ng-template appTableCell="actions" [appTableCellType]="zones()" let-zone>
+                  <div class="flex items-center justify-end gap-1">
+                    <button
+                      pButton
+                      type="button"
+                      severity="secondary"
+                      size="small"
+                      [text]="true"
+                      icon="pi pi-eye"
+                      [disabled]="isSaveLocked() || actionLoadingZoneId() !== null"
+                      (click)="openDetailDialog(zone)"
+                      [attr.aria-label]="('View' | translate) + ' ' + zone.zoneCode"
+                    ></button>
+
+                    <button
+                      pButton
+                      type="button"
+                      severity="secondary"
+                      size="small"
+                      [text]="true"
+                      icon="pi pi-pencil"
+                      [disabled]="isSaveLocked() || actionLoadingZoneId() !== null"
+                      (click)="openEditDialog(zone)"
+                      [attr.aria-label]="('Edit' | translate) + ' ' + zone.zoneCode"
+                    ></button>
+
+                    <button
+                      pButton
+                      type="button"
+                      severity="danger"
+                      size="small"
+                      [text]="true"
+                      icon="pi pi-trash"
+                      [disabled]="isSaveLocked() || actionLoadingZoneId() !== null"
+                      (click)="confirmDeleteZone(zone)"
+                      [attr.aria-label]="('Delete' | translate) + ' ' + zone.zoneCode"
+                    ></button>
+                  </div>
+                </ng-template>
+              </app-table>
+            </div>
+
+            <!-- Mobile Zones Card List -->
+            <div class="md:hidden flex flex-col gap-2 w-full">
+              @for (zone of zones(); track getZoneRowKey(zone)) {
+                <div
+                  class="p-3 rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 shadow-xs flex flex-col gap-2"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-mono font-bold text-sm text-color">{{ zone.zoneCode }}</span>
+                    @if (zone.zonePolygon?.coordinates; as coords) {
+                      <span class="text-xs text-muted-color">
+                        {{ coords[0]?.length || 0 }} {{ 'points' | translate }}
+                      </span>
+                    }
+                  </div>
+                  <div class="text-sm text-color">{{ zone.zoneName }}</div>
+                  <div class="flex items-center justify-end gap-2 pt-1 border-t border-surface">
+                    <button
+                      pButton
+                      type="button"
+                      severity="secondary"
+                      size="small"
+                      [outlined]="true"
+                      icon="pi pi-eye"
+                      class="min-h-14 min-w-14"
+                      [disabled]="isSaveLocked() || actionLoadingZoneId() !== null"
+                      (click)="openDetailDialog(zone)"
+                      [attr.aria-label]="('View' | translate) + ' ' + zone.zoneCode"
+                    ></button>
+                    <button
+                      pButton
+                      type="button"
+                      severity="secondary"
+                      size="small"
+                      [outlined]="true"
+                      icon="pi pi-pencil"
+                      class="min-h-14 min-w-14"
+                      [disabled]="isSaveLocked() || actionLoadingZoneId() !== null"
+                      (click)="openEditDialog(zone)"
+                      [attr.aria-label]="('Edit' | translate) + ' ' + zone.zoneCode"
+                    ></button>
+                    <button
+                      pButton
+                      type="button"
+                      severity="danger"
+                      size="small"
+                      [outlined]="true"
+                      icon="pi pi-trash"
+                      class="min-h-14 min-w-14"
+                      [disabled]="isSaveLocked() || actionLoadingZoneId() !== null"
+                      (click)="confirmDeleteZone(zone)"
+                      [attr.aria-label]="('Delete' | translate) + ' ' + zone.zoneCode"
+                    ></button>
+                  </div>
+                </div>
+              } @empty {
+                @if (!isLoading()) {
+                  <div class="p-6 text-center text-sm text-muted-color">
+                    {{ 'No zones found' | translate }}
+                  </div>
+                }
+              }
+            </div>
+
+            <!-- Pagination -->
+            <div [class.pointer-events-none]="isSaveLocked()">
+              <app-pagination
+                [pageIndex]="pageIndex()"
+                [pageSize]="pageSize()"
+                [totalRecords]="totalCount()"
+                [listName]="'zones' | translate"
+                (pageChange)="onPageChange($event)"
+              ></app-pagination>
+            </div>
+          } @else if (panelMode() === 'detail') {
+            <!-- Zone Detail Inspection -->
+            <div class="flex flex-col gap-3">
+              <div
+                class="bg-surface-50 dark:bg-surface-900 p-3 rounded-lg border border-surface flex flex-col gap-2"
+              >
+                <div>
+                  <span class="text-xs text-muted-color block">{{ 'Zone Code' | translate }}</span>
+                  <span class="font-mono font-bold text-base text-color">{{
+                    dialogZoneCode()
+                  }}</span>
+                </div>
+                <div>
+                  <span class="text-xs text-muted-color block">{{ 'Zone Name' | translate }}</span>
+                  <span class="text-sm font-medium text-color">{{ dialogZoneName() }}</span>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <div class="bg-surface-50 dark:bg-surface-900 p-2 rounded border border-surface">
+                  <span class="text-muted-color block">{{ 'Total Vertices' | translate }}</span>
+                  <span class="font-semibold text-sm text-color mt-0.5 block">{{
+                    detailVertexCount()
+                  }}</span>
+                </div>
+                <div class="bg-surface-50 dark:bg-surface-900 p-2 rounded border border-surface">
+                  <span class="text-muted-color block">{{ 'Holes' | translate }}</span>
+                  <span class="font-semibold text-sm text-color mt-0.5 block">{{
+                    detailHoleCount()
+                  }}</span>
+                </div>
+              </div>
+            </div>
+          } @else {
+            <!-- Create / Edit Form -->
+            <div class="flex flex-col gap-3">
+              <!-- Form Validation Error Banner -->
+              @if (
+                saveState() === 'EDITING_DIRTY' && (saveError() || unmappedErrors().length > 0)
+              ) {
+                <p-message severity="error" size="small" role="alert" class="w-full">
+                  <div class="flex flex-col gap-1 w-full">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-semibold">{{ 'Validation Error' | translate }}:</span>
+                      <button
+                        pButton
+                        type="button"
+                        severity="secondary"
+                        size="small"
+                        [text]="true"
+                        icon="pi pi-times"
+                        (click)="zoneService.setSaveState('IDLE_PRISTINE')"
+                        [attr.aria-label]="'Dismiss' | translate"
+                      ></button>
+                    </div>
+                    @if (saveError()) {
+                      <span>{{ formatUnmappedError(saveError()!) }}</span>
+                    }
+                    @if (unmappedErrors().length > 0) {
+                      <div class="mt-1 text-xs flex flex-col gap-1">
+                        @for (uErr of unmappedErrors(); track uErr) {
+                          <span>• {{ formatUnmappedError(uErr) }}</span>
+                        }
+                      </div>
+                    }
+                    @if (traceId(); as tid) {
+                      <span class="text-xs font-mono text-muted-color"
+                        >{{ 'Trace ID' | translate }}: {{ tid }}</span
+                      >
+                    }
+                  </div>
+                </p-message>
+              }
+
+              <!-- Zone Code Input -->
+              <div>
+                <app-form-label for="zoneCodeInput" [required]="panelMode() === 'create'">
+                  {{ 'Zone Code' | translate }}
+                </app-form-label>
+                <app-input-text
+                  inputId="zoneCodeInput"
+                  [ngModel]="dialogZoneCode()"
+                  (ngModelChange)="dialogZoneCode.set($event)"
+                  [maxlength]="50"
+                  [disabled]="panelMode() !== 'create' || isSaveLocked()"
+                  [readonly]="panelMode() !== 'create'"
+                  [placeholder]="'ZONE-A1'"
+                  [required]="panelMode() === 'create'"
+                ></app-input-text>
+                @if (panelMode() === 'edit') {
+                  <p class="text-xs text-muted-color mt-1">
+                    {{ 'Zone code is immutable and cannot be changed after creation.' | translate }}
+                  </p>
+                }
+                @if (fieldErrors()['zoneCode']; as codeErrors) {
+                  @for (err of codeErrors; track err) {
+                    <p-message
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      class="mt-1 inline-block"
+                      role="alert"
+                    >
+                      {{ err | translate }}
+                    </p-message>
+                  }
+                }
+              </div>
+
+              <!-- Zone Name Input -->
+              <div>
+                <app-form-label for="zoneNameInput" [required]="true">
+                  {{ 'Zone Name' | translate }}
+                </app-form-label>
+                <app-input-text
+                  inputId="zoneNameInput"
+                  [ngModel]="dialogZoneName()"
+                  (ngModelChange)="dialogZoneName.set($event)"
+                  [maxlength]="100"
+                  [disabled]="isSaveLocked()"
+                  [placeholder]="'Enter zone name' | translate"
+                  [required]="true"
+                ></app-input-text>
+                @if (fieldErrors()['zoneName']; as nameErrors) {
+                  @for (err of nameErrors; track err) {
+                    <p-message
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      class="mt-1 inline-block"
+                      role="alert"
+                    >
+                      {{ err | translate }}
+                    </p-message>
+                  }
+                }
+              </div>
+
+              @if (fieldErrors()['zonePolygon'] || fieldErrors()['coordinates']; as geomErrors) {
+                @for (err of geomErrors; track err) {
+                  <p-message
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    class="mt-1 inline-block"
+                    role="alert"
+                  >
+                    {{ err | translate }}
+                  </p-message>
+                }
+              }
+            </div>
+          }
+        </div>
+
+        <!-- Projected Footer -->
+        @if (panelMode() === 'detail') {
+          <div
+            editor-footer
+            class="flex items-center justify-between gap-2 p-3 border-t border-surface bg-surface-0 dark:bg-surface-900"
+          >
+            <button
+              pButton
+              type="button"
+              severity="secondary"
+              size="small"
+              class="min-h-14"
+              [disabled]="isSaveLocked()"
+              [label]="'Close' | translate"
+              [attr.aria-label]="'Close' | translate"
+              (click)="closeDialog()"
+            ></button>
+
+            <div class="flex items-center gap-2">
+              @if (selectedZone(); as zone) {
+                <button
+                  pButton
+                  type="button"
+                  severity="danger"
+                  size="small"
+                  [text]="true"
+                  icon="pi pi-trash"
+                  class="min-h-14 min-w-14"
+                  [disabled]="isSaveLocked() || actionLoadingZoneId() !== null"
+                  (click)="confirmDeleteZone(zone)"
+                  [attr.aria-label]="'Delete Zone' | translate"
+                ></button>
+
+                <button
+                  pButton
+                  type="button"
+                  severity="primary"
+                  size="small"
+                  icon="pi pi-pencil"
+                  class="min-h-14"
+                  [label]="'Edit' | translate"
+                  [disabled]="isSaveLocked() || actionLoadingZoneId() !== null"
+                  [loading]="actionLoadingZoneId() === zone.id"
+                  (click)="openEditDialog(zone)"
+                  [attr.aria-label]="'Edit' | translate"
+                ></button>
+              }
+            </div>
+          </div>
+        } @else if (panelMode() === 'create' || panelMode() === 'edit') {
+          <div
+            editor-footer
+            class="flex items-center justify-end gap-2 p-3 border-t border-surface bg-surface-0 dark:bg-surface-900"
+          >
+            <button
+              pButton
+              type="button"
+              severity="secondary"
+              class="min-h-14"
+              [disabled]="isSaveLocked()"
+              [label]="'Cancel' | translate"
+              [attr.aria-label]="'Cancel' | translate"
+              (click)="closeDialog()"
+            ></button>
+
+            <button
+              pButton
+              type="button"
+              severity="primary"
+              icon="pi pi-check"
+              class="min-h-14"
+              [label]="'Save Zone' | translate"
+              [attr.aria-label]="'Save Zone' | translate"
+              [loading]="saveState() === 'SAVING_LOCKED'"
+              [disabled]="!isDialogFormValid() || isSaveLocked()"
+              (click)="saveZoneFromDialog()"
+            ></button>
+          </div>
+        }
+      </app-map-editor>
+    </main>
+
+    <!-- Local Confirmation Dialog for Discard Changes -->
+    <p-confirmdialog />
+
+    <!-- Reconcile Server State Dialog (Handles API Loading & Lock Feedback) -->
+    <p-confirmdialog
+      key="reconcile"
+      [visible]="isReconcileConfirmOpen()"
+      [modal]="true"
+      [closable]="!isReconciling()"
+      [closeOnEscape]="!isReconciling()"
+      styleClass="w-full max-w-lg"
+      [header]="'Confirm Reconcile' | translate"
+      (onHide)="closeReconcileConfirm()"
+    >
+      <ng-template #message>
+        <div class="py-2">
+          <p class="text-sm text-color m-0">
+            {{
+              'Saving outcome was unknown due to connection interruption. Discard local draft and fetch latest server state?'
+                | translate
+            }}
+          </p>
+        </div>
+      </ng-template>
+
+      <ng-template #footer>
+        <div class="flex items-center justify-end gap-2 mt-3">
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            class="min-h-14"
+            [disabled]="isReconciling()"
+            [label]="'Cancel' | translate"
+            [attr.aria-label]="'Cancel' | translate"
+            (click)="closeReconcileConfirm()"
+          ></button>
+
+          <button
+            pButton
+            type="button"
+            severity="primary"
+            class="min-h-14"
+            [label]="'Reconcile & Fetch' | translate"
+            [attr.aria-label]="'Reconcile & Fetch' | translate"
+            [loading]="isReconciling()"
+            [disabled]="isReconciling()"
+            (click)="executeReconcile()"
+          ></button>
+        </div>
+      </ng-template>
+    </p-confirmdialog>
+
+    <!-- Delete Zone Confirmation Dialog -->
+    <p-confirmdialog
+      key="delete"
+      [visible]="isDeleteConfirmOpen()"
+      [modal]="true"
+      [closable]="!isDeleting()"
+      [closeOnEscape]="!isDeleting()"
+      styleClass="w-full max-w-lg"
+      [header]="'Confirm Zone Deletion' | translate"
+      (onHide)="closeDeleteConfirm()"
+    >
+      <ng-template #message>
+        <div class="py-2">
+          <p class="text-sm text-color m-0">
+            {{ 'Are you sure you want to delete zone' | translate }}:
+            <strong class="font-mono font-bold text-color">
+              {{ targetZoneToDelete()?.zoneCode }} - {{ targetZoneToDelete()?.zoneName }} </strong
+            >?
+          </p>
+          @if (deleteError(); as errorMsg) {
+            <div class="mt-3">
+              <p-message severity="error" size="small" role="alert" class="w-full">
+                {{ errorMsg }}
+              </p-message>
+            </div>
+          }
+        </div>
+      </ng-template>
+
+      <ng-template #footer>
+        <div class="flex items-center justify-end gap-2 mt-3">
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            class="min-h-14"
+            [disabled]="isDeleting()"
+            [label]="(deleteError() ? 'Close' : 'Cancel') | translate"
+            [attr.aria-label]="(deleteError() ? 'Close' : 'Cancel') | translate"
+            (click)="closeDeleteConfirm()"
+          ></button>
+
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            class="min-h-14"
+            [label]="'Delete Zone' | translate"
+            [attr.aria-label]="'Delete Zone' | translate"
+            [loading]="isDeleting()"
+            [disabled]="isDeleting() || isSaveLocked() || !!deleteError()"
+            (click)="executeDeleteZone()"
+          ></button>
+        </div>
+      </ng-template>
+    </p-confirmdialog>
+  }
+</div>

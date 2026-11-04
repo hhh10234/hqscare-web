@@ -16,7 +16,7 @@ import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { providePrimeNG } from 'primeng/config';
 
 import { AppNavMenuItem } from '../menu-builder';
-import { Sidebar } from './sidebar';
+import { createPanelMenuPt, Sidebar } from './sidebar';
 
 @Component({
   template: '<div class="test-stub">Stub Page</div>',
@@ -128,6 +128,11 @@ describe('Sidebar', () => {
     Services: 'Dịch vụ',
     Management: 'Quản trị',
     Users: 'Người dùng',
+    'Please select an orchard before accessing this feature':
+      'Cần chọn vườn trước khi truy cập tính năng này',
+    'Orchard Management': 'Quản lý vườn',
+    'Orchard Boundary': 'Ranh giới vườn',
+    'Zone Management': 'Phân vùng',
   };
 
   const mockTranslationsEn = {};
@@ -148,6 +153,7 @@ describe('Sidebar', () => {
         provideHttpClientTesting(),
         provideRouter([
           { path: '', title: 'nav.home', component: StubPageComponent },
+          { path: 'home', title: 'nav.home', component: StubPageComponent },
           { path: 'demo', title: 'nav.demo', component: StubPageComponent },
           {
             path: 'services',
@@ -156,6 +162,13 @@ describe('Sidebar', () => {
                 path: 'mgmt',
                 children: [{ path: 'users', title: 'nav.users', component: StubPageComponent }],
               },
+            ],
+          },
+          {
+            path: 'orchard',
+            children: [
+              { path: 'boundary', component: StubPageComponent },
+              { path: 'zones', component: StubPageComponent },
             ],
           },
           { path: 'auth/login', component: StubPageComponent },
@@ -603,7 +616,7 @@ describe('Sidebar', () => {
     expect(host.drawerChangeEvents).toContain(false);
   });
 
-  it('should cover mobile drawer account footer matrix: pending profile, empty/whitespace fallback to username, both empty to icon pi-user, and profile error', () => {
+  it('should cover mobile drawer account footer matrix: pending profile and empty/whitespace fallback to username', () => {
     host.isMobile.set(true);
     host.isDrawerOpen.set(true);
     authServiceMock.sessionState.set('authenticated');
@@ -664,10 +677,18 @@ describe('Sidebar', () => {
     const avatar2 = mobileFooter?.querySelector('p-avatar');
     expect(avatar2?.classList.contains('p-avatar-lg')).toBe(true);
     expect(avatar2?.textContent?.trim()).toBe('W');
+  });
+
+  it('should cover mobile drawer account footer matrix: both empty fallback and profile error', () => {
+    host.isMobile.set(true);
+    host.isDrawerOpen.set(true);
+    authServiceMock.sessionState.set('authenticated');
+    fixture.detectChanges();
+
+    const mobileFooter = document.querySelector('[data-testid="mobile-account-footer"]');
+    expect(mobileFooter).toBeTruthy();
 
     // 3. Both fullName and username blank (empty/whitespace) fall back to pi-user icon with large size
-    authServiceMock.sessionEpoch.set(3);
-    fixture.detectChanges();
     const meReq3 = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
     meReq3.flush({
       id: 'user-mob-both-empty',
@@ -685,7 +706,7 @@ describe('Sidebar', () => {
     expect(emptyAvatar?.querySelector('.p-avatar-label')).toBeNull();
 
     // 4. Profile error displays localized 'Tài khoản' and pi-user icon without hiding logout button
-    authServiceMock.sessionEpoch.set(4);
+    authServiceMock.sessionEpoch.set(2);
     fixture.detectChanges();
     const meReq4 = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
     meReq4.flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
@@ -1015,5 +1036,311 @@ describe('Sidebar', () => {
 
     expect(host.drawerClosedCount).toBe(0);
     expect(host.drawerChangeEvents).toHaveLength(0);
+  });
+
+  describe('Contextual Orchard Navigation and Accessibility (UC-033/034)', () => {
+    const validOrchardId = '11111111-1111-4111-8111-111111111111';
+
+    it('should hide orchard menu group when anonymous or role is not OrchardOwner', async () => {
+      authServiceMock.sessionState.set('anonymous');
+      authServiceMock.currentRole.set(null);
+      await router.navigateByUrl(`/orchards/${validOrchardId}/boundary`);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      expect(sidebar.contextualOrchardItems()).toBeUndefined();
+      expect(fixture.nativeElement.querySelector('[data-route-id="orchardManagement"]')).toBeNull();
+
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('CooperativeRepresentative');
+      fixture.detectChanges();
+
+      const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+      meReq.flush({
+        id: 'u-coop',
+        username: 'coop',
+        fullName: 'Coop Rep',
+        email: 'coop@example.com',
+        role: 'CooperativeRepresentative',
+        phoneNumber: null,
+      });
+      fixture.detectChanges();
+
+      expect(sidebar.contextualOrchardItems()).toBeUndefined();
+      expect(fixture.nativeElement.querySelector('[data-route-id="orchardManagement"]')).toBeNull();
+    });
+
+    it('should render active contextual orchard links for OrchardOwner', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await router.navigateByUrl('/orchard/boundary');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+      meReq.flush({
+        id: 'u-owner',
+        username: 'owner',
+        fullName: 'Orchard Owner',
+        email: 'owner@example.com',
+        role: 'OrchardOwner',
+        phoneNumber: null,
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      const orchardItems = sidebar.contextualOrchardItems();
+      expect(orchardItems).toBeDefined();
+      expect(orchardItems?.id).toBe('orchardManagement');
+      expect(orchardItems?.items?.length).toBe(2);
+
+      const boundaryItem = orchardItems?.items?.find(
+        (c: AppNavMenuItem) => c.id === 'orchardBoundary',
+      );
+      expect(boundaryItem?.routerLink).toBe('/orchard/boundary');
+      expect(boundaryItem?.isMissingContext).toBe(false);
+
+      const zonesItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardZones');
+      expect(zonesItem?.routerLink).toBe('/orchard/zones');
+      expect(zonesItem?.isMissingContext).toBe(false);
+
+      const boundaryAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
+        'a[data-route-id="orchardBoundary"]',
+      );
+      expect(boundaryAnchor).toBeTruthy();
+      expect(boundaryAnchor?.getAttribute('href')).toBe('/orchard/boundary');
+      expect(boundaryAnchor?.getAttribute('aria-disabled')).toBeNull();
+    });
+
+    it('should render static enabled links for OrchardOwner when on general route like /demo', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await router.navigateByUrl('/demo');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+      meReq.flush({
+        id: 'u-owner',
+        username: 'owner',
+        fullName: 'Orchard Owner',
+        email: 'owner@example.com',
+        role: 'OrchardOwner',
+        phoneNumber: null,
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      const orchardItems = sidebar.contextualOrchardItems();
+      expect(orchardItems).toBeDefined();
+
+      const boundaryItem = orchardItems?.items?.find(
+        (c: AppNavMenuItem) => c.id === 'orchardBoundary',
+      );
+      expect(boundaryItem?.isMissingContext).toBe(false);
+      expect(boundaryItem?.routerLink).toBe('/orchard/boundary');
+
+      // Check desktop anchor is navigable
+      const desktopBoundaryAnchor: HTMLElement | null = fixture.nativeElement.querySelector(
+        'nav[data-layout-nav="desktop"] [data-route-id="orchardBoundary"]',
+      );
+      expect(desktopBoundaryAnchor).toBeTruthy();
+      expect(desktopBoundaryAnchor?.getAttribute('aria-disabled')).toBeNull();
+      expect(desktopBoundaryAnchor?.getAttribute('href')).toBe('/orchard/boundary');
+    });
+
+    it('should activate currentActiveRouteId as orchardBoundary when on /orchard/boundary', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await router.navigateByUrl('/orchard/boundary');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+      meReq.flush({
+        id: 'u-owner',
+        username: 'owner',
+        fullName: 'Orchard Owner',
+        email: 'owner@example.com',
+        role: 'OrchardOwner',
+        phoneNumber: null,
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      expect(sidebar.currentActiveRouteId()).toBe('orchardBoundary');
+    });
+
+    it('should activate currentActiveRouteId as orchardZones when on /orchard/zones', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await router.navigateByUrl('/orchard/zones');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+      meReq.flush({
+        id: 'u-owner',
+        username: 'owner',
+        fullName: 'Orchard Owner',
+        email: 'owner@example.com',
+        role: 'OrchardOwner',
+        phoneNumber: null,
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      expect(sidebar.currentActiveRouteId()).toBe('orchardZones');
+    });
+
+    it('should maintain ancestorRouteIds containing orchardManagement when active on boundary', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await router.navigateByUrl('/orchard/boundary');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+      meReq.flush({
+        id: 'u-owner',
+        username: 'owner',
+        fullName: 'Orchard Owner',
+        email: 'owner@example.com',
+        role: 'OrchardOwner',
+        phoneNumber: null,
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
+    });
+
+    it('R2-B: should configure createPanelMenuPt with order-last ms-auto on submenuIcon and !text-primary-contrast on active icons', () => {
+      const activeId = 'home';
+      const ancestorIds = new Set<string>(['orchardManagement']);
+      const pt = createPanelMenuPt(activeId, ancestorIds);
+
+      // Active item submenuIcon and icons
+      const activeContext = {
+        context: {
+          item: {
+            id: 'home',
+            routerLink: '/',
+          },
+        },
+      };
+
+      const submenuActive = pt.submenuIcon(activeContext);
+      expect(submenuActive.class).toContain('order-last');
+      expect(submenuActive.class).toContain('ms-auto');
+      expect(submenuActive.class).toContain('text-primary-contrast');
+
+      const headerIconActive = pt.headerIcon(activeContext);
+      expect(headerIconActive.class).toContain('text-primary-contrast');
+
+      const itemIconActive = pt.itemIcon(activeContext);
+      expect(itemIconActive.class).toContain('text-primary-contrast');
+
+      // Ancestor item
+      const ancestorContext = {
+        context: {
+          item: {
+            id: 'orchardManagement',
+          },
+        },
+      };
+      const headerIconAncestor = pt.headerIcon(ancestorContext);
+      expect(headerIconAncestor.class).toContain('text-primary');
+
+      // Inactive item
+      const inactiveContext = {
+        context: {
+          item: {
+            id: 'demo',
+            routerLink: '/demo',
+          },
+        },
+      };
+      const headerIconInactive = pt.headerIcon(inactiveContext);
+      expect(headerIconInactive.class).toContain('text-surface-500');
+    });
+
+    it('R2-B: should configure drawer close button with min-w-14 min-h-14 for >= 44 CSS px touch target', () => {
+      const sidebar = getSidebar(fixture);
+      const closeProps = sidebar.drawerCloseButtonProps();
+      expect(closeProps.styleClass).toContain('min-w-14');
+      expect(closeProps.styleClass).toContain('min-h-14');
+    });
+
+    it('R2-B: should ignore ArrowLeft keydown events originating outside sidebar elRef', () => {
+      const outsideButton = document.createElement('button');
+      document.body.appendChild(outsideButton);
+
+      const clickSpy = vi.fn();
+      outsideButton.addEventListener('click', clickSpy);
+
+      outsideButton.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
+      );
+
+      expect(clickSpy).not.toHaveBeenCalled();
+      outsideButton.remove();
+    });
+
+    it('R3-B: should render exactly one anchor link per root item without duplicate native PrimeNG anchors', () => {
+      host.isMobile.set(false);
+      fixture.detectChanges();
+
+      const desktopNav = fixture.nativeElement.querySelector('nav[data-layout-nav="desktop"]');
+      expect(desktopNav).toBeTruthy();
+
+      // Home item must have exactly one anchor
+      const homeAnchors = desktopNav.querySelectorAll('a[data-route-id="home"]');
+      expect(homeAnchors.length).toBe(1);
+
+      // Demo item must have exactly one anchor
+      const demoAnchors = desktopNav.querySelectorAll('a[data-route-id="demo"]');
+      expect(demoAnchors.length).toBe(1);
+    });
+
+    it('R3-B: should adapt menu items by moving destination to targetRoute and clearing routerLink on root items', () => {
+      const sidebar = getSidebar(fixture);
+      expect(sidebar instanceof Sidebar).toBe(true);
+
+      const panelItems = sidebar['panelDesktopMenuItems']();
+      expect(panelItems.length).toBeGreaterThan(0);
+
+      const homeItem = panelItems.find((i) => i.id === 'home');
+      expect(homeItem).toBeDefined();
+      expect(homeItem?.targetRoute).toBe('/home');
+      expect(homeItem?.routerLink).toBeUndefined();
+
+      const demoItem = panelItems.find((i) => i.id === 'demo');
+      expect(demoItem).toBeDefined();
+      expect(demoItem?.targetRoute).toBe('/demo');
+      expect(demoItem?.routerLink).toBeUndefined();
+    });
+
+    it('R3-B: should apply !text-primary-contrast dark:!text-inherit on active icon in custom template', async () => {
+      await router.navigateByUrl('/home');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const desktopNav = fixture.nativeElement.querySelector('nav[data-layout-nav="desktop"]');
+      const activeHomeAnchor = desktopNav?.querySelector('a[data-route-id="home"]');
+      expect(activeHomeAnchor).toBeTruthy();
+      expect(activeHomeAnchor?.getAttribute('aria-current')).toBe('page');
+
+      const iconSpan = activeHomeAnchor?.querySelector('span.p-panelmenu-item-icon');
+      expect(iconSpan).toBeTruthy();
+      expect(iconSpan?.className).toContain('!text-primary-contrast');
+      expect(iconSpan?.className).toContain('dark:!text-inherit');
+    });
   });
 });

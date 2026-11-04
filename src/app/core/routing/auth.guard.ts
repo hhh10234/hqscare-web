@@ -22,34 +22,13 @@ export const authGuard: CanActivateFn = async (route, state): Promise<boolean | 
   }
 
   if (authService.sessionState() === 'authenticated') {
-    const rawRoles = route.data['roles'];
-    let requiredRoles: string[] | undefined;
-    if (Array.isArray(rawRoles)) {
-      requiredRoles = [];
-      for (const r of rawRoles) {
-        if (typeof r === 'string') {
-          requiredRoles.push(r);
-        }
-      }
-    }
-
-    if (requiredRoles && requiredRoles.length > 0) {
-      if (!hasRole(authService.role(), requiredRoles)) {
-        return router.createUrlTree(['/403']);
-      }
-    }
-
-    return true;
+    return hasRole(authService.role(), route.data['roles']) ? true : router.createUrlTree(['/403']);
   }
 
   // Anonymous user: redirect to login route with sanitized returnUrl
-  const loginUrl = ROUTES_REGISTRY.login.router;
   const safeReturn = sanitizeReturnUrl(state.url);
-  if (safeReturn) {
-    return router.createUrlTree([loginUrl], {
-      queryParams: { returnUrl: safeReturn },
-    });
-  }
-
-  return router.createUrlTree([loginUrl]);
+  return router.createUrlTree(
+    [ROUTES_REGISTRY.login.router],
+    safeReturn ? { queryParams: { returnUrl: safeReturn } } : undefined,
+  );
 };

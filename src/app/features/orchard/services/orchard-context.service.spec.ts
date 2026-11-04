@@ -1,0 +1,450 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Api } from '@api/api';
+import { OrchardMapDto } from '@api/models/orchard-map-dto';
+import { AuthService } from '@core/auth/auth.service';
+import { SessionState } from '@core/auth/models/auth.model';
+import { OrchardContextService } from './orchard-context.service';
+
+describe('OrchardContextService', () => {
+  let service: OrchardContextService;
+  let httpTesting: HttpTestingController;
+
+  const mockSessionState = signal<SessionState>('authenticated');
+  const mockCurrentRole = signal<string | null>('OrchardOwner');
+  const mockSessionEpoch = signal<number>(1);
+
+  const mockAuthService = {
+    sessionState: mockSessionState.asReadonly(),
+    currentRole: mockCurrentRole.asReadonly(),
+    sessionEpoch: mockSessionEpoch.asReadonly(),
+  };
+
+  const validOrchardId = '11111111-1111-1111-1111-111111111111';
+
+  const mockMapDto: OrchardMapDto = {
+    orchardId: validOrchardId,
+    orchardCode: 'ORCH-01',
+    orchardName: 'Green Valley Orchard',
+    hasBoundary: true,
+    boundary: null,
+    positions: [],
+    rows: [],
+    status: 'Active',
+    truncatedLayers: [],
+    zones: [],
+  };
+
+  beforeEach(() => {
+    mockSessionState.set('authenticated');
+    mockCurrentRole.set('OrchardOwner');
+    mockSessionEpoch.set(1);
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        Api,
+        OrchardContextService,
+        { provide: AuthService, useValue: mockAuthService },
+      ],
+    });
+
+    service = TestBed.inject(OrchardContextService);
+    httpTesting = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    httpTesting.verify();
+  });
+
+  it('should initialize in IDLE state with null data', () => {
+    expect(service.state()).toBe('IDLE');
+    expect(service.data()).toBeNull();
+    expect(service.orchardId()).toBeNull();
+    expect(service.hasBoundary()).toBe(false);
+    expect(service.isLoading()).toBe(false);
+    expect(service.isReady()).toBe(false);
+    expect(service.isNoOrchard()).toBe(false);
+    expect(service.isError()).toBe(false);
+  });
+
+  it('should not fetch when user is anonymous or unauthenticated', async () => {
+    mockSessionState.set('anonymous');
+    const result = await service.ensureInitialized();
+
+    expect(result).toBeNull();
+    expect(service.state()).toBe('IDLE');
+    httpTesting.expectNone((req) => req.url.includes('/api/orchardmap'));
+  });
+
+  it('should not fetch when user role is not OrchardOwner', async () => {
+    mockCurrentRole.set('Worker');
+    const result = await service.ensureInitialized();
+
+    expect(result).toBeNull();
+    expect(service.state()).toBe('IDLE');
+    httpTesting.expectNone((req) => req.url.includes('/api/orchardmap'));
+  });
+
+  it('should fetch orchard map with Layers: ["Boundary"] and enter READY state upon success', async () => {
+    const promise = service.ensureInitialized();
+    expect(service.state()).toBe('LOADING');
+    expect(service.isLoading()).toBe(true);
+
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('Layers')).toBe('Boundary');
+
+    req.flush(mockMapDto);
+    const result = await promise;
+
+    expect(result).toEqual({
+      orchardId: validOrchardId,
+      orchardCode: 'ORCH-01',
+      orchardName: 'Green Valley Orchard',
+      hasBoundary: true,
+    });
+    expect(service.state()).toBe('READY');
+    expect(service.isReady()).toBe(true);
+    expect(service.orchardId()).toBe(validOrchardId);
+    expect(service.hasBoundary()).toBe(true);
+  });
+
+  it('should enforce singleflight for concurrent initialize calls', async () => {
+    const promise1 = service.ensureInitialized();
+    const promise2 = service.ensureInitialized();
+
+    // Exactly one HTTP request is sent
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    req.flush(mockMapDto);
+
+    const [res1, res2] = await Promise.all([promise1, promise2]);
+    expect(res1).toEqual(res2);
+    expect(res1?.orchardId).toBe(validOrchardId);
+  });
+
+  it('should reuse cached READY data without sending another HTTP request', async () => {
+    const promise1 = service.ensureInitialized();
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    req.flush(mockMapDto);
+    await promise1;
+
+    // Second call without forceRefresh
+    const promise2 = service.ensureInitialized();
+    httpTesting.expectNone((r) => r.url === '/api/orchardmap');
+
+    const res2 = await promise2;
+    expect(res2?.orchardId).toBe(validOrchardId);
+  });
+
+  it('should return active pending promise when retry() is called while loading without creating duplicate request', async () => {
+    const promise1 = service.ensureInitialized();
+    expect(service.state()).toBe('LOADING');
+
+    const retryPromise = service.retry();
+    expect(retryPromise).toBe(promise1);
+
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    req.flush(mockMapDto);
+
+    const [res1, resRetry] = await Promise.all([promise1, retryPromise]);
+    expect(res1).toEqual(resRetry);
+  });
+
+  it('should discriminate 404 MemberOrchard.NotFoundForOwner into NO_ORCHARD state', async () => {
+    const promise = service.ensureInitialized();
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+
+    req.flush(
+      {
+        type: 'https://tools.ietf.org/html/rfc9110#section-15.5.5',
+        title: 'Not Found',
+        status: 404,
+        errorCode: 'MemberOrchard.NotFoundForOwner',
+        detail: 'No orchard found for current owner.',
+        traceId: 'TRC-NO-ORCHARD',
+      },
+      {
+        status: 404,
+        statusText: 'Not Found',
+        headers: { 'Content-Type': 'application/problem+json' },
+      },
+    );
+
+    const result = await promise;
+    expect(result).toBeNull();
+    expect(service.state()).toBe('NO_ORCHARD');
+    expect(service.isNoOrchard()).toBe(true);
+    expect(service.errorCode()).toBe('MemberOrchard.NotFoundForOwner');
+    expect(service.data()).toBeNull();
+  });
+
+  it('should classify generic 404 without MemberOrchard.NotFoundForOwner as ERROR state', async () => {
+    const promise = service.ensureInitialized();
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+
+    req.flush(
+      {
+        type: 'https://tools.ietf.org/html/rfc9110#section-15.5.5',
+        title: 'Not Found',
+        status: 404,
+        errorCode: 'Common.NotFound',
+        detail: 'Endpoint not found.',
+        traceId: 'TRC-404',
+      },
+      {
+        status: 404,
+        statusText: 'Not Found',
+        headers: { 'Content-Type': 'application/problem+json' },
+      },
+    );
+
+    const result = await promise;
+    expect(result).toBeNull();
+    expect(service.state()).toBe('ERROR');
+    expect(service.isError()).toBe(true);
+    expect(service.errorCode()).toBe('Common.NotFound');
+    expect(service.traceId()).toBe('TRC-404');
+    expect(service.errorMessage()).toBe('Requested resource not found.');
+  });
+
+  it('should classify 500 server error as ERROR state, preserve traceId, and map to safe translated key without exposing raw backend detail', async () => {
+    const promise = service.ensureInitialized();
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+
+    req.flush(
+      {
+        type: 'https://tools.ietf.org/html/rfc9110#section-15.6.1',
+        title: 'Internal Server Error',
+        status: 500,
+        errorCode: 'Common.InternalServerError',
+        detail: 'NAV_PRIVATE_BACKEND_DETAIL',
+        traceId: 'TRC-500-SECRET',
+      },
+      {
+        status: 500,
+        statusText: 'Internal Server Error',
+        headers: { 'Content-Type': 'application/problem+json' },
+      },
+    );
+
+    const result = await promise;
+    expect(result).toBeNull();
+    expect(service.state()).toBe('ERROR');
+    expect(service.isError()).toBe(true);
+    expect(service.errorCode()).toBe('Common.InternalServerError');
+    expect(service.traceId()).toBe('TRC-500-SECRET');
+    expect(service.errorMessage()).toBe('Internal server error. Please try again later.');
+    expect(service.errorMessage()).not.toContain('NAV_PRIVATE_BACKEND_DETAIL');
+  });
+
+  it('should safely fall back to HTTP status message when errorCode is an inherited property name like constructor or toString', async () => {
+    // 1. Inherited errorCode: 'constructor' on HTTP 500
+    const promise1 = service.ensureInitialized();
+    const req1 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+
+    req1.flush(
+      {
+        title: 'Server Error',
+        status: 500,
+        errorCode: 'constructor',
+        traceId: 'TRC-CONSTRUCTOR',
+      },
+      {
+        status: 500,
+        statusText: 'Internal Server Error',
+        headers: { 'Content-Type': 'application/problem+json' },
+      },
+    );
+
+    const result1 = await promise1;
+    expect(result1).toBeNull();
+    expect(service.state()).toBe('ERROR');
+    expect(typeof service.errorMessage()).toBe('string');
+    expect(typeof service.errorMessage()).not.toBe('function');
+    expect(service.errorMessage()).toBe('Internal server error. Please try again later.');
+    expect(service.errorCode()).toBe('constructor');
+    expect(service.traceId()).toBe('TRC-CONSTRUCTOR');
+
+    // 2. Inherited errorCode: 'toString' on unmapped status 418
+    service.reset();
+    const promise2 = service.ensureInitialized();
+    const req2 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+
+    req2.flush(
+      {
+        title: 'Teapot',
+        status: 418,
+        errorCode: 'toString',
+        traceId: 'TRC-TOSTRING',
+      },
+      {
+        status: 418,
+        statusText: "I'm a teapot",
+        headers: { 'Content-Type': 'application/problem+json' },
+      },
+    );
+
+    const result2 = await promise2;
+    expect(result2).toBeNull();
+    expect(service.state()).toBe('ERROR');
+    expect(typeof service.errorMessage()).toBe('string');
+    expect(typeof service.errorMessage()).not.toBe('function');
+    expect(service.errorMessage()).toBe('An unexpected error occurred.');
+    expect(service.errorCode()).toBe('toString');
+    expect(service.traceId()).toBe('TRC-TOSTRING');
+  });
+
+  it('should classify status 0 network error as ERROR state with network message key', async () => {
+    const promise = service.ensureInitialized();
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+
+    req.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+
+    const result = await promise;
+    expect(result).toBeNull();
+    expect(service.state()).toBe('ERROR');
+    expect(service.isError()).toBe(true);
+    expect(service.errorMessage()).toBe(
+      'Could not connect to server. Please check your network connection.',
+    );
+  });
+
+  it('should classify malformed or invalid UUID in response as ERROR state with safe fallback key', async () => {
+    const promise = service.ensureInitialized();
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+
+    req.flush({
+      ...mockMapDto,
+      orchardId: 'not-a-valid-uuid',
+    });
+
+    const result = await promise;
+    expect(result).toBeNull();
+    expect(service.state()).toBe('ERROR');
+    expect(service.isError()).toBe(true);
+    expect(service.errorCode()).toBe('MemberOrchard.InvalidId');
+    expect(service.errorMessage()).toBe('An error occurred while loading orchard details.');
+    expect(service.traceId()).toBeNull();
+  });
+
+  it('should immediately and synchronously mask public signals to IDLE/null upon session identity changes before effects fire', async () => {
+    // 1. Successfully load initial orchard in session 1
+    const promise1 = service.ensureInitialized();
+    httpTesting.expectOne((r) => r.url === '/api/orchardmap').flush(mockMapDto);
+    await promise1;
+    expect(service.isReady()).toBe(true);
+    expect(service.data()?.orchardId).toBe(validOrchardId);
+    expect(service.orchardId()).toBe(validOrchardId);
+
+    // 2. Change session epoch from 1 to 2
+    mockSessionEpoch.set(2);
+
+    // Synchronous assertions: public facade MUST immediately return IDLE/null without waiting for effect
+    expect(service.state()).toBe('IDLE');
+    expect(service.data()).toBeNull();
+    expect(service.orchardId()).toBeNull();
+    expect(service.isReady()).toBe(false);
+    expect(service.isLoading()).toBe(false);
+
+    // 3. Reset back to epoch 1 and re-fetch to READY
+    mockSessionEpoch.set(1);
+    service.reset();
+    const promise1b = service.ensureInitialized();
+    httpTesting.expectOne((r) => r.url === '/api/orchardmap').flush(mockMapDto);
+    await promise1b;
+    expect(service.isReady()).toBe(true);
+
+    // 4. Role changes to Worker -> immediate synchronous masking
+    mockCurrentRole.set('Worker');
+    expect(service.state()).toBe('IDLE');
+    expect(service.data()).toBeNull();
+    expect(service.orchardId()).toBeNull();
+    expect(service.isReady()).toBe(false);
+
+    // 5. Restore role to OrchardOwner, reset and re-fetch
+    mockCurrentRole.set('OrchardOwner');
+    service.reset();
+    const promise1c = service.ensureInitialized();
+    httpTesting.expectOne((r) => r.url === '/api/orchardmap').flush(mockMapDto);
+    await promise1c;
+    expect(service.isReady()).toBe(true);
+
+    // 6. Session state changes to 'checking' -> immediate synchronous masking
+    mockSessionState.set('checking');
+    expect(service.state()).toBe('IDLE');
+    expect(service.data()).toBeNull();
+    expect(service.orchardId()).toBeNull();
+    expect(service.isReady()).toBe(false);
+  });
+
+  it('should synchronously synchronize session identity on epoch change before read/dispatch and fetch new orchard', async () => {
+    // Successfully load initial orchard
+    const promise1 = service.ensureInitialized();
+    httpTesting.expectOne((r) => r.url === '/api/orchardmap').flush(mockMapDto);
+    await promise1;
+    expect(service.isReady()).toBe(true);
+
+    // Bump epoch (simulating logout/login or token refresh epoch bump)
+    mockSessionEpoch.set(2);
+
+    // Before reactive effect fires, calling ensureInitialized() synchronously detects epoch change
+    const promise2 = service.ensureInitialized();
+    expect(service.state()).toBe('LOADING');
+
+    const req2 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    req2.flush({
+      ...mockMapDto,
+      orchardId: '22222222-2222-2222-2222-222222222222',
+      orchardName: 'Second Orchard',
+    });
+
+    const result2 = await promise2;
+    expect(result2?.orchardId).toBe('22222222-2222-2222-2222-222222222222');
+    expect(service.orchardId()).toBe('22222222-2222-2222-2222-222222222222');
+  });
+
+  it('should discard in-flight response when session epoch changes before response arrives', async () => {
+    const promise = service.ensureInitialized();
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+
+    // Epoch changes while request is in flight
+    mockSessionEpoch.set(2);
+
+    req.flush(mockMapDto);
+    const result = await promise;
+
+    // Result is discarded due to epoch mismatch guard
+    expect(result).toBeNull();
+    expect(service.data()).toBeNull();
+  });
+
+  it('should ensure older generation finally does not clear newer generation pending promise across epoch transition', async () => {
+    // Request generation 1 starts for Epoch 1
+    const promise1 = service.ensureInitialized();
+    const req1 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+
+    // Epoch changes to 2 while request 1 is in-flight, starting generation 2
+    mockSessionEpoch.set(2);
+    const promise2 = service.ensureInitialized();
+    const req2 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+
+    // Request 1 completes first (older generation)
+    req1.flush(mockMapDto);
+    await promise1;
+
+    // Calling retry() should still see generation 2 pending promise active
+    const retryPromise = service.retry();
+    expect(retryPromise).toBe(promise2);
+
+    req2.flush({
+      ...mockMapDto,
+      orchardId: '33333333-3333-3333-3333-333333333333',
+    });
+    const result2 = await promise2;
+    expect(result2?.orchardId).toBe('33333333-3333-3333-3333-333333333333');
+  });
+});

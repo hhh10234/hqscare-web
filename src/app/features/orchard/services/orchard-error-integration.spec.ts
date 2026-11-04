@@ -1,0 +1,2236 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ApplicationRef, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import {
+  MissingTranslationHandler,
+  provideTranslateService,
+  TranslateService,
+} from '@ngx-translate/core';
+import { ConfirmationService, MessageService } from 'primeng/api';
+import { Api } from '@api/api';
+import { provideApiConfiguration } from '@api/api-configuration';
+import { ZoneDto } from '@api/models/zone-dto';
+import { AuthService } from '@core/auth/auth.service';
+import { TokenStorageService } from '@core/auth/token-storage.service';
+import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
+import { environment } from '@env/environment';
+import { errorInterceptor } from '@core/http/error.interceptor';
+import { HandledHttpError, ValidationErrors } from '@core/http/utils/http-error.util';
+import { OrchardBoundaryComponent } from '../boundary/orchard-boundary';
+import { PolygonCoordinates } from '../models/orchard-geo.model';
+import { parseOrchardError } from '../utils/orchard-error.util';
+import { OrchardZonesComponent } from '../zones/orchard-zones';
+import { OrchardBoundaryService } from './orchard-boundary.service';
+import { OrchardContextService } from './orchard-context.service';
+import { OrchardZoneService } from './orchard-zone.service';
+
+interface FsModule {
+  readFileSync: (path: string, encoding: string) => string;
+}
+interface PathModule {
+  resolve: (...paths: string[]) => string;
+}
+interface NodeRequire {
+  (id: 'fs'): FsModule;
+  (id: 'path'): PathModule;
+}
+declare const require: NodeRequire;
+declare const process: { cwd: () => string };
+
+const fs = require('fs');
+const path = require('path');
+const viContent = fs.readFileSync(path.resolve(process.cwd(), 'public/i18n/vi.json'), 'utf-8');
+const enContent = fs.readFileSync(path.resolve(process.cwd(), 'public/i18n/en.json'), 'utf-8');
+const viCatalog: Record<string, string> = JSON.parse(viContent);
+const enCatalog: Record<string, string> = JSON.parse(enContent);
+
+describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
+  let boundaryService: OrchardBoundaryService;
+  let zoneService: OrchardZoneService;
+  let httpTesting: HttpTestingController;
+
+  const orchardId = '11111111-1111-1111-1111-111111111111';
+  const zoneId = '22222222-2222-2222-2222-222222222222';
+
+  const mockCoords: PolygonCoordinates = [
+    [
+      [106.68, 10.77],
+      [106.69, 10.77],
+      [106.69, 10.78],
+      [106.68, 10.78],
+      [106.68, 10.77],
+    ],
+  ];
+
+  class MockResizeObserver {
+    observe(): void {
+      // Mock implementation
+    }
+    unobserve(): void {
+      // Mock implementation
+    }
+    disconnect(): void {
+      // Mock implementation
+    }
+  }
+
+  beforeAll(() => {
+    globalThis.ResizeObserver = MockResizeObserver;
+  });
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([errorInterceptor])),
+        provideHttpClientTesting(),
+        provideRouter([{ path: 'not-found', component: class {} }]),
+        provideTranslateService({
+          missingTranslationHandler: {
+            provide: MissingTranslationHandler,
+            useClass: AppMissingTranslationHandler,
+          },
+        }),
+        MessageService,
+        {
+          provide: TokenStorageService,
+          useValue: {
+            getSharedEpoch: () => 1,
+            getTombstone: () => null,
+            getRevokedEpoch: () => null,
+            isRevoked: () => false,
+          },
+        },
+        Api,
+        provideApiConfiguration(environment.apiBaseUrl),
+        OrchardBoundaryService,
+        OrchardZoneService,
+        {
+          provide: OrchardContextService,
+          useValue: {
+            orchardId: signal(orchardId),
+            status: signal('READY'),
+            errorMessage: signal(null),
+            isLoading: signal(false),
+            isReady: signal(true),
+            isNoOrchard: signal(false),
+            isError: signal(false),
+            ensureInitialized: vi.fn().mockResolvedValue({ orchardId, status: 'Active' }),
+            retry: vi.fn().mockResolvedValue({ orchardId, status: 'Active' }),
+            refreshContext: vi.fn().mockResolvedValue({ orchardId, status: 'Active' }),
+          },
+        },
+        {
+          provide: AuthService,
+          useValue: {
+            sessionState: signal('authenticated'),
+            sessionEpoch: signal(1),
+            currentRole: signal('OrchardOwner'),
+          },
+        },
+      ],
+    });
+
+    boundaryService = TestBed.inject(OrchardBoundaryService);
+    zoneService = TestBed.inject(OrchardZoneService);
+    httpTesting = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    httpTesting.verify();
+    TestBed.resetTestingModule();
+  });
+
+  describe('parseOrchardError standalone normalization', () => {
+    it('should correctly normalize HandledHttpError', () => {
+      const err = new HandledHttpError({
+        status: 409,
+        errorCode: 'MemberOrchard.ZonesOutsideCorrectedBoundary',
+        traceId: 'trace-123',
+        problem: {
+          title: 'Conflict',
+          detail: 'Zone falls outside',
+          errorCode: 'MemberOrchard.ZonesOutsideCorrectedBoundary',
+          traceId: 'trace-123',
+        },
+      });
+
+      const parsed = parseOrchardError(err);
+      expect(parsed.status).toBe(409);
+      expect(parsed.errorCode).toBe('MemberOrchard.ZonesOutsideCorrectedBoundary');
+      expect(parsed.traceId).toBe('trace-123');
+      expect(parsed.detail).toBe('Zone falls outside');
+    });
+
+    it('should correctly normalize ValidationErrors', () => {
+      const err = new ValidationErrors(
+        [{ field: 'ZoneCode', code: 'NotEmpty', message: 'ZoneCode is required' }],
+        { errorCode: 'Common.ValidationError', traceId: 'trace-val', detail: 'Invalid input' },
+      );
+
+      const parsed = parseOrchardError(err);
+      expect(parsed.status).toBe(400);
+      expect(parsed.errorCode).toBe('Common.ValidationError');
+      expect(parsed.traceId).toBe('trace-val');
+      expect(parsed.validationErrors).toHaveLength(1);
+      expect(parsed.validationErrors?.[0].field).toBe('ZoneCode');
+    });
+  });
+
+  describe('Boundary Error Pipeline with errorInterceptor', () => {
+    it('should intercept 404 MemberOrchard.OrchardNotFound on GET and transition to readable error', async () => {
+      const loadPromise = boundaryService.loadBoundary(orchardId);
+
+      const req = httpTesting.expectOne(
+        `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary`,
+      );
+      req.flush(
+        {
+          errorCode: 'MemberOrchard.OrchardNotFound',
+          title: 'Not Found',
+          detail: 'Orchard does not exist',
+          status: 404,
+        },
+        { status: 404, statusText: 'Not Found' },
+      );
+
+      await expect(loadPromise).rejects.toBeInstanceOf(HandledHttpError);
+      expect(boundaryService.isLoading()).toBe(false);
+      expect(boundaryService.loadError()).toBe('Orchard does not exist');
+    });
+
+    it('should intercept 409 MemberOrchard.ZonesOutsideCorrectedBoundary and transition to BUSINESS_ERROR_409', async () => {
+      const savePromise = boundaryService.saveBoundary(orchardId, mockCoords, 'VER1=');
+
+      const req = httpTesting.expectOne(
+        `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary`,
+      );
+      req.flush(
+        {
+          errorCode: 'MemberOrchard.ZonesOutsideCorrectedBoundary',
+          title: 'Zones outside boundary',
+          detail: 'Existing zone coordinates extend beyond adjusted boundary',
+          status: 409,
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      await expect(savePromise).rejects.toBeInstanceOf(HandledHttpError);
+      expect(boundaryService.saveState()).toBe('BUSINESS_ERROR_409');
+      expect(boundaryService.saveError()).toBe('MemberOrchard.ZonesOutsideCorrectedBoundary');
+    });
+
+    it('should intercept 409 Common.ConcurrencyConflict and transition to CONFLICT_409', async () => {
+      const savePromise = boundaryService.saveBoundary(orchardId, mockCoords, 'OLD_VER=');
+
+      const req = httpTesting.expectOne(
+        `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary`,
+      );
+      req.flush(
+        {
+          errorCode: 'Common.ConcurrencyConflict',
+          title: 'Concurrency conflict',
+          status: 409,
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      await expect(savePromise).rejects.toBeInstanceOf(HandledHttpError);
+      expect(boundaryService.saveState()).toBe('CONFLICT_409');
+      expect(boundaryService.saveError()).toContain('updated by another session');
+    });
+
+    it('should intercept 503 Service Unavailable, wrap as HandledHttpError, and lock mutation state', async () => {
+      const savePromise = boundaryService.saveBoundary(orchardId, mockCoords, 'VER1=');
+
+      const req = httpTesting.expectOne(
+        `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary`,
+      );
+      req.flush(
+        { title: 'Service Unavailable', status: 503 },
+        { status: 503, statusText: 'Service Unavailable' },
+      );
+
+      await expect(savePromise).rejects.toBeInstanceOf(HandledHttpError);
+      expect(boundaryService.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+      expect(boundaryService.saveError()).toContain('saving is locked');
+    });
+  });
+
+  describe('Zone Error Pipeline with errorInterceptor', () => {
+    it('should intercept 409 Zone.CannotDeleteWithRows on DELETE and transition to BUSINESS_ERROR_409', async () => {
+      const delPromise = zoneService.deleteZone(orchardId, zoneId, 'ROW_VER=');
+
+      const delReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneId}` &&
+          r.params.get('rowVersion') === 'ROW_VER=',
+      );
+      delReq.flush(
+        {
+          errorCode: 'Zone.CannotDeleteWithRows',
+          title: 'Zone contains rows',
+          status: 409,
+          traceId: 'trace-409-rows-1',
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      await expect(delPromise).rejects.toBeInstanceOf(HandledHttpError);
+      expect(zoneService.saveState()).toBe('BUSINESS_ERROR_409');
+      expect(zoneService.saveError()).toBe('Zone.CannotDeleteWithRows');
+      expect(zoneService.traceId()).toBe('trace-409-rows-1');
+    });
+
+    it('should intercept 409 Zone.OverlapsWithExistingZone on create and transition to BUSINESS_ERROR_409', async () => {
+      const createPromise = zoneService.createZone(orchardId, {
+        zoneCode: 'ZONE-Z9',
+        zoneName: 'Overlapping',
+        coordinates: mockCoords,
+      });
+
+      const req = httpTesting.expectOne(
+        `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`,
+      );
+      req.flush(
+        {
+          errorCode: 'Zone.OverlapsWithExistingZone',
+          title: 'Geometry overlaps existing zone',
+          status: 409,
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      await expect(createPromise).rejects.toBeInstanceOf(HandledHttpError);
+      expect(zoneService.saveState()).toBe('BUSINESS_ERROR_409');
+      expect(zoneService.saveError()).toBe('Zone.OverlapsWithExistingZone');
+    });
+
+    it('should intercept 400 validation error, wrap as ValidationErrors, and extract field messages', async () => {
+      const createPromise = zoneService.createZone(orchardId, {
+        zoneCode: '',
+        zoneName: 'No Code',
+        coordinates: mockCoords,
+      });
+
+      const req = httpTesting.expectOne(
+        `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`,
+      );
+      req.flush(
+        {
+          type: 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
+          title: 'One or more validation errors occurred.',
+          status: 400,
+          errors: {
+            ZoneCode: ['The ZoneCode field is required.'],
+          },
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      await expect(createPromise).rejects.toBeInstanceOf(ValidationErrors);
+      expect(zoneService.saveState()).toBe('EDITING_DIRTY');
+      expect(zoneService.saveError()).toBe('The ZoneCode field is required.');
+    });
+
+    it('should intercept 400 validation error with detail, mapped, unmapped, indexed, and empty fields', async () => {
+      const createPromise = zoneService.createZone(orchardId, {
+        zoneCode: 'ZONE-A1',
+        zoneName: 'Khu A1',
+        coordinates: mockCoords,
+      });
+
+      const req = httpTesting.expectOne(
+        `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`,
+      );
+      req.flush(
+        {
+          type: 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
+          title: 'One or more validation errors occurred.',
+          status: 400,
+          detail: 'Validation failed across multiple fields.',
+          traceId: 'TRACE-HTTP-400-ALL',
+          validationErrors: [
+            {
+              field: 'ZoneCode',
+              code: 'ZoneCode.MustBeUnique',
+              message: 'Zone code already exists',
+            },
+            { field: 'ZoneName', code: 'ZoneName.MaxLength', message: 'Zone name is too long' },
+            {
+              field: 'zonePolygon.coordinates[0]',
+              code: 'Coordinates.RingUnclosed',
+              message: 'Linear ring must be closed',
+            },
+            {
+              field: 'CustomUnmappedProperty',
+              code: 'Custom.InvalidRule',
+              message: 'Custom field invalid',
+            },
+            { field: '', code: 'GeneralEntityError', message: 'Entity-level constraint broken' },
+          ],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      await expect(createPromise).rejects.toBeInstanceOf(ValidationErrors);
+      expect(zoneService.saveState()).toBe('EDITING_DIRTY');
+      // Code-first: 'Zone.ZoneCode.MustBeUnique' resolves to translated message, NOT raw server detail
+      expect(zoneService.saveError()).toBe(
+        'This zone code already exists in the orchard. Please choose a different code.',
+      );
+      expect(zoneService.traceId()).toBe('TRACE-HTTP-400-ALL');
+
+      const fields = zoneService.fieldErrors();
+      expect(fields['zoneCode']).toEqual([
+        'This zone code already exists in the orchard. Please choose a different code.',
+      ]);
+      expect(fields['zoneName']).toEqual(['Zone name must not exceed 100 characters.']);
+      expect(fields['zonePolygon']).toEqual(['Submitted data is invalid.']);
+
+      const unmapped = zoneService.unmappedErrors();
+      expect(unmapped).toContain('zonePolygon.coordinates[0]: Submitted data is invalid.');
+      expect(unmapped).toContain('CustomUnmappedProperty: Submitted data is invalid.');
+      expect(unmapped).toContain('Submitted data is invalid.');
+    });
+
+    it('should intercept 400 boundary validation error with detail, traceId, and unmapped errors', async () => {
+      const savePromise = boundaryService.saveBoundary(orchardId, mockCoords, 'VER1=');
+
+      const req = httpTesting.expectOne(
+        `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary`,
+      );
+      req.flush(
+        {
+          type: 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
+          title: 'Boundary validation failed',
+          status: 400,
+          detail: 'Boundary coordinates violate spatial constraints.',
+          traceId: 'TRACE-BOUNDARY-400',
+          validationErrors: [
+            {
+              field: 'boundary.coordinates[0]',
+              code: 'MemberOrchard.Boundary.InvalidFormat',
+              message: 'Ring invalid',
+            },
+            { field: '', code: 'Common.ValidationFailed', message: 'Boundary area too small' },
+          ],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      await expect(savePromise).rejects.toBeInstanceOf(ValidationErrors);
+      expect(boundaryService.saveState()).toBe('EDITING_DIRTY');
+      // Code-first: 'MemberOrchard.Boundary.InvalidFormat' resolves to translated message, NOT raw detail
+      expect(boundaryService.saveError()).toBe('Boundary GeoJSON format is invalid.');
+      expect(boundaryService.traceId()).toBe('TRACE-BOUNDARY-400');
+      expect(boundaryService.unmappedErrors()).toContain(
+        'boundary.coordinates[0]: Boundary GeoJSON format is invalid.',
+      );
+      expect(boundaryService.unmappedErrors()).toContain('Submitted data is invalid.');
+    });
+  });
+
+  describe('Actual Interceptor -> Service -> Component DOM Error Rendering', () => {
+    const flushInit = async (fixture: ComponentFixture<unknown>) => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const initZonesReqs = httpTesting.match(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones` &&
+          r.method === 'GET',
+      );
+      for (const req of initZonesReqs) {
+        req.flush({
+          items: [],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 12,
+            totalCount: 0,
+            totalPages: 0,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        });
+      }
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const initBoundaryReqs = httpTesting.match(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'GET',
+      );
+      for (const req of initBoundaryReqs) {
+        req.flush({
+          coordinates: [],
+          isConfigured: false,
+          rowVersion: 'VER1=',
+        });
+      }
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+
+    it('should translate ProblemDetails validation error codes through interceptor and service to Boundary component DOM', async () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', {
+        'Validation Error': 'Lỗi xác thực',
+        'Boundary geometry is required.': 'Hình học ranh giới là bắt buộc.',
+        'Boundary GeoJSON format is invalid.': 'Định dạng GeoJSON ranh giới không hợp lệ.',
+        'Submitted data is invalid.': 'Dữ liệu đã gửi không hợp lệ.',
+      });
+      translate.use('vi');
+
+      const fixture = TestBed.createComponent(OrchardBoundaryComponent);
+      const component = fixture.componentInstance;
+      await flushInit(fixture);
+      component.orchardId.set(orchardId);
+      component.rowVersion.set('VER1=');
+      component.onCoordinatesChange(mockCoords);
+      component.isValid.set(true);
+      fixture.detectChanges();
+
+      const savePromise = component.saveBoundary();
+
+      const req = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'POST',
+      );
+      req.flush(
+        {
+          type: 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
+          title: 'Validation failed',
+          status: 400,
+          traceId: 'TRACE-HTTP-400-DOM',
+          validationErrors: [
+            { field: 'boundary', code: 'MemberOrchard.Boundary.Required' },
+            { field: 'coordinates[0]', code: 'MemberOrchard.Boundary.InvalidFormat' },
+            { field: '', code: 'Common.ValidationFailed' },
+          ],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      await savePromise;
+      fixture.detectChanges();
+
+      const banner = fixture.nativeElement.querySelector('p-message[severity="error"]');
+      expect(banner).toBeTruthy();
+
+      const text = banner.textContent;
+      expect(text).toContain('boundary: Hình học ranh giới là bắt buộc.');
+      expect(text).toContain('coordinates[0]: Định dạng GeoJSON ranh giới không hợp lệ.');
+      expect(text).toContain('Dữ liệu đã gửi không hợp lệ.');
+      expect(text).toContain('Trace ID: TRACE-HTTP-400-DOM');
+
+      // Assert raw wire codes are NOT leaked into DOM
+      expect(text).not.toContain('MemberOrchard.Boundary.Required');
+      expect(text).not.toContain('MemberOrchard.Boundary.InvalidFormat');
+    });
+
+    it('should translate ProblemDetails validation error codes through interceptor and service to Zone dialog DOM', async () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', {
+        'Validation Error': 'Lỗi xác thực',
+        'Zone code is required.': 'Mã khu vực là bắt buộc.',
+        'Zone name is required.': 'Tên khu vực là bắt buộc.',
+        'Zone polygon GeoJSON format is invalid.':
+          'Định dạng GeoJSON hình học khu vực không hợp lệ.',
+      });
+      translate.use('vi');
+
+      const fixture = TestBed.createComponent(OrchardZonesComponent);
+      const component = fixture.componentInstance;
+      await flushInit(fixture);
+      component.orchardId.set(orchardId);
+      component.openCreateDialog();
+      component.dialogZoneCode.set('ZONE-1');
+      component.dialogZoneName.set('Zone Name');
+      component.dialogCoordinates.set(mockCoords);
+      component.dialogIsGeometryValid.set(true);
+      fixture.detectChanges();
+
+      const savePromise = component.saveZoneFromDialog();
+
+      const req = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones` &&
+          r.method === 'POST',
+      );
+      req.flush(
+        {
+          type: 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
+          title: 'Validation failed',
+          status: 400,
+          traceId: 'TRACE-ZONE-DOM',
+          validationErrors: [
+            { field: 'ZoneCode', code: 'Zone.ZoneCode.Required' },
+            { field: 'ZoneName', code: 'Zone.ZoneName.Required' },
+            { field: 'coordinates[0]', code: 'Zone.ZonePolygon.InvalidFormat' },
+          ],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      await savePromise;
+      fixture.detectChanges();
+
+      const dialogEl = document.querySelector('.p-dialog') ?? fixture.nativeElement;
+      const text = dialogEl.textContent;
+
+      expect(text).toContain('Mã khu vực là bắt buộc.');
+      expect(text).toContain('Tên khu vực là bắt buộc.');
+      expect(text).toContain('coordinates[0]: Định dạng GeoJSON hình học khu vực không hợp lệ.');
+      expect(text).toContain('Trace ID: TRACE-ZONE-DOM');
+
+      // Assert raw wire codes are not present in DOM
+      expect(text).not.toContain('Zone.ZoneCode.Required');
+      expect(text).not.toContain('Zone.ZoneName.Required');
+    });
+
+    it('R6-B: should render translated code text in DOM and reject raw server message or detail sentinels', async () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', {
+        'Validation Error': 'Lỗi xác thực',
+        'This zone code already exists in the orchard. Please choose a different code.':
+          'Mã khu vực này đã tồn tại trong vườn. Vui lòng chọn mã khác.',
+        'Submitted data is invalid.': 'Dữ liệu đã gửi không hợp lệ.',
+      });
+      translate.use('vi');
+
+      const fixture = TestBed.createComponent(OrchardZonesComponent);
+      const component = fixture.componentInstance;
+      await flushInit(fixture);
+      component.orchardId.set(orchardId);
+      component.openCreateDialog();
+      component.dialogZoneCode.set('ZONE-DUPE');
+      component.dialogZoneName.set('Zone Dupe');
+      component.dialogCoordinates.set(mockCoords);
+      component.dialogIsGeometryValid.set(true);
+      fixture.detectChanges();
+
+      const savePromise = component.saveZoneFromDialog();
+
+      const req = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones` &&
+          r.method === 'POST',
+      );
+      req.flush(
+        {
+          type: 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
+          title: 'Validation failed',
+          status: 400,
+          detail: 'RAW_SERVER_DETAIL_SENTINEL_NEVER_LEAK',
+          traceId: 'TRACE-RAW-CHECK',
+          validationErrors: [
+            {
+              field: 'ZoneCode',
+              code: 'Zone.ZoneCode.MustBeUnique',
+              message: 'RAW_SERVER_MESSAGE_SENTINEL_NEVER_LEAK',
+            },
+          ],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      await savePromise;
+      fixture.detectChanges();
+
+      const dialogEl = document.querySelector('.p-dialog') ?? fixture.nativeElement;
+      const text = dialogEl.textContent;
+
+      // Summary and field MUST use translated text from error code
+      expect(text).toContain('Mã khu vực này đã tồn tại trong vườn. Vui lòng chọn mã khác.');
+
+      // Raw server detail and message sentinels MUST NOT leak into DOM
+      expect(text).not.toContain('RAW_SERVER_DETAIL_SENTINEL_NEVER_LEAK');
+      expect(text).not.toContain('RAW_SERVER_MESSAGE_SENTINEL_NEVER_LEAK');
+      expect(text).not.toContain('Zone.ZoneCode.MustBeUnique');
+    });
+
+    it('R6-B: should render translated generic fallback in DOM for unknown or unmapped codes with raw messages', async () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', {
+        'Validation Error': 'Lỗi xác thực',
+        'Submitted data is invalid.': 'Dữ liệu đã gửi không hợp lệ.',
+      });
+      translate.use('vi');
+
+      const fixture = TestBed.createComponent(OrchardZonesComponent);
+      const component = fixture.componentInstance;
+      await flushInit(fixture);
+      component.orchardId.set(orchardId);
+      component.openCreateDialog();
+      component.dialogZoneCode.set('ZONE-UNKNOWN');
+      component.dialogZoneName.set('Zone Unknown');
+      component.dialogCoordinates.set(mockCoords);
+      component.dialogIsGeometryValid.set(true);
+      fixture.detectChanges();
+
+      const savePromise = component.saveZoneFromDialog();
+
+      const req = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones` &&
+          r.method === 'POST',
+      );
+      req.flush(
+        {
+          type: 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
+          title: 'Validation failed',
+          status: 400,
+          detail: 'RAW_UNKNOWN_DETAIL_SENTINEL',
+          traceId: 'TRACE-UNKNOWN-CHECK',
+          validationErrors: [
+            {
+              field: 'ZoneCode',
+              code: 'Custom.SyntheticUnmappedCode',
+              message: 'SYNTHETIC_SERVER_ONLY_TEXT',
+            },
+            {
+              field: '',
+              code: 'Common.ValidationFailed',
+              message: 'RAW_COMMON_SERVER_MSG',
+            },
+          ],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      await savePromise;
+      fixture.detectChanges();
+
+      const dialogEl = document.querySelector('.p-dialog') ?? fixture.nativeElement;
+      const text = dialogEl.textContent;
+
+      // Unmapped and Common.* codes MUST fall back to generic translated message
+      expect(text).toContain('Dữ liệu đã gửi không hợp lệ.');
+
+      // Synthetic raw message and raw detail sentinels MUST NOT leak into DOM
+      expect(text).not.toContain('RAW_UNKNOWN_DETAIL_SENTINEL');
+      expect(text).not.toContain('SYNTHETIC_SERVER_ONLY_TEXT');
+      expect(text).not.toContain('RAW_COMMON_SERVER_MSG');
+      expect(text).not.toContain('Custom.SyntheticUnmappedCode');
+    });
+
+    it('R6-B: should preserve legacy message-only error when code is absent in response', async () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', {
+        'Validation Error': 'Lỗi xác thực',
+      });
+      translate.use('vi');
+
+      const fixture = TestBed.createComponent(OrchardZonesComponent);
+      const component = fixture.componentInstance;
+      await flushInit(fixture);
+      component.orchardId.set(orchardId);
+      component.openCreateDialog();
+      component.dialogZoneCode.set('ZONE-LEGACY');
+      component.dialogZoneName.set('Zone Legacy');
+      component.dialogCoordinates.set(mockCoords);
+      component.dialogIsGeometryValid.set(true);
+      fixture.detectChanges();
+
+      const savePromise = component.saveZoneFromDialog();
+
+      const req = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones` &&
+          r.method === 'POST',
+      );
+      req.flush(
+        {
+          type: 'https://tools.ietf.org/html/rfc9110#section-15.5.1',
+          title: 'Validation failed',
+          status: 400,
+          traceId: 'TRACE-LEGACY-CHECK',
+          validationErrors: [
+            {
+              field: 'ZoneCode',
+              message: 'Legacy message when code is absent',
+            },
+          ],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      await savePromise;
+      fixture.detectChanges();
+
+      const dialogEl = document.querySelector('.p-dialog') ?? fixture.nativeElement;
+      const text = dialogEl.textContent;
+
+      // Legacy message-only error is preserved
+      expect(text).toContain('Legacy message when code is absent');
+    });
+  });
+
+  describe('Real OrchardContextService Lifecycle, Settlement, Error/Retry and ConfirmDialog', () => {
+    let fixture: ComponentFixture<OrchardBoundaryComponent>;
+    let component: OrchardBoundaryComponent;
+    let realContextService: OrchardContextService;
+    let authSessionState: ReturnType<
+      typeof signal<'unauthenticated' | 'authenticated' | 'expired' | 'checking'>
+    >;
+    let authSessionEpoch: ReturnType<typeof signal<number>>;
+    let authCurrentRole: ReturnType<typeof signal<string | null>>;
+
+    beforeEach(async () => {
+      authSessionState = signal<'unauthenticated' | 'authenticated' | 'expired' | 'checking'>(
+        'checking',
+      );
+      authSessionEpoch = signal<number>(1);
+      authCurrentRole = signal<string | null>('OrchardOwner');
+
+      await TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [OrchardBoundaryComponent],
+        providers: [
+          provideHttpClient(withInterceptors([errorInterceptor])),
+          provideHttpClientTesting(),
+          provideRouter([{ path: 'not-found', component: class {} }]),
+          provideTranslateService({
+            missingTranslationHandler: {
+              provide: MissingTranslationHandler,
+              useClass: AppMissingTranslationHandler,
+            },
+          }),
+          MessageService,
+          ConfirmationService,
+          {
+            provide: TokenStorageService,
+            useValue: {
+              getSharedEpoch: () => 1,
+              getTombstone: () => null,
+              getRevokedEpoch: () => null,
+              isRevoked: () => false,
+            },
+          },
+          Api,
+          provideApiConfiguration(environment.apiBaseUrl),
+          OrchardBoundaryService,
+          OrchardZoneService,
+          OrchardContextService,
+          {
+            provide: AuthService,
+            useValue: {
+              sessionState: authSessionState.asReadonly(),
+              sessionEpoch: authSessionEpoch.asReadonly(),
+              currentRole: authCurrentRole.asReadonly(),
+            },
+          },
+        ],
+      }).compileComponents();
+
+      httpTesting = TestBed.inject(HttpTestingController);
+      realContextService = TestBed.inject(OrchardContextService);
+      zoneService = TestBed.inject(OrchardZoneService);
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', viCatalog, true);
+      translate.setTranslation('en', enCatalog, true);
+      translate.use('vi');
+
+      fixture = TestBed.createComponent(OrchardBoundaryComponent);
+      component = fixture.componentInstance;
+    });
+
+    afterEach(() => {
+      try {
+        httpTesting.verify();
+      } finally {
+        TestBed.resetTestingModule();
+      }
+    });
+
+    it('should transition on session settlement, safely handle inherited errorCode without function leak, render VI trace, and retry without double load', async () => {
+      // 1. Initial mounted state with session checking -> context IDLE, no request
+      fixture.detectChanges();
+      expect(realContextService.state()).toBe('IDLE');
+      httpTesting.expectNone((r) => r.url.includes('/api/orchardmap'));
+
+      // 2. Session settlement: transition from checking -> authenticated
+      authSessionState.set('authenticated');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      // Exactly ONE request for orchardmap Layers=Boundary is sent
+      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      expect(mapReq.request.params.get('Layers')).toBe('Boundary');
+
+      // Server returns HTTP 500 with inherited errorCode 'constructor' and secret backend detail
+      mapReq.flush(
+        {
+          type: 'https://tools.ietf.org/html/rfc9110#section-15.6.1',
+          title: 'Internal Server Error',
+          status: 500,
+          errorCode: 'constructor',
+          detail: 'NAV_PRIVATE_BACKEND_DETAIL',
+          traceId: 'TRC-INHERIT-DOM',
+        },
+        { status: 500, statusText: 'Internal Server Error' },
+      );
+
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      // Real context service must safely resolve to translated string, NOT a function
+      expect(realContextService.state()).toBe('ERROR');
+      expect(typeof realContextService.errorMessage()).toBe('string');
+      expect(typeof realContextService.errorMessage()).not.toBe('function');
+      expect(realContextService.errorMessage()).toBe(
+        'Internal server error. Please try again later.',
+      );
+      expect(realContextService.errorCode()).toBe('constructor');
+      expect(realContextService.traceId()).toBe('TRC-INHERIT-DOM');
+
+      // Assert DOM rendering: translated safe message, translated Trace ID, NO raw detail or constructor leak
+      const errorMsgEl = fixture.nativeElement.querySelector('[data-testid="context-error"]');
+      expect(errorMsgEl).toBeTruthy();
+      const domText = errorMsgEl.textContent;
+      expect(domText).toContain('Lỗi máy chủ nội bộ. Vui lòng thử lại sau.');
+      expect(domText).toContain('Mã vết: TRC-INHERIT-DOM');
+      expect(domText).not.toContain('NAV_PRIVATE_BACKEND_DETAIL');
+      expect(domText).not.toContain('constructor');
+
+      // 3. Click Retry: retryContextAndBoundary() calls contextService.retry()
+      const retryBtn = errorMsgEl.querySelector('button');
+      expect(retryBtn).toBeTruthy();
+      retryBtn.click();
+      fixture.detectChanges();
+
+      // Exactly ONE new request is sent
+      const retryMapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      retryMapReq.flush({
+        orchardId,
+        orchardCode: 'ORCH-01',
+        orchardName: 'Green Valley Orchard',
+        hasBoundary: true,
+        boundary: null,
+        positions: [],
+        rows: [],
+        status: 'Active',
+        truncatedLayers: [],
+        zones: [],
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      // Context enters READY state
+      expect(realContextService.state()).toBe('READY');
+      expect(realContextService.orchardId()).toBe(orchardId);
+
+      // Boundary component automatically proceeds to load authoritative boundary
+      const boundaryReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'GET',
+      );
+      boundaryReq.flush({
+        boundary: {
+          type: 'Polygon',
+          coordinates: mockCoords,
+        },
+        orchardId,
+        rowVersion: 'VER1=',
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      // Boundary loaded without manual initializers
+      expect(component.isConfigured()).toBe(true);
+      expect(component.draftCoordinates()).toEqual(mockCoords);
+    });
+
+    it('should support PrimeNG ConfirmDialog reconcile workflow with loading state and guards', async () => {
+      // Settle session to authenticated
+      authSessionState.set('authenticated');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      mapReq.flush({
+        orchardId,
+        orchardCode: 'ORCH-01',
+        orchardName: 'Green Valley Orchard',
+        hasBoundary: true,
+      });
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      const boundaryReq = httpTesting.expectOne(
+        (r) => r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary`,
+      );
+      boundaryReq.flush({
+        boundary: {
+          type: 'Polygon',
+          coordinates: mockCoords,
+        },
+        orchardId,
+        rowVersion: 'VER1=',
+      });
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      // Simulate UNKNOWN_OUTCOME_LOCKED state and reloadBoundary()
+      const boundaryService = TestBed.inject(OrchardBoundaryService);
+      boundaryService.setSaveState('UNKNOWN_OUTCOME_LOCKED');
+      fixture.detectChanges();
+
+      void component.reloadBoundary();
+      fixture.detectChanges();
+      expect(component.isReconcileConfirmOpen()).toBe(true);
+
+      // Verify reconcile confirm dialog structure and trigger via DOM click
+      const confirmDialogEl = fixture.nativeElement.querySelector(
+        'p-confirmdialog[key="reconcile"]',
+      );
+      expect(confirmDialogEl).toBeTruthy();
+
+      const dialogEl = document.querySelector('.p-dialog');
+      expect(dialogEl).toBeTruthy();
+      const buttons: HTMLButtonElement[] = Array.from(dialogEl?.querySelectorAll('button') ?? []);
+      const reconcileBtn = buttons.find(
+        (b) =>
+          b.textContent?.includes('Reconcile & Fetch') ||
+          b.textContent?.includes('Đồng bộ & Tải lại') ||
+          b.textContent?.includes('Đối chiếu & Tải lại'),
+      );
+      expect(reconcileBtn).toBeTruthy();
+
+      reconcileBtn?.click();
+      fixture.detectChanges();
+      expect(component.isReconciling()).toBe(true);
+
+      const reloadReq = httpTesting.expectOne(
+        (r) => r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary`,
+      );
+      reloadReq.flush({
+        boundary: {
+          type: 'Polygon',
+          coordinates: mockCoords,
+        },
+        orchardId,
+        rowVersion: 'VER2=',
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      expect(component.isReconciling()).toBe(false);
+      expect(component.isReconcileConfirmOpen()).toBe(false);
+      expect(component.rowVersion()).toBe('VER2=');
+    });
+  });
+
+  describe('Real OrchardContextService Lifecycle, Settlement, Error/Retry and Zone ConfirmDialog', () => {
+    let fixture: ComponentFixture<OrchardZonesComponent>;
+    let component: OrchardZonesComponent;
+    let realContextService: OrchardContextService;
+    let authSessionState: ReturnType<
+      typeof signal<'unauthenticated' | 'authenticated' | 'expired' | 'checking'>
+    >;
+    let authSessionEpoch: ReturnType<typeof signal<number>>;
+    let authCurrentRole: ReturnType<typeof signal<string | null>>;
+
+    const mockZoneItem: ZoneDto = {
+      id: zoneId,
+      orchardId,
+      zoneCode: 'ZONE-A1',
+      zoneName: 'Khu A1',
+      zonePolygon: {
+        type: 'Polygon',
+        coordinates: mockCoords,
+      },
+      rowVersion: 'ZONE_VER1=',
+    };
+
+    beforeEach(async () => {
+      authSessionState = signal<'unauthenticated' | 'authenticated' | 'expired' | 'checking'>(
+        'checking',
+      );
+      authSessionEpoch = signal<number>(1);
+      authCurrentRole = signal<string | null>('OrchardOwner');
+
+      await TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [OrchardZonesComponent],
+        providers: [
+          provideHttpClient(withInterceptors([errorInterceptor])),
+          provideHttpClientTesting(),
+          provideRouter([{ path: 'not-found', component: class {} }]),
+          provideTranslateService({
+            missingTranslationHandler: {
+              provide: MissingTranslationHandler,
+              useClass: AppMissingTranslationHandler,
+            },
+          }),
+          MessageService,
+          ConfirmationService,
+          {
+            provide: TokenStorageService,
+            useValue: {
+              getSharedEpoch: () => 1,
+              getTombstone: () => null,
+              getRevokedEpoch: () => null,
+              isRevoked: () => false,
+            },
+          },
+          Api,
+          provideApiConfiguration(environment.apiBaseUrl),
+          OrchardBoundaryService,
+          OrchardZoneService,
+          OrchardContextService,
+          {
+            provide: AuthService,
+            useValue: {
+              sessionState: authSessionState.asReadonly(),
+              sessionEpoch: authSessionEpoch.asReadonly(),
+              currentRole: authCurrentRole.asReadonly(),
+            },
+          },
+        ],
+      }).compileComponents();
+
+      httpTesting = TestBed.inject(HttpTestingController);
+      realContextService = TestBed.inject(OrchardContextService);
+      zoneService = TestBed.inject(OrchardZoneService);
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', viCatalog, true);
+      translate.setTranslation('en', enCatalog, true);
+      translate.use('vi');
+
+      fixture = TestBed.createComponent(OrchardZonesComponent);
+      component = fixture.componentInstance;
+    });
+
+    afterEach(() => {
+      try {
+        httpTesting.verify();
+      } finally {
+        TestBed.resetTestingModule();
+      }
+    });
+
+    it('should transition Zone context on session settlement, render error with VI trace, and retry without double load', async () => {
+      fixture.detectChanges();
+      expect(realContextService.state()).toBe('IDLE');
+      httpTesting.expectNone((r) => r.url.includes('/api/orchardmap'));
+
+      // Session settlement: checking -> authenticated
+      authSessionState.set('authenticated');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      mapReq.flush(
+        {
+          type: 'https://tools.ietf.org/html/rfc9110#section-15.6.1',
+          title: 'Internal Server Error',
+          status: 500,
+          errorCode: 'Zone.ContextError',
+          traceId: 'TRC-ZONE-CTX-500',
+        },
+        { status: 500, statusText: 'Internal Server Error' },
+      );
+
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(realContextService.state()).toBe('ERROR');
+      expect(realContextService.traceId()).toBe('TRC-ZONE-CTX-500');
+
+      // Assert DOM rendering in Zone component
+      const errorMsgEl = fixture.nativeElement.querySelector('[data-testid="context-error"]');
+      expect(errorMsgEl).toBeTruthy();
+      expect(errorMsgEl.textContent).toContain('Mã vết: TRC-ZONE-CTX-500');
+
+      // Click Retry
+      const retryBtn = errorMsgEl.querySelector('button');
+      expect(retryBtn).toBeTruthy();
+      retryBtn.click();
+      fixture.detectChanges();
+
+      const retryMapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      retryMapReq.flush({
+        orchardId,
+        orchardCode: 'ORCH-01',
+        orchardName: 'Green Valley Orchard',
+        hasBoundary: true,
+        boundary: null,
+        positions: [],
+        rows: [],
+        status: 'Active',
+        truncatedLayers: [],
+        zones: [],
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      expect(realContextService.state()).toBe('READY');
+      expect(realContextService.orchardId()).toBe(orchardId);
+
+      // Automatically fetches authoritative zones
+      const zonesReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones` &&
+          r.method === 'GET',
+      );
+      zonesReq.flush({
+        items: [mockZoneItem],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 1,
+          totalPages: 1,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const boundaryReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'GET',
+      );
+      boundaryReq.flush({
+        coordinates: mockCoords,
+        isConfigured: true,
+        rowVersion: 'VER1=',
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      expect(component.zones().length).toBe(1);
+      expect(component.zones()[0].zoneCode).toBe('ZONE-A1');
+    });
+
+    it('R3-A: should handle real DOM delete footer click -> interceptor -> HTTP reject, preserve targetZone, keep dialog open, disable replay, and clear on dismiss', async () => {
+      authSessionState.set('authenticated');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      mapReq.flush({
+        orchardId,
+        orchardCode: 'ORCH-01',
+        orchardName: 'Green Valley Orchard',
+        hasBoundary: true,
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const zonesReq = httpTesting.expectOne(
+        (r) => r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`,
+      );
+      zonesReq.flush({
+        items: [mockZoneItem],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 1,
+          totalPages: 1,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const boundaryReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'GET',
+      );
+      boundaryReq.flush({
+        coordinates: mockCoords,
+        isConfigured: true,
+        rowVersion: 'VER1=',
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      // Click delete trash icon on the zone row in the DOM to start fresh detail flow
+      const trashBtns: HTMLButtonElement[] = Array.from(
+        fixture.nativeElement.querySelectorAll('button[icon="pi pi-trash"]'),
+      );
+      expect(trashBtns.length).toBeGreaterThan(0);
+      trashBtns[0].click();
+      fixture.detectChanges();
+
+      // Expect GET detail request for fresh zone detail and rowVersion
+      const detailReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneId}` &&
+          r.method === 'GET',
+      );
+      detailReq.flush({
+        id: zoneId,
+        zoneCode: 'ZONE-A1',
+        zoneName: 'Zone Alpha 1',
+        rowVersion: 'ZONE_VER1=',
+        coordinates: mockCoords,
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      expect(component.isDeleteConfirmOpen()).toBe(true);
+      expect(component.targetZoneToDelete()?.id).toBe(zoneId);
+
+      const dialogEl = document.querySelector('.p-dialog');
+      expect(dialogEl).toBeTruthy();
+
+      // Locate Delete and Cancel/Close buttons in footer
+      const buttons: HTMLButtonElement[] = Array.from(dialogEl?.querySelectorAll('button') ?? []);
+      const deleteBtn = buttons.find(
+        (b) => b.textContent?.includes('Xóa phân vùng') || b.textContent?.includes('Delete Zone'),
+      );
+      const initialCloseBtn = buttons.find(
+        (b) =>
+          b.textContent?.includes('Đóng') ||
+          b.textContent?.includes('Close') ||
+          b.textContent?.includes('Hủy') ||
+          b.textContent?.includes('Cancel'),
+      );
+      expect(deleteBtn).toBeTruthy();
+      expect(initialCloseBtn).toBeTruthy();
+
+      // Click Delete button
+      deleteBtn?.click();
+      fixture.detectChanges();
+
+      expect(component.isDeleting()).toBe(true);
+      expect(initialCloseBtn?.disabled || initialCloseBtn?.hasAttribute('disabled')).toBe(true);
+
+      // In-flight rejection: closeDeleteConfirm is blocked during pending request
+      component.closeDeleteConfirm();
+      expect(component.isDeleteConfirmOpen()).toBe(true);
+      expect(component.targetZoneToDelete()?.id).toBe(zoneId);
+
+      // Verify double action does not send a duplicate request
+      deleteBtn?.click();
+      fixture.detectChanges();
+
+      const delReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneId}` &&
+          r.method === 'DELETE' &&
+          r.params.get('rowVersion') === 'ZONE_VER1=',
+      );
+
+      // Server responds with 409 Conflict
+      delReq.flush(
+        {
+          errorCode: 'Zone.CannotDeleteWithRows',
+          title: 'Conflict',
+          detail: 'Zone contains rows',
+          status: 409,
+          traceId: 'TRC-DEL-FOOTER-409',
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      expect(component.isDeleting()).toBe(false);
+
+      // R3-A / R4-B Assertions: Target zone and dialog state MUST be retained
+      expect(component.targetZoneToDelete()).not.toBeNull();
+      expect(component.targetZoneToDelete()?.id).toBe(zoneId);
+      expect(component.isDeleteConfirmOpen()).toBe(true);
+
+      // Safe translation check: raw wire code must NOT be leaked
+      expect(component.deleteError()).not.toContain('Zone.CannotDeleteWithRows');
+      expect(dialogEl?.textContent).not.toContain('Zone.CannotDeleteWithRows');
+      expect(component.deleteError()).toContain('TRC-DEL-FOOTER-409');
+      expect(dialogEl?.textContent).toContain('TRC-DEL-FOOTER-409');
+      expect(component.deleteError()).toContain(
+        'Không thể xóa phân vùng này vì đang chứa hàng cây',
+      );
+
+      // Delete button is now disabled to prevent stale rowVersion replay
+      const updatedButtons: HTMLButtonElement[] = Array.from(
+        dialogEl?.querySelectorAll('button') ?? [],
+      );
+      const updatedDeleteBtn = updatedButtons.find(
+        (b) => b.textContent?.includes('Xóa phân vùng') || b.textContent?.includes('Delete Zone'),
+      );
+      expect(updatedDeleteBtn?.hasAttribute('disabled') || updatedDeleteBtn?.disabled).toBe(true);
+
+      // Subsequent programmatic attempt is also blocked
+      await component.executeDeleteZone();
+      httpTesting.expectNone((r) => r.method === 'DELETE');
+
+      // Dismiss dialog via Close button
+      const closeBtn = updatedButtons.find(
+        (b) =>
+          b.textContent?.includes('Đóng') ||
+          b.textContent?.includes('Close') ||
+          b.textContent?.includes('Hủy') ||
+          b.textContent?.includes('Cancel'),
+      );
+      expect(closeBtn).toBeTruthy();
+      expect(closeBtn?.disabled || closeBtn?.hasAttribute('disabled')).toBe(false);
+      closeBtn?.click();
+      fixture.detectChanges();
+
+      expect(component.targetZoneToDelete()).toBeNull();
+      expect(component.isDeleteConfirmOpen()).toBe(false);
+      expect(component.deleteError()).toBeNull();
+    });
+
+    it('R4-A: should allow dialog dismissal via Close button after HTTP 500 server error while strictly preserving UNKNOWN_OUTCOME_LOCKED on service and 0 mutation replay', async () => {
+      authSessionState.set('authenticated');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      mapReq.flush({
+        orchardId,
+        orchardCode: 'ORCH-01',
+        orchardName: 'Green Valley Orchard',
+        hasBoundary: true,
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      const zonesReq = httpTesting.expectOne(
+        (r) => r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`,
+      );
+      zonesReq.flush({
+        items: [mockZoneItem],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 1,
+          totalPages: 1,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      const boundaryReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'GET',
+      );
+      boundaryReq.flush({
+        coordinates: mockCoords,
+        isConfigured: true,
+        rowVersion: 'VER1=',
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      // Click delete trash icon on the row
+      const trashBtns: HTMLButtonElement[] = Array.from(
+        fixture.nativeElement.querySelectorAll('button[icon="pi pi-trash"]'),
+      );
+      trashBtns[0].click();
+      fixture.detectChanges();
+
+      const detailReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneId}` &&
+          r.method === 'GET',
+      );
+      detailReq.flush({
+        id: zoneId,
+        zoneCode: 'ZONE-A1',
+        zoneName: 'Zone Alpha 1',
+        rowVersion: 'ZONE_VER1=',
+        coordinates: mockCoords,
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      const dialogEl = document.querySelector('.p-dialog');
+      expect(dialogEl).toBeTruthy();
+
+      const buttons: HTMLButtonElement[] = Array.from(dialogEl?.querySelectorAll('button') ?? []);
+      const deleteBtn = buttons.find(
+        (b) => b.textContent?.includes('Xóa phân vùng') || b.textContent?.includes('Delete Zone'),
+      );
+      expect(deleteBtn).toBeTruthy();
+
+      // Trigger delete
+      const messageService = TestBed.inject(MessageService);
+      const messageSpy = vi.spyOn(messageService, 'add');
+
+      deleteBtn?.click();
+      fixture.detectChanges();
+      expect(component.isDeleting()).toBe(true);
+
+      // Verify double-click protection: second click dispatches 0 additional HTTP requests
+      deleteBtn?.click();
+      fixture.detectChanges();
+
+      // Verify dismissal controls are locked while delete is pending
+      // Header close 'X' is absent or disabled according to PrimeNG [closable]="!isDeleting()"
+      const rawCloseXBtn = dialogEl?.querySelector(
+        '.p-dialog-header-close, .p-dialog-header-actions button, button[aria-label="Close"], button[aria-label="Đóng"]',
+      );
+      const closeXBtn = rawCloseXBtn instanceof HTMLButtonElement ? rawCloseXBtn : null;
+      expect(!closeXBtn || closeXBtn.disabled || closeXBtn.hasAttribute('disabled')).toBe(true);
+
+      // Focus an eligible control/container in dialog and verify activeElement before Escape
+      if (dialogEl instanceof HTMLElement) {
+        dialogEl.setAttribute('tabindex', '-1');
+        dialogEl.focus();
+        expect(
+          document.activeElement === dialogEl || dialogEl.contains(document.activeElement),
+        ).toBe(true);
+        dialogEl.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Escape',
+            code: 'Escape',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      }
+      fixture.detectChanges();
+      expect(component.isDeleteConfirmOpen()).toBe(true);
+      expect(component.targetZoneToDelete()?.id).toBe(zoneId);
+      expect(component.isDeleting()).toBe(true);
+
+      // Verify loading indicator is active in the target dialog/footer while delete is in-flight (DOM only, no signal/global fallback)
+      const dialogLoadingIndicator = dialogEl?.querySelector(
+        '.p-button-loading-icon, .p-button-loading, .pi-spinner, [role="progressbar"], .p-progressspinner',
+      );
+      expect(
+        deleteBtn?.classList.contains('p-button-loading') ||
+          deleteBtn?.querySelector('.p-button-loading-icon, .pi-spinner') !== null ||
+          dialogLoadingIndicator !== null,
+      ).toBe(true);
+      expect(deleteBtn?.disabled || deleteBtn?.hasAttribute('disabled')).toBe(true);
+
+      // Verify exactly 1 DELETE request is in-flight
+      const pendingDelReqs = httpTesting.match(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneId}` &&
+          r.method === 'DELETE',
+      );
+      expect(pendingDelReqs.length).toBe(1);
+      const delReq = pendingDelReqs[0];
+
+      // Server responds with HTTP 500 Internal Server Error without error code
+      delReq.flush(
+        {
+          title: 'Internal Server Error',
+          status: 500,
+          traceId: 'TRC-DEL-500-ERR',
+        },
+        { status: 500, statusText: 'Internal Server Error' },
+      );
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      TestBed.inject(ApplicationRef).tick();
+      fixture.detectChanges();
+
+      expect(component.isDeleting()).toBe(false);
+
+      // Service enters UNKNOWN_OUTCOME_LOCKED
+      expect(component.isSaveLocked()).toBe(true);
+      expect(zoneService.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+
+      // Dialog is open and target retained
+      expect(component.isDeleteConfirmOpen()).toBe(true);
+      expect(component.targetZoneToDelete()?.id).toBe(zoneId);
+
+      // R7-A: Verify safe localized server connection error and trace ID from real VI catalog; verify generic validation error is NOT shown
+      const expectedSafeViMsg =
+        'Kết nối máy chủ bị gián đoạn hoặc không khả dụng. Bản nháp của bạn được bảo toàn, nhưng nút lưu đã bị khóa để tránh trùng lặp thay đổi.';
+      expect(component.deleteError()).toContain(expectedSafeViMsg);
+      expect(component.deleteError()).toContain('TRC-DEL-500-ERR');
+      expect(component.deleteError()).not.toContain('Submitted data is invalid');
+      const traceMatches = component.deleteError()?.match(/TRC-DEL-500-ERR/g) ?? [];
+      expect(traceMatches.length).toBe(1);
+
+      // Assert safe text in dialog DOM, single trace ID occurrence, no raw code leakage
+      const allDialogs = Array.from(document.querySelectorAll('.p-dialog'));
+      const targetDialog =
+        allDialogs.find((d) => d.textContent?.includes('TRC-DEL-500-ERR')) ??
+        allDialogs.reverse().find((d) => d instanceof HTMLElement && d.style.display !== 'none') ??
+        dialogEl;
+      expect(targetDialog).toBeTruthy();
+      expect(targetDialog?.textContent).toContain(expectedSafeViMsg);
+      expect(targetDialog?.textContent).toContain('TRC-DEL-500-ERR');
+      const domTraceCount = (targetDialog?.textContent?.match(/TRC-DEL-500-ERR/g) ?? []).length;
+      expect(domTraceCount).toBe(1);
+      expect(targetDialog?.textContent).not.toContain('Submitted data is invalid');
+      expect(targetDialog?.textContent).not.toContain('Zone.');
+
+      const messageEl =
+        targetDialog?.querySelector('p-message, .p-message') ??
+        document.querySelector('p-message, .p-message');
+      if (messageEl) {
+        expect(messageEl.textContent).toContain(expectedSafeViMsg);
+        expect(messageEl.textContent).toContain('TRC-DEL-500-ERR');
+      }
+
+      // Verify single toast owner: component does NOT emit duplicate toast when handled
+      expect(messageSpy).not.toHaveBeenCalled();
+
+      // Delete button is disabled
+      const updatedButtons: HTMLButtonElement[] = Array.from(
+        targetDialog?.querySelectorAll('button') ?? [],
+      );
+      const updatedDeleteBtn = updatedButtons.find(
+        (b) => b.textContent?.includes('Xóa phân vùng') || b.textContent?.includes('Delete Zone'),
+      );
+      expect(updatedDeleteBtn?.hasAttribute('disabled') || updatedDeleteBtn?.disabled).toBe(true);
+
+      // Programmatic attempt is blocked
+      await component.executeDeleteZone();
+      httpTesting.expectNone((r) => r.method === 'DELETE');
+
+      // R4-A CRITICAL ASSERTION: Dismissal via Close button is NOT disabled despite isSaveLocked()
+      const closeBtn = updatedButtons.find(
+        (b) =>
+          b.textContent?.includes('Đóng') ||
+          b.textContent?.includes('Close') ||
+          b.textContent?.includes('Hủy') ||
+          b.textContent?.includes('Cancel'),
+      );
+      expect(closeBtn).toBeTruthy();
+      expect(closeBtn?.disabled || closeBtn?.hasAttribute('disabled')).toBe(false);
+
+      // Dismiss dialog
+      closeBtn?.click();
+      fixture.detectChanges();
+
+      // Dialog is closed
+      expect(component.isDeleteConfirmOpen()).toBe(false);
+      expect(component.targetZoneToDelete()).toBeNull();
+
+      // UNKNOWN_OUTCOME_LOCKED remains locked on service
+      expect(component.isSaveLocked()).toBe(true);
+      expect(zoneService.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+
+      // User can now access Reload / Retry Connection button on main view to resolve unknown lock
+      const mainButtons: HTMLButtonElement[] = Array.from(
+        fixture.nativeElement.querySelectorAll('button'),
+      );
+      const reloadBtn = mainButtons.find(
+        (b) =>
+          b.textContent?.includes('Reload') ||
+          b.textContent?.includes('Tải lại') ||
+          b.textContent?.includes('Retry Connection') ||
+          b.getAttribute('aria-label')?.includes('Reload') ||
+          b.getAttribute('aria-label')?.includes('Tải lại'),
+      );
+      expect(reloadBtn).toBeTruthy();
+
+      // Clicking reload triggers reconcile confirmation flow because isSaveLocked() is true
+      reloadBtn?.click();
+      fixture.detectChanges();
+      expect(component.isReconcileConfirmOpen()).toBe(true);
+    });
+
+    it('R8-B: should verify fresh actual HTTP error cycles via HttpTestingController for status 0, inherited code, and known 409 in VI and EN dialog DOM with exact 1 trace and no raw code', async () => {
+      authSessionState.set('authenticated');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      mapReq.flush({
+        orchardId,
+        orchardCode: 'ORCH-01',
+        orchardName: 'Green Valley Orchard',
+        hasBoundary: true,
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      const zonesReq = httpTesting.expectOne(
+        (r) => r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`,
+      );
+      zonesReq.flush({
+        items: [mockZoneItem],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 1,
+          totalPages: 1,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      const boundaryReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'GET',
+      );
+      boundaryReq.flush({
+        coordinates: mockCoords,
+        isConfigured: true,
+        rowVersion: 'VER1=',
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      const translateService = TestBed.inject(TranslateService);
+
+      interface HttpTestCase {
+        lang: 'vi' | 'en';
+        status: number;
+        errorCode?: string;
+        traceId?: string;
+        expectedText: string;
+        rawSentinels: string[];
+      }
+
+      const testCases: HttpTestCase[] = [
+        {
+          lang: 'vi',
+          status: 0,
+          expectedText:
+            viCatalog[
+              'Server connection interrupted or unavailable. Your draft is preserved, but saving is locked to prevent duplicate changes.'
+            ] ||
+            'Kết nối máy chủ bị gián đoạn hoặc không khả dụng. Bản nháp của bạn được bảo toàn, nhưng nút lưu đã bị khóa để tránh trùng lặp thay đổi.',
+          rawSentinels: ['Submitted data is invalid', 'Zone.'],
+        },
+        {
+          lang: 'vi',
+          status: 500,
+          errorCode: 'constructor',
+          traceId: 'TRC-INHERIT-REAL',
+          expectedText:
+            viCatalog[
+              'Server connection interrupted or unavailable. Your draft is preserved, but saving is locked to prevent duplicate changes.'
+            ] ||
+            'Kết nối máy chủ bị gián đoạn hoặc không khả dụng. Bản nháp của bạn được bảo toàn, nhưng nút lưu đã bị khóa để tránh trùng lặp thay đổi.',
+          rawSentinels: ['constructor', 'Submitted data is invalid'],
+        },
+        {
+          lang: 'vi',
+          status: 409,
+          errorCode: 'Common.ConcurrencyConflict',
+          traceId: 'TRC-409-VI-REAL',
+          expectedText:
+            viCatalog[
+              'The zone was updated by another session. Please reload to review the latest state.'
+            ] ||
+            'Phân vùng đã bị thay đổi bởi phiên làm việc khác. Vui lòng tải lại dữ liệu mới nhất.',
+          rawSentinels: ['Common.ConcurrencyConflict'],
+        },
+        {
+          lang: 'en',
+          status: 409,
+          errorCode: 'Common.ConcurrencyConflict',
+          traceId: 'TRC-409-EN-REAL',
+          expectedText:
+            enCatalog[
+              'The zone was updated by another session. Please reload to review the latest state.'
+            ] ||
+            'The zone was updated by another session. Please reload to review the latest state.',
+          rawSentinels: ['Common.ConcurrencyConflict'],
+        },
+      ];
+
+      for (const tc of testCases) {
+        translateService.use(tc.lang);
+        await fixture.whenStable();
+
+        // Fresh service & component state per case
+        zoneService.setSaveState('IDLE_PRISTINE');
+        component.deleteError.set(null);
+        component.isDeleting.set(false);
+
+        // Open delete confirm dialog via confirmDeleteZone and flush detail
+        void component.confirmDeleteZone(mockZoneItem);
+        fixture.detectChanges();
+
+        const detailReq = httpTesting.expectOne(
+          (r) =>
+            r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneId}` &&
+            r.method === 'GET',
+        );
+        detailReq.flush({
+          id: zoneId,
+          zoneCode: 'ZONE-A1',
+          zoneName: 'Zone Alpha 1',
+          rowVersion: 'ZONE_VER1=',
+          coordinates: mockCoords,
+        });
+
+        await fixture.whenStable();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        fixture.detectChanges();
+
+        const allDialogs = Array.from(document.querySelectorAll('.p-dialog'));
+        const currentDialog =
+          allDialogs
+            .reverse()
+            .find(
+              (d): d is HTMLElement => d instanceof HTMLElement && d.style.display !== 'none',
+            ) ?? document.querySelector('.p-dialog');
+        expect(currentDialog).toBeTruthy();
+
+        const currentButtons: HTMLButtonElement[] = Array.from(
+          currentDialog?.querySelectorAll('button') ?? [],
+        ).filter((el): el is HTMLButtonElement => el instanceof HTMLButtonElement);
+        const currentDeleteBtn = currentButtons.find(
+          (b) => b.textContent?.includes('Xóa phân vùng') || b.textContent?.includes('Delete Zone'),
+        );
+        expect(currentDeleteBtn).toBeTruthy();
+
+        currentDeleteBtn?.click();
+        fixture.detectChanges();
+
+        const req = httpTesting.expectOne(
+          (r) =>
+            r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneId}` &&
+            r.method === 'DELETE',
+        );
+
+        if (tc.status === 0) {
+          req.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+        } else {
+          req.flush(
+            {
+              title: 'HTTP Error',
+              status: tc.status,
+              errorCode: tc.errorCode,
+              traceId: tc.traceId,
+            },
+            {
+              status: tc.status,
+              statusText: tc.status === 409 ? 'Conflict' : 'Internal Server Error',
+            },
+          );
+        }
+
+        await fixture.whenStable();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        TestBed.inject(ApplicationRef).tick();
+        fixture.detectChanges();
+
+        // Assert in dialog DOM
+        const currentTraceId = tc.traceId;
+        const currentDeleteError = component.deleteError();
+        expect(currentDeleteError).toBeTruthy();
+        if (currentTraceId) {
+          expect(currentDeleteError).toContain(currentTraceId);
+        }
+        const updatedDialogs = Array.from(document.querySelectorAll('.p-dialog'));
+        const activeDialog =
+          (currentTraceId
+            ? updatedDialogs.find((d) => d.textContent?.includes(currentTraceId))
+            : undefined) ??
+          updatedDialogs
+            .reverse()
+            .find(
+              (d): d is HTMLElement => d instanceof HTMLElement && d.style.display !== 'none',
+            ) ??
+          currentDialog;
+
+        expect(activeDialog).toBeTruthy();
+        expect(activeDialog?.textContent).toContain(tc.expectedText);
+
+        // Verify trace ID appears EXACTLY 1 time in dialog DOM when present
+        if (tc.traceId) {
+          const traceRegex = new RegExp(tc.traceId, 'g');
+          const traceCount = (activeDialog?.textContent?.match(traceRegex) ?? []).length;
+          expect(traceCount).toBe(1);
+        }
+
+        // Verify 0 raw sentinels leaked
+        for (const sentinel of tc.rawSentinels) {
+          expect(activeDialog?.textContent).not.toContain(sentinel);
+        }
+
+        // Dismiss via close button to leave clean state for next iteration
+        const updatedBtns: HTMLButtonElement[] = Array.from(
+          activeDialog?.querySelectorAll('button') ?? [],
+        ).filter((el): el is HTMLButtonElement => el instanceof HTMLButtonElement);
+        const closeBtn = updatedBtns.find(
+          (b) =>
+            b.textContent?.includes('Đóng') ||
+            b.textContent?.includes('Close') ||
+            b.textContent?.includes('Hủy') ||
+            b.textContent?.includes('Cancel'),
+        );
+        expect(closeBtn).toBeTruthy();
+        closeBtn?.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+      }
+
+      // Restore default language to 'vi'
+      translateService.use('vi');
+    });
+
+    it('should drop in-flight delete late error on epoch change without clearing or clobbering new dialog B', async () => {
+      authSessionState.set('authenticated');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      mapReq.flush({
+        orchardId,
+        orchardCode: 'ORCH-01',
+        orchardName: 'Green Valley Orchard',
+        hasBoundary: true,
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const zonesReq = httpTesting.expectOne(
+        (r) => r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`,
+      );
+      zonesReq.flush({
+        items: [mockZoneItem],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 1,
+          totalPages: 1,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const boundaryReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'GET',
+      );
+      boundaryReq.flush({
+        coordinates: mockCoords,
+        isConfigured: true,
+        rowVersion: 'VER1=',
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      // Open delete dialog via trash button
+      const trashBtns: HTMLButtonElement[] = Array.from(
+        fixture.nativeElement.querySelectorAll('button[icon="pi pi-trash"]'),
+      );
+      trashBtns[0].click();
+      fixture.detectChanges();
+
+      const detailReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneId}` &&
+          r.method === 'GET',
+      );
+      detailReq.flush({
+        id: zoneId,
+        zoneCode: 'ZONE-A1',
+        zoneName: 'Zone Alpha 1',
+        rowVersion: 'ZONE_VER1=',
+        coordinates: mockCoords,
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      const dialogEl = document.querySelector('.p-dialog');
+      const buttons: HTMLButtonElement[] = Array.from(dialogEl?.querySelectorAll('button') ?? []);
+      const deleteBtn = buttons.find(
+        (b) => b.textContent?.includes('Xóa phân vùng') || b.textContent?.includes('Delete Zone'),
+      );
+
+      deleteBtn?.click();
+      fixture.detectChanges();
+      expect(component.isDeleting()).toBe(true);
+
+      const delReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneId}` &&
+          r.method === 'DELETE',
+      );
+
+      // Advance session epoch while request A is in-flight (e.g. re-auth or logout)
+      authSessionEpoch.update((e) => e + 1);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      // Flush orchard map reload triggered by epoch change
+      httpTesting
+        .match((r) => r.url.includes('/api/orchardmap'))
+        .forEach((r) =>
+          r.flush({
+            orchardId,
+            orchardCode: 'ORCH-01',
+            orchardName: 'Green Valley Orchard',
+            hasBoundary: true,
+          }),
+        );
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      // Flush zones list and boundary reloads triggered by orchard context restoration
+      httpTesting
+        .match((r) => r.url.includes('/zones') && r.method === 'GET' && !r.url.includes('/zones/'))
+        .forEach((r) =>
+          r.flush({
+            items: [mockZoneItem],
+            metadata: {
+              pageNumber: 1,
+              pageSize: 12,
+              totalCount: 1,
+              totalPages: 1,
+              hasPreviousPage: false,
+              hasNextPage: false,
+            },
+          }),
+        );
+      httpTesting
+        .match((r) => r.url.includes('/boundary'))
+        .forEach((r) =>
+          r.flush({
+            coordinates: mockCoords,
+            isConfigured: true,
+            rowVersion: 'VER1=',
+          }),
+        );
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      // In the new epoch, user opens delete confirmation dialog for Zone B
+      const zoneBId = '22222222-2222-2222-2222-222222222222';
+      const mockZoneB = {
+        id: zoneBId,
+        zoneCode: 'ZONE-B',
+        zoneName: 'Zone Beta',
+        coordinates: mockCoords,
+        rowVersion: 'ZONE_B_VER1=',
+      };
+      const confirmBPromise = component.confirmDeleteZone(mockZoneB);
+      fixture.detectChanges();
+
+      const detailReqB = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneBId}` &&
+          r.method === 'GET',
+      );
+      detailReqB.flush(mockZoneB);
+      await confirmBPromise;
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      // Zone B dialog is now open and target is Zone B
+      expect(component.isDeleteConfirmOpen()).toBe(true);
+      expect(component.targetZoneToDelete()?.id).toBe(zoneBId);
+      expect(component.deleteError()).toBeNull();
+
+      // Now server responds with 409 for the stale request A (Zone A from previous epoch)
+      delReq.flush(
+        {
+          errorCode: 'Zone.CannotDeleteWithRows',
+          status: 409,
+          traceId: 'TRC-DEL-STALE-EPOCH',
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      // Drain any background reload requests triggered by context restoration
+      httpTesting
+        .match((r) => r.url.includes('/zones'))
+        .forEach((r) =>
+          r.flush({
+            items: [mockZoneItem],
+            metadata: {
+              pageNumber: 1,
+              pageSize: 12,
+              totalCount: 1,
+              totalPages: 1,
+              hasPreviousPage: false,
+              hasNextPage: false,
+            },
+          }),
+        );
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      httpTesting
+        .match((r) => r.url.includes('/boundary'))
+        .forEach((r) =>
+          r.flush({
+            coordinates: mockCoords,
+            isConfigured: true,
+            rowVersion: 'VER1=',
+          }),
+        );
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      // Stale epoch dropped: Request A's late 409 error did NOT clobber Zone B dialog or reset targetZoneToDelete
+      expect(component.isDeleteConfirmOpen()).toBe(true);
+      expect(component.targetZoneToDelete()?.id).toBe(zoneBId);
+      expect(component.deleteError()).toBeNull();
+    });
+
+    it('should support PrimeNG ConfirmDialog zone reconcile workflow with loading state and guards', async () => {
+      authSessionState.set('authenticated');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
+      mapReq.flush({
+        orchardId,
+        orchardCode: 'ORCH-01',
+        orchardName: 'Green Valley Orchard',
+        hasBoundary: true,
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const zonesReq = httpTesting.expectOne(
+        (r) => r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`,
+      );
+      zonesReq.flush({
+        items: [mockZoneItem],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 1,
+          totalPages: 1,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const boundaryReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'GET',
+      );
+      boundaryReq.flush({
+        coordinates: mockCoords,
+        isConfigured: true,
+        rowVersion: 'VER1=',
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      // Simulate UNKNOWN_OUTCOME_LOCKED on zone service and reloadZones()
+      const zoneService = TestBed.inject(OrchardZoneService);
+      zoneService.setSaveState('UNKNOWN_OUTCOME_LOCKED');
+      fixture.detectChanges();
+
+      void component.reloadZones();
+      fixture.detectChanges();
+      expect(component.isReconcileConfirmOpen()).toBe(true);
+
+      const confirmDialogEl = fixture.nativeElement.querySelector(
+        'p-confirmdialog[key="reconcile"]',
+      );
+      expect(confirmDialogEl).toBeTruthy();
+
+      // Execute reconcile via DOM click
+      const dialogEl = document.querySelector('.p-dialog');
+      expect(dialogEl).toBeTruthy();
+      const buttons: HTMLButtonElement[] = Array.from(dialogEl?.querySelectorAll('button') ?? []);
+      const reconcileBtn = buttons.find(
+        (b) =>
+          b.textContent?.includes('Reconcile & Fetch') ||
+          b.textContent?.includes('Đồng bộ & Tải lại') ||
+          b.textContent?.includes('Đối chiếu & Tải lại'),
+      );
+      expect(reconcileBtn).toBeTruthy();
+
+      reconcileBtn?.click();
+      fixture.detectChanges();
+      expect(component.isReconciling()).toBe(true);
+
+      const reloadReq = httpTesting.expectOne(
+        (r) => r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`,
+      );
+      reloadReq.flush({
+        items: [{ ...mockZoneItem, rowVersion: 'ZONE_VER2=' }],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 1,
+          totalPages: 1,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      expect(component.isReconciling()).toBe(false);
+      expect(component.isReconcileConfirmOpen()).toBe(false);
+      expect(component.zones()[0].rowVersion).toBe('ZONE_VER2=');
+    });
+  });
+});

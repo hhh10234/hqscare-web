@@ -20,14 +20,13 @@ export const guestGuard: CanActivateFn = async (route): Promise<boolean | UrlTre
   }
 
   if (authService.sessionState() === 'authenticated') {
-    const rawReturnUrl = route.queryParams['returnUrl'];
-    const safeUrl = sanitizeReturnUrl(typeof rawReturnUrl === 'string' ? rawReturnUrl : null);
+    const safeUrl = sanitizeReturnUrl(route.queryParams['returnUrl']);
 
     if (safeUrl) {
       try {
         return router.parseUrl(safeUrl);
       } catch {
-        return router.createUrlTree([ROUTES_REGISTRY.home.router]);
+        // Fall back to home route on parse error
       }
     }
 

@@ -1,9 +1,66 @@
+<ng-template #navItem let-item>
+  <a
+    [routerLink]="item.targetRoute"
+    [queryParams]="item.queryParams"
+    [fragment]="item.fragment"
+    [class]="getItemClass(item)"
+    [attr.aria-current]="item.isCurrentRoute ? 'page' : null"
+    [attr.data-route-id]="item.id"
+    (click)="onItemClick()"
+  >
+    @if (item.icon) {
+      <span [class]="getItemIconClass(item)"></span>
+    }
+    <span class="p-panelmenu-item-label">{{ item.label }}</span>
+    @if (item.items?.length) {
+      <svg [class]="getSubmenuIconClass(item)" [attr.data-p-icon]="getChevronIcon(item)"></svg>
+    }
+  </a>
+</ng-template>
+
+<ng-template #accountFooter let-testid="testid" let-extraClass="extraClass">
+  <div
+    [class]="
+      'p-3 flex items-center justify-between gap-3 bg-surface-0 dark:bg-surface-900 ' +
+      (extraClass || '')
+    "
+    [attr.data-testid]="testid"
+  >
+    <div class="flex items-center gap-3 min-w-0 flex-1">
+      <p-avatar
+        [label]="avatarLabel()"
+        [icon]="avatarIcon()"
+        size="large"
+        shape="square"
+        class="shrink-0"
+      />
+      <div class="min-w-0 flex-1">
+        <span class="truncate font-medium text-base text-color block" [title]="displayName()">{{
+          displayName()
+        }}</span>
+        @if (displayRole()) {
+          <span class="truncate text-sm text-muted-color block">{{ displayRole() }}</span>
+        }
+      </div>
+    </div>
+    <p-button
+      icon="pi pi-sign-out"
+      severity="danger"
+      [text]="true"
+      [rounded]="true"
+      [ariaLabel]="logoutLabel()"
+      [title]="logoutLabel()"
+      (onClick)="onLogoutClick()"
+    />
+  </div>
+</ng-template>
+
 <!-- Desktop Sidebar -->
 <aside
   id="app-desktop-sidebar"
-  class="hidden md:flex flex-col shrink-0 border-r border-surface bg-surface-0 dark:bg-surface-900 sticky top-0 h-screen w-72 box-border"
+  class="hidden md:flex flex-col shrink-0 border-r border-surface bg-surface-0 dark:bg-surface-900 sticky top-0 h-screen w-72"
 >
-  <div class="shrink-0 flex items-center justify-start px-5 pt-5 pb-3 box-border">
+  <div class="shrink-0 flex items-center justify-start px-5 pt-5 pb-3">
     <img
       [src]="siteIdentity.logo"
       [alt]="siteIdentity.title"
@@ -14,51 +71,26 @@
   </div>
   <nav
     class="flex-1 min-h-0 overflow-y-auto p-2"
-    [attr.aria-label]="'Sidebar navigation' | translate"
+    [attr.aria-label]="desktopSidebarAriaLabel()"
     data-layout-nav="desktop"
   >
-    <p-panelmenu
-      [model]="menuItems()"
-      [multiple]="true"
-      [dt]="panelMenuDt()"
-      [pt]="panelMenuPt()"
-      styleClass="w-full border-none"
-    />
+    <p-panelmenu [model]="panelDesktopMenuItems()" [multiple]="true" [pt]="panelMenuPt()">
+      <ng-template #item let-item>
+        <ng-container *ngTemplateOutlet="navItem; context: { $implicit: item }"></ng-container>
+      </ng-template>
+    </p-panelmenu>
   </nav>
 
   @if (isAuthenticated()) {
-    <div
-      class="shrink-0 border-t border-surface p-3 flex items-center justify-between gap-3 bg-surface-0 dark:bg-surface-900"
-      data-testid="desktop-account-footer"
-    >
-      <div class="flex items-center gap-3 min-w-0 flex-1">
-        @if (avatarLabel()) {
-          <p-avatar [label]="avatarLabel()" size="large" shape="square" class="shrink-0" />
-        } @else {
-          <p-avatar icon="pi pi-user" size="large" shape="square" class="shrink-0" />
+    <ng-container
+      *ngTemplateOutlet="
+        accountFooter;
+        context: {
+          testid: 'desktop-account-footer',
+          extraClass: 'shrink-0 border-t border-surface',
         }
-        <div class="min-w-0 flex-1">
-          <span class="truncate font-medium text-base text-color block" [title]="displayName()">
-            {{ displayName() }}
-          </span>
-          @if (displayRole()) {
-            <span class="truncate text-sm text-muted-color block">
-              {{ displayRole() }}
-            </span>
-          }
-        </div>
-      </div>
-      <p-button
-        icon="pi pi-sign-out"
-        severity="danger"
-        [text]="true"
-        [rounded]="true"
-        [ariaLabel]="logoutLabel()"
-        [pTooltip]="logoutLabel()"
-        tooltipPosition="top"
-        (onClick)="onLogoutClick()"
-      />
-    </div>
+      "
+    ></ng-container>
   }
 </aside>
 
@@ -67,17 +99,13 @@
   #drawerRef
   [visible]="effectiveDrawerVisible()"
   (visibleChange)="onDrawerVisibleChange($event)"
-  position="left"
-  [modal]="true"
-  [closeOnEscape]="true"
   [blockScroll]="true"
-  [dismissible]="true"
   (onShow)="onDrawerShow()"
   (onHide)="onDrawerHide()"
   styleClass="w-72 max-w-[85vw]"
   [ariaCloseLabel]="drawerCloseAriaLabel()"
   [closeButtonProps]="drawerCloseButtonProps()"
-  [pt]="drawerPt()"
+  [pt]="drawerPt"
 >
   <ng-template #header>
     <div class="flex items-center justify-start flex-1 pr-2">
@@ -90,53 +118,18 @@
       />
     </div>
   </ng-template>
-  <nav
-    class="p-2"
-    [attr.aria-label]="'Mobile navigation drawer' | translate"
-    data-layout-nav="mobile"
-  >
-    <p-panelmenu
-      [model]="menuItems()"
-      [multiple]="true"
-      [dt]="panelMenuDt()"
-      [pt]="panelMenuPt()"
-      styleClass="w-full border-none"
-    />
+  <nav class="p-2" [attr.aria-label]="mobileDrawerAriaLabel()" data-layout-nav="mobile">
+    <p-panelmenu [model]="panelMobileMenuItems()" [multiple]="true" [pt]="panelMenuPt()">
+      <ng-template #item let-item>
+        <ng-container *ngTemplateOutlet="navItem; context: { $implicit: item }"></ng-container>
+      </ng-template>
+    </p-panelmenu>
   </nav>
   <ng-template #footer>
     @if (isAuthenticated()) {
-      <div
-        class="p-3 flex items-center justify-between gap-3 bg-surface-0 dark:bg-surface-900"
-        data-testid="mobile-account-footer"
-      >
-        <div class="flex items-center gap-3 min-w-0 flex-1">
-          @if (avatarLabel()) {
-            <p-avatar [label]="avatarLabel()" size="large" shape="square" class="shrink-0" />
-          } @else {
-            <p-avatar icon="pi pi-user" size="large" shape="square" class="shrink-0" />
-          }
-          <div class="min-w-0 flex-1">
-            <span class="truncate font-medium text-base text-color block" [title]="displayName()">
-              {{ displayName() }}
-            </span>
-            @if (displayRole()) {
-              <span class="truncate text-sm text-muted-color block">
-                {{ displayRole() }}
-              </span>
-            }
-          </div>
-        </div>
-        <p-button
-          icon="pi pi-sign-out"
-          severity="danger"
-          [text]="true"
-          [rounded]="true"
-          [ariaLabel]="logoutLabel()"
-          [pTooltip]="logoutLabel()"
-          tooltipPosition="top"
-          (onClick)="onLogoutClick()"
-        />
-      </div>
+      <ng-container
+        *ngTemplateOutlet="accountFooter; context: { testid: 'mobile-account-footer' }"
+      ></ng-container>
     }
   </ng-template>
 </p-drawer>

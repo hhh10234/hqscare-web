@@ -1,3 +1,4 @@
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { RouterChildModel, RouterItemModel } from '@core/routing/models/router-item.model';
 import { MenuItem } from 'primeng/api';
 
@@ -11,10 +12,14 @@ export interface AppNavMenuItem extends MenuItem {
   isCurrentRoute?: boolean;
   /** Whether this menu item is an ancestor node leading to the currently active route item. */
   isAncestorActive?: boolean;
-  /** Scoped CSS classes applied to the anchor link element. */
-  linkClass?: string;
+  /** Whether this item is disabled due to missing route context (e.g. missing orchardId). */
+  isMissingContext?: boolean;
+  /** Accessible description element ID for missing context screen reader announcement. */
+  descId?: string;
   /** Nested child navigation items. */
   items?: AppNavMenuItem[];
+  /** Adapted target router destination for custom navigation templates. */
+  targetRoute?: string;
 }
 
 /**
@@ -25,6 +30,30 @@ export interface ActiveRouteAnalysis {
   activeId: string | undefined;
   /** Set of ancestor identifiers leading to the currently active item along the tree hierarchy. */
   ancestorIds: Set<string>;
+}
+
+/**
+ * Options for building contextual orchard navigation menu items.
+ */
+export interface ContextualOrchardMenuOptions {
+  /** Validated UUID of the active orchard context, or null/undefined if missing. */
+  orchardId?: string | null;
+  /** User role in current session. Must be 'OrchardOwner' to generate the group. */
+  userRole?: string | null;
+  /** Scope identifier ('desktop' or 'mobile') for unique aria-describedby DOM IDs. */
+  scope?: 'desktop' | 'mobile';
+  /** Alternative alias for scope identifier. */
+  idScope?: 'desktop' | 'mobile';
+  /** Translation dictionary or resolver function for navigation labels. */
+  navLabels: Record<string, string> | ((key: string) => string);
+  /** Predicate determining if a route path is currently active. */
+  isRouteActive?: (path: string) => boolean;
+  /** Callback when an item is selected. */
+  onItemSelect?: () => void;
+  /** Set of expanded item IDs. */
+  expandedItemIds?: ReadonlySet<string>;
+  /** Callback when group expansion is toggled. */
+  onToggleExpand?: (itemId: string) => void;
 }
 
 /**
@@ -61,28 +90,20 @@ function buildNavTree(
   const nodes: NavTreeNode[] = [];
 
   for (const [key, item] of Object.entries(registry)) {
-    if (item.displayInNav === false) {
-      continue;
-    }
-    if (item.guestOnly && isAuthenticated) {
-      continue;
-    }
-    if (item.protected && !isAuthenticated) {
+    if (
+      item.displayInNav === false ||
+      (item.guestOnly && isAuthenticated) ||
+      (item.protected && !isAuthenticated)
+    ) {
       continue;
     }
 
     const currentId = parentPath.length > 0 ? `${parentPath[parentPath.length - 1]}.${key}` : key;
     const currentPath = [...parentPath, currentId];
-
-    const childNodes =
-      item.child && Object.keys(item.child).length > 0
-        ? buildNavTree(item.child, isAuthenticated, currentPath)
-        : [];
-
-    const hasNavigableChildren = childNodes.length > 0;
+    const childNodes = item.child ? buildNavTree(item.child, isAuthenticated, currentPath) : [];
 
     // Drop empty group (no router and no navigable children)
-    if (!item.router && !hasNavigableChildren) {
+    if (!item.router && !childNodes.length) {
       continue;
     }
 
@@ -100,22 +121,54 @@ function buildNavTree(
 }
 
 /**
- * Flattens the navigation tree into a linear list of nodes that have router links.
+ * Finds the most specific active navigation tree node matching the active route predicate.
  *
  * @param {NavTreeNode[]} nodes - The navigation tree nodes to inspect.
- * @returns {NavTreeNode[]} A list of navigable leaf and parent nodes with router links.
+ * @param {(path: string) => boolean} isRouteActive - Predicate determining if a route path is currently active.
+ * @returns {NavTreeNode | undefined} The most specific matching node, or undefined.
  */
-function collectNavigableNodes(nodes: NavTreeNode[]): NavTreeNode[] {
-  const result: NavTreeNode[] = [];
-  for (const node of nodes) {
-    if (node.routerLink) {
-      result.push(node);
+function findActiveCandidate(
+  nodes: NavTreeNode[],
+  isRouteActive: (path: string) => boolean,
+): NavTreeNode | undefined {
+  let best: NavTreeNode | undefined;
+  const traverse = (list: NavTreeNode[]) => {
+    for (const node of list) {
+      const link = node.routerLink;
+      if (link && isRouteActive(link)) {
+        const bLink = best?.routerLink;
+        if (
+          !best ||
+          !bLink ||
+          link.length > bLink.length ||
+          (link.length === bLink.length && node.pathFromRoot.length > best.pathFromRoot.length)
+        ) {
+          best = node;
+        }
+      }
+      if (node.children.length > 0) {
+        traverse(node.children);
+      }
     }
-    if (node.children.length > 0) {
-      result.push(...collectNavigableNodes(node.children));
-    }
-  }
-  return result;
+  };
+  traverse(nodes);
+  return best;
+}
+
+/**
+ * Analyzes the active route within the filtered route hierarchy using the provided route matching predicate.
+ * Selects at most one candidate as current-route and determines all strict tree ancestors.
+ *
+ * @param {NavTreeNode[]} tree - Pre-built navigation tree.
+ * @param {(path: string) => boolean} isRouteActive - Predicate determining if a route path is currently active.
+ * @returns {ActiveRouteAnalysis} The analysis result containing active ID and ancestor IDs.
+ */
+function analyzeActiveRouteFromTree(
+  tree: NavTreeNode[],
+  isRouteActive?: (path: string) => boolean,
+): ActiveRouteAnalysis {
+  const node = isRouteActive ? findActiveCandidate(tree, isRouteActive) : undefined;
+  return { activeId: node?.id, ancestorIds: new Set<string>(node?.pathFromRoot) };
 }
 
 /**
@@ -132,34 +185,7 @@ export function analyzeActiveRoute(
   isAuthenticated: boolean,
   isRouteActive: (path: string) => boolean,
 ): ActiveRouteAnalysis {
-  const tree = buildNavTree(registry, isAuthenticated);
-  const navigableNodes = collectNavigableNodes(tree);
-
-  const candidates = navigableNodes.filter((node) =>
-    node.routerLink ? isRouteActive(node.routerLink) : false,
-  );
-
-  if (candidates.length === 0) {
-    return { activeId: undefined, ancestorIds: new Set<string>() };
-  }
-
-  // Select the single most specific matching candidate (deepest path or longest route)
-  const activeNode = candidates.reduce((best, curr) => {
-    const bestLen = best.routerLink ? best.routerLink.length : 0;
-    const currLen = curr.routerLink ? curr.routerLink.length : 0;
-    if (currLen > bestLen) {
-      return curr;
-    }
-    if (currLen === bestLen && curr.pathFromRoot.length > best.pathFromRoot.length) {
-      return curr;
-    }
-    return best;
-  }, candidates[0]);
-
-  return {
-    activeId: activeNode.id,
-    ancestorIds: new Set<string>(activeNode.pathFromRoot),
-  };
+  return analyzeActiveRouteFromTree(buildNavTree(registry, isAuthenticated), isRouteActive);
 }
 
 /**
@@ -172,6 +198,7 @@ export function analyzeActiveRoute(
  * @param {ReadonlySet<string> | undefined} expandedItemIds - The set of item IDs that should be expanded in the UI.
  * @param {(() => void) | undefined} onItemSelect - Callback when an item is selected.
  * @param {((itemId: string) => void) | undefined} onToggleExpand - Callback when an item with children is toggled.
+ * @param {boolean} isSubItem - Whether items in this level are rendered as nested sub-menu items.
  * @returns {AppNavMenuItem[]} Structured PrimeNG menu items with active state and styling classes.
  */
 function convertTreeToMenuItems(
@@ -193,8 +220,7 @@ function convertTreeToMenuItems(
         : (navLabels[title] ?? navLabels[title.replace(/^nav\./, '')] ?? '')
       : '';
 
-    const hasChildren = node.children.length > 0;
-    const childItems = hasChildren
+    const childItems = node.children.length
       ? convertTreeToMenuItems(
           node.children,
           navLabels,
@@ -206,65 +232,109 @@ function convertTreeToMenuItems(
         )
       : undefined;
 
-    const isCurrent = activeNodeId !== undefined && node.id === activeNodeId && !!node.routerLink;
+    const isCurrent = node.id === activeNodeId && !!node.routerLink;
     const isAncestor = !isCurrent && ancestorIdSet.has(node.id);
 
     // Expansion reconciliation: prioritize tracked UI expansion state, fallback to ancestor state
     const expanded = expandedItemIds !== undefined ? expandedItemIds.has(node.id) : isAncestor;
 
-    // Scoped styling classes
-    let linkClass =
-      'text-color hover:bg-surface-100 dark:hover:bg-surface-800 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-surface-900 transition-colors';
-    let iconClass = 'text-surface-500 dark:text-surface-400';
-    let styleClass = 'app-nav-item';
-
-    if (isCurrent) {
-      linkClass =
-        'bg-primary text-primary-contrast font-semibold rounded-md shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-surface-900 transition-colors';
-      iconClass = 'text-primary-contrast';
-      styleClass = 'app-nav-item current-route';
-    } else if (isAncestor) {
-      linkClass =
-        'bg-primary-50 text-primary dark:bg-primary-950/40 dark:text-primary-300 font-medium rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-surface-900 transition-colors';
-      iconClass = 'text-primary dark:text-primary-300';
-      styleClass = 'app-nav-item ancestor-active';
-    }
-
-    const menuItem: AppNavMenuItem = {
+    items.push({
       id: node.id,
       label,
       icon: node.item.icon,
       isCurrentRoute: isCurrent,
       isAncestorActive: isAncestor,
       expanded,
-      styleClass,
-      linkClass,
-      iconClass,
+      styleClass: `app-nav-item${isCurrent ? ' current-route' : isAncestor ? ' ancestor-active' : ''}`,
       items: childItems,
-    };
-
-    if (node.routerLink) {
-      menuItem.routerLink = node.routerLink;
-      if (node.routerLink === '/') {
-        menuItem.routerLinkActiveOptions = { exact: true };
-      }
-    }
-
-    if ((hasChildren && onToggleExpand) || (node.routerLink && onItemSelect)) {
-      menuItem.command = () => {
-        if (hasChildren && onToggleExpand) {
-          onToggleExpand(node.id);
-        }
-        if (node.routerLink && onItemSelect) {
-          onItemSelect();
-        }
-      };
-    }
-
-    items.push(menuItem);
+      routerLink: node.routerLink,
+      routerLinkActiveOptions: node.routerLink === '/' ? { exact: true } : undefined,
+      command:
+        childItems || (node.routerLink && onItemSelect)
+          ? () => {
+              if (childItems) onToggleExpand?.(node.id);
+              if (node.routerLink) onItemSelect?.();
+            }
+          : undefined,
+    });
   }
 
   return items;
+}
+
+/**
+ * Builds the contextual "Orchard Management" navigation group.
+ * Strictly checks that userRole is 'OrchardOwner'; returns undefined for other roles or anonymous users.
+ * Renders static navigable links to Orchard Boundary and Zone Management from route registry.
+ *
+ * @param {ContextualOrchardMenuOptions} options - Options configuring the contextual menu.
+ * @returns {AppNavMenuItem | undefined} The orchard group menu item, or undefined if not OrchardOwner.
+ */
+export function buildContextualOrchardMenuItems(
+  options: ContextualOrchardMenuOptions,
+): AppNavMenuItem | undefined {
+  if (options.userRole !== 'OrchardOwner') {
+    return undefined;
+  }
+
+  const nav = options.navLabels;
+  const resolve = (key: string): string =>
+    typeof nav === 'function' ? nav(key) : (nav[key] ?? key);
+
+  const groupLabel = resolve('Orchard Management');
+  const groupId = 'orchardManagement';
+
+  const boundaryUrl = ROUTES_REGISTRY.orchardBoundary.router;
+  const zonesUrl = ROUTES_REGISTRY.orchardZones.router;
+  const isBoundaryActive = !!options.isRouteActive?.(boundaryUrl);
+  const isZonesActive = !!options.isRouteActive?.(zonesUrl);
+
+  const isAncestorActive = isBoundaryActive || isZonesActive;
+  const isExpanded =
+    options.expandedItemIds !== undefined ? options.expandedItemIds.has(groupId) : isAncestorActive;
+
+  const createChildItem = (
+    id: string,
+    label: string,
+    icon: string,
+    url: string,
+    isActive: boolean,
+  ): AppNavMenuItem => ({
+    id,
+    label,
+    icon,
+    routerLink: url,
+    isCurrentRoute: isActive,
+    isMissingContext: false,
+    styleClass: `app-nav-item${isActive ? ' current-route' : ''}`,
+    command: () => options.onItemSelect?.(),
+  });
+
+  return {
+    id: groupId,
+    label: groupLabel,
+    icon: 'pi pi-map',
+    isAncestorActive,
+    expanded: isExpanded,
+    styleClass: `app-nav-item${isAncestorActive ? ' ancestor-active' : ''}`,
+    items: [
+      createChildItem(
+        'orchardBoundary',
+        resolve('Orchard Boundary'),
+        'pi pi-map-marker',
+        boundaryUrl,
+        isBoundaryActive,
+      ),
+      createChildItem(
+        'orchardZones',
+        resolve('Zone Management'),
+        'pi pi-th-large',
+        zonesUrl,
+        isZonesActive,
+      ),
+    ],
+    command: () => options.onToggleExpand?.(groupId),
+  };
 }
 
 /**
@@ -280,6 +350,7 @@ function convertTreeToMenuItems(
  * @param {((path: string) => boolean) | undefined} isRouteActive - Optional predicate determining if a route path is currently active.
  * @param {ReadonlySet<string> | undefined} expandedItemIds - Optional set of item IDs that should be expanded in the UI.
  * @param {((itemId: string) => void) | undefined} onToggleExpand - Optional callback when an item with children is toggled.
+ * @param {Omit<ContextualOrchardMenuOptions, 'navLabels' | 'isRouteActive' | 'onItemSelect' | 'expandedItemIds' | 'onToggleExpand'> | undefined} orchardOptions - Optional contextual orchard menu options.
  * @returns {AppNavMenuItem[]} The array of structured PrimeNG menu items ready for navigation rendering.
  */
 export function buildMenuItems(
@@ -291,39 +362,44 @@ export function buildMenuItems(
   isRouteActive?: (path: string) => boolean,
   expandedItemIds?: ReadonlySet<string>,
   onToggleExpand?: (itemId: string) => void,
+  orchardOptions?: Omit<
+    ContextualOrchardMenuOptions,
+    'navLabels' | 'isRouteActive' | 'onItemSelect' | 'expandedItemIds' | 'onToggleExpand'
+  >,
 ): AppNavMenuItem[] {
   const tree = buildNavTree(registry, isAuthenticated);
-
-  let activeId: string | undefined;
-  let ancestorIds = new Set<string>();
-
-  if (isRouteActive) {
-    const analysis = analyzeActiveRoute(registry, isAuthenticated, isRouteActive);
-    activeId = analysis.activeId;
-    ancestorIds = analysis.ancestorIds;
-  }
+  const analysis = analyzeActiveRouteFromTree(tree, isRouteActive);
 
   const items = convertTreeToMenuItems(
     tree,
     navLabels,
-    activeId,
-    ancestorIds,
+    analysis.activeId,
+    analysis.ancestorIds,
     expandedItemIds,
     onItemSelect,
     onToggleExpand,
   );
 
+  if (orchardOptions?.userRole === 'OrchardOwner') {
+    const orchardGroup = buildContextualOrchardMenuItems({
+      ...orchardOptions,
+      navLabels,
+      isRouteActive,
+      onItemSelect,
+      expandedItemIds,
+      onToggleExpand,
+    });
+    if (orchardGroup) items.push(orchardGroup);
+  }
+
   if (isAuthenticated && onLogout) {
     const logoutLabel =
-      typeof navLabels === 'function'
-        ? navLabels('Logout')
-        : (navLabels['Logout'] ?? navLabels['logout'] ?? '');
+      typeof navLabels === 'function' ? navLabels('Logout') : (navLabels['Logout'] ?? '');
     items.push({
       id: 'logout',
       label: logoutLabel,
       icon: 'pi pi-sign-out',
       styleClass: 'app-nav-item',
-      iconClass: 'text-surface-500 dark:text-surface-400',
       command: () => {
         onLogout();
         onItemSelect?.();
