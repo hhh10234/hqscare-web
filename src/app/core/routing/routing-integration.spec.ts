@@ -50,6 +50,8 @@ describe('Routing Integration & Layout Shell Separation', () => {
     Home: 'Trang chủ',
     Demo: 'Trang mẫu',
     Login: 'Đăng nhập',
+    'Forgot Password': 'Quên mật khẩu',
+    'Reset Password': 'Đặt lại mật khẩu',
     '403 - Forbidden': '403 - Bị từ chối truy cập',
     '404 - Not Found': '404 - Không tìm thấy trang',
     Theme: 'Giao diện',
@@ -464,6 +466,23 @@ describe('Routing Integration & Layout Shell Separation', () => {
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('app-layout')).toBeTruthy();
     expect(fixture.nativeElement.querySelector('app-login')).toBeNull();
+  });
+
+  it('should protect /auth/forgot-password and /auth/reset-password with guestGuard, redirecting authenticated users to /home', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+
+    authServiceMock.sessionState.set('authenticated');
+
+    await router.navigateByUrl('/auth/forgot-password');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(router.url).toBe('/home');
+
+    await router.navigateByUrl('/auth/reset-password');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(router.url).toBe('/home');
   });
 
   it('should redirect anonymous user from protected route to /auth/login with sanitized returnUrl after settlement', async () => {

@@ -106,3 +106,12 @@ Người dùng duyệt Phụ lục Q17 r10 của .sdd/plans/2026-10-06-feat-auth
 - Snapshot stale không cleanup phiên mới; pill có epoch nguồn, gỡ orphan cũ đúng điều kiện, giữ genuine/unknown; token version dương không ép1 khi hydrate. Không đọc shared epoch trong setRevoked.
 - T9 pre-write shared epoch/validateAttempt trước mọi ghi dưới state lock; LOGIN_IN_PROGRESS trước cookie; 6a clearTombstone là commit, lỗi abort trước memory/broadcast. 6b dọn orphan marker sau commit; không tạo marker mới cho nextEpoch hoặc làm mất E2 sạch vì marker E1. Giữ comparator/crash matrix và schema marker trong phụ lục.
 - Flight Lock -> State Lock, không state-lock await network/timer/query/flight/owner; recovery không lấy lại flight lock đã giữ. Giữ wire message/parser/REFRESH_SUCCESS predicate/newEpoch/logout/reuse notices và request epoch isolation. Không sửa BE/API/interceptor production ngoài §6.
+
+## Khôi phục mật khẩu — SPEC r1 APPROVED 2026-10-29
+
+Người dùng chốt và duyệt SPEC `.sdd/specs/feat-auth-password-recovery/SPEC.md` r1 cho issue #10, gồm Q1–Q5. Đây là approval hành vi để lập plan CORE DRAFT, **không phải approval plan hoặc quyền triển khai/runtime/Git**. Cần snapshot Navigator COMPLETE trước approval plan riêng.
+
+- Bổ sung hai endpoint public exact pathname `/api/auth/password-reset/request` và `/api/auth/password-reset/confirm` vào yêu cầu không ambient Bearer/không refresh/replay khi 401. Không mở toàn prefix auth hoặc đổi boundary origin/path, protected refresh-once và protocol auth hiện hữu.
+- Reset401 là lỗi luồng khôi phục, không phải token reuse/logout; giữ error ownership và xử lý response/toast stale theo FE-015–020 của SPEC. Không xóa auth storage, gọi logout hoặc broadcast thu hồi từ recovery; BE thực hiện thu hồi theo tài khoản.
+- Cho phép trình trong plan hai registry leaf `/auth/forgot-password` và `/auth/reset-password`, guestOnly/ẩn menu/lazy ngoài AppLayout; thay Forgot placeholder bằng entry của luồng theo SPEC. Phần giới hạn không thêm recovery của task Login cũ chỉ còn áp dụng phạm vi task cũ; không phải cấm issue #10 đã có SPEC riêng.
+- Chỉ Navigator cập nhật governance/SPEC. Agent trình exact files/HOW/test/mutation, giữ DRAFT và dừng; không sửa rule, generated output, BE hoặc nền auth để tiện triển khai.
