@@ -49,6 +49,7 @@ import { OrchardBoundaryService } from '../services/orchard-boundary.service';
 import { OrchardContextService } from '../services/orchard-context.service';
 import { OrchardZoneService } from '../services/orchard-zone.service';
 import {
+  formatOrchardToastError,
   ORCHARD_VALIDATION_ERROR_MESSAGES,
   parseOrchardError,
   resolveValidationErrorText,
@@ -122,6 +123,8 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
   readonly mapMode = signal<MapInteractionMode>('view');
   readonly boundaryCoordinates = signal<PolygonCoordinates | null>(null);
   readonly loadError = signal<boolean>(false);
+  readonly isPanelOpen = signal<boolean>(false);
+  readonly contextEpoch = signal<number>(0);
 
   // Panel state signals (list, detail, create, edit)
   readonly panelMode = signal<'list' | 'detail' | 'create' | 'edit'>('list');
@@ -137,6 +140,14 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
   readonly isZoneConfigured = computed<boolean>(() => {
     return this.dialogCoordinates().length > 0;
   });
+
+  readonly selectedZoneCoordinates = computed<PolygonCoordinates | null>(() => {
+    const raw = this.selectedZone()?.zonePolygon?.coordinates;
+    return raw ? deepCloneCoordinates(raw) : null;
+  });
+  readonly isDataReady = computed(
+    () => !this.isLoading() && !this.loadError() && this.contextService.isReady(),
+  );
 
   // Confirmation dialogs state
   readonly isDeleteConfirmOpen = signal<boolean>(false);
@@ -285,6 +296,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
     ++this.loadGeneration;
     ++this.saveGeneration;
     ++this.deleteGeneration;
+    this.contextEpoch.update((e) => e + 1);
     this.isDeleting.set(false);
     this.isDeleteConfirmOpen.set(false);
     this.targetZoneToDelete.set(null);
@@ -545,6 +557,9 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
         this.authService.sessionState() === 'authenticated' &&
         this.authService.currentRole() === 'OrchardOwner'
       ) {
+        if (parseOrchardError(err).isSessionDiscarded) {
+          return;
+        }
         if (!(err instanceof HandledHttpError)) {
           const traceId =
             err && typeof err === 'object' && 'traceId' in err && typeof err.traceId === 'string'
@@ -600,6 +615,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
     this.editingRowVersion.set(undefined);
     this.selectedZone.set(null);
     this.mapMode.set('draw-exterior');
+    this.isPanelOpen.set(true);
   }
 
   /**
@@ -637,6 +653,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
       this.editingRowVersion.set(detail.rowVersion);
       this.selectedZone.set(detail);
       this.mapMode.set(coords.length > 0 ? 'modify' : 'draw-exterior');
+      this.isPanelOpen.set(true);
     } catch {
       // Do not enter edit mode on failure; preserve list view
     } finally {
@@ -674,6 +691,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
     this.dialogIsGeometryValid.set(initialCoords.length > 0);
     this.editingZoneId.set(zone.id ?? null);
     this.editingRowVersion.set(undefined);
+    this.isPanelOpen.set(true);
 
     try {
       const detail = await this.zoneService.loadZoneDetail(orchardId, zone.id);
@@ -753,6 +771,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
     this.editingRowVersion.set(undefined);
     this.selectedZone.set(null);
     this.mapMode.set('view');
+    this.isPanelOpen.set(false);
   }
 
   /**
@@ -838,8 +857,29 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
         ) {
           this.forceCloseDialog();
         }
-      } catch {
-        // Service updates saveState
+      } catch (err: unknown) {
+        if (
+          gen !== this.saveGeneration ||
+          dialogGen !== this.dialogGeneration ||
+          this.orchardId() !== orchardId ||
+          this.authService.sessionEpoch() !== epochAtStart ||
+          this.authService.sessionState() !== 'authenticated' ||
+          this.authService.currentRole() !== 'OrchardOwner'
+        ) {
+          return;
+        }
+        if (err instanceof HandledHttpError) {
+          return;
+        }
+        const formatted = formatOrchardToastError(err, this.translate, 'Validation Error');
+        if (!formatted) {
+          return;
+        }
+        this.messageService?.add({
+          severity: 'error',
+          summary: formatted.summary,
+          detail: formatted.detail,
+        });
       }
     } else if (mode === 'edit') {
       const zoneId = this.editingZoneId();
@@ -864,8 +904,30 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
         ) {
           this.forceCloseDialog();
         }
-      } catch {
-        // Service updates saveState
+      } catch (err: unknown) {
+        if (
+          gen !== this.saveGeneration ||
+          dialogGen !== this.dialogGeneration ||
+          zoneId !== this.editingZoneId() ||
+          this.orchardId() !== orchardId ||
+          this.authService.sessionEpoch() !== epochAtStart ||
+          this.authService.sessionState() !== 'authenticated' ||
+          this.authService.currentRole() !== 'OrchardOwner'
+        ) {
+          return;
+        }
+        if (err instanceof HandledHttpError) {
+          return;
+        }
+        const formatted = formatOrchardToastError(err, this.translate, 'Validation Error');
+        if (!formatted) {
+          return;
+        }
+        this.messageService?.add({
+          severity: 'error',
+          summary: formatted.summary,
+          detail: formatted.detail,
+        });
       }
     }
   }
@@ -1118,7 +1180,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
     if (!error) {
       return (
         this.translate.instant('Validation failed. Please review your input.') ||
-        'Dữ liệu không hợp lệ. Vui lòng kiểm tra lại.'
+        'Validation failed. Please review your input.'
       );
     }
     const colonIndex = error.indexOf(': ');
@@ -1157,7 +1219,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
         this.translate.instant(
           'Cannot delete this zone because it contains planting rows. Please move or delete the rows first.',
         ) ||
-        'Không thể xóa phân vùng này vì đang chứa hàng cây. Vui lòng di chuyển hoặc xóa các hàng cây trước.'
+        'Cannot delete this zone because it contains planting rows. Please move or delete the rows first.'
       );
     }
 
@@ -1165,8 +1227,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
       return (
         this.translate.instant(
           'Zone geometry overlaps with another zone in the orchard. Please adjust the boundary.',
-        ) ||
-        'Hình học của khu vực bị chồng lấn với một khu vực khác trong vườn. Vui lòng điều chỉnh lại ranh giới.'
+        ) || 'Zone geometry overlaps with another zone in the orchard. Please adjust the boundary.'
       );
     }
 
@@ -1174,7 +1235,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
       return (
         this.translate.instant(
           'This zone code already exists in the orchard. Please choose a different code.',
-        ) || 'Mã khu vực này đã tồn tại trong vườn. Vui lòng chọn mã khác.'
+        ) || 'This zone code already exists in the orchard. Please choose a different code.'
       );
     }
 

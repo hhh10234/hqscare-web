@@ -1369,5 +1369,31 @@ describe('Sidebar', () => {
       expect(submenuChevron?.className).toContain('ms-auto');
       expect(submenuChevron?.className).toMatch(/pi-chevron-(right|down)/);
     });
+
+    it('should apply px-3.5 py-2.5 to root menu links and ps-8 pe-3.5 py-2.5 to child menu links', () => {
+      const sidebar = getSidebar(fixture);
+      expect(sidebar instanceof Sidebar).toBe(true);
+
+      const rootItem: AppNavMenuItem = {
+        id: 'home',
+        label: 'Home',
+        routerLink: '/',
+        isChild: false,
+      };
+      const childItem: AppNavMenuItem = {
+        id: 'child',
+        label: 'Child Item',
+        routerLink: '/services/mgmt/users',
+        isChild: true,
+      };
+
+      const rootClasses = sidebar.getItemClass(rootItem);
+      expect(rootClasses).toContain('px-3.5 py-2.5');
+      expect(rootClasses).not.toContain('ps-8');
+
+      const childClasses = sidebar.getItemClass(childItem);
+      expect(childClasses).toContain('ps-8 pe-3.5 py-2.5');
+      expect(childClasses).not.toContain('px-3.5');
+    });
   });
 });

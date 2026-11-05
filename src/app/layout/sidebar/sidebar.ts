@@ -36,7 +36,7 @@ import { analyzeActiveRoute, AppNavMenuItem, buildMenuItems } from '../menu-buil
  */
 type DrawerState = 'closed' | 'opening' | 'open' | 'closing';
 
-const EXACT_MATCH_OPTIONS = {
+const EXACT_MATCH = {
   paths: 'exact',
   queryParams: 'ignored',
   fragment: 'ignored',
@@ -122,6 +122,9 @@ export function createPanelMenuPt(
           : 'text-surface-500',
     };
   };
+  const submenuFn = (o?: { context?: { item?: { id?: string } } }) => ({
+    class: `order-last ms-auto ${iconFn(o).class}`,
+  });
   return {
     root: { class: `${TRANSPARENT_BG} w-full` },
     panel: { class: `${TRANSPARENT_BG} mb-1` },
@@ -136,12 +139,8 @@ export function createPanelMenuPt(
     headerlink: linkFn,
     itemLink: linkFn,
     itemlink: linkFn,
-    submenuIcon: (o?: { context?: { item?: { id?: string } } }) => ({
-      class: `order-last ms-auto ${iconFn(o).class}`,
-    }),
-    submenuicon: (o?: { context?: { item?: { id?: string } } }) => ({
-      class: `order-last ms-auto ${iconFn(o).class}`,
-    }),
+    submenuIcon: submenuFn,
+    submenuicon: submenuFn,
     headerIcon: iconFn,
     itemIcon: iconFn,
   };
@@ -159,7 +158,7 @@ const DRAWER_PT = {
 };
 
 const ITEM_LINK_BASE =
-  'p-panelmenu-item-link flex items-center gap-2 w-full px-3 py-2 cursor-pointer no-underline rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
+  'p-panelmenu-item-link flex items-center gap-2 w-full rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
 /**
  * Sidebar navigation component.
@@ -404,6 +403,7 @@ export class Sidebar {
       ...item,
       targetRoute: item.targetRoute || item.routerLink,
       routerLink: isRoot ? undefined : item.routerLink,
+      isChild: !isRoot,
       items: item.items?.map((c) => adapt(c, false)),
     });
     return items.map((item) => adapt(item, true));
@@ -447,18 +447,20 @@ export class Sidebar {
   }
 
   /**
-   * Resolves CSS classes applied to a navigation menu item link based on routing state.
+   * Resolves CSS classes applied to a navigation menu item link based on routing state and nesting depth.
+   * Root links apply px-3.5 py-2.5; child links apply ps-8 pe-3.5 py-2.5 for touch-friendly padding.
    *
    * @param {AppNavMenuItem} item - The menu item being styled.
    * @returns {string} CSS class string for the item link.
    */
-  protected getItemClass(item: AppNavMenuItem): string {
+  public getItemClass(item: AppNavMenuItem): string {
+    const padding = item.isChild ? 'ps-8 pe-3.5 py-2.5' : 'px-3.5 py-2.5';
     const state = item.isCurrentRoute
       ? 'bg-primary text-primary-contrast font-semibold shadow-xs'
       : item.isAncestorActive
         ? 'bg-primary-50 text-primary dark:bg-primary-950 dark:text-primary-300 font-medium'
         : 'text-color hover:bg-surface-100 dark:hover:bg-surface-800';
-    return `${ITEM_LINK_BASE} ${state}`;
+    return `${ITEM_LINK_BASE} ${padding} ${state}`;
   }
 
   /**
@@ -635,7 +637,7 @@ export class Sidebar {
    * @returns {boolean} True if the route path is exactly active.
    */
   public isRouteActive(routerPath: string): boolean {
-    return this.router.isActive(routerPath, EXACT_MATCH_OPTIONS);
+    return this.router.isActive(routerPath, EXACT_MATCH);
   }
 
   /**

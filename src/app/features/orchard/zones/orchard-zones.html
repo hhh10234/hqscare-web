@@ -81,21 +81,6 @@
           <span class="font-mono">{{ orchardId() }}</span>
         </p>
       </div>
-
-      <!-- Actions Toolbar: Reload -->
-      <div class="flex items-center gap-2">
-        <button
-          pButton
-          type="button"
-          severity="secondary"
-          icon="pi pi-refresh"
-          [label]="'Reload' | translate"
-          [loading]="isLoading()"
-          [disabled]="saveState() === 'SAVING_LOCKED'"
-          (click)="reloadZones()"
-          [attr.aria-label]="'Reload' | translate"
-        ></button>
-      </div>
     </header>
 
     <!-- Safe-Save Banner: UNKNOWN_OUTCOME_LOCKED -->
@@ -153,70 +138,6 @@
       </p-message>
     }
 
-    <!-- Safe-Save Banner: BUSINESS_ERROR_409 -->
-    @if (saveState() === 'BUSINESS_ERROR_409') {
-      <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
-        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
-          <div>
-            <span class="font-semibold">{{ 'Zone Business Error' | translate }}: </span>
-            <span>{{ formatBusinessError(saveError()) }}</span>
-            @if (traceId(); as tid) {
-              <!-- prettier-ignore -->
-              <span class="block text-xs font-mono text-muted-color mt-1">{{ ' (Trace ID: {{traceId}})' | translate: { traceId: tid } }}</span>
-            }
-          </div>
-          <button
-            pButton
-            type="button"
-            severity="secondary"
-            size="small"
-            [label]="'Dismiss' | translate"
-            [attr.aria-label]="'Dismiss' | translate"
-            (click)="zoneService.setSaveState('IDLE_PRISTINE')"
-          ></button>
-        </div>
-      </p-message>
-    }
-
-    <!-- Validation Error Banner (HTTP 400 - Page Level) -->
-    @if (
-      saveState() === 'EDITING_DIRTY' &&
-      (saveError() || unmappedErrors().length > 0) &&
-      !isDialogOpen()
-    ) {
-      <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
-        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
-          <div>
-            <span class="font-semibold">{{ 'Validation Error' | translate }}: </span>
-            @if (saveError()) {
-              <span>{{ formatUnmappedError(saveError()!) }}</span>
-            }
-            @if (unmappedErrors().length > 0) {
-              <div class="mt-1 text-xs flex flex-col gap-1">
-                @for (uErr of unmappedErrors(); track uErr) {
-                  <span>• {{ formatUnmappedError(uErr) }}</span>
-                }
-              </div>
-            }
-            @if (traceId(); as tid) {
-              <span class="block text-xs font-mono text-muted-color mt-1"
-                >{{ 'Trace ID' | translate }}: {{ tid }}</span
-              >
-            }
-          </div>
-          <button
-            pButton
-            type="button"
-            severity="secondary"
-            size="small"
-            [label]="'Dismiss' | translate"
-            [attr.aria-label]="'Dismiss' | translate"
-            (click)="zoneService.setSaveState('IDLE_PRISTINE')"
-          ></button>
-        </div>
-      </p-message>
-    }
-
     <!-- Load Error Notice -->
     @if (loadError()) {
       <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
@@ -251,6 +172,10 @@
         [isConfigured]="isZoneConfigured()"
         [entityType]="'zone'"
         [(mode)]="mapMode"
+        [(isPanelOpen)]="isPanelOpen"
+        [contextEpoch]="contextEpoch()"
+        [isDataReady]="isDataReady()"
+        [initialFitCoordinates]="selectedZoneCoordinates()"
         [readOnly]="!isEditingOrCreate() || isSaveLocked() || loadError()"
         [showCoordinates]="isEditingOrCreate()"
         [hasActiveDraft]="isEditingOrCreate()"

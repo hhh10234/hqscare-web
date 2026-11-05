@@ -1,6 +1,6 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ApplicationRef, signal } from '@angular/core';
+import { ApplicationRef, Component, signal, ViewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import {
@@ -9,6 +9,7 @@ import {
   TranslateService,
 } from '@ngx-translate/core';
 import { ConfirmationService, MessageService } from 'primeng/api';
+import { Toast } from 'primeng/toast';
 import { Api } from '@api/api';
 import { provideApiConfiguration } from '@api/api-configuration';
 import { ZoneDto } from '@api/models/zone-dto';
@@ -25,6 +26,17 @@ import { OrchardZonesComponent } from '../zones/orchard-zones';
 import { OrchardBoundaryService } from './orchard-boundary.service';
 import { OrchardContextService } from './orchard-context.service';
 import { OrchardZoneService } from './orchard-zone.service';
+
+@Component({
+  template: `
+    <p-toast />
+    <app-orchard-boundary />
+  `,
+  imports: [Toast, OrchardBoundaryComponent],
+})
+class TestToastBoundaryHostComponent {
+  @ViewChild(OrchardBoundaryComponent) boundaryComponent!: OrchardBoundaryComponent;
+}
 
 interface FsModule {
   readFileSync: (path: string, encoding: string) => string;
@@ -50,6 +62,11 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
   let boundaryService: OrchardBoundaryService;
   let zoneService: OrchardZoneService;
   let httpTesting: HttpTestingController;
+  let authEpochSignal: ReturnType<typeof signal<number>>;
+  let authStateSignal: ReturnType<
+    typeof signal<'unauthenticated' | 'authenticated' | 'expired' | 'checking'>
+  >;
+  let authRoleSignal: ReturnType<typeof signal<string | null>>;
 
   const orchardId = '11111111-1111-1111-1111-111111111111';
   const zoneId = '22222222-2222-2222-2222-222222222222';
@@ -81,6 +98,12 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
   });
 
   beforeEach(() => {
+    authEpochSignal = signal<number>(1);
+    authStateSignal = signal<'unauthenticated' | 'authenticated' | 'expired' | 'checking'>(
+      'authenticated',
+    );
+    authRoleSignal = signal<string | null>('OrchardOwner');
+
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([errorInterceptor])),
@@ -124,9 +147,9 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
         {
           provide: AuthService,
           useValue: {
-            sessionState: signal('authenticated'),
-            sessionEpoch: signal(1),
-            currentRole: signal('OrchardOwner'),
+            sessionState: authStateSignal,
+            sessionEpoch: authEpochSignal,
+            currentRole: authRoleSignal,
           },
         },
       ],
@@ -138,8 +161,11 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
   });
 
   afterEach(() => {
-    httpTesting.verify();
-    TestBed.resetTestingModule();
+    try {
+      httpTesting.verify();
+    } finally {
+      TestBed.resetTestingModule();
+    }
   });
 
   describe('parseOrchardError standalone normalization', () => {
@@ -494,6 +520,9 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       component.isValid.set(true);
       fixture.detectChanges();
 
+      const messageService = TestBed.inject(MessageService);
+      const addSpy = vi.spyOn(messageService, 'add');
+
       const savePromise = component.saveBoundary();
 
       const req = httpTesting.expectOne(
@@ -519,18 +548,399 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       await savePromise;
       fixture.detectChanges();
 
+      // R1: Redundant inline validation banner removed; single-owner error toast dispatched
       const banner = fixture.nativeElement.querySelector('p-message[severity="error"]');
-      expect(banner).toBeTruthy();
+      expect(banner).toBeNull();
 
-      const text = banner.textContent;
-      expect(text).toContain('boundary: Hình học ranh giới là bắt buộc.');
+      expect(addSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'Lỗi xác thực',
+          detail: expect.stringContaining('Hình học ranh giới là bắt buộc.'),
+        }),
+      );
+      const toastDetail = String(addSpy.mock.calls[0][0].detail);
+      expect(toastDetail).toContain('coordinates[0]: Định dạng GeoJSON ranh giới không hợp lệ.');
+      expect(toastDetail).toContain('Dữ liệu đã gửi không hợp lệ.');
+      expect(toastDetail).toContain('TRACE-HTTP-400-DOM');
+
+      // Assert raw wire error codes do NOT leak
+      expect(toastDetail).not.toContain('MemberOrchard.Boundary.Required');
+      expect(toastDetail).not.toContain('MemberOrchard.Boundary.InvalidFormat');
+      expect(toastDetail).not.toContain('Common.ValidationFailed');
+    });
+
+    it('R2-A: should discard error toast when session epoch changes before Boundary save rejects', async () => {
+      const messageService = TestBed.inject(MessageService);
+      const addSpy = vi.spyOn(messageService, 'add');
+
+      const fixture = TestBed.createComponent(OrchardBoundaryComponent);
+      const component = fixture.componentInstance;
+      await flushInit(fixture);
+      component.orchardId.set(orchardId);
+      component.rowVersion.set('VER1=');
+      component.onCoordinatesChange(mockCoords);
+      component.isValid.set(true);
+      fixture.detectChanges();
+
+      const savePromise = component.saveBoundary();
+
+      // Change session epoch to simulate session expiry/switch during in-flight request
+      authEpochSignal.set(2);
+
+      const req = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'POST',
+      );
+      req.flush(
+        {
+          errorCode: 'MemberOrchard.ZonesOutsideCorrectedBoundary',
+          title: 'Conflict',
+          detail: 'STALE_SENTINEL',
+          status: 400,
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      await savePromise;
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      fixture.detectChanges();
+
+      // Flush reload request triggered by the sessionEpoch change effect
+      const reloadReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'GET',
+      );
+      reloadReq.flush({
+        coordinates: mockCoords,
+        isConfigured: true,
+        rowVersion: 'VER2=',
+      });
+
+      // R2-A: Stale error toast MUST NOT be dispatched
+      expect(addSpy).not.toHaveBeenCalled();
+    });
+
+    it('R2-A: should discard error toast when dialog is closed before Zone save rejects', async () => {
+      const messageService = TestBed.inject(MessageService);
+      const addSpy = vi.spyOn(messageService, 'add');
+
+      const fixture = TestBed.createComponent(OrchardZonesComponent);
+      const component = fixture.componentInstance;
+      await flushInit(fixture);
+      component.orchardId.set(orchardId);
+      component.openCreateDialog();
+      component.dialogZoneCode.set('ZONE-1');
+      component.dialogZoneName.set('Zone Name');
+      component.dialogCoordinates.set(mockCoords);
+      component.dialogIsGeometryValid.set(true);
+      fixture.detectChanges();
+
+      const savePromise = component.saveZoneFromDialog();
+
+      // Close dialog while request is in flight
+      component.forceCloseDialog();
+      fixture.detectChanges();
+
+      const req = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones` &&
+          r.method === 'POST',
+      );
+      req.flush(
+        {
+          errorCode: 'Zone.ZoneCodeAlreadyExists',
+          title: 'Conflict',
+          detail: 'STALE_ZONE_SENTINEL',
+          status: 400,
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      await savePromise;
+      fixture.detectChanges();
+
+      // R2-A: Stale error toast MUST NOT be dispatched
+      expect(addSpy).not.toHaveBeenCalled();
+    });
+
+    it('R2-B: should prioritize code-first catalog translation and reject raw backend detail sentinel when errorCode is present', async () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', viCatalog, true);
+      translate.setTranslation('en', enCatalog, true);
+      translate.use('vi');
+
+      const messageService = TestBed.inject(MessageService);
+      const addSpy = vi.spyOn(messageService, 'add');
+
+      const fixture = TestBed.createComponent(OrchardBoundaryComponent);
+      const component = fixture.componentInstance;
+      await flushInit(fixture);
+      component.orchardId.set(orchardId);
+      component.rowVersion.set('VER1=');
+      component.onCoordinatesChange(mockCoords);
+      component.isValid.set(true);
+      fixture.detectChanges();
+
+      const savePromise = component.saveBoundary();
+
+      const req = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'POST',
+      );
+      req.flush(
+        {
+          errorCode: 'MemberOrchard.ZonesOutsideCorrectedBoundary',
+          title: 'Validation Error',
+          detail: 'RAW_BACKEND_SENTINEL_NEVER_LEAK',
+          status: 400,
+          traceId: 'TRACE-RAW-SENTINEL-TEST',
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      await savePromise;
+      fixture.detectChanges();
+
+      expect(addSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'Lỗi xác thực dữ liệu',
+        }),
+      );
+      const toastDetail = String(addSpy.mock.calls[0][0].detail);
+      // Must contain translated text for MemberOrchard.ZonesOutsideCorrectedBoundary
+      expect(toastDetail).toContain(
+        'Không thể thu nhỏ ranh giới: có một hoặc nhiều phân vùng nằm ngoài ranh giới mới.',
+      );
+      expect(toastDetail).toContain('TRACE-RAW-SENTINEL-TEST');
+      // Must NEVER leak raw backend sentinel or wire error code
+      expect(toastDetail).not.toContain('RAW_BACKEND_SENTINEL_NEVER_LEAK');
+      expect(toastDetail).not.toContain('MemberOrchard.ZonesOutsideCorrectedBoundary');
+    });
+
+    it('R3-A: should discard error toast when AttemptCancelledError or SessionDiscardedError is thrown within unchanged epoch', async () => {
+      const messageService = TestBed.inject(MessageService);
+      const addSpy = vi.spyOn(messageService, 'add');
+
+      const fixture = TestBed.createComponent(OrchardBoundaryComponent);
+      const component = fixture.componentInstance;
+      await flushInit(fixture);
+      component.orchardId.set(orchardId);
+      component.rowVersion.set('VER1=');
+      component.onCoordinatesChange(mockCoords);
+      component.isValid.set(true);
+      fixture.detectChanges();
+
+      // Reject boundary save with AttemptCancelledError (same epoch)
+      vi.spyOn(boundaryService, 'saveBoundary').mockRejectedValue(
+        Object.assign(new Error('Cancelled'), { name: 'AttemptCancelledError' }),
+      );
+
+      await component.saveBoundary();
+      fixture.detectChanges();
+
+      expect(addSpy).not.toHaveBeenCalled();
+
+      // Reject boundary save with SessionDiscardedError (same epoch)
+      vi.spyOn(boundaryService, 'saveBoundary').mockRejectedValue(
+        Object.assign(new Error('Discarded'), { name: 'SessionDiscardedError' }),
+      );
+
+      await component.saveBoundary();
+      fixture.detectChanges();
+
+      expect(addSpy).not.toHaveBeenCalled();
+    });
+
+    it('R3-C: should render translated business error toast in actual unkeyed p-toast DOM in Vietnamese', async () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', viCatalog, true);
+      translate.use('vi');
+
+      const fixture = TestBed.createComponent(TestToastBoundaryHostComponent);
+      fixture.detectChanges();
+      await flushInit(fixture);
+
+      const component = fixture.componentInstance.boundaryComponent;
+      component.orchardId.set(orchardId);
+      component.rowVersion.set('VER1=');
+      component.onCoordinatesChange(mockCoords);
+      component.isValid.set(true);
+      fixture.detectChanges();
+
+      const savePromise = component.saveBoundary();
+
+      const req = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'POST',
+      );
+      req.flush(
+        {
+          errorCode: 'MemberOrchard.ZonesOutsideCorrectedBoundary',
+          title: 'Validation Error',
+          detail: 'RAW_BACKEND_SENTINEL_NEVER_LEAK',
+          status: 400,
+          traceId: 'TRACE-HOST-DOM-VI',
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      await savePromise;
+      fixture.detectChanges();
+
+      const toastSummary = fixture.nativeElement.querySelector('.p-toast-summary');
+      const toastDetail = fixture.nativeElement.querySelector('.p-toast-detail');
+
+      expect(toastSummary).toBeTruthy();
+      expect(toastSummary.textContent).toContain('Lỗi xác thực dữ liệu');
+
+      expect(toastDetail).toBeTruthy();
+      expect(toastDetail.textContent).toContain(
+        'Không thể thu nhỏ ranh giới: có một hoặc nhiều phân vùng nằm ngoài ranh giới mới.',
+      );
+      expect(toastDetail.textContent).toContain('Mã vết: TRACE-HOST-DOM-VI');
+      expect(toastDetail.textContent).not.toContain('RAW_BACKEND_SENTINEL_NEVER_LEAK');
+      expect(toastDetail.textContent).not.toContain('MemberOrchard.ZonesOutsideCorrectedBoundary');
+    });
+
+    it('R3-C: should render translated business error toast in actual unkeyed p-toast DOM in English', async () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', enCatalog, true);
+      translate.use('en');
+
+      const fixture = TestBed.createComponent(TestToastBoundaryHostComponent);
+      fixture.detectChanges();
+      await flushInit(fixture);
+
+      const component = fixture.componentInstance.boundaryComponent;
+      component.orchardId.set(orchardId);
+      component.rowVersion.set('VER1=');
+      component.onCoordinatesChange(mockCoords);
+      component.isValid.set(true);
+      fixture.detectChanges();
+
+      const savePromise = component.saveBoundary();
+
+      const req = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'POST',
+      );
+      req.flush(
+        {
+          errorCode: 'MemberOrchard.ZonesOutsideCorrectedBoundary',
+          title: 'Validation Error',
+          detail: 'RAW_BACKEND_SENTINEL_NEVER_LEAK',
+          status: 400,
+          traceId: 'TRACE-HOST-DOM-EN',
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      await savePromise;
+      fixture.detectChanges();
+
+      const toastSummary = fixture.nativeElement.querySelector('.p-toast-summary');
+      const toastDetail = fixture.nativeElement.querySelector('.p-toast-detail');
+
+      expect(toastSummary).toBeTruthy();
+      expect(toastSummary.textContent).toContain('Validation Error');
+
+      expect(toastDetail).toBeTruthy();
+      expect(toastDetail.textContent).toContain(
+        'Boundary adjustment rejected: some existing zones fall outside the new boundary.',
+      );
+      expect(toastDetail.textContent).toContain('Trace ID: TRACE-HOST-DOM-EN');
+      expect(toastDetail.textContent).not.toContain('RAW_BACKEND_SENTINEL_NEVER_LEAK');
+      expect(toastDetail.textContent).not.toContain('MemberOrchard.ZonesOutsideCorrectedBoundary');
+    });
+
+    it('R3-C: should render unmapped and indexed validation errors in actual p-toast DOM without truncation and with single traceId', async () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', viCatalog, true);
+      translate.use('vi');
+
+      const fixture = TestBed.createComponent(TestToastBoundaryHostComponent);
+      fixture.detectChanges();
+      await flushInit(fixture);
+
+      const component = fixture.componentInstance.boundaryComponent;
+      component.orchardId.set(orchardId);
+      component.rowVersion.set('VER1=');
+      component.onCoordinatesChange(mockCoords);
+      component.isValid.set(true);
+      fixture.detectChanges();
+
+      const savePromise = component.saveBoundary();
+
+      const req = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/boundary` &&
+          r.method === 'POST',
+      );
+      req.flush(
+        {
+          errorCode: 'Common.ValidationFailed',
+          title: 'Validation failed',
+          detail: 'RAW_DETAIL_NEVER_LEAK',
+          status: 400,
+          traceId: 'TRACE-UNMAPPED-DOM-SINGLE',
+          validationErrors: [
+            { field: 'coordinates[0]', code: 'MemberOrchard.Boundary.InvalidFormat' },
+            { field: '', code: 'MemberOrchard.Boundary.Required' },
+          ],
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      await savePromise;
+      fixture.detectChanges();
+
+      const toastDetail = fixture.nativeElement.querySelector('.p-toast-detail');
+      expect(toastDetail).toBeTruthy();
+      const text = toastDetail.textContent;
+
       expect(text).toContain('coordinates[0]: Định dạng GeoJSON ranh giới không hợp lệ.');
-      expect(text).toContain('Dữ liệu đã gửi không hợp lệ.');
-      expect(text).toContain('Trace ID: TRACE-HTTP-400-DOM');
+      expect(text).toContain('Hình học ranh giới là bắt buộc.');
+      expect(text).toContain('TRACE-UNMAPPED-DOM-SINGLE');
 
-      // Assert raw wire codes are NOT leaked into DOM
-      expect(text).not.toContain('MemberOrchard.Boundary.Required');
+      // Assert trace ID appears exactly ONCE in detail text
+      const matches = text.match(/TRACE-UNMAPPED-DOM-SINGLE/g);
+      expect(matches?.length).toBe(1);
+
+      // Raw codes must not leak
       expect(text).not.toContain('MemberOrchard.Boundary.InvalidFormat');
+      expect(text).not.toContain('MemberOrchard.Boundary.Required');
+      expect(text).not.toContain('RAW_DETAIL_NEVER_LEAK');
+    });
+
+    it('R3-C: should NOT render any p-toast message in DOM when request fails due to cancellation', async () => {
+      const fixture = TestBed.createComponent(TestToastBoundaryHostComponent);
+      fixture.detectChanges();
+      await flushInit(fixture);
+
+      const component = fixture.componentInstance.boundaryComponent;
+      component.orchardId.set(orchardId);
+      component.rowVersion.set('VER1=');
+      component.onCoordinatesChange(mockCoords);
+      component.isValid.set(true);
+      fixture.detectChanges();
+
+      vi.spyOn(boundaryService, 'saveBoundary').mockRejectedValue(
+        Object.assign(new Error('Operation cancelled by user'), { name: 'AttemptCancelledError' }),
+      );
+
+      await component.saveBoundary();
+      fixture.detectChanges();
+
+      const toastMsg = fixture.nativeElement.querySelector('.p-toast-message');
+      expect(toastMsg).toBeNull();
     });
 
     it('should translate ProblemDetails validation error codes through interceptor and service to Zone dialog DOM', async () => {
@@ -1655,8 +2065,10 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
           b.textContent?.includes('Reload') ||
           b.textContent?.includes('Tải lại') ||
           b.textContent?.includes('Retry Connection') ||
+          b.textContent?.includes('Thử lại') ||
           b.getAttribute('aria-label')?.includes('Reload') ||
-          b.getAttribute('aria-label')?.includes('Tải lại'),
+          b.getAttribute('aria-label')?.includes('Tải lại') ||
+          b.getAttribute('aria-label')?.includes('Thử lại'),
       );
       expect(reloadBtn).toBeTruthy();
 

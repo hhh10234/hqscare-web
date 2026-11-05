@@ -1,5 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { getBackendErrorMessageKey } from '@core/http/constants/http-error.constants';
+import {
+  getBackendErrorMessageKey,
+  TRACE_ID_SUFFIX_TEMPLATE,
+} from '@core/http/constants/http-error.constants';
 import {
   extractProblemDetails,
   extractValidationErrors,
@@ -7,6 +10,7 @@ import {
   isProblemDetails,
   ValidationErrors,
 } from '@core/http/utils/http-error.util';
+import { TranslateService } from '@ngx-translate/core';
 
 /**
  * Normalized structure representing an API or network error parsed from the HTTP pipeline.
@@ -250,13 +254,21 @@ function ensureResolvedValidationErrors(
  */
 export function parseOrchardError(err: unknown): ParsedOrchardError {
   if (
-    err instanceof Error &&
+    typeof err === 'object' &&
+    err !== null &&
+    'name' in err &&
     (err.name === 'SessionDiscardedError' || err.name === 'AttemptCancelledError')
   ) {
+    let detail = 'Session discarded';
+    if (err instanceof Error) {
+      detail = err.message;
+    } else if ('message' in err && typeof err.message === 'string') {
+      detail = err.message;
+    }
     return {
       status: -1,
       errorCode: 'Auth.SessionDiscarded',
-      detail: err.message,
+      detail,
       isSessionDiscarded: true,
     };
   }
@@ -350,4 +362,129 @@ export function parseOrchardError(err: unknown): ParsedOrchardError {
     status: 0,
     detail: err instanceof Error ? err.message : String(err),
   };
+}
+
+/**
+ * Standardized error representation prepared for PrimeNG toast dispatch.
+ */
+export interface FormattedToastError {
+  /** Localized summary title (e.g. Validation Error) */
+  summary: string;
+  /** Fully localized and sanitized error detail text */
+  detail: string;
+}
+
+/**
+ * Formats an unknown error or ProblemDetails into a localized toast message.
+ * Enforces code-first error resolution: known error codes are translated through catalog constants,
+ * raw server details/sentinels are never leaked when an error code is present,
+ * unmapped/form-level validation errors are comprehensively formatted and translated,
+ * and RFC 9457 traceId suffix is appended exactly once.
+ *
+ * @param {unknown} err - The error object to inspect.
+ * @param {TranslateService} translate - ngx-translate service instance for localized lookups.
+ * @param {string} [defaultSummaryKey='Validation Error'] - Translation key for toast summary.
+ * @returns {FormattedToastError | null} Object containing localized summary and detail, or null if error is cancelled or discarded.
+ */
+export function formatOrchardToastError(
+  err: unknown,
+  translate: TranslateService,
+  defaultSummaryKey = 'Validation Error',
+): FormattedToastError | null {
+  const parsed = parseOrchardError(err);
+  if (parsed.isSessionDiscarded) {
+    return null;
+  }
+  const summary = translate.instant(defaultSummaryKey) || defaultSummaryKey;
+
+  let detail: string;
+
+  // 1. If valid error code is present, resolve code-first translation.
+  // Raw server details or sentinels are NEVER used when an error code is present.
+  if (
+    parsed.errorCode &&
+    typeof parsed.errorCode === 'string' &&
+    parsed.errorCode.trim().length > 0
+  ) {
+    const rawCode = parsed.errorCode.trim();
+    const cleanCode = rawCode.startsWith('error.') ? rawCode.substring(6) : rawCode;
+
+    if (Object.prototype.hasOwnProperty.call(ORCHARD_VALIDATION_ERROR_MESSAGES, cleanCode)) {
+      const key = ORCHARD_VALIDATION_ERROR_MESSAGES[cleanCode];
+      detail = translate.instant(key) || key;
+    } else if (cleanCode === 'Common.ValidationFailed' || cleanCode === 'Common.ValidationError') {
+      if (parsed.unmappedErrors && parsed.unmappedErrors.length > 0) {
+        const formattedList = parsed.unmappedErrors.map((item) => {
+          const colonIdx = item.indexOf(': ');
+          if (colonIdx > 0) {
+            const field = item.substring(0, colonIdx);
+            const msg = item.substring(colonIdx + 2);
+            const translatedMsg = translate.instant(msg) || msg;
+            return `${field}: ${translatedMsg}`;
+          }
+          return translate.instant(item) || item;
+        });
+        detail = formattedList.join(', ');
+      } else {
+        const fallback =
+          getBackendErrorMessageKey('Common.ValidationFailed') ?? 'Submitted data is invalid.';
+        detail = translate.instant(fallback) || fallback;
+      }
+    } else {
+      const backendKey = getBackendErrorMessageKey(cleanCode);
+      if (backendKey) {
+        detail = translate.instant(backendKey) || backendKey;
+      } else if (parsed.unmappedErrors && parsed.unmappedErrors.length > 0) {
+        const formattedList = parsed.unmappedErrors.map((item) => {
+          const colonIdx = item.indexOf(': ');
+          if (colonIdx > 0) {
+            const field = item.substring(0, colonIdx);
+            const msg = item.substring(colonIdx + 2);
+            const translatedMsg = translate.instant(msg) || msg;
+            return `${field}: ${translatedMsg}`;
+          }
+          return translate.instant(item) || item;
+        });
+        detail = formattedList.join(', ');
+      } else {
+        const fallback =
+          getBackendErrorMessageKey('Common.ValidationFailed') ?? 'Submitted data is invalid.';
+        detail = translate.instant(fallback) || fallback;
+      }
+    }
+  } else if (parsed.unmappedErrors && parsed.unmappedErrors.length > 0) {
+    // 2. No specific errorCode, but unmapped form-level errors exist
+    const formattedList = parsed.unmappedErrors.map((item) => {
+      const colonIdx = item.indexOf(': ');
+      if (colonIdx > 0) {
+        const field = item.substring(0, colonIdx);
+        const msg = item.substring(colonIdx + 2);
+        const translatedMsg = translate.instant(msg) || msg;
+        return `${field}: ${translatedMsg}`;
+      }
+      return translate.instant(item) || item;
+    });
+    detail = formattedList.join(', ');
+  } else if (
+    parsed.detail &&
+    typeof parsed.detail === 'string' &&
+    parsed.detail.trim().length > 0
+  ) {
+    // 3. Fallback to server detail only when no error code is present
+    detail = translate.instant(parsed.detail) || parsed.detail;
+  } else {
+    // 4. Default generic fallback
+    const genericKey = 'Submitted data is invalid.';
+    detail = translate.instant(genericKey) || genericKey;
+  }
+
+  // Exactly one trace ID suffix
+  if (parsed.traceId && !detail.includes(parsed.traceId)) {
+    const traceSuffix =
+      translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId: parsed.traceId }) ||
+      ` (Trace ID: ${parsed.traceId})`;
+    detail = `${detail}${traceSuffix}`;
+  }
+
+  return { summary, detail };
 }

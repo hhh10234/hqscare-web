@@ -1,10 +1,12 @@
 <div
-  class="map-editor-container flex flex-col lg:flex-row gap-3 w-full flex-1 min-h-0 relative"
+  class="map-editor-container flex flex-col lg:flex-row w-full flex-1 min-h-0 relative"
+  [class.gap-0]="!isPanelOpen()"
+  [class.gap-3]="isPanelOpen()"
   [attr.aria-label]="title() || ('Geometry Map' | translate)"
 >
   <!-- Left Column: Map Viewport with integrated title header and toolbar -->
   <div
-    class="map-column h-auto sm:h-auto lg:h-full lg:flex-1 shrink-0 lg:shrink min-w-0 relative flex flex-col border-surface bg-surface-0 dark:bg-surface-900"
+    class="map-column h-auto sm:h-auto lg:h-full flex-1 min-w-0 relative flex flex-col border-surface bg-surface-0 dark:bg-surface-900"
   >
     <!-- Map Frame Top Border with Integrated Tab/Legend -->
     @if (title() || shouldShowValidation()) {
@@ -117,56 +119,87 @@
           ></button>
         </div>
 
-        <!-- Map Zoom Controls (Top-Right Inside Map, Stacked Vertically) -->
+        <!-- Map Viewport Controls (Top-Right Inside Map, Stacked Vertically) -->
         <div
-          class="map-zoom-dock absolute top-2 right-2 z-20 flex flex-col gap-1.5 p-1 bg-surface-0 dark:bg-surface-900 rounded-lg border border-surface shadow-sm"
-          role="group"
-          [attr.aria-label]="'Zoom controls' | translate"
+          class="map-viewport-controls absolute top-2 right-2 z-20 flex flex-col gap-2"
+          role="toolbar"
+          [attr.aria-label]="'Map viewport controls' | translate"
         >
-          <button
-            pButton
-            type="button"
-            icon="pi pi-plus"
-            severity="secondary"
-            size="small"
-            [text]="true"
-            class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-            (click)="zoomIn()"
-            [pTooltip]="'Zoom In' | translate"
-            tooltipPosition="left"
-            [title]="'Zoom In' | translate"
-            [attr.aria-label]="'Zoom In' | translate"
-          ></button>
+          <!-- Map Zoom Controls -->
+          <div
+            class="map-zoom-dock flex flex-col gap-1.5 p-1 bg-surface-0 dark:bg-surface-900 rounded-lg border border-surface shadow-sm"
+            role="group"
+            [attr.aria-label]="'Zoom controls' | translate"
+          >
+            <button
+              pButton
+              type="button"
+              icon="pi pi-plus"
+              severity="secondary"
+              size="small"
+              [text]="true"
+              class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+              (click)="zoomIn()"
+              [pTooltip]="'Zoom In' | translate"
+              tooltipPosition="left"
+              [title]="'Zoom In' | translate"
+              [attr.aria-label]="'Zoom In' | translate"
+            ></button>
 
-          <button
-            pButton
-            type="button"
-            icon="pi pi-minus"
-            severity="secondary"
-            size="small"
-            [text]="true"
-            class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-            (click)="zoomOut()"
-            [pTooltip]="'Zoom Out' | translate"
-            tooltipPosition="left"
-            [title]="'Zoom Out' | translate"
-            [attr.aria-label]="'Zoom Out' | translate"
-          ></button>
+            <button
+              pButton
+              type="button"
+              icon="pi pi-minus"
+              severity="secondary"
+              size="small"
+              [text]="true"
+              class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+              (click)="zoomOut()"
+              [pTooltip]="'Zoom Out' | translate"
+              tooltipPosition="left"
+              [title]="'Zoom Out' | translate"
+              [attr.aria-label]="'Zoom Out' | translate"
+            ></button>
 
-          <button
-            pButton
-            type="button"
-            icon="pi pi-expand"
-            severity="secondary"
-            size="small"
-            [text]="true"
-            class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-            (click)="fitExtent()"
-            [pTooltip]="'Fit to Extent' | translate"
-            tooltipPosition="left"
-            [title]="'Fit to Extent' | translate"
-            [attr.aria-label]="'Fit to Extent' | translate"
-          ></button>
+            <button
+              pButton
+              type="button"
+              icon="pi pi-expand"
+              severity="secondary"
+              size="small"
+              [text]="true"
+              class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+              (click)="fitExtent()"
+              [pTooltip]="'Fit to Extent' | translate"
+              tooltipPosition="left"
+              [title]="'Fit to Extent' | translate"
+              [attr.aria-label]="'Fit to Extent' | translate"
+            ></button>
+          </div>
+
+          <!-- Side Panel Toggle Control -->
+          <div
+            class="map-panel-toggle flex items-center p-1 bg-surface-0 dark:bg-surface-900 rounded-lg border border-surface shadow-sm"
+            role="group"
+            [attr.aria-label]="'Side panel controls' | translate"
+          >
+            <button
+              #panelToggleBtn
+              pButton
+              type="button"
+              [icon]="isPanelOpen() ? 'pi pi-chevron-right' : 'pi pi-list'"
+              severity="secondary"
+              size="small"
+              [text]="true"
+              class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+              (click)="togglePanel()"
+              [pTooltip]="(isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate"
+              tooltipPosition="left"
+              [title]="(isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate"
+              [attr.aria-label]="(isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate"
+              [attr.aria-expanded]="isPanelOpen()"
+            ></button>
+          </div>
         </div>
 
         <!-- Permanent OpenTopoMap & OpenStreetMap Attribution -->
@@ -363,8 +396,36 @@
 
   <!-- Right Column: Side Panel (Figma 2:405, 12:2507, 12:2993) -->
   <div
-    class="panel-column w-full lg:w-80 lg:max-w-sm flex-1 lg:flex-none min-h-0 flex flex-col border border-surface rounded-lg bg-surface-0 dark:bg-surface-900 shadow-sm overflow-hidden"
+    class="panel-column flex flex-col border border-surface rounded-lg bg-surface-0 dark:bg-surface-900 shadow-sm overflow-hidden"
+    [class.panel-open]="isPanelOpen()"
+    [class.panel-closed]="!isPanelOpen()"
+    [class.panel-collapsed-hidden]="isPanelCollapsed()"
+    [attr.inert]="!isPanelOpen() ? '' : null"
+    [attr.aria-hidden]="!isPanelOpen()"
+    (transitionend)="onPanelTransitionEnd($event)"
   >
+    <div
+      class="panel-top-bar flex items-center justify-between px-3 py-1.5 border-b border-surface bg-surface-50 dark:bg-surface-900 text-xs font-semibold text-color shrink-0"
+    >
+      <span class="truncate">{{
+        (entityType() === 'zone' ? 'Zone Details' : 'Boundary Coordinates') | translate
+      }}</span>
+      <button
+        pButton
+        type="button"
+        icon="pi pi-chevron-right"
+        severity="secondary"
+        size="small"
+        [text]="true"
+        class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+        (click)="closePanel()"
+        [pTooltip]="'Close panel' | translate"
+        tooltipPosition="left"
+        [title]="'Close panel' | translate"
+        [attr.aria-label]="'Close panel' | translate"
+      ></button>
+    </div>
+
     <ng-content select="[editor-header]"></ng-content>
 
     <div class="panel-body flex-1 min-h-0 overflow-y-auto">

@@ -1,4 +1,4 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -645,6 +645,16 @@ describe('OrchardZonesComponent', () => {
     expect(component.isDialogOpen()).toBe(true);
   });
 
+  it('should not render a permanent Reload button in the page header', async () => {
+    await setupTestBed(validOrchardId);
+    await flushInit();
+
+    const header = fixture.nativeElement.querySelector('header');
+    expect(header).toBeTruthy();
+    const headerReloadBtn = header.querySelector('button');
+    expect(headerReloadBtn).toBeNull();
+  });
+
   it('should open reconcile dialog and reconcile unknown outcome upon explicit executeReconcile', async () => {
     await setupTestBed(validOrchardId);
     component.orchardId.set(validOrchardId);
@@ -991,6 +1001,55 @@ describe('OrchardZonesComponent', () => {
       expect(component.isDialogOpen()).toBe(true);
       expect(component.dialogZoneCode()).toBe('ZONE-DRAFT2');
       expect(component.dialogZoneName()).toBe('Name 2');
+    });
+
+    it('R3-A: should not dispatch component toast when saveZoneFromDialog encounters AttemptCancelledError or SessionDiscardedError within unchanged epoch', async () => {
+      mockAuth.sessionState.set('authenticated');
+      mockAuth.currentRole.set('OrchardOwner');
+      mockAuth.sessionEpoch.set(1);
+
+      await setupTestBed(validOrchardId);
+      await flushInit();
+
+      const msgService = component['messageService'];
+      const messageSpy = msgService ? vi.spyOn(msgService, 'add') : null;
+
+      // 1. Create mode with AttemptCancelledError
+      component.openCreateDialog();
+      component.dialogZoneCode.set('ZONE-CANCEL-1');
+      component.dialogZoneName.set('Name Cancel');
+      component.dialogCoordinates.set(mockCoords);
+      component.dialogIsGeometryValid.set(true);
+
+      const cancelErr = Object.assign(new Error('Operation cancelled by consumer'), {
+        name: 'AttemptCancelledError',
+      });
+      vi.spyOn(zoneService, 'createZone').mockRejectedValue(cancelErr);
+
+      await component.saveZoneFromDialog();
+      fixture.detectChanges();
+
+      if (messageSpy) {
+        expect(messageSpy).not.toHaveBeenCalled();
+      }
+
+      // 2. Edit mode with SessionDiscardedError
+      component.openEditDialog(mockZone);
+      component.dialogZoneName.set('Updated Name');
+      component.dialogCoordinates.set(mockCoords);
+      component.dialogIsGeometryValid.set(true);
+
+      const discardErr = Object.assign(new Error('Session discarded by consumer'), {
+        name: 'SessionDiscardedError',
+      });
+      vi.spyOn(zoneService, 'updateZone').mockRejectedValue(discardErr);
+
+      await component.saveZoneFromDialog();
+      fixture.detectChanges();
+
+      if (messageSpy) {
+        expect(messageSpy).not.toHaveBeenCalled();
+      }
     });
 
     it('R6-A: should cleanly handle component destruction during in-flight delete operation', async () => {
@@ -1447,13 +1506,9 @@ describe('OrchardZonesComponent', () => {
         expect(zoneService.traceId()).toBe(testTraceId);
         expect(component.traceId()).toBe(testTraceId);
 
-        // 2. DOM Banner verification: translated message and traceId displayed
+        // 2. DOM Banner verification: redundant BUSINESS_ERROR_409 banner removed (toast owner)
         const bannerEl = fixture.nativeElement.querySelector('p-message[severity="error"]');
-        expect(bannerEl).not.toBeNull();
-        const bannerText = bannerEl?.textContent ?? '';
-        expect(bannerText).toContain('Không thể xóa phân vùng có dữ liệu lịch sử.');
-        expect(bannerText).not.toContain('Zone.CannotDeleteWithHistory');
-        expect(bannerText).toContain(`Mã vết: ${testTraceId}`);
+        expect(bannerEl).toBeNull();
 
         // 3. Zone preservation: item is NOT removed from state or DOM, dialog retains target on failure
         expect(component.zones().length).toBe(1);
@@ -1479,9 +1534,6 @@ describe('OrchardZonesComponent', () => {
         expect(component.formatBusinessError('Zone.UnknownRule')).toBe(
           'Submitted data is invalid.',
         );
-        const enBannerText =
-          fixture.nativeElement.querySelector('p-message[severity="error"]')?.textContent ?? '';
-        expect(enBannerText).toContain(`Trace ID: ${testTraceId}`);
 
         // Revert to vi for subsequent tests
         translate.use('vi');
@@ -2864,6 +2916,47 @@ describe('OrchardZonesComponent', () => {
           expect(toastSpy).not.toHaveBeenCalled();
         });
 
+        it('R1: should dispatch error toast on 400 validation error in saveZoneFromDialog and suppress when HandledHttpError', async () => {
+          const messageService = TestBed.inject(MessageService);
+          const toastSpy = vi.spyOn(messageService, 'add');
+
+          component.openCreateDialog();
+          component.dialogZoneCode.set('Z-TEST');
+          component.dialogZoneName.set('Test Zone');
+          component.dialogCoordinates.set(mockCoords);
+          component.dialogIsGeometryValid.set(true);
+
+          // 1. HTTP 400 validation error (not handled by interceptor)
+          const http400 = new HttpErrorResponse({
+            status: 400,
+            error: {
+              errorCode: 'Validation.Failed',
+              detail: 'Boundary.RingInvalid',
+              traceId: 'TRC-400-TEST',
+            },
+          });
+          vi.spyOn(zoneService, 'createZone').mockRejectedValue(http400);
+
+          await component.saveZoneFromDialog();
+          expect(toastSpy).toHaveBeenCalledWith(
+            expect.objectContaining({
+              severity: 'error',
+              detail: expect.stringContaining('TRC-400-TEST'),
+            }),
+          );
+          expect(toastSpy.mock.calls[0][0].detail).toContain('Dữ liệu gửi lên không hợp lệ.');
+          expect(toastSpy.mock.calls[0][0].detail).not.toContain('Boundary.RingInvalid');
+
+          toastSpy.mockClear();
+
+          // 2. HandledHttpError (handled by interceptor)
+          const handledErr = new HandledHttpError(new HttpErrorResponse({ status: 409 }));
+          vi.spyOn(zoneService, 'createZone').mockRejectedValue(handledErr);
+
+          await component.saveZoneFromDialog();
+          expect(toastSpy).not.toHaveBeenCalled();
+        });
+
         it('should preserve zone draft geometry, form validity, view, and vector features across base map toggle ON/OFF', async () => {
           component.openCreateDialog();
           component.dialogZoneCode.set('ZONE-BASEMAP-TEST');
@@ -2943,6 +3036,31 @@ describe('OrchardZonesComponent', () => {
           expect(component.dialogZoneCode()).toBe('ZONE-BASEMAP-TEST');
           expect(component.dialogZoneName()).toBe('Basemap Test Zone');
           expect(component.isDialogFormValid()).toBe(true);
+        });
+
+        it('should bind authoritative initial fit properties and side panel state to map editor in zones view', async () => {
+          component.panelMode.set('list');
+          component.orchardId.set(validOrchardId);
+          fixture.detectChanges();
+          await fixture.whenStable();
+
+          const mapEditorDe = fixture.debugElement.query(By.directive(MapEditorComponent));
+          expect(mapEditorDe).toBeTruthy();
+          const mapEditor = mapEditorDe.componentInstance;
+          if (!(mapEditor instanceof MapEditorComponent)) {
+            throw new Error('Expected mapEditor to be MapEditorComponent');
+          }
+
+          expect(mapEditor.isDataReady()).toBe(true);
+          expect(mapEditor.contextEpoch()).toBe(component.contextEpoch());
+          expect(mapEditor.isPanelOpen()).toBe(false);
+
+          // Opening create dialog opens panel
+          component.openCreateDialog();
+          fixture.detectChanges();
+          await fixture.whenStable();
+
+          expect(component.isPanelOpen()).toBe(true);
         });
       });
     });

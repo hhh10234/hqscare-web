@@ -20,6 +20,8 @@ export interface AppNavMenuItem extends MenuItem {
   items?: AppNavMenuItem[];
   /** Adapted target router destination for custom navigation templates. */
   targetRoute?: string;
+  /** Whether this menu item is a child/nested item within a group or submenu. */
+  isChild?: boolean;
 }
 
 /**
@@ -198,7 +200,7 @@ export function analyzeActiveRoute(
  * @param {ReadonlySet<string> | undefined} expandedItemIds - The set of item IDs that should be expanded in the UI.
  * @param {(() => void) | undefined} onItemSelect - Callback when an item is selected.
  * @param {((itemId: string) => void) | undefined} onToggleExpand - Callback when an item with children is toggled.
- * @param {boolean} isSubItem - Whether items in this level are rendered as nested sub-menu items.
+ * @param {boolean} [isChild=false] - Whether items in this level are rendered as child/nested items.
  * @returns {AppNavMenuItem[]} Structured PrimeNG menu items with active state and styling classes.
  */
 function convertTreeToMenuItems(
@@ -209,6 +211,7 @@ function convertTreeToMenuItems(
   expandedItemIds: ReadonlySet<string> | undefined,
   onItemSelect?: () => void,
   onToggleExpand?: (itemId: string) => void,
+  isChild = false,
 ): AppNavMenuItem[] {
   const items: AppNavMenuItem[] = [];
 
@@ -229,6 +232,7 @@ function convertTreeToMenuItems(
           expandedItemIds,
           onItemSelect,
           onToggleExpand,
+          true,
         )
       : undefined;
 
@@ -245,6 +249,7 @@ function convertTreeToMenuItems(
       isCurrentRoute: isCurrent,
       isAncestorActive: isAncestor,
       expanded,
+      isChild,
       styleClass: `app-nav-item${isCurrent ? ' current-route' : isAncestor ? ' ancestor-active' : ''}`,
       items: childItems,
       routerLink: node.routerLink,
@@ -306,6 +311,7 @@ export function buildContextualOrchardMenuItems(
     routerLink: url,
     isCurrentRoute: isActive,
     isMissingContext: false,
+    isChild: true,
     styleClass: `app-nav-item${isActive ? ' current-route' : ''}`,
     command: () => options.onItemSelect?.(),
   });

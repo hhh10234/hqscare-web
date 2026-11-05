@@ -492,5 +492,11 @@
   "Only enable for non-sensitive locations.": "Chỉ bật tại vị trí không nhạy cảm.",
   "Enable": "Kích hoạt",
   "contributors,": "người đóng góp,",
-  "map style:": "kiểu bản đồ:"
+  "map style:": "kiểu bản đồ:",
+  "Expand panel": "Mở rộng bảng điều khiển",
+  "Collapse panel": "Thu gọn bảng điều khiển",
+  "Close panel": "Đóng bảng điều khiển",
+  "Side panel controls": "Điều khiển bảng bên",
+  "Zone Details": "Chi tiết phân vùng",
+  "Boundary Coordinates": "Tọa độ ranh giới"
 }

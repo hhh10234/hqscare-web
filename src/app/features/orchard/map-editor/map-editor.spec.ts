@@ -986,7 +986,7 @@ describe('MapEditorComponent', () => {
     it('should confirm privacy notice on native Enable button click, attach TileLayer at index 0, render attribution, and preserve vector layers', () => {
       const mapInstance = Reflect.get(component, 'mapInstance');
       const initialLayers = mapInstance.getLayers().getArray();
-      expect(initialLayers.length).toBe(2);
+      expect(initialLayers.length).toBe(3);
 
       const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
       toggleBtn.click();
@@ -1011,10 +1011,11 @@ describe('MapEditorComponent', () => {
       expect(component.showTilePrivacyNotice()).toBe(false);
 
       const updatedLayers = mapInstance.getLayers().getArray();
-      expect(updatedLayers.length).toBe(3);
+      expect(updatedLayers.length).toBe(4);
       expect(updatedLayers[0]).toBe(Reflect.get(component, 'tileLayer'));
       expect(updatedLayers[1]).toBe(Reflect.get(component, 'backgroundLayer'));
       expect(updatedLayers[2]).toBe(Reflect.get(component, 'vectorLayer'));
+      expect(updatedLayers[3]).toBe(Reflect.get(component, 'highlightLayer'));
 
       const viewport = fixture.nativeElement.querySelector('.map-viewport');
       expect(viewport.classList.contains('offline-grid')).toBe(false);
@@ -1107,7 +1108,7 @@ describe('MapEditorComponent', () => {
       fixture.detectChanges();
 
       const mapInstance = Reflect.get(component, 'mapInstance');
-      expect(mapInstance.getLayers().getArray().length).toBe(3);
+      expect(mapInstance.getLayers().getArray().length).toBe(4);
 
       const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
       toggleBtn.click(); // toggles OFF
@@ -1116,9 +1117,10 @@ describe('MapEditorComponent', () => {
       expect(component.isTilesEnabled()).toBe(false);
 
       const currentLayers = mapInstance.getLayers().getArray();
-      expect(currentLayers.length).toBe(2);
+      expect(currentLayers.length).toBe(3);
       expect(currentLayers[0]).toBe(Reflect.get(component, 'backgroundLayer'));
       expect(currentLayers[1]).toBe(Reflect.get(component, 'vectorLayer'));
+      expect(currentLayers[2]).toBe(Reflect.get(component, 'highlightLayer'));
 
       const viewport = fixture.nativeElement.querySelector('.map-viewport');
       expect(viewport.classList.contains('offline-grid')).toBe(true);
@@ -1666,6 +1668,471 @@ describe('MapEditorComponent', () => {
       expect(component.showTilePrivacyNotice()).toBe(true);
       expect(component.isTilesEnabled()).toBe(false);
       expect(fetchHistory.length).toBe(0);
+    });
+  });
+
+  describe('Selection, Fit & Dedup Protocol (§4.7 Delta UX)', () => {
+    it('should not fit if isDataReady is false, and fit initialFitCoordinates once when isDataReady is true and container has positive size', () => {
+      const map = Reflect.get(component, 'mapInstance');
+      const view = map.getView();
+      const fitSpy = vi.spyOn(view, 'fit');
+
+      const container = fixture.nativeElement.querySelector('.map-viewport');
+      if (container) {
+        Object.defineProperty(container, 'clientWidth', { configurable: true, value: 800 });
+        Object.defineProperty(container, 'clientHeight', { configurable: true, value: 600 });
+      }
+
+      // isDataReady is false initially
+      componentRef.setInput('isDataReady', false);
+      componentRef.setInput('initialFitCoordinates', validPolygonCoords);
+      componentRef.setInput('contextEpoch', 1);
+      fixture.detectChanges();
+
+      component.tryAuthoritativeFit();
+      expect(fitSpy).not.toHaveBeenCalled();
+
+      // isDataReady is true -> fits once
+      componentRef.setInput('isDataReady', true);
+      fixture.detectChanges();
+
+      component.tryAuthoritativeFit();
+      expect(fitSpy).toHaveBeenCalledTimes(1);
+
+      // Subsequent call in the same epoch should not fit again
+      component.tryAuthoritativeFit();
+      expect(fitSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should guard against view hijacking if user has panned or zoomed before data is ready', () => {
+      const map = Reflect.get(component, 'mapInstance');
+      const view = map.getView();
+      const fitSpy = vi.spyOn(view, 'fit');
+
+      const container = fixture.nativeElement.querySelector('.map-viewport');
+      if (container) {
+        Object.defineProperty(container, 'clientWidth', { configurable: true, value: 800 });
+        Object.defineProperty(container, 'clientHeight', { configurable: true, value: 600 });
+      }
+
+      componentRef.setInput('contextEpoch', 1);
+      componentRef.setInput('isDataReady', false);
+      componentRef.setInput('initialFitCoordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      // User interacts via native pointerdrag gesture
+      map.dispatchEvent({ type: 'pointerdrag' });
+      expect(Reflect.get(component, 'userHasInteracted')).toBe(true);
+
+      // Now data arrives in the same epoch 1
+      componentRef.setInput('isDataReady', true);
+      fixture.detectChanges();
+
+      component.tryAuthoritativeFit();
+      expect(fitSpy).not.toHaveBeenCalled();
+
+      // Advancing contextEpoch resets userHasInteracted
+      componentRef.setInput('contextEpoch', 2);
+      fixture.detectChanges();
+      expect(Reflect.get(component, 'userHasInteracted')).toBe(false);
+    });
+
+    it('should collapse adjacent coincident pair in projected space during edit while preserving canonical untouched coordinates', () => {
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.setMode('modify');
+      fixture.detectChanges();
+
+      const emittedCoordsList: PolygonCoordinates[] = [];
+      component.coordinatesChange.subscribe((c) => emittedCoordsList.push(c));
+
+      const modifyInteraction = Reflect.get(component, 'activeModifyInteraction');
+      modifyInteraction.dispatchEvent('modifystart');
+
+      const source = Reflect.get(component, 'vectorSource');
+      const feature = source.getFeatures()[0];
+      const geom = feature.getGeometry();
+      const coords = geom.getCoordinates();
+
+      // Make vertex 1 coincident with vertex 0 in projected coordinates
+      coords[0][1] = [coords[0][0][0], coords[0][0][1]];
+      geom.setCoordinates(coords);
+
+      modifyInteraction.dispatchEvent('modifyend');
+
+      const latest = emittedCoordsList[emittedCoordsList.length - 1];
+      const ring = latest && latest.length > 0 ? latest[0] : [];
+      // Ring was 5 positions [p0, p1, p2, p3, p0], collapsed pair reduces to 4 positions [p0, p2, p3, p0]
+      expect(ring.length).toBe(4);
+    });
+
+    it('should rollback both model and canvas feature if distinct vertices excluding closure falls below 3 after deduplication', () => {
+      // 4-position triangle [p0, p1, p2, p0]
+      const triangleCoords: PolygonCoordinates = [
+        [
+          [106.68, 10.77],
+          [106.69, 10.77],
+          [106.69, 10.78],
+          [106.68, 10.77],
+        ],
+      ];
+      componentRef.setInput('coordinates', triangleCoords);
+      component.setMode('modify');
+      fixture.detectChanges();
+
+      const emittedCoordsList: PolygonCoordinates[] = [];
+      component.coordinatesChange.subscribe((c) => emittedCoordsList.push(c));
+
+      const modifyInteraction = Reflect.get(component, 'activeModifyInteraction');
+      modifyInteraction.dispatchEvent('modifystart');
+
+      const source = Reflect.get(component, 'vectorSource');
+      const feature = source.getFeatures()[0];
+      const geom = feature.getGeometry();
+      const preEditCoords: number[][][] = geom.getCoordinates();
+
+      // Make vertex 1 coincident with vertex 0, leaving only 2 distinct vertices [p0, p2]
+      const modCoords: number[][][] = preEditCoords.map((ring) => ring.map((pt) => [pt[0], pt[1]]));
+      modCoords[0][1] = [modCoords[0][0][0], modCoords[0][0][1]];
+      geom.setCoordinates(modCoords);
+
+      modifyInteraction.dispatchEvent('modifyend');
+
+      // Model must not emit invalid coords and remains original triangle
+      if (emittedCoordsList.length > 0) {
+        expect(emittedCoordsList[emittedCoordsList.length - 1]).toEqual(triangleCoords);
+      } else {
+        expect(component.coordinates()).toEqual(triangleCoords);
+      }
+      // Canvas feature geometry must be rolled back to preEditProjected
+      expect(geom.getCoordinates()).toEqual(preEditCoords);
+    });
+
+    it('should toggle side panel state and transition classes on button click', () => {
+      expect(component.isPanelOpen()).toBe(false);
+
+      const panel = fixture.nativeElement.querySelector('.panel-column');
+      expect(panel.classList.contains('panel-closed')).toBe(true);
+      expect(panel.getAttribute('inert')).not.toBeNull();
+
+      // Toggle panel open
+      component.togglePanel();
+      fixture.detectChanges();
+
+      expect(component.isPanelOpen()).toBe(true);
+      expect(panel.classList.contains('panel-open')).toBe(true);
+      expect(panel.getAttribute('inert')).toBeNull();
+
+      // Close panel
+      component.closePanel();
+      fixture.detectChanges();
+
+      expect(component.isPanelOpen()).toBe(false);
+      expect(panel.classList.contains('panel-closed')).toBe(true);
+      expect(panel.getAttribute('inert')).not.toBeNull();
+    });
+
+    it('R3-B: should filter out child bubbling transitionend events and only collapse panel when panel element itself finishes leave transition', () => {
+      const panel = fixture.nativeElement.querySelector('.panel-column');
+      const childEl = document.createElement('div');
+      panel.appendChild(childEl);
+
+      // Open panel
+      component.openPanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.isPanelCollapsed()).toBe(false);
+
+      // Initiate close
+      component.closePanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(false);
+      // isPanelCollapsed should NOT be true yet until transitionend on panel itself
+      expect(component.isPanelCollapsed()).toBe(false);
+
+      // 1. Simulating bubbling transitionend event from child element
+      const bubblingEvent = new Event('transitionend', { bubbles: true });
+      Object.defineProperty(bubblingEvent, 'propertyName', { value: 'opacity' });
+      childEl.dispatchEvent(bubblingEvent);
+      expect(component.isPanelCollapsed()).toBe(false);
+
+      // 2. Simulating irrelevant property on panel itself
+      const irrelevantEvent = new Event('transitionend');
+      Object.defineProperty(irrelevantEvent, 'propertyName', { value: 'color' });
+      panel.dispatchEvent(irrelevantEvent);
+      expect(component.isPanelCollapsed()).toBe(false);
+
+      // 3. Simulating valid property (width/max-height/opacity) directly on panel element
+      const validEvent = new Event('transitionend');
+      Object.defineProperty(validEvent, 'propertyName', { value: 'width' });
+      panel.dispatchEvent(validEvent);
+      expect(component.isPanelCollapsed()).toBe(true);
+
+      panel.removeChild(childEl);
+    });
+
+    it('R4-A: should collapse panel and apply panel-collapsed-hidden when mobile leave transition completes on opacity', () => {
+      const panel = fixture.nativeElement.querySelector('.panel-column');
+      component.openPanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.isPanelCollapsed()).toBe(false);
+
+      // Initiate close (leave animation)
+      component.closePanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(false);
+      // During leave transition, isPanelCollapsed is false so content is preserved
+      expect(component.isPanelCollapsed()).toBe(false);
+      expect(panel.classList.contains('panel-closed')).toBe(true);
+      expect(panel.classList.contains('panel-collapsed-hidden')).toBe(false);
+
+      // Transitionend on opacity completes mobile leave
+      const opacityEvent = new Event('transitionend');
+      Object.defineProperty(opacityEvent, 'propertyName', { value: 'opacity' });
+      panel.dispatchEvent(opacityEvent);
+      fixture.detectChanges();
+
+      expect(component.isPanelCollapsed()).toBe(true);
+      expect(panel.classList.contains('panel-collapsed-hidden')).toBe(true);
+    });
+
+    it('should perform singleclick hit-test within 14px tolerance on editable polygon to select ring and open panel', () => {
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.setMode('view');
+      fixture.detectChanges();
+
+      expect(component.isPanelOpen()).toBe(false);
+
+      const map = Reflect.get(component, 'mapInstance');
+      const source = Reflect.get(component, 'vectorSource');
+      const feature = source.getFeatures()[0];
+
+      // Mock forEachFeatureAtPixel to return the feature
+      vi.spyOn(map, 'forEachFeatureAtPixel').mockImplementation((pixel, callback) => {
+        if (typeof callback === 'function') {
+          return callback(feature, Reflect.get(component, 'vectorLayer'));
+        }
+        return undefined;
+      });
+
+      const geom = feature.getGeometry();
+      const ringCoords = geom.getCoordinates()[0];
+      // Pick a point exactly on the first edge
+      const edgePoint = ringCoords[0];
+
+      map.dispatchEvent({
+        type: 'singleclick',
+        coordinate: edgePoint,
+        pixel: [100, 100],
+      });
+      fixture.detectChanges();
+
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.selectedRingIndex()).toBe(0);
+    });
+
+    it('should preserve pre-existing adjacent coincident pairs when a new vertex is inserted before them', () => {
+      // Baseline polygon with a pre-existing duplicate pair [p1, p1]:
+      // [p0, p1, p1, p2, p3, p0] -> 6 points
+      const coordsWithDuplicate: PolygonCoordinates = [
+        [
+          [106.68, 10.77],
+          [106.69, 10.77],
+          [106.69, 10.77], // Pre-existing duplicate
+          [106.69, 10.78],
+          [106.68, 10.78],
+          [106.68, 10.77],
+        ],
+      ];
+      componentRef.setInput('coordinates', coordsWithDuplicate);
+      component.setMode('modify');
+      fixture.detectChanges();
+
+      const emittedCoordsList: PolygonCoordinates[] = [];
+      component.coordinatesChange.subscribe((c) => emittedCoordsList.push(c));
+
+      const modifyInteraction = Reflect.get(component, 'activeModifyInteraction');
+      modifyInteraction.dispatchEvent('modifystart');
+
+      const source = Reflect.get(component, 'vectorSource');
+      const feature = source.getFeatures()[0];
+      const geom = feature.getGeometry();
+      const coords = geom.getCoordinates();
+
+      // Insert new vertex between p0 and p1: [p0, newPt, p1, p1, p2, p3, p0] -> 7 points
+      const p0 = coords[0][0];
+      const p1 = coords[0][1];
+      const insertedPt = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+      coords[0].splice(1, 0, insertedPt);
+      geom.setCoordinates(coords);
+
+      modifyInteraction.dispatchEvent('modifyend');
+
+      expect(emittedCoordsList.length).toBeGreaterThan(0);
+      const latest = emittedCoordsList[emittedCoordsList.length - 1];
+      const ring = latest[0];
+      // Expected 7 positions because pre-existing duplicate pair was not erroneously collapsed!
+      expect(ring.length).toBe(7);
+    });
+
+    it('R2-C: should preserve pre-existing coincident vertex pair when both vertices are moved together to a new position', () => {
+      // Baseline polygon with a pre-existing duplicate pair [p1, p1]:
+      // [p0, p1, p1, p2, p3, p0] -> 6 positions
+      const coordsWithDuplicate: PolygonCoordinates = [
+        [
+          [106.68, 10.77],
+          [106.69, 10.77],
+          [106.69, 10.77], // Pre-existing duplicate pair at index 1 and 2
+          [106.69, 10.78],
+          [106.68, 10.78],
+          [106.68, 10.77],
+        ],
+      ];
+      componentRef.setInput('coordinates', coordsWithDuplicate);
+      component.setMode('modify');
+      fixture.detectChanges();
+
+      const emittedCoordsList: PolygonCoordinates[] = [];
+      component.coordinatesChange.subscribe((c) => emittedCoordsList.push(c));
+
+      const modifyInteraction = Reflect.get(component, 'activeModifyInteraction');
+      modifyInteraction.dispatchEvent('modifystart');
+
+      const source = Reflect.get(component, 'vectorSource');
+      const feature = source.getFeatures()[0];
+      const geom = feature.getGeometry();
+      const coords = geom.getCoordinates();
+
+      // Move both vertices of the duplicate pair (index 1 and 2) together by a delta
+      const deltaX = 100;
+      const deltaY = 100;
+      coords[0][1] = [coords[0][1][0] + deltaX, coords[0][1][1] + deltaY];
+      coords[0][2] = [coords[0][2][0] + deltaX, coords[0][2][1] + deltaY];
+      geom.setCoordinates(coords);
+
+      modifyInteraction.dispatchEvent('modifyend');
+
+      expect(emittedCoordsList.length).toBeGreaterThan(0);
+      const latest = emittedCoordsList[emittedCoordsList.length - 1];
+      const ring = latest[0];
+      // R2-C regression: Must remain 6 positions because pre-existing pair was moved together!
+      expect(ring.length).toBe(6);
+      expect(ring[1]).toEqual(ring[2]);
+    });
+
+    it('R2-D: should manage enter/leave lifecycle, collapsing height on transitionend and immediately on reduced motion', () => {
+      expect(component.isPanelOpen()).toBe(false);
+      expect(component.isPanelCollapsed()).toBe(true);
+
+      const panel = fixture.nativeElement.querySelector('.panel-column');
+      expect(panel.classList.contains('panel-closed')).toBe(true);
+      expect(panel.classList.contains('panel-collapsed-hidden')).toBe(true);
+
+      // 1. Open panel
+      component.openPanel();
+      fixture.detectChanges();
+
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.isPanelCollapsed()).toBe(false);
+      expect(panel.classList.contains('panel-open')).toBe(true);
+      expect(panel.classList.contains('panel-collapsed-hidden')).toBe(false);
+
+      // 2. Close panel: starts leave transition (isPanelCollapsed remains false until transitionend)
+      component.closePanel();
+      fixture.detectChanges();
+
+      expect(component.isPanelOpen()).toBe(false);
+      expect(panel.classList.contains('panel-closed')).toBe(true);
+      // During leave transition, height is preserved so fade animation plays smoothly
+      expect(component.isPanelCollapsed()).toBe(false);
+      expect(panel.classList.contains('panel-collapsed-hidden')).toBe(false);
+
+      // 3. Trigger transitionend: completes leave lifecycle and collapses height
+      component.onPanelTransitionEnd(
+        new TransitionEvent('transitionend', { propertyName: 'width' }),
+      );
+      fixture.detectChanges();
+
+      expect(component.isPanelCollapsed()).toBe(true);
+      expect(panel.classList.contains('panel-collapsed-hidden')).toBe(true);
+    });
+
+    it('should update highlight layer on ring selection and clear highlight when contextEpoch resets', () => {
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.setMode('view');
+      fixture.detectChanges();
+
+      const highlightSource = Reflect.get(component, 'highlightSource');
+      expect(highlightSource.getFeatures().length).toBe(1); // Default ring 0 highlighted
+
+      // Reset contextEpoch
+      componentRef.setInput('contextEpoch', 99);
+      fixture.detectChanges();
+
+      // Highlight should be reset
+      expect(component.selectedRingIndex()).toBe(0);
+    });
+
+    it('should handle Escape key to close panel and restore focus to toggle button', () => {
+      component.openPanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(true);
+
+      const toggleBtn = component.panelToggleBtn();
+      expect(toggleBtn).toBeDefined();
+      if (!toggleBtn) {
+        throw new Error('Toggle button not found');
+      }
+      const focusSpy = vi.spyOn(toggleBtn.nativeElement, 'focus');
+
+      const escapeEvent = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      component.handleEscapeKey(escapeEvent);
+      fixture.detectChanges();
+
+      expect(component.isPanelOpen()).toBe(false);
+      expect(focusSpy).toHaveBeenCalled();
+    });
+
+    it('should update map size on panel transitionend', () => {
+      const map = Reflect.get(component, 'mapInstance');
+      const updateSizeSpy = vi.spyOn(map, 'updateSize');
+
+      const transitionEvent = new TransitionEvent('transitionend', { propertyName: 'width' });
+      component.onPanelTransitionEnd(transitionEvent);
+
+      expect(updateSizeSpy).toHaveBeenCalled();
+    });
+
+    it('should not open panel on singleclick if hit test exceeds 14px or in non-view mode', () => {
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.setMode('view');
+      fixture.detectChanges();
+
+      const map = Reflect.get(component, 'mapInstance');
+      // Miss click outside tolerance
+      vi.spyOn(map, 'forEachFeatureAtPixel').mockReturnValue(undefined);
+
+      map.dispatchEvent({
+        type: 'singleclick',
+        coordinate: [0, 0],
+        pixel: [10, 10],
+      });
+      fixture.detectChanges();
+
+      expect(component.isPanelOpen()).toBe(false);
+
+      // In modify mode, singleclick should not open panel
+      component.setMode('modify');
+      fixture.detectChanges();
+
+      map.dispatchEvent({
+        type: 'singleclick',
+        coordinate: [100, 100],
+        pixel: [100, 100],
+      });
+      fixture.detectChanges();
+
+      expect(component.isPanelOpen()).toBe(false);
     });
   });
 });

@@ -30,6 +30,7 @@ import {
 } from '../models/orchard-geo.model';
 import { OrchardBoundaryService } from '../services/orchard-boundary.service';
 import { OrchardContextService } from '../services/orchard-context.service';
+import { formatOrchardToastError } from '../utils/orchard-error.util';
 import { areCoordinatesEqual, deepCloneCoordinates } from '../utils/orchard-geo.util';
 
 /**
@@ -70,6 +71,13 @@ export class OrchardBoundaryComponent implements OnInit, OnDestroy, HasUnsavedCh
   readonly mapMode = signal<MapInteractionMode>('view');
   readonly isReconcileConfirmOpen = signal<boolean>(false);
   readonly isReconciling = signal<boolean>(false);
+  readonly isPanelOpen = signal<boolean>(false);
+  readonly contextEpoch = signal<number>(0);
+
+  readonly canonicalCoordinates = computed(() => this.boundaryService.canonicalCoordinates());
+  readonly isDataReady = computed(
+    () => !this.isLoading() && !this.loadError() && this.contextService.isReady(),
+  );
 
   private pendingDiscardResolver: ((result: boolean) => void) | null = null;
 
@@ -214,6 +222,7 @@ export class OrchardBoundaryComponent implements OnInit, OnDestroy, HasUnsavedCh
   invalidateComponentContext(): void {
     ++this.loadGeneration;
     ++this.saveGeneration;
+    this.contextEpoch.update((e) => e + 1);
     this.isReconciling.set(false);
     this.isReconcileConfirmOpen.set(false);
     this.cancelPendingDiscard();
@@ -224,6 +233,7 @@ export class OrchardBoundaryComponent implements OnInit, OnDestroy, HasUnsavedCh
     this.isConfigured.set(false);
     this.rowVersion.set(undefined);
     this.mapMode.set('view');
+    this.isPanelOpen.set(false);
   }
 
   ngOnInit(): void {
@@ -583,8 +593,28 @@ export class OrchardBoundaryComponent implements OnInit, OnDestroy, HasUnsavedCh
         updated.boundary?.coordinates ?? this.draftCoordinates(),
       );
       this.draftCoordinates.set(serverCoords);
-    } catch {
-      // Service handles error states and transitions
+    } catch (err: unknown) {
+      if (
+        gen !== this.saveGeneration ||
+        this.orchardId() !== id ||
+        this.authService.sessionEpoch() !== epochAtStart ||
+        this.authService.sessionState() !== 'authenticated' ||
+        this.authService.currentRole() !== 'OrchardOwner'
+      ) {
+        return;
+      }
+      if (err instanceof HandledHttpError) {
+        return;
+      }
+      const formatted = formatOrchardToastError(err, this.translate, 'Validation Error');
+      if (!formatted) {
+        return;
+      }
+      this.messageService?.add({
+        severity: 'error',
+        summary: formatted.summary,
+        detail: formatted.detail,
+      });
     }
   }
 
@@ -598,7 +628,7 @@ export class OrchardBoundaryComponent implements OnInit, OnDestroy, HasUnsavedCh
     if (!error) {
       return (
         this.translate.instant('Validation failed. Please review your boundary input.') ||
-        'Dữ liệu không hợp lệ. Vui lòng kiểm tra lại ranh giới.'
+        'Validation failed. Please review your boundary input.'
       );
     }
     const colonIndex = error.indexOf(': ');
@@ -625,7 +655,7 @@ export class OrchardBoundaryComponent implements OnInit, OnDestroy, HasUnsavedCh
     if (!error) {
       return (
         this.translate.instant('An error occurred while processing the boundary.') ||
-        'Đã xảy ra lỗi khi xử lý ranh giới.'
+        'An error occurred while processing the boundary.'
       );
     }
 
@@ -633,8 +663,7 @@ export class OrchardBoundaryComponent implements OnInit, OnDestroy, HasUnsavedCh
       return (
         this.translate.instant(
           'Boundary adjustment rejected: some existing zones fall outside the new boundary.',
-        ) ||
-        'Không thể thu nhỏ ranh giới: có một hoặc nhiều khu vực nằm ngoài ranh giới mới. Vui lòng điều chỉnh lại ranh giới hoặc khu vực trước.'
+        ) || 'Boundary adjustment rejected: some existing zones fall outside the new boundary.'
       );
     }
 
@@ -645,7 +674,7 @@ export class OrchardBoundaryComponent implements OnInit, OnDestroy, HasUnsavedCh
 
     return (
       this.translate.instant('An error occurred while processing the boundary.') ||
-      'Đã xảy ra lỗi khi xử lý ranh giới.'
+      'An error occurred while processing the boundary.'
     );
   }
 

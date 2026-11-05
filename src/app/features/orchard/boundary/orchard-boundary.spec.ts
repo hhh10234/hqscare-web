@@ -1,15 +1,16 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService, MessageService } from 'primeng/api';
 import { of } from 'rxjs';
 import { Api } from '@api/api';
 import { BoundaryDto } from '@api/models/boundary-dto';
 import { AuthService } from '@core/auth/auth.service';
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { MapEditorComponent } from '../map-editor/map-editor';
 import { PolygonCoordinates } from '../models/orchard-geo.model';
 import { OrchardBoundaryService } from '../services/orchard-boundary.service';
@@ -144,6 +145,7 @@ describe('OrchardBoundaryComponent', () => {
         provideTranslateService(),
         Api,
         OrchardBoundaryService,
+        MessageService,
         {
           provide: AuthService,
           useValue: mockAuth,
@@ -441,21 +443,123 @@ describe('OrchardBoundaryComponent', () => {
     expect(component.isReconcileConfirmOpen()).toBe(false);
   });
 
-  it('should render HTTP 400 validation error banner with unmapped errors and traceId', async () => {
+  it('should dispatch an error toast via MessageService for HTTP 400 validation error without duplicate banner', async () => {
     await setupTestBed(validOrchardId);
-    boundaryService.setSaveState('EDITING_DIRTY');
-    boundaryService.setSaveErrorDetails('Validation failed', 'TRACE-UUID-999', {}, [
-      'boundary.coordinates[0]: Boundary.RingInvalid',
-      'Boundary.TooSmall',
-    ]);
+    await flushInit();
+
+    component.isValid.set(true);
+    const dirtyCoords: PolygonCoordinates = [
+      [
+        [106.681, 10.77],
+        [106.75, 10.77],
+        [106.75, 10.78],
+        [106.681, 10.78],
+        [106.681, 10.77],
+      ],
+    ];
+    component.onCoordinatesChange(dirtyCoords);
+    component.rowVersion.set('VER1=');
     fixture.detectChanges();
 
-    const banner = fixture.nativeElement.querySelector('p-message[severity="error"]');
-    expect(banner).toBeTruthy();
-    expect(banner.textContent).toContain('Validation failed');
-    expect(banner.textContent).toContain('• boundary.coordinates[0]: Boundary.RingInvalid');
-    expect(banner.textContent).toContain('• Boundary.TooSmall');
-    expect(banner.textContent).toContain(`${translate.instant('Trace ID')}: TRACE-UUID-999`);
+    const messageService = TestBed.inject(MessageService);
+    const addSpy = vi.spyOn(messageService, 'add');
+    const mockHttpError = new HttpErrorResponse({
+      status: 400,
+      error: {
+        errorCode: 'Validation.Failed',
+        detail: 'Validation failed',
+        traceId: 'TRACE-UUID-999',
+        unmappedErrors: ['Boundary.RingInvalid'],
+      },
+    });
+
+    vi.spyOn(boundaryService, 'saveBoundary').mockRejectedValue(mockHttpError);
+
+    await component.saveBoundary();
+
+    expect(addSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+        summary: 'Lỗi xác thực dữ liệu',
+        detail: expect.stringContaining('TRACE-UUID-999'),
+      }),
+    );
+    expect(addSpy.mock.calls[0][0].detail).toContain('Dữ liệu gửi lên không hợp lệ.');
+    expect(addSpy.mock.calls[0][0].detail).not.toContain('Validation failed');
+
+    // Verify duplicate inline banner is NOT rendered
+    const banner = fixture.nativeElement.querySelector('p-message[data-testid="business-error"]');
+    expect(banner).toBeNull();
+  });
+
+  it('should not dispatch component toast when error is already handled by errorInterceptor (HandledHttpError)', async () => {
+    await setupTestBed(validOrchardId);
+    await flushInit();
+
+    component.isValid.set(true);
+    const dirtyCoords: PolygonCoordinates = [
+      [
+        [106.681, 10.77],
+        [106.75, 10.77],
+        [106.75, 10.78],
+        [106.681, 10.78],
+        [106.681, 10.77],
+      ],
+    ];
+    component.onCoordinatesChange(dirtyCoords);
+    component.rowVersion.set('VER1=');
+    fixture.detectChanges();
+
+    const messageService = TestBed.inject(MessageService);
+    const addSpy = vi.spyOn(messageService, 'add');
+    const handledErr = new HandledHttpError(new HttpErrorResponse({ status: 409 }));
+    vi.spyOn(boundaryService, 'saveBoundary').mockRejectedValue(handledErr);
+
+    await component.saveBoundary();
+
+    expect(addSpy).not.toHaveBeenCalled();
+  });
+
+  it('R3-A: should not dispatch component toast when error is AttemptCancelledError or SessionDiscardedError within unchanged epoch', async () => {
+    await setupTestBed(validOrchardId);
+    await flushInit();
+
+    component.isValid.set(true);
+    const dirtyCoords: PolygonCoordinates = [
+      [
+        [106.681, 10.77],
+        [106.75, 10.77],
+        [106.75, 10.78],
+        [106.681, 10.78],
+        [106.681, 10.77],
+      ],
+    ];
+    component.onCoordinatesChange(dirtyCoords);
+    component.rowVersion.set('VER1=');
+    fixture.detectChanges();
+
+    const messageService = TestBed.inject(MessageService);
+    const addSpy = vi.spyOn(messageService, 'add');
+
+    // Reject with AttemptCancelledError
+    const cancelledErr = Object.assign(new Error('Operation cancelled by consumer'), {
+      name: 'AttemptCancelledError',
+    });
+    vi.spyOn(boundaryService, 'saveBoundary').mockRejectedValue(cancelledErr);
+
+    await component.saveBoundary();
+
+    expect(addSpy).not.toHaveBeenCalled();
+
+    // Reject with SessionDiscardedError
+    const discardedErr = Object.assign(new Error('Session discarded by consumer'), {
+      name: 'SessionDiscardedError',
+    });
+    vi.spyOn(boundaryService, 'saveBoundary').mockRejectedValue(discardedErr);
+
+    await component.saveBoundary();
+
+    expect(addSpy).not.toHaveBeenCalled();
   });
 
   describe('R5-A: Session, Role, and Epoch Invalidation to Local Draft and Continuations', () => {
@@ -771,6 +875,16 @@ describe('OrchardBoundaryComponent', () => {
       expect(reloadSpy).toHaveBeenCalled();
     });
 
+    it('should not render a permanent Reload button in the page header', async () => {
+      await setupTestBed(validOrchardId);
+      await flushInit();
+
+      const header = fixture.nativeElement.querySelector('header');
+      expect(header).toBeTruthy();
+      const headerReloadBtn = header.querySelector('button');
+      expect(headerReloadBtn).toBeNull();
+    });
+
     it('R2-B: should apply min-h-14 to action buttons in header and footer', async () => {
       await setupTestBed(validOrchardId);
       vi.spyOn(boundaryService, 'canonicalCoordinates').mockReturnValue(mockCoords);
@@ -875,6 +989,29 @@ describe('OrchardBoundaryComponent', () => {
       expect(component.draftCoordinates()).toEqual(initialCoords);
       expect(component.vertexCount()).toBe(4);
       expect(component.holeCount()).toBe(0);
+    });
+
+    it('should bind authoritative initial fit properties and side panel state to map editor', async () => {
+      await setupTestBed(validOrchardId);
+      vi.spyOn(boundaryService, 'canonicalCoordinates').mockReturnValue(mockCoords);
+      vi.spyOn(boundaryService, 'loadBoundary').mockResolvedValue({
+        coordinates: mockCoords,
+        isConfigured: true,
+        rowVersion: 'VER1=',
+      });
+      await flushInit();
+
+      const mapEditorDe = fixture.debugElement.query(By.directive(MapEditorComponent));
+      expect(mapEditorDe).toBeTruthy();
+      const mapEditor = mapEditorDe.componentInstance;
+      if (!(mapEditor instanceof MapEditorComponent)) {
+        throw new Error('Expected mapEditor to be MapEditorComponent');
+      }
+
+      expect(mapEditor.initialFitCoordinates()).toEqual(mockCoords);
+      expect(mapEditor.isDataReady()).toBe(true);
+      expect(mapEditor.contextEpoch()).toBe(component.contextEpoch());
+      expect(mapEditor.isPanelOpen()).toBe(false);
     });
   });
 });
