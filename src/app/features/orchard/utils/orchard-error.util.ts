@@ -1,0 +1,490 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  getBackendErrorMessageKey,
+  TRACE_ID_SUFFIX_TEMPLATE,
+} from '@core/http/constants/http-error.constants';
+import {
+  extractProblemDetails,
+  extractValidationErrors,
+  HandledHttpError,
+  isProblemDetails,
+  ValidationErrors,
+} from '@core/http/utils/http-error.util';
+import { TranslateService } from '@ngx-translate/core';
+
+/**
+ * Normalized structure representing an API or network error parsed from the HTTP pipeline.
+ */
+export interface ParsedOrchardError {
+  /** HTTP status code (0 for network interruption, -1 for session discard) */
+  status: number;
+  /** Application error code (e.g. Common.ConcurrencyConflict, MemberOrchard.ZonesOutsideCorrectedBoundary) */
+  errorCode?: string;
+  /** RFC 9457 traceId for diagnostic tracking */
+  traceId?: string;
+  /** Human-readable error detail if provided by server */
+  detail?: string | null;
+  /** Field-level validation error entries if present */
+  validationErrors?: { field?: string; code?: string; message?: string }[];
+  /** Normalized field error map keyed by form control field name */
+  fieldErrors?: Record<string, string[]>;
+  /** Unmapped, empty, or indexed validation errors destined for general form banner */
+  unmappedErrors?: string[];
+  /** Flag indicating error was due to discarded session state or revoked epoch */
+  isSessionDiscarded?: boolean;
+}
+
+/**
+ * Translation dictionary mapping known orchard and zone backend wire error codes to English translation keys.
+ */
+export const ORCHARD_VALIDATION_ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  'Zone.ZoneCode.Required': 'Zone code is required.',
+  Zone_ZoneCode_Required: 'Zone code is required.',
+  'Zone.ZoneCode.TooLong': 'Zone code must not exceed 50 characters.',
+  Zone_ZoneCode_TooLong: 'Zone code must not exceed 50 characters.',
+  'Zone.ZoneCodeAlreadyExists':
+    'This zone code already exists in the orchard. Please choose a different code.',
+  Zone_ZoneCodeAlreadyExists:
+    'This zone code already exists in the orchard. Please choose a different code.',
+  'Zone.ZoneCode.MustBeUnique':
+    'This zone code already exists in the orchard. Please choose a different code.',
+  Zone_ZoneCode_MustBeUnique:
+    'This zone code already exists in the orchard. Please choose a different code.',
+  'ZoneCode.MustBeUnique':
+    'This zone code already exists in the orchard. Please choose a different code.',
+  'Zone.ZoneName.Required': 'Zone name is required.',
+  Zone_ZoneName_Required: 'Zone name is required.',
+  'Zone.ZoneName.TooLong': 'Zone name must not exceed 100 characters.',
+  Zone_ZoneName_TooLong: 'Zone name must not exceed 100 characters.',
+  'Zone.ZoneName.MaxLength': 'Zone name must not exceed 100 characters.',
+  'ZoneName.MaxLength': 'Zone name must not exceed 100 characters.',
+  'Zone.ZonePolygon.Required': 'Zone polygon is required.',
+  Zone_ZonePolygon_Required: 'Zone polygon is required.',
+  'Zone.ZonePolygon.InvalidFormat': 'Zone polygon GeoJSON format is invalid.',
+  Zone_ZonePolygon_InvalidFormat: 'Zone polygon GeoJSON format is invalid.',
+  'Zone.OverlapsWithExistingZone': 'Zone polygon overlaps with an existing zone.',
+  Zone_OverlapsWithExistingZone: 'Zone polygon overlaps with an existing zone.',
+  'Zone.NotWithinOrchardBoundary': 'Zone polygon is not within member orchard boundary.',
+  Zone_NotWithinOrchardBoundary: 'Zone polygon is not within member orchard boundary.',
+  'Zone.CannotDeleteWithRows': 'Cannot delete this zone because it contains planting rows.',
+  Zone_CannotDeleteWithRows: 'Cannot delete this zone because it contains planting rows.',
+  'Zone.RowVersion.Required': 'Zone row version is required.',
+  Zone_RowVersion_Required: 'Zone row version is required.',
+  'Zone.RowVersion.InvalidFormat': 'Zone row version format is invalid.',
+  Zone_RowVersion_InvalidFormat: 'Zone row version format is invalid.',
+  'MemberOrchard.RowVersion.Required': 'Orchard row version is required.',
+  MemberOrchard_RowVersion_Required: 'Orchard row version is required.',
+  'MemberOrchard.RowVersion.InvalidFormat': 'Orchard row version format is invalid.',
+  MemberOrchard_RowVersion_InvalidFormat: 'Orchard row version format is invalid.',
+  'Zone.CannotDeleteWithHistory': 'Cannot delete zone with historical data.',
+  Zone_CannotDeleteWithHistory: 'Cannot delete zone with historical data.',
+  'Zone.OrchardBoundaryRequired': 'Orchard boundary is required.',
+  Zone_OrchardBoundaryRequired: 'Orchard boundary is required.',
+  'Zone.DoesNotContainAllPlantingRows': 'Zone does not contain all planting rows.',
+  Zone_DoesNotContainAllPlantingRows: 'Zone does not contain all planting rows.',
+  'MemberOrchard.Boundary.Required': 'Boundary geometry is required.',
+  MemberOrchard_Boundary_Required: 'Boundary geometry is required.',
+  'MemberOrchard.Boundary.InvalidFormat': 'Boundary GeoJSON format is invalid.',
+  MemberOrchard_Boundary_InvalidFormat: 'Boundary GeoJSON format is invalid.',
+  'MemberOrchard.ZonesOutsideCorrectedBoundary':
+    'Boundary adjustment rejected: some existing zones fall outside the new boundary.',
+  MemberOrchard_ZonesOutsideCorrectedBoundary:
+    'Boundary adjustment rejected: some existing zones fall outside the new boundary.',
+};
+
+/**
+ * Resolves user-facing localized translation key or message for a validation error entry using error code precedence.
+ * Fallbacks to standard Common.ValidationFailed translation key rather than leaking raw wire error codes.
+ *
+ * @param item - Validation error object containing code, message, and field.
+ * @returns {string} Translation key or human-readable message.
+ */
+export function resolveValidationErrorText(item: {
+  field?: string;
+  code?: string;
+  message?: string;
+}): string {
+  const genericFallback =
+    getBackendErrorMessageKey('Common.ValidationFailed') ?? 'Submitted data is invalid.';
+
+  if (item.code && typeof item.code === 'string' && item.code.trim().length > 0) {
+    const code = item.code.trim();
+
+    // 1. Check known orchard validation error mappings
+    if (Object.prototype.hasOwnProperty.call(ORCHARD_VALIDATION_ERROR_MESSAGES, code)) {
+      return ORCHARD_VALIDATION_ERROR_MESSAGES[code];
+    }
+
+    // 2. Check core HTTP backend error mappings (e.g. Common.*, Auth.*, User.*)
+    const backendKey = getBackendErrorMessageKey(code);
+    if (backendKey) {
+      return backendKey;
+    }
+
+    // 3. Any unmapped or unknown error code defaults to the generic translated validation fallback.
+    // Raw server messages are never returned when an error code is present to prevent sentinel leaks.
+    return genericFallback;
+  }
+
+  // 4. Legacy message-only error (code is absent or empty): return message if present, else fallback
+  if (item.message && typeof item.message === 'string' && item.message.trim().length > 0) {
+    return item.message.trim();
+  }
+
+  return genericFallback;
+}
+
+/**
+ * Normalizes validation error entries into mapped control errors and an unmapped errors list.
+ * Strips leading '$.' prefixes and ensures camelCase matching for form controls (BE ADR-016 §4).
+ * Unmapped errors (empty field '', two-segment Common.* codes, indexed paths like coordinates[0],
+ * and controls without dedicated inputs) are collected for form banners.
+ *
+ * @param validationErrors - Raw validation error entries from RFC 9457 ProblemDetails.
+ * @returns {{ fieldErrors: Record<string, string[]>; unmappedErrors: string[] }}
+ */
+export function normalizeValidationErrors(
+  validationErrors?: { field?: string; code?: string; message?: string }[] | null,
+): { fieldErrors: Record<string, string[]>; unmappedErrors: string[] } {
+  const fieldErrors: Record<string, string[]> = {};
+  const unmappedErrors: string[] = [];
+
+  if (!validationErrors || !Array.isArray(validationErrors)) {
+    return { fieldErrors, unmappedErrors };
+  }
+
+  for (const item of validationErrors) {
+    const errorText = resolveValidationErrorText(item);
+    let rawField = item.field?.trim() ?? '';
+    if (rawField.startsWith('$.')) {
+      rawField = rawField.substring(2);
+    }
+    if (rawField.startsWith('/')) {
+      rawField = rawField.substring(1);
+    }
+
+    // 1. Two-segment Common.* codes or empty/root field are form-level general fallbacks
+    const isCommonCode = typeof item.code === 'string' && item.code.startsWith('Common.');
+    const isEmptyField = !rawField || rawField === '$';
+
+    if (isEmptyField || isCommonCode) {
+      if (!fieldErrors['']) {
+        fieldErrors[''] = [];
+      }
+      fieldErrors[''].push(errorText);
+      if (!unmappedErrors.includes(errorText)) {
+        unmappedErrors.push(errorText);
+      }
+      continue;
+    }
+
+    // 2. Indexed or nested path (e.g. zonePolygon.coordinates[0], boundary.coordinates[0])
+    if (rawField.includes('[') || rawField.includes(']') || rawField.includes('.')) {
+      unmappedErrors.push(`${rawField}: ${errorText}`);
+      if (rawField.startsWith('zonePolygon') || rawField.startsWith('coordinates')) {
+        const key = rawField.startsWith('zonePolygon') ? 'zonePolygon' : 'coordinates';
+        if (!fieldErrors[key]) {
+          fieldErrors[key] = [];
+        }
+        fieldErrors[key].push(errorText);
+      } else if (rawField.startsWith('boundary')) {
+        if (!fieldErrors['boundary']) {
+          fieldErrors['boundary'] = [];
+        }
+        fieldErrors['boundary'].push(errorText);
+      }
+      continue;
+    }
+
+    // 3. Simple field path
+    const normalizedField = rawField.charAt(0).toLowerCase() + rawField.slice(1);
+    if (!fieldErrors[normalizedField]) {
+      fieldErrors[normalizedField] = [];
+    }
+    fieldErrors[normalizedField].push(errorText);
+
+    // Form controls that have dedicated inputs on the form:
+    // Only 'zoneCode' and 'zoneName' have text inputs on the Zone dialog form.
+    // 'boundary', 'coordinates', 'zonePolygon', 'orchardId', 'rowVersion' do not have text input controls.
+    // They must appear on the form banner.
+    const controlsWithInputs = ['zoneCode', 'zoneName'];
+    if (!controlsWithInputs.includes(normalizedField)) {
+      unmappedErrors.push(`${rawField}: ${errorText}`);
+    }
+  }
+
+  return { fieldErrors, unmappedErrors };
+}
+
+/**
+ * Normalizes field-level validation errors into a dictionary of field names to error messages/codes.
+ * Strips leading '$.' prefixes and ensures camelCase matching for form controls (BE ADR-016 §4).
+ *
+ * @param validationErrors - Raw validation error entries from RFC 9457 ProblemDetails.
+ * @returns {Record<string, string[]>} Normalized map of field paths to error strings.
+ */
+export function extractNormalizedFieldErrors(
+  validationErrors?: { field?: string; code?: string; message?: string }[] | null,
+): Record<string, string[]> {
+  return normalizeValidationErrors(validationErrors).fieldErrors;
+}
+
+/**
+ * Helper to ensure each validation error object has its human-readable message populated
+ * using error code resolution when missing.
+ */
+function ensureResolvedValidationErrors(
+  errors?: { field?: string; code?: string; message?: string }[] | null,
+): { field?: string; code?: string; message?: string }[] {
+  if (!errors || !Array.isArray(errors)) {
+    return [];
+  }
+  return errors.map((ve) => ({
+    ...ve,
+    message: resolveValidationErrorText(ve),
+  }));
+}
+
+/**
+ * Extracts and normalizes error metadata across HandledHttpError, ValidationErrors,
+ * ProblemDetails, and raw HttpErrorResponse instances thrown during API requests.
+ *
+ * @param {unknown} err - The error object to inspect.
+ * @returns {ParsedOrchardError} Normalized error representation.
+ */
+export function parseOrchardError(err: unknown): ParsedOrchardError {
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    'name' in err &&
+    (err.name === 'SessionDiscardedError' || err.name === 'AttemptCancelledError')
+  ) {
+    let detail = 'Session discarded';
+    if (err instanceof Error) {
+      detail = err.message;
+    } else if ('message' in err && typeof err.message === 'string') {
+      detail = err.message;
+    }
+    return {
+      status: -1,
+      errorCode: 'Auth.SessionDiscarded',
+      detail,
+      isSessionDiscarded: true,
+    };
+  }
+
+  if (err instanceof HttpErrorResponse) {
+    const errorObj = err.error;
+    const isNamedDiscarded =
+      typeof errorObj === 'object' &&
+      errorObj !== null &&
+      'name' in errorObj &&
+      (errorObj.name === 'SessionDiscardedError' || errorObj.name === 'AttemptCancelledError');
+
+    if (isNamedDiscarded) {
+      let detail = 'Session discarded';
+      if (errorObj instanceof Error) {
+        detail = errorObj.message;
+      } else if (
+        typeof errorObj === 'object' &&
+        errorObj !== null &&
+        'message' in errorObj &&
+        typeof errorObj.message === 'string'
+      ) {
+        detail = errorObj.message;
+      }
+
+      return {
+        status: -1,
+        errorCode: 'Auth.SessionDiscarded',
+        detail,
+        isSessionDiscarded: true,
+      };
+    }
+
+    const problem = extractProblemDetails(err);
+    const vErrors = ensureResolvedValidationErrors(extractValidationErrors(problem));
+    const normalized = normalizeValidationErrors(vErrors);
+    return {
+      status: err.status,
+      errorCode: problem?.errorCode,
+      traceId: problem?.traceId,
+      detail: problem?.detail,
+      validationErrors: vErrors,
+      fieldErrors: normalized.fieldErrors,
+      unmappedErrors: normalized.unmappedErrors,
+    };
+  }
+
+  if (err instanceof HandledHttpError) {
+    const vErrors = ensureResolvedValidationErrors(extractValidationErrors(err.problem ?? null));
+    const normalized = normalizeValidationErrors(vErrors);
+    return {
+      status: err.status,
+      errorCode: err.errorCode || err.problem?.errorCode,
+      traceId: err.traceId || err.problem?.traceId,
+      detail: err.problem?.detail,
+      validationErrors: vErrors,
+      fieldErrors: normalized.fieldErrors,
+      unmappedErrors: normalized.unmappedErrors,
+    };
+  }
+
+  if (err instanceof ValidationErrors) {
+    const vErrors = ensureResolvedValidationErrors(err.validationErrors ?? []);
+    const normalized = normalizeValidationErrors(vErrors);
+    return {
+      status: 400,
+      errorCode: err.errorCode,
+      traceId: err.traceId,
+      detail: err.detail,
+      validationErrors: vErrors,
+      fieldErrors: normalized.fieldErrors,
+      unmappedErrors: normalized.unmappedErrors,
+    };
+  }
+
+  if (isProblemDetails(err)) {
+    const vErrors = ensureResolvedValidationErrors(extractValidationErrors(err));
+    const normalized = normalizeValidationErrors(vErrors);
+    return {
+      status: err.status ?? 400,
+      errorCode: err.errorCode,
+      traceId: err.traceId,
+      detail: err.detail,
+      validationErrors: vErrors,
+      fieldErrors: normalized.fieldErrors,
+      unmappedErrors: normalized.unmappedErrors,
+    };
+  }
+
+  return {
+    status: 0,
+    detail: err instanceof Error ? err.message : String(err),
+  };
+}
+
+/**
+ * Standardized error representation prepared for PrimeNG toast dispatch.
+ */
+export interface FormattedToastError {
+  /** Localized summary title (e.g. Validation Error) */
+  summary: string;
+  /** Fully localized and sanitized error detail text */
+  detail: string;
+}
+
+/**
+ * Formats an unknown error or ProblemDetails into a localized toast message.
+ * Enforces code-first error resolution: known error codes are translated through catalog constants,
+ * raw server details/sentinels are never leaked when an error code is present,
+ * unmapped/form-level validation errors are comprehensively formatted and translated,
+ * and RFC 9457 traceId suffix is appended exactly once.
+ *
+ * @param {unknown} err - The error object to inspect.
+ * @param {TranslateService} translate - ngx-translate service instance for localized lookups.
+ * @param {string} [defaultSummaryKey='Validation Error'] - Translation key for toast summary.
+ * @returns {FormattedToastError | null} Object containing localized summary and detail, or null if error is cancelled or discarded.
+ */
+export function formatOrchardToastError(
+  err: unknown,
+  translate: TranslateService,
+  defaultSummaryKey = 'Validation Error',
+): FormattedToastError | null {
+  const parsed = parseOrchardError(err);
+  if (parsed.isSessionDiscarded) {
+    return null;
+  }
+  const summary = translate.instant(defaultSummaryKey) || defaultSummaryKey;
+
+  let detail: string;
+
+  // 1. If valid error code is present, resolve code-first translation.
+  // Raw server details or sentinels are NEVER used when an error code is present.
+  if (
+    parsed.errorCode &&
+    typeof parsed.errorCode === 'string' &&
+    parsed.errorCode.trim().length > 0
+  ) {
+    const rawCode = parsed.errorCode.trim();
+    const cleanCode = rawCode.startsWith('error.') ? rawCode.substring(6) : rawCode;
+
+    if (Object.prototype.hasOwnProperty.call(ORCHARD_VALIDATION_ERROR_MESSAGES, cleanCode)) {
+      const key = ORCHARD_VALIDATION_ERROR_MESSAGES[cleanCode];
+      detail = translate.instant(key) || key;
+    } else if (cleanCode === 'Common.ValidationFailed' || cleanCode === 'Common.ValidationError') {
+      if (parsed.unmappedErrors && parsed.unmappedErrors.length > 0) {
+        const formattedList = parsed.unmappedErrors.map((item) => {
+          const colonIdx = item.indexOf(': ');
+          if (colonIdx > 0) {
+            const field = item.substring(0, colonIdx);
+            const msg = item.substring(colonIdx + 2);
+            const translatedMsg = translate.instant(msg) || msg;
+            return `${field}: ${translatedMsg}`;
+          }
+          return translate.instant(item) || item;
+        });
+        detail = formattedList.join(', ');
+      } else {
+        const fallback =
+          getBackendErrorMessageKey('Common.ValidationFailed') ?? 'Submitted data is invalid.';
+        detail = translate.instant(fallback) || fallback;
+      }
+    } else {
+      const backendKey = getBackendErrorMessageKey(cleanCode);
+      if (backendKey) {
+        detail = translate.instant(backendKey) || backendKey;
+      } else if (parsed.unmappedErrors && parsed.unmappedErrors.length > 0) {
+        const formattedList = parsed.unmappedErrors.map((item) => {
+          const colonIdx = item.indexOf(': ');
+          if (colonIdx > 0) {
+            const field = item.substring(0, colonIdx);
+            const msg = item.substring(colonIdx + 2);
+            const translatedMsg = translate.instant(msg) || msg;
+            return `${field}: ${translatedMsg}`;
+          }
+          return translate.instant(item) || item;
+        });
+        detail = formattedList.join(', ');
+      } else {
+        const fallback =
+          getBackendErrorMessageKey('Common.ValidationFailed') ?? 'Submitted data is invalid.';
+        detail = translate.instant(fallback) || fallback;
+      }
+    }
+  } else if (parsed.unmappedErrors && parsed.unmappedErrors.length > 0) {
+    // 2. No specific errorCode, but unmapped form-level errors exist
+    const formattedList = parsed.unmappedErrors.map((item) => {
+      const colonIdx = item.indexOf(': ');
+      if (colonIdx > 0) {
+        const field = item.substring(0, colonIdx);
+        const msg = item.substring(colonIdx + 2);
+        const translatedMsg = translate.instant(msg) || msg;
+        return `${field}: ${translatedMsg}`;
+      }
+      return translate.instant(item) || item;
+    });
+    detail = formattedList.join(', ');
+  } else if (
+    parsed.detail &&
+    typeof parsed.detail === 'string' &&
+    parsed.detail.trim().length > 0
+  ) {
+    // 3. Fallback to server detail only when no error code is present
+    detail = translate.instant(parsed.detail) || parsed.detail;
+  } else {
+    // 4. Default generic fallback
+    const genericKey = 'Submitted data is invalid.';
+    detail = translate.instant(genericKey) || genericKey;
+  }
+
+  // Exactly one trace ID suffix
+  if (parsed.traceId && !detail.includes(parsed.traceId)) {
+    const traceSuffix =
+      translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId: parsed.traceId }) ||
+      ` (Trace ID: ${parsed.traceId})`;
+    detail = `${detail}${traceSuffix}`;
+  }
+
+  return { summary, detail };
+}

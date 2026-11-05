@@ -205,4 +205,20 @@ describe('routeFor', () => {
     expect('hack' in (route.data ?? {})).toBe(false);
     expect('evil' in (route.data ?? {})).toBe(false);
   });
+
+  it('should attach canDeactivate guard when provided in options', () => {
+    const validItem: RouterItemModel = {
+      path: 'demo',
+      title: 'nav.demo',
+      protected: false,
+    };
+    const dummyDeactivate = () => true;
+
+    const route = routeFor(validItem, {
+      loadComponent: dummyLoader,
+      canDeactivate: [dummyDeactivate],
+    });
+
+    expect(route.canDeactivate).toEqual([dummyDeactivate]);
+  });
 });

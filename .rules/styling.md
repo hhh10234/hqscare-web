@@ -237,6 +237,22 @@ layer nào** nên luôn thắng mọi utility. Đưa PrimeNG vào layer `primeng
 6. Text có sẵn của PrimeNG (tên ngày, "No results found"…) lấy từ `primelocale` theo ngôn ngữ đang chọn
    (`.rules/i18n.md`), không dịch tay trong từng component.
 
+## Bảo toàn hành vi UI khi sửa code (người dùng chốt 2026-11-03)
+
+- Khi sửa chức năng, dọn class hoặc refactor, phải đối chiếu trước/sau các hành vi trong phạm vi diff: tooltip,
+  loading/disabled, keyboard/focus, animation, xác nhận hành động và i18n. Không tự bỏ hoặc thay bằng cơ chế
+  không tương đương chỉ để code gọn, test xanh hoặc giảm bundle. Muốn thay đổi hành vi đã có phải nêu rõ và được duyệt.
+- **`aria-label`/`aria-labelledby` là accessible name, không thay `pTooltip`.** Tooltip cung cấp trợ giúp nhìn thấy;
+  hai trách nhiệm bổ sung nhau. Không thay `pTooltip` bằng `aria-label` hoặc native `title` rồi báo giữ nguyên UX.
+  Control chỉ có icon vẫn cần accessible name kể cả đã có tooltip; không dùng tooltip làm nơi duy nhất chứa thông tin
+  bắt buộc để hiểu hoặc thực hiện tác vụ.
+- Tooltip dùng PrimeNG public API đúng version, nội dung dịch theo locale và gắn vào đúng trigger tương tác.
+  Khi sửa tooltip phải kiểm hover/focus theo cấu hình, nội dung/locale, dismiss và không làm hỏng click/keyboard;
+  assertion chỉ có ARIA/class hoặc import Tooltip không chứng minh tooltip hoạt động.
+- Chỉ sửa trong allowlist/approval hiện hành. Phát hiện tooltip hoặc hành vi cũ đã mất ngoài phần được giao thì
+  ghi thiếu sót và đề xuất phạm vi sửa, không tự mở đợt sửa toàn app. Rule này không buộc thêm tooltip cho mọi nút
+  hoặc tự mở scope sửa ngay mọi thiếu sót được phát hiện.
+
 ## Báo lỗi tại field — `@if` + `p-message` (người dùng chốt 2026-10-28)
 
 - Lỗi validation tại field dùng PrimeNG `Message`: `<p-message severity="error" variant="simple" size="small" class="mt-1 inline-block">`,

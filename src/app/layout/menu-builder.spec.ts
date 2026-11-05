@@ -1,7 +1,7 @@
 import { RouterChildModel } from '@core/routing/models/router-item.model';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 
-import { AppNavMenuItem, buildMenuItems } from './menu-builder';
+import { AppNavMenuItem, buildContextualOrchardMenuItems, buildMenuItems } from './menu-builder';
 
 describe('menu-builder', () => {
   const mockNavLabelsVi: Record<string, string> = {
@@ -605,6 +605,103 @@ describe('menu-builder', () => {
       const servicesParent = items.find((i) => i.id === 'services');
       expect(servicesParent?.isAncestorActive).toBe(true);
       expect(servicesParent?.expanded).toBe(true);
+    });
+  });
+
+  describe('buildContextualOrchardMenuItems (UC-033/034)', () => {
+    const orchardLabels: Record<string, string> = {
+      'Orchard Management': 'Quản lý vườn',
+      'Orchard Boundary': 'Ranh giới vườn',
+      'Zone Management': 'Phân vùng',
+      'Please select an orchard before accessing this feature':
+        'Cần chọn vườn trước khi truy cập tính năng này',
+    };
+    const validOrchardId = '11111111-1111-4111-8111-111111111111';
+
+    it('should return undefined when userRole is not OrchardOwner', () => {
+      const itemsAnonymous = buildContextualOrchardMenuItems({
+        orchardId: validOrchardId,
+        userRole: null,
+        navLabels: orchardLabels,
+      });
+      expect(itemsAnonymous).toBeUndefined();
+
+      const itemsAdmin = buildContextualOrchardMenuItems({
+        orchardId: validOrchardId,
+        userRole: 'Admin',
+        navLabels: orchardLabels,
+      });
+      expect(itemsAdmin).toBeUndefined();
+    });
+
+    it('should build active static contextual items from route registry when user is OrchardOwner', () => {
+      const groupItem = buildContextualOrchardMenuItems({
+        orchardId: validOrchardId,
+        userRole: 'OrchardOwner',
+        navLabels: orchardLabels,
+        idScope: 'desktop',
+      });
+
+      expect(groupItem).toBeDefined();
+      expect(groupItem?.id).toBe('orchardManagement');
+      expect(groupItem?.label).toBe('Quản lý vườn');
+      expect(groupItem?.items).toHaveLength(2);
+
+      const boundaryItem = groupItem?.items?.find((i) => i.id === 'orchardBoundary');
+      expect(boundaryItem).toBeDefined();
+      expect(boundaryItem?.label).toBe('Ranh giới vườn');
+      expect(boundaryItem?.routerLink).toBe('/orchard/boundary');
+      expect(boundaryItem?.isMissingContext).toBe(false);
+      expect(boundaryItem?.descId).toBeUndefined();
+
+      const zonesItem = groupItem?.items?.find((i) => i.id === 'orchardZones');
+      expect(zonesItem).toBeDefined();
+      expect(zonesItem?.label).toBe('Phân vùng');
+      expect(zonesItem?.routerLink).toBe('/orchard/zones');
+      expect(zonesItem?.isMissingContext).toBe(false);
+      expect(zonesItem?.descId).toBeUndefined();
+    });
+
+    it('should build enabled static links for OrchardOwner even when orchardId is null', () => {
+      const groupItem = buildContextualOrchardMenuItems({
+        orchardId: null,
+        userRole: 'OrchardOwner',
+        navLabels: orchardLabels,
+        idScope: 'desktop',
+      });
+
+      expect(groupItem).toBeDefined();
+      expect(groupItem?.items).toHaveLength(2);
+
+      const boundaryItem = groupItem?.items?.find((i) => i.id === 'orchardBoundary');
+      expect(boundaryItem).toBeDefined();
+      expect(boundaryItem?.routerLink).toBe('/orchard/boundary');
+      expect(boundaryItem?.isMissingContext).toBe(false);
+
+      const zonesItem = groupItem?.items?.find((i) => i.id === 'orchardZones');
+      expect(zonesItem).toBeDefined();
+      expect(zonesItem?.routerLink).toBe('/orchard/zones');
+      expect(zonesItem?.isMissingContext).toBe(false);
+    });
+
+    it('should mark active contextual child item when isRouteActive matches', () => {
+      const isRouteActive = (path: string) => path === '/orchard/boundary';
+      const groupItem = buildContextualOrchardMenuItems({
+        orchardId: null,
+        userRole: 'OrchardOwner',
+        navLabels: orchardLabels,
+        idScope: 'desktop',
+        isRouteActive,
+      });
+
+      expect(groupItem).toBeDefined();
+      const boundaryItem = groupItem?.items?.find((i) => i.id === 'orchardBoundary');
+      expect(boundaryItem?.isCurrentRoute).toBe(true);
+      expect(boundaryItem?.routerLink).toBe('/orchard/boundary');
+
+      const zonesItem = groupItem?.items?.find((i) => i.id === 'orchardZones');
+      expect(zonesItem?.isCurrentRoute).toBe(false);
+      expect(zonesItem?.routerLink).toBe('/orchard/zones');
     });
   });
 });

@@ -111,10 +111,13 @@ describe('api-error-codes contract and type parity', () => {
   const catalog = loadCatalog();
   const catalogEntries = Object.values(catalog.codes);
 
-  it('should match all 329 catalog error codes 1:1 in API_ERROR_CODES', () => {
-    expect(catalogEntries.length).toBe(329);
-    expect(Object.keys(API_ERROR_CODES).length).toBe(329);
+  it('should match all catalog error codes 1:1 in API_ERROR_CODES', () => {
     const apiCodesRecord: Record<string, string> = API_ERROR_CODES;
+    const generatedKeys = Object.keys(API_ERROR_CODES);
+    const expectedKeys = catalogEntries.map((e) => e.code.replace(/\./g, '_'));
+
+    expect(generatedKeys.length).toBe(catalogEntries.length);
+    expect(new Set(generatedKeys)).toEqual(new Set(expectedKeys));
 
     for (const entry of catalogEntries) {
       const expectedIdentifier = entry.code.replace(/\./g, '_');
@@ -126,9 +129,12 @@ describe('api-error-codes contract and type parity', () => {
     const rootExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'errorCode' || e.defaultLocation === 'both',
     );
-    expect(rootExpected.length).toBe(291);
-    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(291);
     const rootCodesRecord: Record<string, string> = ROOT_ERROR_CODES;
+    const generatedRootKeys = Object.keys(ROOT_ERROR_CODES);
+    const expectedRootKeys = rootExpected.map((e) => e.code.replace(/\./g, '_'));
+
+    expect(generatedRootKeys.length).toBe(rootExpected.length);
+    expect(new Set(generatedRootKeys)).toEqual(new Set(expectedRootKeys));
 
     for (const entry of rootExpected) {
       const expectedIdentifier = entry.code.replace(/\./g, '_');
@@ -140,9 +146,12 @@ describe('api-error-codes contract and type parity', () => {
     const validationExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'validationErrorItem' || e.defaultLocation === 'both',
     );
-    expect(validationExpected.length).toBe(41);
-    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(41);
     const validationCodesRecord: Record<string, string> = VALIDATION_ERROR_CODES;
+    const generatedValidationKeys = Object.keys(VALIDATION_ERROR_CODES);
+    const expectedValidationKeys = validationExpected.map((e) => e.code.replace(/\./g, '_'));
+
+    expect(generatedValidationKeys.length).toBe(validationExpected.length);
+    expect(new Set(generatedValidationKeys)).toEqual(new Set(expectedValidationKeys));
 
     for (const entry of validationExpected) {
       const expectedIdentifier = entry.code.replace(/\./g, '_');
@@ -154,8 +163,14 @@ describe('api-error-codes contract and type parity', () => {
     const rootValues = new Set<string>(Object.values(ROOT_ERROR_CODES));
     const validationValues = new Set<string>(Object.values(VALIDATION_ERROR_CODES));
 
-    const intersection = [...rootValues].filter((code) => validationValues.has(code));
-    expect(intersection.sort()).toEqual([
+    const bothExpected = catalogEntries
+      .filter((e) => e.defaultLocation === 'both')
+      .map((e) => e.code)
+      .sort();
+
+    const intersection = [...rootValues].filter((code) => validationValues.has(code)).sort();
+    expect(intersection).toEqual(bothExpected);
+    expect(intersection).toEqual([
       'User.CannotDeactivateSelf',
       'User.CannotDeleteSelf',
       'User.InvalidCurrentPassword',
@@ -164,7 +179,9 @@ describe('api-error-codes contract and type parity', () => {
     const errorCodeOnly = catalogEntries
       .filter((e) => e.defaultLocation === 'errorCode')
       .map((e) => e.code);
-    expect(errorCodeOnly.length).toBe(288);
+    expect(errorCodeOnly.length).toBe(
+      catalogEntries.filter((e) => e.defaultLocation === 'errorCode').length,
+    );
     for (const code of errorCodeOnly) {
       expect(rootValues.has(code)).toBe(true);
       expect(validationValues.has(code)).toBe(false);
@@ -173,14 +190,16 @@ describe('api-error-codes contract and type parity', () => {
     const validationOnly = catalogEntries
       .filter((e) => e.defaultLocation === 'validationErrorItem')
       .map((e) => e.code);
-    expect(validationOnly.length).toBe(38);
+    expect(validationOnly.length).toBe(
+      catalogEntries.filter((e) => e.defaultLocation === 'validationErrorItem').length,
+    );
     for (const code of validationOnly) {
       expect(validationValues.has(code)).toBe(true);
       expect(rootValues.has(code)).toBe(false);
     }
   });
 
-  it('should preserve critical wire string literal values intact', () => {
+  it('should preserve critical wire string literal values intact and anchor UC-033/034 codes', () => {
     expect(API_ERROR_CODES.Auth_InvalidRefreshToken).toBe('Auth.InvalidRefreshToken');
     expect(API_ERROR_CODES.Auth_Forbidden).toBe('Auth.Forbidden');
     expect(API_ERROR_CODES.Common_ConcurrencyConflict).toBe('Common.ConcurrencyConflict');
@@ -188,6 +207,33 @@ describe('api-error-codes contract and type parity', () => {
     expect(API_ERROR_CODES.User_Email_Required).toBe('User.Email.Required');
     expect(ROOT_ERROR_CODES.Auth_InvalidRefreshToken).toBe('Auth.InvalidRefreshToken');
     expect(VALIDATION_ERROR_CODES.Auth_RefreshToken_Required).toBe('Auth.RefreshToken.Required');
+
+    // UC-033/034 anchor codes
+    expect(API_ERROR_CODES.Zone_ZoneCodeAlreadyExists).toBe('Zone.ZoneCodeAlreadyExists');
+    expect(API_ERROR_CODES.Zone_OverlapsWithExistingZone).toBe('Zone.OverlapsWithExistingZone');
+    expect(API_ERROR_CODES.Zone_OrchardBoundaryRequired).toBe('Zone.OrchardBoundaryRequired');
+    expect(API_ERROR_CODES.Zone_CannotDeleteWithHistory).toBe('Zone.CannotDeleteWithHistory');
+    expect(API_ERROR_CODES.Zone_CannotDeleteWithRows).toBe('Zone.CannotDeleteWithRows');
+    expect(API_ERROR_CODES.MemberOrchard_BoundaryRequiresActiveOrchard).toBe(
+      'MemberOrchard.BoundaryRequiresActiveOrchard',
+    );
+    expect(API_ERROR_CODES.MemberOrchard_ZonesOutsideCorrectedBoundary).toBe(
+      'MemberOrchard.ZonesOutsideCorrectedBoundary',
+    );
+    expect(ROOT_ERROR_CODES.Zone_ZoneCodeAlreadyExists).toBe('Zone.ZoneCodeAlreadyExists');
+    expect(ROOT_ERROR_CODES.MemberOrchard_BoundaryRequiresActiveOrchard).toBe(
+      'MemberOrchard.BoundaryRequiresActiveOrchard',
+    );
+    expect(VALIDATION_ERROR_CODES.Zone_ZoneCode_Required).toBe('Zone.ZoneCode.Required');
+    expect(VALIDATION_ERROR_CODES.Zone_ZonePolygon_InvalidFormat).toBe(
+      'Zone.ZonePolygon.InvalidFormat',
+    );
+    expect(VALIDATION_ERROR_CODES.MemberOrchard_Boundary_InvalidFormat).toBe(
+      'MemberOrchard.Boundary.InvalidFormat',
+    );
+    expect(VALIDATION_ERROR_CODES.MemberOrchard_RowVersion_Required).toBe(
+      'MemberOrchard.RowVersion.Required',
+    );
   });
 
   it('should be seamlessly compatible with open string DTO properties on ProblemDetails', () => {

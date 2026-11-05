@@ -1,5 +1,7 @@
 import { RouterChildModel } from '../models/router-item.model';
 
+const OWNER_ROLE = ['OrchardOwner'];
+
 /**
  * Single declarative registry source of truth for application routes, navigation items, and titles.
  */
@@ -34,7 +36,6 @@ export const ROUTES_REGISTRY = {
     router: '/403',
     title: '403 - Forbidden',
     displayInNav: false,
-    icon: 'pi pi-lock',
     protected: false,
   },
   notFound: {
@@ -42,7 +43,22 @@ export const ROUTES_REGISTRY = {
     router: '/404',
     title: '404 - Not Found',
     displayInNav: false,
-    icon: 'pi pi-exclamation-triangle',
     protected: false,
+  },
+  orchardBoundary: {
+    path: 'orchard/boundary',
+    router: '/orchard/boundary',
+    title: 'Orchard Boundary',
+    displayInNav: false,
+    protected: true,
+    role: OWNER_ROLE,
+  },
+  orchardZones: {
+    path: 'orchard/zones',
+    router: '/orchard/zones',
+    title: 'Zone Management',
+    displayInNav: false,
+    protected: true,
+    role: OWNER_ROLE,
   },
 } satisfies RouterChildModel;

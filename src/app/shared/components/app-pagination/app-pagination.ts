@@ -1,5 +1,6 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   computed,
   DestroyRef,
@@ -11,7 +12,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { PrimeNG } from 'primeng/config';
 import { Paginator, PaginatorState } from 'primeng/paginator';
 import { Select } from 'primeng/select';
 import {
@@ -55,6 +57,14 @@ let nextPaginationInstanceId = 0;
 })
 export class AppPaginationComponent {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly primeNg = inject(PrimeNG, { optional: true });
+  private readonly translate = inject(TranslateService, { optional: true });
+  private readonly cdr = inject(ChangeDetectorRef);
+
+  /**
+   * Reactive signal incremented upon PrimeNG or ngx-translate locale settlement to re-check child components.
+   */
+  protected readonly localeVersion = signal<number>(0);
 
   /**
    * ViewChild reference to PrimeNG Paginator component for state reconciliation.
@@ -207,8 +217,10 @@ export class AppPaginationComponent {
 
   /**
    * PassThrough (PT) configuration enforcing native disabled attribute on First button on page 0.
+   * Tracks localeVersion reactively to ensure mounted Paginator change detection runs on language switch.
    */
   public readonly paginatorPt = computed(() => {
+    this.localeVersion();
     const isFirstDisabled = this.safePageIndex() === 0;
     return {
       first: {
@@ -219,9 +231,38 @@ export class AppPaginationComponent {
 
   /**
    * Initializes responsive viewport listeners, hides overlays on zero records,
-   * and synchronizes controlled Paginator and Select state without microtask race conditions.
+   * synchronizes controlled Paginator and Select state without microtask race conditions,
+   * and listens to PrimeNG and ngx-translate locale notifications to re-check mounted child components.
    */
   constructor() {
+    if (this.primeNg?.translationObserver) {
+      const sub = this.primeNg.translationObserver.subscribe(() => {
+        this.localeVersion.update((v) => v + 1);
+        this.cdr.markForCheck();
+        const paginator = this.paginatorRef();
+        if (paginator) {
+          paginator.cd.markForCheck();
+        }
+      });
+      this.destroyRef.onDestroy(() => {
+        sub.unsubscribe();
+      });
+    }
+
+    if (this.translate?.onLangChange) {
+      const sub = this.translate.onLangChange.subscribe(() => {
+        this.localeVersion.update((v) => v + 1);
+        this.cdr.markForCheck();
+        const paginator = this.paginatorRef();
+        if (paginator) {
+          paginator.cd.markForCheck();
+        }
+      });
+      this.destroyRef.onDestroy(() => {
+        sub.unsubscribe();
+      });
+    }
+
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       try {
         const mediaQuery = window.matchMedia('(max-width: 640px)');
@@ -242,6 +283,15 @@ export class AppPaginationComponent {
       if (this.isHidden()) {
         this.selectRef()?.hide();
       }
+    });
+
+    effect(() => {
+      this.localeVersion();
+      const paginator = this.paginatorRef();
+      if (paginator) {
+        paginator.cd.markForCheck();
+      }
+      this.cdr.markForCheck();
     });
 
     effect(() => {

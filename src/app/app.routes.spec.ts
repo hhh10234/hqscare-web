@@ -298,6 +298,13 @@ describe('AppRoutes', () => {
       })),
     );
 
+    class MockResizeObserver {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    }
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+
     authServiceMock = {
       sessionState: signal<SessionState>('anonymous'),
       sessionEpoch: signal<number>(1),
@@ -777,5 +784,73 @@ describe('AppRoutes', () => {
       harness.routeNativeElement?.querySelector('a#back-home-button') ?? null;
     expect(link).toBeTruthy();
     expect(link?.getAttribute('href')).toBe(ROUTES_REGISTRY.home.router);
+  });
+
+  it('should redirect anonymous user navigating to orchard boundary to /auth/login with returnUrl', async () => {
+    authServiceMock.sessionState.set('anonymous');
+    authServiceMock.role.set(null);
+
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/orchard/boundary', Login);
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(Login);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/auth/login?returnUrl=%2Forchard%2Fboundary');
+  });
+
+  it('should redirect unauthorized role navigating to orchard boundary to /403', async () => {
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('Admin');
+
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/orchard/boundary', Forbidden);
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(Forbidden);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/403');
+  });
+
+  it('should permit OrchardOwner navigating to orchard boundary inside AppLayout', async () => {
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('OrchardOwner');
+
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/orchard/boundary');
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(AppLayout);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/orchard/boundary');
+  });
+
+  it('should permit OrchardOwner navigating to orchard zones inside AppLayout', async () => {
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('OrchardOwner');
+
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/orchard/zones');
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(AppLayout);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/orchard/zones');
   });
 });
