@@ -3,7 +3,7 @@
 
 import { GeoJsonPolygonDto } from '../models/geo-json-polygon-dto';
 export interface CreateZoneRequest {
-  zoneCode: string;
+  zoneCode?: (string | null);
   zoneName: string;
   zonePolygon: GeoJsonPolygonDto;
 }
