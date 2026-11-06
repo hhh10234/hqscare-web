@@ -719,6 +719,48 @@ describe('AppFilterComponent', () => {
       expect(host.valuesChangeEvents.length).toBe(0);
     });
 
+    it('eliminates duplicate validation on pristine initialValues reconciliation without emitting events', async () => {
+      const filterComp = fixture.debugElement.children[0].injector.get(AppFilterComponent);
+      const kwControl = filterComp.form.get('keyword');
+      expect(kwControl).toBeTruthy();
+      if (!kwControl) {
+        return;
+      }
+
+      // Attach public validator spy to form to verify setValue validates without redundant secondary updateValueAndValidity
+      const validatorSpy = vi.fn(() => null);
+      filterComp.form.addValidators(validatorSpy);
+      filterComp.form.updateValueAndValidity({ emitEvent: false });
+      await fixture.whenStable();
+
+      // Reset spy call history after initial attachment
+      validatorSpy.mockClear();
+      expect(host.valuesChangeEvents.length).toBe(0);
+
+      // Trigger external initialValues update on pristine form
+      host.initialValues.set({
+        keyword: 'serverKeywordNoDup',
+      });
+      await fixture.whenStable();
+
+      // Verify validation runs: 7 fields validate during reconcileFields (Effect 2)
+      // plus 7 fields validate during setValue in reconcileInitialValues (Effect 3).
+      // Redundant secondary updateValueAndValidity (which would have added 7 duplicate validation runs to 21) is eliminated.
+      expect(validatorSpy).toHaveBeenCalledTimes(14);
+
+      // Verify DOM value, control value, validity and pristine state
+      const textInput = fixture.nativeElement.querySelector('input[id*="-keyword"]');
+      expect(textInput instanceof HTMLInputElement).toBe(true);
+      if (textInput instanceof HTMLInputElement) {
+        expect(textInput.value).toBe('serverKeywordNoDup');
+      }
+      expect(kwControl.value).toBe('serverKeywordNoDup');
+      expect(kwControl.valid).toBe(true);
+      expect(filterComp.form.valid).toBe(true);
+      expect(filterComp.form.dirty).toBe(false);
+      expect(host.valuesChangeEvents.length).toBe(0);
+    });
+
     it('does not overwrite dirty user draft when initialValues input updates', async () => {
       const filterComp = fixture.debugElement.children[0].injector.get(AppFilterComponent);
       const kwControl = filterComp.form.get('keyword');

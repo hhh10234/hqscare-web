@@ -1,6 +1,32 @@
 import { RouterChildModel } from '../models/router-item.model';
 
-const OWNER_ROLE = ['OrchardOwner'];
+/**
+ * Creates an OrchardOwner-protected route registry item under `/orchard/<subPath>`.
+ *
+ * @param {string} subPath - Sub-route path segment under `orchard/`.
+ * @param {string} title - English i18n title key.
+ * @returns {{ path: string; router: string; title: string; displayInNav: boolean; protected: boolean; role: string[] }} Declarative route item model.
+ */
+function orchardRoute(
+  subPath: string,
+  title: string,
+): {
+  path: string;
+  router: string;
+  title: string;
+  displayInNav: boolean;
+  protected: boolean;
+  role: string[];
+} {
+  return {
+    path: `orchard/${subPath}`,
+    router: `/orchard/${subPath}`,
+    title,
+    displayInNav: false,
+    protected: true,
+    role: ['OrchardOwner'],
+  };
+}
 
 /**
  * Single declarative registry source of truth for application routes, navigation items, and titles.
@@ -45,20 +71,7 @@ export const ROUTES_REGISTRY = {
     displayInNav: false,
     protected: false,
   },
-  orchardBoundary: {
-    path: 'orchard/boundary',
-    router: '/orchard/boundary',
-    title: 'Orchard Boundary',
-    displayInNav: false,
-    protected: true,
-    role: OWNER_ROLE,
-  },
-  orchardZones: {
-    path: 'orchard/zones',
-    router: '/orchard/zones',
-    title: 'Zone Management',
-    displayInNav: false,
-    protected: true,
-    role: OWNER_ROLE,
-  },
+  orchardBoundary: orchardRoute('boundary', 'Orchard Boundary'),
+  orchardZones: orchardRoute('zones', 'Zone Management'),
+  orchardRows: orchardRoute('rows', 'Planting Rows'),
 } satisfies RouterChildModel;

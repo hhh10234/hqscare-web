@@ -29,6 +29,24 @@ import { authGuard } from './auth.guard';
 })
 class TestProtectedComponent {}
 
+interface FsModule {
+  readFileSync: (path: string, encoding: string) => string;
+}
+interface PathModule {
+  resolve: (...paths: string[]) => string;
+}
+interface NodeRequire {
+  (id: 'fs'): FsModule;
+  (id: 'path'): PathModule;
+}
+declare const require: NodeRequire;
+declare const process: { cwd: () => string };
+
+const fs = require('fs');
+const path = require('path');
+const viContent = fs.readFileSync(path.resolve(process.cwd(), 'public/i18n/vi.json'), 'utf-8');
+const mockTranslations: Record<string, unknown> = JSON.parse(viContent);
+
 describe('Routing Integration & Layout Shell Separation', () => {
   let httpTesting: HttpTestingController;
   let authServiceMock: {
@@ -43,36 +61,6 @@ describe('Routing Integration & Layout Shell Separation', () => {
   let bootstrapPromise!: Promise<void>;
   let notifyBootstrapCalled!: () => void;
   let bootstrapCalledPromise!: Promise<void>;
-
-  const mockTranslations: Record<string, string> = {
-    HQSCare: 'HQSCare',
-    '{{page}} - {{brand}}': '{{page}} - {{brand}}',
-    Home: 'Trang chủ',
-    Demo: 'Trang mẫu',
-    Login: 'Đăng nhập',
-    '403 - Forbidden': '403 - Bị từ chối truy cập',
-    '404 - Not Found': '404 - Không tìm thấy trang',
-    Theme: 'Giao diện',
-    Light: 'Sáng',
-    Dark: 'Tối',
-    System: 'Hệ thống',
-    'Toggle navigation sidebar': 'Thu gọn hoặc mở thanh điều hướng',
-    'Welcome to {{brand}}': 'Chào mừng bạn đến với {{brand}}',
-    'View Demo': 'Xem trang mẫu',
-    'Sign In': 'Đăng nhập',
-    'Enter your credentials to continue': 'Nhập thông tin tài khoản để tiếp tục',
-    Username: 'Tên đăng nhập',
-    Password: 'Mật khẩu',
-    'PrimeNG Component Showcase': 'Trình diễn Component PrimeNG',
-    'Zoneless, Theme, and i18n Verification': 'Kiểm chứng',
-    'Click count: {{count}}': 'Số lần bấm: {{count}}',
-    Increment: 'Tăng',
-    Hanoi: 'Hà Nội',
-    'Ho Chi Minh City': 'Hồ Chí Minh',
-    'Da Nang': 'Đà Nẵng',
-    'Layer Test': 'Kiểm thử Layer',
-    'Layer Control': 'Đối chứng Layer',
-  };
 
   const wildcardIndex = appRoutes.findIndex((r) => r.path === '**');
   const integrationTestRoutes: Routes = [
@@ -108,6 +96,7 @@ describe('Routing Integration & Layout Shell Separation', () => {
 
   beforeAll(async () => {
     await import('@features/demo/demo');
+    await import('@features/auth/login/login');
   });
 
   beforeEach(async () => {

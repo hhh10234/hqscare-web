@@ -608,11 +608,12 @@ describe('menu-builder', () => {
     });
   });
 
-  describe('buildContextualOrchardMenuItems (UC-033/034)', () => {
+  describe('buildContextualOrchardMenuItems (UC-033/034/035)', () => {
     const orchardLabels: Record<string, string> = {
       'Orchard Management': 'Quản lý vườn',
       'Orchard Boundary': 'Ranh giới vườn',
       'Zone Management': 'Phân vùng',
+      'Planting Rows': 'Luống cây',
       'Please select an orchard before accessing this feature':
         'Cần chọn vườn trước khi truy cập tính năng này',
     };
@@ -645,7 +646,7 @@ describe('menu-builder', () => {
       expect(groupItem).toBeDefined();
       expect(groupItem?.id).toBe('orchardManagement');
       expect(groupItem?.label).toBe('Quản lý vườn');
-      expect(groupItem?.items).toHaveLength(2);
+      expect(groupItem?.items).toHaveLength(3);
 
       const boundaryItem = groupItem?.items?.find((i) => i.id === 'orchardBoundary');
       expect(boundaryItem).toBeDefined();
@@ -660,6 +661,14 @@ describe('menu-builder', () => {
       expect(zonesItem?.routerLink).toBe('/orchard/zones');
       expect(zonesItem?.isMissingContext).toBe(false);
       expect(zonesItem?.descId).toBeUndefined();
+
+      const rowsItem = groupItem?.items?.find((i) => i.id === 'orchardRows');
+      expect(rowsItem).toBeDefined();
+      expect(rowsItem?.label).toBe('Luống cây');
+      expect(rowsItem?.routerLink).toBe('/orchard/rows');
+      expect(rowsItem?.icon).toBe('pi pi-bars');
+      expect(rowsItem?.isMissingContext).toBe(false);
+      expect(rowsItem?.descId).toBeUndefined();
     });
 
     it('should build enabled static links for OrchardOwner even when orchardId is null', () => {
@@ -671,7 +680,7 @@ describe('menu-builder', () => {
       });
 
       expect(groupItem).toBeDefined();
-      expect(groupItem?.items).toHaveLength(2);
+      expect(groupItem?.items).toHaveLength(3);
 
       const boundaryItem = groupItem?.items?.find((i) => i.id === 'orchardBoundary');
       expect(boundaryItem).toBeDefined();
@@ -682,6 +691,11 @@ describe('menu-builder', () => {
       expect(zonesItem).toBeDefined();
       expect(zonesItem?.routerLink).toBe('/orchard/zones');
       expect(zonesItem?.isMissingContext).toBe(false);
+
+      const rowsItem = groupItem?.items?.find((i) => i.id === 'orchardRows');
+      expect(rowsItem).toBeDefined();
+      expect(rowsItem?.routerLink).toBe('/orchard/rows');
+      expect(rowsItem?.isMissingContext).toBe(false);
     });
 
     it('should mark active contextual child item when isRouteActive matches', () => {
@@ -702,6 +716,34 @@ describe('menu-builder', () => {
       const zonesItem = groupItem?.items?.find((i) => i.id === 'orchardZones');
       expect(zonesItem?.isCurrentRoute).toBe(false);
       expect(zonesItem?.routerLink).toBe('/orchard/zones');
+
+      const rowsItem = groupItem?.items?.find((i) => i.id === 'orchardRows');
+      expect(rowsItem?.isCurrentRoute).toBe(false);
+      expect(rowsItem?.routerLink).toBe('/orchard/rows');
+    });
+
+    it('should mark active contextual rows child item when isRouteActive matches /orchard/rows', () => {
+      const isRouteActive = (path: string) => path === '/orchard/rows';
+      const groupItem = buildContextualOrchardMenuItems({
+        orchardId: null,
+        userRole: 'OrchardOwner',
+        navLabels: orchardLabels,
+        idScope: 'desktop',
+        isRouteActive,
+      });
+
+      expect(groupItem).toBeDefined();
+      expect(groupItem?.isAncestorActive).toBe(true);
+
+      const boundaryItem = groupItem?.items?.find((i) => i.id === 'orchardBoundary');
+      expect(boundaryItem?.isCurrentRoute).toBe(false);
+
+      const zonesItem = groupItem?.items?.find((i) => i.id === 'orchardZones');
+      expect(zonesItem?.isCurrentRoute).toBe(false);
+
+      const rowsItem = groupItem?.items?.find((i) => i.id === 'orchardRows');
+      expect(rowsItem?.isCurrentRoute).toBe(true);
+      expect(rowsItem?.routerLink).toBe('/orchard/rows');
     });
   });
 });

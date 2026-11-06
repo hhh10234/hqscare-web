@@ -275,6 +275,12 @@ function convertTreeToMenuItems(
  * @param {ContextualOrchardMenuOptions} options - Options configuring the contextual menu.
  * @returns {AppNavMenuItem | undefined} The orchard group menu item, or undefined if not OrchardOwner.
  */
+export const ORCHARD_CHILD_DESCRIPTORS = [
+  ['orchardBoundary', 'map-marker'],
+  ['orchardZones', 'th-large'],
+  ['orchardRows', 'bars'],
+] as const;
+
 export function buildContextualOrchardMenuItems(
   options: ContextualOrchardMenuOptions,
 ): AppNavMenuItem | undefined {
@@ -286,59 +292,34 @@ export function buildContextualOrchardMenuItems(
   const resolve = (key: string): string =>
     typeof nav === 'function' ? nav(key) : (nav[key] ?? key);
 
-  const groupLabel = resolve('Orchard Management');
   const groupId = 'orchardManagement';
-
-  const boundaryUrl = ROUTES_REGISTRY.orchardBoundary.router;
-  const zonesUrl = ROUTES_REGISTRY.orchardZones.router;
-  const isBoundaryActive = !!options.isRouteActive?.(boundaryUrl);
-  const isZonesActive = !!options.isRouteActive?.(zonesUrl);
-
-  const isAncestorActive = isBoundaryActive || isZonesActive;
-  const isExpanded =
-    options.expandedItemIds !== undefined ? options.expandedItemIds.has(groupId) : isAncestorActive;
-
-  const createChildItem = (
-    id: string,
-    label: string,
-    icon: string,
-    url: string,
-    isActive: boolean,
-  ): AppNavMenuItem => ({
-    id,
-    label,
-    icon,
-    routerLink: url,
-    isCurrentRoute: isActive,
-    isMissingContext: false,
-    isChild: true,
-    styleClass: `app-nav-item${isActive ? ' current-route' : ''}`,
-    command: () => options.onItemSelect?.(),
+  const navCls = 'app-nav-item';
+  let isAncestorActive = false;
+  const items: AppNavMenuItem[] = ORCHARD_CHILD_DESCRIPTORS.map(([id, icon]) => {
+    const route = ROUTES_REGISTRY[id];
+    const isActive = !!options.isRouteActive?.(route.router);
+    isAncestorActive ||= isActive;
+    return {
+      id,
+      label: resolve(route.title),
+      icon: `pi pi-${icon}`,
+      routerLink: route.router,
+      isCurrentRoute: isActive,
+      isMissingContext: false,
+      isChild: true,
+      styleClass: isActive ? `${navCls} current-route` : navCls,
+      command: () => options.onItemSelect?.(),
+    };
   });
 
   return {
     id: groupId,
-    label: groupLabel,
+    label: resolve('Orchard Management'),
     icon: 'pi pi-map',
     isAncestorActive,
-    expanded: isExpanded,
-    styleClass: `app-nav-item${isAncestorActive ? ' ancestor-active' : ''}`,
-    items: [
-      createChildItem(
-        'orchardBoundary',
-        resolve('Orchard Boundary'),
-        'pi pi-map-marker',
-        boundaryUrl,
-        isBoundaryActive,
-      ),
-      createChildItem(
-        'orchardZones',
-        resolve('Zone Management'),
-        'pi pi-th-large',
-        zonesUrl,
-        isZonesActive,
-      ),
-    ],
+    expanded: options.expandedItemIds ? options.expandedItemIds.has(groupId) : isAncestorActive,
+    styleClass: isAncestorActive ? `${navCls} ancestor-active` : navCls,
+    items,
     command: () => options.onToggleExpand?.(groupId),
   };
 }

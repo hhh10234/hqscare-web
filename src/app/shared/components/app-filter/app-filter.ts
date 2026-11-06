@@ -551,7 +551,6 @@ export class AppFilterComponent implements OnInit {
         if (control) {
           const internalVal = this.toInternalControlValue(field, updatedBaseline[field.key]);
           control.setValue(internalVal, { emitEvent: false });
-          control.updateValueAndValidity({ emitEvent: false });
         }
       }
     }
