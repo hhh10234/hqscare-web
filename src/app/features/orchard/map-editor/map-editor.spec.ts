@@ -61,7 +61,7 @@ describe('MapEditorComponent', () => {
         fetchHistory.push({ url: urlStr, init });
         if (urlStr.startsWith('https://a.tile.opentopomap.org/')) {
           return Promise.resolve(
-            new Response(new Blob(['fake-tile-data'], { type: 'image/png' }), {
+            new Response(new TextEncoder().encode('fake-tile-data'), {
               status: 200,
               headers: { 'Content-Type': 'image/png' },
             }),
@@ -1245,7 +1245,7 @@ describe('MapEditorComponent', () => {
         if (url.includes('0/0/0.png')) {
           return firstFetchPromise;
         }
-        return Promise.resolve(new Response(new Blob(['fake-img'])));
+        return Promise.resolve(new Response(new TextEncoder().encode('fake-img')));
       });
 
       component.confirmTilePrivacy();
@@ -1270,7 +1270,7 @@ describe('MapEditorComponent', () => {
       fixture.detectChanges();
 
       // Now resolve the old generation fetch
-      resolveFirstFetch(new Response(new Blob(['old-tile-img'])));
+      resolveFirstFetch(new Response(new TextEncoder().encode('old-tile-img')));
       await new Promise((r) => setTimeout(r, 10));
 
       expect(component.tileError()).toBe(false);
@@ -1410,7 +1410,9 @@ describe('MapEditorComponent', () => {
 
       globalThis.fetch = vi
         .fn()
-        .mockImplementation(() => Promise.resolve(new Response(new Blob(['fake-png-data']))));
+        .mockImplementation(() =>
+          Promise.resolve(new Response(new TextEncoder().encode('fake-png-data'))),
+        );
 
       const mockTile = new ImageTile(
         [3, 0, 0],
@@ -1462,7 +1464,9 @@ describe('MapEditorComponent', () => {
 
       globalThis.fetch = vi
         .fn()
-        .mockImplementation(() => Promise.resolve(new Response(new Blob(['fake-png-data']))));
+        .mockImplementation(() =>
+          Promise.resolve(new Response(new TextEncoder().encode('fake-png-data'))),
+        );
 
       const mockTile = new ImageTile(
         [3, 1, 0],
@@ -1501,7 +1505,7 @@ describe('MapEditorComponent', () => {
         if (url.includes('3/2/0.png')) {
           return firstFetchPromise;
         }
-        return Promise.resolve(new Response(new Blob(['new-img'])));
+        return Promise.resolve(new Response(new TextEncoder().encode('new-img')));
       });
 
       component.confirmTilePrivacy();
