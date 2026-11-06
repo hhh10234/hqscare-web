@@ -2135,6 +2135,117 @@ describe('MapEditorComponent', () => {
       expect(component.isPanelOpen()).toBe(false);
     });
   });
+
+  describe('Planting Row Mode Dispatch (entityType === "row")', () => {
+    it('should attach rowLineController and delegate page rows when entityType is row', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('pageRows', [
+        {
+          id: 'test-row-1',
+          zoneId: 'zone-1',
+          rowCode: 'ROW-01',
+          rowName: 'Row One',
+          coordinates: [
+            [106.68, 10.77],
+            [106.69, 10.78],
+          ],
+          rowVersion: 'v1',
+        },
+        {
+          id: 'test-row-2',
+          zoneId: 'zone-1',
+          rowCode: 'ROW-02',
+          rowName: 'Row Two',
+          coordinates: [
+            [106.685, 10.775],
+            [106.695, 10.785],
+          ],
+          rowVersion: 'v1',
+        },
+      ]);
+      fixture.detectChanges();
+
+      const pageSource = component.rowLineController.getPageRowsLayer().getSource();
+      expect(pageSource?.getFeatures().length).toBe(2);
+    });
+
+    it('should delegate active draft updates and far positions to rowLineController', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('rowLineCoordinates', [
+        [106.68, 10.77],
+        [106.69, 10.78],
+      ]);
+      componentRef.setInput('canonicalVertices', [
+        { id: 'v-0', lon: 106.68, lat: 10.77 },
+        { id: 'v-1', lon: 106.69, lat: 10.78 },
+      ]);
+      componentRef.setInput('farPositions', [
+        {
+          positionId: 'pos-1',
+          positionCode: 10,
+          distanceMeters: 2.154,
+          coordinates: [106.681, 10.771],
+        },
+      ]);
+      fixture.detectChanges();
+
+      const draftSource = component.rowLineController.getActiveDraftLayer().getSource();
+      expect(draftSource?.getFeatures().length).toBe(1);
+
+      const farSource = component.rowLineController.getFarPositionsOverlayLayer().getSource();
+      expect(farSource?.getFeatures().length).toBe(1);
+    });
+
+    it('should delegate map singleclick to rowLineController and emit rowSelect', () => {
+      componentRef.setInput('entityType', 'row');
+      fixture.detectChanges();
+
+      let selectedRowId: string | null = null;
+      component.rowSelect.subscribe((id) => {
+        selectedRowId = id;
+      });
+
+      const clickSpy = vi
+        .spyOn(component.rowLineController, 'handleMapClick')
+        .mockImplementation(() => {
+          component.rowSelect.emit('row-hit-123');
+          return true;
+        });
+
+      const map = Reflect.get(component, 'mapInstance');
+      map.dispatchEvent({
+        type: 'singleclick',
+        coordinate: [106.68, 10.77],
+        pixel: [100, 100],
+      });
+
+      expect(clickSpy).toHaveBeenCalled();
+      expect(selectedRowId).toBe('row-hit-123');
+    });
+
+    it('should bypass polygon vectorLayer rendering when entityType is row', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      const vectorSource = Reflect.get(component, 'vectorSource');
+      // In row mode, polygon renderPolygonFeature is bypassed so vectorSource remains empty
+      expect(vectorSource.getFeatures().length).toBe(0);
+    });
+
+    it('should call rowLineController.dispose when component is destroyed', () => {
+      const disposeSpy = vi.spyOn(component.rowLineController, 'dispose');
+      fixture.destroy();
+      expect(disposeSpy).toHaveBeenCalled();
+    });
+
+    it('should refresh OpenLayers map size via refreshMapSize', () => {
+      const map = Reflect.get(component, 'mapInstance');
+      const updateSizeSpy = vi.spyOn(map, 'updateSize');
+      component.refreshMapSize();
+      expect(updateSizeSpy).toHaveBeenCalled();
+    });
+  });
 });
 
 @Component({

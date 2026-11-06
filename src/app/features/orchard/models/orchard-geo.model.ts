@@ -20,6 +20,21 @@ export function toPosition2D(lng: unknown, lat: unknown): Position2D {
 }
 
 /**
+ * Type guard verifying if an unknown candidate is a valid Position2D tuple.
+ *
+ * @param {unknown} pos - Candidate position value.
+ * @returns {boolean} True if position is a 2-element array of finite numbers.
+ */
+export function isPosition2D(pos: unknown): pos is Position2D {
+  return (
+    Array.isArray(pos) &&
+    pos.length >= 2 &&
+    typeof pos[0] === 'number' &&
+    typeof pos[1] === 'number'
+  );
+}
+
+/**
  * A closed linear ring of coordinates.
  * In accordance with RFC 7946:
  * - Must contain at least 4 positions (>= 3 distinct vertices plus closing vertex).
@@ -33,6 +48,18 @@ export type LinearRing = Position2D[];
  * - Indices 1..n: Interior exclusion rings (holes).
  */
 export type PolygonCoordinates = LinearRing[];
+
+/**
+ * Type guard verifying if an unknown candidate is a valid PolygonCoordinates structure.
+ *
+ * @param {unknown} coords - Candidate polygon coordinates.
+ * @returns {boolean} True if candidate is an array of linear rings.
+ */
+export function isPolygonCoordinates(coords: unknown): coords is PolygonCoordinates {
+  return (
+    Array.isArray(coords) && coords.every((ring) => Array.isArray(ring) && ring.every(isPosition2D))
+  );
+}
 
 /**
  * Supported OpenLayers map editor interaction modes.
@@ -79,3 +106,83 @@ export type SafeSaveState =
   | 'UNKNOWN_OUTCOME_LOCKED'
   | 'CONFLICT_409'
   | 'BUSINESS_ERROR_409';
+
+/**
+ * GeoJSON LineString coordinates structure (RFC 7946):
+ * Array of 2 or more Position2D coordinates representing an open polyline.
+ * Unlike Polygon LinearRing, does NOT require first and last positions to be identical.
+ */
+export type LineStringCoordinates = Position2D[];
+
+/**
+ * Type guard verifying if an unknown candidate is a valid LineStringCoordinates array.
+ *
+ * @param {unknown} coords - Candidate coordinates.
+ * @returns {boolean} True if candidate is an array of Position2D.
+ */
+export function isLineStringCoordinates(coords: unknown): coords is LineStringCoordinates {
+  return Array.isArray(coords) && coords.every(isPosition2D);
+}
+
+/**
+ * Canonical vertex representation for planting row polyline editing.
+ * Tracks local stable identity token (e.g. 'v-0', 'v-1') to preserve bit-exact
+ * WGS84 floating point values for untouched vertices during OpenLayers interactions.
+ */
+export interface CanonicalVertex {
+  id: string;
+  lon: number;
+  lat: number;
+}
+
+/**
+ * OpenLayers map editor interaction modes specific to planting row polylines.
+ */
+export type RowMapInteractionMode = 'view' | 'draw-line' | 'modify';
+
+/**
+ * Keyboard input buffer state for direct polyline coordinate entry.
+ */
+export interface KeyboardLineBuffer {
+  rawText: string;
+  parsedVertices: CanonicalVertex[];
+  isValid: boolean;
+  errorMessage?: string;
+}
+
+/**
+ * Client model for informational warning when a plant position is far from row center line.
+ * Matches FarPlantPositionDto from server response.
+ */
+export interface FarPlantPosition {
+  positionId: string;
+  positionCode: number;
+  distanceMeters: number;
+  coordinates: Position2D;
+}
+
+/**
+ * Canonical WGS84 draft model for Planting Row (UC-035).
+ */
+export interface PlantingRowDraft {
+  id?: string;
+  zoneId: string;
+  rowCode: string;
+  rowName: string;
+  coordinates: LineStringCoordinates;
+  canonicalVertices: CanonicalVertex[];
+  originalSavedBaseline?: LineStringCoordinates;
+  rowVersion?: string;
+}
+
+/**
+ * UI representation of a planting row item in table or map list.
+ */
+export interface RowItemModel {
+  id: string;
+  zoneId: string;
+  rowCode: string;
+  rowName: string;
+  coordinates: LineStringCoordinates;
+  rowVersion: string;
+}

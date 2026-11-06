@@ -42,21 +42,29 @@ import { Circle as CircleStyle, Fill, Stroke, Style } from 'ol/style';
 import TileState from 'ol/TileState';
 import View from 'ol/View';
 import {
+  CanonicalVertex,
+  FarPlantPosition,
   GeometryValidationResult,
   LinearRing,
+  LineStringCoordinates,
   MapInteractionMode,
   PolygonCoordinates,
   Position2D,
+  RowItemModel,
+  RowMapInteractionMode,
   toPosition2D,
 } from '../models/orchard-geo.model';
 import {
+  calculateLineStringExtent,
   calculatePolygonExtent,
   deepCloneCoordinates,
   hasExtremeWebMercatorCoordinates,
+  isStructurallyValidLineString,
   isStructurallyValidPolygon,
   validateLinearRing,
   validatePolygonCoordinates,
 } from '../utils/orchard-geo.util';
+import { PlantingRowLineController } from './planting-row-line.controller';
 
 /**
  * Interface representing a selectable ring in the polygon (exterior or hole).
@@ -461,7 +469,14 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly mode = model<MapInteractionMode>('view');
   readonly readOnly = input<boolean>(false);
   readonly isConfigured = input<boolean>(false);
-  readonly entityType = input<'boundary' | 'zone'>('boundary');
+  readonly entityType = input<'boundary' | 'zone' | 'row'>('boundary');
+  readonly backgroundZoneCoordinates = input<PolygonCoordinates | null>(null);
+  readonly pageRows = input<readonly RowItemModel[]>([]);
+  readonly selectedRowId = input<string | null>(null);
+  readonly rowLineCoordinates = input<LineStringCoordinates | null>(null);
+  readonly canonicalVertices = input<readonly CanonicalVertex[]>([]);
+  readonly farPositions = input<readonly FarPlantPosition[]>([]);
+  readonly rowMode = input<RowMapInteractionMode>('view');
   readonly enableTiles = input<boolean>(false);
   readonly title = input<string>('');
   readonly hasActiveDraft = input<boolean | undefined>(undefined);
@@ -474,6 +489,12 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   // Outputs
   readonly coordinatesChange = output<PolygonCoordinates>();
   readonly validationChange = output<GeometryValidationResult>();
+  readonly rowSelect = output<string>();
+  readonly rowDraftChange = output<LineStringCoordinates>();
+  readonly canonicalUpdate = output<CanonicalVertex[]>();
+
+  // Planting Row Line Controller
+  readonly rowLineController = new PlantingRowLineController();
 
   // State signals
   readonly selectedRingIndex = signal<number>(0);
@@ -599,6 +620,16 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   private preEditProjected: number[][][] = [];
 
   constructor() {
+    this.rowLineController.setOnRowSelect((rowId) => {
+      this.rowSelect.emit(rowId);
+    });
+    this.rowLineController.setOnDraftChange((coords) => {
+      this.rowDraftChange.emit(coords);
+    });
+    this.rowLineController.setOnCanonicalUpdate((vertices) => {
+      this.canonicalUpdate.emit(vertices);
+    });
+
     // Reset user interaction and attempt authoritative fit on context epoch changes
     effect(() => {
       this.contextEpoch();
@@ -613,6 +644,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
     // React to selectedRingIndex changes to update edge selection highlight
     effect(() => {
+      if (this.entityType() === 'row') {
+        return;
+      }
       const ringIdx = this.selectedRingIndex();
       this.updateHighlightFeature(ringIdx);
     });
@@ -628,6 +662,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
     // React to coordinates input changes and update map feature
     effect(() => {
+      if (this.entityType() === 'row') {
+        return;
+      }
       const coords = this.coordinates();
       const val = this.validationResult();
       this.validationChange.emit(val);
@@ -637,14 +674,18 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       }
     });
 
-    // React to backgroundCoordinates input changes and update read-only reference feature
+    // React to backgroundCoordinates / backgroundZoneCoordinates input changes and update read-only reference features
     effect(() => {
-      const bgCoords = this.backgroundCoordinates();
-      this.renderBackgroundFeature(bgCoords);
+      this.backgroundCoordinates();
+      this.backgroundZoneCoordinates();
+      this.renderBackgroundFeatures();
     });
 
     // React to mode and readOnly changes and update active OpenLayers interactions
     effect(() => {
+      if (this.entityType() === 'row') {
+        return;
+      }
       const currentMode = this.mode();
       const isReadOnly = this.readOnly();
       if (isReadOnly) {
@@ -655,6 +696,41 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       } else {
         this.updateInteractions(currentMode);
       }
+    });
+
+    // React to row inputs when entityType is 'row'
+    effect(() => {
+      if (this.entityType() !== 'row') {
+        return;
+      }
+      const rows = this.pageRows();
+      const selId = this.selectedRowId();
+      this.rowLineController.updatePageRows(rows, selId);
+    });
+
+    effect(() => {
+      if (this.entityType() !== 'row') {
+        return;
+      }
+      const coords = this.rowLineCoordinates();
+      const canonical = this.canonicalVertices();
+      this.rowLineController.updateActiveDraft(coords, canonical);
+    });
+
+    effect(() => {
+      if (this.entityType() !== 'row') {
+        return;
+      }
+      const far = this.farPositions();
+      this.rowLineController.updateFarPositions(far);
+    });
+
+    effect(() => {
+      if (this.entityType() !== 'row') {
+        return;
+      }
+      const mode = this.rowMode();
+      this.rowLineController.setInteractionMode(mode);
     });
 
     // React to isPanelOpen changes to coordinate collapsed layout state
@@ -729,6 +805,13 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
+   * Refreshes the underlying OpenLayers map viewport size after layout or panel transitions.
+   */
+  refreshMapSize(): void {
+    this.mapInstance?.updateSize();
+  }
+
+  /**
    * Handles transitionend event on the panel column to update map size and manage focus.
    * Strictly filters out events bubbling up from child elements and handles both desktop and mobile properties.
    *
@@ -796,6 +879,8 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     const initialCoords = this.initialFitCoordinates();
     const coords = this.coordinates();
     const bgCoords = this.backgroundCoordinates();
+    const zoneCoords = this.backgroundZoneCoordinates();
+    const rowCoords = this.rowLineCoordinates();
 
     const targetCoords =
       initialCoords &&
@@ -805,15 +890,28 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         ? initialCoords
         : isStructurallyValidPolygon(coords) && coords.length > 0 && coords[0].length >= 3
           ? coords
-          : bgCoords &&
-              isStructurallyValidPolygon(bgCoords) &&
-              bgCoords.length > 0 &&
-              bgCoords[0].length >= 3
-            ? bgCoords
-            : null;
+          : zoneCoords &&
+              isStructurallyValidPolygon(zoneCoords) &&
+              zoneCoords.length > 0 &&
+              zoneCoords[0].length >= 3
+            ? zoneCoords
+            : bgCoords &&
+                isStructurallyValidPolygon(bgCoords) &&
+                bgCoords.length > 0 &&
+                bgCoords[0].length >= 3
+              ? bgCoords
+              : null;
 
     if (targetCoords) {
       const extent = calculatePolygonExtent(targetCoords);
+      if (extent) {
+        const min3857 = fromLonLat([extent[0], extent[1]]);
+        const max3857 = fromLonLat([extent[2], extent[3]]);
+        const olExtent = [min3857[0], min3857[1], max3857[0], max3857[1]];
+        view.fit(olExtent, { padding: [40, 40, 40, 40], maxZoom: 18, duration: 0 });
+      }
+    } else if (rowCoords && isStructurallyValidLineString(rowCoords) && rowCoords.length >= 2) {
+      const extent = calculateLineStringExtent(rowCoords);
       if (extent) {
         const min3857 = fromLonLat([extent[0], extent[1]]);
         const max3857 = fromLonLat([extent[2], extent[3]]);
@@ -936,18 +1034,34 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
     const coords = this.coordinates();
     const bgCoords = this.backgroundCoordinates();
+    const zoneCoords = this.backgroundZoneCoordinates();
+    const rowCoords = this.rowLineCoordinates();
+
     const targetCoords =
       isStructurallyValidPolygon(coords) && coords.length > 0 && coords[0].length >= 3
         ? coords
-        : bgCoords &&
-            isStructurallyValidPolygon(bgCoords) &&
-            bgCoords.length > 0 &&
-            bgCoords[0].length >= 3
-          ? bgCoords
-          : null;
+        : zoneCoords &&
+            isStructurallyValidPolygon(zoneCoords) &&
+            zoneCoords.length > 0 &&
+            zoneCoords[0].length >= 3
+          ? zoneCoords
+          : bgCoords &&
+              isStructurallyValidPolygon(bgCoords) &&
+              bgCoords.length > 0 &&
+              bgCoords[0].length >= 3
+            ? bgCoords
+            : null;
 
     if (targetCoords) {
       const extent = calculatePolygonExtent(targetCoords);
+      if (extent) {
+        const min3857 = fromLonLat([extent[0], extent[1]]);
+        const max3857 = fromLonLat([extent[2], extent[3]]);
+        const olExtent = [min3857[0], min3857[1], max3857[0], max3857[1]];
+        view.fit(olExtent, { padding: [40, 40, 40, 40], maxZoom: 18, duration: 300 });
+      }
+    } else if (rowCoords && isStructurallyValidLineString(rowCoords) && rowCoords.length >= 2) {
+      const extent = calculateLineStringExtent(rowCoords);
       if (extent) {
         const min3857 = fromLonLat([extent[0], extent[1]]);
         const max3857 = fromLonLat([extent[2], extent[3]]);
@@ -1326,6 +1440,10 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
 
     this.singleClickKey = this.mapInstance.on('singleclick', (evt) => {
+      if (this.entityType() === 'row') {
+        this.rowLineController.handleMapClick(evt);
+        return;
+      }
       if (this.readOnly()) {
         return;
       }
@@ -1408,36 +1526,56 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.updateTileLayer(true);
     }
 
-    this.renderBackgroundFeature(this.backgroundCoordinates());
-    this.renderPolygonFeature(this.coordinates());
-    this.tryAuthoritativeFit();
-    this.updateInteractions(this.mode());
+    if (this.entityType() === 'row') {
+      this.rowLineController.attach(this.mapInstance);
+      this.renderBackgroundFeatures();
+      this.tryAuthoritativeFit();
+    } else {
+      this.renderBackgroundFeatures();
+      this.renderPolygonFeature(this.coordinates());
+      this.tryAuthoritativeFit();
+      this.updateInteractions(this.mode());
+    }
   }
 
-  private renderBackgroundFeature(coordinates: PolygonCoordinates | null): void {
+  private renderBackgroundFeatures(): void {
     if (!this.backgroundSource) {
       return;
     }
 
     this.backgroundSource.clear();
 
+    const bgCoords = this.backgroundCoordinates();
     if (
-      !coordinates ||
-      !isStructurallyValidPolygon(coordinates) ||
-      coordinates.length === 0 ||
-      coordinates[0].length < 3 ||
-      hasExtremeWebMercatorCoordinates(coordinates)
+      bgCoords &&
+      isStructurallyValidPolygon(bgCoords) &&
+      bgCoords.length > 0 &&
+      bgCoords[0].length >= 3 &&
+      !hasExtremeWebMercatorCoordinates(bgCoords)
     ) {
-      return;
+      const olCoords = bgCoords.map((ring) => ring.map((pt) => fromLonLat(pt)));
+      const polyGeom = new Polygon(olCoords);
+      const feature = new Feature({
+        geometry: polyGeom,
+      });
+      this.backgroundSource.addFeature(feature);
     }
 
-    const olCoords = coordinates.map((ring) => ring.map((pt) => fromLonLat(pt)));
-    const polyGeom = new Polygon(olCoords);
-    const feature = new Feature({
-      geometry: polyGeom,
-    });
-
-    this.backgroundSource.addFeature(feature);
+    const zoneCoords = this.backgroundZoneCoordinates();
+    if (
+      zoneCoords &&
+      isStructurallyValidPolygon(zoneCoords) &&
+      zoneCoords.length > 0 &&
+      zoneCoords[0].length >= 3 &&
+      !hasExtremeWebMercatorCoordinates(zoneCoords)
+    ) {
+      const olCoords = zoneCoords.map((ring) => ring.map((pt) => fromLonLat(pt)));
+      const polyGeom = new Polygon(olCoords);
+      const feature = new Feature({
+        geometry: polyGeom,
+      });
+      this.backgroundSource.addFeature(feature);
+    }
   }
 
   private renderPolygonFeature(coordinates: PolygonCoordinates): void {
@@ -2025,12 +2163,22 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
+   * Finishes in-progress OpenLayers line drawing interaction on the row controller.
+   *
+   * @returns {void}
+   */
+  public finishActiveDraw(): void {
+    this.rowLineController.finishActiveDraw();
+  }
+
+  /**
    * Disposes of map interactions, base tile resources, vector layers, and the OpenLayers map instance.
    *
    * @returns {void}
    */
   private disposeMap(): void {
     this.cleanupTileResources();
+    this.rowLineController.dispose();
 
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();

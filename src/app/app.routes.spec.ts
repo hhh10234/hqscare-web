@@ -853,4 +853,21 @@ describe('AppRoutes', () => {
     const router = TestBed.inject(Router);
     expect(router.url).toBe('/orchard/zones');
   });
+
+  it('should permit OrchardOwner navigating to orchard rows inside AppLayout', async () => {
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('OrchardOwner');
+
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/orchard/rows');
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(AppLayout);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/orchard/rows');
+  });
 });

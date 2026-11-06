@@ -1,0 +1,499 @@
+import Feature from 'ol/Feature';
+import type { FeatureLike } from 'ol/Feature';
+import LineString from 'ol/geom/LineString';
+import Point from 'ol/geom/Point';
+import Draw, { DrawEvent } from 'ol/interaction/Draw';
+import Modify from 'ol/interaction/Modify';
+import VectorLayer from 'ol/layer/Vector';
+import Map from 'ol/Map';
+import { fromLonLat, toLonLat } from 'ol/proj';
+import VectorSource from 'ol/source/Vector';
+import { Circle as CircleStyle, Fill, Stroke, Style, Text } from 'ol/style';
+import {
+  CanonicalVertex,
+  FarPlantPosition,
+  LineStringCoordinates,
+  Position2D,
+  RowItemModel,
+  RowMapInteractionMode,
+} from '../models/orchard-geo.model';
+import { PlantingRowCanonicalUtil, ProjectedVertex } from '../utils/planting-row-canonical.util';
+
+/**
+ * Controller managing vector layers, LineString styling, and map interactions
+ * for Planting Rows (UC-035) within MapEditorComponent.
+ */
+export class PlantingRowLineController {
+  private mapInstance: Map | null = null;
+
+  // Vector Sources
+  private readonly pageRowsSource = new VectorSource();
+  private readonly activeDraftSource = new VectorSource();
+  private readonly farPositionsOverlaySource = new VectorSource();
+
+  // Vector Layers
+  private readonly pageRowsLayer: VectorLayer<VectorSource>;
+  private readonly activeDraftLayer: VectorLayer<VectorSource>;
+  private readonly farPositionsOverlayLayer: VectorLayer<VectorSource>;
+
+  // Interactions
+  private activeDrawInteraction: Draw | null = null;
+  private activeModifyInteraction: Modify | null = null;
+
+  // Active Draft State for move-only Modify tracking
+  private activeCanonicalBaseline: CanonicalVertex[] = [];
+  private activeProjectedBaseline: ProjectedVertex[] = [];
+  private currentMode: RowMapInteractionMode = 'view';
+  private selectedRowId: string | null = null;
+
+  // Callbacks
+  private onRowSelectCallback?: (rowId: string) => void;
+  private onDraftChangeCallback?: (coords: LineStringCoordinates) => void;
+  private onCanonicalUpdateCallback?: (vertices: CanonicalVertex[]) => void;
+
+  /**
+   * Initializes layers and default styles for rows, active draft, and far positions.
+   */
+  public constructor() {
+    this.pageRowsLayer = new VectorLayer({
+      source: this.pageRowsSource,
+      style: (feature) => this.stylePageRowFeature(feature),
+    });
+
+    this.activeDraftLayer = new VectorLayer({
+      source: this.activeDraftSource,
+      style: (feature) => this.styleActiveDraftFeature(feature),
+    });
+
+    this.farPositionsOverlayLayer = new VectorLayer({
+      source: this.farPositionsOverlaySource,
+      style: (feature) => this.styleFarPositionFeature(feature),
+    });
+  }
+
+  /**
+   * Sets callback invoked when a row polyline is clicked on the map.
+   *
+   * @param {(rowId: string) => void} callback - Row selection handler.
+   */
+  public setOnRowSelect(callback: (rowId: string) => void): void {
+    this.onRowSelectCallback = callback;
+  }
+
+  /**
+   * Sets callback invoked when a new draft is drawn via Draw interaction.
+   *
+   * @param {(coords: LineStringCoordinates) => void} callback - Draft change handler.
+   */
+  public setOnDraftChange(callback: (coords: LineStringCoordinates) => void): void {
+    this.onDraftChangeCallback = callback;
+  }
+
+  /**
+   * Sets callback invoked when canonical vertices are modified via move interaction.
+   *
+   * @param {(vertices: CanonicalVertex[]) => void} callback - Canonical vertices handler.
+   */
+  public setOnCanonicalUpdate(callback: (vertices: CanonicalVertex[]) => void): void {
+    this.onCanonicalUpdateCallback = callback;
+  }
+
+  /**
+   * Attaches controller layers to the target OpenLayers map instance.
+   *
+   * @param {Map} map - OpenLayers Map instance.
+   */
+  public attach(map: Map): void {
+    if (this.mapInstance === map) {
+      return;
+    }
+    this.dispose();
+    this.mapInstance = map;
+    map.addLayer(this.pageRowsLayer);
+    map.addLayer(this.activeDraftLayer);
+    map.addLayer(this.farPositionsOverlayLayer);
+  }
+
+  /**
+   * Updates rows displayed on the current table page.
+   * Clears existing page rows and re-populates with new LineString features.
+   *
+   * @param {readonly RowItemModel[]} rows - Planting row items on current page.
+   * @param {string | null} selectedId - ID of currently selected row, or null.
+   */
+  public updatePageRows(rows: readonly RowItemModel[], selectedId: string | null): void {
+    this.selectedRowId = selectedId;
+    this.pageRowsSource.clear();
+
+    for (const row of rows) {
+      if (!Array.isArray(row.coordinates) || row.coordinates.length < 2) {
+        continue;
+      }
+      const projectedCoords = row.coordinates.map((c) => fromLonLat(c));
+      const geom = new LineString(projectedCoords);
+      const feature = new Feature({
+        geometry: geom,
+        id: row.id,
+        rowCode: row.rowCode,
+        rowName: row.rowName,
+      });
+      feature.setId(row.id);
+      this.pageRowsSource.addFeature(feature);
+    }
+  }
+
+  /**
+   * Updates the active draft geometry being created or edited.
+   *
+   * @param {LineStringCoordinates | null} coordinates - Draft WGS84 coordinates.
+   * @param {readonly CanonicalVertex[]} canonicalVertices - Associated canonical vertices.
+   */
+  public updateActiveDraft(
+    coordinates: LineStringCoordinates | null,
+    canonicalVertices: readonly CanonicalVertex[] = [],
+  ): void {
+    this.activeDraftSource.clear();
+
+    if (!coordinates || coordinates.length < 2) {
+      this.activeCanonicalBaseline = [];
+      this.activeProjectedBaseline = [];
+      return;
+    }
+
+    this.activeCanonicalBaseline =
+      canonicalVertices.length > 0
+        ? canonicalVertices.map((v) => ({ ...v }))
+        : PlantingRowCanonicalUtil.createCanonicalVertices(coordinates);
+
+    const projectedCoords = coordinates.map((c) => fromLonLat(c));
+    const geom = new LineString(projectedCoords);
+    const feature = new Feature({ geometry: geom });
+    this.activeDraftSource.addFeature(feature);
+
+    this.activeProjectedBaseline = PlantingRowCanonicalUtil.projectVertices(
+      this.activeCanonicalBaseline,
+      (coord) => {
+        const p = fromLonLat(coord);
+        return [p[0], p[1]];
+      },
+    );
+  }
+
+  /**
+   * Updates the overlay layer showing plant positions far from the row center line.
+   *
+   * @param {readonly FarPlantPosition[]} positions - List of far plant positions.
+   */
+  public updateFarPositions(positions: readonly FarPlantPosition[]): void {
+    this.farPositionsOverlaySource.clear();
+
+    for (const pos of positions) {
+      if (!Array.isArray(pos.coordinates) || pos.coordinates.length !== 2) {
+        continue;
+      }
+      const projected = fromLonLat(pos.coordinates);
+      const feature = new Feature({
+        geometry: new Point(projected),
+        positionId: pos.positionId,
+        positionCode: pos.positionCode,
+        distanceMeters: pos.distanceMeters,
+      });
+      this.farPositionsOverlaySource.addFeature(feature);
+    }
+  }
+
+  /**
+   * Sets current interaction mode (view, draw-line, modify) and updates map interactions.
+   *
+   * @param {RowMapInteractionMode} mode - Target interaction mode.
+   */
+  public setInteractionMode(mode: RowMapInteractionMode): void {
+    this.currentMode = mode;
+    this.removeInteractions();
+
+    if (!this.mapInstance) {
+      return;
+    }
+
+    if (mode === 'draw-line') {
+      this.activeDrawInteraction = new Draw({
+        source: this.activeDraftSource,
+        type: 'LineString',
+      });
+
+      this.activeDrawInteraction.on('drawend', (evt: DrawEvent) => {
+        const feature = evt.feature;
+        const geom = feature.getGeometry();
+        if (geom instanceof LineString) {
+          const rawCoords = geom.getCoordinates();
+          const wgs84Coords: LineStringCoordinates = rawCoords.map((c) => {
+            const lonLat = toLonLat(c);
+            return [lonLat[0], lonLat[1]];
+          });
+          if (this.onDraftChangeCallback) {
+            this.onDraftChangeCallback(wgs84Coords);
+          }
+        }
+      });
+
+      this.mapInstance.addInteraction(this.activeDrawInteraction);
+    } else if (mode === 'modify') {
+      // Navigator decision: OpenLayers Modify is MOVE-ONLY; insert/delete are handled via explicit UI buffer
+      this.activeModifyInteraction = new Modify({
+        source: this.activeDraftSource,
+        insertVertexCondition: () => false,
+        deleteCondition: () => false,
+      });
+
+      let modifyStartCanonical: CanonicalVertex[] = [];
+      let modifyStartProjected: ProjectedVertex[] = [];
+
+      this.activeModifyInteraction.on('modifystart', () => {
+        modifyStartCanonical = this.activeCanonicalBaseline.map((v) => ({ ...v }));
+        modifyStartProjected = this.activeProjectedBaseline.map((p) => ({ ...p }));
+      });
+
+      this.activeModifyInteraction.on('modifyend', () => {
+        const features = this.activeDraftSource.getFeatures();
+        if (features.length === 0) {
+          return;
+        }
+        const geom = features[0].getGeometry();
+        if (!(geom instanceof LineString)) {
+          return;
+        }
+
+        const newProjectedCoords = geom.getCoordinates().map((c) => {
+          const pos: Position2D = [c[0], c[1]];
+          return pos;
+        });
+
+        const unproject = (coord: Position2D): Position2D => {
+          const lonLat = toLonLat(coord);
+          return [lonLat[0], lonLat[1]];
+        };
+
+        const baselineCanonical =
+          modifyStartCanonical.length > 0 ? modifyStartCanonical : this.activeCanonicalBaseline;
+        const baselineProjected =
+          modifyStartProjected.length > 0 ? modifyStartProjected : this.activeProjectedBaseline;
+
+        const moveResult = PlantingRowCanonicalUtil.updateMovedVertices(
+          baselineCanonical,
+          baselineProjected,
+          newProjectedCoords,
+          unproject,
+        );
+
+        if (moveResult && this.onCanonicalUpdateCallback) {
+          this.activeCanonicalBaseline = moveResult.updatedCanonical;
+          this.activeProjectedBaseline = PlantingRowCanonicalUtil.projectVertices(
+            this.activeCanonicalBaseline,
+            (c) => {
+              const p = fromLonLat(c);
+              return [p[0], p[1]];
+            },
+          );
+          this.onCanonicalUpdateCallback(moveResult.updatedCanonical);
+        } else {
+          // Count mismatch or error: restore projected geometry rollback or clear corrupted draft
+          if (baselineProjected.length >= 2) {
+            geom.setCoordinates(baselineProjected.map((p) => [p.x, p.y]));
+          } else {
+            this.activeDraftSource.clear();
+          }
+        }
+      });
+
+      this.mapInstance.addInteraction(this.activeModifyInteraction);
+    }
+  }
+
+  /**
+   * Handles map singleclick events to select row features on the pageRowsLayer.
+   *
+   * @param {{ pixel: number[] }} evt - Map event object containing pixel coordinates.
+   * @returns {boolean} True if a row feature was hit and selected, false otherwise.
+   */
+  public handleMapClick(evt: { pixel: number[] }): boolean {
+    if (!this.mapInstance || this.currentMode !== 'view') {
+      return false;
+    }
+
+    let hitRowId: string | null = null;
+
+    this.mapInstance.forEachFeatureAtPixel(
+      evt.pixel,
+      (feature, layer) => {
+        if (layer === this.pageRowsLayer) {
+          const id = feature.get('id');
+          if (typeof id === 'string' && !hitRowId) {
+            hitRowId = id;
+          }
+        }
+      },
+      {
+        hitTolerance: 6,
+      },
+    );
+
+    if (hitRowId) {
+      if (this.onRowSelectCallback) {
+        this.onRowSelectCallback(hitRowId);
+      }
+      return true;
+    }
+
+    return false;
+  }
+
+  /**
+   * Finishes in-progress OpenLayers draw interaction if currently drawing.
+   */
+  public finishActiveDraw(): void {
+    if (this.activeDrawInteraction) {
+      try {
+        this.activeDrawInteraction.finishDrawing();
+      } catch {
+        // Safe no-op if no sketch feature is in progress
+      }
+    }
+  }
+
+  /**
+   * Cleans up interactions, removes layers from the map, and clears vector sources.
+   */
+  public dispose(): void {
+    this.removeInteractions();
+
+    if (this.mapInstance) {
+      this.mapInstance.removeLayer(this.pageRowsLayer);
+      this.mapInstance.removeLayer(this.activeDraftLayer);
+      this.mapInstance.removeLayer(this.farPositionsOverlayLayer);
+      this.mapInstance = null;
+    }
+
+    this.pageRowsSource.clear();
+    this.activeDraftSource.clear();
+    this.farPositionsOverlaySource.clear();
+    this.activeCanonicalBaseline = [];
+    this.activeProjectedBaseline = [];
+    this.selectedRowId = null;
+  }
+
+  /**
+   * Returns the vector layer displaying page rows.
+   *
+   * @returns {VectorLayer<VectorSource>} Page rows vector layer.
+   */
+  public getPageRowsLayer(): VectorLayer<VectorSource> {
+    return this.pageRowsLayer;
+  }
+
+  /**
+   * Returns the vector layer displaying the active draft row line.
+   *
+   * @returns {VectorLayer<VectorSource>} Active draft vector layer.
+   */
+  public getActiveDraftLayer(): VectorLayer<VectorSource> {
+    return this.activeDraftLayer;
+  }
+
+  /**
+   * Returns the vector layer displaying far plant positions overlay.
+   *
+   * @returns {VectorLayer<VectorSource>} Far positions overlay vector layer.
+   */
+  public getFarPositionsOverlayLayer(): VectorLayer<VectorSource> {
+    return this.farPositionsOverlayLayer;
+  }
+
+  private removeInteractions(): void {
+    if (this.mapInstance) {
+      if (this.activeDrawInteraction) {
+        this.mapInstance.removeInteraction(this.activeDrawInteraction);
+        this.activeDrawInteraction = null;
+      }
+      if (this.activeModifyInteraction) {
+        this.mapInstance.removeInteraction(this.activeModifyInteraction);
+        this.activeModifyInteraction = null;
+      }
+    }
+  }
+
+  private stylePageRowFeature(feature: FeatureLike): Style[] {
+    const isSelected = feature.get('id') === this.selectedRowId;
+    const rowCode = feature.get('rowCode') || '';
+
+    const strokeColor = isSelected ? '#f59e0b' : '#64748b';
+    const strokeWidth = isSelected ? 4 : 2;
+
+    const lineStyle = new Style({
+      stroke: new Stroke({
+        color: strokeColor,
+        width: strokeWidth,
+      }),
+      text: new Text({
+        text: String(rowCode),
+        font: 'bold 12px sans-serif',
+        fill: new Fill({ color: isSelected ? '#92400e' : '#334155' }),
+        stroke: new Stroke({ color: '#ffffff', width: 2 }),
+        offsetY: -10,
+      }),
+    });
+
+    return [lineStyle];
+  }
+
+  private styleActiveDraftFeature(feature: FeatureLike): Style[] {
+    const geom = feature.getGeometry();
+    const styles: Style[] = [
+      new Style({
+        stroke: new Stroke({
+          color: '#3b82f6',
+          width: 3,
+        }),
+      }),
+    ];
+
+    if (geom instanceof LineString) {
+      const coords = geom.getCoordinates();
+      for (const pt of coords) {
+        styles.push(
+          new Style({
+            geometry: new Point(pt),
+            image: new CircleStyle({
+              radius: 5,
+              fill: new Fill({ color: '#3b82f6' }),
+              stroke: new Stroke({ color: '#ffffff', width: 2 }),
+            }),
+          }),
+        );
+      }
+    }
+
+    return styles;
+  }
+
+  private styleFarPositionFeature(feature: FeatureLike): Style[] {
+    const distanceMeters = feature.get('distanceMeters');
+    const distanceText = typeof distanceMeters === 'number' ? `${distanceMeters.toFixed(4)} m` : '';
+
+    return [
+      new Style({
+        image: new CircleStyle({
+          radius: 6,
+          fill: new Fill({ color: '#ef4444' }),
+          stroke: new Stroke({ color: '#ffffff', width: 2 }),
+        }),
+        text: new Text({
+          text: distanceText,
+          font: 'bold 11px sans-serif',
+          fill: new Fill({ color: '#b91c1c' }),
+          stroke: new Stroke({ color: '#ffffff', width: 2 }),
+          offsetY: -12,
+        }),
+      }),
+    ];
+  }
+}

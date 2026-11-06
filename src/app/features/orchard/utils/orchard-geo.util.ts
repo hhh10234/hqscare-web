@@ -1,6 +1,7 @@
 import {
   GeometryValidationResult,
   LinearRing,
+  LineStringCoordinates,
   PolygonCoordinates,
   Position2D,
 } from '../models/orchard-geo.model';
@@ -450,4 +451,243 @@ export function calculateRingCentroid(ring: LinearRing): Position2D {
   }
 
   return validCount > 0 ? [sumLng / validCount, sumLat / validCount] : [0, 0];
+}
+
+/**
+ * Validates a GeoJSON LineString coordinates structure according to RFC 7946 specifications.
+ * LineStrings represent open polylines and must contain at least 2 distinct valid WGS84 positions.
+ *
+ * @param coordinates - Sequence of [longitude, latitude] positions.
+ * @returns {GeometryValidationResult} Validation result report containing validity flag, errors, and warnings.
+ */
+export function validateLineStringCoordinates(
+  coordinates?: readonly unknown[] | null,
+): GeometryValidationResult {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  if (!Array.isArray(coordinates) || coordinates.length === 0) {
+    return {
+      isValid: false,
+      errors: ['LineString must contain at least 2 positions.'],
+      warnings: [],
+    };
+  }
+
+  if (coordinates.length < 2) {
+    errors.push('LineString must contain at least 2 positions.');
+  }
+
+  for (let i = 0; i < coordinates.length; i++) {
+    const pos = coordinates[i];
+    if (!Array.isArray(pos) || pos.length !== 2) {
+      errors.push(`LineString position at index ${i} must be a 2D coordinate pair [lng, lat].`);
+      continue;
+    }
+
+    const [lng, lat] = pos;
+
+    if (
+      typeof lng !== 'number' ||
+      typeof lat !== 'number' ||
+      !Number.isFinite(lng) ||
+      !Number.isFinite(lat)
+    ) {
+      errors.push(`LineString position at index ${i} contains non-finite numerical coordinates.`);
+      continue;
+    }
+
+    if (lng < -180 || lng > 180) {
+      errors.push(
+        `LineString position at index ${i} longitude ${lng} is outside valid WGS84 range [-180, 180].`,
+      );
+    }
+
+    if (lat < -90 || lat > 90) {
+      errors.push(
+        `LineString position at index ${i} latitude ${lat} is outside valid WGS84 range [-90, 90].`,
+      );
+    }
+
+    if (Math.abs(lng) > 179.9) {
+      warnings.push(
+        `LineString position at index ${i} is in close proximity to the 180° antimeridian (${lng}°).`,
+      );
+    }
+
+    if (Math.abs(lat) > 85.0) {
+      warnings.push(
+        `LineString position at index ${i} is in high polar latitude (${lat}°), which may distort Web Mercator display.`,
+      );
+    }
+  }
+
+  if (errors.length === 0 && coordinates.length >= 2) {
+    const first = coordinates[0];
+    const hasDistinct =
+      Array.isArray(first) &&
+      coordinates.some(
+        (pos, idx) => idx > 0 && Array.isArray(pos) && (pos[0] !== first[0] || pos[1] !== first[1]),
+      );
+    if (!hasDistinct) {
+      errors.push('LineString must contain at least 2 distinct positions.');
+    }
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+    warnings,
+  };
+}
+
+/**
+ * Structural guard checking if raw coordinates form a valid 2D LineString structure
+ * before passing to OpenLayers geometry constructors or extent calculations.
+ *
+ * @param coordinates - Unknown input coordinate structure.
+ * @returns {boolean} True if coordinates strictly form a 2D LineString array structure with >= 2 distinct points.
+ */
+export function isStructurallyValidLineString(
+  coordinates: unknown,
+): coordinates is LineStringCoordinates {
+  if (!Array.isArray(coordinates) || coordinates.length < 2) {
+    return false;
+  }
+  for (const pos of coordinates) {
+    if (
+      !Array.isArray(pos) ||
+      pos.length !== 2 ||
+      typeof pos[0] !== 'number' ||
+      typeof pos[1] !== 'number' ||
+      !Number.isFinite(pos[0]) ||
+      !Number.isFinite(pos[1])
+    ) {
+      return false;
+    }
+  }
+  const [firstLng, firstLat] = coordinates[0];
+  return coordinates.some((pos, idx) => idx > 0 && (pos[0] !== firstLng || pos[1] !== firstLat));
+}
+
+function isLineStringCoordinates(val: unknown): val is LineStringCoordinates {
+  return Array.isArray(val);
+}
+
+/**
+ * Calculates the bounding box extent [minLng, minLat, maxLng, maxLat] of a LineString in WGS84.
+ *
+ * @param coordinates - LineString coordinates.
+ * @returns {[number, number, number, number] | null} Extent tuple or null if empty or invalid.
+ */
+export function calculateLineStringExtent(
+  coordinates?: LineStringCoordinates | null,
+): [number, number, number, number] | null {
+  if (!isStructurallyValidLineString(coordinates)) {
+    return null;
+  }
+
+  let minLng = Infinity;
+  let minLat = Infinity;
+  let maxLng = -Infinity;
+  let maxLat = -Infinity;
+
+  for (const [lng, lat] of coordinates) {
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+  }
+
+  if (!Number.isFinite(minLng)) {
+    return null;
+  }
+
+  return [minLng, minLat, maxLng, maxLat];
+}
+
+/**
+ * Creates an exact deep clone of LineStringCoordinates, preserving floating-point precision bit-exact.
+ *
+ * @param coordinates - LineString coordinates to clone.
+ * @returns {LineStringCoordinates} New detached deep copy.
+ */
+export function deepCloneLineString(
+  coordinates?: LineStringCoordinates | readonly (readonly unknown[])[] | unknown | null,
+): LineStringCoordinates {
+  if (!Array.isArray(coordinates)) {
+    return [];
+  }
+  try {
+    const cloned = structuredClone(coordinates);
+    if (isLineStringCoordinates(cloned)) {
+      return cloned;
+    }
+  } catch {
+    return [];
+  }
+  return [];
+}
+
+/**
+ * Compares two LineStringCoordinates sets for bit-exact coordinate equality.
+ *
+ * @param a - First coordinate sequence.
+ * @param b - Second coordinate sequence.
+ * @returns {boolean} True if structures are length and bit-exact coordinate equivalent.
+ */
+export function areLineStringsEqual(
+  a: LineStringCoordinates | null | undefined,
+  b: LineStringCoordinates | null | undefined,
+): boolean {
+  if (!a && !b) {
+    return true;
+  }
+  if (!a || !b) {
+    return false;
+  }
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i++) {
+    const posA = a[i];
+    const posB = b[i];
+    if (!posA || !posB || posA[0] !== posB[0] || posA[1] !== posB[1]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Calculates the total length of a LineString in meters using the Haversine formula on WGS84 coordinates.
+ *
+ * @param coordinates - LineString coordinates.
+ * @returns {number} Length in meters.
+ */
+export function calculateLineStringLengthMeters(
+  coordinates?: LineStringCoordinates | null,
+): number {
+  if (!isStructurallyValidLineString(coordinates) || coordinates.length < 2) {
+    return 0;
+  }
+
+  let totalMeters = 0;
+  const R = 6371008.8;
+
+  for (let i = 0; i < coordinates.length - 1; i++) {
+    const p1 = coordinates[i];
+    const p2 = coordinates[i + 1];
+    const lat1 = (p1[1] * Math.PI) / 180;
+    const lat2 = (p2[1] * Math.PI) / 180;
+    const dLat = ((p2[1] - p1[1]) * Math.PI) / 180;
+    const dLon = ((p2[0] - p1[0]) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    totalMeters += R * c;
+  }
+
+  return totalMeters;
 }
