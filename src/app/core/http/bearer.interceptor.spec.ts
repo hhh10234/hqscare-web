@@ -70,12 +70,14 @@ describe('bearerInterceptor', () => {
     req.flush({});
   });
 
-  it('should NOT attach Authorization header for excluded endpoints: login, register, refresh-token', () => {
+  it('should NOT attach Authorization header for excluded endpoints: login, register, refresh-token, password-reset', () => {
     tokenStorage.setAccessToken('valid-jwt-token');
 
     const loginUrl = `${environment.apiBaseUrl}/api/auth/login`;
     const registerUrl = `${environment.apiBaseUrl}/api/auth/register`;
     const refreshUrl = `${environment.apiBaseUrl}/api/auth/refresh-token`;
+    const resetRequestUrl = `${environment.apiBaseUrl}/api/auth/password-reset/request`;
+    const resetConfirmUrl = `${environment.apiBaseUrl}/api/auth/password-reset/confirm`;
 
     http.post(loginUrl, {}).subscribe();
     const req1 = httpTesting.expectOne(loginUrl);
@@ -91,6 +93,16 @@ describe('bearerInterceptor', () => {
     const req3 = httpTesting.expectOne(refreshUrl);
     expect(req3.request.headers.has('Authorization')).toBe(false);
     req3.flush({});
+
+    http.post(resetRequestUrl, {}).subscribe();
+    const req4 = httpTesting.expectOne(resetRequestUrl);
+    expect(req4.request.headers.has('Authorization')).toBe(false);
+    req4.flush({});
+
+    http.post(resetConfirmUrl, {}).subscribe();
+    const req5 = httpTesting.expectOne(resetConfirmUrl);
+    expect(req5.request.headers.has('Authorization')).toBe(false);
+    req5.flush({});
   });
 
   it('should attach Bearer header from snapshot for logout request', () => {

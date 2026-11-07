@@ -135,6 +135,19 @@ cây phẳng/ngoại lệ kỹ thuật của Bước 5 trong đúng phạm vi ta
 - Browser dùng UI sẵn có demo toast → chuyển auth, direct URLs, desktop/375px, không debug API hoặc đăng ký chỉ để kích toast.
   Task auth foundation vẫn REVIEW với blocker môi trường 429/Retry-After0/CORS, không miễn DoD hoặc ép 429.
 
+## Bổ sung đã duyệt — lazy AppLayout, 2026-11-07
+
+- Trong task tích hợp PR13, shell top-level `path: ''` giữ nguyên children/delegates và thứ tự; thay eager
+  `component: AppLayout` bằng `loadComponent: () => import('./layout/app-layout').then((m) => m.AppLayout)`.
+  Không eager import AppLayout trong root routes. Addendum này thay đúng yêu cầu eager component ở mục 2026-10-18.
+- Chỉ một shell rỗng trả đúng AppLayout; không component/loadChildren/redirect/title/data/guards/providers trên shell,
+  không nested/duplicate shell hoặc wrapper lạ. Lazy leaf và delegate restrictions, registry identity, URL/redirect/guard
+  settlement, root singleton toast/title và layout UI giữ nguyên. Home hiện hành là `/home`, không `/landing`.
+- Invariant resolver kiểm loader thật trả AppLayout cùng whitelist cấu trúc; negative tests giữ chống metadata/wrapper,
+  eager shell cũ, wrong component, nested/duplicate shell. Navigation và fixture App thật vẫn phải kiểm shell mount/unmount.
+- Đây là approval chia chunk, không cam kết byte savings/chunk filename; build production thật không warning mới đạt.
+  Giữ warning initial 950000 bytes/error 1200000 bytes, không đổi package/theme/auth để đủ budget.
+
 ## Bổ sung đã duyệt — auth URL prefix r2, 2026-10-18
 
 Người dùng duyệt plan `2026-10-18-refactor-auth-url-auth-prefix` r2 kèm hai làm rõ của Navigator, sau snapshot

@@ -121,14 +121,14 @@
             <app-form-label for="login-password" required>
               {{ 'Password' | translate }}
             </app-form-label>
-            <button
-              type="button"
+            <a
               id="login-forgot-password-btn"
-              class="text-sm font-medium bg-transparent border-0 p-0 cursor-pointer text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-150"
-              (click)="onForgotPassword()"
+              [routerLink]="forgotPasswordRoute"
+              tabindex="0"
+              class="text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary transition-colors duration-150 cursor-pointer"
             >
               {{ 'Forgot password?' | translate }}
-            </button>
+            </a>
           </div>
           <p-password
             inputId="login-password"

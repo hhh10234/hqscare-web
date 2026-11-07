@@ -1390,6 +1390,12 @@ export const API_ERROR_CODES = {
    */
   OrchardMap_Layers_InvalidValue: 'OrchardMap.Layers.InvalidValue',
   /**
+   * Plant lifecycle status is not a supported value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: A lifecycleStatuses item is not one of Active, Dead, Removed, Ended.
+   */
+  OrchardMap_LifecycleStatuses_InvalidValue: 'OrchardMap.LifecycleStatuses.InvalidValue',
+  /**
    * Maximum latitude is out of range.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: maxLatitude is outside -90 to 90 or is not greater than minLatitude.
@@ -1437,6 +1443,18 @@ export const API_ERROR_CODES = {
    * Conditions: Another area-of-interest bound is provided but minLongitude is missing.
    */
   OrchardMap_MinLongitude_Required: 'OrchardMap.MinLongitude.Required',
+  /**
+   * Orchard object type is not a supported value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: An objectTypes item is not one of Zone, Row, Position, Plant.
+   */
+  OrchardMap_ObjectTypes_InvalidValue: 'OrchardMap.ObjectTypes.InvalidValue',
+  /**
+   * A search term or at least one search criterion is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: searchTerm is empty or whitespace and zoneId, rowId, varietyId and lifecycleStatuses are all absent.
+   */
+  OrchardMap_SearchTerm_Required: 'OrchardMap.SearchTerm.Required',
   /**
    * Invalid status transition for orchard supply request.
    * HTTP 400 | Default location hint: errorCode
@@ -1757,6 +1775,24 @@ export const API_ERROR_CODES = {
    * Conditions: RowId is missing or empty GUID in AllEmptyInRow mode.
    */
   Plant_RowId_Required: 'Plant.RowId.Required',
+  /**
+   * Plant row version must be a base64-encoded eight-byte value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Row version is not valid base64 or does not decode to eight bytes.
+   */
+  Plant_RowVersion_InvalidFormat: 'Plant.RowVersion.InvalidFormat',
+  /**
+   * Plant row version is not allowed without a current plant identifier.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Replacement currentPlantId is null or omitted and rowVersion is any non-null value, including blank.
+   */
+  Plant_RowVersion_NotAllowed: 'Plant.RowVersion.NotAllowed',
+  /**
+   * Plant row version is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Row version is missing, null, empty, or whitespace when the operation requires a plant version.
+   */
+  Plant_RowVersion_Required: 'Plant.RowVersion.Required',
   /**
    * Confirmation snapshot is stale or does not match live state.
    * HTTP 409 | Default location hint: errorCode
@@ -3521,6 +3557,7 @@ export const VALIDATION_ERROR_CODES = {
   MemberOrchard_Status_InvalidValue: 'MemberOrchard.Status.InvalidValue',
   Notification_Id_Required: 'Notification.Id.Required',
   OrchardMap_Layers_InvalidValue: 'OrchardMap.Layers.InvalidValue',
+  OrchardMap_LifecycleStatuses_InvalidValue: 'OrchardMap.LifecycleStatuses.InvalidValue',
   OrchardMap_MaxLatitude_OutOfRange: 'OrchardMap.MaxLatitude.OutOfRange',
   OrchardMap_MaxLatitude_Required: 'OrchardMap.MaxLatitude.Required',
   OrchardMap_MaxLongitude_OutOfRange: 'OrchardMap.MaxLongitude.OutOfRange',
@@ -3529,6 +3566,8 @@ export const VALIDATION_ERROR_CODES = {
   OrchardMap_MinLatitude_Required: 'OrchardMap.MinLatitude.Required',
   OrchardMap_MinLongitude_OutOfRange: 'OrchardMap.MinLongitude.OutOfRange',
   OrchardMap_MinLongitude_Required: 'OrchardMap.MinLongitude.Required',
+  OrchardMap_ObjectTypes_InvalidValue: 'OrchardMap.ObjectTypes.InvalidValue',
+  OrchardMap_SearchTerm_Required: 'OrchardMap.SearchTerm.Required',
   Plant_Confirmation_NotAllowedForEmptyMode: 'Plant.Confirmation.NotAllowedForEmptyMode',
   Plant_ConfirmationSnapshotToken_Invalid: 'Plant.ConfirmationSnapshotToken.Invalid',
   Plant_ConfirmationSnapshotToken_NotAllowed: 'Plant.ConfirmationSnapshotToken.NotAllowed',
@@ -3555,6 +3594,9 @@ export const VALIDATION_ERROR_CODES = {
   Plant_Reason_TooLong: 'Plant.Reason.TooLong',
   Plant_RowId_NotAllowed: 'Plant.RowId.NotAllowed',
   Plant_RowId_Required: 'Plant.RowId.Required',
+  Plant_RowVersion_InvalidFormat: 'Plant.RowVersion.InvalidFormat',
+  Plant_RowVersion_NotAllowed: 'Plant.RowVersion.NotAllowed',
+  Plant_RowVersion_Required: 'Plant.RowVersion.Required',
   Plant_StatusEffectiveDate_BeforePlantingDate: 'Plant.StatusEffectiveDate.BeforePlantingDate',
   Plant_StatusEffectiveDate_InFuture: 'Plant.StatusEffectiveDate.InFuture',
   Plant_StatusEffectiveDate_MismatchWithPlantingDate:

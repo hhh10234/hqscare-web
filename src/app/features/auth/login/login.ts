@@ -8,11 +8,12 @@ import {
   effect,
   inject,
   Injector,
+  OnInit,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ProblemDetails } from '@api/models/problem-details';
 import { AuthService } from '@core/auth/auth.service';
 import { AttemptCancelledError, SessionDiscardedError } from '@core/auth/utils/auth-errors.util';
@@ -40,7 +41,9 @@ import { MessageService } from 'primeng/api';
 import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { Password } from 'primeng/password';
-import { merge } from 'rxjs';
+import { merge, of, Subscription } from 'rxjs';
+import { catchError, take, timeout } from 'rxjs/operators';
+import { PasswordRecoveryService } from '../password-recovery/services/password-recovery.service';
 
 export interface LoginFormGroup {
   username: FormControl<string>;
@@ -63,6 +66,7 @@ export interface FieldValidationErrorDescriptor {
   selector: 'app-login',
   imports: [
     ReactiveFormsModule,
+    RouterLink,
     TranslatePipe,
     Button,
     AppInputTextComponent,
@@ -76,13 +80,14 @@ export interface FieldValidationErrorDescriptor {
     class: 'block min-h-screen w-full',
   },
 })
-export class Login {
+export class Login implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly translate = inject(TranslateService, { optional: true });
   private readonly languageService = inject(LanguageService, { optional: true });
   private readonly messageService = inject(MessageService);
+  private readonly passwordRecoveryService = inject(PasswordRecoveryService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   private readonly injector = inject(Injector);
 
@@ -114,6 +119,14 @@ export class Login {
   private isDestroyed = false;
   private readonly langChangeTrigger = signal(0);
   private readonly formStatusTrigger = signal(0);
+
+  protected readonly forgotPasswordRoute = ROUTES_REGISTRY.forgotPassword.router;
+
+  private static loginMountCounter = 0;
+  private loginLeaseId = '';
+  private loginSessionEpoch = 0;
+  private noticeTicketInvalidated = false;
+  private noticeSub?: Subscription;
 
   /**
    * Computed label for the show password action on Password toggle icon.
@@ -345,20 +358,62 @@ export class Login {
   }
 
   /**
-   * Shows an informational notification toast when the forgot password action is triggered.
+   * Initializes component mount identity, consumes one-time password reset success ticket,
+   * and coordinates localized success toast display upon language settlement.
    */
-  protected onForgotPassword(): void {
-    const summary = this.translate?.instant('Forgot password?') ?? 'Forgot password?';
-    const detail =
-      this.translate?.instant(
-        'The forgot password feature is under development. Please contact the administrator.',
-      ) ?? 'The forgot password feature is under development. Please contact the administrator.';
+  public ngOnInit(): void {
+    this.loginLeaseId = 'login-' + ++Login.loginMountCounter;
+    this.loginSessionEpoch = this.authService.currentEpoch ?? 1;
+    this.noticeTicketInvalidated = false;
 
-    this.messageService.add({
-      severity: 'info',
-      summary,
-      detail,
-    });
+    const ticket = this.passwordRecoveryService?.consumeSuccessNotice();
+    if (!ticket) {
+      return;
+    }
+
+    const currentLeaseId = this.loginLeaseId;
+    const waitForLang$ = this.languageService
+      ? this.languageService.waitForSettlement()
+      : of({ status: 'target-success' as const, lang: 'vi' as const, requestId: 1 });
+
+    this.noticeSub = waitForLang$
+      .pipe(
+        take(1),
+        timeout({ first: 3000, with: () => of(null) }),
+        catchError(() => of(null)),
+      )
+      .subscribe((settlement) => {
+        if (!settlement || settlement.status === 'all-failed') {
+          return;
+        }
+        if (this.isDestroyed || this.noticeTicketInvalidated) {
+          return;
+        }
+        if (this.loginLeaseId !== currentLeaseId) {
+          return;
+        }
+        if (Date.now() - ticket.createdAt > 5000) {
+          return;
+        }
+        if (this.authService.sessionState && this.authService.sessionState() !== 'anonymous') {
+          return;
+        }
+        if (this.authService.currentEpoch !== ticket.originEpoch) {
+          return;
+        }
+        const currentUrl = this.router.url.split('?')[0];
+        if (currentUrl !== ROUTES_REGISTRY.login.router) {
+          return;
+        }
+
+        const summary = this.translate?.instant(ticket.summaryKey) ?? ticket.summaryKey;
+        const detail = this.translate?.instant(ticket.detailKey) ?? ticket.detailKey;
+        this.messageService.add({
+          severity: 'success',
+          summary,
+          detail,
+        });
+      });
   }
 
   /**
@@ -490,8 +545,24 @@ export class Login {
   });
 
   constructor() {
+    this.loginSessionEpoch = this.authService.currentEpoch ?? 1;
+
+    const sessionStateSignal = this.authService.sessionState;
+    if (sessionStateSignal) {
+      effect(() => {
+        const state = sessionStateSignal();
+        const epoch = this.authService.currentEpoch;
+        if (state !== 'anonymous' || epoch !== this.loginSessionEpoch) {
+          this.noticeTicketInvalidated = true;
+          this.noticeSub?.unsubscribe();
+        }
+      });
+    }
+
     this.destroyRef.onDestroy(() => {
       this.isDestroyed = true;
+      this.noticeTicketInvalidated = true;
+      this.noticeSub?.unsubscribe();
       this.pendingFocusRenderRef?.destroy();
       this.pendingFocusRenderRef = null;
       this.clearCopyTimeout();
