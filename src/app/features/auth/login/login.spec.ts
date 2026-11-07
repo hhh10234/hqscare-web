@@ -60,8 +60,8 @@ describe('Login', () => {
     'Please try again in {{seconds}} seconds.': 'Vui lòng thử lại sau {{seconds}} giây.',
     'Invalid request.': 'Dữ liệu đầu vào không hợp lệ',
     'Password Reset Successful': 'Đặt lại mật khẩu thành công',
-    'Your password has been reset successfully. Please sign in with your new password.':
-      'Mật khẩu của bạn đã được đặt lại thành công. Vui lòng đăng nhập bằng mật khẩu mới.',
+    'Your password has been reset successfully. Prior sessions have been revoked. Please sign in with your username and new password.':
+      'Mật khẩu của bạn đã được đặt lại thành công. Các phiên đăng nhập trước đó đã bị thu hồi. Vui lòng đăng nhập bằng tên người dùng và mật khẩu mới.',
     'Forgot password?': 'Quên mật khẩu?',
   };
 
@@ -771,7 +771,7 @@ describe('Login', () => {
       originEpoch: 1,
       summaryKey: 'Password Reset Successful',
       detailKey:
-        'Your password has been reset successfully. Please sign in with your new password.',
+        'Your password has been reset successfully. Prior sessions have been revoked. Please sign in with your username and new password.',
     });
 
     it('should consume ticket and display success toast once language dictionary settles on canonical login route', async () => {
@@ -786,7 +786,7 @@ describe('Login', () => {
         severity: 'success',
         summary: 'Đặt lại mật khẩu thành công',
         detail:
-          'Mật khẩu của bạn đã được đặt lại thành công. Vui lòng đăng nhập bằng mật khẩu mới.',
+          'Mật khẩu của bạn đã được đặt lại thành công. Các phiên đăng nhập trước đó đã bị thu hồi. Vui lòng đăng nhập bằng tên người dùng và mật khẩu mới.',
       });
     });
 

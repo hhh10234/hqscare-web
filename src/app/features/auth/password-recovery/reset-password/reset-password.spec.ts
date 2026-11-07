@@ -1062,6 +1062,53 @@ describe('ResetPassword', () => {
       }
     });
 
+    it('should disable change email link and prevent navigation when mutation is pending', () => {
+      passwordRecoveryServiceMock.isPendingMutation.set(true);
+      fixture.detectChanges();
+
+      const link = fixture.nativeElement.querySelector('#reset-change-email-link');
+      expect(link instanceof HTMLAnchorElement).toBe(true);
+      if (link instanceof HTMLAnchorElement) {
+        expect(link.getAttribute('aria-disabled')).toBe('true');
+        expect(link.getAttribute('tabindex')).toBe('-1');
+        expect(link.classList.contains('opacity-50')).toBe(true);
+        expect(link.classList.contains('cursor-not-allowed')).toBe(true);
+        expect(link.getAttribute('href')).toBeNull();
+
+        const navigateSpy = vi.spyOn(router, 'navigate');
+        const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+        link.dispatchEvent(clickEvent);
+        expect(clickEvent.defaultPrevented).toBe(true);
+        expect(navigateSpy).not.toHaveBeenCalled();
+
+        const enterEvent = new KeyboardEvent('keydown', {
+          key: 'Enter',
+          bubbles: true,
+          cancelable: true,
+        });
+        link.dispatchEvent(enterEvent);
+        expect(enterEvent.defaultPrevented).toBe(true);
+        expect(navigateSpy).not.toHaveBeenCalled();
+      }
+    });
+
+    it('should enable change email link with single tab stop when not pending', () => {
+      passwordRecoveryServiceMock.isPendingMutation.set(false);
+      fixture.detectChanges();
+
+      const link = fixture.nativeElement.querySelector('#reset-change-email-link');
+      expect(link instanceof HTMLAnchorElement).toBe(true);
+      if (link instanceof HTMLAnchorElement) {
+        expect(link.getAttribute('aria-disabled')).toBe('false');
+        expect(link.getAttribute('tabindex')).toBe('0');
+        expect(link.classList.contains('opacity-50')).toBe(false);
+        expect(link.classList.contains('cursor-pointer')).toBe(true);
+        expect(link.getAttribute('href') ?? link.getAttribute('ng-reflect-router-link')).toBe(
+          ROUTES_REGISTRY.forgotPassword.router,
+        );
+      }
+    });
+
     it('should configure PassThrough options for password toggle button accessibility', () => {
       const pt = component['passwordPt']();
       expect(pt.maskIcon?.['data-app-toggle']).toBe('password');

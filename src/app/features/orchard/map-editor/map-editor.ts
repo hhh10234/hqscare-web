@@ -1,0 +1,2233 @@
+import {
+  AfterViewInit,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  HostListener,
+  inject,
+  input,
+  model,
+  OnDestroy,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ButtonDirective } from 'primeng/button';
+import { Dialog } from 'primeng/dialog';
+import { InputText } from 'primeng/inputtext';
+import { Message } from 'primeng/message';
+import { Select } from 'primeng/select';
+import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
+import type { EventsKey } from 'ol/events.js';
+import Feature from 'ol/Feature';
+import Polygon from 'ol/geom/Polygon';
+import ImageTile from 'ol/ImageTile';
+import Draw, { DrawEvent } from 'ol/interaction/Draw';
+import Modify from 'ol/interaction/Modify';
+import Snap from 'ol/interaction/Snap';
+import TileLayer from 'ol/layer/Tile';
+import VectorLayer from 'ol/layer/Vector';
+import Map from 'ol/Map';
+import { unByKey } from 'ol/Observable.js';
+import { fromLonLat, toLonLat } from 'ol/proj';
+import VectorSource from 'ol/source/Vector';
+import XYZ from 'ol/source/XYZ';
+import { Circle as CircleStyle, Fill, Stroke, Style } from 'ol/style';
+import TileState from 'ol/TileState';
+import View from 'ol/View';
+import {
+  CanonicalVertex,
+  FarPlantPosition,
+  GeometryValidationResult,
+  LinearRing,
+  LineStringCoordinates,
+  MapInteractionMode,
+  PolygonCoordinates,
+  Position2D,
+  RowItemModel,
+  RowMapInteractionMode,
+  toPosition2D,
+} from '../models/orchard-geo.model';
+import {
+  calculateLineStringExtent,
+  calculatePolygonExtent,
+  deepCloneCoordinates,
+  hasExtremeWebMercatorCoordinates,
+  isStructurallyValidLineString,
+  isStructurallyValidPolygon,
+  validateLinearRing,
+  validatePolygonCoordinates,
+} from '../utils/orchard-geo.util';
+import { PlantingRowLineController } from './planting-row-line.controller';
+
+/**
+ * Interface representing a selectable ring in the polygon (exterior or hole).
+ */
+export interface RingOption {
+  index: number;
+  label: string;
+  isHole: boolean;
+  vertexCount: number;
+}
+
+/**
+ * Dedicated keyboard editing buffer for exterior and hole rings.
+ * Allows entering and adjusting coordinates with explicit commit/cancel,
+ * eliminating fabricated dummy coordinates.
+ */
+export interface KeyboardRingBuffer {
+  ringIndex: number;
+  isHole: boolean;
+  vertices: Position2D[];
+  errors: string[];
+}
+
+/**
+ * Tracks an active tile load lifecycle, coordinating network cancellation,
+ * DOM image event listeners, Blob Object URL revocation, and OpenLayers tile settlement.
+ */
+interface ActiveTileLoad {
+  readonly generation: number;
+  readonly tile: ImageTile;
+  readonly controller: AbortController;
+  img: HTMLImageElement | null;
+  objectUrl: string | null;
+  imgLoadListener: (() => void) | null;
+  imgErrorListener: (() => void) | null;
+}
+
+/**
+ * Aligns modified ring vertices to baseline projected vertices using dynamic programming sequence alignment.
+ * Preserves the identity of vertices that were moved together or moved individually,
+ * distinguishing pre-existing duplicate pairs from newly introduced coincident vertices.
+ *
+ * @param {number[][]} modRing - Current modified ring vertices in projected coordinates.
+ * @param {number[][]} baseProjRing - Baseline ring vertices before editing.
+ * @returns {Array<number | null>} Array matching modRing length where each entry is the matched baseline index or null.
+ */
+export function alignRingVertices(
+  modRing: number[][],
+  baseProjRing: number[][],
+): (number | null)[] {
+  const m = modRing.length;
+  const n = baseProjRing.length;
+  if (m === 0) {
+    return [];
+  }
+  if (n === 0) {
+    return new Array<null>(m).fill(null);
+  }
+
+  const GAP_PENALTY = -2;
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+  const backtrack: ('diag' | 'up' | 'left')[][] = Array.from({ length: m + 1 }, () =>
+    new Array<'diag' | 'up' | 'left'>(n + 1).fill('up'),
+  );
+
+  for (let i = 1; i <= m; i++) {
+    dp[i][0] = i * GAP_PENALTY;
+    backtrack[i][0] = 'up';
+  }
+  for (let j = 1; j <= n; j++) {
+    dp[0][j] = j * GAP_PENALTY;
+    backtrack[0][j] = 'left';
+  }
+
+  for (let i = 1; i <= m; i++) {
+    const mPt = modRing[i - 1];
+    for (let j = 1; j <= n; j++) {
+      const bPt = baseProjRing[j - 1];
+      const isExact = Math.abs(mPt[0] - bPt[0]) < 1e-6 && Math.abs(mPt[1] - bPt[1]) < 1e-6;
+
+      const isModCoincident =
+        i > 1 &&
+        Math.abs(mPt[0] - modRing[i - 2][0]) < 1e-7 &&
+        Math.abs(mPt[1] - modRing[i - 2][1]) < 1e-7;
+      const isBaseCoincident =
+        j > 1 &&
+        Math.abs(bPt[0] - baseProjRing[j - 2][0]) < 1e-7 &&
+        Math.abs(bPt[1] - baseProjRing[j - 2][1]) < 1e-7;
+
+      let matchScore: number;
+      if (isExact) {
+        matchScore = 10;
+      } else if (isModCoincident && isBaseCoincident) {
+        matchScore = 8;
+      } else {
+        matchScore = 1;
+      }
+
+      const diagScore = dp[i - 1][j - 1] + matchScore;
+      const upScore = dp[i - 1][j] + GAP_PENALTY;
+      const leftScore = dp[i][j - 1] + GAP_PENALTY;
+
+      if (diagScore >= upScore && diagScore >= leftScore) {
+        dp[i][j] = diagScore;
+        backtrack[i][j] = 'diag';
+      } else if (upScore >= leftScore) {
+        dp[i][j] = upScore;
+        backtrack[i][j] = 'up';
+      } else {
+        dp[i][j] = leftScore;
+        backtrack[i][j] = 'left';
+      }
+    }
+  }
+
+  const result: (number | null)[] = new Array<null>(m).fill(null);
+  let curI = m;
+  let curJ = n;
+
+  while (curI > 0 || curJ > 0) {
+    if (curI > 0 && curJ > 0 && backtrack[curI][curJ] === 'diag') {
+      result[curI - 1] = curJ - 1;
+      curI--;
+      curJ--;
+    } else if (curI > 0 && (curJ === 0 || backtrack[curI][curJ] === 'up')) {
+      result[curI - 1] = null;
+      curI--;
+    } else {
+      curJ--;
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Deduplicates adjacent and closing coincident pairs in a modified linear ring that became
+ * coincident as a direct result of an edit, while preserving pre-existing coincident pairs
+ * and untouched canonical coordinates bit-exact.
+ *
+ * @param {number[][]} modRing - Modified projected coordinates from OpenLayers geometry.
+ * @param {number[][]} baseProjRing - Baseline projected coordinates before edit.
+ * @param {Position2D[]} canonRing - Baseline canonical WGS84 coordinates before edit.
+ * @returns {{ collapsedProjRing: number[][]; collapsedWgs84Ring: LinearRing; distinctCount: number }} Deduplicated ring representations and distinct vertex count.
+ */
+export function deduplicateChangedCoincidentRing(
+  modRing: number[][],
+  baseProjRing: number[][],
+  canonRing: Position2D[],
+): { collapsedProjRing: number[][]; collapsedWgs84Ring: LinearRing; distinctCount: number } {
+  if (modRing.length === 0) {
+    return { collapsedProjRing: [], collapsedWgs84Ring: [], distinctCount: 0 };
+  }
+
+  // 1. Identify which adjacent pairs in baseProjRing were already coincident
+  const preExistingAdjacentCoincident: { p1: number[]; p2: number[] }[] = [];
+  for (let j = 0; j < baseProjRing.length - 1; j++) {
+    const b1 = baseProjRing[j];
+    const b2 = baseProjRing[j + 1];
+    if (Math.abs(b1[0] - b2[0]) < 1e-7 && Math.abs(b1[1] - b2[1]) < 1e-7) {
+      preExistingAdjacentCoincident.push({ p1: b1, p2: b2 });
+    }
+  }
+
+  // 2. Align modified ring vertices to baseline vertices to preserve moved coincident pair identities
+  const modToBase = alignRingVertices(modRing, baseProjRing);
+
+  const isPreExistingPair = (
+    prevModIdx: number,
+    currModIdx: number,
+    p1: number[],
+    p2: number[],
+  ): boolean => {
+    // Check 1: Did coordinates match an untouched pre-existing coincident pair?
+    const coordMatch = preExistingAdjacentCoincident.some(
+      (pair) =>
+        Math.abs(pair.p1[0] - p1[0]) < 1e-6 &&
+        Math.abs(pair.p1[1] - p1[1]) < 1e-6 &&
+        Math.abs(pair.p2[0] - p2[0]) < 1e-6 &&
+        Math.abs(pair.p2[1] - p2[1]) < 1e-6,
+    );
+    if (coordMatch) {
+      return true;
+    }
+
+    // Check 2: Through sequence alignment, were the two vertices adjacent and coincident in baseProjRing?
+    const baseIdx1 = modToBase[prevModIdx];
+    const baseIdx2 = modToBase[currModIdx];
+    if (
+      baseIdx1 !== null &&
+      baseIdx2 !== null &&
+      baseIdx1 !== undefined &&
+      baseIdx2 !== undefined
+    ) {
+      const isAdjacentInBase = Math.abs(baseIdx1 - baseIdx2) === 1;
+      if (isAdjacentInBase) {
+        const bp1 = baseProjRing[baseIdx1];
+        const bp2 = baseProjRing[baseIdx2];
+        if (bp1 && bp2 && Math.abs(bp1[0] - bp2[0]) < 1e-7 && Math.abs(bp1[1] - bp2[1]) < 1e-7) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  };
+
+  const isUntouchedBase = (p: number[]): boolean => {
+    return baseProjRing.some(
+      (bp) => Math.abs(p[0] - bp[0]) < 1e-6 && Math.abs(p[1] - bp[1]) < 1e-6,
+    );
+  };
+
+  // 3. Collapse newly coincident adjacent pairs
+  const collapsed: number[][] = [];
+  const collapsedSourceIndices: number[] = [];
+
+  for (let i = 0; i < modRing.length; i++) {
+    const pt = modRing[i];
+    if (collapsed.length === 0) {
+      collapsed.push(pt);
+      collapsedSourceIndices.push(i);
+      continue;
+    }
+
+    const prevPt = collapsed[collapsed.length - 1];
+    const prevModIdx = collapsedSourceIndices[collapsedSourceIndices.length - 1];
+    const isCoincident = Math.abs(pt[0] - prevPt[0]) < 1e-7 && Math.abs(pt[1] - prevPt[1]) < 1e-7;
+
+    if (isCoincident) {
+      if (isPreExistingPair(prevModIdx, i, prevPt, pt)) {
+        collapsed.push(pt);
+        collapsedSourceIndices.push(i);
+      } else {
+        const currentUntouched = isUntouchedBase(pt);
+        const prevUntouched = isUntouchedBase(prevPt);
+        if (currentUntouched && !prevUntouched) {
+          collapsed[collapsed.length - 1] = pt;
+          collapsedSourceIndices[collapsedSourceIndices.length - 1] = i;
+        }
+      }
+    } else {
+      collapsed.push(pt);
+      collapsedSourceIndices.push(i);
+    }
+  }
+
+  // 4. Ensure closing point matches first point bit-exact
+  if (collapsed.length > 1) {
+    collapsed[collapsed.length - 1] = [collapsed[0][0], collapsed[0][1]];
+  }
+
+  // 5. Check closing coincidence: penultimate point vs first point
+  if (collapsed.length > 2) {
+    const penult = collapsed[collapsed.length - 2];
+    const penultModIdx = collapsedSourceIndices[collapsed.length - 2];
+    const first = collapsed[0];
+    const firstModIdx = collapsedSourceIndices[0];
+    const isClosingCoincident =
+      Math.abs(penult[0] - first[0]) < 1e-7 && Math.abs(penult[1] - first[1]) < 1e-7;
+
+    if (isClosingCoincident) {
+      const basePenultIdx = modToBase[penultModIdx];
+      const baseFirstIdx = modToBase[firstModIdx];
+      let wasPreExistingClosing = false;
+
+      if (
+        basePenultIdx !== null &&
+        baseFirstIdx !== null &&
+        basePenultIdx !== undefined &&
+        baseFirstIdx !== undefined
+      ) {
+        const bp = baseProjRing[basePenultIdx];
+        const bf = baseProjRing[baseFirstIdx];
+        if (bp && bf && Math.abs(bp[0] - bf[0]) < 1e-7 && Math.abs(bp[1] - bf[1]) < 1e-7) {
+          wasPreExistingClosing = true;
+        }
+      }
+
+      if (!wasPreExistingClosing) {
+        const basePenult = baseProjRing.length > 2 ? baseProjRing[baseProjRing.length - 2] : null;
+        const baseFirst = baseProjRing.length > 0 ? baseProjRing[0] : null;
+        wasPreExistingClosing =
+          basePenult !== null &&
+          baseFirst !== null &&
+          Math.abs(basePenult[0] - penult[0]) < 1e-6 &&
+          Math.abs(basePenult[1] - penult[1]) < 1e-6 &&
+          Math.abs(baseFirst[0] - first[0]) < 1e-6 &&
+          Math.abs(baseFirst[1] - first[1]) < 1e-6 &&
+          Math.abs(basePenult[0] - baseFirst[0]) < 1e-7 &&
+          Math.abs(basePenult[1] - baseFirst[1]) < 1e-7;
+      }
+
+      if (!wasPreExistingClosing) {
+        collapsed.splice(collapsed.length - 2, 1);
+        collapsedSourceIndices.splice(collapsed.length - 2, 1);
+      }
+    }
+  }
+
+  // 6. Count distinct vertices (excluding closure) using spatial distance without lossy toFixed
+  const distinctPoints: number[][] = [];
+  const countLimit = collapsed.length > 1 ? collapsed.length - 1 : collapsed.length;
+  for (let i = 0; i < countLimit; i++) {
+    const p = collapsed[i];
+    const exists = distinctPoints.some((dp) => Math.hypot(p[0] - dp[0], p[1] - dp[1]) < 1e-7);
+    if (!exists) {
+      distinctPoints.push(p);
+    }
+  }
+
+  // 7. Map to WGS84 preserving untouched canonical coordinates bit-exact
+  const wgs84Ring: LinearRing = [];
+  const baseCount = Math.min(baseProjRing.length, canonRing.length);
+
+  for (let i = 0; i < collapsed.length; i++) {
+    if (i === collapsed.length - 1 && wgs84Ring.length > 0) {
+      wgs84Ring.push([wgs84Ring[0][0], wgs84Ring[0][1]]);
+      continue;
+    }
+
+    const modPt = collapsed[i];
+    const srcModIdx = collapsedSourceIndices[i];
+    const alignedBaseIdx = srcModIdx !== undefined ? modToBase[srcModIdx] : null;
+
+    let matchedCanonPt: Position2D | null = null;
+
+    if (
+      alignedBaseIdx !== null &&
+      alignedBaseIdx !== undefined &&
+      alignedBaseIdx < canonRing.length
+    ) {
+      const bp = baseProjRing[alignedBaseIdx];
+      if (bp && Math.abs(modPt[0] - bp[0]) < 1e-6 && Math.abs(modPt[1] - bp[1]) < 1e-6) {
+        matchedCanonPt = canonRing[alignedBaseIdx];
+      }
+    }
+
+    if (!matchedCanonPt) {
+      for (let b = 0; b < baseCount - 1; b++) {
+        const bp = baseProjRing[b];
+        if (Math.abs(modPt[0] - bp[0]) < 1e-6 && Math.abs(modPt[1] - bp[1]) < 1e-6) {
+          matchedCanonPt = canonRing[b];
+          break;
+        }
+      }
+    }
+
+    if (matchedCanonPt) {
+      wgs84Ring.push([matchedCanonPt[0], matchedCanonPt[1]]);
+    } else {
+      const lonLat = toLonLat(modPt);
+      wgs84Ring.push([lonLat[0], lonLat[1]]);
+    }
+  }
+
+  if (wgs84Ring.length > 1) {
+    wgs84Ring[wgs84Ring.length - 1] = [wgs84Ring[0][0], wgs84Ring[0][1]];
+  }
+
+  return {
+    collapsedProjRing: collapsed,
+    collapsedWgs84Ring: wgs84Ring,
+    distinctCount: distinctPoints.length,
+  };
+}
+
+/**
+ * Lazy-loaded OpenLayers desktop map component supporting RFC 7946 Polygon geometry,
+ * exclusion holes drawing, vertex manipulation, and full keyboard-accessible coordinate table editing.
+ */
+@Component({
+  selector: 'app-map-editor',
+  standalone: true,
+  imports: [
+    TranslatePipe,
+    ButtonDirective,
+    InputText,
+    Message,
+    Select,
+    Tag,
+    FormsModule,
+    Tooltip,
+    Dialog,
+  ],
+  templateUrl: './map-editor.html',
+  styleUrl: './map-editor.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    class: 'w-full flex-1 min-h-0 flex flex-col',
+  },
+})
+export class MapEditorComponent implements AfterViewInit, OnDestroy {
+  private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('mapElement');
+  readonly panelToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('panelToggleBtn');
+  private readonly translate = inject(TranslateService);
+
+  // Inputs & Model
+  readonly coordinates = input<PolygonCoordinates>([]);
+  readonly backgroundCoordinates = input<PolygonCoordinates | null>(null);
+  readonly showCoordinates = input<boolean>(true);
+  readonly mode = model<MapInteractionMode>('view');
+  readonly readOnly = input<boolean>(false);
+  readonly isConfigured = input<boolean>(false);
+  readonly entityType = input<'boundary' | 'zone' | 'row'>('boundary');
+  readonly backgroundZoneCoordinates = input<PolygonCoordinates | null>(null);
+  readonly pageRows = input<readonly RowItemModel[]>([]);
+  readonly selectedRowId = input<string | null>(null);
+  readonly rowLineCoordinates = input<LineStringCoordinates | null>(null);
+  readonly canonicalVertices = input<readonly CanonicalVertex[]>([]);
+  readonly farPositions = input<readonly FarPlantPosition[]>([]);
+  readonly rowMode = input<RowMapInteractionMode>('view');
+  readonly enableTiles = input<boolean>(false);
+  readonly title = input<string>('');
+  readonly hasActiveDraft = input<boolean | undefined>(undefined);
+  readonly isPanelOpen = model<boolean>(false);
+  readonly isPanelCollapsed = signal<boolean>(!this.isPanelOpen());
+  readonly contextEpoch = input<number>(0);
+  readonly isDataReady = input<boolean>(false);
+  readonly initialFitCoordinates = input<PolygonCoordinates | null>(null);
+
+  // Outputs
+  readonly coordinatesChange = output<PolygonCoordinates>();
+  readonly validationChange = output<GeometryValidationResult>();
+  readonly rowSelect = output<string>();
+  readonly rowDraftChange = output<LineStringCoordinates>();
+  readonly canonicalUpdate = output<CanonicalVertex[]>();
+
+  // Planting Row Line Controller
+  readonly rowLineController = new PlantingRowLineController();
+
+  // State signals
+  readonly selectedRingIndex = signal<number>(0);
+  readonly isTilesEnabled = signal<boolean>(false);
+  readonly showTilePrivacyNotice = signal<boolean>(false);
+  readonly hasConsentedTilePrivacy = signal<boolean>(false);
+  readonly tileError = signal<boolean>(false);
+  readonly keyboardBuffer = signal<KeyboardRingBuffer | null>(null);
+
+  readonly configureActionLabel = computed<string>(() => {
+    return this.entityType() === 'zone' ? 'Draw Zone' : 'Configure Boundary';
+  });
+
+  readonly editActionLabel = computed<string>(() => {
+    return this.entityType() === 'zone' ? 'Edit Zone' : 'Edit Boundary';
+  });
+
+  readonly drawActionLabel = computed<string>(() => {
+    return this.entityType() === 'zone' ? 'Draw Zone' : 'Draw Boundary';
+  });
+
+  // Computed state
+  readonly isDraftActive = computed<boolean>(() => {
+    const explicit = this.hasActiveDraft();
+    if (typeof explicit === 'boolean') {
+      return explicit;
+    }
+    if (this.entityType() === 'zone') {
+      return this.showCoordinates();
+    }
+    return (
+      this.isConfigured() ||
+      (Array.isArray(this.coordinates()) && this.coordinates().length > 0) ||
+      !this.readOnly()
+    );
+  });
+
+  readonly validationResult = computed<GeometryValidationResult>(() => {
+    return validatePolygonCoordinates(this.coordinates());
+  });
+
+  readonly shouldShowValidation = computed<GeometryValidationResult | null>(() => {
+    if (this.ringCount() === 0 && !this.isDraftActive()) {
+      return null;
+    }
+    return this.validationResult();
+  });
+
+  readonly hasExtremeCoordinates = computed<boolean>(() => {
+    return hasExtremeWebMercatorCoordinates(this.coordinates());
+  });
+
+  readonly ringCount = computed<number>(() => {
+    const coords = this.coordinates();
+    return Array.isArray(coords) ? coords.length : 0;
+  });
+
+  readonly ringOptions = computed<RingOption[]>(() => {
+    const coords = this.coordinates();
+    if (!Array.isArray(coords) || coords.length === 0) {
+      return [];
+    }
+    return coords.map((ring, idx) => ({
+      index: idx,
+      label:
+        idx === 0
+          ? this.translate.instant('Exterior Ring') || 'Exterior Ring'
+          : `${this.translate.instant('Hole') || 'Hole'} #${idx}`,
+      isHole: idx > 0,
+      vertexCount: Array.isArray(ring) ? ring.length : 0,
+    }));
+  });
+
+  readonly currentRingVertices = computed<Position2D[]>(() => {
+    const coords = this.coordinates();
+    const ringIdx = this.selectedRingIndex();
+    if (Array.isArray(coords) && coords.length > ringIdx && Array.isArray(coords[ringIdx])) {
+      return coords[ringIdx];
+    }
+    return [];
+  });
+
+  /**
+   * Safely formats numerical coordinate values without throwing TypeError on raw null/undefined.
+   *
+   * @param val - Coordinate value of unknown type.
+   * @returns {string} Formatted coordinate string or empty string.
+   */
+  formatCoord(val: unknown): string {
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      return val.toFixed(6);
+    }
+    return '';
+  }
+
+  // OpenLayers instance references
+  private mapInstance: Map | null = null;
+  private vectorSource: VectorSource | null = null;
+  private vectorLayer: VectorLayer<VectorSource> | null = null;
+  private highlightSource: VectorSource | null = null;
+  private highlightLayer: VectorLayer<VectorSource> | null = null;
+  private backgroundSource: VectorSource | null = null;
+  private backgroundLayer: VectorLayer<VectorSource> | null = null;
+  private tileLayer: TileLayer<XYZ> | null = null;
+  private tileGeneration = 0;
+  private readonly activeTileLoads = new Set<ActiveTileLoad>();
+  private tileSourceErrorKey: EventsKey | null = null;
+  private activeDrawInteraction: Draw | null = null;
+  private activeModifyInteraction: Modify | null = null;
+  private activeSnapInteraction: Snap | null = null;
+  private isInternalMapUpdate = false;
+  private projectedBaseline: number[][][] = [];
+  private lastFittedEpoch: number | null = null;
+  private userHasInteracted = false;
+  private resizeObserver: ResizeObserver | null = null;
+  private moveStartKey: EventsKey | null = null;
+  private pointerDragKey: EventsKey | null = null;
+  private viewportWheelHandler: ((event: WheelEvent) => void) | null = null;
+  private viewportPointerDownHandler: ((event: PointerEvent) => void) | null = null;
+  private viewportKeyDownHandler: ((event: KeyboardEvent) => void) | null = null;
+  private singleClickKey: EventsKey | null = null;
+  private preEditDraft: PolygonCoordinates = [];
+  private preEditProjected: number[][][] = [];
+
+  constructor() {
+    this.rowLineController.setOnRowSelect((rowId) => {
+      this.rowSelect.emit(rowId);
+    });
+    this.rowLineController.setOnDraftChange((coords) => {
+      this.rowDraftChange.emit(coords);
+    });
+    this.rowLineController.setOnCanonicalUpdate((vertices) => {
+      this.canonicalUpdate.emit(vertices);
+    });
+
+    // Reset user interaction and attempt authoritative fit on context epoch changes
+    effect(() => {
+      this.contextEpoch();
+      this.userHasInteracted = false;
+      this.lastFittedEpoch = null;
+      this.selectedRingIndex.set(0);
+      untracked(() => {
+        this.updateHighlightFeature(null);
+        this.tryAuthoritativeFit();
+      });
+    });
+
+    // React to selectedRingIndex changes to update edge selection highlight
+    effect(() => {
+      if (this.entityType() === 'row') {
+        return;
+      }
+      const ringIdx = this.selectedRingIndex();
+      this.updateHighlightFeature(ringIdx);
+    });
+
+    // Attempt authoritative fit when data becomes ready
+    effect(() => {
+      if (this.isDataReady()) {
+        untracked(() => {
+          this.tryAuthoritativeFit();
+        });
+      }
+    });
+
+    // React to coordinates input changes and update map feature
+    effect(() => {
+      if (this.entityType() === 'row') {
+        return;
+      }
+      const coords = this.coordinates();
+      const val = this.validationResult();
+      this.validationChange.emit(val);
+
+      if (!this.isInternalMapUpdate) {
+        this.renderPolygonFeature(coords);
+      }
+    });
+
+    // React to backgroundCoordinates / backgroundZoneCoordinates input changes and update read-only reference features
+    effect(() => {
+      this.backgroundCoordinates();
+      this.backgroundZoneCoordinates();
+      this.renderBackgroundFeatures();
+    });
+
+    // React to mode and readOnly changes and update active OpenLayers interactions
+    effect(() => {
+      if (this.entityType() === 'row') {
+        return;
+      }
+      const currentMode = this.mode();
+      const isReadOnly = this.readOnly();
+      if (isReadOnly) {
+        this.clearInteractions();
+        if (this.keyboardBuffer() !== null) {
+          this.keyboardBuffer.set(null);
+        }
+      } else {
+        this.updateInteractions(currentMode);
+      }
+    });
+
+    // React to row inputs when entityType is 'row'
+    effect(() => {
+      if (this.entityType() !== 'row') {
+        return;
+      }
+      const rows = this.pageRows();
+      const selId = this.selectedRowId();
+      this.rowLineController.updatePageRows(rows, selId);
+    });
+
+    effect(() => {
+      if (this.entityType() !== 'row') {
+        return;
+      }
+      const coords = this.rowLineCoordinates();
+      const canonical = this.canonicalVertices();
+      this.rowLineController.updateActiveDraft(coords, canonical);
+    });
+
+    effect(() => {
+      if (this.entityType() !== 'row') {
+        return;
+      }
+      const far = this.farPositions();
+      this.rowLineController.updateFarPositions(far);
+    });
+
+    effect(() => {
+      if (this.entityType() !== 'row') {
+        return;
+      }
+      const mode = this.rowMode();
+      this.rowLineController.setInteractionMode(mode);
+    });
+
+    // React to isPanelOpen changes to coordinate collapsed layout state
+    effect(() => {
+      const open = this.isPanelOpen();
+      if (open) {
+        this.isPanelCollapsed.set(false);
+      } else if (this.prefersReducedMotion()) {
+        this.isPanelCollapsed.set(true);
+      }
+    });
+  }
+
+  ngAfterViewInit(): void {
+    this.initMap();
+  }
+
+  ngOnDestroy(): void {
+    this.disposeMap();
+  }
+
+  /**
+   * Checks whether reduced motion is preferred by user system settings.
+   *
+   * @returns {boolean} True if prefers-reduced-motion is active.
+   */
+  private prefersReducedMotion(): boolean {
+    if (typeof window === 'undefined' || !window.matchMedia) {
+      return false;
+    }
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  /**
+   * Opens the side panel.
+   */
+  openPanel(): void {
+    if (this.isPanelOpen()) {
+      return;
+    }
+    this.isPanelCollapsed.set(false);
+    this.isPanelOpen.set(true);
+    if (this.prefersReducedMotion()) {
+      this.mapInstance?.updateSize();
+    }
+  }
+
+  /**
+   * Closes the side panel.
+   */
+  closePanel(): void {
+    if (!this.isPanelOpen()) {
+      return;
+    }
+    this.isPanelOpen.set(false);
+    if (this.prefersReducedMotion()) {
+      this.isPanelCollapsed.set(true);
+      this.mapInstance?.updateSize();
+    }
+    this.panelToggleBtn()?.nativeElement?.focus();
+  }
+
+  /**
+   * Toggles the side panel between open and closed states.
+   */
+  togglePanel(): void {
+    if (this.isPanelOpen()) {
+      this.closePanel();
+    } else {
+      this.openPanel();
+    }
+  }
+
+  /**
+   * Refreshes the underlying OpenLayers map viewport size after layout or panel transitions.
+   */
+  refreshMapSize(): void {
+    this.mapInstance?.updateSize();
+  }
+
+  /**
+   * Handles transitionend event on the panel column to update map size and manage focus.
+   * Strictly filters out events bubbling up from child elements and handles both desktop and mobile properties.
+   *
+   * @param {TransitionEvent} event - Transition event.
+   */
+  onPanelTransitionEnd(event: TransitionEvent): void {
+    if (event.target !== event.currentTarget) {
+      return;
+    }
+    const prop = event.propertyName;
+    if (prop === 'width' || prop === 'opacity' || prop === 'max-height') {
+      if (!this.isPanelOpen()) {
+        this.isPanelCollapsed.set(true);
+      }
+      this.mapInstance?.updateSize();
+    }
+  }
+
+  /**
+   * Handles Escape key press to close the side panel and restore focus to toggle button.
+   *
+   * @param {Event} event - Keyboard event.
+   */
+  @HostListener('keydown.escape', ['$event'])
+  handleEscapeKey(event: Event): void {
+    if (this.isPanelOpen()) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.closePanel();
+    }
+  }
+
+  /**
+   * Attempts authoritative initial fit once per context epoch when container has positive dimensions
+   * and user has not interacted (panned or zoomed).
+   */
+  tryAuthoritativeFit(): void {
+    if (!this.mapInstance) {
+      return;
+    }
+    const container = this.mapContainer()?.nativeElement;
+    if (!container || container.clientWidth <= 0 || container.clientHeight <= 0) {
+      return;
+    }
+
+    const currentEpoch = this.contextEpoch();
+    if (this.lastFittedEpoch === currentEpoch) {
+      return;
+    }
+
+    if (!this.isDataReady()) {
+      return;
+    }
+
+    if (this.userHasInteracted) {
+      this.lastFittedEpoch = currentEpoch;
+      return;
+    }
+
+    const view = this.mapInstance.getView();
+    if (!view || this.hasExtremeCoordinates()) {
+      return;
+    }
+
+    const initialCoords = this.initialFitCoordinates();
+    const coords = this.coordinates();
+    const bgCoords = this.backgroundCoordinates();
+    const zoneCoords = this.backgroundZoneCoordinates();
+    const rowCoords = this.rowLineCoordinates();
+
+    const targetCoords =
+      initialCoords &&
+      isStructurallyValidPolygon(initialCoords) &&
+      initialCoords.length > 0 &&
+      initialCoords[0].length >= 3
+        ? initialCoords
+        : isStructurallyValidPolygon(coords) && coords.length > 0 && coords[0].length >= 3
+          ? coords
+          : zoneCoords &&
+              isStructurallyValidPolygon(zoneCoords) &&
+              zoneCoords.length > 0 &&
+              zoneCoords[0].length >= 3
+            ? zoneCoords
+            : bgCoords &&
+                isStructurallyValidPolygon(bgCoords) &&
+                bgCoords.length > 0 &&
+                bgCoords[0].length >= 3
+              ? bgCoords
+              : null;
+
+    if (targetCoords) {
+      const extent = calculatePolygonExtent(targetCoords);
+      if (extent) {
+        const min3857 = fromLonLat([extent[0], extent[1]]);
+        const max3857 = fromLonLat([extent[2], extent[3]]);
+        const olExtent = [min3857[0], min3857[1], max3857[0], max3857[1]];
+        view.fit(olExtent, { padding: [40, 40, 40, 40], maxZoom: 18, duration: 0 });
+      }
+    } else if (rowCoords && isStructurallyValidLineString(rowCoords) && rowCoords.length >= 2) {
+      const extent = calculateLineStringExtent(rowCoords);
+      if (extent) {
+        const min3857 = fromLonLat([extent[0], extent[1]]);
+        const max3857 = fromLonLat([extent[2], extent[3]]);
+        const olExtent = [min3857[0], min3857[1], max3857[0], max3857[1]];
+        view.fit(olExtent, { padding: [40, 40, 40, 40], maxZoom: 18, duration: 0 });
+      }
+    } else {
+      view.setCenter(fromLonLat([106.68, 10.77]));
+      view.setZoom(12);
+    }
+
+    this.lastFittedEpoch = currentEpoch;
+  }
+
+  /**
+   * Sets the active map interaction mode.
+   *
+   * @param {MapInteractionMode} newMode - Target interaction mode.
+   */
+  setMode(newMode: MapInteractionMode): void {
+    if (this.readOnly()) {
+      return;
+    }
+    this.mode.set(newMode);
+  }
+
+  /**
+   * Handles selection changes in the ring dropdown.
+   *
+   * @param {number | Event} val - Selected ring index or selection change event.
+   */
+  onRingSelectChange(val: number | Event): void {
+    if (typeof val === 'number') {
+      this.selectedRingIndex.set(val);
+      return;
+    }
+    if (val instanceof Event && val.target instanceof HTMLSelectElement) {
+      this.selectedRingIndex.set(Number(val.target.value));
+    }
+  }
+
+  /**
+   * Toggles the OpenTopoMap raster base tile layer.
+   * If the user has not yet consented to the privacy disclosure, opens the privacy notice dialog.
+   *
+   * @returns {void}
+   */
+  toggleTiles(): void {
+    if (this.isTilesEnabled()) {
+      this.isTilesEnabled.set(false);
+      this.updateTileLayer(false);
+    } else {
+      if (this.hasConsentedTilePrivacy()) {
+        this.isTilesEnabled.set(true);
+        this.updateTileLayer(true);
+      } else {
+        this.showTilePrivacyNotice.set(true);
+      }
+    }
+  }
+
+  /**
+   * Confirms the base map privacy notice, records session consent, and enables the tile layer.
+   *
+   * @returns {void}
+   */
+  confirmTilePrivacy(): void {
+    this.hasConsentedTilePrivacy.set(true);
+    this.showTilePrivacyNotice.set(false);
+    this.isTilesEnabled.set(true);
+    this.updateTileLayer(true);
+  }
+
+  /**
+   * Cancels or dismisses the base map privacy notice without enabling tiles.
+   *
+   * @returns {void}
+   */
+  cancelTilePrivacy(): void {
+    this.showTilePrivacyNotice.set(false);
+    if (!this.hasConsentedTilePrivacy()) {
+      this.isTilesEnabled.set(false);
+      this.updateTileLayer(false);
+    }
+  }
+
+  /**
+   * Zooms in the map view by one resolution level.
+   */
+  zoomIn(): void {
+    this.userHasInteracted = true;
+    const view = this.mapInstance?.getView();
+    if (view) {
+      const currentZoom = view.getZoom() ?? 10;
+      view.animate({ zoom: currentZoom + 1, duration: 200 });
+    }
+  }
+
+  /**
+   * Zooms out the map view by one resolution level.
+   */
+  zoomOut(): void {
+    this.userHasInteracted = true;
+    const view = this.mapInstance?.getView();
+    if (view) {
+      const currentZoom = view.getZoom() ?? 10;
+      view.animate({ zoom: Math.max(1, currentZoom - 1), duration: 200 });
+    }
+  }
+
+  /**
+   * Fits the map viewport to the extent of the current polygon coordinates or background coordinates,
+   * or resets to default extent if coordinates are empty.
+   */
+  fitExtent(): void {
+    const view = this.mapInstance?.getView();
+    if (!view || this.hasExtremeCoordinates()) {
+      return;
+    }
+
+    const coords = this.coordinates();
+    const bgCoords = this.backgroundCoordinates();
+    const zoneCoords = this.backgroundZoneCoordinates();
+    const rowCoords = this.rowLineCoordinates();
+
+    const targetCoords =
+      isStructurallyValidPolygon(coords) && coords.length > 0 && coords[0].length >= 3
+        ? coords
+        : zoneCoords &&
+            isStructurallyValidPolygon(zoneCoords) &&
+            zoneCoords.length > 0 &&
+            zoneCoords[0].length >= 3
+          ? zoneCoords
+          : bgCoords &&
+              isStructurallyValidPolygon(bgCoords) &&
+              bgCoords.length > 0 &&
+              bgCoords[0].length >= 3
+            ? bgCoords
+            : null;
+
+    if (targetCoords) {
+      const extent = calculatePolygonExtent(targetCoords);
+      if (extent) {
+        const min3857 = fromLonLat([extent[0], extent[1]]);
+        const max3857 = fromLonLat([extent[2], extent[3]]);
+        const olExtent = [min3857[0], min3857[1], max3857[0], max3857[1]];
+        view.fit(olExtent, { padding: [40, 40, 40, 40], maxZoom: 18, duration: 300 });
+      }
+    } else if (rowCoords && isStructurallyValidLineString(rowCoords) && rowCoords.length >= 2) {
+      const extent = calculateLineStringExtent(rowCoords);
+      if (extent) {
+        const min3857 = fromLonLat([extent[0], extent[1]]);
+        const max3857 = fromLonLat([extent[2], extent[3]]);
+        const olExtent = [min3857[0], min3857[1], max3857[0], max3857[1]];
+        view.fit(olExtent, { padding: [40, 40, 40, 40], maxZoom: 18, duration: 300 });
+      }
+    } else {
+      // Default to Southern Vietnam coordinates
+      view.animate({
+        center: fromLonLat([106.68, 10.77]),
+        zoom: 12,
+        duration: 300,
+      });
+    }
+  }
+
+  /**
+   * Updates a single coordinate value (longitude or latitude) of a vertex in the selected ring.
+   * Maintains polygon closure if modifying first or last vertex.
+   *
+   * @param {number} vertexIndex - 0-based index of vertex.
+   * @param {0 | 1} coordIndex - 0 for Longitude, 1 for Latitude.
+   * @param {Event} event - HTML input change event.
+   */
+  updateVertexCoordinate(vertexIndex: number, coordIndex: 0 | 1, event: Event): void {
+    if (this.readOnly()) {
+      return;
+    }
+    if (!(event.target instanceof HTMLInputElement)) {
+      return;
+    }
+
+    const newVal = parseFloat(event.target.value);
+    if (isNaN(newVal)) {
+      return;
+    }
+
+    const nextCoords = deepCloneCoordinates(this.coordinates());
+    const ringIdx = this.selectedRingIndex();
+    if (!nextCoords[ringIdx] || !nextCoords[ringIdx][vertexIndex]) {
+      return;
+    }
+
+    nextCoords[ringIdx][vertexIndex][coordIndex] = newVal;
+
+    // Preserve closure: if first vertex is changed, update last vertex too
+    if (vertexIndex === 0 && nextCoords[ringIdx].length > 1) {
+      nextCoords[ringIdx][nextCoords[ringIdx].length - 1][coordIndex] = newVal;
+    } else if (vertexIndex === nextCoords[ringIdx].length - 1 && nextCoords[ringIdx].length > 1) {
+      nextCoords[ringIdx][0][coordIndex] = newVal;
+    }
+
+    this.coordinatesChange.emit(nextCoords);
+  }
+
+  /**
+   * Appends a vertex to the currently selected ring before the closing point.
+   * If polygon is empty, activates the dedicated keyboard editing buffer without injecting dummy coordinates.
+   */
+  addVertexToSelectedRing(): void {
+    if (this.readOnly()) {
+      return;
+    }
+    const current = this.coordinates();
+    if (current.length === 0 || !current[0] || current[0].length === 0) {
+      // Empty polygon: start dedicated keyboard creation buffer without injecting fabricated coordinates
+      this.startKeyboardRing(0, false);
+      return;
+    }
+
+    const nextCoords = deepCloneCoordinates(current);
+    const ringIdx = this.selectedRingIndex();
+    if (!nextCoords[ringIdx] || nextCoords[ringIdx].length < 2) {
+      return;
+    }
+
+    const ring = nextCoords[ringIdx];
+    // Interpolate midpoint between penultimate and last point
+    const p1 = ring[ring.length - 2];
+    const p2 = ring[ring.length - 1];
+    const newPoint: Position2D = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2];
+
+    ring.splice(ring.length - 1, 0, newPoint);
+    this.coordinatesChange.emit(nextCoords);
+  }
+
+  /**
+   * Starts a dedicated keyboard ring editing buffer for exterior or hole rings.
+   *
+   * @param {number} ringIndex - Index of ring to edit, or -1 to add a new hole ring.
+   * @param {boolean} isHole - Whether the ring is an interior exclusion hole.
+   */
+  startKeyboardRing(ringIndex: number, isHole: boolean): void {
+    if (this.readOnly()) {
+      return;
+    }
+    const coords = this.coordinates();
+    let initialVertices: Position2D[] = [];
+    if (ringIndex >= 0 && coords.length > ringIndex && Array.isArray(coords[ringIndex])) {
+      initialVertices = coords[ringIndex].map((p) => toPosition2D(p[0], p[1]));
+    }
+    this.keyboardBuffer.set({
+      ringIndex,
+      isHole,
+      vertices: initialVertices,
+      errors: [],
+    });
+  }
+
+  /**
+   * Adds a new vertex entry to the uncommitted keyboard buffer.
+   */
+  addBufferVertex(): void {
+    if (this.readOnly()) {
+      return;
+    }
+    const buf = this.keyboardBuffer();
+    if (!buf) {
+      return;
+    }
+    const verts: Position2D[] = buf.vertices.map((v) => toPosition2D(v[0], v[1]));
+    if (verts.length > 0) {
+      const last = verts[verts.length - 1];
+      verts.push([last[0], last[1]]);
+    } else {
+      verts.push([0, 0]);
+    }
+    this.keyboardBuffer.set({
+      ...buf,
+      vertices: verts,
+      errors: [],
+    });
+  }
+
+  /**
+   * Updates a single coordinate value of a vertex in the keyboard buffer.
+   *
+   * @param {number} vertexIndex - 0-based index in buffer.
+   * @param {0 | 1} coordIndex - 0 for Lng, 1 for Lat.
+   * @param {Event} event - HTML input change event.
+   */
+  updateBufferVertexCoordinate(vertexIndex: number, coordIndex: 0 | 1, event: Event): void {
+    if (this.readOnly()) {
+      return;
+    }
+    const buf = this.keyboardBuffer();
+    if (!buf || !(event.target instanceof HTMLInputElement)) {
+      return;
+    }
+    const newVal = parseFloat(event.target.value);
+    if (isNaN(newVal)) {
+      return;
+    }
+    const verts: Position2D[] = buf.vertices.map((v) => toPosition2D(v[0], v[1]));
+    if (verts[vertexIndex]) {
+      verts[vertexIndex][coordIndex] = newVal;
+      // Auto-close if first or last modified and ring has at least 2 points
+      if (vertexIndex === 0 && verts.length > 1) {
+        verts[verts.length - 1][coordIndex] = newVal;
+      } else if (vertexIndex === verts.length - 1 && verts.length > 1) {
+        verts[0][coordIndex] = newVal;
+      }
+    }
+    this.keyboardBuffer.set({
+      ...buf,
+      vertices: verts,
+      errors: [],
+    });
+  }
+
+  /**
+   * Removes a vertex from the keyboard buffer.
+   *
+   * @param {number} vertexIndex - Index to remove.
+   */
+  removeBufferVertex(vertexIndex: number): void {
+    if (this.readOnly()) {
+      return;
+    }
+    const buf = this.keyboardBuffer();
+    if (!buf) {
+      return;
+    }
+    const verts = buf.vertices.filter((_, idx) => idx !== vertexIndex);
+    this.keyboardBuffer.set({
+      ...buf,
+      vertices: verts,
+      errors: [],
+    });
+  }
+
+  /**
+   * Validates and commits the keyboard buffer to canonical polygon coordinates.
+   */
+  commitKeyboardBuffer(): void {
+    if (this.readOnly()) {
+      return;
+    }
+    const buf = this.keyboardBuffer();
+    if (!buf) {
+      return;
+    }
+
+    const valResult = validateLinearRing(buf.vertices, buf.isHole);
+    if (!valResult.isValid) {
+      this.keyboardBuffer.set({
+        ...buf,
+        errors: valResult.errors,
+      });
+      return;
+    }
+
+    const nextCoords = deepCloneCoordinates(this.coordinates());
+    if (buf.ringIndex === 0) {
+      if (nextCoords.length === 0) {
+        nextCoords.push(buf.vertices);
+      } else {
+        nextCoords[0] = buf.vertices;
+      }
+      this.selectedRingIndex.set(0);
+    } else if (buf.ringIndex === -1) {
+      nextCoords.push(buf.vertices);
+      this.selectedRingIndex.set(nextCoords.length - 1);
+    } else if (buf.ringIndex > 0 && nextCoords.length > buf.ringIndex) {
+      nextCoords[buf.ringIndex] = buf.vertices;
+    }
+
+    this.coordinatesChange.emit(nextCoords);
+    this.keyboardBuffer.set(null);
+  }
+
+  /**
+   * Cancels and discards the keyboard buffer without making any modifications.
+   */
+  cancelKeyboardBuffer(): void {
+    if (this.readOnly()) {
+      return;
+    }
+    this.keyboardBuffer.set(null);
+  }
+
+  /**
+   * Removes a vertex from the selected ring, ensuring minimum 4 points (3 vertices + closure) remain.
+   *
+   * @param {number} vertexIndex - Index of vertex to remove.
+   */
+  removeVertex(vertexIndex: number): void {
+    if (this.readOnly()) {
+      return;
+    }
+    const nextCoords = deepCloneCoordinates(this.coordinates());
+    const ringIdx = this.selectedRingIndex();
+    if (!nextCoords[ringIdx] || nextCoords[ringIdx].length <= 3) {
+      return;
+    }
+
+    const ring = nextCoords[ringIdx];
+    if (vertexIndex === 0) {
+      ring.shift();
+      // Update new closing point to match new first point
+      ring[ring.length - 1] = [ring[0][0], ring[0][1]];
+    } else if (vertexIndex === ring.length - 1) {
+      ring.pop();
+      ring[ring.length - 1] = [ring[0][0], ring[0][1]];
+    } else {
+      ring.splice(vertexIndex, 1);
+    }
+
+    this.coordinatesChange.emit(nextCoords);
+  }
+
+  /**
+   * Deletes the currently selected interior hole ring.
+   */
+  deleteSelectedHole(): void {
+    if (this.readOnly()) {
+      return;
+    }
+    const ringIdx = this.selectedRingIndex();
+    if (ringIdx <= 0) {
+      return;
+    }
+
+    const nextCoords = deepCloneCoordinates(this.coordinates());
+    if (nextCoords.length > ringIdx) {
+      nextCoords.splice(ringIdx, 1);
+      this.selectedRingIndex.set(0);
+      this.coordinatesChange.emit(nextCoords);
+    }
+  }
+
+  private initMap(): void {
+    const container = this.mapContainer()?.nativeElement;
+    if (!container) {
+      return;
+    }
+
+    this.backgroundSource = new VectorSource();
+    this.backgroundLayer = new VectorLayer({
+      source: this.backgroundSource,
+      style: new Style({
+        fill: new Fill({
+          color: 'rgba(100, 116, 139, 0.08)',
+        }),
+        stroke: new Stroke({
+          color: '#64748b',
+          width: 2,
+          lineDash: [4, 4],
+        }),
+      }),
+    });
+
+    this.vectorSource = new VectorSource();
+    this.vectorLayer = new VectorLayer({
+      source: this.vectorSource,
+      style: new Style({
+        fill: new Fill({
+          color: 'rgba(59, 130, 246, 0.25)', // Primary translucent fill
+        }),
+        stroke: new Stroke({
+          color: '#2563eb', // Primary solid border
+          width: 2.5,
+        }),
+        image: new CircleStyle({
+          radius: 5,
+          fill: new Fill({ color: '#2563eb' }),
+          stroke: new Stroke({ color: '#ffffff', width: 2 }),
+        }),
+      }),
+    });
+
+    this.highlightSource = new VectorSource();
+    this.highlightLayer = new VectorLayer({
+      source: this.highlightSource,
+      style: new Style({
+        stroke: new Stroke({
+          color: '#f59e0b', // Amber selection highlight
+          width: 4.5,
+        }),
+      }),
+    });
+
+    const layers = [];
+    layers.push(this.backgroundLayer);
+    layers.push(this.vectorLayer);
+    layers.push(this.highlightLayer);
+
+    this.mapInstance = new Map({
+      target: container,
+      layers,
+      view: new View({
+        center: fromLonLat([106.68, 10.77]),
+        zoom: 12,
+      }),
+      controls: [], // We provide fully accessible custom controls
+    });
+
+    this.pointerDragKey = this.mapInstance.on('pointerdrag', () => {
+      this.userHasInteracted = true;
+    });
+
+    const viewport = this.mapInstance.getViewport();
+    if (viewport) {
+      this.viewportWheelHandler = () => {
+        this.userHasInteracted = true;
+      };
+      this.viewportPointerDownHandler = () => {
+        this.userHasInteracted = true;
+      };
+      this.viewportKeyDownHandler = () => {
+        this.userHasInteracted = true;
+      };
+      viewport.addEventListener('wheel', this.viewportWheelHandler, { passive: true });
+      viewport.addEventListener('pointerdown', this.viewportPointerDownHandler, { passive: true });
+      viewport.addEventListener('keydown', this.viewportKeyDownHandler, { passive: true });
+    }
+
+    this.singleClickKey = this.mapInstance.on('singleclick', (evt) => {
+      if (this.entityType() === 'row') {
+        this.rowLineController.handleMapClick(evt);
+        return;
+      }
+      if (this.readOnly()) {
+        return;
+      }
+      const currentMode = this.mode();
+      if (currentMode !== 'view') {
+        return;
+      }
+      if (this.keyboardBuffer() !== null) {
+        return;
+      }
+      if (!this.mapInstance || !this.vectorLayer) {
+        return;
+      }
+      const currentCoords = this.coordinates();
+      if (!currentCoords || currentCoords.length === 0) {
+        return;
+      }
+
+      const pixel = evt.pixel;
+      const coord = evt.coordinate;
+      if (!pixel || !coord) {
+        return;
+      }
+
+      let nearestRingIndex: number | null = null;
+      let minDistance = Infinity;
+
+      this.mapInstance.forEachFeatureAtPixel(
+        pixel,
+        (feature, layer) => {
+          if (layer !== this.vectorLayer) {
+            return undefined;
+          }
+          const geom = feature.getGeometry();
+          if (geom instanceof Polygon) {
+            const linearRings = geom.getLinearRings();
+            const view = this.mapInstance?.getView();
+            const resolution = view?.getResolution() ?? 1;
+
+            for (let i = 0; i < linearRings.length; i++) {
+              const ring = linearRings[i];
+              const closestPoint = ring.getClosestPoint(coord);
+              const dx = coord[0] - closestPoint[0];
+              const dy = coord[1] - closestPoint[1];
+              const distProj = Math.hypot(dx, dy);
+              const distPx = distProj / resolution;
+
+              if (distPx <= 14 && distPx < minDistance) {
+                minDistance = distPx;
+                nearestRingIndex = i;
+              }
+            }
+          }
+          return undefined;
+        },
+        {
+          layerFilter: (l) => l === this.vectorLayer,
+          hitTolerance: 14,
+        },
+      );
+
+      if (nearestRingIndex !== null) {
+        this.selectedRingIndex.set(nearestRingIndex);
+        this.isPanelOpen.set(true);
+      }
+    });
+
+    this.resizeObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        if (width > 0 && height > 0 && this.mapInstance) {
+          this.mapInstance.updateSize();
+          this.tryAuthoritativeFit();
+        }
+      }
+    });
+    this.resizeObserver.observe(container);
+
+    if (this.isTilesEnabled()) {
+      this.updateTileLayer(true);
+    }
+
+    if (this.entityType() === 'row') {
+      this.rowLineController.attach(this.mapInstance);
+      this.renderBackgroundFeatures();
+      this.tryAuthoritativeFit();
+    } else {
+      this.renderBackgroundFeatures();
+      this.renderPolygonFeature(this.coordinates());
+      this.tryAuthoritativeFit();
+      this.updateInteractions(this.mode());
+    }
+  }
+
+  private renderBackgroundFeatures(): void {
+    if (!this.backgroundSource) {
+      return;
+    }
+
+    this.backgroundSource.clear();
+
+    const bgCoords = this.backgroundCoordinates();
+    if (
+      bgCoords &&
+      isStructurallyValidPolygon(bgCoords) &&
+      bgCoords.length > 0 &&
+      bgCoords[0].length >= 3 &&
+      !hasExtremeWebMercatorCoordinates(bgCoords)
+    ) {
+      const olCoords = bgCoords.map((ring) => ring.map((pt) => fromLonLat(pt)));
+      const polyGeom = new Polygon(olCoords);
+      const feature = new Feature({
+        geometry: polyGeom,
+      });
+      this.backgroundSource.addFeature(feature);
+    }
+
+    const zoneCoords = this.backgroundZoneCoordinates();
+    if (
+      zoneCoords &&
+      isStructurallyValidPolygon(zoneCoords) &&
+      zoneCoords.length > 0 &&
+      zoneCoords[0].length >= 3 &&
+      !hasExtremeWebMercatorCoordinates(zoneCoords)
+    ) {
+      const olCoords = zoneCoords.map((ring) => ring.map((pt) => fromLonLat(pt)));
+      const polyGeom = new Polygon(olCoords);
+      const feature = new Feature({
+        geometry: polyGeom,
+      });
+      this.backgroundSource.addFeature(feature);
+    }
+  }
+
+  private renderPolygonFeature(coordinates: PolygonCoordinates): void {
+    if (!this.vectorSource) {
+      return;
+    }
+
+    this.vectorSource.clear();
+
+    if (
+      !isStructurallyValidPolygon(coordinates) ||
+      coordinates.length === 0 ||
+      coordinates[0].length < 3 ||
+      this.hasExtremeCoordinates()
+    ) {
+      this.projectedBaseline = [];
+      this.preEditProjected = [];
+      this.preEditDraft = [];
+      this.updateHighlightFeature(null);
+      return;
+    }
+
+    // Convert coordinates from EPSG:4326 to EPSG:3857 for OpenLayers
+    const olCoords = coordinates.map((ring) => ring.map((pt) => fromLonLat(pt)));
+    this.projectedBaseline = olCoords;
+    this.preEditProjected = olCoords.map((ring) => ring.map((pt) => [pt[0], pt[1]]));
+    this.preEditDraft = deepCloneCoordinates(coordinates);
+
+    const polyGeom = new Polygon(olCoords);
+    const feature = new Feature({
+      geometry: polyGeom,
+    });
+
+    this.vectorSource.addFeature(feature);
+    this.updateHighlightFeature(this.selectedRingIndex());
+  }
+
+  private updateHighlightFeature(ringIndex: number | null): void {
+    if (!this.highlightSource) {
+      return;
+    }
+    this.highlightSource.clear();
+    if (ringIndex === null || ringIndex < 0) {
+      return;
+    }
+    const features = this.vectorSource?.getFeatures();
+    if (!features || features.length === 0) {
+      return;
+    }
+    const geom = features[0].getGeometry();
+    if (!(geom instanceof Polygon)) {
+      return;
+    }
+    const linearRings = geom.getLinearRings();
+    if (ringIndex >= linearRings.length) {
+      return;
+    }
+    const targetRing = linearRings[ringIndex];
+    const hlFeature = new Feature({
+      geometry: targetRing.clone(),
+    });
+    this.highlightSource.addFeature(hlFeature);
+  }
+
+  private clearInteractions(): void {
+    if (!this.mapInstance) {
+      return;
+    }
+    if (this.activeDrawInteraction) {
+      this.mapInstance.removeInteraction(this.activeDrawInteraction);
+      this.activeDrawInteraction = null;
+    }
+    if (this.activeModifyInteraction) {
+      this.mapInstance.removeInteraction(this.activeModifyInteraction);
+      this.activeModifyInteraction = null;
+    }
+    if (this.activeSnapInteraction) {
+      this.mapInstance.removeInteraction(this.activeSnapInteraction);
+      this.activeSnapInteraction = null;
+    }
+  }
+
+  private updateInteractions(currentMode: MapInteractionMode): void {
+    if (!this.mapInstance || !this.vectorSource) {
+      return;
+    }
+
+    // Clear existing interactions
+    this.clearInteractions();
+
+    if (this.readOnly() || currentMode === 'view') {
+      return;
+    }
+
+    if (currentMode === 'draw-exterior') {
+      this.activeDrawInteraction = new Draw({
+        source: this.vectorSource,
+        type: 'Polygon',
+      });
+
+      this.activeDrawInteraction.on('drawend', (evt: DrawEvent) => {
+        if (this.readOnly()) {
+          return;
+        }
+        const feature = evt.feature;
+        const geom = feature.getGeometry();
+        if (geom instanceof Polygon) {
+          const rawOlCoords = geom.getCoordinates();
+          if (rawOlCoords.length > 0) {
+            const exteriorRing4326: LinearRing = rawOlCoords[0].map((c) => {
+              const lonLat = toLonLat(c);
+              const p: Position2D = [lonLat[0], lonLat[1]];
+              return p;
+            });
+            if (exteriorRing4326.length > 1) {
+              exteriorRing4326[exteriorRing4326.length - 1] = [
+                exteriorRing4326[0][0],
+                exteriorRing4326[0][1],
+              ];
+            }
+
+            this.isInternalMapUpdate = true;
+            this.coordinatesChange.emit([exteriorRing4326]);
+            this.setMode('view');
+            this.isInternalMapUpdate = false;
+          }
+        }
+      });
+
+      this.mapInstance.addInteraction(this.activeDrawInteraction);
+    } else if (currentMode === 'draw-hole') {
+      // Drawing interior exclusion hole
+      this.activeDrawInteraction = new Draw({
+        type: 'Polygon',
+      });
+
+      this.activeDrawInteraction.on('drawend', (evt: DrawEvent) => {
+        if (this.readOnly()) {
+          return;
+        }
+        const feature = evt.feature;
+        const geom = feature.getGeometry();
+        if (geom instanceof Polygon) {
+          const rawOlCoords = geom.getCoordinates();
+          if (rawOlCoords.length > 0) {
+            const holeRing4326: LinearRing = rawOlCoords[0].map((c) => {
+              const lonLat = toLonLat(c);
+              const p: Position2D = [lonLat[0], lonLat[1]];
+              return p;
+            });
+            if (holeRing4326.length > 1) {
+              holeRing4326[holeRing4326.length - 1] = [holeRing4326[0][0], holeRing4326[0][1]];
+            }
+
+            const nextCoords = deepCloneCoordinates(this.coordinates());
+            if (nextCoords.length > 0) {
+              nextCoords.push(holeRing4326);
+              this.isInternalMapUpdate = true;
+              this.coordinatesChange.emit(nextCoords);
+              this.selectedRingIndex.set(nextCoords.length - 1);
+              this.setMode('view');
+              this.isInternalMapUpdate = false;
+            }
+          }
+        }
+      });
+
+      this.mapInstance.addInteraction(this.activeDrawInteraction);
+    } else if (currentMode === 'modify') {
+      this.activeModifyInteraction = new Modify({
+        source: this.vectorSource,
+      });
+
+      this.activeModifyInteraction.on('modifystart', () => {
+        this.preEditDraft = deepCloneCoordinates(this.coordinates());
+        const features = this.vectorSource?.getFeatures();
+        if (features && features.length > 0) {
+          const geom = features[0].getGeometry();
+          if (geom instanceof Polygon) {
+            this.preEditProjected = geom
+              .getCoordinates()
+              .map((ring) => ring.map((pt) => [pt[0], pt[1]]));
+          }
+        }
+      });
+
+      this.activeModifyInteraction.on('modifyend', () => {
+        if (this.readOnly()) {
+          return;
+        }
+        const features = this.vectorSource?.getFeatures();
+        if (features && features.length > 0) {
+          const geom = features[0].getGeometry();
+          if (geom instanceof Polygon) {
+            const modifiedOlCoords = geom.getCoordinates();
+            const canonicalCoords = this.coordinates();
+            const result4326: PolygonCoordinates = [];
+            const resultProj: number[][][] = [];
+            let shouldRollback = false;
+
+            for (let r = 0; r < modifiedOlCoords.length; r++) {
+              const modRing = modifiedOlCoords[r];
+              const baseProjRing = this.preEditProjected[r] ?? this.projectedBaseline[r];
+              const canonRing = canonicalCoords[r];
+
+              if (baseProjRing && canonRing && baseProjRing.length > 0 && canonRing.length > 0) {
+                const { collapsedProjRing, collapsedWgs84Ring, distinctCount } =
+                  deduplicateChangedCoincidentRing(modRing, baseProjRing, canonRing);
+
+                if (distinctCount < 3) {
+                  shouldRollback = true;
+                  break;
+                }
+
+                resultProj.push(collapsedProjRing);
+                result4326.push(collapsedWgs84Ring);
+              } else {
+                const ring4326: LinearRing = modRing.map((c) => {
+                  const lonLat = toLonLat(c);
+                  return [lonLat[0], lonLat[1]];
+                });
+                if (ring4326.length > 1) {
+                  ring4326[ring4326.length - 1] = [ring4326[0][0], ring4326[0][1]];
+                }
+                resultProj.push(modRing);
+                result4326.push(ring4326);
+              }
+            }
+
+            if (shouldRollback) {
+              if (this.preEditProjected.length > 0) {
+                geom.setCoordinates(this.preEditProjected);
+              }
+              return;
+            }
+
+            // Synchronize canvas feature geometry with collapsed projected coordinates
+            geom.setCoordinates(resultProj);
+
+            this.isInternalMapUpdate = true;
+            this.coordinatesChange.emit(result4326);
+            this.isInternalMapUpdate = false;
+          }
+        }
+      });
+
+      this.activeSnapInteraction = new Snap({
+        source: this.vectorSource,
+      });
+
+      this.mapInstance.addInteraction(this.activeModifyInteraction);
+      this.mapInstance.addInteraction(this.activeSnapInteraction);
+    }
+  }
+
+  /**
+   * Settles an active tile load record by aborting its controller, disposing the tile
+   * via OpenLayers public lifecycle to unregister internal listenImage handlers and transition
+   * state to EMPTY (or ERROR for genuine errors), removing custom listeners, clearing image source,
+   * and revoking object URLs.
+   *
+   * @param {ActiveTileLoad} load - The active tile load record to settle.
+   * @param {boolean} markError - True to transition tile to ERROR state; false to transition to EMPTY state.
+   * @returns {void}
+   */
+  private settleAndDisposeTileLoad(load: ActiveTileLoad, markError: boolean): void {
+    try {
+      load.controller.abort();
+    } catch {
+      // Ignore abort errors
+    }
+
+    if (markError) {
+      if (load.tile.getState() !== TileState.LOADED && load.tile.getState() !== TileState.ERROR) {
+        load.tile.setState(TileState.ERROR);
+      }
+    } else {
+      // Dispose tile first via OpenLayers public lifecycle to unregister its internal listenImage handler
+      // and transition state to TileState.EMPTY before clearing image source or revoking URLs.
+      if (typeof load.tile.dispose === 'function') {
+        try {
+          load.tile.dispose();
+        } catch {
+          // Ignore dispose errors
+        }
+      }
+      if (
+        load.tile.getState() !== TileState.LOADED &&
+        load.tile.getState() !== TileState.ERROR &&
+        load.tile.getState() !== TileState.EMPTY
+      ) {
+        load.tile.setState(TileState.EMPTY);
+      }
+    }
+
+    if (load.img) {
+      if (load.imgLoadListener) {
+        load.img.removeEventListener('load', load.imgLoadListener);
+        load.imgLoadListener = null;
+      }
+      if (load.imgErrorListener) {
+        load.img.removeEventListener('error', load.imgErrorListener);
+        load.imgErrorListener = null;
+      }
+      load.img.src = '';
+      load.img = null;
+    }
+
+    if (load.objectUrl) {
+      try {
+        URL.revokeObjectURL(load.objectUrl);
+      } catch {
+        // Ignore revocation errors
+      }
+      load.objectUrl = null;
+    }
+  }
+
+  /**
+   * Cleans up all tile loaders, settles pending tiles to EMPTY via OpenLayers public API,
+   * revokes active object URLs, detaches image event listeners, unlistens source error events,
+   * and detaches the tile layer by exact reference without disturbing vector layers.
+   *
+   * @returns {void}
+   */
+  private cleanupTileResources(): void {
+    this.tileGeneration++;
+
+    if (this.tileSourceErrorKey) {
+      unByKey(this.tileSourceErrorKey);
+      this.tileSourceErrorKey = null;
+    }
+
+    for (const load of this.activeTileLoads) {
+      this.settleAndDisposeTileLoad(load, false);
+    }
+    this.activeTileLoads.clear();
+
+    if (this.mapInstance && this.tileLayer) {
+      const layers = this.mapInstance.getLayers().getArray();
+      if (layers.includes(this.tileLayer)) {
+        this.mapInstance.removeLayer(this.tileLayer);
+      }
+    }
+
+    if (this.tileLayer) {
+      const source = this.tileLayer.getSource();
+      if (source) {
+        source.clear();
+        source.dispose();
+      }
+      this.tileLayer.dispose();
+      this.tileLayer = null;
+    }
+  }
+
+  /**
+   * Validates that a tile request URL strictly matches the approved OpenTopoMap HTTPS endpoint.
+   * Ensures protocol is https:, hostname is strictly a.tile.opentopomap.org, standard port (empty or 443),
+   * no credentials/username/password, and pathname strictly follows the numeric /{z}/{x}/{y}.png pattern.
+   *
+   * @param {string} src - The URL string to validate.
+   * @returns {boolean} True if the URL is valid and approved; false otherwise.
+   */
+  private isValidOpenTopoMapUrl(src: string): boolean {
+    try {
+      const parsed = new URL(src);
+      if (parsed.protocol !== 'https:') {
+        return false;
+      }
+      if (parsed.hostname !== 'a.tile.opentopomap.org') {
+        return false;
+      }
+      if (parsed.port !== '' && parsed.port !== '443') {
+        return false;
+      }
+      if (parsed.username !== '' || parsed.password !== '') {
+        return false;
+      }
+      const pathPattern = /^\/\d+\/\d+\/\d+\.png$/;
+      return pathPattern.test(parsed.pathname);
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Updates the tile layer state on the map instance.
+   * When enabled, creates an OpenTopoMap XYZ raster layer with fetch-based AbortController support
+   * and inserts it at index 0 (underneath vector layers).
+   * When disabled, cleanly detaches and disposes the layer.
+   *
+   * @param {boolean} enabled - Whether base map tiles should be active.
+   * @returns {void}
+   */
+  private updateTileLayer(enabled: boolean): void {
+    if (!this.mapInstance) {
+      return;
+    }
+
+    if (!enabled) {
+      this.cleanupTileResources();
+      return;
+    }
+
+    // Prevent duplicate layer attachments
+    if (this.tileLayer && this.mapInstance.getLayers().getArray().includes(this.tileLayer)) {
+      return;
+    }
+
+    // Clean up any existing resources before creating a new generation
+    this.cleanupTileResources();
+
+    const currentGeneration = this.tileGeneration;
+    const opentopoSource = new XYZ({
+      url: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',
+      maxZoom: 17,
+      crossOrigin: 'anonymous',
+      referrerPolicy: 'origin',
+      attributions: [
+        'Map data: &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors, <a href="https://viewfinderpanoramas.org/" target="_blank" rel="noopener noreferrer">SRTM</a>',
+        'Map style: &copy; <a href="https://opentopomap.org" target="_blank" rel="noopener noreferrer">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC-BY-SA</a>)',
+      ],
+    });
+
+    this.tileSourceErrorKey = opentopoSource.on('tileloaderror', () => {
+      if (this.tileGeneration === currentGeneration && this.isTilesEnabled()) {
+        this.tileError.set(true);
+      }
+    });
+
+    // Custom loader utilizing fetch with AbortController for cancelable network requests
+    opentopoSource.setTileLoadFunction((tile, src) => {
+      if (this.tileGeneration !== currentGeneration || !this.isTilesEnabled()) {
+        if (
+          tile instanceof ImageTile &&
+          tile.getState() !== TileState.LOADED &&
+          tile.getState() !== TileState.ERROR
+        ) {
+          if (typeof tile.dispose === 'function') {
+            try {
+              tile.dispose();
+            } catch {
+              // Ignore dispose errors
+            }
+          }
+          if (tile.getState() !== TileState.EMPTY) {
+            tile.setState(TileState.EMPTY);
+          }
+        }
+        return;
+      }
+
+      if (!this.isValidOpenTopoMapUrl(src)) {
+        if (
+          tile instanceof ImageTile &&
+          tile.getState() !== TileState.LOADED &&
+          tile.getState() !== TileState.ERROR
+        ) {
+          if (typeof tile.dispose === 'function') {
+            try {
+              tile.dispose();
+            } catch {
+              // Ignore dispose errors
+            }
+          }
+          if (tile.getState() !== TileState.EMPTY) {
+            tile.setState(TileState.EMPTY);
+          }
+        }
+        return;
+      }
+
+      if (!(tile instanceof ImageTile)) {
+        return;
+      }
+      const img = tile.getImage();
+      if (!(img instanceof HTMLImageElement)) {
+        if (tile.getState() !== TileState.LOADED && tile.getState() !== TileState.ERROR) {
+          if (typeof tile.dispose === 'function') {
+            try {
+              tile.dispose();
+            } catch {
+              // Ignore dispose errors
+            }
+          }
+          if (tile.getState() !== TileState.EMPTY) {
+            tile.setState(TileState.EMPTY);
+          }
+        }
+        return;
+      }
+
+      const controller = new AbortController();
+      const loadRecord: ActiveTileLoad = {
+        generation: currentGeneration,
+        tile,
+        controller,
+        img,
+        objectUrl: null,
+        imgLoadListener: null,
+        imgErrorListener: null,
+      };
+      this.activeTileLoads.add(loadRecord);
+
+      fetch(src, {
+        signal: controller.signal,
+        credentials: 'omit',
+        referrerPolicy: 'origin',
+        mode: 'cors',
+      })
+        .then(async (response) => {
+          if (!response.ok) {
+            throw new Error(`Tile HTTP error ${response.status}`);
+          }
+          return response.blob();
+        })
+        .then((blob) => {
+          if (this.tileGeneration !== currentGeneration || !this.isTilesEnabled()) {
+            this.activeTileLoads.delete(loadRecord);
+            this.settleAndDisposeTileLoad(loadRecord, false);
+            return;
+          }
+          const objectUrl = URL.createObjectURL(blob);
+          loadRecord.objectUrl = objectUrl;
+
+          const onLoad = () => {
+            this.activeTileLoads.delete(loadRecord);
+            if (loadRecord.imgLoadListener && loadRecord.img) {
+              loadRecord.img.removeEventListener('load', loadRecord.imgLoadListener);
+            }
+            if (loadRecord.imgErrorListener && loadRecord.img) {
+              loadRecord.img.removeEventListener('error', loadRecord.imgErrorListener);
+            }
+            loadRecord.imgLoadListener = null;
+            loadRecord.imgErrorListener = null;
+            if (loadRecord.objectUrl) {
+              URL.revokeObjectURL(loadRecord.objectUrl);
+              loadRecord.objectUrl = null;
+            }
+          };
+
+          const onError = () => {
+            this.activeTileLoads.delete(loadRecord);
+            const isCurrent = this.tileGeneration === currentGeneration && this.isTilesEnabled();
+            this.settleAndDisposeTileLoad(loadRecord, isCurrent);
+            if (isCurrent) {
+              this.tileError.set(true);
+            }
+          };
+
+          loadRecord.imgLoadListener = onLoad;
+          loadRecord.imgErrorListener = onError;
+
+          img.addEventListener('load', onLoad);
+          img.addEventListener('error', onError);
+          img.crossOrigin = 'anonymous';
+          img.referrerPolicy = 'origin';
+          img.src = objectUrl;
+        })
+        .catch((err: unknown) => {
+          this.activeTileLoads.delete(loadRecord);
+          const isAborted =
+            controller.signal.aborted ||
+            (err instanceof DOMException && err.name === 'AbortError') ||
+            (err instanceof Error && err.name === 'AbortError');
+          const isCurrent = this.tileGeneration === currentGeneration && this.isTilesEnabled();
+
+          if (isAborted || !isCurrent) {
+            this.settleAndDisposeTileLoad(loadRecord, false);
+            return;
+          }
+
+          this.settleAndDisposeTileLoad(loadRecord, true);
+          this.tileError.set(true);
+        });
+    });
+
+    this.tileLayer = new TileLayer({
+      source: opentopoSource,
+    });
+
+    // Insert tile layer beneath background and vector layers (at index 0)
+    this.mapInstance.getLayers().insertAt(0, this.tileLayer);
+  }
+
+  /**
+   * Finishes in-progress OpenLayers line drawing interaction on the row controller.
+   *
+   * @returns {void}
+   */
+  public finishActiveDraw(): void {
+    this.rowLineController.finishActiveDraw();
+  }
+
+  /**
+   * Disposes of map interactions, base tile resources, vector layers, and the OpenLayers map instance.
+   *
+   * @returns {void}
+   */
+  private disposeMap(): void {
+    this.cleanupTileResources();
+    this.rowLineController.dispose();
+
+    if (this.resizeObserver) {
+      this.resizeObserver.disconnect();
+      this.resizeObserver = null;
+    }
+    if (this.moveStartKey) {
+      unByKey(this.moveStartKey);
+      this.moveStartKey = null;
+    }
+    if (this.pointerDragKey) {
+      unByKey(this.pointerDragKey);
+      this.pointerDragKey = null;
+    }
+    if (this.singleClickKey) {
+      unByKey(this.singleClickKey);
+      this.singleClickKey = null;
+    }
+
+    if (this.mapInstance) {
+      const viewport = this.mapInstance.getViewport();
+      if (viewport) {
+        if (this.viewportWheelHandler) {
+          viewport.removeEventListener('wheel', this.viewportWheelHandler);
+          this.viewportWheelHandler = null;
+        }
+        if (this.viewportPointerDownHandler) {
+          viewport.removeEventListener('pointerdown', this.viewportPointerDownHandler);
+          this.viewportPointerDownHandler = null;
+        }
+        if (this.viewportKeyDownHandler) {
+          viewport.removeEventListener('keydown', this.viewportKeyDownHandler);
+          this.viewportKeyDownHandler = null;
+        }
+      }
+      this.mapInstance.setTarget(undefined);
+      this.mapInstance.dispose();
+      this.mapInstance = null;
+    }
+    if (this.backgroundSource) {
+      this.backgroundSource.clear();
+      this.backgroundSource = null;
+    }
+    this.backgroundLayer = null;
+    if (this.highlightSource) {
+      this.highlightSource.clear();
+      this.highlightSource = null;
+    }
+    this.highlightLayer = null;
+    this.vectorSource = null;
+    this.vectorLayer = null;
+  }
+}

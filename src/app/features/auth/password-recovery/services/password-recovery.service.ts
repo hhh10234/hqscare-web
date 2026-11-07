@@ -463,7 +463,7 @@ export class PasswordRecoveryService {
         originEpoch: capturedEpoch,
         summaryKey: 'Password Reset Successful',
         detailKey:
-          'Your password has been reset successfully. Please sign in with your username and new password.',
+          'Your password has been reset successfully. Prior sessions have been revoked. Please sign in with your username and new password.',
       };
       this.successTicket = ticket;
       this.resetRecoveryState();

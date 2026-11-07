@@ -9,7 +9,10 @@ Tiếp tục task đang dở. Không dựa vào trí nhớ của session trướ
    - Nếu không: tìm trong `.sdd/plans/` (bỏ `_template.md`) các file có Status `IN PROGRESS` hoặc `BLOCKED`. Có đúng
      một thì dùng nó. Có nhiều thì liệt kê và hỏi, rồi dừng. Không có thì báo và dừng.
 2. Đọc toàn bộ file plan, đặc biệt: Execution Plan, Issues Encountered, Failed Attempts. Đọc `.rules/task-management.md` và issue liên kết nếu có. Sửa sau REVIEW giữ cùng issue/plan, nêu review đang trả sửa và baseline cụ thể; không chạy `/start-task` hoặc tạo plan mới nếu scope không đổi. Plan cũ thiếu issue không bắt hồi tố. Nếu scope/AC/estimate/phụ thuộc thay đổi, báo Navigator và dừng phần chưa duyệt, không sửa issue để lách approval.
-3. Đọc lại các `.rules/*.md` được ghi ở dòng "Rule đã đọc" trong plan.
+3. Đọc lại `AGENTS.md`, đặc biệt bảng "ĐỌC GÌ TRƯỚC KHI LÀM GÌ", và các `.rules/*.md` được ghi ở dòng "Rule đã đọc" trong plan.
+   - Trước khi gen/sửa code, đối chiếu phạm vi thực tế của lượt tiếp tục (kể cả các yêu cầu trả sửa/bổ sung đã duyệt) với bảng này; đọc đầy đủ các rule liên quan còn thiếu, không coi danh sách cũ trong plan là danh sách đóng.
+   - Cập nhật "Rule đã đọc" bằng đúng file thực sự đã đọc trong lượt này; không chỉ ghi tên hoặc suy đã đọc từ lịch sử/summary. Nếu trong lúc làm phát sinh loại việc khác, đối chiếu và đọc bổ sung trước khi sửa phần đó; không cần đọc lặp rule không đổi sau mỗi edit.
+   - Không đọc được rule bắt buộc hoặc gặp mâu thuẫn chưa được giải quyết: báo và dừng phần liên quan. Đọc thêm rule không cấp quyền mở rộng scope/file/package hoặc thay approval; vẫn kiểm cổng ở bước 4.
 4. Kiểm plan đã có snapshot navigator + approval đúng phạm vi. Nếu DRAFT/APPROVED chưa đủ mốc, BLOCKED,
    hoặc có quyết định đang chờ người dùng: báo trạng thái và DỪNG, không tự install/build/code.
    Plan REVIEW chỉ được trả sửa khi có chỉ dẫn review + approval đúng phần sửa và baseline; giữ issue/plan, không tự coi mọi REVIEW là quyền code tiếp.

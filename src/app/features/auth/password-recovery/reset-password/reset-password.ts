@@ -643,6 +643,18 @@ export class ResetPassword implements OnInit {
   }
 
   /**
+   * Prevents navigation if a confirm or resend mutation is in progress.
+   *
+   * @param event - The mouse or keyboard activation event.
+   */
+  protected onChangeEmailClick(event: Event): void {
+    if (this.isPendingMutation()) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+
+  /**
    * Synchronizes validation state when inputs lose focus.
    */
   onFieldBlur(): void {

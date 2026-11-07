@@ -14,6 +14,7 @@ import { TokenStorageService } from '@core/auth/token-storage.service';
 import { bearerInterceptor } from '@core/http/bearer.interceptor';
 import { errorInterceptor } from '@core/http/error.interceptor';
 import { refreshInterceptor } from '@core/http/refresh.interceptor';
+import { isProblemDetails } from '@core/http/utils/http-error.util';
 import { LanguageService } from '@core/i18n/language.service';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
@@ -73,6 +74,15 @@ describe('Password Recovery Integration Suite', () => {
   let sessionStateSignal: WritableSignal<SessionState>;
   let sessionEpochSignal: WritableSignal<number>;
   let currentEpochValue: number;
+  let authServiceMock: {
+    sessionState: WritableSignal<SessionState>;
+    sessionEpoch: WritableSignal<number>;
+    currentEpoch: number;
+    refreshToken: ReturnType<typeof vi.fn>;
+    logout: ReturnType<typeof vi.fn>;
+  };
+  let refreshTokenSpy: ReturnType<typeof vi.fn>;
+  let logoutSpy: ReturnType<typeof vi.fn>;
 
   const apiBase = environment.apiBaseUrl;
   const dummyLeaseId = 'integration-lease-01';
@@ -98,12 +108,17 @@ describe('Password Recovery Integration Suite', () => {
     sessionEpochSignal = signal<number>(1);
     currentEpochValue = 1;
 
-    const authServiceMock = {
+    refreshTokenSpy = vi.fn().mockResolvedValue('refreshed-mock-token');
+    logoutSpy = vi.fn().mockResolvedValue(undefined);
+
+    authServiceMock = {
       sessionState: sessionStateSignal,
       sessionEpoch: sessionEpochSignal,
       get currentEpoch(): number {
         return currentEpochValue;
       },
+      refreshToken: refreshTokenSpy,
+      logout: logoutSpy,
     };
 
     await TestBed.configureTestingModule({
@@ -136,6 +151,7 @@ describe('Password Recovery Integration Suite', () => {
     httpTesting = TestBed.inject(HttpTestingController);
     service = TestBed.inject(PasswordRecoveryService);
     tokenStorage = TestBed.inject(TokenStorageService);
+    tokenStorage.setSharedEpoch(1);
     messageService = TestBed.inject(MessageService);
     router = TestBed.inject(Router);
     languageService = TestBed.inject(LanguageService);
@@ -260,6 +276,8 @@ describe('Password Recovery Integration Suite', () => {
         expect.objectContaining({
           severity: 'success',
           summary: 'Đặt lại mật khẩu thành công',
+          detail:
+            'Mật khẩu của bạn đã được đặt lại thành công. Các phiên đăng nhập trước đó đã bị thu hồi. Vui lòng đăng nhập bằng tên người dùng và mật khẩu mới.',
         }),
       );
 
@@ -267,6 +285,162 @@ describe('Password Recovery Integration Suite', () => {
       await harness.navigateByUrl(ROUTES_REGISTRY.login.router);
       await flushAsync();
       expect(messageService.add).toHaveBeenCalledTimes(1);
+    });
+
+    it('inhibits Change email navigation during pending mutation and permits navigation when settled', async () => {
+      const email = 'pending-change@example.com';
+      const harness = await RouterTestingHarness.create();
+
+      service.recoveryEmail.set(email);
+      service.registerPageLease('lease-test-pending', 1, 'reset');
+
+      const resetComp = await harness.navigateByUrl(
+        ROUTES_REGISTRY.resetPassword.router,
+        ResetPassword,
+      );
+      await flushAsync();
+      harness.detectChanges();
+
+      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+
+      const changeEmailLink = harness.routeNativeElement?.querySelector('#reset-change-email-link');
+      if (!(changeEmailLink instanceof HTMLAnchorElement)) {
+        expect.fail('Expected change email link to exist');
+      }
+
+      resetComp['form'].controls.code.setValue('123456');
+      resetComp['form'].controls.newPassword.setValue('SecurePass123!');
+      resetComp['form'].controls.confirmPassword.setValue('SecurePass123!');
+      resetComp['form'].markAsDirty();
+      resetComp['form'].markAsTouched();
+      harness.detectChanges();
+
+      const confirmPromise = resetComp.onSubmit();
+      await flushAsync();
+      harness.detectChanges();
+
+      expect(service.isPendingMutation()).toBe(true);
+      expect(changeEmailLink.getAttribute('aria-disabled')).toBe('true');
+      expect(changeEmailLink.getAttribute('tabindex')).toBe('-1');
+
+      // Duplicate action while pending confirm mutation
+      const duplicateConfirmPromise = resetComp.onSubmit();
+      await flushAsync();
+      harness.detectChanges();
+
+      const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+      changeEmailLink.dispatchEvent(clickEvent);
+      expect(clickEvent.defaultPrevented).toBe(true);
+
+      const enterEvent = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        bubbles: true,
+        cancelable: true,
+      });
+      changeEmailLink.dispatchEvent(enterEvent);
+      expect(enterEvent.defaultPrevented).toBe(true);
+
+      await flushAsync();
+      harness.detectChanges();
+
+      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+
+      const confirmReqs = httpTesting.match(`${apiBase}/api/auth/password-reset/confirm`);
+      expect(confirmReqs).toHaveLength(1);
+      confirmReqs[0].flush(
+        { status: 400, title: 'Bad Request', detail: 'Invalid code' },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await confirmPromise;
+      await duplicateConfirmPromise;
+      await flushAsync();
+      harness.detectChanges();
+
+      expect(service.isPendingMutation()).toBe(false);
+      expect(changeEmailLink.getAttribute('aria-disabled')).toBe('false');
+      expect(changeEmailLink.getAttribute('tabindex')).toBe('0');
+
+      changeEmailLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      await flushAsync();
+      harness.detectChanges();
+
+      expect(router.url).toBe(ROUTES_REGISTRY.forgotPassword.router);
+    });
+
+    it('inhibits Change email navigation during pending resend mutation, prevents duplicate dispatch, and permits navigation when settled 202', async () => {
+      const email = 'pending-resend@example.com';
+      const harness = await RouterTestingHarness.create();
+
+      service.recoveryEmail.set(email);
+      service.registerPageLease('lease-test-pending-resend', 1, 'reset');
+
+      // Assert state before resend: cooldown deadline 0, no pending mutation
+      expect(service.remainingCooldownSeconds()).toBe(0);
+      expect(service.isPendingMutation()).toBe(false);
+
+      const resetComp = await harness.navigateByUrl(
+        ROUTES_REGISTRY.resetPassword.router,
+        ResetPassword,
+      );
+      await flushAsync();
+      harness.detectChanges();
+
+      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+
+      const changeEmailLink = harness.routeNativeElement?.querySelector('#reset-change-email-link');
+      if (!(changeEmailLink instanceof HTMLAnchorElement)) {
+        expect.fail('Expected change email link to exist');
+      }
+
+      expect(resetComp['isResendDisabled']()).toBe(false);
+
+      const resendPromise = resetComp.onResend();
+      await flushAsync();
+      harness.detectChanges();
+
+      expect(service.isPendingMutation()).toBe(true);
+      expect(changeEmailLink.getAttribute('aria-disabled')).toBe('true');
+      expect(changeEmailLink.getAttribute('tabindex')).toBe('-1');
+
+      // Duplicate action invocation while pending resend mutation
+      const duplicateResendPromise = resetComp.onResend();
+      await flushAsync();
+      harness.detectChanges();
+
+      const clickEvent = new MouseEvent('click', { bubbles: true, cancelable: true });
+      changeEmailLink.dispatchEvent(clickEvent);
+      expect(clickEvent.defaultPrevented).toBe(true);
+
+      const enterEvent = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        bubbles: true,
+        cancelable: true,
+      });
+      changeEmailLink.dispatchEvent(enterEvent);
+      expect(enterEvent.defaultPrevented).toBe(true);
+
+      await flushAsync();
+      harness.detectChanges();
+
+      expect(router.url).toBe(ROUTES_REGISTRY.resetPassword.router);
+      const resendReqs = httpTesting.match(`${apiBase}/api/auth/password-reset/request`);
+      expect(resendReqs).toHaveLength(1);
+
+      resendReqs[0].flush({}, { status: 202, statusText: 'Accepted' });
+      await resendPromise;
+      await duplicateResendPromise;
+      await flushAsync();
+      harness.detectChanges();
+
+      expect(service.isPendingMutation()).toBe(false);
+      expect(changeEmailLink.getAttribute('aria-disabled')).toBe('false');
+      expect(changeEmailLink.getAttribute('tabindex')).toBe('0');
+
+      changeEmailLink.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      await flushAsync();
+      harness.detectChanges();
+
+      expect(router.url).toBe(ROUTES_REGISTRY.forgotPassword.router);
     });
 
     it('cleans context and unregisters lease when exiting recovery flow', async () => {
@@ -291,15 +465,81 @@ describe('Password Recovery Integration Suite', () => {
       tokenStorage.setAccessToken('TEST-ACCESS-TOKEN');
       expect(tokenStorage.accessToken()).toBe('TEST-ACCESS-TOKEN');
 
-      service.requestPasswordReset('isolated@example.com', dummyLeaseId);
+      const reqPromise = service.requestPasswordReset('isolated@example.com', dummyLeaseId);
       await flushAsync();
 
       const req = httpTesting.expectOne(`${apiBase}/api/auth/password-reset/request`);
       expect(req.request.headers.has('Authorization')).toBe(false);
       req.flush({}, { status: 202, statusText: 'Accepted' });
+      await reqPromise;
+    });
+
+    it('(M1 401 Isolation) POST /api/auth/password-reset/request receiving 401 does NOT trigger refresh-token or logout, and preserves ProblemDetails', async () => {
+      expect(tokenStorage.getSharedEpoch()).toBe(1);
+      expect(authServiceMock.currentEpoch).toBe(1);
+      expect(tokenStorage.getTombstone()).toBeNull();
+      expect(tokenStorage.getRevokedEpoch()).toBeNull();
+      expect(tokenStorage.isRevoked()).toBe(false);
+      expect(authServiceMock.sessionState()).toBe('anonymous');
+      expect(service.hasValidLease(dummyLeaseId)).toBe(true);
+
+      tokenStorage.setAccessToken('TEST-ACCESS-TOKEN');
+      tokenStorage.writeCookie(REFRESH_COOKIE_NAME, 'TEST-REFRESH-COOKIE');
+
+      const requestPromise = service.requestPasswordReset('isolated-401@example.com', dummyLeaseId);
+      await flushAsync();
+
+      const req = httpTesting.expectOne(`${apiBase}/api/auth/password-reset/request`);
+      expect(req.request.headers.has('Authorization')).toBe(false);
+
+      try {
+        req.flush(
+          { errorCode: 'Auth.UnauthorizedRequest', status: 401, detail: 'Public request rejected' },
+          { status: 401, statusText: 'Unauthorized' },
+        );
+
+        await flushAsync();
+
+        expect(refreshTokenSpy).not.toHaveBeenCalled();
+        expect(logoutSpy).not.toHaveBeenCalled();
+        expect(httpTesting.match(`${apiBase}/api/auth/refresh-token`)).toHaveLength(0);
+        expect(httpTesting.match(`${apiBase}/api/auth/password-reset/request`)).toHaveLength(0);
+
+        const result = await requestPromise;
+        expect(result.status).toBe('handled-error');
+        if (result.status === 'handled-error') {
+          expect(isProblemDetails(result.error)).toBe(true);
+          if (isProblemDetails(result.error)) {
+            expect(result.error.errorCode).toBe('Auth.UnauthorizedRequest');
+            expect(result.error.status).toBe(401);
+          }
+        }
+
+        expect(tokenStorage.accessToken()).toBe('TEST-ACCESS-TOKEN');
+        expect(tokenStorage.getSharedEpoch()).toBe(1);
+        expect(authServiceMock.sessionEpoch()).toBe(1);
+      } finally {
+        for (const unexpectedReq of httpTesting.match(`${apiBase}/api/auth/refresh-token`)) {
+          unexpectedReq.flush({}, { status: 500, statusText: 'Drained' });
+        }
+        for (const unexpectedReq of httpTesting.match(
+          `${apiBase}/api/auth/password-reset/request`,
+        )) {
+          unexpectedReq.flush({}, { status: 500, statusText: 'Drained' });
+        }
+        await Promise.resolve(requestPromise).catch(() => undefined);
+      }
     });
 
     it('(M2 Detector) POST /api/auth/password-reset/confirm receiving 401 does NOT trigger refresh-token request or interceptor', async () => {
+      expect(tokenStorage.getSharedEpoch()).toBe(1);
+      expect(authServiceMock.currentEpoch).toBe(1);
+      expect(tokenStorage.getTombstone()).toBeNull();
+      expect(tokenStorage.getRevokedEpoch()).toBeNull();
+      expect(tokenStorage.isRevoked()).toBe(false);
+      expect(authServiceMock.sessionState()).toBe('anonymous');
+      expect(service.hasValidLease(dummyLeaseId)).toBe(true);
+
       tokenStorage.setAccessToken('TEST-ACCESS-TOKEN');
       tokenStorage.writeCookie(REFRESH_COOKIE_NAME, 'TEST-REFRESH-COOKIE');
 
@@ -314,15 +554,45 @@ describe('Password Recovery Integration Suite', () => {
       await flushAsync();
 
       const req = httpTesting.expectOne(`${apiBase}/api/auth/password-reset/confirm`);
-      req.flush(
-        { errorCode: 'Auth.InvalidPasswordResetCode', status: 401 },
-        { status: 401, statusText: 'Unauthorized' },
-      );
+      expect(req.request.headers.has('Authorization')).toBe(false);
 
-      const result = await confirmPromise;
-      expect(result.status).toBe('handled-error');
-      expect(httpTesting.match(`${apiBase}/api/auth/refresh-token`)).toHaveLength(0);
-      expect(tokenStorage.accessToken()).toBe('TEST-ACCESS-TOKEN');
+      try {
+        req.flush(
+          { errorCode: 'Auth.InvalidPasswordResetCode', status: 401, detail: 'Code invalid' },
+          { status: 401, statusText: 'Unauthorized' },
+        );
+
+        await flushAsync();
+
+        expect(refreshTokenSpy).not.toHaveBeenCalled();
+        expect(logoutSpy).not.toHaveBeenCalled();
+        expect(httpTesting.match(`${apiBase}/api/auth/refresh-token`)).toHaveLength(0);
+        expect(httpTesting.match(`${apiBase}/api/auth/password-reset/confirm`)).toHaveLength(0);
+
+        const result = await confirmPromise;
+        expect(result.status).toBe('handled-error');
+        if (result.status === 'handled-error') {
+          expect(isProblemDetails(result.error)).toBe(true);
+          if (isProblemDetails(result.error)) {
+            expect(result.error.errorCode).toBe('Auth.InvalidPasswordResetCode');
+            expect(result.error.status).toBe(401);
+          }
+        }
+
+        expect(tokenStorage.accessToken()).toBe('TEST-ACCESS-TOKEN');
+        expect(tokenStorage.getSharedEpoch()).toBe(1);
+        expect(authServiceMock.sessionEpoch()).toBe(1);
+      } finally {
+        for (const unexpectedReq of httpTesting.match(`${apiBase}/api/auth/refresh-token`)) {
+          unexpectedReq.flush({}, { status: 500, statusText: 'Drained' });
+        }
+        for (const unexpectedReq of httpTesting.match(
+          `${apiBase}/api/auth/password-reset/confirm`,
+        )) {
+          unexpectedReq.flush({}, { status: 500, statusText: 'Drained' });
+        }
+        await Promise.resolve(confirmPromise).catch(() => undefined);
+      }
     });
   });
 
@@ -1473,6 +1743,9 @@ describe('Password Recovery Integration Suite', () => {
         expect(messageService.add).toHaveBeenCalledWith(
           expect.objectContaining({
             severity: 'success',
+            summary: 'Password Reset Successful',
+            detail:
+              'Your password has been reset successfully. Prior sessions have been revoked. Please sign in with your username and new password.',
           }),
         );
 

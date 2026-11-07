@@ -227,6 +227,26 @@ describe('ForgotPassword', () => {
       expect(errorMsg?.textContent?.trim()).toBe('Email không hợp lệ.');
     });
 
+    it('should mark email as invalid when exceeding 256 characters and render translated Vietnamese error message', () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.resetLang('vi');
+      languageService.setLanguage('vi');
+      httpTesting.expectOne('/i18n/vi.json').flush(viCatalog);
+      fixture.detectChanges();
+
+      const emailCtrl = component['form'].controls.email;
+      emailCtrl.setValue('a'.repeat(250) + '@example.com');
+      emailCtrl.markAsTouched();
+      fixture.detectChanges();
+
+      expect(emailCtrl.invalid).toBe(true);
+      expect(emailCtrl.errors?.['maxlength']).toBeDefined();
+
+      const errorMsg = fixture.nativeElement.querySelector('#forgot-email-maxlength-error');
+      expect(errorMsg).not.toBeNull();
+      expect(errorMsg?.textContent?.trim()).toBe('Email không được vượt quá 256 ký tự.');
+    });
+
     it('should disable submit button when form is invalid or mutation is pending or cooldown active', () => {
       const submitBtn = fixture.nativeElement.querySelector('#forgot-password-submit-btn button');
       expect(submitBtn).toBeInstanceOf(HTMLButtonElement);

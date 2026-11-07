@@ -64,11 +64,11 @@ export function validateRegistryStructure(
     }
     siblingPaths.add(item.path);
 
-    if (item.protected !== false) {
-      throw new Error(`Route "${key}" must explicitly have protected: false.`);
+    if (typeof item.protected !== 'boolean') {
+      throw new Error(`Route "${key}" must explicitly have protected as boolean.`);
     }
 
-    if (item.role !== undefined) {
+    if (item.protected === false && item.role !== undefined) {
       throw new Error(`Route "${key}" must not specify role.`);
     }
 
@@ -188,22 +188,21 @@ describe('RoutesRegistry', () => {
     );
   });
 
-  it('should reject route when protected is not false', () => {
-    const protectedTrueFixture: RouterChildModel = {
+  it('should reject route when protected is not boolean', () => {
+    const invalidProtectedFixture: RouterChildModel = {
       p1: {
         path: 'p1',
         router: '/p1',
         title: 'nav.p1',
-        protected: true,
       },
     };
 
-    expect(() => validateRegistryStructure(protectedTrueFixture)).toThrowError(
-      /must explicitly have protected: false/,
+    expect(() => validateRegistryStructure(invalidProtectedFixture)).toThrowError(
+      /must explicitly have protected as boolean/,
     );
   });
 
-  it('should reject route with role specified', () => {
+  it('should reject public route with role specified', () => {
     const roleFixture: RouterChildModel = {
       p1: {
         path: 'p1',

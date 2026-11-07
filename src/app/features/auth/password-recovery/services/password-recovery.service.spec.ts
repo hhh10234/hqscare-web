@@ -156,6 +156,131 @@ describe('PasswordRecoveryService', () => {
 
       expect(service.cooldownDeadline()).toBe(existingDeadline);
     });
+
+    it('should reject requestPasswordReset immediately when cooldown is active without dispatching HTTP, and permit request after cooldown expires', async () => {
+      expect(service.hasValidLease(dummyLease)).toBe(true);
+      expect(authServiceMock.sessionState()).toBe('anonymous');
+      expect(service.isPendingMutation()).toBe(false);
+
+      const futureDeadline = Date.now() + 30000;
+      service.cooldownDeadline.set(futureDeadline);
+      service.currentTimestamp.set(Date.now());
+      expect(service.remainingCooldownSeconds()).toBeGreaterThan(0);
+
+      const snapshotEmail = service.recoveryEmail();
+      const snapshotDeadline = service.cooldownDeadline();
+      const snapshotLease = service.activePageLeaseId();
+      const snapshotEpoch = service.committedSessionEpoch();
+
+      let unexpectedReqs: TestRequest[] = [];
+      try {
+        const promise = service.requestPasswordReset('user@example.com', dummyLease);
+
+        unexpectedReqs = httpTesting.match(
+          (r) => r.method === 'POST' && r.url.endsWith('/api/auth/password-reset/request'),
+        );
+        expect(unexpectedReqs).toHaveLength(0);
+
+        const activeResult = await promise;
+        expect(activeResult.status).toBe('handled-error');
+        if (activeResult.status === 'handled-error' && activeResult.error instanceof Error) {
+          expect(activeResult.error.message).toBe('Cooldown active');
+        }
+
+        expect(service.recoveryEmail()).toBe(snapshotEmail);
+        expect(service.cooldownDeadline()).toBe(snapshotDeadline);
+        expect(service.activePageLeaseId()).toBe(snapshotLease);
+        expect(service.committedSessionEpoch()).toBe(snapshotEpoch);
+        expect(service.isPendingMutation()).toBe(false);
+      } finally {
+        for (const req of unexpectedReqs) {
+          if (!req.cancelled) {
+            req.flush(null, { status: 202, statusText: 'Accepted' });
+          }
+        }
+      }
+
+      // Positive control: after deadline expires, request is dispatched and succeeds
+      service.cooldownDeadline.set(0);
+      service.currentTimestamp.set(Date.now());
+      expect(service.remainingCooldownSeconds()).toBe(0);
+
+      const positivePromise = service.requestPasswordReset('user@example.com', dummyLease);
+      const req = httpTesting.expectOne(
+        `${environment.apiBaseUrl}/api/auth/password-reset/request`,
+      );
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({ email: 'user@example.com' });
+      req.flush(null, { status: 202, statusText: 'Accepted' });
+
+      const positiveResult = await positivePromise;
+      expect(positiveResult.status).toBe('success');
+      expect(service.recoveryEmail()).toBe('user@example.com');
+      expect(service.remainingCooldownSeconds()).toBeGreaterThan(0);
+    });
+
+    it('should set numeric deadline to current timestamp when receiving HTTP 429 with Retry-After 0, while keeping deadline on absent or invalid header', async () => {
+      const originalNow = Date.now;
+      const mockNow = 1_700_000_000_000;
+      try {
+        Date.now = vi.fn().mockReturnValue(mockNow);
+        service.cooldownDeadline.set(0);
+        service.currentTimestamp.set(mockNow);
+
+        const promise0 = service.requestPasswordReset('user@example.com', dummyLease);
+        const req0 = httpTesting.expectOne(
+          `${environment.apiBaseUrl}/api/auth/password-reset/request`,
+        );
+        req0.flush(
+          { message: 'Too Many Requests' },
+          { status: 429, statusText: 'Too Many Requests', headers: { 'Retry-After': '0' } },
+        );
+
+        const result0 = await promise0;
+        expect(result0.status).toBe('handled-error');
+        // Explicit 0 must set the numeric deadline to current timestamp without falling back to default or skipping
+        expect(service.cooldownDeadline()).toBe(mockNow);
+        expect(service.remainingCooldownSeconds()).toBe(0);
+
+        // Absent Retry-After on 429 preserves existing deadline without modification
+        service.cooldownDeadline.set(0);
+        service.currentTimestamp.set(mockNow);
+        const promiseAbsent = service.requestPasswordReset('user@example.com', dummyLease);
+        const reqAbsent = httpTesting.expectOne(
+          `${environment.apiBaseUrl}/api/auth/password-reset/request`,
+        );
+        reqAbsent.flush(
+          { message: 'Too Many Requests' },
+          { status: 429, statusText: 'Too Many Requests' },
+        );
+        const resultAbsent = await promiseAbsent;
+        expect(resultAbsent.status).toBe('handled-error');
+        expect(service.cooldownDeadline()).toBe(0);
+        expect(service.remainingCooldownSeconds()).toBe(0);
+
+        // Invalid non-numeric Retry-After on 429 preserves existing deadline without modification
+        service.cooldownDeadline.set(0);
+        service.currentTimestamp.set(mockNow);
+        const promiseInvalid = service.requestPasswordReset('user@example.com', dummyLease);
+        const reqInvalid = httpTesting.expectOne(
+          `${environment.apiBaseUrl}/api/auth/password-reset/request`,
+        );
+        reqInvalid.flush(
+          { message: 'Too Many Requests' },
+          {
+            status: 429,
+            statusText: 'Too Many Requests',
+            headers: { 'Retry-After': 'not-a-valid-number' },
+          },
+        );
+        const resultInvalid = await promiseInvalid;
+        expect(resultInvalid.status).toBe('handled-error');
+        expect(service.cooldownDeadline()).toBe(0);
+        expect(service.remainingCooldownSeconds()).toBe(0);
+      } finally {
+        Date.now = originalNow;
+      }
+    });
   });
 
   describe('Confirm Password Reset Flow & Q5 Durable Latch (FE-010, FE-018, FE-020)', () => {
@@ -391,6 +516,110 @@ describe('PasswordRecoveryService', () => {
       expect(service.cooldownDeadline()).toBe(deadline);
       expect(service.requiresNewCode()).toBe(true);
       expect(service.committedSessionEpoch()).toBe(1);
+    });
+  });
+
+  describe('Operation Currency & Context Generation Isolation', () => {
+    it('should validate operation currency predicate strictly against context generation', () => {
+      const opId = 77;
+      service.currentOperationId.set(opId);
+      const currentGen = service.activeContextGeneration();
+      const currentEpoch = authServiceMock.currentEpoch;
+
+      // Positive control: exact matching opId, lease, generation, and epoch in anonymous state
+      expect(service.isOperationCurrent(opId, dummyLease, currentGen, currentEpoch)).toBe(true);
+
+      // Isolated generation mismatch: lease, opId, and epoch match, but generation differs
+      expect(service.isOperationCurrent(opId, dummyLease, currentGen + 1, currentEpoch)).toBe(
+        false,
+      );
+      expect(service.isOperationCurrent(opId, dummyLease, currentGen - 1, currentEpoch)).toBe(
+        false,
+      );
+      expect(service.isOperationCurrent(opId, dummyLease, 9999, currentEpoch)).toBe(false);
+    });
+
+    it('should discard in-flight request response as stale when generation changes even if lease is re-granted with same ID', async () => {
+      const email = 'stale-gen@example.com';
+      const initialGen = service.activeContextGeneration();
+      const epoch = authServiceMock.currentEpoch;
+
+      const promise = service.requestPasswordReset(email, dummyLease);
+
+      const req = httpTesting.expectOne(
+        `${environment.apiBaseUrl}/api/auth/password-reset/request`,
+      );
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({ email });
+
+      const opId = service.currentOperationId();
+
+      // Invalidate context to advance generation (gen -> gen + 1) and revoke lease
+      service.invalidateContext();
+      expect(service.activeContextGeneration()).toBe(initialGen + 1);
+
+      // Intentionally re-register the EXACT SAME lease ID under the same epoch and anonymous state.
+      // This ensures leaseId, opId, epoch, and sessionState all match, isolating generation as
+      // the sole discriminating factor preventing in-flight response processing.
+      const reGranted = service.registerPageLease(dummyLease, epoch, 'forgot');
+      expect(reGranted).toBe(true);
+      expect(service.activePageLeaseId()).toBe(dummyLease);
+      expect(service.currentOperationId()).toBe(opId);
+      expect(authServiceMock.sessionEpoch()).toBe(epoch);
+      expect(service.activeContextGeneration()).not.toBe(initialGen);
+
+      req.flush(null, { status: 202, statusText: 'Accepted' });
+
+      const result = await promise;
+      expect(result.status).toBe('stale');
+      expect(service.recoveryEmail()).toBeNull();
+      expect(service.cooldownDeadline()).toBe(0);
+      expect(service.remainingCooldownSeconds()).toBe(0);
+    });
+
+    it('should discard in-flight confirm response as stale when generation changes even if lease is re-granted with same ID', async () => {
+      // Setup reset state with email in memory
+      service.recoveryEmail.set('user@example.com');
+      const resetLease = 'reset-lease-same';
+      service.registerPageLease(resetLease, 1, 'reset');
+
+      const initialGen = service.activeContextGeneration();
+      const epoch = authServiceMock.currentEpoch;
+
+      const command = {
+        code: '123456',
+        email: 'user@example.com',
+        newPassword: 'ValidPassword123!',
+      };
+
+      const promise = service.confirmPasswordReset(command, resetLease);
+
+      const req = httpTesting.expectOne(
+        `${environment.apiBaseUrl}/api/auth/password-reset/confirm`,
+      );
+      expect(req.request.method).toBe('POST');
+
+      const opId = service.currentOperationId();
+
+      // Invalidate context to advance generation and clear lease
+      service.invalidateContext();
+      expect(service.activeContextGeneration()).toBe(initialGen + 1);
+
+      // Re-grant the same lease ID with email present in reset state
+      service.recoveryEmail.set('user@example.com');
+      const reGranted = service.registerPageLease(resetLease, epoch, 'reset');
+      expect(reGranted).toBe(true);
+      expect(service.activePageLeaseId()).toBe(resetLease);
+      expect(service.currentOperationId()).toBe(opId);
+      expect(authServiceMock.sessionEpoch()).toBe(epoch);
+      expect(service.activeContextGeneration()).not.toBe(initialGen);
+
+      req.flush(null, { status: 200, statusText: 'OK' });
+
+      const result = await promise;
+      expect(result.status).toBe('stale');
+      expect(service.consumeSuccessNotice()).toBeNull();
+      expect(service.requiresNewCode()).toBe(false);
     });
   });
 });

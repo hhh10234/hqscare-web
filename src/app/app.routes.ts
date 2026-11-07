@@ -1,7 +1,6 @@
 import { Routes } from '@angular/router';
 import { routeFor } from '@core/routing/route-for';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
-import { AppLayout } from './layout/app-layout';
 
 export const routes: Routes = [
   // 0. Technical redirect root "/" -> /auth/login
@@ -14,7 +13,7 @@ export const routes: Routes = [
   // 1. Nhánh Shell Layout (chứa các trang có AppLayout, không ngụ ý yêu cầu auth)
   {
     path: '',
-    component: AppLayout,
+    loadComponent: () => import('./layout/app-layout').then((m) => m.AppLayout),
     children: [
       {
         path: '',
@@ -24,6 +23,11 @@ export const routes: Routes = [
       {
         path: '',
         loadChildren: () => import('@features/demo/demo.routes').then((m) => m.DEMO_ROUTES),
+      },
+      {
+        path: '',
+        loadChildren: () =>
+          import('@features/orchard/orchard.routes').then((m) => m.ORCHARD_ROUTES),
       },
     ],
   },
