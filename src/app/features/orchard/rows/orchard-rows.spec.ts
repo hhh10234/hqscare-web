@@ -299,6 +299,7 @@ describe('OrchardRowsComponent', () => {
       );
 
       fixture.detectChanges();
+      TestBed.tick();
       await fixture.whenStable();
 
       const selectCmp = component.zoneSelect();
@@ -319,6 +320,7 @@ describe('OrchardRowsComponent', () => {
       expect(selectEl).not.toBeNull();
       selectEl.nativeElement.click();
       fixture.detectChanges();
+      TestBed.tick();
       await fixture.whenStable();
 
       // Find Zone Beta option in DOM and click it directly without fallback
@@ -329,6 +331,7 @@ describe('OrchardRowsComponent', () => {
       expect(betaOptionEl).toBeDefined();
       betaOptionEl?.click();
       fixture.detectChanges();
+      TestBed.tick();
       await fixture.whenStable();
 
       // Verify actual visible ConfirmDialog rendered in the DOM
@@ -350,6 +353,7 @@ describe('OrchardRowsComponent', () => {
           : (rejectButton?.querySelector('button') ?? rejectButton);
       rejectNative?.click();
       fixture.detectChanges();
+      TestBed.tick();
       await fixture.whenStable();
 
       // Assert rollback on visible PrimeNG select and internal state

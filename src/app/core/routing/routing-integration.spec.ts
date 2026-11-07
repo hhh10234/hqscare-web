@@ -455,6 +455,23 @@ describe('Routing Integration & Layout Shell Separation', () => {
     expect(fixture.nativeElement.querySelector('app-login')).toBeNull();
   });
 
+  it('should protect /auth/forgot-password and /auth/reset-password with guestGuard, redirecting authenticated users to /home', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+
+    authServiceMock.sessionState.set('authenticated');
+
+    await router.navigateByUrl('/auth/forgot-password');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(router.url).toBe('/home');
+
+    await router.navigateByUrl('/auth/reset-password');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(router.url).toBe('/home');
+  });
+
   it('should redirect anonymous user from protected route to /auth/login with sanitized returnUrl after settlement', async () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);

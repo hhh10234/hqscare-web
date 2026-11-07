@@ -6,7 +6,11 @@ import {
 } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { IS_LOGOUT_REQUEST, ORIGIN_SESSION_EPOCH } from '@core/constants/http-context.constants';
+import {
+  IS_LOGOUT_REQUEST,
+  ORIGIN_SESSION_EPOCH,
+  RESET_REQUEST_OWNERSHIP,
+} from '@core/constants/http-context.constants';
 import { SessionDiscardedError, WaiterTimeoutError } from '@core/auth/utils/auth-errors.util';
 import { TokenStorageService } from '@core/auth/token-storage.service';
 import { LanguageService } from '@core/i18n/language.service';
@@ -49,6 +53,27 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const languageService = inject(LanguageService, { optional: true });
   const translate = inject(TranslateService, { optional: true });
   const tokenStorage = inject(TokenStorageService);
+
+  const pathname = new URL(req.url, pageOrigin).pathname;
+
+  const isResetEndpoint =
+    pathname === '/api/auth/password-reset/request' ||
+    pathname === '/api/auth/password-reset/confirm';
+
+  /**
+   * Checks whether caller context still retains ownership of a password reset request.
+   * Suppresses delayed error toasts when caller context unmounted or changed.
+   *
+   * @returns {boolean} True if ownership is confirmed, otherwise false.
+   */
+  const checkResetOwnership = (): boolean => {
+    if (!isResetEndpoint) return true;
+    try {
+      return !!req.context.get(RESET_REQUEST_OWNERSHIP)?.();
+    } catch {
+      return false;
+    }
+  };
 
   /**
    * Checks whether the current session epoch has been invalidated, tombstoned, or revoked across browser tabs.
@@ -97,7 +122,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
    * @param action - Callback invoked with the settled language state to display the toast message.
    */
   const scheduleToast = (action: (settlement: SettlementState) => void): void => {
-    if (!messageService || !translate) {
+    if (!messageService || !translate || !checkResetOwnership()) {
       return;
     }
     if (!languageService) {
@@ -115,13 +140,12 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         catchError(() => of(null)),
       )
       .subscribe((settlement) => {
-        if (!settlement) {
-          return;
-        }
-        if (settlement.status === 'all-failed') {
-          return;
-        }
-        if (!isLogoutReq && checkSessionEpochDiscard()) {
+        if (
+          !settlement ||
+          settlement.status === 'all-failed' ||
+          !checkResetOwnership() ||
+          (!isLogoutReq && checkSessionEpochDiscard())
+        ) {
           return;
         }
         action(settlement);
@@ -193,15 +217,6 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         return throwError(() => err);
       }
 
-      // Determine endpoint path
-      const pathname = (() => {
-        try {
-          return new URL(req.url, pageOrigin).pathname;
-        } catch {
-          return '';
-        }
-      })();
-
       // F. RANH GIỚI BẮT BUỘC - Refresh Endpoint:
       // Rethrow raw HttpErrorResponse immediately to preserve headers, status, and body for AuthService.handleRefreshError.
       // error.interceptor must never wrap or toast refresh endpoint errors.
@@ -229,7 +244,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
       // HTTP 401 Unauthorized
       if (err.status === 401) {
-        if (pathname === '/api/auth/login') {
+        if (pathname === '/api/auth/login' || isResetEndpoint) {
           return throwError(() => problem);
         }
 

@@ -12,6 +12,7 @@ import { AuthService } from '@core/auth/auth.service';
 import {
   IS_LOGOUT_REQUEST,
   ORIGIN_SESSION_EPOCH,
+  RESET_REQUEST_OWNERSHIP,
   SKIP_REFRESH,
 } from '@core/constants/http-context.constants';
 import { SessionDiscardedError } from '@core/auth/utils/auth-errors.util';
@@ -1269,6 +1270,152 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
           detail: expect.stringContaining('trace-logout-real-500'),
         }),
       );
+    });
+
+    describe('Password Recovery Error Handling & Ownership (FE-017, FE-020)', () => {
+      it('should rethrow ProblemDetails directly on 401 at /api/auth/password-reset/confirm without toast or navigation', () => {
+        const confirmUrl = `${environment.apiBaseUrl}/api/auth/password-reset/confirm`;
+        let errorReceived: unknown = null;
+
+        realHttp.post(confirmUrl, {}).subscribe({
+          error: (err: unknown) => {
+            errorReceived = err;
+          },
+        });
+
+        const req = realHttpTesting.expectOne(confirmUrl);
+        req.flush(
+          {
+            status: 401,
+            title: 'Unauthorized',
+            errorCode: 'Auth.InvalidPasswordResetCode',
+            traceId: 'tr-reset-401',
+          },
+          { status: 401, statusText: 'Unauthorized' },
+        );
+
+        expect(realMessageServiceMock.add).not.toHaveBeenCalled();
+        expect(realRouterMock.navigate).not.toHaveBeenCalled();
+        expect(isProblemDetails(errorReceived)).toBe(true);
+        if (isProblemDetails(errorReceived)) {
+          expect(errorReceived.errorCode).toBe('Auth.InvalidPasswordResetCode');
+        }
+      });
+
+      it('should suppress deferred toast on password-reset endpoints when RESET_REQUEST_OWNERSHIP callback returns false (context unmounted)', async () => {
+        realLanguageService.init();
+        realHttpTesting.expectOne('/i18n/vi.json').flush(viTranslations);
+
+        const requestUrl = `${environment.apiBaseUrl}/api/auth/password-reset/request`;
+        const context = new HttpContext().set(RESET_REQUEST_OWNERSHIP, () => false);
+
+        let errorReceived: unknown = null;
+        realHttp.post(requestUrl, {}, { context }).subscribe({
+          error: (err: unknown) => {
+            errorReceived = err;
+          },
+        });
+
+        const req = realHttpTesting.expectOne(requestUrl);
+        req.flush(
+          { status: 500, title: 'Server Error', traceId: 'tr-reset-500' },
+          { status: 500, statusText: 'Internal Server Error' },
+        );
+
+        expect(errorReceived).toBeTruthy();
+        await Promise.resolve();
+
+        // Toast suppressed because checkResetOwnership() returned false
+        expect(realMessageServiceMock.add).not.toHaveBeenCalled();
+      });
+
+      it('should emit toast on password-reset endpoints when RESET_REQUEST_OWNERSHIP callback returns true', async () => {
+        realLanguageService.init();
+        realHttpTesting.expectOne('/i18n/vi.json').flush(viTranslations);
+
+        const requestUrl = `${environment.apiBaseUrl}/api/auth/password-reset/request`;
+        const context = new HttpContext().set(RESET_REQUEST_OWNERSHIP, () => true);
+
+        let errorReceived: unknown = null;
+        realHttp.post(requestUrl, {}, { context }).subscribe({
+          error: (err: unknown) => {
+            errorReceived = err;
+          },
+        });
+
+        const req = realHttpTesting.expectOne(requestUrl);
+        req.flush(
+          { status: 500, title: 'Server Error', traceId: 'tr-reset-500-ok' },
+          { status: 500, statusText: 'Internal Server Error' },
+        );
+
+        expect(errorReceived).toBeTruthy();
+        await Promise.resolve();
+
+        // Toast emitted because ownership is valid
+        expect(realMessageServiceMock.add).toHaveBeenCalledWith(
+          expect.objectContaining({
+            severity: 'error',
+          }),
+        );
+      });
+
+      it('should suppress toast on password-reset endpoints when RESET_REQUEST_OWNERSHIP context token is null (fail-closed)', async () => {
+        realLanguageService.init();
+        realHttpTesting.expectOne('/i18n/vi.json').flush(viTranslations);
+
+        const requestUrl = `${environment.apiBaseUrl}/api/auth/password-reset/request`;
+        // Request without RESET_REQUEST_OWNERSHIP token
+
+        let errorReceived: unknown = null;
+        realHttp.post(requestUrl, {}).subscribe({
+          error: (err: unknown) => {
+            errorReceived = err;
+          },
+        });
+
+        const req = realHttpTesting.expectOne(requestUrl);
+        req.flush(
+          { status: 500, title: 'Server Error' },
+          { status: 500, statusText: 'Internal Server Error' },
+        );
+
+        expect(errorReceived).toBeTruthy();
+        await Promise.resolve();
+
+        // Toast suppressed (fail-closed)
+        expect(realMessageServiceMock.add).not.toHaveBeenCalled();
+      });
+
+      it('should preserve existing error handling policy on non-recovery endpoints without RESET_REQUEST_OWNERSHIP', async () => {
+        realLanguageService.init();
+        realHttpTesting.expectOne('/i18n/vi.json').flush(viTranslations);
+
+        const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+
+        let errorReceived: unknown = null;
+        realHttp.post(targetUrl, {}).subscribe({
+          error: (err: unknown) => {
+            errorReceived = err;
+          },
+        });
+
+        const req = realHttpTesting.expectOne(targetUrl);
+        req.flush(
+          { status: 500, title: 'Server Error' },
+          { status: 500, statusText: 'Internal Server Error' },
+        );
+
+        expect(errorReceived).toBeTruthy();
+        await Promise.resolve();
+
+        // Non-recovery endpoint emits toast normally
+        expect(realMessageServiceMock.add).toHaveBeenCalledWith(
+          expect.objectContaining({
+            severity: 'error',
+          }),
+        );
+      });
     });
   });
 });

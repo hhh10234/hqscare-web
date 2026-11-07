@@ -61,6 +61,8 @@ export type { NotificationsOpenNotification$Params as NotificationsOpenNotificat
 export { notificationsOpenNotification as notificationsOpenNotification } from './fn/notifications/notifications-open-notification';
 export type { OrchardMapGetMap$Params as OrchardMapGetMap$Params } from './fn/orchard-map/orchard-map-get-map';
 export { orchardMapGetMap as orchardMapGetMap } from './fn/orchard-map/orchard-map-get-map';
+export type { OrchardMapSearch$Params as OrchardMapSearch$Params } from './fn/orchard-map/orchard-map-search';
+export { orchardMapSearch as orchardMapSearch } from './fn/orchard-map/orchard-map-search';
 export type { OrchardsGetBoundary$Params as OrchardsGetBoundary$Params } from './fn/orchards/orchards-get-boundary';
 export { orchardsGetBoundary as orchardsGetBoundary } from './fn/orchards/orchards-get-boundary';
 export type { OrchardsConfigureBoundary$Params as OrchardsConfigureBoundary$Params } from './fn/orchards/orchards-configure-boundary';
@@ -95,6 +97,12 @@ export type { PlantPositionsConfigurePositions$Params as PlantPositionsConfigure
 export { plantPositionsConfigurePositions as plantPositionsConfigurePositions } from './fn/plant-positions/plant-positions-configure-positions';
 export type { PlantPositionsCorrectPositionCoordinates$Params as PlantPositionsCorrectPositionCoordinates$Params } from './fn/plant-positions/plant-positions-correct-position-coordinates';
 export { plantPositionsCorrectPositionCoordinates as plantPositionsCorrectPositionCoordinates } from './fn/plant-positions/plant-positions-correct-position-coordinates';
+export type { PlantsGetById$Params as PlantsGetById$Params } from './fn/plants/plants-get-by-id';
+export { plantsGetById as plantsGetById } from './fn/plants/plants-get-by-id';
+export type { PlantsUpdateInformation$Params as PlantsUpdateInformation$Params } from './fn/plants/plants-update-information';
+export { plantsUpdateInformation as plantsUpdateInformation } from './fn/plants/plants-update-information';
+export type { PlantsGetPositionHistory$Params as PlantsGetPositionHistory$Params } from './fn/plants/plants-get-position-history';
+export { plantsGetPositionHistory as plantsGetPositionHistory } from './fn/plants/plants-get-position-history';
 export type { PlantsRegisterPlants$Params as PlantsRegisterPlants$Params } from './fn/plants/plants-register-plants';
 export { plantsRegisterPlants as plantsRegisterPlants } from './fn/plants/plants-register-plants';
 export type { PlantsChangeStatus$Params as PlantsChangeStatus$Params } from './fn/plants/plants-change-status';

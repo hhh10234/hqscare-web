@@ -14,6 +14,7 @@ import { guestGuard } from '@core/routing/guest.guard';
 import { RouterItemModel } from '@core/routing/models/router-item.model';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { ThemeService } from '@core/theme/theme.service';
+import { AUTH_ROUTES } from '@features/auth/auth.routes';
 import { Login } from '@features/auth/login/login';
 import { Forbidden } from '@features/forbidden/forbidden';
 import { NotFound } from '@features/not-found/not-found';
@@ -46,10 +47,15 @@ interface TechnicalRoute {
 
 const ALLOWED_REDIRECT_PATHS = new Set(['', 'auth', 'login']);
 const ALLOWED_REDIRECT_KEYS = new Set(['path', 'pathMatch', 'redirectTo']);
+const ALLOWED_SHELL_KEYS = new Set(['path', 'loadComponent', 'children']);
 
 interface ResolvedRouteTree {
   leaves: FlattenedLeafRoute[];
   technicalRoutes: TechnicalRoute[];
+}
+
+interface TraversalSharedState {
+  shellCount: number;
 }
 
 function isFunction(value: unknown): value is (...args: unknown[]) => unknown {
@@ -68,6 +74,8 @@ async function resolveRouteTree(
   routeList: Routes,
   parentSegments: string[] = [],
   seenRedirectPaths: Set<string> = new Set<string>(),
+  structuralDepth = 0,
+  sharedState: TraversalSharedState = { shellCount: 0 },
 ): Promise<ResolvedRouteTree> {
   const leaves: FlattenedLeafRoute[] = [];
   const technicalRoutes: TechnicalRoute[] = [];
@@ -90,16 +98,60 @@ async function resolveRouteTree(
       continue;
     }
 
-    if (r.component === AppLayout) {
-      if (r.title || r.data || r.canActivate || r.loadChildren || r.loadComponent || r.providers) {
-        throw new Error('Shell layout route carries unauthorized title, data, guards, or loaders');
+    if (r.children) {
+      if (r.component) {
+        throw new Error(
+          'Eager shell layout route is no longer allowed: shell must use lazy loadComponent',
+        );
       }
-      if (!r.children) {
-        throw new Error('Shell layout route must have children');
+      if (parentSegments.length > 0) {
+        throw new Error(
+          `Shell layout route must only be declared at top-level, found parentSegments='${parentSegments.join('/')}'`,
+        );
       }
+      if (structuralDepth > 0) {
+        throw new Error(
+          `Shell layout route must only be declared at top-level, found structuralDepth=${structuralDepth}`,
+        );
+      }
+      if (r.path !== '') {
+        throw new Error(
+          `Unauthorized route with children: only AppLayout shell is allowed to have children, found path='${r.path}'`,
+        );
+      }
+      const shellLoader = r.loadComponent;
+      if (!isFunction(shellLoader)) {
+        throw new Error(
+          `Unauthorized route with children: only AppLayout shell is allowed to have children, found path='${r.path}'`,
+        );
+      }
+      if (sharedState.shellCount > 0 || technicalRoutes.some((t) => t.type === 'shell-layout')) {
+        throw new Error('Duplicate shell layout route: only one shell layout route is allowed');
+      }
+      const unauthorizedShellKeys = Object.keys(r).filter((k) => !ALLOWED_SHELL_KEYS.has(k));
+      if (unauthorizedShellKeys.length > 0) {
+        throw new Error(
+          `Shell layout route carries unauthorized title, data, guards, or loaders: ${unauthorizedShellKeys.join(', ')}`,
+        );
+      }
+
+      const loadedResult = shellLoader();
+      const loaded = loadedResult instanceof Promise ? await loadedResult : loadedResult;
+      const resolved = isRecord(loaded) && 'AppLayout' in loaded ? loaded['AppLayout'] : loaded;
+      if (resolved !== AppLayout) {
+        throw new Error('Shell layout route loadComponent must resolve to AppLayout');
+      }
+
+      sharedState.shellCount++;
       technicalRoutes.push({ type: 'shell-layout', path: r.path, route: r });
       const segs = r.path ? [...parentSegments, r.path] : parentSegments;
-      const sub = await resolveRouteTree(r.children, segs, seenRedirectPaths);
+      const sub = await resolveRouteTree(
+        r.children,
+        segs,
+        seenRedirectPaths,
+        structuralDepth + 1,
+        sharedState,
+      );
       leaves.push(...sub.leaves);
       technicalRoutes.push(...sub.technicalRoutes);
       continue;
@@ -137,7 +189,13 @@ async function resolveRouteTree(
         }
       }
       const segs = r.path ? [...parentSegments, r.path] : parentSegments;
-      const sub = await resolveRouteTree(childRoutes, segs, seenRedirectPaths);
+      const sub = await resolveRouteTree(
+        childRoutes,
+        segs,
+        seenRedirectPaths,
+        structuralDepth + 1,
+        sharedState,
+      );
       leaves.push(...sub.leaves);
       technicalRoutes.push(...sub.technicalRoutes);
       continue;
@@ -147,6 +205,15 @@ async function resolveRouteTree(
       if (parentSegments.length > 0) {
         throw new Error(
           `Unauthorized nested redirect route: path='${r.path}' must only be declared at top-level, found parentSegments='${parentSegments.join('/')}'`,
+        );
+      }
+      const isRootAuthAlias =
+        structuralDepth === 1 &&
+        routeList === AUTH_ROUTES &&
+        (r === AUTH_ROUTES[0] || r === AUTH_ROUTES[4]);
+      if (structuralDepth > 0 && !isRootAuthAlias) {
+        throw new Error(
+          `Unauthorized nested redirect route: path='${r.path}' must only be declared at top-level, found structuralDepth=${structuralDepth}`,
         );
       }
       if (r.path === undefined || !ALLOWED_REDIRECT_PATHS.has(r.path)) {
@@ -417,7 +484,19 @@ describe('AppRoutes', () => {
 
       if (tech.type === 'shell-layout') {
         expect(tech.route.path).toBe('');
-        expect(tech.route.component).toBe(AppLayout);
+        expect(tech.route.component).toBeUndefined();
+        expect(tech.route.loadComponent).toBeDefined();
+        const techShellLoader = tech.route.loadComponent;
+        if (!isFunction(techShellLoader)) {
+          throw new Error('Shell layout route loadComponent must be a function');
+        }
+        const loadedResult = techShellLoader();
+        const loaded = loadedResult instanceof Promise ? await loadedResult : loadedResult;
+        const resolved = isRecord(loaded) && 'AppLayout' in loaded ? loaded['AppLayout'] : loaded;
+        expect(resolved).toBe(AppLayout);
+        expect(Object.keys(tech.route).sort()).toEqual(
+          ['path', 'loadComponent', 'children'].sort(),
+        );
       } else if (tech.type === 'lazy-delegate') {
         expect(tech.route.path).toBe('');
         expect(tech.route.loadChildren).toBeDefined();
@@ -454,13 +533,146 @@ describe('AppRoutes', () => {
     const treeWithShellMetadata: Routes = [
       {
         path: '',
-        component: AppLayout,
+        loadComponent: () => Promise.resolve(AppLayout),
         title: 'nav.home',
         children: [],
       },
     ];
     await expect(resolveRouteTree(treeWithShellMetadata)).rejects.toThrow(
-      /Shell layout route carries unauthorized/,
+      /Shell layout route carries unauthorized title, data, guards, or loaders/,
+    );
+
+    // 2a. Eager shell layout route is rejected
+    const treeWithEagerShell: Routes = [
+      {
+        path: '',
+        component: AppLayout,
+        children: [],
+      },
+    ];
+    await expect(resolveRouteTree(treeWithEagerShell)).rejects.toThrow(
+      /Eager shell layout route is no longer allowed: shell must use lazy loadComponent/,
+    );
+
+    // 2b. Shell layout loadComponent resolves to invalid component
+    const treeWithInvalidShellComponent: Routes = [
+      {
+        path: '',
+        loadComponent: () => Promise.resolve(NotFound),
+        children: [],
+      },
+    ];
+    await expect(resolveRouteTree(treeWithInvalidShellComponent)).rejects.toThrow(
+      /Shell layout route loadComponent must resolve to AppLayout/,
+    );
+
+    // 2c. Duplicate shell layout route
+    const treeWithDuplicateShell: Routes = [
+      {
+        path: '',
+        loadComponent: () => Promise.resolve(AppLayout),
+        children: [],
+      },
+      {
+        path: '',
+        loadComponent: () => Promise.resolve(AppLayout),
+        children: [],
+      },
+    ];
+    await expect(resolveRouteTree(treeWithDuplicateShell)).rejects.toThrow(
+      /Duplicate shell layout route: only one shell layout route is allowed/,
+    );
+
+    // 2d. Nested shell layout route (not at top-level)
+    const nestedShellRoute: Routes = [
+      {
+        path: '',
+        loadComponent: () => Promise.resolve(AppLayout),
+        children: [],
+      },
+    ];
+    await expect(resolveRouteTree(nestedShellRoute, ['nested'])).rejects.toThrow(
+      /Shell layout route must only be declared at top-level, found parentSegments='nested'/,
+    );
+
+    // 2e. Shell route with unauthorized non-empty path
+    const shellWithNonEmptyPath: Routes = [
+      {
+        path: 'shell',
+        loadComponent: () => Promise.resolve(AppLayout),
+        children: [],
+      },
+    ];
+    await expect(resolveRouteTree(shellWithNonEmptyPath)).rejects.toThrow(
+      /Unauthorized route with children: only AppLayout shell is allowed to have children, found path='shell'/,
+    );
+
+    // 2d-1. Actual nested shell layout route with empty path inside children
+    const treeWithNestedEmptyShell: Routes = [
+      {
+        path: '',
+        loadComponent: () => Promise.resolve(AppLayout),
+        children: [
+          {
+            path: '',
+            loadComponent: () => Promise.resolve(AppLayout),
+            children: [],
+          },
+        ],
+      },
+    ];
+    await expect(resolveRouteTree(treeWithNestedEmptyShell)).rejects.toThrow(
+      /Shell layout route must only be declared at top-level/,
+    );
+
+    // 2d-2. Duplicate shell layout across lazy delegate
+    const treeWithDuplicateShellInDelegate: Routes = [
+      {
+        path: '',
+        loadComponent: () => Promise.resolve(AppLayout),
+        children: [],
+      },
+      {
+        path: '',
+        loadChildren: () =>
+          Promise.resolve([
+            {
+              path: '',
+              loadComponent: () => Promise.resolve(AppLayout),
+              children: [],
+            },
+          ]),
+      },
+    ];
+    await expect(resolveRouteTree(treeWithDuplicateShellInDelegate)).rejects.toThrow(
+      /Shell layout route must only be declared at top-level|Duplicate shell layout route/,
+    );
+
+    // 2f. Shell layout route carrying forbidden empty redirectTo
+    const shellWithForbiddenEmptyRedirect: Routes = [
+      {
+        path: '',
+        loadComponent: () => Promise.resolve(AppLayout),
+        redirectTo: '',
+        children: [],
+      },
+    ];
+    await expect(resolveRouteTree(shellWithForbiddenEmptyRedirect)).rejects.toThrow(
+      /Shell layout route carries unauthorized title, data, guards, or loaders:.*redirectTo/,
+    );
+
+    // 2g. Shell layout route carrying forbidden guards (canMatch, canActivateChild)
+    const shellWithForbiddenGuards: Routes = [
+      {
+        path: '',
+        loadComponent: () => Promise.resolve(AppLayout),
+        canMatch: [() => true],
+        canActivateChild: [() => true],
+        children: [],
+      },
+    ];
+    await expect(resolveRouteTree(shellWithForbiddenGuards)).rejects.toThrow(
+      /Shell layout route carries unauthorized title, data, guards, or loaders:.*canMatch/,
     );
 
     // 3. Lazy delegate carrying unauthorized data
@@ -545,6 +757,70 @@ describe('AppRoutes', () => {
     ];
     await expect(resolveRouteTree(nestedRedirectRoute, ['nested'])).rejects.toThrow(
       /Unauthorized nested redirect route: path='login' must only be declared at top-level/,
+    );
+
+    // 7b. Redirect route at nested empty-path location (structuralDepth > 0)
+    const nestedEmptyRedirectRoute: Routes = [
+      {
+        path: '',
+        loadComponent: () => Promise.resolve(AppLayout),
+        children: [
+          {
+            path: '',
+            pathMatch: 'full',
+            redirectTo: '/auth/login',
+          },
+        ],
+      },
+    ];
+    await expect(resolveRouteTree(nestedEmptyRedirectRoute)).rejects.toThrow(
+      /Unauthorized nested redirect route/,
+    );
+
+    // 7c. Arbitrary empty delegate with cloned alias rejected (not exact AUTH_ROUTES identity)
+    const arbitraryDelegateWithClonedAlias: Routes = [
+      {
+        path: '',
+        loadChildren: () =>
+          Promise.resolve([
+            {
+              path: 'auth',
+              pathMatch: 'full',
+              redirectTo: '/auth/login',
+            },
+          ]),
+      },
+    ];
+    await expect(resolveRouteTree(arbitraryDelegateWithClonedAlias)).rejects.toThrow(
+      /Unauthorized nested redirect route: path='auth' must only be declared at top-level, found structuralDepth=1/,
+    );
+
+    // 7d. Nested AUTH_ROUTES delegate under non-root empty delegate rejected (structuralDepth > 1)
+    const nestedAuthDelegateRoute: Routes = [
+      {
+        path: '',
+        loadChildren: () =>
+          Promise.resolve([
+            {
+              path: '',
+              loadChildren: () => Promise.resolve(AUTH_ROUTES),
+            },
+          ]),
+      },
+    ];
+    await expect(resolveRouteTree(nestedAuthDelegateRoute)).rejects.toThrow(
+      /Unauthorized nested redirect route: path='auth' must only be declared at top-level, found structuralDepth=2/,
+    );
+
+    // 7e. URL-prefixed AUTH_ROUTES delegate rejected (parentSegments not empty)
+    const urlPrefixedAuthDelegateRoute: Routes = [
+      {
+        path: 'auth-prefix',
+        loadChildren: () => Promise.resolve(AUTH_ROUTES),
+      },
+    ];
+    await expect(resolveRouteTree(urlPrefixedAuthDelegateRoute)).rejects.toThrow(
+      /Unauthorized nested redirect route: path='auth' must only be declared at top-level, found parentSegments='auth-prefix'/,
     );
 
     // 8. Redirect route carrying providers or executable metadata
