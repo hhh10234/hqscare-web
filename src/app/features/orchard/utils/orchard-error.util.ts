@@ -90,6 +90,56 @@ export const ORCHARD_VALIDATION_ERROR_MESSAGES: Readonly<Record<string, string>>
     'Boundary adjustment rejected: some existing zones fall outside the new boundary.',
   MemberOrchard_ZonesOutsideCorrectedBoundary:
     'Boundary adjustment rejected: some existing zones fall outside the new boundary.',
+  'PlantingRow.InvalidGeometry': 'Planting row geometry is invalid or empty.',
+  PlantingRow_InvalidGeometry: 'Planting row geometry is invalid or empty.',
+  'PlantingRow.NotWithinZonePolygon': 'Planting row line must be entirely within the zone polygon.',
+  PlantingRow_NotWithinZonePolygon: 'Planting row line must be entirely within the zone polygon.',
+  'PlantingRow.RowCode.Required': 'Row code is required.',
+  PlantingRow_RowCode_Required: 'Row code is required.',
+  'RowCode.Required': 'Row code is required.',
+  'PlantingRow.RowCode.TooLong': 'Row code must not exceed 50 characters.',
+  PlantingRow_RowCode_TooLong: 'Row code must not exceed 50 characters.',
+  'RowCode.TooLong': 'Row code must not exceed 50 characters.',
+  'PlantingRow.RowCodeAlreadyExists':
+    'This row code already exists in the zone. Please choose a different code.',
+  PlantingRow_RowCodeAlreadyExists:
+    'This row code already exists in the zone. Please choose a different code.',
+  RowCodeAlreadyExists: 'This row code already exists in the zone. Please choose a different code.',
+  'PlantingRow.RowCode.MustBeUnique':
+    'This row code already exists in the zone. Please choose a different code.',
+  PlantingRow_RowCode_MustBeUnique:
+    'This row code already exists in the zone. Please choose a different code.',
+  'RowCode.MustBeUnique':
+    'This row code already exists in the zone. Please choose a different code.',
+  'PlantingRow.RowName.Required': 'Row name is required.',
+  PlantingRow_RowName_Required: 'Row name is required.',
+  'RowName.Required': 'Row name is required.',
+  'PlantingRow.RowName.TooLong': 'Row name must not exceed 100 characters.',
+  PlantingRow_RowName_TooLong: 'Row name must not exceed 100 characters.',
+  'RowName.TooLong': 'Row name must not exceed 100 characters.',
+  'RowName.MaxLength': 'Row name must not exceed 100 characters.',
+  'PlantingRow.RowLineGeometry.Required': 'Row line geometry is required.',
+  PlantingRow_RowLineGeometry_Required: 'Row line geometry is required.',
+  'RowLineGeometry.Required': 'Row line geometry is required.',
+  'PlantingRow.RowLineGeometry.InvalidFormat': 'Row line geometry GeoJSON format is invalid.',
+  PlantingRow_RowLineGeometry_InvalidFormat: 'Row line geometry GeoJSON format is invalid.',
+  'RowLineGeometry.InvalidFormat': 'Row line geometry GeoJSON format is invalid.',
+  'PlantingRow.RowVersion.Required': 'Row version is required.',
+  PlantingRow_RowVersion_Required: 'Row version is required.',
+  'RowVersion.Required': 'Row version is required.',
+  'PlantingRow.RowVersion.InvalidFormat': 'Row version format is invalid.',
+  PlantingRow_RowVersion_InvalidFormat: 'Row version format is invalid.',
+  'RowVersion.InvalidFormat': 'Row version format is invalid.',
+  'PlantingRow.NotFound': 'Planting row was not found.',
+  PlantingRow_NotFound: 'Planting row was not found.',
+  'PlantingRow.CannotDeleteWithPositions':
+    'Cannot delete this planting row because it contains plant positions.',
+  PlantingRow_CannotDeleteWithPositions:
+    'Cannot delete this planting row because it contains plant positions.',
+  'PlantingRow.CannotDeleteWithHistory': 'Cannot delete planting row with historical data.',
+  PlantingRow_CannotDeleteWithHistory: 'Cannot delete planting row with historical data.',
+  'PlantingRow.DistanceCalculationFailed': 'Geodesic distance calculation failed on server.',
+  PlantingRow_DistanceCalculationFailed: 'Geodesic distance calculation failed on server.',
 };
 
 /**
@@ -192,6 +242,11 @@ export function normalizeValidationErrors(
           fieldErrors['boundary'] = [];
         }
         fieldErrors['boundary'].push(errorText);
+      } else if (rawField.startsWith('rowLineGeometry')) {
+        if (!fieldErrors['rowLineGeometry']) {
+          fieldErrors['rowLineGeometry'] = [];
+        }
+        fieldErrors['rowLineGeometry'].push(errorText);
       }
       continue;
     }
@@ -204,10 +259,10 @@ export function normalizeValidationErrors(
     fieldErrors[normalizedField].push(errorText);
 
     // Form controls that have dedicated inputs on the form:
-    // Only 'zoneCode' and 'zoneName' have text inputs on the Zone dialog form.
-    // 'boundary', 'coordinates', 'zonePolygon', 'orchardId', 'rowVersion' do not have text input controls.
+    // 'zoneCode', 'zoneName', 'rowCode', 'rowName' have text inputs on the dialog/panel forms.
+    // 'boundary', 'coordinates', 'zonePolygon', 'rowLineGeometry', 'orchardId', 'zoneId', 'rowVersion' do not have text input controls.
     // They must appear on the form banner.
-    const controlsWithInputs = ['zoneCode', 'zoneName'];
+    const controlsWithInputs = ['zoneCode', 'zoneName', 'rowCode', 'rowName'];
     if (!controlsWithInputs.includes(normalizedField)) {
       unmappedErrors.push(`${rawField}: ${errorText}`);
     }

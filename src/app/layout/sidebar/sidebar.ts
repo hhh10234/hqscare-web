@@ -29,7 +29,12 @@ import { filter, fromEvent, merge } from 'rxjs';
 import { ProfileService } from '@core/profile/profile.service';
 import { getRoleDisplayKey } from '@core/auth/utils/role-label.util';
 
-import { analyzeActiveRoute, AppNavMenuItem, buildMenuItems } from '../menu-builder';
+import {
+  analyzeActiveRoute,
+  AppNavMenuItem,
+  buildMenuItems,
+  ORCHARD_CHILD_DESCRIPTORS,
+} from '../menu-builder';
 
 /**
  * State of the mobile Drawer lifecycle.
@@ -214,28 +219,20 @@ export class Sidebar {
   });
 
   public readonly currentActiveRouteId = computed<string | undefined>(() => {
-    const fromRegistry = this.routeAnalysis().activeId;
-    if (fromRegistry) return fromRegistry;
-    if (this.authService.currentRole() === 'OrchardOwner') {
-      if (this.isRouteActive(ROUTES_REGISTRY.orchardBoundary.router)) {
-        return 'orchardBoundary';
-      }
-      if (this.isRouteActive(ROUTES_REGISTRY.orchardZones.router)) {
-        return 'orchardZones';
-      }
-      if (this.isRouteActive(ROUTES_REGISTRY.orchardInventoryItems.router)) {
-        return 'orchardInventoryItems';
-      }
-    }
-    return undefined;
+    return (
+      this.routeAnalysis().activeId ??
+      (this.authService.currentRole() === 'OrchardOwner'
+        ? ORCHARD_CHILD_DESCRIPTORS.find(([id]) =>
+            this.isRouteActive(ROUTES_REGISTRY[id].router),
+          )?.[0]
+        : undefined)
+    );
   });
 
   public readonly ancestorRouteIds = computed<ReadonlySet<string>>(() => {
     const fromRegistry = this.routeAnalysis().ancestorIds;
     const active = this.currentActiveRouteId();
-    return active === 'orchardBoundary' ||
-      active === 'orchardZones' ||
-      active === 'orchardInventoryItems'
+    return ORCHARD_CHILD_DESCRIPTORS.some(([id]) => id === active)
       ? new Set([...fromRegistry, 'orchardManagement'])
       : fromRegistry;
   });

@@ -6,5 +6,6 @@ export interface ReplacePlantRequest {
   currentPlantId: (string | null);
   plantingDate: (string | null);
   reason?: (string | null);
+  rowVersion?: (string | null);
   varietyId: string;
 }

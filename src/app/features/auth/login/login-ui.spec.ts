@@ -1,23 +1,28 @@
+import { signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
+import { SessionState } from '@core/auth/models/auth.model';
 import { SITE_IDENTITY } from '@core/constants/site-identity.constants';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { LanguageService } from '@core/i18n/language.service';
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { MessageService } from 'primeng/api';
 import { Message } from 'primeng/message';
+import { PasswordRecoveryService } from '../password-recovery/services/password-recovery.service';
 import { Login } from './login';
 
 describe('Login UI and Accessibility', () => {
   let authServiceMock: {
     login: ReturnType<typeof vi.fn>;
+    sessionState: ReturnType<typeof signal<SessionState>>;
+    currentEpoch: number;
   };
-  let messageService: MessageService;
   let httpTesting: HttpTestingController;
 
   const mockTranslations = {
@@ -50,6 +55,8 @@ describe('Login UI and Accessibility', () => {
   beforeEach(async () => {
     authServiceMock = {
       login: vi.fn(),
+      sessionState: signal<SessionState>('anonymous'),
+      currentEpoch: 1,
     };
 
     await TestBed.configureTestingModule({
@@ -61,6 +68,10 @@ describe('Login UI and Accessibility', () => {
         LanguageService,
         MessageService,
         { provide: AuthService, useValue: authServiceMock },
+        {
+          provide: PasswordRecoveryService,
+          useValue: { consumeSuccessNotice: vi.fn().mockReturnValue(null) },
+        },
         provideTranslateService({
           missingTranslationHandler: {
             provide: MissingTranslationHandler,
@@ -75,7 +86,6 @@ describe('Login UI and Accessibility', () => {
       ],
     }).compileComponents();
 
-    messageService = TestBed.inject(MessageService);
     httpTesting = TestBed.inject(HttpTestingController);
   });
 
@@ -594,25 +604,19 @@ describe('Login UI and Accessibility', () => {
     await expect(fixture.whenStable()).resolves.not.toThrow();
   });
 
-  it('should dispatch info toast when forgot password button is clicked', async () => {
+  it('should render forgot password link as native anchor with tabIndex 0 and correct route', async () => {
     const fixture = await createAndInitComponent();
     const compiled = fixture.nativeElement;
-    const addSpy = vi.spyOn(messageService, 'add');
 
-    const forgotBtn = compiled.querySelector('#login-forgot-password-btn');
-    expect(forgotBtn).not.toBeNull();
-    expect(forgotBtn?.getAttribute('type')).toBe('button');
-
-    forgotBtn?.click();
-    fixture.detectChanges();
-
-    expect(addSpy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        severity: 'info',
-        summary: 'Quên mật khẩu?',
-        detail: 'Chức năng Quên mật khẩu đang được phát triển. Vui lòng liên hệ quản trị viên.',
-      }),
-    );
+    const forgotLink = compiled.querySelector('#login-forgot-password-btn');
+    expect(forgotLink instanceof HTMLAnchorElement).toBe(true);
+    if (forgotLink instanceof HTMLAnchorElement) {
+      expect(forgotLink.tagName.toLowerCase()).toBe('a');
+      expect(forgotLink.tabIndex).toBe(0);
+      expect(
+        forgotLink.getAttribute('href') ?? forgotLink.getAttribute('ng-reflect-router-link'),
+      ).toBe(ROUTES_REGISTRY.forgotPassword.router);
+    }
   });
 
   describe('Copy Trace ID functionality', () => {

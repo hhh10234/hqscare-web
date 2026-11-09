@@ -1,13 +1,19 @@
-import { LinearRing, PolygonCoordinates } from '../models/orchard-geo.model';
+import { LinearRing, LineStringCoordinates, PolygonCoordinates } from '../models/orchard-geo.model';
+import { ORCHARD_VALIDATION_ERROR_MESSAGES } from './orchard-error.util';
 import {
   areCoordinatesEqual,
+  areLineStringsEqual,
+  calculateLineStringExtent,
   calculatePolygonExtent,
   calculateRingCentroid,
   deepCloneCoordinates,
+  deepCloneLineString,
   hasExtremeWebMercatorCoordinates,
+  isStructurallyValidLineString,
   mergePreservedCoordinates,
   mergePreservedRing,
   validateLinearRing,
+  validateLineStringCoordinates,
   validatePolygonCoordinates,
 } from './orchard-geo.util';
 
@@ -312,6 +318,156 @@ describe('OrchardGeoUtil', () => {
         [106.68, 86.0],
       ];
       expect(hasExtremeWebMercatorCoordinates([extremeRing])).toBe(true);
+    });
+  });
+
+  describe('LineString utilities', () => {
+    const validLine: LineStringCoordinates = [
+      [106.681234567, 10.771234567],
+      [106.685, 10.775],
+      [106.691234567, 10.781234567],
+    ];
+
+    describe('validateLineStringCoordinates', () => {
+      it('should validate valid open line string with >= 2 points', () => {
+        const res = validateLineStringCoordinates(validLine);
+        expect(res.isValid).toBe(true);
+        expect(res.errors).toHaveLength(0);
+        expect(res.warnings).toHaveLength(0);
+      });
+
+      it('should reject empty or null line string', () => {
+        expect(validateLineStringCoordinates([]).isValid).toBe(false);
+        expect(validateLineStringCoordinates([]).errors).toContain(
+          'LineString must contain at least 2 positions.',
+        );
+        expect(validateLineStringCoordinates(null).isValid).toBe(false);
+      });
+
+      it('should reject line string with only 1 point', () => {
+        const singlePoint: unknown[] = [[106.68, 10.77]];
+        const res = validateLineStringCoordinates(singlePoint);
+        expect(res.isValid).toBe(false);
+        expect(res.errors).toContain('LineString must contain at least 2 positions.');
+      });
+
+      it('should reject coordinates outside WGS84 range', () => {
+        const invalidRange: unknown[] = [
+          [181.0, 10.77],
+          [106.68, -95.0],
+        ];
+        const res = validateLineStringCoordinates(invalidRange);
+        expect(res.isValid).toBe(false);
+        expect(
+          res.errors.some((e) => e.includes('longitude 181 is outside valid WGS84 range')),
+        ).toBe(true);
+        expect(
+          res.errors.some((e) => e.includes('latitude -95 is outside valid WGS84 range')),
+        ).toBe(true);
+      });
+
+      it('should reject non-finite coordinates (NaN/Infinity)', () => {
+        const nanLine: unknown[] = [
+          [NaN, 10.77],
+          [106.68, Infinity],
+        ];
+        const res = validateLineStringCoordinates(nanLine);
+        expect(res.isValid).toBe(false);
+        expect(res.errors.some((e) => e.includes('non-finite numerical coordinates'))).toBe(true);
+      });
+
+      it('should reject invalid 3D or malformed position structures', () => {
+        const malformed: unknown[] = [[106.68, 10.77, 50], '106.68, 10.77'];
+        const res = validateLineStringCoordinates(malformed);
+        expect(res.isValid).toBe(false);
+        expect(res.errors.some((e) => e.includes('must be a 2D coordinate pair'))).toBe(true);
+      });
+
+      it('should issue warnings for antimeridian or polar proximity', () => {
+        const extremeLine: unknown[] = [
+          [179.95, 10.77],
+          [106.68, 86.0],
+        ];
+        const res = validateLineStringCoordinates(extremeLine);
+        expect(res.isValid).toBe(true);
+        expect(res.warnings.some((w) => w.includes('antimeridian'))).toBe(true);
+        expect(res.warnings.some((w) => w.includes('polar latitude'))).toBe(true);
+      });
+    });
+
+    describe('isStructurallyValidLineString', () => {
+      it('should return true for valid 2D LineStringCoordinates', () => {
+        expect(isStructurallyValidLineString(validLine)).toBe(true);
+      });
+
+      it('should return false for < 2 points, non-arrays, or invalid coordinate types', () => {
+        expect(isStructurallyValidLineString(null)).toBe(false);
+        expect(isStructurallyValidLineString([])).toBe(false);
+        expect(isStructurallyValidLineString([[106.68, 10.77]])).toBe(false);
+        expect(
+          isStructurallyValidLineString([
+            [106.68, 10.77, 10],
+            [106.69, 10.78],
+          ]),
+        ).toBe(false);
+        expect(
+          isStructurallyValidLineString([
+            [NaN, 10.77],
+            [106.69, 10.78],
+          ]),
+        ).toBe(false);
+      });
+    });
+
+    describe('calculateLineStringExtent', () => {
+      it('should return correct extent [minLng, minLat, maxLng, maxLat]', () => {
+        const extent = calculateLineStringExtent(validLine);
+        expect(extent).toEqual([106.681234567, 10.771234567, 106.691234567, 10.781234567]);
+      });
+
+      it('should return null for invalid or empty line strings', () => {
+        expect(calculateLineStringExtent([])).toBeNull();
+        expect(calculateLineStringExtent(null)).toBeNull();
+      });
+    });
+
+    describe('deepCloneLineString & areLineStringsEqual', () => {
+      it('should clone line string bit-exact detached from source', () => {
+        const cloned = deepCloneLineString(validLine);
+        expect(cloned).toEqual(validLine);
+        expect(cloned).not.toBe(validLine);
+        expect(cloned[0]).not.toBe(validLine[0]);
+        expect(areLineStringsEqual(cloned, validLine)).toBe(true);
+      });
+
+      it('should detect differences in areLineStringsEqual', () => {
+        const modified: LineStringCoordinates = [
+          [validLine[0][0], validLine[0][1]],
+          [validLine[1][0] + 0.00000001, validLine[1][1]],
+          [validLine[2][0], validLine[2][1]],
+        ];
+        expect(areLineStringsEqual(validLine, modified)).toBe(false);
+        expect(areLineStringsEqual(validLine, validLine.slice(0, 2))).toBe(false);
+        expect(areLineStringsEqual(null, null)).toBe(true);
+        expect(areLineStringsEqual(validLine, null)).toBe(false);
+      });
+    });
+
+    describe('ORCHARD_VALIDATION_ERROR_MESSAGES PlantingRow codes', () => {
+      it('should map published PlantingRow.* wire error codes to English translation keys', () => {
+        expect(ORCHARD_VALIDATION_ERROR_MESSAGES['PlantingRow.RowCodeAlreadyExists']).toBe(
+          'This row code already exists in the zone. Please choose a different code.',
+        );
+        expect(ORCHARD_VALIDATION_ERROR_MESSAGES['PlantingRow.InvalidGeometry']).toBe(
+          'Planting row geometry is invalid or empty.',
+        );
+        expect(ORCHARD_VALIDATION_ERROR_MESSAGES['PlantingRow.NotWithinZonePolygon']).toBe(
+          'Planting row line must be entirely within the zone polygon.',
+        );
+        expect(ORCHARD_VALIDATION_ERROR_MESSAGES['PlantingRow.DistanceCalculationFailed']).toBe(
+          'Geodesic distance calculation failed on server.',
+        );
+      });
     });
   });
 });

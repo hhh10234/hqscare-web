@@ -239,8 +239,38 @@ describe('RoutesRegistry', () => {
     expect(() => validateRegistryI18nKeys(ROUTES_REGISTRY, viKeys)).not.toThrow();
   });
 
+  it('should register forgotPassword and resetPassword routes as guestOnly, unprotected, and not in nav', () => {
+    expect(ROUTES_REGISTRY.forgotPassword).toEqual({
+      path: 'auth/forgot-password',
+      router: '/auth/forgot-password',
+      title: 'Forgot Password',
+      displayInNav: false,
+      icon: 'pi pi-key',
+      protected: false,
+      guestOnly: true,
+    });
+
+    expect(ROUTES_REGISTRY.resetPassword).toEqual({
+      path: 'auth/reset-password',
+      router: '/auth/reset-password',
+      title: 'Reset Password',
+      displayInNav: false,
+      icon: 'pi pi-refresh',
+      protected: false,
+      guestOnly: true,
+    });
+  });
+
   it('should fail validateRegistryI18nKeys when a title key is missing in vi.json', () => {
-    const allKeys = ['Home', 'Demo', 'Login', '403 - Forbidden', '404 - Not Found'];
+    const allKeys = [
+      'Home',
+      'Demo',
+      'Login',
+      'Forgot Password',
+      'Reset Password',
+      '403 - Forbidden',
+      '404 - Not Found',
+    ];
     const incompleteViKeys = new Set(allKeys.filter((k) => k !== 'Login'));
     expect(() => validateRegistryI18nKeys(ROUTES_REGISTRY, incompleteViKeys)).toThrowError(
       /missing in vi\.json/,

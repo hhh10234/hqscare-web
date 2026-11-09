@@ -1040,7 +1040,7 @@ describe('Sidebar', () => {
     expect(host.drawerChangeEvents).toHaveLength(0);
   });
 
-  describe('Contextual Orchard Navigation and Accessibility (UC-033/034/068)', () => {
+  describe('Contextual Orchard Navigation and Accessibility (UC-033/034/035/068)', () => {
     const validOrchardId = '11111111-1111-4111-8111-111111111111';
 
     it('should hide orchard menu group when anonymous or role is not OrchardOwner', async () => {
@@ -1096,7 +1096,7 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
       expect(orchardItems?.id).toBe('orchardManagement');
-      expect(orchardItems?.items?.length).toBe(3);
+      expect(orchardItems?.items?.length).toBe(4);
 
       const boundaryItem = orchardItems?.items?.find(
         (c: AppNavMenuItem) => c.id === 'orchardBoundary',
@@ -1108,6 +1108,9 @@ describe('Sidebar', () => {
       expect(zonesItem?.routerLink).toBe('/orchard/zones');
       expect(zonesItem?.isMissingContext).toBe(false);
 
+      const rowsItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardRows');
+      expect(rowsItem?.routerLink).toBe('/orchard/rows');
+      expect(rowsItem?.isMissingContext).toBe(false);
       const inventoryItem = orchardItems?.items?.find(
         (item) => item.id === 'orchardInventoryItems',
       );
@@ -1247,10 +1250,56 @@ describe('Sidebar', () => {
       ).toBe(false);
     });
 
+    it('should activate currentActiveRouteId as orchardRows when on /orchard/rows', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await router.navigateByUrl('/orchard/rows');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+      meReq.flush({
+        id: 'u-owner',
+        username: 'owner',
+        fullName: 'Orchard Owner',
+        email: 'owner@example.com',
+        role: 'OrchardOwner',
+        phoneNumber: null,
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      expect(sidebar.currentActiveRouteId()).toBe('orchardRows');
+    });
+
     it('should maintain ancestorRouteIds containing orchardManagement when active on boundary', async () => {
       authServiceMock.sessionState.set('authenticated');
       authServiceMock.currentRole.set('OrchardOwner');
       await router.navigateByUrl('/orchard/boundary');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+      meReq.flush({
+        id: 'u-owner',
+        username: 'owner',
+        fullName: 'Orchard Owner',
+        email: 'owner@example.com',
+        role: 'OrchardOwner',
+        phoneNumber: null,
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
+    });
+
+    it('should maintain ancestorRouteIds containing orchardManagement when active on rows', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await router.navigateByUrl('/orchard/rows');
       fixture.detectChanges();
       await fixture.whenStable();
 

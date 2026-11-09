@@ -7,4 +7,5 @@ export interface ChangePlantStatusRequest {
   effectiveDate: (string | null);
   newStatus: (null | PlantLifecycleStatus);
   reason: (string | null);
+  rowVersion?: (string | null);
 }

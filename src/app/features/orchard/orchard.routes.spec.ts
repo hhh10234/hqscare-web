@@ -17,12 +17,14 @@ import { InventoryItemList } from './inventory-list/inventory-item-list';
 import { PolygonCoordinates } from './models/orchard-geo.model';
 import { ORCHARD_ROUTES } from './orchard.routes';
 import { InventoryItemService } from './services/inventory-item.service';
+import { OrchardRowsComponent } from './rows/orchard-rows';
 import { OrchardBoundaryService } from './services/orchard-boundary.service';
 import {
   OrchardContextData,
   OrchardContextService,
   OrchardContextState,
 } from './services/orchard-context.service';
+import { OrchardRowService } from './services/orchard-row.service';
 import { OrchardZoneService } from './services/orchard-zone.service';
 import { OrchardZonesComponent } from './zones/orchard-zones';
 
@@ -46,8 +48,8 @@ describe('ORCHARD_ROUTES', () => {
     globalThis.ResizeObserver = MockResizeObserver;
   });
 
-  it('should define exactly 3 routes for boundary, zones and inventory', () => {
-    expect(ORCHARD_ROUTES).toHaveLength(3);
+  it('should define exactly 4 routes for boundary, zones, rows and inventory', () => {
+    expect(ORCHARD_ROUTES).toHaveLength(4);
   });
 
   it('configures the protected inventory leaf from the registry without canDeactivate', () => {
@@ -169,6 +171,20 @@ describe('ORCHARD_ROUTES', () => {
     }
   }, 15000);
 
+  it('should configure orchard/rows with authGuard, dirtyNavigationGuard and OrchardOwner role', async () => {
+    const rowsRoute = ORCHARD_ROUTES.find((r) => r.path === 'orchard/rows');
+    expect(rowsRoute).toBeTruthy();
+    expect(rowsRoute?.canActivate).toContain(authGuard);
+    expect(rowsRoute?.canDeactivate).toContain(dirtyNavigationGuard);
+    expect(rowsRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+
+    const loadRows = rowsRoute?.loadComponent;
+    if (typeof loadRows === 'function') {
+      const comp = await loadRows();
+      expect(comp).toBeTruthy();
+    }
+  }, 15000);
+
   describe('Real Router Integration with context change and dirtyNavigationGuard', () => {
     const orchardA = '11111111-1111-1111-1111-111111111111';
     const orchardB = '22222222-2222-2222-2222-222222222222';
@@ -251,6 +267,8 @@ describe('ORCHARD_ROUTES', () => {
           Api,
           OrchardBoundaryService,
           OrchardZoneService,
+          OrchardRowService,
+          MessageService,
           {
             provide: OrchardContextService,
             useValue: mockContextService,
@@ -281,6 +299,9 @@ describe('ORCHARD_ROUTES', () => {
     });
 
     afterEach(() => {
+      document
+        .querySelectorAll('.p-dialog, .p-confirmdialog, .p-overlay')
+        .forEach((el) => el.remove());
       TestBed.resetTestingModule();
       vi.restoreAllMocks();
     });
@@ -826,6 +847,206 @@ describe('ORCHARD_ROUTES', () => {
 
         // 6. Assert: Orchard B's boundaryCoordinates MUST NOT be wiped to []!
         expect(comp.boundaryCoordinates()).toEqual(mockCoords);
+      });
+    });
+
+    describe('Rows Component Real Router Integration with dirtyNavigationGuard and ConfirmDialog', () => {
+      const urlRows = '/orchard/rows';
+
+      const flushPendingDialog = async (harness: RouterTestingHarness): Promise<void> => {
+        harness.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        harness.detectChanges();
+      };
+
+      it('R21-A: should block navigation, keep dirty draft and URL, and NOT call native confirm when dirty route navigation is rejected via visible Reject button', async () => {
+        const windowConfirmSpy = vi.spyOn(window, 'confirm');
+        const harness = await RouterTestingHarness.create();
+        const rowService = TestBed.inject(OrchardRowService);
+        vi.spyOn(rowService, 'loadInitialZoneOptions').mockResolvedValue(undefined);
+
+        const comp = await harness.navigateByUrl(urlRows, OrchardRowsComponent);
+        await flushHarness(harness);
+        expect(router.url).toBe(urlRows);
+
+        // Make component dirty
+        comp.openCreatePanel();
+        comp.formRowName.set('Dirty Row Draft');
+        expect(comp.hasUnsavedChanges()).toBe(true);
+
+        // Attempt navigation to Zones
+        const navPromise = router.navigateByUrl(urlZones);
+        await flushPendingDialog(harness);
+
+        expect(comp.isConfirmDialogOpen()).toBe(true);
+        const visibleDialog = document.querySelector<HTMLElement>(
+          '.p-dialog[role="alertdialog"], .p-confirmdialog',
+        );
+        expect(visibleDialog).not.toBeNull();
+
+        // Click visible Reject button
+        const rejectButton = visibleDialog?.querySelector<HTMLElement>(
+          '.p-confirmdialog-reject-button, [data-pc-section="rejectbutton"]',
+        );
+        expect(rejectButton).not.toBeNull();
+        const rejectNative =
+          rejectButton?.tagName === 'BUTTON'
+            ? rejectButton
+            : (rejectButton?.querySelector('button') ?? rejectButton);
+        rejectNative?.click();
+
+        const navSuccess = await navPromise;
+        await flushHarness(harness);
+
+        expect(navSuccess).toBe(false);
+        expect(router.url).toBe(urlRows);
+        expect(comp.formRowName()).toBe('Dirty Row Draft');
+        expect(comp.isConfirmDialogOpen()).toBe(false);
+        expect(windowConfirmSpy).not.toHaveBeenCalled();
+      });
+
+      it('R21-A: should block navigation, keep dirty draft and URL when dirty route navigation is dismissed via visible Close X button', async () => {
+        const windowConfirmSpy = vi.spyOn(window, 'confirm');
+        const harness = await RouterTestingHarness.create();
+        const rowService = TestBed.inject(OrchardRowService);
+        vi.spyOn(rowService, 'loadInitialZoneOptions').mockResolvedValue(undefined);
+
+        const comp = await harness.navigateByUrl(urlRows, OrchardRowsComponent);
+        await flushHarness(harness);
+
+        comp.openCreatePanel();
+        comp.formRowName.set('Dirty Row Draft X');
+        expect(comp.hasUnsavedChanges()).toBe(true);
+
+        const navPromise = router.navigateByUrl(urlZones);
+        await flushPendingDialog(harness);
+
+        expect(comp.isConfirmDialogOpen()).toBe(true);
+        const visibleDialog = document.querySelector<HTMLElement>(
+          '.p-dialog[role="alertdialog"], .p-confirmdialog',
+        );
+        expect(visibleDialog).not.toBeNull();
+
+        // Click visible Close X button
+        const closeButton = visibleDialog?.querySelector<HTMLElement>(
+          '.p-dialog-close-button, [data-pc-section="closebutton"]',
+        );
+        expect(closeButton).not.toBeNull();
+        const closeNative =
+          closeButton?.tagName === 'BUTTON'
+            ? closeButton
+            : (closeButton?.querySelector('button') ?? closeButton);
+        closeNative?.click();
+
+        const navSuccess = await navPromise;
+        await flushHarness(harness);
+
+        expect(navSuccess).toBe(false);
+        expect(router.url).toBe(urlRows);
+        expect(comp.formRowName()).toBe('Dirty Row Draft X');
+        expect(comp.isConfirmDialogOpen()).toBe(false);
+        expect(windowConfirmSpy).not.toHaveBeenCalled();
+      });
+
+      it('R21-A: should allow navigation and transition to target URL when dirty route navigation is confirmed via visible Accept button', async () => {
+        const windowConfirmSpy = vi.spyOn(window, 'confirm');
+        const harness = await RouterTestingHarness.create();
+        const rowService = TestBed.inject(OrchardRowService);
+        vi.spyOn(rowService, 'loadInitialZoneOptions').mockResolvedValue(undefined);
+
+        const comp = await harness.navigateByUrl(urlRows, OrchardRowsComponent);
+        await flushHarness(harness);
+
+        comp.openCreatePanel();
+        comp.formRowName.set('Dirty Row Draft Accept');
+        expect(comp.hasUnsavedChanges()).toBe(true);
+
+        const navPromise = router.navigateByUrl(urlZones);
+        await flushPendingDialog(harness);
+
+        expect(comp.isConfirmDialogOpen()).toBe(true);
+        const visibleDialog = document.querySelector<HTMLElement>(
+          '.p-dialog[role="alertdialog"], .p-confirmdialog',
+        );
+        expect(visibleDialog).not.toBeNull();
+
+        // Click visible Accept button
+        const acceptButton = visibleDialog?.querySelector<HTMLElement>(
+          '.p-confirmdialog-accept-button, [data-pc-section="acceptbutton"]',
+        );
+        expect(acceptButton).not.toBeNull();
+        const acceptNative =
+          acceptButton?.tagName === 'BUTTON'
+            ? acceptButton
+            : (acceptButton?.querySelector('button') ?? acceptButton);
+        acceptNative?.click();
+
+        const navSuccess = await navPromise;
+        await flushHarness(harness);
+
+        expect(navSuccess).toBe(true);
+        expect(router.url).toBe(urlZones);
+        expect(windowConfirmSpy).not.toHaveBeenCalled();
+      });
+
+      it('R21-A: should block navigation without opening ConfirmDialog when saveState is SAVING_LOCKED (pending write lock)', async () => {
+        const harness = await RouterTestingHarness.create();
+        const rowService = TestBed.inject(OrchardRowService);
+        vi.spyOn(rowService, 'loadInitialZoneOptions').mockResolvedValue(undefined);
+
+        const comp = await harness.navigateByUrl(urlRows, OrchardRowsComponent);
+        await flushHarness(harness);
+
+        comp.openCreatePanel();
+        comp.formRowName.set('Draft Under Save Lock');
+        rowService.setSaveState('SAVING_LOCKED');
+        expect(comp.isSaveLocked()).toBe(true);
+
+        const navSuccess = await router.navigateByUrl(urlZones);
+
+        expect(navSuccess).toBe(false);
+        expect(router.url).toBe(urlRows);
+        expect(comp.isConfirmDialogOpen()).toBe(false);
+      });
+
+      it('R21-A: should abort stale navigation if session changes while ConfirmDialog is open', async () => {
+        const harness = await RouterTestingHarness.create();
+        const rowService = TestBed.inject(OrchardRowService);
+        vi.spyOn(rowService, 'loadInitialZoneOptions').mockResolvedValue(undefined);
+
+        const comp = await harness.navigateByUrl(urlRows, OrchardRowsComponent);
+        await flushHarness(harness);
+
+        comp.openCreatePanel();
+        comp.formRowName.set('Draft Interrupted By Session');
+
+        const navPromise = router.navigateByUrl(urlZones);
+        await flushPendingDialog(harness);
+
+        expect(comp.isConfirmDialogOpen()).toBe(true);
+
+        // Session invalidates while user is deciding
+        mockSessionEpoch.set(2);
+        await flushPendingDialog(harness);
+
+        // Click visible Accept button after invalidation
+        const visibleDialog = document.querySelector<HTMLElement>(
+          '.p-dialog[role="alertdialog"], .p-confirmdialog',
+        );
+        const acceptButton = visibleDialog?.querySelector<HTMLElement>(
+          '.p-confirmdialog-accept-button, [data-pc-section="acceptbutton"]',
+        );
+        const acceptNative =
+          acceptButton?.tagName === 'BUTTON'
+            ? acceptButton
+            : (acceptButton?.querySelector('button') ?? acceptButton);
+        acceptNative?.click();
+
+        const navSuccess = await navPromise;
+        await flushHarness(harness);
+
+        expect(navSuccess).toBe(false);
+        expect(router.url).toBe(urlRows);
       });
     });
   });
