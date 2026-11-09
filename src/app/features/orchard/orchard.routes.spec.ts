@@ -1,18 +1,22 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideTranslateService } from '@ngx-translate/core';
+import { MessageService } from 'primeng/api';
 import { Api } from '@api/api';
 import { ZoneDto } from '@api/models/zone-dto';
 import { AuthService } from '@core/auth/auth.service';
 import { authGuard } from '@core/routing/auth.guard';
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { dirtyNavigationGuard } from '@core/routing/dirty-navigation.guard';
 import { OrchardBoundaryComponent } from './boundary/orchard-boundary';
+import { InventoryItemList } from './inventory-list/inventory-item-list';
 import { PolygonCoordinates } from './models/orchard-geo.model';
 import { ORCHARD_ROUTES } from './orchard.routes';
+import { InventoryItemService } from './services/inventory-item.service';
 import { OrchardBoundaryService } from './services/orchard-boundary.service';
 import {
   OrchardContextData,
@@ -21,6 +25,9 @@ import {
 } from './services/orchard-context.service';
 import { OrchardZoneService } from './services/orchard-zone.service';
 import { OrchardZonesComponent } from './zones/orchard-zones';
+
+@Component({ template: '', changeDetection: ChangeDetectionStrategy.OnPush })
+class InventoryForbiddenStub {}
 
 describe('ORCHARD_ROUTES', () => {
   class MockResizeObserver {
@@ -39,8 +46,99 @@ describe('ORCHARD_ROUTES', () => {
     globalThis.ResizeObserver = MockResizeObserver;
   });
 
-  it('should define exactly 2 routes for boundary and zones', () => {
-    expect(ORCHARD_ROUTES).toHaveLength(2);
+  it('should define exactly 3 routes for boundary, zones and inventory', () => {
+    expect(ORCHARD_ROUTES).toHaveLength(3);
+  });
+
+  it('configures the protected inventory leaf from the registry without canDeactivate', () => {
+    const route = ORCHARD_ROUTES.find((item) => item.path === 'orchard/inventory-items');
+    expect(route).toBeDefined();
+    expect(ROUTES_REGISTRY.orchardInventoryItems.path).toBe('orchard/inventory-items');
+    expect(ROUTES_REGISTRY.orchardInventoryItems.router).toBe('/orchard/inventory-items');
+    expect(ROUTES_REGISTRY.orchardInventoryItems.protected).toBe(true);
+    expect(ROUTES_REGISTRY.orchardInventoryItems.displayInNav).toBe(false);
+    expect(route?.title).toBe('Orchard Inventory');
+    expect(route?.data?.['routeItem']).toBe(ROUTES_REGISTRY.orchardInventoryItems);
+    expect(route?.data?.['roles']).toBe(ROUTES_REGISTRY.orchardInventoryItems.role);
+    expect(route?.data?.['roles']).toEqual(['OrchardOwner']);
+    expect(route?.canActivate).toEqual([authGuard]);
+    expect(route?.canDeactivate).toBeUndefined();
+  });
+
+  it('lazy loads InventoryItemList', async () => {
+    const loadComponent = ORCHARD_ROUTES.find(
+      (route) => route.path === 'orchard/inventory-items',
+    )?.loadComponent;
+    expect(loadComponent).toBeTypeOf('function');
+    if (typeof loadComponent !== 'function') {
+      throw new Error('Inventory route must define a lazy component loader.');
+    }
+    expect(await loadComponent()).toBe(InventoryItemList);
+  });
+
+  describe('inventory real Router role navigation', () => {
+    const currentRole = signal<string | null>(null);
+
+    beforeEach(() => {
+      currentRole.set(null);
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideTranslateService(),
+          provideRouter([
+            ...ORCHARD_ROUTES,
+            { path: ROUTES_REGISTRY.forbidden.path, component: InventoryForbiddenStub },
+          ]),
+          Api,
+          MessageService,
+          {
+            provide: AuthService,
+            useValue: {
+              sessionState: signal('authenticated'),
+              sessionEpoch: signal(1),
+              currentRole,
+              role: currentRole,
+              bootstrap: vi.fn().mockResolvedValue(undefined),
+            },
+          },
+        ],
+      });
+      vi.spyOn(TestBed.inject(InventoryItemService), 'init').mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+      TestBed.inject(HttpTestingController).verify();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+    });
+
+    it('allows OrchardOwner into the inventory page', async () => {
+      currentRole.set('OrchardOwner');
+      const harness = await RouterTestingHarness.create();
+      const component = await harness.navigateByUrl('/orchard/inventory-items', InventoryItemList);
+      await harness.fixture.whenStable();
+
+      expect(component).toBeInstanceOf(InventoryItemList);
+      expect(TestBed.inject(Router).url).toBe('/orchard/inventory-items');
+      expect(TestBed.inject(InventoryItemService).init).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['CooperativeRepresentative', 'Worker', 'Admin', 'UnknownRole'])(
+      'redirects authenticated %s to forbidden before initializing inventory',
+      async (role) => {
+        currentRole.set(role);
+        const harness = await RouterTestingHarness.create();
+        const component = await harness.navigateByUrl(
+          '/orchard/inventory-items',
+          InventoryForbiddenStub,
+        );
+
+        expect(TestBed.inject(Router).url).toBe('/403');
+        expect(component).toBeInstanceOf(InventoryForbiddenStub);
+        expect(TestBed.inject(InventoryItemService).init).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it('should configure orchard/boundary with authGuard, dirtyNavigationGuard and OrchardOwner role', async () => {

@@ -223,6 +223,9 @@ export class Sidebar {
       if (this.isRouteActive(ROUTES_REGISTRY.orchardZones.router)) {
         return 'orchardZones';
       }
+      if (this.isRouteActive(ROUTES_REGISTRY.orchardInventoryItems.router)) {
+        return 'orchardInventoryItems';
+      }
     }
     return undefined;
   });
@@ -230,7 +233,9 @@ export class Sidebar {
   public readonly ancestorRouteIds = computed<ReadonlySet<string>>(() => {
     const fromRegistry = this.routeAnalysis().ancestorIds;
     const active = this.currentActiveRouteId();
-    return active === 'orchardBoundary' || active === 'orchardZones'
+    return active === 'orchardBoundary' ||
+      active === 'orchardZones' ||
+      active === 'orchardInventoryItems'
       ? new Set([...fromRegistry, 'orchardManagement'])
       : fromRegistry;
   });

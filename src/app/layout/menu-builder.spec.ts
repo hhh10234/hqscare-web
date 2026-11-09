@@ -49,11 +49,14 @@ describe('menu-builder', () => {
     const onLogoutSpy = vi.fn();
     const items = buildMenuItems(ROUTES_REGISTRY, mockNavLabelsVi, true, onLogoutSpy);
 
-    // Displays Home, Demo, Logout (Login excluded because guestOnly: true)
-    expect(items).toHaveLength(3);
+    // Displays Home, Demo, Input Product Catalog, Logout (Login excluded because guestOnly: true)
+    expect(items).toHaveLength(4);
 
     const homeItem = items.find((i) => i.routerLink === '/home');
     expect(homeItem).toBeDefined();
+
+    const inputProductsItem = items.find((i) => i.routerLink === '/input-products');
+    expect(inputProductsItem).toBeDefined();
 
     const demoItem = items.find((i) => i.routerLink === '/demo');
     expect(demoItem).toBeDefined();
@@ -608,11 +611,12 @@ describe('menu-builder', () => {
     });
   });
 
-  describe('buildContextualOrchardMenuItems (UC-033/034)', () => {
+  describe('buildContextualOrchardMenuItems (UC-033/034/068)', () => {
     const orchardLabels: Record<string, string> = {
       'Orchard Management': 'Quản lý vườn',
       'Orchard Boundary': 'Ranh giới vườn',
       'Zone Management': 'Phân vùng',
+      'Orchard Inventory': 'Kho vật tư',
       'Please select an orchard before accessing this feature':
         'Cần chọn vườn trước khi truy cập tính năng này',
     };
@@ -634,6 +638,28 @@ describe('menu-builder', () => {
       expect(itemsAdmin).toBeUndefined();
     });
 
+    it.each(['CooperativeRepresentative', 'Worker', 'UnknownRole'])(
+      'excludes the orchard group for %s in both contextual and full menus',
+      (userRole) => {
+        expect(
+          buildContextualOrchardMenuItems({ userRole, navLabels: orchardLabels }),
+        ).toBeUndefined();
+        const items = buildMenuItems(
+          ROUTES_REGISTRY,
+          orchardLabels,
+          true,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          { userRole },
+        );
+        expect(items.find((item) => item.id === 'orchardManagement')).toBeUndefined();
+        expect(items.find((item) => item.id === 'orchardInventoryItems')).toBeUndefined();
+      },
+    );
+
     it('should build active static contextual items from route registry when user is OrchardOwner', () => {
       const groupItem = buildContextualOrchardMenuItems({
         orchardId: validOrchardId,
@@ -645,7 +671,7 @@ describe('menu-builder', () => {
       expect(groupItem).toBeDefined();
       expect(groupItem?.id).toBe('orchardManagement');
       expect(groupItem?.label).toBe('Quản lý vườn');
-      expect(groupItem?.items).toHaveLength(2);
+      expect(groupItem?.items).toHaveLength(3);
 
       const boundaryItem = groupItem?.items?.find((i) => i.id === 'orchardBoundary');
       expect(boundaryItem).toBeDefined();
@@ -660,6 +686,14 @@ describe('menu-builder', () => {
       expect(zonesItem?.routerLink).toBe('/orchard/zones');
       expect(zonesItem?.isMissingContext).toBe(false);
       expect(zonesItem?.descId).toBeUndefined();
+
+      const inventoryItem = groupItem?.items?.[2];
+      expect(inventoryItem?.id).toBe('orchardInventoryItems');
+      expect(inventoryItem?.label).toBe('Kho vật tư');
+      expect(inventoryItem?.icon).toBe('pi pi-warehouse');
+      expect(inventoryItem?.routerLink).toBe(ROUTES_REGISTRY.orchardInventoryItems.router);
+      expect(inventoryItem?.isMissingContext).toBe(false);
+      expect(inventoryItem?.descId).toBeUndefined();
     });
 
     it('should build enabled static links for OrchardOwner even when orchardId is null', () => {
@@ -671,7 +705,7 @@ describe('menu-builder', () => {
       });
 
       expect(groupItem).toBeDefined();
-      expect(groupItem?.items).toHaveLength(2);
+      expect(groupItem?.items).toHaveLength(3);
 
       const boundaryItem = groupItem?.items?.find((i) => i.id === 'orchardBoundary');
       expect(boundaryItem).toBeDefined();
@@ -682,6 +716,49 @@ describe('menu-builder', () => {
       expect(zonesItem).toBeDefined();
       expect(zonesItem?.routerLink).toBe('/orchard/zones');
       expect(zonesItem?.isMissingContext).toBe(false);
+
+      const inventoryItem = groupItem?.items?.find((item) => item.id === 'orchardInventoryItems');
+      expect(inventoryItem).toBeDefined();
+      expect(inventoryItem?.routerLink).toBe('/orchard/inventory-items');
+      expect(inventoryItem?.isMissingContext).toBe(false);
+    });
+
+    it('marks inventory current and the orchard group active and expanded on the inventory URL', () => {
+      const onItemSelect = vi.fn();
+      const items = buildMenuItems(
+        ROUTES_REGISTRY,
+        orchardLabels,
+        true,
+        undefined,
+        onItemSelect,
+        (path) => path === '/orchard/inventory-items',
+        undefined,
+        undefined,
+        { userRole: 'OrchardOwner' },
+      );
+      const group = items.find((item) => item.id === 'orchardManagement');
+      expect(group?.isAncestorActive).toBe(true);
+      expect(group?.styleClass).toContain('ancestor-active');
+      expect(group?.expanded).toBe(true);
+      expect(group?.items).toHaveLength(3);
+      expect(group?.items?.filter((item) => item.isCurrentRoute)).toHaveLength(1);
+      const inventoryItem = group?.items?.find((item) => item.id === 'orchardInventoryItems');
+      expect(inventoryItem?.isCurrentRoute).toBe(true);
+      expect(inventoryItem?.styleClass).toContain('current-route');
+      inventoryItem?.command?.({ item: inventoryItem });
+      expect(onItemSelect).toHaveBeenCalledTimes(1);
+      expect(items.filter((item) => item.id === 'orchardInventoryItems')).toHaveLength(0);
+    });
+
+    it('preserves manual collapse of the orchard ancestor on the inventory URL', () => {
+      const group = buildContextualOrchardMenuItems({
+        userRole: 'OrchardOwner',
+        navLabels: orchardLabels,
+        isRouteActive: (path) => path === '/orchard/inventory-items',
+        expandedItemIds: new Set<string>(),
+      });
+      expect(group?.isAncestorActive).toBe(true);
+      expect(group?.expanded).toBe(false);
     });
 
     it('should mark active contextual child item when isRouteActive matches', () => {
@@ -702,6 +779,8 @@ describe('menu-builder', () => {
       const zonesItem = groupItem?.items?.find((i) => i.id === 'orchardZones');
       expect(zonesItem?.isCurrentRoute).toBe(false);
       expect(zonesItem?.routerLink).toBe('/orchard/zones');
+      const inventoryItem = groupItem?.items?.find((item) => item.id === 'orchardInventoryItems');
+      expect(inventoryItem?.isCurrentRoute).toBe(false);
     });
   });
 });

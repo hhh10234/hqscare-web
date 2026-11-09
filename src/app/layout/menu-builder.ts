@@ -270,7 +270,7 @@ function convertTreeToMenuItems(
 /**
  * Builds the contextual "Orchard Management" navigation group.
  * Strictly checks that userRole is 'OrchardOwner'; returns undefined for other roles or anonymous users.
- * Renders static navigable links to Orchard Boundary and Zone Management from route registry.
+ * Renders static links to Orchard Boundary, Zone Management, and Orchard Inventory from the route registry.
  *
  * @param {ContextualOrchardMenuOptions} options - Options configuring the contextual menu.
  * @returns {AppNavMenuItem | undefined} The orchard group menu item, or undefined if not OrchardOwner.
@@ -291,10 +291,12 @@ export function buildContextualOrchardMenuItems(
 
   const boundaryUrl = ROUTES_REGISTRY.orchardBoundary.router;
   const zonesUrl = ROUTES_REGISTRY.orchardZones.router;
+  const inventoryUrl = ROUTES_REGISTRY.orchardInventoryItems.router;
   const isBoundaryActive = !!options.isRouteActive?.(boundaryUrl);
   const isZonesActive = !!options.isRouteActive?.(zonesUrl);
+  const isInventoryActive = !!options.isRouteActive?.(inventoryUrl);
 
-  const isAncestorActive = isBoundaryActive || isZonesActive;
+  const isAncestorActive = isBoundaryActive || isZonesActive || isInventoryActive;
   const isExpanded =
     options.expandedItemIds !== undefined ? options.expandedItemIds.has(groupId) : isAncestorActive;
 
@@ -337,6 +339,13 @@ export function buildContextualOrchardMenuItems(
         'pi pi-th-large',
         zonesUrl,
         isZonesActive,
+      ),
+      createChildItem(
+        'orchardInventoryItems',
+        resolve('Orchard Inventory'),
+        'pi pi-warehouse',
+        ROUTES_REGISTRY.orchardInventoryItems.router,
+        isInventoryActive,
       ),
     ],
     command: () => options.onToggleExpand?.(groupId),

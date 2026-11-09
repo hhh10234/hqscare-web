@@ -1,6 +1,7 @@
 import { RouterChildModel } from '../models/router-item.model';
 
 const OWNER_ROLE = ['OrchardOwner'];
+const INPUT_PRODUCT_CATALOG_ROLES = ['CooperativeRepresentative', 'OrchardOwner'];
 
 /**
  * Single declarative registry source of truth for application routes, navigation items, and titles.
@@ -60,5 +61,22 @@ export const ROUTES_REGISTRY = {
     displayInNav: false,
     protected: true,
     role: OWNER_ROLE,
+  },
+  orchardInventoryItems: {
+    path: 'orchard/inventory-items',
+    router: '/orchard/inventory-items',
+    title: 'Orchard Inventory',
+    displayInNav: false,
+    protected: true,
+    role: OWNER_ROLE,
+  },
+  inputProducts: {
+    path: 'input-products',
+    router: '/input-products',
+    title: 'Input Product Catalog',
+    displayInNav: true,
+    icon: 'pi pi-box',
+    protected: true,
+    role: INPUT_PRODUCT_CATALOG_ROLES,
   },
 } satisfies RouterChildModel;

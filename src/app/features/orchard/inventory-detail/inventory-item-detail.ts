@@ -1,0 +1,241 @@
+import { DecimalPipe } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  input,
+  model,
+  output,
+  signal,
+} from '@angular/core';
+import { InventoryItemDto } from '@api/models/inventory-item-dto';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ConfirmationService, MessageService } from 'primeng/api';
+import { Button } from 'primeng/button';
+import { ConfirmDialog } from 'primeng/confirmdialog';
+import { Drawer } from 'primeng/drawer';
+import { Message } from 'primeng/message';
+import { Skeleton } from 'primeng/skeleton';
+import { Tag } from 'primeng/tag';
+import { ParsedInventoryItemError } from '../models/inventory-item.model';
+import { InventoryItemService } from '../services/inventory-item.service';
+
+/**
+ * Drawer component presenting detailed information, stock quantities, and status actions
+ * for a selected orchard inventory item.
+ */
+@Component({
+  selector: 'app-inventory-item-detail',
+  imports: [TranslatePipe, DecimalPipe, Drawer, Button, Tag, Message, Skeleton, ConfirmDialog],
+  providers: [ConfirmationService],
+  templateUrl: './inventory-item-detail.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class InventoryItemDetail {
+  protected readonly service = inject(InventoryItemService);
+  private readonly confirmationService = inject(ConfirmationService);
+  private readonly messageService = inject(MessageService);
+  private readonly translate = inject(TranslateService);
+
+  private openGeneration = 0;
+
+  readonly visible = model<boolean>(false);
+  readonly itemId = input<string | null>(null);
+
+  readonly editRequested = output<InventoryItemDto>();
+  readonly changed = output<void>();
+  readonly conflictDetected = output<ParsedInventoryItemError>();
+  readonly itemGone = output<void>();
+
+  readonly item = signal<InventoryItemDto | null>(null);
+  readonly loading = signal<boolean>(false);
+  readonly loadFailed = signal<boolean>(false);
+
+  protected readonly conversionFactorPattern = '1 {{package}} = {{factor}} {{unit}}';
+  protected readonly averageCostPattern = '{{amount}} đ / {{unit}}';
+
+  /**
+   * Resets component state and loads item details when the drawer is opened.
+   */
+  protected onDrawerShow(): void {
+    this.openGeneration++;
+    this.item.set(null);
+    void this.loadDetail();
+  }
+
+  /**
+   * Loads inventory item details by identifier for display in the drawer.
+   * @returns {Promise<void>} Resolves when the item request completes.
+   */
+  protected async loadDetail(): Promise<void> {
+    const generation = this.openGeneration;
+    const id = this.itemId();
+    if (!id) {
+      this.item.set(null);
+      return;
+    }
+    this.loading.set(true);
+    this.loadFailed.set(false);
+    try {
+      const result = await this.service.getById(id);
+      if (generation !== this.openGeneration) {
+        return;
+      }
+      if (result.ok) {
+        this.item.set(result.value);
+        return;
+      }
+      if (result.error.kind === 'notFound' || result.error.kind === 'orchardNotFound') {
+        this.visible.set(false);
+        this.itemGone.emit();
+        return;
+      }
+      if (result.error.kind === 'discarded') {
+        return;
+      }
+      this.item.set(null);
+      this.loadFailed.set(true);
+    } finally {
+      if (generation === this.openGeneration) {
+        this.loading.set(false);
+      }
+    }
+  }
+
+  /**
+   * Opens the confirmation dialog for retiring the current active item.
+   */
+  protected confirmRetire(): void {
+    const current = this.item();
+    if (!current || current.id !== this.itemId()) {
+      return;
+    }
+    this.confirmationService.confirm({
+      header: this.translate.instant('Retire item?'),
+      message: this.translate.instant(
+        '"{{name}}" cannot be edited until it is reactivated. Stock ({{onHand}} {{unit}}) and movement history are kept.',
+        {
+          name: current.itemName,
+          onHand: current.onHandQuantity,
+          unit: current.stockUnitName,
+        },
+      ),
+      icon: 'pi pi-exclamation-triangle',
+      acceptVisible: true,
+      rejectVisible: true,
+      acceptLabel: this.translate.instant('Retire'),
+      rejectLabel: this.translate.instant('Cancel'),
+      accept: () => {
+        void this.changeStatus(false);
+      },
+    });
+  }
+
+  /**
+   * Opens the confirmation dialog for reactivating the current retired item.
+   */
+  protected confirmReactivate(): void {
+    const current = this.item();
+    if (!current || current.id !== this.itemId()) {
+      return;
+    }
+    this.confirmationService.confirm({
+      header: this.translate.instant('Reactivate item?'),
+      message: this.translate.instant('"{{name}}" can be edited again.', {
+        name: current.itemName,
+      }),
+      icon: 'pi pi-exclamation-triangle',
+      acceptVisible: true,
+      rejectVisible: true,
+      acceptLabel: this.translate.instant('Reactivate'),
+      rejectLabel: this.translate.instant('Cancel'),
+      accept: () => {
+        void this.changeStatus(true);
+      },
+    });
+  }
+
+  /**
+   * Updates the active status of the current item and handles outcomes.
+   * @param isActive - Desired active status (true to reactivate, false to retire).
+   * @returns {Promise<void>} Resolves when status update handling completes.
+   */
+  private async changeStatus(isActive: boolean): Promise<void> {
+    const current = this.item();
+    if (!current || current.id !== this.itemId()) {
+      return;
+    }
+    const generation = this.openGeneration;
+    const result = await this.service.setStatus(current.id, isActive, current.rowVersion);
+    if (generation !== this.openGeneration) {
+      return;
+    }
+    if (result.ok) {
+      const summary = this.translate.instant(isActive ? 'Item reactivated' : 'Item retired');
+      const detail = this.translate.instant(
+        isActive
+          ? 'The item definition can be edited again.'
+          : 'You can reactivate it at any time.',
+      );
+      this.messageService.add({ severity: 'success', summary, detail });
+      await this.loadDetail();
+      if (generation !== this.openGeneration) {
+        return;
+      }
+      this.changed.emit();
+      return;
+    }
+    await this.handleMutationError(result.error, generation);
+  }
+
+  /**
+   * Emits the edit requested event with the current item detail.
+   */
+  protected onEdit(): void {
+    const current = this.item();
+    if (current && current.id === this.itemId()) {
+      this.editRequested.emit(current);
+    }
+  }
+
+  /**
+   * Processes API mutation failure outcomes according to error classification.
+   * @param error - Parsed inventory item error.
+   * @param generation - The generation token captured when mutation was initiated.
+   * @returns {Promise<void>} Resolves when error handling completes.
+   */
+  private async handleMutationError(
+    error: ParsedInventoryItemError,
+    generation: number,
+  ): Promise<void> {
+    if (generation !== this.openGeneration) {
+      return;
+    }
+    switch (error.kind) {
+      case 'conflict':
+        await this.loadDetail();
+        if (generation !== this.openGeneration) {
+          return;
+        }
+        this.conflictDetected.emit(error);
+        break;
+      case 'statusChanged':
+      case 'retired':
+        await this.loadDetail();
+        if (generation !== this.openGeneration) {
+          return;
+        }
+        this.changed.emit();
+        break;
+      case 'notFound':
+      case 'orchardNotFound':
+        this.visible.set(false);
+        this.itemGone.emit();
+        break;
+      case 'discarded':
+        break;
+      default:
+        break;
+    }
+  }
+}

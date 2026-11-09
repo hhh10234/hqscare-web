@@ -4,8 +4,8 @@ import { dirtyNavigationGuard } from '@core/routing/dirty-navigation.guard';
 import { routeFor } from '@core/routing/route-for';
 
 /**
- * Lazy routes for Orchard Boundary (UC-033) and Zone Management (UC-034).
- * Protected by authGuard for OrchardOwner role and guarded against unsaved changes by dirtyNavigationGuard.
+ * Lazy routes for Orchard Boundary (UC-033), Zone Management (UC-034), and Orchard Inventory (UC-068).
+ * Protected by authGuard for OrchardOwner; boundary and zones also use dirtyNavigationGuard.
  */
 export const ORCHARD_ROUTES: Routes = [
   routeFor(ROUTES_REGISTRY.orchardBoundary, {
@@ -16,5 +16,9 @@ export const ORCHARD_ROUTES: Routes = [
   routeFor(ROUTES_REGISTRY.orchardZones, {
     loadComponent: () => import('./zones/orchard-zones').then((m) => m.OrchardZonesComponent),
     canDeactivate: [dirtyNavigationGuard],
+  }),
+  routeFor(ROUTES_REGISTRY.orchardInventoryItems, {
+    loadComponent: () =>
+      import('./inventory-list/inventory-item-list').then((m) => m.InventoryItemList),
   }),
 ];

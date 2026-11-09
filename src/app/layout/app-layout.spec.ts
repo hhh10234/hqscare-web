@@ -491,10 +491,11 @@ describe('AppLayout', () => {
     fixture.detectChanges();
 
     const menuItems = getSidebar(fixture).menuItems();
-    // Only Home, Demo in navigation menu — logout is excluded to prevent duplication
-    expect(menuItems).toHaveLength(2);
+    // Only Home, Demo, Input Product Catalog in navigation menu — logout is excluded to prevent duplication
+    expect(menuItems).toHaveLength(3);
     expect(menuItems[0]?.label).toBe('Trang chủ');
     expect(menuItems[1]?.label).toBe('Trang mẫu');
+    expect(menuItems[2]?.routerLink).toBe('/input-products');
     expect(menuItems.find((i) => i.id === 'logout')).toBeUndefined();
 
     // 1. Trigger logout via desktop account footer native button

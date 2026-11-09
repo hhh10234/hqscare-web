@@ -1,0 +1,265 @@
+<p-confirmdialog>
+  <ng-template #message let-message>
+    <div class="flex items-center gap-3">
+      @if (message.icon) {
+        <i [class]="'p-confirmdialog-icon ' + message.icon" aria-hidden="true"></i>
+      }
+      <span class="p-confirmdialog-message">{{ message.message }}</span>
+    </div>
+  </ng-template>
+</p-confirmdialog>
+
+<p-drawer
+  [(visible)]="visible"
+  position="right"
+  [modal]="true"
+  [dismissible]="true"
+  styleClass="w-full max-w-lg"
+  (onShow)="onDrawerShow()"
+>
+  <ng-template #header>
+    @if (item(); as it) {
+      <div class="flex flex-col gap-1">
+        <div class="flex items-center gap-2">
+          <h2 class="text-lg font-bold m-0 text-color">
+            {{ it.itemName }}
+          </h2>
+          <p-tag
+            [severity]="it.status === 'Active' ? 'success' : 'secondary'"
+            [value]="(it.status === 'Active' ? 'In use' : 'Retired') | translate"
+          />
+        </div>
+        <span class="text-xs text-muted-color">
+          {{ (it.itemType === 'ConsumableMaterial' ? 'Consumable item' : 'Tool') | translate }}
+        </span>
+      </div>
+    } @else if (loading()) {
+      <div class="flex flex-col gap-2">
+        <div class="flex items-center gap-2">
+          <p-skeleton width="12rem" height="1.5rem" />
+          <p-skeleton width="4rem" height="1.5rem" />
+        </div>
+        <p-skeleton width="6rem" height="1rem" />
+      </div>
+    }
+  </ng-template>
+
+  <div class="flex flex-col gap-4 py-2">
+    @if (loading()) {
+      <div class="flex flex-col gap-3 py-2">
+        <p-skeleton width="100%" height="2rem" />
+        <p-skeleton width="100%" height="2rem" />
+        <p-skeleton width="100%" height="2rem" />
+        <p-skeleton width="100%" height="2rem" />
+        <p-skeleton width="100%" height="2rem" />
+      </div>
+    } @else if (loadFailed()) {
+      <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ "Couldn't load the item" | translate }}
+        </div>
+        <p-button type="button" [label]="'Try again' | translate" (onClick)="loadDetail()" />
+      </div>
+    } @else if (item(); as it) {
+      @if (it.status === 'Retired') {
+        <p-message severity="warn" class="w-full">
+          <div class="flex flex-col gap-1">
+            <span class="font-semibold">
+              {{ 'This item is retired' | translate }}
+            </span>
+            <span>
+              {{
+                'Its definition cannot be edited until it is reactivated. Stock and movement history are kept.'
+                  | translate
+              }}
+            </span>
+          </div>
+        </p-message>
+      }
+
+      <dl class="border border-surface rounded-lg p-4 flex flex-col gap-3 m-0">
+        @if (it.itemType === 'ConsumableMaterial') {
+          <div class="flex items-center justify-between gap-4">
+            <dt class="text-muted-color">{{ 'Linked product' | translate }}</dt>
+            <dd class="font-semibold text-color m-0">{{ it.inputProductName || '—' }}</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4">
+            <dt class="text-muted-color">{{ 'Stock unit' | translate }}</dt>
+            <dd class="font-semibold text-color m-0">{{ it.stockUnitName }}</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4">
+            <dt class="text-muted-color">{{ 'Purchase package' | translate }}</dt>
+            <dd class="font-semibold text-color m-0">{{ it.purchasePackage || '—' }}</dd>
+          </div>
+          <div class="flex items-center justify-between gap-4">
+            <dt class="text-muted-color">{{ 'Conversion factor' | translate }}</dt>
+            <dd class="font-semibold text-color m-0">
+              @if (it.purchasePackage) {
+                {{
+                  conversionFactorPattern
+                    | translate
+                      : {
+                          package: it.purchasePackage,
+                          factor: (it.conversionFactor | number: '1.0-4' : 'vi'),
+                          unit: it.stockUnitName,
+                        }
+                }}
+              } @else {
+                {{ it.conversionFactor | number: '1.0-4' : 'vi' }}
+              }
+            </dd>
+          </div>
+        } @else {
+          <div class="flex items-center justify-between gap-4">
+            <dt class="text-muted-color">{{ 'Stock unit' | translate }}</dt>
+            <dd class="font-semibold text-color m-0">{{ it.stockUnitName }}</dd>
+          </div>
+        }
+      </dl>
+
+      <div class="flex flex-col gap-2">
+        <span class="text-xs uppercase text-muted-color font-semibold">
+          {{ 'QUANTITIES ({{unit}})' | translate: { unit: it.stockUnitName } }}
+        </span>
+        <div class="grid grid-cols-3 gap-3">
+          <div
+            class="border border-surface rounded-lg p-3 flex flex-col gap-1 bg-surface-0 dark:bg-surface-900"
+          >
+            <span class="text-xs text-muted-color">{{ 'On hand' | translate }}</span>
+            <div class="flex items-baseline gap-1">
+              <span class="text-xl font-bold text-color">
+                {{ it.onHandQuantity | number: '1.0-4' : 'vi' }}
+              </span>
+              <span class="text-xs text-muted-color">{{ it.stockUnitName }}</span>
+            </div>
+          </div>
+
+          <div
+            class="border border-surface rounded-lg p-3 flex flex-col gap-1 bg-surface-0 dark:bg-surface-900"
+          >
+            <span class="text-xs text-muted-color">{{ 'Reserved' | translate }}</span>
+            <div class="flex items-baseline gap-1">
+              <span class="text-xl font-bold text-color">
+                {{ it.reservedQuantity | number: '1.0-4' : 'vi' }}
+              </span>
+              <span class="text-xs text-muted-color">{{ it.stockUnitName }}</span>
+            </div>
+          </div>
+
+          <div
+            class="border border-primary rounded-lg p-3 flex flex-col gap-1 bg-surface-0 dark:bg-surface-900"
+          >
+            <span class="text-xs text-muted-color">{{ 'Available' | translate }}</span>
+            <div class="flex items-baseline gap-1">
+              <span class="text-xl font-bold text-primary">
+                {{ it.availableQuantity | number: '1.0-4' : 'vi' }}
+              </span>
+              <span class="text-xs text-muted-color">{{ it.stockUnitName }}</span>
+            </div>
+          </div>
+
+          @if (it.itemType === 'ReusableTool') {
+            <div
+              class="border border-surface rounded-lg p-3 flex flex-col gap-1 bg-surface-0 dark:bg-surface-900"
+            >
+              <span class="text-xs text-muted-color">{{ 'Damaged' | translate }}</span>
+              <div class="flex items-baseline gap-1">
+                <span class="text-xl font-bold text-color">
+                  {{ it.damagedQuantity | number: '1.0-4' : 'vi' }}
+                </span>
+                <span class="text-xs text-muted-color">{{ it.stockUnitName }}</span>
+              </div>
+            </div>
+
+            <div
+              class="border border-surface rounded-lg p-3 flex flex-col gap-1 bg-surface-0 dark:bg-surface-900"
+            >
+              <span class="text-xs text-muted-color">{{ 'Lost' | translate }}</span>
+              <div class="flex items-baseline gap-1">
+                <span class="text-xl font-bold text-color">
+                  {{ it.lostQuantity | number: '1.0-4' : 'vi' }}
+                </span>
+                <span class="text-xs text-muted-color">{{ it.stockUnitName }}</span>
+              </div>
+            </div>
+
+            <div
+              class="border border-surface rounded-lg p-3 flex flex-col gap-1 bg-surface-0 dark:bg-surface-900"
+            >
+              <span class="text-xs text-muted-color">{{ 'Disposed' | translate }}</span>
+              <div class="flex items-baseline gap-1">
+                <span class="text-xl font-bold text-color">
+                  {{ it.retiredQuantity | number: '1.0-4' : 'vi' }}
+                </span>
+                <span class="text-xs text-muted-color">{{ it.stockUnitName }}</span>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+
+      <dl class="border border-surface rounded-lg p-4 flex flex-col gap-3 m-0">
+        <div class="flex items-center justify-between gap-4">
+          <dt class="text-muted-color">{{ 'Average cost' | translate }}</dt>
+          <dd class="font-semibold text-color m-0">
+            @if (it.weightedAverageCost === null) {
+              <span class="text-muted-color font-normal">{{ 'Not available' | translate }}</span>
+            } @else {
+              <span>
+                {{
+                  averageCostPattern
+                    | translate
+                      : {
+                          amount: (it.weightedAverageCost | number: '1.0-0' : 'vi'),
+                          unit: it.stockUnitName,
+                        }
+                }}
+              </span>
+            }
+          </dd>
+        </div>
+      </dl>
+
+      <p-message severity="info" class="w-full">
+        {{
+          'Quantities and cost change only through stock receipts, usage or stock counts.'
+            | translate
+        }}
+      </p-message>
+    }
+  </div>
+
+  <ng-template #footer>
+    @if (!loading() && item(); as it) {
+      <div class="flex items-center justify-end w-full gap-2">
+        @if (it.status === 'Active') {
+          <p-button
+            type="button"
+            icon="pi pi-power-off"
+            [label]="'Retire' | translate"
+            severity="secondary"
+            [outlined]="true"
+            [disabled]="service.saving()"
+            (onClick)="confirmRetire()"
+          />
+          <p-button
+            type="button"
+            icon="pi pi-pencil"
+            [label]="'Edit' | translate"
+            [disabled]="service.saving()"
+            (onClick)="onEdit()"
+          />
+        } @else {
+          <p-button
+            type="button"
+            icon="pi pi-replay"
+            [label]="'Reactivate' | translate"
+            [disabled]="service.saving()"
+            (onClick)="confirmReactivate()"
+          />
+        }
+      </div>
+    }
+  </ng-template>
+</p-drawer>
