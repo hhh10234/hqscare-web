@@ -3,5 +3,6 @@
   "input": "openapi/openapi.json",
   "output": "src/app/core/api",
   "removeStaleFiles": true,
-  "endOfLineStyle": "lf"
+  "endOfLineStyle": "lf",
+  "ignoreUnusedModels": false
 }
