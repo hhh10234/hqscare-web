@@ -36,3 +36,9 @@ export const HAS_BEEN_REPLAYED = new HttpContextToken<boolean>(() => false);
  * Context token holding the exact Bearer token string attached to the request header.
  */
 export const ATTACHED_BEARER_TOKEN = new HttpContextToken<string | null>(() => null);
+
+/**
+ * Context token carrying an ownership validation callback for password reset HTTP requests.
+ * Evaluated before displaying deferred toast errors to ensure caller context is still mounted and current.
+ */
+export const RESET_REQUEST_OWNERSHIP = new HttpContextToken<(() => boolean) | null>(() => null);

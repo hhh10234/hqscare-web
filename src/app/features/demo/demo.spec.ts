@@ -2,7 +2,7 @@ import { DATE_PIPE_DEFAULT_OPTIONS, registerLocaleData } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import localeVi from '@angular/common/locales/vi';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { LanguageService } from '@core/i18n/language.service';
@@ -322,12 +322,16 @@ describe('Demo', () => {
   });
 
   afterEach(() => {
-    const reqs = httpTesting.match('/i18n/vi.json');
-    for (const r of reqs) {
-      r.flush(mockTranslations);
+    try {
+      const reqs = httpTesting.match('/i18n/vi.json');
+      for (const r of reqs) {
+        r.flush(mockTranslations);
+      }
+      httpTesting.verify();
+    } finally {
+      TestBed.resetTestingModule();
+      vi.unstubAllGlobals();
     }
-    httpTesting.verify();
-    TestBed.resetTestingModule();
   });
 
   it('should create the demo component', () => {
@@ -338,6 +342,7 @@ describe('Demo', () => {
 
   it('should render initial count as 0 zoneless', async () => {
     const fixture = TestBed.createComponent(Demo);
+    TestBed.tick();
     await fixture.whenStable();
     const compiled: HTMLElement = fixture.nativeElement;
     const countDisplay = compiled.querySelector('.count-display');
@@ -811,81 +816,110 @@ describe('Demo', () => {
     });
 
     it('should open and close confirmation dialog via native action buttons', async () => {
-      const fixture = TestBed.createComponent(Demo);
-      await fixture.whenStable();
-      const compiled: HTMLElement = fixture.nativeElement;
-
-      expect(fixture.componentInstance['dialogVisible']()).toBe(false);
-      expect(document.querySelector('.p-dialog')).toBeNull();
-
-      const openBtn = compiled.querySelector<HTMLButtonElement>('#open-dialog-button button');
-      expect(openBtn).toBeTruthy();
-      openBtn?.click();
-      await fixture.whenStable();
-
-      expect(fixture.componentInstance['dialogVisible']()).toBe(true);
-      const dialogEl = document.querySelector('.p-dialog');
-      expect(dialogEl).toBeTruthy();
-
-      // Close dialog via native cancel button inside dialog footer
-      const cancelBtn = document.querySelector<HTMLButtonElement>('#dialog-cancel-button button');
-      expect(cancelBtn).toBeTruthy();
-      cancelBtn?.click();
-      await fixture.whenStable();
-
-      expect(fixture.componentInstance['dialogVisible']()).toBe(false);
-      expect(document.querySelector('.p-dialog')).toBeNull();
-      expect(document.activeElement).toBe(openBtn);
-
-      // Open again and close via native confirm button inside dialog footer
-      openBtn?.click();
-      await fixture.whenStable();
-      expect(fixture.componentInstance['dialogVisible']()).toBe(true);
-      expect(document.querySelector('.p-dialog')).toBeTruthy();
-
-      const confirmBtn = document.querySelector<HTMLButtonElement>('#dialog-confirm-button button');
-      expect(confirmBtn).toBeTruthy();
-      confirmBtn?.click();
-      await fixture.whenStable();
-
-      expect(fixture.componentInstance['dialogVisible']()).toBe(false);
-      expect(document.querySelector('.p-dialog')).toBeNull();
-      expect(document.activeElement).toBe(openBtn);
-
-      // Open again and close via header close 'X' button
-      openBtn?.click();
-      await fixture.whenStable();
-      expect(fixture.componentInstance['dialogVisible']()).toBe(true);
-      expect(document.querySelector('.p-dialog')).toBeTruthy();
-
-      const closeXBtn = document.querySelector<HTMLButtonElement>('.p-dialog-close-button');
-      expect(closeXBtn).toBeTruthy();
-      closeXBtn?.click();
-      await fixture.whenStable();
-
-      expect(fixture.componentInstance['dialogVisible']()).toBe(false);
-      expect(document.querySelector('.p-dialog')).toBeNull();
-      expect(document.activeElement).toBe(openBtn);
-
-      // Open again and close via Escape key press
-      openBtn?.click();
-      await fixture.whenStable();
-      expect(fixture.componentInstance['dialogVisible']()).toBe(true);
-      expect(document.querySelector('.p-dialog')).toBeTruthy();
-
-      document.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'Escape',
-          code: 'Escape',
-          bubbles: true,
-          cancelable: true,
-        }),
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockImplementation((query: string) => ({
+          matches: query.includes('prefers-reduced-motion'),
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        })),
       );
-      await fixture.whenStable();
 
-      expect(fixture.componentInstance['dialogVisible']()).toBe(false);
-      expect(document.querySelector('.p-dialog')).toBeNull();
-      expect(document.activeElement).toBe(openBtn);
+      let fixture: ComponentFixture<Demo> | undefined;
+      try {
+        fixture = TestBed.createComponent(Demo);
+        TestBed.tick();
+        await fixture.whenStable();
+        const compiled: HTMLElement = fixture.nativeElement;
+
+        expect(fixture.componentInstance['dialogVisible']()).toBe(false);
+        expect(document.querySelector('.p-dialog')).toBeNull();
+
+        const openBtn = compiled.querySelector<HTMLButtonElement>('#open-dialog-button button');
+        expect(openBtn).toBeTruthy();
+        openBtn?.click();
+        TestBed.tick();
+        await fixture.whenStable();
+
+        expect(fixture.componentInstance['dialogVisible']()).toBe(true);
+        const dialogEl = document.querySelector('.p-dialog');
+        expect(dialogEl).toBeTruthy();
+
+        // Close dialog via native cancel button inside dialog footer
+        const cancelBtn = document.querySelector<HTMLButtonElement>('#dialog-cancel-button button');
+        expect(cancelBtn).toBeTruthy();
+        cancelBtn?.click();
+        TestBed.tick();
+        await fixture.whenStable();
+
+        expect(fixture.componentInstance['dialogVisible']()).toBe(false);
+        expect(document.querySelector('.p-dialog')).toBeNull();
+        expect(document.activeElement).toBe(openBtn);
+
+        // Open again and close via native confirm button inside dialog footer
+        openBtn?.click();
+        TestBed.tick();
+        await fixture.whenStable();
+        expect(fixture.componentInstance['dialogVisible']()).toBe(true);
+        expect(document.querySelector('.p-dialog')).toBeTruthy();
+
+        const confirmBtn = document.querySelector<HTMLButtonElement>(
+          '#dialog-confirm-button button',
+        );
+        expect(confirmBtn).toBeTruthy();
+        confirmBtn?.click();
+        TestBed.tick();
+        await fixture.whenStable();
+
+        expect(fixture.componentInstance['dialogVisible']()).toBe(false);
+        expect(document.querySelector('.p-dialog')).toBeNull();
+        expect(document.activeElement).toBe(openBtn);
+
+        // Open again and close via header close 'X' button
+        openBtn?.click();
+        TestBed.tick();
+        await fixture.whenStable();
+        expect(fixture.componentInstance['dialogVisible']()).toBe(true);
+        expect(document.querySelector('.p-dialog')).toBeTruthy();
+
+        const closeXBtn = document.querySelector<HTMLButtonElement>('.p-dialog-close-button');
+        expect(closeXBtn).toBeTruthy();
+        closeXBtn?.click();
+        TestBed.tick();
+        await fixture.whenStable();
+
+        expect(fixture.componentInstance['dialogVisible']()).toBe(false);
+        expect(document.querySelector('.p-dialog')).toBeNull();
+        expect(document.activeElement).toBe(openBtn);
+
+        // Open again and close via Escape key press
+        openBtn?.click();
+        await fixture.whenStable();
+        expect(fixture.componentInstance['dialogVisible']()).toBe(true);
+        expect(document.querySelector('.p-dialog')).toBeTruthy();
+
+        document.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Escape',
+            code: 'Escape',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        await fixture.whenStable();
+
+        expect(fixture.componentInstance['dialogVisible']()).toBe(false);
+        expect(document.querySelector('.p-dialog')).toBeNull();
+        expect(document.activeElement).toBe(openBtn);
+      } finally {
+        fixture?.destroy();
+        vi.unstubAllGlobals();
+      }
     });
 
     it('should apply tabular-nums class to numerical and currency data cells across all rows', async () => {

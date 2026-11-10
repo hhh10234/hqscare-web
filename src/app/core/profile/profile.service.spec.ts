@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
+import { environment } from '@env/environment';
 import { provideApiConfiguration } from '@api/api-configuration';
 import { UserProfileDto } from '@api/models/user-profile-dto';
 import { AuthService } from '@core/auth/auth.service';
@@ -12,6 +13,7 @@ import { bearerInterceptor } from '@core/http/bearer.interceptor';
 import { ProfileService } from './profile.service';
 
 describe('ProfileService', () => {
+  const apiBase = environment.apiBaseUrl;
   let service: ProfileService;
   let httpTesting: HttpTestingController;
   let tokenStorage: TokenStorageService;
@@ -47,7 +49,7 @@ describe('ProfileService', () => {
       providers: [
         provideHttpClient(withInterceptors([bearerInterceptor])),
         provideHttpClientTesting(),
-        provideApiConfiguration('https://localhost:54021'),
+        provideApiConfiguration(apiBase),
         { provide: AuthService, useValue: mockAuthService },
         TokenStorageService,
         ProfileService,
@@ -72,7 +74,7 @@ describe('ProfileService', () => {
     expect(service.isLoading()).toBe(false);
     expect(service.hasError()).toBe(false);
 
-    httpTesting.expectNone('https://localhost:54021/api/account/me');
+    httpTesting.expectNone(`${apiBase}/api/account/me`);
   });
 
   it('should dispatch GET /api/account/me when authenticated and update signals on success', () => {
@@ -87,7 +89,7 @@ describe('ProfileService', () => {
     expect(service.profile()).toBeNull();
     expect(service.hasError()).toBe(false);
 
-    const req = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req = httpTesting.expectOne(`${apiBase}/api/account/me`);
     expect(req.request.method).toBe('GET');
     expect(req.request.headers.get('Authorization')).toBe('Bearer initial-token');
 
@@ -106,7 +108,7 @@ describe('ProfileService', () => {
     sessionStateSignal.set('authenticated');
     TestBed.flushEffects();
 
-    const req = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req = httpTesting.expectOne(`${apiBase}/api/account/me`);
     req.flush({
       ...mockProfile,
       role: '   ',
@@ -123,7 +125,7 @@ describe('ProfileService', () => {
     sessionStateSignal.set('authenticated');
     TestBed.flushEffects();
 
-    const req = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req = httpTesting.expectOne(`${apiBase}/api/account/me`);
     req.flush(mockProfile);
 
     // Profile is loaded for epoch 1
@@ -145,7 +147,7 @@ describe('ProfileService', () => {
 
     // Now flush effects to allow network effect to run for epoch 2
     TestBed.flushEffects();
-    const req2 = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req2 = httpTesting.expectOne(`${apiBase}/api/account/me`);
     expect(service.isLoading()).toBe(true);
 
     req2.flush({
@@ -167,7 +169,7 @@ describe('ProfileService', () => {
     sessionStateSignal.set('authenticated');
     TestBed.flushEffects();
 
-    const req1 = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req1 = httpTesting.expectOne(`${apiBase}/api/account/me`);
     expect(service.isLoading()).toBe(true);
 
     // Increment epoch while loading
@@ -177,7 +179,7 @@ describe('ProfileService', () => {
     TestBed.flushEffects();
     expect(req1.cancelled).toBe(true); // Prior in-flight request was cancelled
 
-    const req2 = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req2 = httpTesting.expectOne(`${apiBase}/api/account/me`);
 
     // 2. Error masking
     req2.flush('Server Error', { status: 500, statusText: 'Internal Server Error' });
@@ -189,7 +191,7 @@ describe('ProfileService', () => {
     expect(service.hasError()).toBe(false); // Synchronously masked!
 
     TestBed.flushEffects();
-    const req3 = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req3 = httpTesting.expectOne(`${apiBase}/api/account/me`);
     req3.flush(mockProfile);
     expect(service.hasError()).toBe(false);
     expect(service.username()).toBe('testcoop');
@@ -200,7 +202,7 @@ describe('ProfileService', () => {
     sessionStateSignal.set('authenticated');
     TestBed.flushEffects();
 
-    const req = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req = httpTesting.expectOne(`${apiBase}/api/account/me`);
     expect(req.cancelled).toBe(false);
 
     // User logs out
@@ -218,7 +220,7 @@ describe('ProfileService', () => {
     sessionStateSignal.set('authenticated');
     TestBed.flushEffects();
 
-    const req = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req = httpTesting.expectOne(`${apiBase}/api/account/me`);
     req.flush(mockProfile);
     expect(service.username()).toBe('testcoop');
 
@@ -227,7 +229,7 @@ describe('ProfileService', () => {
     TestBed.flushEffects();
 
     // MUST NOT send a duplicate request
-    httpTesting.expectNone('https://localhost:54021/api/account/me');
+    httpTesting.expectNone(`${apiBase}/api/account/me`);
     expect(service.username()).toBe('testcoop');
   });
 
@@ -236,7 +238,7 @@ describe('ProfileService', () => {
     sessionStateSignal.set('authenticated');
     TestBed.flushEffects();
 
-    const req = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req = httpTesting.expectOne(`${apiBase}/api/account/me`);
     expect(req.cancelled).toBe(false);
     expect(service.isLoading()).toBe(true);
 
@@ -246,7 +248,7 @@ describe('ProfileService', () => {
 
     // MUST NOT cancel existing request or dispatch duplicate
     expect(req.cancelled).toBe(false);
-    httpTesting.expectNone('https://localhost:54021/api/account/me');
+    httpTesting.expectNone(`${apiBase}/api/account/me`);
 
     req.flush(mockProfile);
 
@@ -260,7 +262,7 @@ describe('ProfileService', () => {
     sessionStateSignal.set('authenticated');
     TestBed.flushEffects();
 
-    const req = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req = httpTesting.expectOne(`${apiBase}/api/account/me`);
     req.flush('Internal Server Error', { status: 500, statusText: 'Internal Server Error' });
 
     expect(service.hasError()).toBe(true);
@@ -271,7 +273,7 @@ describe('ProfileService', () => {
     TestBed.flushEffects();
 
     // MUST NOT retry on error within same epoch
-    httpTesting.expectNone('https://localhost:54021/api/account/me');
+    httpTesting.expectNone(`${apiBase}/api/account/me`);
     expect(service.hasError()).toBe(true);
   });
 
@@ -280,7 +282,7 @@ describe('ProfileService', () => {
     sessionStateSignal.set('authenticated');
     TestBed.flushEffects();
 
-    const req = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req = httpTesting.expectOne(`${apiBase}/api/account/me`);
     // Simulate network error (status 0, ProgressEvent)
     req.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
 
@@ -292,7 +294,7 @@ describe('ProfileService', () => {
     TestBed.flushEffects();
 
     // MUST NOT retry on network error within same epoch
-    httpTesting.expectNone('https://localhost:54021/api/account/me');
+    httpTesting.expectNone(`${apiBase}/api/account/me`);
     expect(service.hasError()).toBe(true);
   });
 
@@ -318,11 +320,11 @@ describe('ProfileService', () => {
     expect(l1).toBe(true);
 
     // Exactly one request was dispatched
-    const req = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req = httpTesting.expectOne(`${apiBase}/api/account/me`);
     req.flush(mockProfile);
 
     expect(service.username()).toBe('testcoop');
-    httpTesting.expectNone('https://localhost:54021/api/account/me');
+    httpTesting.expectNone(`${apiBase}/api/account/me`);
   });
 
   it('should handle HTTP error gracefully without losing currentRole fallback', () => {
@@ -331,7 +333,7 @@ describe('ProfileService', () => {
     sessionStateSignal.set('authenticated');
     TestBed.flushEffects();
 
-    const req = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req = httpTesting.expectOne(`${apiBase}/api/account/me`);
     req.flush('Failed to fetch profile', { status: 500, statusText: 'Internal Server Error' });
 
     expect(service.isLoading()).toBe(false);
@@ -347,7 +349,7 @@ describe('ProfileService', () => {
     sessionStateSignal.set('authenticated');
     TestBed.flushEffects();
 
-    const req1 = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req1 = httpTesting.expectOne(`${apiBase}/api/account/me`);
     expect(req1.cancelled).toBe(false);
 
     // Force transition to epoch 2
@@ -357,7 +359,7 @@ describe('ProfileService', () => {
     // Prior request is cancelled via activeSub.unsubscribe()
     expect(req1.cancelled).toBe(true);
 
-    const req2 = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req2 = httpTesting.expectOne(`${apiBase}/api/account/me`);
     expect(req2.cancelled).toBe(false);
 
     const newProfile: UserProfileDto = {
@@ -376,7 +378,7 @@ describe('ProfileService', () => {
     sessionStateSignal.set('authenticated');
     TestBed.flushEffects();
 
-    const req1 = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req1 = httpTesting.expectOne(`${apiBase}/api/account/me`);
     expect(req1.cancelled).toBe(false);
 
     // Transition to epoch 2
@@ -389,7 +391,7 @@ describe('ProfileService', () => {
     TestBed.flushEffects();
     expect(req1.cancelled).toBe(true);
 
-    const req2 = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req2 = httpTesting.expectOne(`${apiBase}/api/account/me`);
     req2.flush({
       ...mockProfile,
       id: 'user-epoch-2',
@@ -407,7 +409,7 @@ describe('ProfileService', () => {
     sessionStateSignal.set('authenticated');
     TestBed.flushEffects();
 
-    const req1 = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req1 = httpTesting.expectOne(`${apiBase}/api/account/me`);
     expect(req1.cancelled).toBe(false);
 
     // Transition to epoch 2
@@ -434,7 +436,7 @@ describe('ProfileService', () => {
 
     // Now flushEffects executes effect for epoch 2
     TestBed.flushEffects();
-    const req2 = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req2 = httpTesting.expectOne(`${apiBase}/api/account/me`);
     expect(service.isLoading()).toBe(true);
 
     const epoch2Profile: UserProfileDto = {
@@ -455,7 +457,7 @@ describe('ProfileService', () => {
     sessionStateSignal.set('authenticated');
     TestBed.flushEffects();
 
-    const req1 = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req1 = httpTesting.expectOne(`${apiBase}/api/account/me`);
     expect(req1.cancelled).toBe(false);
 
     // Transition to epoch 2
@@ -473,7 +475,7 @@ describe('ProfileService', () => {
 
     // Now flushEffects executes effect for epoch 2
     TestBed.flushEffects();
-    const req2 = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req2 = httpTesting.expectOne(`${apiBase}/api/account/me`);
     expect(service.isLoading()).toBe(true);
 
     const epoch2Profile: UserProfileDto = {
@@ -494,7 +496,7 @@ describe('ProfileService', () => {
     sessionStateSignal.set('authenticated');
     TestBed.flushEffects();
 
-    const req = httpTesting.expectOne('https://localhost:54021/api/account/me');
+    const req = httpTesting.expectOne(`${apiBase}/api/account/me`);
     expect(req.cancelled).toBe(false);
 
     service.ngOnDestroy();

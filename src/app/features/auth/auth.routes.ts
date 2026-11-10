@@ -32,7 +32,19 @@ export const AUTH_ROUTES: Routes = [
     loadComponent: () => import('./login/login').then((m) => m.Login),
   }),
 
-  // 3. Technical redirect for backward compatibility (/login)
+  // 3. Leaf route for ForgotPassword
+  routeFor(ROUTES_REGISTRY.forgotPassword, {
+    loadComponent: () =>
+      import('./password-recovery/forgot-password/forgot-password').then((m) => m.ForgotPassword),
+  }),
+
+  // 4. Leaf route for ResetPassword
+  routeFor(ROUTES_REGISTRY.resetPassword, {
+    loadComponent: () =>
+      import('./password-recovery/reset-password/reset-password').then((m) => m.ResetPassword),
+  }),
+
+  // 5. Technical redirect for backward compatibility (/login)
   {
     path: 'login',
     pathMatch: 'full',

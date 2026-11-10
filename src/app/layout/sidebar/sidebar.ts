@@ -1,73 +1,66 @@
 import {
-  AfterViewInit,
-  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
   effect,
   ElementRef,
+  HostListener,
   inject,
   input,
   output,
   signal,
+  untracked,
   ViewChild,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router } from '@angular/router';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
 import { SITE_IDENTITY } from '@core/constants/site-identity.constants';
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { RouterChildModel } from '@core/routing/models/router-item.model';
-import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { TranslateService } from '@ngx-translate/core';
 import { Avatar } from 'primeng/avatar';
 import { Button, ButtonProps } from 'primeng/button';
 import { Drawer } from 'primeng/drawer';
 import { PanelMenu } from 'primeng/panelmenu';
-import { Tooltip } from 'primeng/tooltip';
 import { filter, fromEvent, merge } from 'rxjs';
 import { ProfileService } from '@core/profile/profile.service';
 import { getRoleDisplayKey } from '@core/auth/utils/role-label.util';
 
-import { analyzeActiveRoute, AppNavMenuItem, buildMenuItems } from '../menu-builder';
+import {
+  analyzeActiveRoute,
+  AppNavMenuItem,
+  buildMenuItems,
+  ORCHARD_CHILD_DESCRIPTORS,
+} from '../menu-builder';
 
 /**
  * State of the mobile Drawer lifecycle.
  */
 type DrawerState = 'closed' | 'opening' | 'open' | 'closing';
 
-/**
- * Context provided by PrimeNG PanelMenu PassThrough options for items and headers.
- */
-export interface PanelMenuContext {
-  /** The navigation item being rendered. */
-  item?: AppNavMenuItem;
-  /** Index of the item within its parent container. */
-  index?: number;
-  /** Whether the item is currently expanded. */
-  active?: boolean;
-  /** Whether the item currently has keyboard focus. */
-  focused?: boolean;
-  /** Whether the item is disabled. */
-  disabled?: boolean;
-}
+const EXACT_MATCH = {
+  paths: 'exact',
+  queryParams: 'ignored',
+  fragment: 'ignored',
+  matrixParams: 'ignored',
+} as const;
+
+const TRANSPARENT_BG = 'border-none bg-transparent';
+const ROUNDED_ITEM_PT = { class: `${TRANSPARENT_BG} rounded-md` };
+const TRANSPARENT_PT = { class: TRANSPARENT_BG };
 
 /**
- * Options passed to PrimeNG PanelMenu link PassThrough callbacks.
+ * Context options passed into PrimeNG PanelMenu PassThrough callbacks.
  */
-export interface PanelMenuLinkOptions {
-  /** Render context including the current menu item. */
-  context?: PanelMenuContext;
-}
-
-/**
- * Authoritative Design Tokens for PrimeNG PanelMenu.
- */
-export interface PanelMenuDesignTokens {
-  panel: {
-    borderWidth: string;
-    borderColor: string;
-    borderRadius: string;
-    padding: string;
+export interface PanelMenuPassThroughOption {
+  context?: {
+    item?: {
+      id?: string;
+      routerLink?: string;
+    };
   };
 }
 
@@ -79,143 +72,98 @@ export interface PanelMenuPassThrough {
   panel: { class: string };
   header: { class: string };
   headerContent: { class: string };
-  headerLink: (options?: PanelMenuLinkOptions) => {
+  headerLink: (options?: PanelMenuPassThroughOption) => {
     'aria-current': string | null;
     'data-route-id'?: string;
   };
-  headerlink: (options?: PanelMenuLinkOptions) => {
+  headerlink: (options?: PanelMenuPassThroughOption) => {
     'aria-current': string | null;
     'data-route-id'?: string;
   };
   item: { class: string };
   itemContent: { class: string };
   itemcontent: { class: string };
-  itemLink: (options?: PanelMenuLinkOptions) => {
+  itemLink: (options?: PanelMenuPassThroughOption) => {
     'aria-current': string | null;
     'data-route-id'?: string;
     class: string;
   };
-  itemlink: (options?: PanelMenuLinkOptions) => {
+  itemlink: (options?: PanelMenuPassThroughOption) => {
     'aria-current': string | null;
     'data-route-id'?: string;
     class: string;
   };
-  submenuIcon: (options?: PanelMenuLinkOptions) => { class: string };
-  submenuicon: (options?: PanelMenuLinkOptions) => { class: string };
+  submenuIcon: (options?: PanelMenuPassThroughOption) => { class: string };
+  submenuicon: (options?: PanelMenuPassThroughOption) => { class: string };
+  headerIcon: (options?: PanelMenuPassThroughOption) => { class: string };
+  itemIcon: (options?: PanelMenuPassThroughOption) => { class: string };
 }
 
 /**
- * Builds authoritative borderless Design Tokens for PrimeNG PanelMenu.
- *
- * @returns {PanelMenuDesignTokens} Design Tokens configuration object.
- */
-export function createPanelMenuDt(): PanelMenuDesignTokens {
-  return {
-    panel: {
-      borderWidth: '0',
-      borderColor: 'transparent',
-      borderRadius: '0.375rem',
-      padding: '0',
-    },
-  };
-}
-
-/**
- * Builds authoritative PassThrough configuration for PrimeNG PanelMenu.
+ * Authoritative PassThrough configuration factory for PrimeNG PanelMenu.
  *
  * @param {string | undefined} activeId - The currently active route identifier.
- * @param {ReadonlySet<string>} ancestorIds - The ancestor route identifiers of the active route.
+ * @param {ReadonlySet<string>} [ancestorIds] - The ancestor route identifiers of the active route.
  * @returns {PanelMenuPassThrough} PassThrough configuration object.
  */
 export function createPanelMenuPt(
-  activeId: string | undefined,
-  ancestorIds: ReadonlySet<string>,
+  activeId?: string,
+  ancestorIds?: ReadonlySet<string>,
 ): PanelMenuPassThrough {
+  const isCur = (o?: { context?: { item?: { id?: string; routerLink?: string } } }): boolean =>
+    !!activeId && !!o?.context?.item?.routerLink && o?.context?.item?.id === activeId;
+  const linkFn = (o?: { context?: { item?: { id?: string; routerLink?: string } } }) => ({
+    'aria-current': isCur(o) ? 'page' : null,
+    'data-route-id': o?.context?.item?.id,
+    class: 'focus-visible:ring-2 focus-visible:ring-primary',
+  });
+  const iconFn = (o?: { context?: { item?: { id?: string } } }) => {
+    const id = o?.context?.item?.id;
+    return {
+      class: isCur(o)
+        ? 'text-primary-contrast'
+        : id && ancestorIds?.has(id)
+          ? 'text-primary'
+          : 'text-surface-500',
+    };
+  };
+  const submenuFn = (o?: { context?: { item?: { id?: string } } }) => ({
+    class: `order-last ms-auto ${iconFn(o).class}`,
+  });
   return {
-    root: {
-      class: 'border-0 border-none bg-transparent',
-    },
-    panel: {
-      class: 'border-0 border-none bg-transparent mb-1',
-    },
+    root: { class: `${TRANSPARENT_BG} w-full` },
+    panel: { class: `${TRANSPARENT_BG} mb-1` },
     header: {
-      class:
-        'border-0 border-none bg-transparent rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-surface-900 transition-colors',
+      class: `${TRANSPARENT_BG} rounded-md focus-visible:ring-2 focus-visible:ring-primary`,
     },
-    headerContent: {
-      class: 'border-0 border-none bg-transparent rounded-md',
-    },
-    headerLink: (options?: PanelMenuLinkOptions) => {
-      const item = options?.context?.item;
-      const isCurrent = !!activeId && !!item?.routerLink && item?.id === activeId;
-      return {
-        'aria-current': isCurrent ? 'page' : null,
-        'data-route-id': item?.id,
-      };
-    },
-    headerlink: (options?: PanelMenuLinkOptions) => {
-      const item = options?.context?.item;
-      const isCurrent = !!activeId && !!item?.routerLink && item?.id === activeId;
-      return {
-        'aria-current': isCurrent ? 'page' : null,
-        'data-route-id': item?.id,
-      };
-    },
-    item: {
-      class: 'border-0 border-none bg-transparent',
-    },
-    itemContent: {
-      class: 'border-0 border-none bg-transparent rounded-md',
-    },
-    itemcontent: {
-      class: 'border-0 border-none bg-transparent rounded-md',
-    },
-    itemLink: (options?: PanelMenuLinkOptions) => {
-      const item = options?.context?.item;
-      const isCurrent = !!activeId && !!item?.routerLink && item?.id === activeId;
-      return {
-        'aria-current': isCurrent ? 'page' : null,
-        'data-route-id': item?.id,
-        class:
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-surface-900 transition-colors',
-      };
-    },
-    itemlink: (options?: PanelMenuLinkOptions) => {
-      const item = options?.context?.item;
-      const isCurrent = !!activeId && !!item?.routerLink && item?.id === activeId;
-      return {
-        'aria-current': isCurrent ? 'page' : null,
-        'data-route-id': item?.id,
-        class:
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 dark:focus-visible:ring-offset-surface-900 transition-colors',
-      };
-    },
-    submenuIcon: (options?: PanelMenuLinkOptions) => {
-      const item = options?.context?.item;
-      const isCurrent = !!activeId && !!item?.routerLink && item?.id === activeId;
-      const isAncestor = !!item?.id && ancestorIds.has(item.id);
-      return {
-        class: isCurrent
-          ? 'text-primary-contrast'
-          : isAncestor
-            ? 'text-primary dark:text-primary-300'
-            : 'text-surface-500 dark:text-surface-400',
-      };
-    },
-    submenuicon: (options?: PanelMenuLinkOptions) => {
-      const item = options?.context?.item;
-      const isCurrent = !!activeId && !!item?.routerLink && item?.id === activeId;
-      const isAncestor = !!item?.id && ancestorIds.has(item.id);
-      return {
-        class: isCurrent
-          ? 'text-primary-contrast'
-          : isAncestor
-            ? 'text-primary dark:text-primary-300'
-            : 'text-surface-500 dark:text-surface-400',
-      };
-    },
+    headerContent: ROUNDED_ITEM_PT,
+    item: TRANSPARENT_PT,
+    itemContent: ROUNDED_ITEM_PT,
+    itemcontent: ROUNDED_ITEM_PT,
+    headerLink: linkFn,
+    headerlink: linkFn,
+    itemLink: linkFn,
+    itemlink: linkFn,
+    submenuIcon: submenuFn,
+    submenuicon: submenuFn,
+    headerIcon: iconFn,
+    itemIcon: iconFn,
   };
 }
+
+const DRAWER_PT = {
+  mask: { 'aria-hidden': 'true' },
+  header: { class: 'p-4 border-b border-surface flex items-center justify-between min-h-14' },
+  content: { class: 'p-0 overflow-y-auto' },
+  footer: { class: 'p-0 border-t border-surface' },
+  root: {
+    id: 'app-mobile-drawer',
+    'aria-modal': 'true',
+  },
+};
+
+const ITEM_LINK_BASE =
+  'p-panelmenu-item-link flex items-center gap-2 w-full rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary';
 
 /**
  * Sidebar navigation component.
@@ -224,12 +172,12 @@ export function createPanelMenuPt(
  */
 @Component({
   selector: 'app-sidebar',
-  imports: [PanelMenu, Drawer, Button, Avatar, Tooltip, TranslatePipe],
+  imports: [PanelMenu, Drawer, Button, Avatar, RouterLink, NgTemplateOutlet],
   templateUrl: './sidebar.html',
   styles: [':host { display: contents; }'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class Sidebar implements AfterViewInit {
+export class Sidebar {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly translateService = inject(TranslateService);
@@ -256,6 +204,11 @@ export class Sidebar implements AfterViewInit {
   protected readonly currentUrl = signal(this.router.url);
   public readonly expandedItemIds = signal<Set<string>>(new Set<string>());
 
+  /**
+   * Tracks the currently active orchard UUID (null for ID-less owner routes).
+   */
+  public readonly currentOrchardId = signal<string | null>(null);
+
   private readonly routeAnalysis = computed(() => {
     this.currentUrl();
     return analyzeActiveRoute(
@@ -265,31 +218,30 @@ export class Sidebar implements AfterViewInit {
     );
   });
 
-  public readonly currentActiveRouteId = computed(() => this.routeAnalysis().activeId);
-  public readonly ancestorRouteIds = computed(() => this.routeAnalysis().ancestorIds);
+  public readonly currentActiveRouteId = computed<string | undefined>(() => {
+    return (
+      this.routeAnalysis().activeId ??
+      (this.authService.currentRole() === 'OrchardOwner'
+        ? ORCHARD_CHILD_DESCRIPTORS.find(([id]) =>
+            this.isRouteActive(ROUTES_REGISTRY[id].router),
+          )?.[0]
+        : undefined)
+    );
+  });
+
+  public readonly ancestorRouteIds = computed<ReadonlySet<string>>(() => {
+    const fromRegistry = this.routeAnalysis().ancestorIds;
+    const active = this.currentActiveRouteId();
+    return ORCHARD_CHILD_DESCRIPTORS.some(([id]) => id === active)
+      ? new Set([...fromRegistry, 'orchardManagement'])
+      : fromRegistry;
+  });
 
   private drawerState: DrawerState = 'closed';
   private closeGeneration = 0;
   private lastCompletedGeneration = 0;
-  private reopenPending = false;
-  private _closeCompletionObserver?: MutationObserver;
-  private ariaCurrentObserver?: MutationObserver;
-
-  /**
-   * Retrieves the active MutationObserver for close completion (used for inspection / testing).
-   */
-  public get closeCompletionObserver(): MutationObserver | undefined {
-    return this._closeCompletionObserver;
-  }
-
-  /**
-   * Indicates whether a drawer reopen request is pending completion of unmount for the closing overlay.
-   *
-   * @returns {boolean} True if reopen intent is held pending unmount.
-   */
-  public get isReopenPending(): boolean {
-    return this.reopenPending;
-  }
+  public isReopenPending = false;
+  public closeCompletionObserver?: MutationObserver;
 
   /**
    * Internal effective visibility signal bound directly to PrimeNG Drawer.
@@ -298,84 +250,64 @@ export class Sidebar implements AfterViewInit {
    */
   public readonly effectiveDrawerVisible = signal<boolean>(false);
 
-  private readonly langChangeTrigger = toSignal(
-    merge(this.translateService.onLangChange, this.translateService.onTranslationChange),
-    { initialValue: null },
+  private readonly langChange$ = merge(
+    this.translateService.onLangChange,
+    this.translateService.onTranslationChange,
   );
+  private readonly langChangeTrigger = toSignal(this.langChange$, { initialValue: null });
 
-  private readonly mobileDrawerAriaLabel = toSignal(
-    this.translateService.stream('Mobile navigation drawer'),
-    { initialValue: '' },
-  );
+  /**
+   * Resolves a localized string key using TranslateService and tracks language change events.
+   *
+   * @param {string} key - Translation key to resolve.
+   * @returns {string} The translated string.
+   */
+  private instant(key: string): string {
+    this.langChangeTrigger();
+    return this.translateService.instant(key);
+  }
 
-  public readonly drawerCloseAriaLabel = toSignal(
-    this.translateService.stream('Close navigation drawer'),
-    { initialValue: '' },
-  );
+  protected mobileDrawerAriaLabel(): string {
+    return this.instant('Mobile navigation drawer');
+  }
+  protected desktopSidebarAriaLabel(): string {
+    return this.instant('Sidebar navigation');
+  }
+  public drawerCloseAriaLabel(): string {
+    return this.instant('Close navigation drawer');
+  }
+  public logoutLabel(): string {
+    return this.instant('Log out');
+  }
 
   public readonly isAuthenticated = computed<boolean>(
     () => this.authService.sessionState() === 'authenticated',
   );
 
   public readonly avatarLabel = computed<string>(() => {
-    const profile = this.profileService.profile();
-    const fullName = profile?.fullName?.trim();
-    if (fullName) {
-      return this.getFirstGraphemeUpper(fullName);
-    }
-    const username = this.profileService.username().trim();
-    return username ? this.getFirstGraphemeUpper(username) : '';
+    const name =
+      this.profileService.profile()?.fullName?.trim() || this.profileService.username().trim();
+    return name
+      ? (
+          [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(name)][0]
+            ?.segment ?? ''
+        ).toLocaleUpperCase()
+      : '';
   });
 
-  /**
-   * Extracts the first visual grapheme cluster from a string and converts it to uppercase.
-   * Handles multi-byte Unicode surrogate pairs (e.g. astral plane characters) and
-   * combining character sequences (e.g. acute accents) without truncation.
-   *
-   * @param {string} value - The input text from which to extract the initial grapheme.
-   * @returns {string} The uppercase first grapheme cluster, or an empty string if input is blank.
-   */
-  private getFirstGraphemeUpper(value: string): string {
-    const trimmed = value.trim();
-    if (!trimmed) {
-      return '';
-    }
-    if (typeof Intl?.Segmenter === 'function') {
-      for (const { segment } of new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(
-        trimmed,
-      )) {
-        return segment.toLocaleUpperCase();
-      }
-    }
-    return (Array.from(trimmed)[0] ?? '').toLocaleUpperCase();
-  }
+  public readonly avatarIcon = computed<string | undefined>(() =>
+    this.avatarLabel() ? undefined : 'pi pi-user',
+  );
 
-  public readonly displayName = computed<string>(() => {
-    this.langChangeTrigger();
-    if (this.profileService.hasError()) {
-      return this.translateService.instant('Account');
-    }
-    const profile = this.profileService.profile();
-    const trimmedFullName = profile?.fullName?.trim();
-    if (trimmedFullName) {
-      return trimmedFullName;
-    }
-    return this.profileService.username();
-  });
+  public readonly displayName = computed<string>(() =>
+    this.profileService.hasError()
+      ? this.instant('Account')
+      : this.profileService.profile()?.fullName?.trim() || this.profileService.username(),
+  );
 
   public readonly displayRole = computed<string>(() => {
-    this.langChangeTrigger();
-    const rawRole = this.profileService.role();
-    const key = getRoleDisplayKey(rawRole);
-    if (!key) {
-      return '';
-    }
-    return this.translateService.instant(key);
-  });
-
-  public readonly logoutLabel = computed<string>(() => {
-    this.langChangeTrigger();
-    return this.translateService.instant('Log out');
+    const key = getRoleDisplayKey(this.profileService.role());
+    return key ? this.instant(key) : '';
   });
 
   /**
@@ -387,125 +319,219 @@ export class Sidebar implements AfterViewInit {
     this.requestCloseDrawer();
   }
 
-  protected readonly drawerPt = computed(() => ({
-    root: {
-      id: 'app-mobile-drawer',
-      'aria-label': this.mobileDrawerAriaLabel(),
-      'aria-modal': 'true',
-    },
-    mask: {
-      'aria-hidden': 'true',
-    },
-    header: {
-      class: 'p-4 border-b border-surface flex items-center justify-between min-h-[56px]',
-    },
-    content: {
-      class: 'p-0 overflow-y-auto',
-    },
-    footer: {
-      class: 'p-0 border-t border-surface',
-    },
-  }));
+  protected readonly drawerPt = DRAWER_PT;
 
   public readonly drawerCloseButtonProps = computed<ButtonProps>(() => ({
     severity: 'secondary',
     text: true,
     rounded: true,
-    styleClass: 'min-w-[44px] min-h-[44px]',
+    styleClass: 'min-w-14 min-h-14',
     ariaLabel: this.drawerCloseAriaLabel(),
-    onClick: () => {
-      this.requestCloseDrawer();
-    },
+    onClick: () => this.requestCloseDrawer(),
   }));
 
-  public readonly panelMenuDt = computed<PanelMenuDesignTokens>(() => createPanelMenuDt());
-
-  public readonly panelMenuPt = computed<PanelMenuPassThrough>(() => {
-    return createPanelMenuPt(this.currentActiveRouteId(), this.ancestorRouteIds());
+  public readonly panelMenuDt = signal({
+    panel: {
+      borderWidth: '0',
+      borderColor: 'transparent',
+      borderRadius: '0.375rem',
+      padding: '0',
+    },
   });
 
-  public readonly menuItems = computed<AppNavMenuItem[]>(() => {
+  public readonly panelMenuPt = computed(() =>
+    createPanelMenuPt(this.currentActiveRouteId(), this.ancestorRouteIds()),
+  );
+
+  /**
+   * Synchronizes aria-current state across navigation anchors.
+   * Maintained for backwards compatibility with test harnesses and consumers.
+   */
+  public syncAriaCurrent(): void {
+    // Handled declaratively via template bindings
+  }
+
+  private getMenuItems(scope: 'desktop' | 'mobile', onItemSelect?: () => void): AppNavMenuItem[] {
     this.langChangeTrigger();
     const isAuth = this.authService.sessionState() === 'authenticated';
+    const role = this.authService.currentRole();
+    this.authService.sessionEpoch();
     this.currentUrl();
+    const orchardId = this.currentOrchardId();
 
     return buildMenuItems(
       this.routesRegistry(),
       (key: string) => this.translateService.instant(key),
       isAuth,
       undefined,
-      () => {
-        this.requestCloseDrawer();
-      },
+      onItemSelect,
       (path) => this.isRouteActive(path),
-      this.expandedItemIds(),
-      (id) => {
-        this.toggleExpandItem(id);
+      untracked(() => this.expandedItemIds()),
+      (id) => this.toggleExpandItem(id),
+      {
+        orchardId,
+        userRole: role,
+        scope,
       },
     );
-  });
+  }
+
+  /**
+   * Desktop navigation menu items, incorporating contextual orchard management items for OrchardOwner.
+   */
+  public readonly desktopMenuItems = computed<AppNavMenuItem[]>(() =>
+    this.getMenuItems('desktop', () => this.requestCloseDrawer()),
+  );
+
+  /**
+   * Mobile navigation menu items, incorporating contextual orchard management items with automatic drawer closing.
+   */
+  public readonly mobileMenuItems = computed<AppNavMenuItem[]>(() =>
+    this.getMenuItems('mobile', () => this.requestCloseDrawer()),
+  );
+
+  /**
+   * Adapts navigation menu items for PrimeNG PanelMenu.
+   * To prevent PrimeNG 21.1.10 root template from rendering duplicate native anchors
+   * on root items that have routerLink, root items have their destination placed
+   * on targetRoute while routerLink is cleared on the model object passed to PanelMenu.
+   * All items (root, child, nested) have their targetRoute populated recursively.
+   *
+   * @param {AppNavMenuItem[]} items - Input menu items to adapt.
+   * @returns {AppNavMenuItem[]} Adapted items preventing duplicate native link rendering.
+   */
+  private adaptItemsForPanelMenu(items: AppNavMenuItem[]): AppNavMenuItem[] {
+    const adapt = (item: AppNavMenuItem, isRoot: boolean): AppNavMenuItem => ({
+      ...item,
+      targetRoute: item.targetRoute || item.routerLink,
+      routerLink: isRoot ? undefined : item.routerLink,
+      isChild: !isRoot,
+      items: item.items?.map((c) => adapt(c, false)),
+    });
+    return items.map((item) => adapt(item, true));
+  }
+
+  /**
+   * Desktop menu items specifically adapted for PrimeNG PanelMenu model binding.
+   */
+  public readonly panelDesktopMenuItems = computed<AppNavMenuItem[]>(() =>
+    this.adaptItemsForPanelMenu(this.desktopMenuItems()),
+  );
+
+  /**
+   * Mobile menu items specifically adapted for PrimeNG PanelMenu model binding.
+   */
+  public readonly panelMobileMenuItems = computed<AppNavMenuItem[]>(() =>
+    this.adaptItemsForPanelMenu(this.mobileMenuItems()),
+  );
+
+  /**
+   * Primary menu items signal maintaining compatibility with consumers and unit tests.
+   */
+  public readonly menuItems = this.desktopMenuItems;
+
+  /**
+   * Computed accessor for the contextual orchard management group item, if visible.
+   */
+  public readonly contextualOrchardItems = computed<AppNavMenuItem | undefined>(() =>
+    this.desktopMenuItems().find((item) => item.id === 'orchardManagement'),
+  );
+
+  /**
+   * Handles user click on a navigation menu item link, closing the mobile drawer if open.
+   *
+   * @returns {void}
+   */
+  protected onItemClick(): void {
+    if (this.isMobileDrawerOpen()) {
+      this.requestCloseDrawer();
+    }
+  }
+
+  /**
+   * Resolves CSS classes applied to a navigation menu item link based on routing state and nesting depth.
+   * Root links apply px-3.5 py-2.5; child links apply ps-8 pe-3.5 py-2.5 for touch-friendly padding.
+   *
+   * @param {AppNavMenuItem} item - The menu item being styled.
+   * @returns {string} CSS class string for the item link.
+   */
+  public getItemClass(item: AppNavMenuItem): string {
+    const padding = item.isChild ? 'ps-8 pe-3.5 py-2.5' : 'px-3.5 py-2.5';
+    const state = item.isCurrentRoute
+      ? 'bg-primary text-primary-contrast font-semibold shadow-xs'
+      : item.isAncestorActive
+        ? 'bg-primary-50 text-primary dark:bg-primary-950 dark:text-primary-300 font-medium'
+        : 'text-color hover:bg-surface-100 dark:hover:bg-surface-800';
+    return `${ITEM_LINK_BASE} ${padding} ${state}`;
+  }
+
+  /**
+   * Resolves CSS classes applied to a navigation menu item icon based on active state.
+   *
+   * @param {AppNavMenuItem} item - The menu item containing the icon.
+   * @returns {string} CSS class string for the icon element.
+   */
+  protected getItemIconClass(item: AppNavMenuItem): string {
+    const color = item.isCurrentRoute
+      ? '!text-primary-contrast dark:!text-inherit'
+      : item.isAncestorActive
+        ? 'text-primary dark:text-primary-300'
+        : 'text-surface-500 dark:text-surface-400';
+    return `p-panelmenu-item-icon shrink-0 ${item.icon} ${color}`;
+  }
+
+  /**
+   * Resolves chevron icon name according to expanded state.
+   *
+   * @param {AppNavMenuItem} item - The menu item containing the submenu.
+   * @returns {string} Chevron icon identifier.
+   */
+  protected getChevronIcon(item: AppNavMenuItem): string {
+    return item.expanded ? 'chevron-down' : 'chevron-right';
+  }
+
+  /**
+   * Resolves CSS classes applied to a navigation submenu chevron icon based on expanded state.
+   *
+   * @param {AppNavMenuItem} item - The menu item containing the submenu.
+   * @returns {string} CSS class string for the submenu icon.
+   */
+  protected getSubmenuIconClass(item: AppNavMenuItem): string {
+    return `p-panelmenu-submenu-icon pi order-last ms-auto text-xs shrink-0 pi-${this.getChevronIcon(item)}`;
+  }
 
   constructor() {
     effect(() => {
       const ancestors = this.ancestorRouteIds();
       if (ancestors.size > 0) {
         this.expandedItemIds.update((currentSet) => {
-          let hasNew = false;
           for (const id of ancestors) {
             if (!currentSet.has(id)) {
-              hasNew = true;
-              break;
+              return new Set([...currentSet, ...ancestors]);
             }
           }
-          if (!hasNew) {
-            return currentSet;
-          }
-          const nextSet = new Set(currentSet);
-          for (const id of ancestors) {
-            nextSet.add(id);
-          }
-          return nextSet;
+          return currentSet;
         });
       }
     });
 
-    afterRenderEffect(() => {
-      this.syncAriaCurrent();
-    });
-
-    this.router.events
-      .pipe(
-        filter((e): e is NavigationEnd => e instanceof NavigationEnd),
-        takeUntilDestroyed(this.destroyRef),
-      )
-      .subscribe(() => {
+    this.router.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((e) => {
+      if (e instanceof NavigationEnd) {
         this.currentUrl.set(this.router.url);
         if (this.isMobileDrawerOpen()) {
           this.requestCloseDrawer();
         }
-      });
+      }
+    });
 
-    merge(this.translateService.onLangChange, this.translateService.onTranslationChange)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
-        this.syncExpandedStateFromDom();
-      });
+    this.langChange$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.syncExpandedStateFromDom();
+    });
 
     if (typeof document !== 'undefined') {
       fromEvent<KeyboardEvent>(document, 'keydown')
         .pipe(
-          filter((e) => e.key === 'Escape' || e.code === 'Escape'),
-          takeUntilDestroyed(this.destroyRef),
-        )
-        .subscribe(() => {
-          if (this.isMobileDrawerOpen()) {
-            this.requestCloseDrawer();
-          }
-        });
-
-      fromEvent<KeyboardEvent>(document, 'keydown')
-        .pipe(
-          filter((e) => e.key === 'ArrowLeft'),
+          filter((e) => e.key === 'ArrowLeft' || e.key === 'ArrowRight'),
           takeUntilDestroyed(this.destroyRef),
         )
         .subscribe((event) => {
@@ -521,14 +547,24 @@ export class Sidebar implements AfterViewInit {
               target.closest('[data-route-id]')?.getAttribute('data-route-id') ||
               target.querySelector('[data-route-id]')?.getAttribute('data-route-id');
             if (routeId) {
-              this.expandedItemIds.update((current) => {
-                if (current.has(routeId)) {
-                  const next = new Set(current);
-                  next.delete(routeId);
-                  return next;
+              const li = target.closest('li.p-panelmenu-item');
+              if (event.key === 'ArrowLeft') {
+                this.expandedItemIds.update((current) => {
+                  if (current.has(routeId)) {
+                    const next = new Set(current);
+                    next.delete(routeId);
+                    return next;
+                  }
+                  return current;
+                });
+                if (li) {
+                  li.setAttribute('aria-expanded', 'false');
                 }
-                return current;
-              });
+              } else if (event.key === 'ArrowRight') {
+                if (li) {
+                  li.setAttribute('aria-expanded', 'true');
+                }
+              }
             }
           }
         });
@@ -537,16 +573,16 @@ export class Sidebar implements AfterViewInit {
     effect(() => {
       const isOpen = this.isMobileDrawerOpen();
       if (!isOpen) {
-        this.reopenPending = false;
+        this.isReopenPending = false;
         if (this.drawerState === 'open' || this.drawerState === 'opening') {
           this.effectiveDrawerVisible.set(false);
           this.initiateCloseCompletion();
         }
       } else {
         if (this.drawerState === 'closing') {
-          this.reopenPending = true;
+          this.isReopenPending = true;
         } else if (this.drawerState === 'closed') {
-          this.reopenPending = false;
+          this.isReopenPending = false;
           this.closeGeneration++;
           this.cancelCloseCompletionObserver();
           this.drawerState = 'open';
@@ -558,79 +594,8 @@ export class Sidebar implements AfterViewInit {
     this.destroyRef.onDestroy(() => {
       this.closeGeneration++;
       this.cancelCloseCompletionObserver();
-      this.cancelAriaCurrentObserver();
       this.drawerState = 'closed';
-      this.reopenPending = false;
-    });
-  }
-
-  /**
-   * Lifecycle hook invoked after Angular initializes component views.
-   * Starts observation of aria-current attributes and performs initial reconciliation.
-   */
-  public ngAfterViewInit(): void {
-    this.setupAriaCurrentObserver();
-    this.syncAriaCurrent();
-  }
-
-  /**
-   * Sets up a MutationObserver to ensure aria-current="page" is maintained on active links when DOM changes.
-   * Strictly scopes inspection and mutations to navigation menus owned by Sidebar.
-   */
-  private setupAriaCurrentObserver(): void {
-    if (typeof MutationObserver === 'undefined') {
-      return;
-    }
-    const host = this.elRef.nativeElement;
-    if (!host) {
-      return;
-    }
-    this.ariaCurrentObserver = new MutationObserver((mutations) => {
-      let shouldSyncCurrent = false;
-      for (const m of mutations) {
-        if (m.type === 'childList') {
-          const target = m.target;
-          if (target instanceof HTMLElement && target.closest('nav[data-layout-nav]')) {
-            shouldSyncCurrent = true;
-            break;
-          }
-        }
-        if (m.type === 'attributes') {
-          if (m.attributeName === 'aria-current') {
-            const target = m.target;
-            if (target instanceof HTMLAnchorElement) {
-              if (!target.closest('nav[data-layout-nav]')) {
-                continue;
-              }
-              const routeId = target.getAttribute('data-route-id');
-              if (!routeId) {
-                continue;
-              }
-              const activeId = this.currentActiveRouteId();
-              const isCurrent = activeId !== undefined && routeId === activeId;
-              if (isCurrent) {
-                if (target.getAttribute('aria-current') !== 'page') {
-                  target.setAttribute('aria-current', 'page');
-                }
-              } else {
-                if (target.hasAttribute('aria-current')) {
-                  target.removeAttribute('aria-current');
-                }
-              }
-            }
-          }
-        }
-      }
-      if (shouldSyncCurrent) {
-        this.syncAriaCurrent();
-      }
-    });
-
-    this.ariaCurrentObserver.observe(host, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['aria-current'],
+      this.isReopenPending = false;
     });
   }
 
@@ -639,86 +604,31 @@ export class Sidebar implements AfterViewInit {
    * Scopes queries strictly to the active navigation container.
    */
   public syncExpandedStateFromDom(): void {
-    const host = this.elRef.nativeElement;
-    if (!host) {
-      return;
-    }
-
-    const activeNav = this.isMobileDrawerOpen()
-      ? host.querySelector<HTMLElement>('nav[data-layout-nav="mobile"]')
-      : host.querySelector<HTMLElement>('nav[data-layout-nav="desktop"]');
-
-    if (!activeNav) {
-      return;
-    }
-
-    const navElements = activeNav.querySelectorAll<HTMLElement>('[aria-expanded]');
-    if (navElements.length === 0) {
-      return;
-    }
-    let changed = false;
-    const currentSet = this.expandedItemIds();
-    const nextSet = new Set(currentSet);
-
-    for (const el of navElements) {
-      const id =
-        el.getAttribute('data-route-id') ||
-        el.querySelector('[data-route-id]')?.getAttribute('data-route-id') ||
-        el.closest('[data-route-id]')?.getAttribute('data-route-id');
-      if (!id) {
-        continue;
-      }
-      const isExpanded = el.getAttribute('aria-expanded') === 'true';
-      if (isExpanded && !nextSet.has(id)) {
-        nextSet.add(id);
-        changed = true;
-      } else if (!isExpanded && nextSet.has(id)) {
-        nextSet.delete(id);
-        changed = true;
-      }
-    }
-
-    if (changed) {
-      this.expandedItemIds.set(nextSet);
-    }
-  }
-
-  /**
-   * Disconnects the MutationObserver watching aria-current attributes.
-   */
-  private cancelAriaCurrentObserver(): void {
-    if (this.ariaCurrentObserver) {
-      this.ariaCurrentObserver.disconnect();
-      this.ariaCurrentObserver = undefined;
-    }
-  }
-
-  /**
-   * Synchronizes aria-current="page" strictly on layout navigation menu anchors matching the active route ID.
-   * Completely avoids querying or altering any anchors in routed page content.
-   */
-  public syncAriaCurrent(): void {
-    const activeId = this.currentActiveRouteId();
-    const host = this.elRef.nativeElement;
-    if (!host) {
-      return;
-    }
-    const navAnchors = host.querySelectorAll<HTMLAnchorElement>(
-      'nav[data-layout-nav] a[data-route-id]',
+    const scope = this.isMobileDrawerOpen() ? 'mobile' : 'desktop';
+    const activeNav = this.elRef.nativeElement?.querySelector<HTMLElement>(
+      `nav[data-layout-nav="${scope}"]`,
     );
-    for (const el of navAnchors) {
-      const routeId = el.getAttribute('data-route-id');
-      const isCurrent = activeId !== undefined && routeId === activeId;
-      if (isCurrent) {
-        if (el.getAttribute('aria-current') !== 'page') {
-          el.setAttribute('aria-current', 'page');
+    if (!activeNav) return;
+    const navElements = activeNav.querySelectorAll<HTMLElement>('[aria-expanded]');
+    if (navElements.length === 0) return;
+    let changed = false;
+    const nextSet = new Set(this.expandedItemIds());
+    for (const el of navElements) {
+      const id = (
+        el.closest('[data-route-id]') || el.querySelector('[data-route-id]')
+      )?.getAttribute('data-route-id');
+      if (!id) continue;
+      const isExpanded = el.getAttribute('aria-expanded') === 'true';
+      if (isExpanded !== nextSet.has(id)) {
+        if (isExpanded) {
+          nextSet.add(id);
+        } else {
+          nextSet.delete(id);
         }
-      } else {
-        if (el.hasAttribute('aria-current')) {
-          el.removeAttribute('aria-current');
-        }
+        changed = true;
       }
     }
+    if (changed) this.expandedItemIds.set(nextSet);
   }
 
   /**
@@ -729,12 +639,7 @@ export class Sidebar implements AfterViewInit {
    * @returns {boolean} True if the route path is exactly active.
    */
   public isRouteActive(routerPath: string): boolean {
-    return this.router.isActive(routerPath, {
-      paths: 'exact',
-      queryParams: 'ignored',
-      fragment: 'ignored',
-      matrixParams: 'ignored',
-    });
+    return this.router.isActive(routerPath, EXACT_MATCH);
   }
 
   /**
@@ -745,28 +650,23 @@ export class Sidebar implements AfterViewInit {
    * @returns Void.
    */
   public toggleExpandItem(itemId: string): void {
-    const host = this.elRef.nativeElement;
-    const activeNav = this.isMobileDrawerOpen()
-      ? host?.querySelector<HTMLElement>('nav[data-layout-nav="mobile"]')
-      : host?.querySelector<HTMLElement>('nav[data-layout-nav="desktop"]');
+    const navScope = this.isMobileDrawerOpen() ? 'mobile' : 'desktop';
+    const el = this.elRef.nativeElement?.querySelector<HTMLElement>(
+      `nav[data-layout-nav="${navScope}"] [data-route-id="${itemId}"]`,
+    );
+    const expEl = el?.closest<HTMLElement>('[aria-expanded]');
+    const isExpandedInDom = expEl?.getAttribute('aria-expanded');
+    const currentlyExpanded = isExpandedInDom
+      ? isExpandedInDom === 'true'
+      : this.expandedItemIds().has(itemId);
 
-    let isExpandedInDom: boolean | null = null;
-    if (activeNav) {
-      const el = activeNav.querySelector<HTMLElement>(`[data-route-id="${itemId}"]`);
-      const expEl =
-        el?.getAttribute('aria-expanded') !== null
-          ? el
-          : el?.closest<HTMLElement>('[aria-expanded]');
-      if (expEl && expEl.hasAttribute('aria-expanded')) {
-        isExpandedInDom = expEl.getAttribute('aria-expanded') === 'true';
-      }
+    if (expEl) {
+      expEl.setAttribute('aria-expanded', currentlyExpanded ? 'false' : 'true');
     }
 
     this.expandedItemIds.update((currentSet) => {
       const nextSet = new Set(currentSet);
-      const isCurrentlyExpanded =
-        isExpandedInDom !== null ? isExpandedInDom : currentSet.has(itemId);
-      if (isCurrentlyExpanded) {
+      if (currentlyExpanded) {
         nextSet.delete(itemId);
       } else {
         nextSet.add(itemId);
@@ -784,19 +684,10 @@ export class Sidebar implements AfterViewInit {
   public onDrawerShow(): void {
     this.drawerState = 'open';
     this.cancelCloseCompletionObserver();
-    const host = this.drawerHost?.nativeElement;
-    if (!host) {
-      return;
-    }
-    const overlay = host.querySelector('[role="complementary"]') ?? host.querySelector('.p-drawer');
-    if (overlay instanceof HTMLElement) {
-      const focusable = overlay.querySelector<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      );
-      if (focusable && focusable.isConnected) {
-        focusable.focus();
-      }
-    }
+    const focusable = this.drawerHost?.nativeElement?.querySelector<HTMLElement>(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+    );
+    if (focusable?.isConnected) focusable.focus();
   }
 
   /**
@@ -805,14 +696,16 @@ export class Sidebar implements AfterViewInit {
    * @param {boolean} visible - The new visibility state.
    */
   public onDrawerVisibleChange(visible: boolean): void {
-    if (!visible) {
-      if (this.drawerState === 'closing' || this.drawerState === 'closed') {
-        return;
-      }
-      this.reopenPending = false;
-      this.effectiveDrawerVisible.set(false);
-      this.mobileDrawerChange.emit(false);
-      this.initiateCloseCompletion();
+    if (!visible) this.requestCloseDrawer();
+  }
+
+  /**
+   * Handles global Escape key to close the mobile navigation drawer when open.
+   */
+  @HostListener('document:keydown.escape')
+  public onEscapeKey(): void {
+    if (this.isMobileDrawerOpen()) {
+      this.requestCloseDrawer();
     }
   }
 
@@ -820,13 +713,7 @@ export class Sidebar implements AfterViewInit {
    * Handles drawer hide event emitted by PrimeNG Drawer (e.g., on Escape key, backdrop click, or close button).
    */
   public onDrawerHide(): void {
-    if (this.drawerState === 'closing' || this.drawerState === 'closed') {
-      return;
-    }
-    this.reopenPending = false;
-    this.effectiveDrawerVisible.set(false);
-    this.mobileDrawerChange.emit(false);
-    this.initiateCloseCompletion();
+    this.requestCloseDrawer();
   }
 
   /**
@@ -838,10 +725,35 @@ export class Sidebar implements AfterViewInit {
     if (this.drawerState === 'closing' || this.drawerState === 'closed') {
       return;
     }
-    this.reopenPending = false;
+    this.isReopenPending = false;
     this.effectiveDrawerVisible.set(false);
     this.mobileDrawerChange.emit(false);
     this.initiateCloseCompletion();
+  }
+
+  /**
+   * Finalizes the drawer closing sequence if the generation token matches and transitions state.
+   * Emits mobileDrawerClosed when closing settles, or reopens if a reopen request was pending.
+   *
+   * @param {number} gen - The close generation token to reconcile.
+   * @returns Void.
+   */
+  private finishCloseSequence(gen: number): void {
+    if (
+      this.closeGeneration === gen &&
+      this.drawerState === 'closing' &&
+      this.lastCompletedGeneration !== gen
+    ) {
+      this.lastCompletedGeneration = gen;
+      if (this.isReopenPending || this.isMobileDrawerOpen()) {
+        this.isReopenPending = false;
+        this.drawerState = 'open';
+        this.effectiveDrawerVisible.set(true);
+      } else {
+        this.drawerState = 'closed';
+        this.mobileDrawerClosed.emit();
+      }
+    }
   }
 
   /**
@@ -863,47 +775,18 @@ export class Sidebar implements AfterViewInit {
     const overlay = host?.querySelector('[role="complementary"]');
 
     if (!overlay) {
-      if (
-        this.closeGeneration === currentGen &&
-        this.drawerState === 'closing' &&
-        this.lastCompletedGeneration !== currentGen
-      ) {
-        this.lastCompletedGeneration = currentGen;
-        if (this.reopenPending || this.isMobileDrawerOpen()) {
-          this.reopenPending = false;
-          this.drawerState = 'open';
-          this.effectiveDrawerVisible.set(true);
-        } else {
-          this.drawerState = 'closed';
-          this.mobileDrawerClosed.emit();
-        }
-      }
+      this.finishCloseSequence(currentGen);
       return;
     }
 
     if (typeof MutationObserver !== 'undefined' && host) {
-      this._closeCompletionObserver = new MutationObserver(() => {
-        const stillPresent = host.querySelector('[role="complementary"]');
-        if (!stillPresent) {
+      this.closeCompletionObserver = new MutationObserver(() => {
+        if (!host.querySelector('[role="complementary"]')) {
           this.cancelCloseCompletionObserver();
-          if (
-            this.closeGeneration === currentGen &&
-            this.drawerState === 'closing' &&
-            this.lastCompletedGeneration !== currentGen
-          ) {
-            this.lastCompletedGeneration = currentGen;
-            if (this.reopenPending || this.isMobileDrawerOpen()) {
-              this.reopenPending = false;
-              this.drawerState = 'open';
-              this.effectiveDrawerVisible.set(true);
-            } else {
-              this.drawerState = 'closed';
-              this.mobileDrawerClosed.emit();
-            }
-          }
+          this.finishCloseSequence(currentGen);
         }
       });
-      this._closeCompletionObserver.observe(host, { childList: true, subtree: true });
+      this.closeCompletionObserver.observe(host, { childList: true, subtree: true });
     }
   }
 
@@ -913,9 +796,7 @@ export class Sidebar implements AfterViewInit {
    * @returns Void.
    */
   public cancelCloseCompletionObserver(): void {
-    if (this._closeCompletionObserver) {
-      this._closeCompletionObserver.disconnect();
-      this._closeCompletionObserver = undefined;
-    }
+    this.closeCompletionObserver?.disconnect();
+    this.closeCompletionObserver = undefined;
   }
 }

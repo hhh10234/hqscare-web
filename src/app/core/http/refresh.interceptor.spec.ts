@@ -106,17 +106,34 @@ describe('refreshInterceptor', () => {
     expect(errorReceived).toBeTruthy();
   });
 
-  it('should NOT refresh token for excluded auth endpoints (login, register, refresh-token)', () => {
+  it('should NOT refresh token for excluded auth endpoints (login, register, refresh-token, reset-request, reset-confirm)', () => {
     const refreshUrl = `${environment.apiBaseUrl}/api/auth/refresh-token`;
+    const resetRequestUrl = `${environment.apiBaseUrl}/api/auth/password-reset/request`;
+    const resetConfirmUrl = `${environment.apiBaseUrl}/api/auth/password-reset/confirm`;
 
     http.post(refreshUrl, {}).subscribe({
       error: () => {
         // Expected
       },
     });
+    const req1 = httpTesting.expectOne(refreshUrl);
+    req1.flush({}, { status: 401, statusText: 'Unauthorized' });
 
-    const req = httpTesting.expectOne(refreshUrl);
-    req.flush({}, { status: 401, statusText: 'Unauthorized' });
+    http.post(resetRequestUrl, {}).subscribe({
+      error: () => {
+        // Expected
+      },
+    });
+    const req2 = httpTesting.expectOne(resetRequestUrl);
+    req2.flush({}, { status: 401, statusText: 'Unauthorized' });
+
+    http.post(resetConfirmUrl, {}).subscribe({
+      error: () => {
+        // Expected
+      },
+    });
+    const req3 = httpTesting.expectOne(resetConfirmUrl);
+    req3.flush({}, { status: 401, statusText: 'Unauthorized' });
 
     expect(authServiceMock.refreshToken).not.toHaveBeenCalled();
   });

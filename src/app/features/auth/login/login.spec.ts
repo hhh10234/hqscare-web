@@ -1,8 +1,10 @@
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, provideRouter } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
+import { SessionState } from '@core/auth/models/auth.model';
 import { AttemptCancelledError, SessionDiscardedError } from '@core/auth/utils/auth-errors.util';
 import {
   createSafeProblemFallback,
@@ -13,15 +15,25 @@ import {
 } from '@core/http/utils/http-error.util';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { LanguageService } from '@core/i18n/language.service';
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { MessageService } from 'primeng/api';
+import { SuccessNoticeTicket } from '../password-recovery/models/password-recovery.model';
+import { PasswordRecoveryService } from '../password-recovery/services/password-recovery.service';
 import { Login } from './login';
 
 describe('Login', () => {
+  let sessionStateSignal: WritableSignal<SessionState>;
   let authServiceMock: {
     login: ReturnType<typeof vi.fn>;
+    sessionState: ReturnType<typeof sessionStateSignal.asReadonly>;
+    currentEpoch: number;
   };
+  let passwordRecoveryServiceMock: {
+    consumeSuccessNotice: ReturnType<typeof vi.fn>;
+  };
+  let messageService: MessageService;
   let router: Router;
   let httpTesting: HttpTestingController;
 
@@ -47,11 +59,22 @@ describe('Login', () => {
       'Hệ thống đang bận. Vui lòng thử lại sau.',
     'Please try again in {{seconds}} seconds.': 'Vui lòng thử lại sau {{seconds}} giây.',
     'Invalid request.': 'Dữ liệu đầu vào không hợp lệ',
+    'Password Reset Successful': 'Đặt lại mật khẩu thành công',
+    'Your password has been reset successfully. Prior sessions have been revoked. Please sign in with your username and new password.':
+      'Mật khẩu của bạn đã được đặt lại thành công. Các phiên đăng nhập trước đó đã bị thu hồi. Vui lòng đăng nhập bằng tên người dùng và mật khẩu mới.',
+    'Forgot password?': 'Quên mật khẩu?',
   };
 
   beforeEach(async () => {
+    sessionStateSignal = signal<SessionState>('anonymous');
     authServiceMock = {
       login: vi.fn(),
+      sessionState: sessionStateSignal.asReadonly(),
+      currentEpoch: 1,
+    };
+
+    passwordRecoveryServiceMock = {
+      consumeSuccessNotice: vi.fn().mockReturnValue(null),
     };
 
     await TestBed.configureTestingModule({
@@ -59,10 +82,11 @@ describe('Login', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([]),
+        provideRouter([{ path: 'auth/login', component: Login }]),
         LanguageService,
         MessageService,
         { provide: AuthService, useValue: authServiceMock },
+        { provide: PasswordRecoveryService, useValue: passwordRecoveryServiceMock },
         provideTranslateService({
           missingTranslationHandler: {
             provide: MissingTranslationHandler,
@@ -78,6 +102,7 @@ describe('Login', () => {
     }).compileComponents();
 
     router = TestBed.inject(Router);
+    messageService = TestBed.inject(MessageService);
     httpTesting = TestBed.inject(HttpTestingController);
   });
 
@@ -718,5 +743,107 @@ describe('Login', () => {
     expect(component['loginForm'].controls.username.dirty).toBe(true);
     expect(component['loginForm'].controls.username.touched).toBe(true);
     expect(document.activeElement).toBe(usernameInput);
+  });
+
+  describe('Forgot Password & Success Notice Ticket Consumption', () => {
+    it('should render forgot password link pointing to forgot-password route', async () => {
+      const fixture = await createAndInitComponent();
+      const compiled = fixture.nativeElement;
+
+      const forgotLink = compiled.querySelector('#login-forgot-password-btn');
+      expect(forgotLink instanceof HTMLAnchorElement).toBe(true);
+      if (forgotLink instanceof HTMLAnchorElement) {
+        expect(
+          forgotLink.getAttribute('href') ?? forgotLink.getAttribute('ng-reflect-router-link'),
+        ).toBe(ROUTES_REGISTRY.forgotPassword.router);
+      }
+    });
+
+    /**
+     * Creates a valid, unexpired SuccessNoticeTicket with a fresh timestamp.
+     *
+     * @returns {SuccessNoticeTicket} A new ticket instance valid for the current test run.
+     */
+    const getValidTicket = (): SuccessNoticeTicket => ({
+      ticketId: 'test-ticket-1',
+      targetRoute: ROUTES_REGISTRY.login.router,
+      createdAt: Date.now(),
+      originEpoch: 1,
+      summaryKey: 'Password Reset Successful',
+      detailKey:
+        'Your password has been reset successfully. Prior sessions have been revoked. Please sign in with your username and new password.',
+    });
+
+    it('should consume ticket and display success toast once language dictionary settles on canonical login route', async () => {
+      passwordRecoveryServiceMock.consumeSuccessNotice.mockReturnValueOnce(getValidTicket());
+      await router.navigateByUrl(ROUTES_REGISTRY.login.router);
+
+      const addSpy = vi.spyOn(messageService, 'add');
+      await createAndInitComponent();
+
+      expect(passwordRecoveryServiceMock.consumeSuccessNotice).toHaveBeenCalledTimes(1);
+      expect(addSpy).toHaveBeenCalledWith({
+        severity: 'success',
+        summary: 'Đặt lại mật khẩu thành công',
+        detail:
+          'Mật khẩu của bạn đã được đặt lại thành công. Các phiên đăng nhập trước đó đã bị thu hồi. Vui lòng đăng nhập bằng tên người dùng và mật khẩu mới.',
+      });
+    });
+
+    it('should invalidate ticket and not display toast if session transitions from anonymous to checking', async () => {
+      passwordRecoveryServiceMock.consumeSuccessNotice.mockReturnValueOnce(getValidTicket());
+      await router.navigateByUrl(ROUTES_REGISTRY.login.router);
+
+      TestBed.inject(LanguageService).init();
+      const fixture = TestBed.createComponent(Login);
+      fixture.detectChanges();
+      const addSpy = vi.spyOn(messageService, 'add');
+
+      // Transition session from anonymous -> checking -> anonymous while language is still loading
+      sessionStateSignal.set('checking');
+      TestBed.flushEffects();
+      sessionStateSignal.set('anonymous');
+      TestBed.flushEffects();
+
+      const req = httpTesting.expectOne('/i18n/vi.json');
+      req.flush(mockTranslations);
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(addSpy).not.toHaveBeenCalled();
+    });
+
+    it('should not display toast if ticket is expired (> 5000ms)', async () => {
+      const expiredTicket: SuccessNoticeTicket = {
+        ...getValidTicket(),
+        createdAt: Date.now() - 6000,
+      };
+      passwordRecoveryServiceMock.consumeSuccessNotice.mockReturnValueOnce(expiredTicket);
+      await router.navigateByUrl(ROUTES_REGISTRY.login.router);
+
+      const addSpy = vi.spyOn(messageService, 'add');
+      await createAndInitComponent();
+
+      expect(addSpy).not.toHaveBeenCalled();
+    });
+
+    it('should not display toast if currentEpoch does not match ticket originEpoch', async () => {
+      authServiceMock.currentEpoch = 2;
+      passwordRecoveryServiceMock.consumeSuccessNotice.mockReturnValueOnce(getValidTicket());
+      await router.navigateByUrl(ROUTES_REGISTRY.login.router);
+
+      const addSpy = vi.spyOn(messageService, 'add');
+      await createAndInitComponent();
+
+      expect(addSpy).not.toHaveBeenCalled();
+    });
+
+    it('should not display toast if router url is not canonical login route', async () => {
+      passwordRecoveryServiceMock.consumeSuccessNotice.mockReturnValueOnce(getValidTicket());
+      const addSpy = vi.spyOn(messageService, 'add');
+      await createAndInitComponent();
+
+      expect(addSpy).not.toHaveBeenCalled();
+    });
   });
 });

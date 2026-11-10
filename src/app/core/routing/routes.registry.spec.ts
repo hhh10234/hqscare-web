@@ -72,11 +72,11 @@ export function validateRegistryStructure(
     }
     siblingPaths.add(item.path);
 
-    if (!allowProtected && item.protected !== false) {
-      throw new Error(`Route "${key}" must explicitly have protected: false.`);
+    if (typeof item.protected !== 'boolean') {
+      throw new Error(`Route "${key}" must explicitly have protected as boolean.`);
     }
 
-    if (!allowProtected && item.role !== undefined) {
+    if (item.protected === false && item.role !== undefined) {
       throw new Error(`Route "${key}" must not specify role.`);
     }
 
@@ -196,22 +196,21 @@ describe('RoutesRegistry', () => {
     );
   });
 
-  it('should reject route when protected is not false', () => {
-    const protectedTrueFixture: RouterChildModel = {
+  it('should reject route when protected is not boolean', () => {
+    const invalidProtectedFixture: RouterChildModel = {
       p1: {
         path: 'p1',
         router: '/p1',
         title: 'nav.p1',
-        protected: true,
       },
     };
 
-    expect(() => validateRegistryStructure(protectedTrueFixture)).toThrowError(
-      /must explicitly have protected: false/,
+    expect(() => validateRegistryStructure(invalidProtectedFixture)).toThrowError(
+      /must explicitly have protected as boolean/,
     );
   });
 
-  it('should reject route with role specified', () => {
+  it('should reject public route with role specified', () => {
     const roleFixture: RouterChildModel = {
       p1: {
         path: 'p1',
@@ -248,8 +247,38 @@ describe('RoutesRegistry', () => {
     expect(() => validateRegistryI18nKeys(ROUTES_REGISTRY, viKeys)).not.toThrow();
   });
 
+  it('should register forgotPassword and resetPassword routes as guestOnly, unprotected, and not in nav', () => {
+    expect(ROUTES_REGISTRY.forgotPassword).toEqual({
+      path: 'auth/forgot-password',
+      router: '/auth/forgot-password',
+      title: 'Forgot Password',
+      displayInNav: false,
+      icon: 'pi pi-key',
+      protected: false,
+      guestOnly: true,
+    });
+
+    expect(ROUTES_REGISTRY.resetPassword).toEqual({
+      path: 'auth/reset-password',
+      router: '/auth/reset-password',
+      title: 'Reset Password',
+      displayInNav: false,
+      icon: 'pi pi-refresh',
+      protected: false,
+      guestOnly: true,
+    });
+  });
+
   it('should fail validateRegistryI18nKeys when a title key is missing in vi.json', () => {
-    const allKeys = ['Home', 'Demo', 'Login', '403 - Forbidden', '404 - Not Found'];
+    const allKeys = [
+      'Home',
+      'Demo',
+      'Login',
+      'Forgot Password',
+      'Reset Password',
+      '403 - Forbidden',
+      '404 - Not Found',
+    ];
     const incompleteViKeys = new Set(allKeys.filter((k) => k !== 'Login'));
     expect(() => validateRegistryI18nKeys(ROUTES_REGISTRY, incompleteViKeys)).toThrowError(
       /missing in vi\.json/,

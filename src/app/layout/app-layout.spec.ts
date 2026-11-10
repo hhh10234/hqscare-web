@@ -1359,7 +1359,7 @@ describe('AppLayout', () => {
       const parentHeaders = desktopNav.querySelectorAll<HTMLElement>('.p-panelmenu-header');
       let servicesHeader: HTMLElement | null = null;
       for (const h of parentHeaders) {
-        if (h.querySelector('svg[data-p-icon^="chevron"]')) {
+        if (h.querySelector('.p-panelmenu-submenu-icon[data-p-icon^="chevron"]')) {
           servicesHeader = h;
           break;
         }
@@ -1388,7 +1388,7 @@ describe('AppLayout', () => {
       const subItems = desktopNav.querySelectorAll<HTMLElement>('li.p-panelmenu-item');
       let mgmtItem: HTMLElement | null = null;
       for (const item of subItems) {
-        if (item.querySelector('svg[data-p-icon^="chevron"]')) {
+        if (item.querySelector('.p-panelmenu-submenu-icon[data-p-icon^="chevron"]')) {
           mgmtItem = item;
           break;
         }
@@ -1417,7 +1417,7 @@ describe('AppLayout', () => {
       const updatedSubItems = desktopNav.querySelectorAll<HTMLElement>('li.p-panelmenu-item');
       let currentMgmtItem: HTMLElement | null = null;
       for (const item of updatedSubItems) {
-        if (item.querySelector('svg[data-p-icon^="chevron"]')) {
+        if (item.querySelector('.p-panelmenu-submenu-icon[data-p-icon^="chevron"]')) {
           currentMgmtItem = item;
           break;
         }

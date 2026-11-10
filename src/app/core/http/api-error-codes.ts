@@ -388,6 +388,31 @@ export const API_ERROR_CODES = {
    */
   CropSeason_OneTimeExpectedDateRequired: 'CropSeason.OneTimeExpectedDateRequired',
   /**
+   * Duplicate crop season identifiers are not allowed in comparison request.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Query parameter seasonIds contains duplicate values.
+   */
+  CropSeason_SeasonIds_DuplicateSeasonsNotAllowed:
+    'CropSeason.SeasonIds.DuplicateSeasonsNotAllowed',
+  /**
+   * Cannot compare more than 20 crop seasons at once.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The count of distinct season IDs exceeds 20.
+   */
+  CropSeason_SeasonIds_MaximumSeasonsExceeded: 'CropSeason.SeasonIds.MaximumSeasonsExceeded',
+  /**
+   * At least two distinct crop seasons are required for comparison.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The count of distinct season IDs is less than 2.
+   */
+  CropSeason_SeasonIds_MinimumSeasonsRequired: 'CropSeason.SeasonIds.MinimumSeasonsRequired',
+  /**
+   * Season identifiers parameter is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Query parameter seasonIds is missing or empty.
+   */
+  CropSeason_SeasonIds_Required: 'CropSeason.SeasonIds.Required',
+  /**
    * Season name cannot be empty.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Attempting to create or update a crop season without a season name.
@@ -411,6 +436,42 @@ export const API_ERROR_CODES = {
    * Conditions: Attempting to transition stage before all tasks are verified or cancelled with reason.
    */
   CropSeason_UnfinishedTasksRemain: 'CropSeason.UnfinishedTasksRemain',
+  /**
+   * Zone identifier cannot be empty.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: ZoneId route parameter is empty Guid.
+   */
+  CropSeason_ZoneId_Required: 'CropSeason.ZoneId.Required',
+  /**
+   * Dashboard indicator name is invalid or unsupported.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Indicator path parameter does not match any allowed indicator.
+   */
+  Dashboard_Indicator_Invalid: 'Dashboard.Indicator.Invalid',
+  /**
+   * The requested dashboard record was not found or is out of scope.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The record ID does not exist in the database or does not belong to the authorized scope.
+   */
+  Dashboard_NotFound: 'Dashboard.NotFound',
+  /**
+   * No member orchard was found for the current user.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The current user does not own any member orchard.
+   */
+  Dashboard_OrchardNotFound: 'Dashboard.OrchardNotFound',
+  /**
+   * Record identifier cannot be empty.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: RecordId route parameter is empty Guid.
+   */
+  Dashboard_RecordId_Required: 'Dashboard.RecordId.Required',
+  /**
+   * Record type is invalid or unsupported.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: RecordType path parameter does not match any allowed whitelist type.
+   */
+  Dashboard_RecordType_Invalid: 'Dashboard.RecordType.Invalid',
   /**
    * Required contextual entities could not be resolved or contain mismatched identifiers.
    * HTTP 400 | Default location hint: errorCode
@@ -1113,6 +1174,48 @@ export const API_ERROR_CODES = {
    */
   MemberOrchard_ApproximateArea_OutOfRange: 'MemberOrchard.ApproximateArea.OutOfRange',
   /**
+   * Boundary GeoJSON format is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Boundary does not match RFC 7946 GeoJSON Polygon format or coordinate ranges.
+   */
+  MemberOrchard_Boundary_InvalidFormat: 'MemberOrchard.Boundary.InvalidFormat',
+  /**
+   * Boundary geometry is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Boundary payload is null or omitted in configure boundary request.
+   */
+  MemberOrchard_Boundary_Required: 'MemberOrchard.Boundary.Required',
+  /**
+   * Orchard must be active to configure boundary.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to configure boundary on an inactive orchard.
+   */
+  MemberOrchard_BoundaryRequiresActiveOrchard: 'MemberOrchard.BoundaryRequiresActiveOrchard',
+  /**
+   * The orchard code already exists.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Registering a member orchard with a normalized code that is already in use.
+   */
+  MemberOrchard_CodeAlreadyExists: 'MemberOrchard.CodeAlreadyExists',
+  /**
+   * Contact information exceeds the maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed contact information exceeds 250 characters.
+   */
+  MemberOrchard_ContactInformation_TooLong: 'MemberOrchard.ContactInformation.TooLong',
+  /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route identifier is an empty GUID.
+   */
+  MemberOrchard_Id_Required: 'MemberOrchard.Id.Required',
+  /**
+   * Approximate area is outside the supported range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Area is negative, exceeds decimal(18,4), or has more than four significant decimal places.
+   */
+  MemberOrchard_ApproximateArea_OutOfRange: 'MemberOrchard.ApproximateArea.OutOfRange',
+  /**
    * The orchard code already exists.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Registering a member orchard with a normalized code that is already in use.
@@ -1161,6 +1264,61 @@ export const API_ERROR_CODES = {
    */
   MemberOrchard_NotFound: 'MemberOrchard.NotFound',
   /**
+   * No member orchard is assigned to the current owner.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The authenticated Orchard Owner is not the owner of any member orchard.
+   */
+  MemberOrchard_NotFoundForOwner: 'MemberOrchard.NotFoundForOwner',
+  /**
+   * Orchard code is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Orchard code is missing, empty, or whitespace.
+   */
+  MemberOrchard_OrchardCode_Required: 'MemberOrchard.OrchardCode.Required',
+  /**
+   * Orchard code exceeds the maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed orchard code exceeds 50 characters.
+   */
+  MemberOrchard_OrchardCode_TooLong: 'MemberOrchard.OrchardCode.TooLong',
+  /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The orchard ID is Guid.Empty.
+   */
+  MemberOrchard_OrchardId_Required: 'MemberOrchard.OrchardId.Required',
+  /**
+   * The member orchard is inactive.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The orchard owning the target record has Status = Inactive.
+   */
+  MemberOrchard_OrchardInactive: 'MemberOrchard.OrchardInactive',
+  /**
+   * Orchard name is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Orchard name is missing, empty, or whitespace.
+   */
+  MemberOrchard_OrchardName_Required: 'MemberOrchard.OrchardName.Required',
+  /**
+   * Orchard name exceeds the maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed orchard name exceeds 150 characters.
+   */
+  MemberOrchard_OrchardName_TooLong: 'MemberOrchard.OrchardName.TooLong',
+  /**
+   * A reason is required when deactivating an orchard.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: IsActive is false and reason is missing, null, empty, or whitespace.
+   */
+  MemberOrchard_Reason_Required: 'MemberOrchard.Reason.Required',
+  /**
+   * Reason exceeds the maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed reason exceeds 500 characters.
+   */
+  MemberOrchard_Reason_TooLong: 'MemberOrchard.Reason.TooLong',
+  /**
+   * Reason is required for orchard deactivation.
    * Orchard code is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Orchard code is missing, empty, or whitespace.
@@ -1221,6 +1379,42 @@ export const API_ERROR_CODES = {
    */
   MemberOrchard_Status_InvalidValue: 'MemberOrchard.Status.InvalidValue',
   /**
+   * The corrected orchard boundary does not cover all existing zones.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to update an orchard boundary such that one or more existing zones are not completely covered by the new boundary.
+   */
+  MemberOrchard_ZonesOutsideCorrectedBoundary: 'MemberOrchard.ZonesOutsideCorrectedBoundary',
+  /**
+   * Notification identifier cannot be empty.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: NotificationId route parameter is empty Guid.
+   */
+  Notification_Id_Required: 'Notification.Id.Required',
+  /**
+   * The notification was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The requested notification ID does not exist in the database or does not belong to the current user.
+   */
+  Notification_NotFound: 'Notification.NotFound',
+  /**
+   * Row version has an invalid length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The non-empty row version contains a number of bytes other than eight.
+   */
+  MemberOrchard_RowVersion_InvalidFormat: 'MemberOrchard.RowVersion.InvalidFormat',
+  /**
+   * Row version is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The original row version is missing, null, or empty.
+   */
+  MemberOrchard_RowVersion_Required: 'MemberOrchard.RowVersion.Required',
+  /**
+   * Orchard status is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The supplied status is not Active or Inactive.
+   */
+  MemberOrchard_Status_InvalidValue: 'MemberOrchard.Status.InvalidValue',
+  /**
    * RelatedCareTask entity ID does not match RelatedCareTaskId.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: The provided CareTask entity has an Id that differs from RelatedCareTaskId.
@@ -1262,6 +1456,84 @@ export const API_ERROR_CODES = {
    * Conditions: Attempting to create an operational expense with a non-null RelatedCareTaskId without providing the CareTask entity.
    */
   OperationalExpense_RelatedCareTaskRequired: 'OperationalExpense.RelatedCareTaskRequired',
+  /**
+   * Boundary changes are forbidden when updating administrative orchard information.
+   * HTTP 403 | Default location hint: errorCode
+   * Conditions: An administrative orchard update includes the boundaryPolygon property, including an explicit null value.
+   */
+  Orchard_BoundaryModificationForbidden: 'Orchard.BoundaryModificationForbidden',
+  /**
+   * Map layer is not a supported value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: A layers item is not one of Boundary, Zones, Rows, Positions.
+   */
+  OrchardMap_Layers_InvalidValue: 'OrchardMap.Layers.InvalidValue',
+  /**
+   * Plant lifecycle status is not a supported value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: A lifecycleStatuses item is not one of Active, Dead, Removed, Ended.
+   */
+  OrchardMap_LifecycleStatuses_InvalidValue: 'OrchardMap.LifecycleStatuses.InvalidValue',
+  /**
+   * Maximum latitude is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: maxLatitude is outside -90 to 90 or is not greater than minLatitude.
+   */
+  OrchardMap_MaxLatitude_OutOfRange: 'OrchardMap.MaxLatitude.OutOfRange',
+  /**
+   * Maximum latitude is required for an area of interest.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Another area-of-interest bound is provided but maxLatitude is missing.
+   */
+  OrchardMap_MaxLatitude_Required: 'OrchardMap.MaxLatitude.Required',
+  /**
+   * Maximum longitude is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: maxLongitude is outside -180 to 180 or is not greater than minLongitude.
+   */
+  OrchardMap_MaxLongitude_OutOfRange: 'OrchardMap.MaxLongitude.OutOfRange',
+  /**
+   * Maximum longitude is required for an area of interest.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Another area-of-interest bound is provided but maxLongitude is missing.
+   */
+  OrchardMap_MaxLongitude_Required: 'OrchardMap.MaxLongitude.Required',
+  /**
+   * Minimum latitude is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: minLatitude is outside -90 to 90.
+   */
+  OrchardMap_MinLatitude_OutOfRange: 'OrchardMap.MinLatitude.OutOfRange',
+  /**
+   * Minimum latitude is required for an area of interest.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Another area-of-interest bound is provided but minLatitude is missing.
+   */
+  OrchardMap_MinLatitude_Required: 'OrchardMap.MinLatitude.Required',
+  /**
+   * Minimum longitude is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: minLongitude is outside -180 to 180.
+   */
+  OrchardMap_MinLongitude_OutOfRange: 'OrchardMap.MinLongitude.OutOfRange',
+  /**
+   * Minimum longitude is required for an area of interest.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Another area-of-interest bound is provided but minLongitude is missing.
+   */
+  OrchardMap_MinLongitude_Required: 'OrchardMap.MinLongitude.Required',
+  /**
+   * Orchard object type is not a supported value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: An objectTypes item is not one of Zone, Row, Position, Plant.
+   */
+  OrchardMap_ObjectTypes_InvalidValue: 'OrchardMap.ObjectTypes.InvalidValue',
+  /**
+   * A search term or at least one search criterion is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: searchTerm is empty or whitespace and zoneId, rowId, varietyId and lifecycleStatuses are all absent.
+   */
+  OrchardMap_SearchTerm_Required: 'OrchardMap.SearchTerm.Required',
   /**
    * Invalid status transition for orchard supply request.
    * HTTP 400 | Default location hint: errorCode
@@ -1324,11 +1596,23 @@ export const API_ERROR_CODES = {
    */
   Plant_ActivePlantAlreadyExistsAtPosition: 'Plant.ActivePlantAlreadyExistsAtPosition',
   /**
+   * All requested plant positions are already occupied by active plants.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Every position targeted by the registration request already has an active plant.
+   */
+  Plant_AllPositionsOccupied: 'Plant.AllPositionsOccupied',
+  /**
    * Target plant is already active.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to activate an already active plant.
    */
   Plant_AlreadyActive: 'Plant.AlreadyActive',
+  /**
+   * Registration batch size exceeds the maximum limit.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The number of positions targeted by the registration exceeds 500.
+   */
+  Plant_BatchSizeExceeded: 'Plant.BatchSizeExceeded',
   /**
    * Cannot change status of a plant in terminal status.
    * HTTP 409 | Default location hint: errorCode
@@ -1341,6 +1625,60 @@ export const API_ERROR_CODES = {
    * Conditions: Attempting to end a plant that is not in Active status.
    */
   Plant_CannotEndNonActivePlant: 'Plant.CannotEndNonActivePlant',
+  /**
+   * Confirmation is not applicable for AllEmptyInRow mode.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: ConfirmRemaining is true when mode is AllEmptyInRow.
+   */
+  Plant_Confirmation_NotAllowedForEmptyMode: 'Plant.Confirmation.NotAllowedForEmptyMode',
+  /**
+   * Confirmation snapshot token format is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Token is not a 43-character unpadded Base64Url SHA-256 digest.
+   */
+  Plant_ConfirmationSnapshotToken_Invalid: 'Plant.ConfirmationSnapshotToken.Invalid',
+  /**
+   * Confirmation snapshot token is not allowed when not confirming.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: ConfirmationSnapshotToken is provided when ConfirmRemaining is false.
+   */
+  Plant_ConfirmationSnapshotToken_NotAllowed: 'Plant.ConfirmationSnapshotToken.NotAllowed',
+  /**
+   * Confirmation snapshot token is required when confirming remaining positions.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: ConfirmationSnapshotToken is null or whitespace when ConfirmRemaining is true.
+   */
+  Plant_ConfirmationSnapshotToken_Required: 'Plant.ConfirmationSnapshotToken.Required',
+  /**
+   * Confirmed open tasks version must not exceed 64 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The confirmedOpenTasksVersion string is longer than 64 characters.
+   */
+  Plant_ConfirmedOpenTasksVersion_TooLong: 'Plant.ConfirmedOpenTasksVersion.TooLong',
+  /**
+   * The plant at the position is not the one the request was based on.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: currentPlantId differs from the position's active plant, is set while the position has no active plant, or is null while it has one.
+   */
+  Plant_CurrentPlantChanged: 'Plant.CurrentPlantChanged',
+  /**
+   * Effective date is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Effective date field is missing or null.
+   */
+  Plant_EffectiveDate_Required: 'Plant.EffectiveDate.Required',
+  /**
+   * Plant identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Plant ID field is missing or empty GUID.
+   */
+  Plant_Id_Required: 'Plant.Id.Required',
+  /**
+   * Initial lifecycle status is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: InitialStatus is not a valid PlantLifecycleStatus enum value.
+   */
+  Plant_InitialStatus_InvalidValue: 'Plant.InitialStatus.InvalidValue',
   /**
    * Lifecycle status is invalid or undefined.
    * HTTP 400 | Default location hint: errorCode
@@ -1360,11 +1698,77 @@ export const API_ERROR_CODES = {
    */
   Plant_InvalidTerminalStatus: 'Plant.InvalidTerminalStatus',
   /**
+   * Registration mode is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Mode is missing, undefined, or not SelectedPositions/AllEmptyInRow.
+   */
+  Plant_Mode_Required: 'Plant.Mode.Required',
+  /**
+   * New status value is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: New status is not Dead or Removed.
+   */
+  Plant_NewStatus_InvalidValue: 'Plant.NewStatus.InvalidValue',
+  /**
+   * New status is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: New status field is missing or null.
+   */
+  Plant_NewStatus_Required: 'Plant.NewStatus.Required',
+  /**
+   * The plant position has no plant to replace.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The plant position has never had a plant; a first plant is registered through UC-037 instead.
+   */
+  Plant_NoPlantToReplace: 'Plant.NoPlantToReplace',
+  /**
    * The plant was not found.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The requested plant ID does not exist in the database.
    */
   Plant_NotFound: 'Plant.NotFound',
+  /**
+   * Notes must not exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Notes string length exceeds 500 characters.
+   */
+  Plant_Notes_TooLong: 'Plant.Notes.TooLong',
+  /**
+   * Some plant positions are already occupied; confirmation is required.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: A subset of the selected positions has active plants and confirmation token was not provided.
+   */
+  Plant_OccupiedPositionsConfirmationRequired: 'Plant.OccupiedPositionsConfirmationRequired',
+  /**
+   * The plant has open tasks that must be confirmed before its status changes.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The plant is targeted by Scheduled, InProgress or Completed (not Verified) care or corrective tasks and the request's confirmedOpenTasksVersion does not match the current set of open tasks.
+   */
+  Plant_OpenTasksNotConfirmed: 'Plant.OpenTasksNotConfirmed',
+  /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Orchard ID route value is missing or empty GUID.
+   */
+  Plant_OrchardId_Required: 'Plant.OrchardId.Required',
+  /**
+   * Plant position identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Plant position ID route value is missing or empty GUID.
+   */
+  Plant_PlantPositionId_Required: 'Plant.PlantPositionId.Required',
+  /**
+   * Planting date cannot be in the future.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: PlantingDate is after today in Vietnam time.
+   */
+  Plant_PlantingDate_InFuture: 'Plant.PlantingDate.InFuture',
+  /**
+   * Planting date is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Planting date field is missing or null.
+   */
+  Plant_PlantingDate_Required: 'Plant.PlantingDate.Required',
   /**
    * Planting date cannot be in the future.
    * HTTP 400 | Default location hint: errorCode
@@ -1372,12 +1776,133 @@ export const API_ERROR_CODES = {
    */
   Plant_PlantingDateInFuture: 'Plant.PlantingDateInFuture',
   /**
+   * Position IDs list contains duplicate values.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: PositionIds contains two or more identical GUIDs.
+   */
+  Plant_PositionIds_Duplicate: 'Plant.PositionIds.Duplicate',
+  /**
+   * Position IDs list cannot be empty.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: PositionIds contains 0 elements.
+   */
+  Plant_PositionIds_Empty: 'Plant.PositionIds.Empty',
+  /**
+   * Position ID element cannot be empty GUID.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: One or more elements in PositionIds is Guid.Empty.
+   */
+  Plant_PositionIds_InvalidElement: 'Plant.PositionIds.InvalidElement',
+  /**
+   * Position IDs are not allowed in AllEmptyInRow mode.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: PositionIds is non-null when mode is AllEmptyInRow.
+   */
+  Plant_PositionIds_NotAllowed: 'Plant.PositionIds.NotAllowed',
+  /**
+   * Position IDs count must not exceed 500.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: PositionIds contains more than 500 elements.
+   */
+  Plant_PositionIds_OutOfRange: 'Plant.PositionIds.OutOfRange',
+  /**
+   * Position IDs are required for SelectedPositions mode.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: PositionIds field is null in SelectedPositions mode.
+   */
+  Plant_PositionIds_Required: 'Plant.PositionIds.Required',
+  /**
+   * One or more plant positions previously had plants and require replacement.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Registering plants on a position that has historical plant records; UC-040 replacement workflow must be used instead.
+   */
+  Plant_PositionRequiresReplacement: 'Plant.PositionRequiresReplacement',
+  /**
+   * Status change reason is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Reason field is missing, null, empty, or consists only of whitespace.
+   */
+  Plant_Reason_Required: 'Plant.Reason.Required',
+  /**
+   * Status change reason must not exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Reason string length exceeds 500 characters.
+   */
+  Plant_Reason_TooLong: 'Plant.Reason.TooLong',
+  /**
    * Replacement planting date cannot be earlier than old plant status effective date.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: The new plant's planting date precedes the old plant's status effective date.
    */
   Plant_ReplacementPlantingDateBeforeOldPlantEffectiveDate:
     'Plant.ReplacementPlantingDateBeforeOldPlantEffectiveDate',
+  /**
+   * The planting row has no physical plant positions.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: AllEmptyInRow mode was requested on a planting row with zero total plant positions.
+   */
+  Plant_RowHasNoPositions: 'Plant.RowHasNoPositions',
+  /**
+   * Row identifier is not allowed in SelectedPositions mode.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: RowId is non-null when mode is SelectedPositions.
+   */
+  Plant_RowId_NotAllowed: 'Plant.RowId.NotAllowed',
+  /**
+   * Row identifier is required in AllEmptyInRow mode.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: RowId is missing or empty GUID in AllEmptyInRow mode.
+   */
+  Plant_RowId_Required: 'Plant.RowId.Required',
+  /**
+   * Plant row version must be a base64-encoded eight-byte value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Row version is not valid base64 or does not decode to eight bytes.
+   */
+  Plant_RowVersion_InvalidFormat: 'Plant.RowVersion.InvalidFormat',
+  /**
+   * Plant row version is not allowed without a current plant identifier.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Replacement currentPlantId is null or omitted and rowVersion is any non-null value, including blank.
+   */
+  Plant_RowVersion_NotAllowed: 'Plant.RowVersion.NotAllowed',
+  /**
+   * Plant row version is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Row version is missing, null, empty, or whitespace when the operation requires a plant version.
+   */
+  Plant_RowVersion_Required: 'Plant.RowVersion.Required',
+  /**
+   * Confirmation snapshot is stale or does not match live state.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The supplied confirmationSnapshotToken does not match the canonical SHA-256 digest of live position states.
+   */
+  Plant_StaleConfirmationSnapshot: 'Plant.StaleConfirmationSnapshot',
+  /**
+   * Status effective date cannot be earlier than planting date.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: StatusEffectiveDate precedes plantingDate for non-active plant.
+   */
+  Plant_StatusEffectiveDate_BeforePlantingDate: 'Plant.StatusEffectiveDate.BeforePlantingDate',
+  /**
+   * Status effective date cannot be in the future.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: StatusEffectiveDate is after today in Vietnam time.
+   */
+  Plant_StatusEffectiveDate_InFuture: 'Plant.StatusEffectiveDate.InFuture',
+  /**
+   * Status effective date must match planting date for active plants.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: StatusEffectiveDate does not equal plantingDate for active plant.
+   */
+  Plant_StatusEffectiveDate_MismatchWithPlantingDate:
+    'Plant.StatusEffectiveDate.MismatchWithPlantingDate',
+  /**
+   * Status effective date is required for non-active plants.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: StatusEffectiveDate is null when InitialStatus is non-active.
+   */
+  Plant_StatusEffectiveDate_Required: 'Plant.StatusEffectiveDate.Required',
   /**
    * Status effective date cannot be earlier than planting date.
    * HTTP 400 | Default location hint: errorCode
@@ -1391,17 +1916,108 @@ export const API_ERROR_CODES = {
    */
   Plant_StatusEffectiveDateInFuture: 'Plant.StatusEffectiveDateInFuture',
   /**
+   * Status effective date must match planting date for active plants.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: When registering an active plant, statusEffectiveDate was provided and does not equal plantingDate.
+   */
+  Plant_StatusEffectiveDateMismatchWithPlantingDate:
+    'Plant.StatusEffectiveDateMismatchWithPlantingDate',
+  /**
+   * Status reason is not allowed for active plants.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: StatusReason is provided and non-blank when initial status is active.
+   */
+  Plant_StatusReason_NotAllowed: 'Plant.StatusReason.NotAllowed',
+  /**
+   * Status reason is required for non-active plants.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: StatusReason is missing or whitespace when initial status is non-active.
+   */
+  Plant_StatusReason_Required: 'Plant.StatusReason.Required',
+  /**
+   * Status reason is not permitted when registering an active plant.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: A non-blank statusReason was supplied for a plant whose initial status is Active.
+   */
+  Plant_StatusReasonNotAllowedForActiveStatus: 'Plant.StatusReasonNotAllowedForActiveStatus',
+  /**
    * Status reason is required for terminal or non-active status.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Ending a plant or registering a historical plant with non-active status requires a reason.
    */
   Plant_StatusReasonRequired: 'Plant.StatusReasonRequired',
   /**
+   * Variety identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Variety ID field is missing or empty GUID.
+   */
+  Plant_VarietyId_Required: 'Plant.VarietyId.Required',
+  /**
+   * Zone identifier is not allowed in SelectedPositions mode.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: ZoneId is non-null when mode is SelectedPositions.
+   */
+  Plant_ZoneId_NotAllowed: 'Plant.ZoneId.NotAllowed',
+  /**
+   * Zone identifier is required in AllEmptyInRow mode.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: ZoneId is missing or empty GUID in AllEmptyInRow mode.
+   */
+  Plant_ZoneId_Required: 'Plant.ZoneId.Required',
+  /**
+   * Append mode requires existing positions on the planting row.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to append positions to a row that has zero positions.
+   */
+  PlantPosition_AppendRequiresExistingPositions: 'PlantPosition.AppendRequiresExistingPositions',
+  /**
    * Cannot regenerate positions for row that already has plants.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to regenerate or recreate positions for a planting row that already has associated plants.
    */
   PlantPosition_CannotRegenerateWithPlants: 'PlantPosition.CannotRegenerateWithPlants',
+  /**
+   * The plant position has been modified by another operation.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The supplied rowVersion does not match current database rowVersion.
+   */
+  PlantPosition_ConcurrencyConflict: 'PlantPosition.ConcurrencyConflict',
+  /**
+   * Plant position coordinates format is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Coordinates contain NaN or infinity values.
+   */
+  PlantPosition_Coordinates_InvalidFormat: 'PlantPosition.Coordinates.InvalidFormat',
+  /**
+   * Coordinates latitude is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Latitude is outside [-90, 90].
+   */
+  PlantPosition_Coordinates_LatitudeOutOfRange: 'PlantPosition.Coordinates.LatitudeOutOfRange',
+  /**
+   * Coordinates longitude is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Longitude is outside [-180, 180].
+   */
+  PlantPosition_Coordinates_LongitudeOutOfRange: 'PlantPosition.Coordinates.LongitudeOutOfRange',
+  /**
+   * Plant position coordinates are required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Coordinates object is null.
+   */
+  PlantPosition_Coordinates_Required: 'PlantPosition.Coordinates.Required',
+  /**
+   * Count is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Count exceeds maximum allowed positions per request (500).
+   */
+  PlantPosition_Count_OutOfRange: 'PlantPosition.Count.OutOfRange',
+  /**
+   * Count must be a positive integer.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Count is less than or equal to 0.
+   */
+  PlantPosition_Count_PositiveRequired: 'PlantPosition.Count.PositiveRequired',
   /**
    * Invalid plant position coordinates.
    * HTTP 400 | Default location hint: errorCode
@@ -1421,6 +2037,38 @@ export const API_ERROR_CODES = {
    */
   PlantPosition_InvalidSrid: 'PlantPosition.InvalidSrid',
   /**
+   * Layout snapshot token format is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: LayoutSnapshotToken is not a 43-character Base64Url SHA-256 string.
+   */
+  PlantPosition_LayoutSnapshotToken_InvalidFormat:
+    'PlantPosition.LayoutSnapshotToken.InvalidFormat',
+  /**
+   * Layout snapshot token is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: LayoutSnapshotToken is null, empty, or whitespace.
+   */
+  PlantPosition_LayoutSnapshotToken_Required: 'PlantPosition.LayoutSnapshotToken.Required',
+  /**
+   * The layout snapshot is stale due to concurrent modifications.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The layout snapshot token does not match the recalculated token at commit time.
+   */
+  PlantPosition_LayoutStale: 'PlantPosition.LayoutStale',
+  /**
+   * Append mode requires existing positions.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Append mode requested on a planting row that has zero existing positions.
+   */
+  PlantPosition_Mode_AppendRequiresExistingPositions:
+    'PlantPosition.Mode.AppendRequiresExistingPositions',
+  /**
+   * Configuration mode is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Mode is not 'Generate' or 'Append'.
+   */
+  PlantPosition_Mode_Invalid: 'PlantPosition.Mode.Invalid',
+  /**
    * The plant position was not found.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The requested plant position ID does not exist in the database.
@@ -1433,11 +2081,83 @@ export const API_ERROR_CODES = {
    */
   PlantPosition_NotWithinZonePolygon: 'PlantPosition.NotWithinZonePolygon',
   /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The orchard ID is Guid.Empty.
+   */
+  PlantPosition_OrchardId_Required: 'PlantPosition.OrchardId.Required',
+  /**
+   * Position code integer overflow.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Requested count with existing position codes exceeds int.MaxValue.
+   */
+  PlantPosition_PositionCode_Overflow: 'PlantPosition.PositionCode.Overflow',
+  /**
+   * Plant position identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The plant position ID is Guid.Empty.
+   */
+  PlantPosition_PositionId_Required: 'PlantPosition.PositionId.Required',
+  /**
+   * Reducing the number of plant positions on a row is not supported.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to generate fewer positions than currently exist on the planting row.
+   */
+  PlantPosition_ReductionNotSupported: 'PlantPosition.ReductionNotSupported',
+  /**
+   * The requested operation exceeds the resource budget limit.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The existing or requested position count or geometry vertex complexity exceeds configured threshold.
+   */
+  PlantPosition_ResourceBudgetExceeded: 'PlantPosition.ResourceBudgetExceeded',
+  /**
+   * Planting row identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The planting row ID is Guid.Empty.
+   */
+  PlantPosition_RowId_Required: 'PlantPosition.RowId.Required',
+  /**
+   * The planting row length is exhausted and cannot accommodate additional positions.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The anchor position is at or beyond row end or geometry cannot advance further.
+   */
+  PlantPosition_RowLengthExhausted: 'PlantPosition.RowLengthExhausted',
+  /**
+   * Row version token format is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: RowVersion string is not valid base64 or does not decode to exactly 8 bytes.
+   */
+  PlantPosition_RowVersion_InvalidFormat: 'PlantPosition.RowVersion.InvalidFormat',
+  /**
+   * Row version token is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: RowVersion field is missing, null, or empty string.
+   */
+  PlantPosition_RowVersion_Required: 'PlantPosition.RowVersion.Required',
+  /**
+   * Zone identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The zone ID is Guid.Empty.
+   */
+  PlantPosition_ZoneId_Required: 'PlantPosition.ZoneId.Required',
+  /**
+   * Cannot delete planting row that has associated historical records.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to delete a planting row that has associated care tasks, inspection results, or findings.
+   */
+  PlantingRow_CannotDeleteWithHistory: 'PlantingRow.CannotDeleteWithHistory',
+  /**
    * Cannot delete planting row that contains plant positions.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to delete a planting row that still has associated plant positions.
    */
   PlantingRow_CannotDeleteWithPositions: 'PlantingRow.CannotDeleteWithPositions',
+  /**
+   * Geodetic distance calculation failed.
+   * HTTP 500 | Default location hint: errorCode
+   * Conditions: Resource budget exhaustion, timeout, or solver failure during geodetic distance evaluation.
+   */
+  PlantingRow_DistanceCalculationFailed: 'PlantingRow.DistanceCalculationFailed',
   /**
    * Planting row line requires at least 2 points.
    * HTTP 400 | Default location hint: errorCode
@@ -1468,6 +2188,78 @@ export const API_ERROR_CODES = {
    * Conditions: The planting row line extends outside or is not contained within the zone polygon.
    */
   PlantingRow_NotWithinZonePolygon: 'PlantingRow.NotWithinZonePolygon',
+  /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The orchard ID is Guid.Empty.
+   */
+  PlantingRow_OrchardId_Required: 'PlantingRow.OrchardId.Required',
+  /**
+   * Row code is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Row code field is missing, null, or whitespace.
+   */
+  PlantingRow_RowCode_Required: 'PlantingRow.RowCode.Required',
+  /**
+   * Row code must not exceed 50 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Row code length exceeds 50 characters.
+   */
+  PlantingRow_RowCode_TooLong: 'PlantingRow.RowCode.TooLong',
+  /**
+   * Planting row code already exists in zone.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: A planting row with the same normalized code already exists in the same zone.
+   */
+  PlantingRow_RowCodeAlreadyExists: 'PlantingRow.RowCodeAlreadyExists',
+  /**
+   * Planting row identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The planting row ID is Guid.Empty.
+   */
+  PlantingRow_RowId_Required: 'PlantingRow.RowId.Required',
+  /**
+   * Planting row line geometry format is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Planting row line geometry does not match RFC 7946 GeoJSON LineString format or coordinate ranges.
+   */
+  PlantingRow_RowLineGeometry_InvalidFormat: 'PlantingRow.RowLineGeometry.InvalidFormat',
+  /**
+   * Planting row line geometry is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Planting row line geometry payload is null or omitted.
+   */
+  PlantingRow_RowLineGeometry_Required: 'PlantingRow.RowLineGeometry.Required',
+  /**
+   * Row name is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Row name field is missing, null, or whitespace.
+   */
+  PlantingRow_RowName_Required: 'PlantingRow.RowName.Required',
+  /**
+   * Row name must not exceed 100 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Row name length exceeds 100 characters.
+   */
+  PlantingRow_RowName_TooLong: 'PlantingRow.RowName.TooLong',
+  /**
+   * Row version token format is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: RowVersion string is not valid base64 or does not decode to exactly 8 bytes.
+   */
+  PlantingRow_RowVersion_InvalidFormat: 'PlantingRow.RowVersion.InvalidFormat',
+  /**
+   * Row version token is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: RowVersion field is missing, null, or empty string.
+   */
+  PlantingRow_RowVersion_Required: 'PlantingRow.RowVersion.Required',
+  /**
+   * Zone identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The zone ID is Guid.Empty.
+   */
+  PlantingRow_ZoneId_Required: 'PlantingRow.ZoneId.Required',
   /**
    * Revenue amount exceeds allowed upper range.
    * HTTP 400 | Default location hint: errorCode
@@ -1615,10 +2407,16 @@ export const API_ERROR_CODES = {
   RevenueTransaction_ZoneMismatchCropSeason: 'RevenueTransaction.ZoneMismatchCropSeason',
   /**
    * Season production summary has already been published.
-   * HTTP 400 | Default location hint: errorCode
+   * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to publish a summary for a crop season that already has a published summary.
    */
   SeasonProductionSummary_AlreadyPublished: 'SeasonProductionSummary.AlreadyPublished',
+  /**
+   * Crop season identifier cannot be empty.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: CropSeasonId route parameter is empty Guid.
+   */
+  SeasonProductionSummary_CropSeasonId_Required: 'SeasonProductionSummary.CropSeasonId.Required',
   /**
    * Crop season identifier is required for season production summary.
    * HTTP 400 | Default location hint: errorCode
@@ -2150,6 +2948,72 @@ export const API_ERROR_CODES = {
    */
   Variety_Id_Required: 'Variety.Id.Required',
   /**
+   * The variety is retired.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: A new plant references a variety whose Status is Inactive.
+   */
+  Variety_Inactive: 'Variety.Inactive',
+  /**
+   * Active status is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The isActive field is missing or null.
+   */
+  Variety_IsActive_Required: 'Variety.IsActive.Required',
+  /**
+   * Name is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Name is missing, empty, or whitespace.
+   */
+  Variety_Name_Required: 'Variety.Name.Required',
+  /**
+   * Name exceeds the maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed name exceeds 150 characters.
+   */
+  Variety_Name_TooLong: 'Variety.Name.TooLong',
+  /**
+   * The variety name already exists within the selected fruit type.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The trimmed name is used by another variety with the same FruitTypeId, including inactive entries.
+   */
+  Variety_NameAlreadyExists: 'Variety.NameAlreadyExists',
+  /**
+   * Code is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Code is missing, empty, or whitespace.
+   */
+  Variety_Code_Required: 'Variety.Code.Required',
+  /**
+   * Code exceeds the maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed code exceeds 50 characters.
+   */
+  Variety_Code_TooLong: 'Variety.Code.TooLong',
+  /**
+   * The variety code already exists within the selected fruit type.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The normalized code is already used by a variety with the same FruitTypeId, including inactive entries.
+   */
+  Variety_CodeAlreadyExists: 'Variety.CodeAlreadyExists',
+  /**
+   * Description exceeds the maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed description exceeds 500 characters.
+   */
+  Variety_Description_TooLong: 'Variety.Description.TooLong',
+  /**
+   * Fruit type identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Creating a variety with an empty parent ID, or filtering with an empty parent ID.
+   */
+  Variety_FruitTypeId_Required: 'Variety.FruitTypeId.Required',
+  /**
+   * Variety identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route identifier is an empty GUID.
+   */
+  Variety_Id_Required: 'Variety.Id.Required',
+  /**
    * Active status is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: The isActive field is missing or null.
@@ -2282,6 +3146,12 @@ export const API_ERROR_CODES = {
    */
   Worker_NotFound: 'Worker.NotFound',
   /**
+   * Cannot delete zone that has associated history records.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to delete a zone that has associated records in crop seasons, care tasks, findings, delivery lots, inspection results, revenue transactions, harvest records, operational expenses, or change history.
+   */
+  Zone_CannotDeleteWithHistory: 'Zone.CannotDeleteWithHistory',
+  /**
    * Cannot delete zone that contains planting rows.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to delete a zone that still has associated planting rows.
@@ -2306,6 +3176,12 @@ export const API_ERROR_CODES = {
    */
   Zone_InvalidSrid: 'Zone.InvalidSrid',
   /**
+   * Zone map read exceeds the configured resource budget for complete orchard zone loading.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The total number of zones, polygon vertices, or serialized payload size in the member orchard exceeds the defensive map read budget.
+   */
+  Zone_MapReadLimitExceeded: 'Zone.MapReadLimitExceeded',
+  /**
    * The zone was not found.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The requested zone ID does not exist in the database.
@@ -2318,11 +3194,89 @@ export const API_ERROR_CODES = {
    */
   Zone_NotWithinOrchardBoundary: 'Zone.NotWithinOrchardBoundary',
   /**
+   * Orchard boundary is required before configuring zones.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to create or update a zone when the member orchard has no boundary configured.
+   */
+  Zone_OrchardBoundaryRequired: 'Zone.OrchardBoundaryRequired',
+  /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The orchard ID is Guid.Empty.
+   */
+  Zone_OrchardId_Required: 'Zone.OrchardId.Required',
+  /**
    * Zone polygon overlaps with an existing zone.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: The zone polygon overlaps with another zone in the same member orchard.
    */
   Zone_OverlapsWithExistingZone: 'Zone.OverlapsWithExistingZone',
+  /**
+   * Row version token format is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: RowVersion string is not valid base64 or does not decode to exactly 8 bytes.
+   */
+  Zone_RowVersion_InvalidFormat: 'Zone.RowVersion.InvalidFormat',
+  /**
+   * Row version token is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: RowVersion field is missing, null, or empty string.
+   */
+  Zone_RowVersion_Required: 'Zone.RowVersion.Required',
+  /**
+   * Zone code is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Zone code field is missing, null, or whitespace.
+   */
+  Zone_ZoneCode_Required: 'Zone.ZoneCode.Required',
+  /**
+   * Zone code must not exceed 50 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Zone code length exceeds 50 characters.
+   */
+  Zone_ZoneCode_TooLong: 'Zone.ZoneCode.TooLong',
+  /**
+   * Unable to allocate a unique server-generated zone code within the bounded attempt limit.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: All bounded automatic zone code generation attempts collided with existing zone codes in the same member orchard.
+   */
+  Zone_ZoneCodeAllocationFailed: 'Zone.ZoneCodeAllocationFailed',
+  /**
+   * Zone code already exists in the orchard.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to create a zone with a code that already exists in the same member orchard.
+   */
+  Zone_ZoneCodeAlreadyExists: 'Zone.ZoneCodeAlreadyExists',
+  /**
+   * Zone identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The zone ID is Guid.Empty.
+   */
+  Zone_ZoneId_Required: 'Zone.ZoneId.Required',
+  /**
+   * Zone name is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Zone name field is missing, null, or whitespace.
+   */
+  Zone_ZoneName_Required: 'Zone.ZoneName.Required',
+  /**
+   * Zone name must not exceed 100 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Zone name length exceeds 100 characters.
+   */
+  Zone_ZoneName_TooLong: 'Zone.ZoneName.TooLong',
+  /**
+   * Zone polygon GeoJSON format is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Zone polygon does not match RFC 7946 GeoJSON Polygon format or coordinate ranges.
+   */
+  Zone_ZonePolygon_InvalidFormat: 'Zone.ZonePolygon.InvalidFormat',
+  /**
+   * Zone polygon is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Zone polygon payload is null or omitted.
+   */
+  Zone_ZonePolygon_Required: 'Zone.ZonePolygon.Required',
 } as const;
 
 /**
@@ -2388,6 +3342,8 @@ export const ROOT_ERROR_CODES = {
   CropSeason_SeasonNotActive: 'CropSeason.SeasonNotActive',
   CropSeason_StageNotFound: 'CropSeason.StageNotFound',
   CropSeason_UnfinishedTasksRemain: 'CropSeason.UnfinishedTasksRemain',
+  Dashboard_NotFound: 'Dashboard.NotFound',
+  Dashboard_OrchardNotFound: 'Dashboard.OrchardNotFound',
   DeliveryLot_ContextResolutionFailed: 'DeliveryLot.ContextResolutionFailed',
   DeliveryLot_DeliveredQuantityMustBePositive: 'DeliveryLot.DeliveredQuantityMustBePositive',
   DeliveryLot_HarvestRecordMismatch: 'DeliveryLot.HarvestRecordMismatch',
@@ -2496,12 +3452,17 @@ export const ROOT_ERROR_CODES = {
   MemberOrchard_AlreadyActive: 'MemberOrchard.AlreadyActive',
   MemberOrchard_AlreadyHasOwner: 'MemberOrchard.AlreadyHasOwner',
   MemberOrchard_AlreadyInactive: 'MemberOrchard.AlreadyInactive',
+  MemberOrchard_BoundaryRequiresActiveOrchard: 'MemberOrchard.BoundaryRequiresActiveOrchard',
   MemberOrchard_CodeAlreadyExists: 'MemberOrchard.CodeAlreadyExists',
   MemberOrchard_InvalidBoundaryGeometry: 'MemberOrchard.InvalidBoundaryGeometry',
   MemberOrchard_InvalidBoundarySrid: 'MemberOrchard.InvalidBoundarySrid',
   MemberOrchard_InvalidOwnerId: 'MemberOrchard.InvalidOwnerId',
   MemberOrchard_NotFound: 'MemberOrchard.NotFound',
+  MemberOrchard_NotFoundForOwner: 'MemberOrchard.NotFoundForOwner',
+  MemberOrchard_OrchardInactive: 'MemberOrchard.OrchardInactive',
   MemberOrchard_ReasonRequired: 'MemberOrchard.ReasonRequired',
+  MemberOrchard_ZonesOutsideCorrectedBoundary: 'MemberOrchard.ZonesOutsideCorrectedBoundary',
+  Notification_NotFound: 'Notification.NotFound',
   OperationalExpense_CareTaskMismatch: 'OperationalExpense.CareTaskMismatch',
   OperationalExpense_CategoryRequired: 'OperationalExpense.CategoryRequired',
   OperationalExpense_CrossOrchardCareTask: 'OperationalExpense.CrossOrchardCareTask',
@@ -2509,6 +3470,7 @@ export const ROOT_ERROR_CODES = {
   OperationalExpense_InvalidAmount: 'OperationalExpense.InvalidAmount',
   OperationalExpense_NotFound: 'OperationalExpense.NotFound',
   OperationalExpense_RelatedCareTaskRequired: 'OperationalExpense.RelatedCareTaskRequired',
+  Orchard_BoundaryModificationForbidden: 'Orchard.BoundaryModificationForbidden',
   OrchardSupplyRequest_InvalidStatusTransition: 'OrchardSupplyRequest.InvalidStatusTransition',
   OrchardSupplyRequest_NotFound: 'OrchardSupplyRequest.NotFound',
   OutputCommitment_NotFound: 'OutputCommitment.NotFound',
@@ -2520,31 +3482,52 @@ export const ROOT_ERROR_CODES = {
   OutputContract_ExpiryDatePrecedesSigning: 'OutputContract.ExpiryDatePrecedesSigning',
   OutputContract_NotFound: 'OutputContract.NotFound',
   Plant_ActivePlantAlreadyExistsAtPosition: 'Plant.ActivePlantAlreadyExistsAtPosition',
+  Plant_AllPositionsOccupied: 'Plant.AllPositionsOccupied',
   Plant_AlreadyActive: 'Plant.AlreadyActive',
+  Plant_BatchSizeExceeded: 'Plant.BatchSizeExceeded',
   Plant_CannotChangeTerminalPlant: 'Plant.CannotChangeTerminalPlant',
   Plant_CannotEndNonActivePlant: 'Plant.CannotEndNonActivePlant',
+  Plant_CurrentPlantChanged: 'Plant.CurrentPlantChanged',
   Plant_InvalidLifecycleStatus: 'Plant.InvalidLifecycleStatus',
   Plant_InvalidReplacementTerminalStatus: 'Plant.InvalidReplacementTerminalStatus',
   Plant_InvalidTerminalStatus: 'Plant.InvalidTerminalStatus',
+  Plant_NoPlantToReplace: 'Plant.NoPlantToReplace',
   Plant_NotFound: 'Plant.NotFound',
+  Plant_OccupiedPositionsConfirmationRequired: 'Plant.OccupiedPositionsConfirmationRequired',
+  Plant_OpenTasksNotConfirmed: 'Plant.OpenTasksNotConfirmed',
   Plant_PlantingDateInFuture: 'Plant.PlantingDateInFuture',
+  Plant_PositionRequiresReplacement: 'Plant.PositionRequiresReplacement',
   Plant_ReplacementPlantingDateBeforeOldPlantEffectiveDate:
     'Plant.ReplacementPlantingDateBeforeOldPlantEffectiveDate',
+  Plant_RowHasNoPositions: 'Plant.RowHasNoPositions',
+  Plant_StaleConfirmationSnapshot: 'Plant.StaleConfirmationSnapshot',
   Plant_StatusEffectiveDateBeforePlantingDate: 'Plant.StatusEffectiveDateBeforePlantingDate',
   Plant_StatusEffectiveDateInFuture: 'Plant.StatusEffectiveDateInFuture',
+  Plant_StatusEffectiveDateMismatchWithPlantingDate:
+    'Plant.StatusEffectiveDateMismatchWithPlantingDate',
+  Plant_StatusReasonNotAllowedForActiveStatus: 'Plant.StatusReasonNotAllowedForActiveStatus',
   Plant_StatusReasonRequired: 'Plant.StatusReasonRequired',
+  PlantPosition_AppendRequiresExistingPositions: 'PlantPosition.AppendRequiresExistingPositions',
   PlantPosition_CannotRegenerateWithPlants: 'PlantPosition.CannotRegenerateWithPlants',
+  PlantPosition_ConcurrencyConflict: 'PlantPosition.ConcurrencyConflict',
   PlantPosition_InvalidCoordinates: 'PlantPosition.InvalidCoordinates',
   PlantPosition_InvalidPositionCode: 'PlantPosition.InvalidPositionCode',
   PlantPosition_InvalidSrid: 'PlantPosition.InvalidSrid',
+  PlantPosition_LayoutStale: 'PlantPosition.LayoutStale',
   PlantPosition_NotFound: 'PlantPosition.NotFound',
   PlantPosition_NotWithinZonePolygon: 'PlantPosition.NotWithinZonePolygon',
+  PlantPosition_ReductionNotSupported: 'PlantPosition.ReductionNotSupported',
+  PlantPosition_ResourceBudgetExceeded: 'PlantPosition.ResourceBudgetExceeded',
+  PlantPosition_RowLengthExhausted: 'PlantPosition.RowLengthExhausted',
+  PlantingRow_CannotDeleteWithHistory: 'PlantingRow.CannotDeleteWithHistory',
   PlantingRow_CannotDeleteWithPositions: 'PlantingRow.CannotDeleteWithPositions',
+  PlantingRow_DistanceCalculationFailed: 'PlantingRow.DistanceCalculationFailed',
   PlantingRow_InsufficientPoints: 'PlantingRow.InsufficientPoints',
   PlantingRow_InvalidGeometry: 'PlantingRow.InvalidGeometry',
   PlantingRow_InvalidSrid: 'PlantingRow.InvalidSrid',
   PlantingRow_NotFound: 'PlantingRow.NotFound',
   PlantingRow_NotWithinZonePolygon: 'PlantingRow.NotWithinZonePolygon',
+  PlantingRow_RowCodeAlreadyExists: 'PlantingRow.RowCodeAlreadyExists',
   RevenueTransaction_AmountExceedsAllowedRange: 'RevenueTransaction.AmountExceedsAllowedRange',
   RevenueTransaction_AmountMustBeGreaterThanZero: 'RevenueTransaction.AmountMustBeGreaterThanZero',
   RevenueTransaction_AmountScaleExceeded: 'RevenueTransaction.AmountScaleExceeded',
@@ -2628,6 +3611,7 @@ export const ROOT_ERROR_CODES = {
   Variety_AlreadyActive: 'Variety.AlreadyActive',
   Variety_AlreadyInactive: 'Variety.AlreadyInactive',
   Variety_CodeAlreadyExists: 'Variety.CodeAlreadyExists',
+  Variety_Inactive: 'Variety.Inactive',
   Variety_NameAlreadyExists: 'Variety.NameAlreadyExists',
   Variety_NotFound: 'Variety.NotFound',
   VarietyLifecycle_CareTypeRequired: 'VarietyLifecycle.CareTypeRequired',
@@ -2644,13 +3628,18 @@ export const ROOT_ERROR_CODES = {
   Worker_DuplicatePhoneInOrchard: 'Worker.DuplicatePhoneInOrchard',
   Worker_InvalidPhone: 'Worker.InvalidPhone',
   Worker_NotFound: 'Worker.NotFound',
+  Zone_CannotDeleteWithHistory: 'Zone.CannotDeleteWithHistory',
   Zone_CannotDeleteWithRows: 'Zone.CannotDeleteWithRows',
   Zone_DoesNotContainAllPlantingRows: 'Zone.DoesNotContainAllPlantingRows',
   Zone_InvalidGeometry: 'Zone.InvalidGeometry',
   Zone_InvalidSrid: 'Zone.InvalidSrid',
+  Zone_MapReadLimitExceeded: 'Zone.MapReadLimitExceeded',
   Zone_NotFound: 'Zone.NotFound',
   Zone_NotWithinOrchardBoundary: 'Zone.NotWithinOrchardBoundary',
+  Zone_OrchardBoundaryRequired: 'Zone.OrchardBoundaryRequired',
   Zone_OverlapsWithExistingZone: 'Zone.OverlapsWithExistingZone',
+  Zone_ZoneCodeAllocationFailed: 'Zone.ZoneCodeAllocationFailed',
+  Zone_ZoneCodeAlreadyExists: 'Zone.ZoneCodeAlreadyExists',
 } as const;
 
 /**
@@ -2668,6 +3657,136 @@ export const VALIDATION_ERROR_CODES = {
   Common_PageSize_OutOfRange: 'Common.PageSize.OutOfRange',
   Common_SearchTerm_TooLong: 'Common.SearchTerm.TooLong',
   Common_Validation: 'Common.Validation',
+  CropSeason_SeasonIds_DuplicateSeasonsNotAllowed:
+    'CropSeason.SeasonIds.DuplicateSeasonsNotAllowed',
+  CropSeason_SeasonIds_MaximumSeasonsExceeded: 'CropSeason.SeasonIds.MaximumSeasonsExceeded',
+  CropSeason_SeasonIds_MinimumSeasonsRequired: 'CropSeason.SeasonIds.MinimumSeasonsRequired',
+  CropSeason_SeasonIds_Required: 'CropSeason.SeasonIds.Required',
+  CropSeason_ZoneId_Required: 'CropSeason.ZoneId.Required',
+  Dashboard_Indicator_Invalid: 'Dashboard.Indicator.Invalid',
+  Dashboard_RecordId_Required: 'Dashboard.RecordId.Required',
+  Dashboard_RecordType_Invalid: 'Dashboard.RecordType.Invalid',
+  FruitType_Code_Required: 'FruitType.Code.Required',
+  FruitType_Code_TooLong: 'FruitType.Code.TooLong',
+  FruitType_Description_TooLong: 'FruitType.Description.TooLong',
+  FruitType_Id_Required: 'FruitType.Id.Required',
+  FruitType_IsActive_Required: 'FruitType.IsActive.Required',
+  FruitType_Name_Required: 'FruitType.Name.Required',
+  FruitType_Name_TooLong: 'FruitType.Name.TooLong',
+  FruitType_RowVersion_InvalidFormat: 'FruitType.RowVersion.InvalidFormat',
+  FruitType_RowVersion_Required: 'FruitType.RowVersion.Required',
+  FruitType_Status_InvalidValue: 'FruitType.Status.InvalidValue',
+  MemberOrchard_Address_Required: 'MemberOrchard.Address.Required',
+  MemberOrchard_Address_TooLong: 'MemberOrchard.Address.TooLong',
+  MemberOrchard_ApproximateArea_OutOfRange: 'MemberOrchard.ApproximateArea.OutOfRange',
+  MemberOrchard_Boundary_InvalidFormat: 'MemberOrchard.Boundary.InvalidFormat',
+  MemberOrchard_Boundary_Required: 'MemberOrchard.Boundary.Required',
+  MemberOrchard_ContactInformation_TooLong: 'MemberOrchard.ContactInformation.TooLong',
+  MemberOrchard_Id_Required: 'MemberOrchard.Id.Required',
+  MemberOrchard_IsActive_Required: 'MemberOrchard.IsActive.Required',
+  MemberOrchard_OrchardCode_Required: 'MemberOrchard.OrchardCode.Required',
+  MemberOrchard_OrchardCode_TooLong: 'MemberOrchard.OrchardCode.TooLong',
+  MemberOrchard_OrchardId_Required: 'MemberOrchard.OrchardId.Required',
+  MemberOrchard_OrchardName_Required: 'MemberOrchard.OrchardName.Required',
+  MemberOrchard_OrchardName_TooLong: 'MemberOrchard.OrchardName.TooLong',
+  MemberOrchard_Reason_Required: 'MemberOrchard.Reason.Required',
+  MemberOrchard_Reason_TooLong: 'MemberOrchard.Reason.TooLong',
+  MemberOrchard_RowVersion_InvalidFormat: 'MemberOrchard.RowVersion.InvalidFormat',
+  MemberOrchard_RowVersion_Required: 'MemberOrchard.RowVersion.Required',
+  MemberOrchard_Status_InvalidValue: 'MemberOrchard.Status.InvalidValue',
+  Notification_Id_Required: 'Notification.Id.Required',
+  OrchardMap_Layers_InvalidValue: 'OrchardMap.Layers.InvalidValue',
+  OrchardMap_LifecycleStatuses_InvalidValue: 'OrchardMap.LifecycleStatuses.InvalidValue',
+  OrchardMap_MaxLatitude_OutOfRange: 'OrchardMap.MaxLatitude.OutOfRange',
+  OrchardMap_MaxLatitude_Required: 'OrchardMap.MaxLatitude.Required',
+  OrchardMap_MaxLongitude_OutOfRange: 'OrchardMap.MaxLongitude.OutOfRange',
+  OrchardMap_MaxLongitude_Required: 'OrchardMap.MaxLongitude.Required',
+  OrchardMap_MinLatitude_OutOfRange: 'OrchardMap.MinLatitude.OutOfRange',
+  OrchardMap_MinLatitude_Required: 'OrchardMap.MinLatitude.Required',
+  OrchardMap_MinLongitude_OutOfRange: 'OrchardMap.MinLongitude.OutOfRange',
+  OrchardMap_MinLongitude_Required: 'OrchardMap.MinLongitude.Required',
+  OrchardMap_ObjectTypes_InvalidValue: 'OrchardMap.ObjectTypes.InvalidValue',
+  OrchardMap_SearchTerm_Required: 'OrchardMap.SearchTerm.Required',
+  Plant_Confirmation_NotAllowedForEmptyMode: 'Plant.Confirmation.NotAllowedForEmptyMode',
+  Plant_ConfirmationSnapshotToken_Invalid: 'Plant.ConfirmationSnapshotToken.Invalid',
+  Plant_ConfirmationSnapshotToken_NotAllowed: 'Plant.ConfirmationSnapshotToken.NotAllowed',
+  Plant_ConfirmationSnapshotToken_Required: 'Plant.ConfirmationSnapshotToken.Required',
+  Plant_ConfirmedOpenTasksVersion_TooLong: 'Plant.ConfirmedOpenTasksVersion.TooLong',
+  Plant_EffectiveDate_Required: 'Plant.EffectiveDate.Required',
+  Plant_Id_Required: 'Plant.Id.Required',
+  Plant_InitialStatus_InvalidValue: 'Plant.InitialStatus.InvalidValue',
+  Plant_Mode_Required: 'Plant.Mode.Required',
+  Plant_NewStatus_InvalidValue: 'Plant.NewStatus.InvalidValue',
+  Plant_NewStatus_Required: 'Plant.NewStatus.Required',
+  Plant_Notes_TooLong: 'Plant.Notes.TooLong',
+  Plant_OrchardId_Required: 'Plant.OrchardId.Required',
+  Plant_PlantPositionId_Required: 'Plant.PlantPositionId.Required',
+  Plant_PlantingDate_InFuture: 'Plant.PlantingDate.InFuture',
+  Plant_PlantingDate_Required: 'Plant.PlantingDate.Required',
+  Plant_PositionIds_Duplicate: 'Plant.PositionIds.Duplicate',
+  Plant_PositionIds_Empty: 'Plant.PositionIds.Empty',
+  Plant_PositionIds_InvalidElement: 'Plant.PositionIds.InvalidElement',
+  Plant_PositionIds_NotAllowed: 'Plant.PositionIds.NotAllowed',
+  Plant_PositionIds_OutOfRange: 'Plant.PositionIds.OutOfRange',
+  Plant_PositionIds_Required: 'Plant.PositionIds.Required',
+  Plant_Reason_Required: 'Plant.Reason.Required',
+  Plant_Reason_TooLong: 'Plant.Reason.TooLong',
+  Plant_RowId_NotAllowed: 'Plant.RowId.NotAllowed',
+  Plant_RowId_Required: 'Plant.RowId.Required',
+  Plant_RowVersion_InvalidFormat: 'Plant.RowVersion.InvalidFormat',
+  Plant_RowVersion_NotAllowed: 'Plant.RowVersion.NotAllowed',
+  Plant_RowVersion_Required: 'Plant.RowVersion.Required',
+  Plant_StatusEffectiveDate_BeforePlantingDate: 'Plant.StatusEffectiveDate.BeforePlantingDate',
+  Plant_StatusEffectiveDate_InFuture: 'Plant.StatusEffectiveDate.InFuture',
+  Plant_StatusEffectiveDate_MismatchWithPlantingDate:
+    'Plant.StatusEffectiveDate.MismatchWithPlantingDate',
+  Plant_StatusEffectiveDate_Required: 'Plant.StatusEffectiveDate.Required',
+  Plant_StatusReason_NotAllowed: 'Plant.StatusReason.NotAllowed',
+  Plant_StatusReason_Required: 'Plant.StatusReason.Required',
+  Plant_VarietyId_Required: 'Plant.VarietyId.Required',
+  Plant_ZoneId_NotAllowed: 'Plant.ZoneId.NotAllowed',
+  Plant_ZoneId_Required: 'Plant.ZoneId.Required',
+  PlantPosition_Coordinates_InvalidFormat: 'PlantPosition.Coordinates.InvalidFormat',
+  PlantPosition_Coordinates_LatitudeOutOfRange: 'PlantPosition.Coordinates.LatitudeOutOfRange',
+  PlantPosition_Coordinates_LongitudeOutOfRange: 'PlantPosition.Coordinates.LongitudeOutOfRange',
+  PlantPosition_Coordinates_Required: 'PlantPosition.Coordinates.Required',
+  PlantPosition_Count_OutOfRange: 'PlantPosition.Count.OutOfRange',
+  PlantPosition_Count_PositiveRequired: 'PlantPosition.Count.PositiveRequired',
+  PlantPosition_LayoutSnapshotToken_InvalidFormat:
+    'PlantPosition.LayoutSnapshotToken.InvalidFormat',
+  PlantPosition_LayoutSnapshotToken_Required: 'PlantPosition.LayoutSnapshotToken.Required',
+  PlantPosition_Mode_AppendRequiresExistingPositions:
+    'PlantPosition.Mode.AppendRequiresExistingPositions',
+  PlantPosition_Mode_Invalid: 'PlantPosition.Mode.Invalid',
+  PlantPosition_OrchardId_Required: 'PlantPosition.OrchardId.Required',
+  PlantPosition_PositionCode_Overflow: 'PlantPosition.PositionCode.Overflow',
+  PlantPosition_PositionId_Required: 'PlantPosition.PositionId.Required',
+  PlantPosition_RowId_Required: 'PlantPosition.RowId.Required',
+  PlantPosition_RowVersion_InvalidFormat: 'PlantPosition.RowVersion.InvalidFormat',
+  PlantPosition_RowVersion_Required: 'PlantPosition.RowVersion.Required',
+  PlantPosition_ZoneId_Required: 'PlantPosition.ZoneId.Required',
+  PlantingRow_OrchardId_Required: 'PlantingRow.OrchardId.Required',
+  PlantingRow_RowCode_Required: 'PlantingRow.RowCode.Required',
+  PlantingRow_RowCode_TooLong: 'PlantingRow.RowCode.TooLong',
+  PlantingRow_RowId_Required: 'PlantingRow.RowId.Required',
+  PlantingRow_RowLineGeometry_InvalidFormat: 'PlantingRow.RowLineGeometry.InvalidFormat',
+  PlantingRow_RowLineGeometry_Required: 'PlantingRow.RowLineGeometry.Required',
+  PlantingRow_RowName_Required: 'PlantingRow.RowName.Required',
+  PlantingRow_RowName_TooLong: 'PlantingRow.RowName.TooLong',
+  PlantingRow_RowVersion_InvalidFormat: 'PlantingRow.RowVersion.InvalidFormat',
+  PlantingRow_RowVersion_Required: 'PlantingRow.RowVersion.Required',
+  PlantingRow_ZoneId_Required: 'PlantingRow.ZoneId.Required',
+  SeasonProductionSummary_CropSeasonId_Required: 'SeasonProductionSummary.CropSeasonId.Required',
+  Unit_Code_Required: 'Unit.Code.Required',
+  Unit_Code_TooLong: 'Unit.Code.TooLong',
+  Unit_Description_TooLong: 'Unit.Description.TooLong',
+  Unit_Id_Required: 'Unit.Id.Required',
+  Unit_IsActive_Required: 'Unit.IsActive.Required',
+  Unit_Name_Required: 'Unit.Name.Required',
+  Unit_Name_TooLong: 'Unit.Name.TooLong',
+  Unit_RowVersion_InvalidFormat: 'Unit.RowVersion.InvalidFormat',
+  Unit_RowVersion_Required: 'Unit.RowVersion.Required',
+  Unit_Status_InvalidValue: 'Unit.Status.InvalidValue',
   FruitType_Code_Required: 'FruitType.Code.Required',
   FruitType_Code_TooLong: 'FruitType.Code.TooLong',
   FruitType_Description_TooLong: 'FruitType.Description.TooLong',
@@ -2734,6 +3853,27 @@ export const VALIDATION_ERROR_CODES = {
   User_Username_Required: 'User.Username.Required',
   User_Username_TooLong: 'User.Username.TooLong',
   User_Username_TooShort: 'User.Username.TooShort',
+  Variety_Code_Required: 'Variety.Code.Required',
+  Variety_Code_TooLong: 'Variety.Code.TooLong',
+  Variety_Description_TooLong: 'Variety.Description.TooLong',
+  Variety_FruitTypeId_Required: 'Variety.FruitTypeId.Required',
+  Variety_Id_Required: 'Variety.Id.Required',
+  Variety_IsActive_Required: 'Variety.IsActive.Required',
+  Variety_Name_Required: 'Variety.Name.Required',
+  Variety_Name_TooLong: 'Variety.Name.TooLong',
+  Variety_RowVersion_InvalidFormat: 'Variety.RowVersion.InvalidFormat',
+  Variety_RowVersion_Required: 'Variety.RowVersion.Required',
+  Variety_Status_InvalidValue: 'Variety.Status.InvalidValue',
+  Zone_OrchardId_Required: 'Zone.OrchardId.Required',
+  Zone_RowVersion_InvalidFormat: 'Zone.RowVersion.InvalidFormat',
+  Zone_RowVersion_Required: 'Zone.RowVersion.Required',
+  Zone_ZoneCode_Required: 'Zone.ZoneCode.Required',
+  Zone_ZoneCode_TooLong: 'Zone.ZoneCode.TooLong',
+  Zone_ZoneId_Required: 'Zone.ZoneId.Required',
+  Zone_ZoneName_Required: 'Zone.ZoneName.Required',
+  Zone_ZoneName_TooLong: 'Zone.ZoneName.TooLong',
+  Zone_ZonePolygon_InvalidFormat: 'Zone.ZonePolygon.InvalidFormat',
+  Zone_ZonePolygon_Required: 'Zone.ZonePolygon.Required',
   Variety_Code_Required: 'Variety.Code.Required',
   Variety_Code_TooLong: 'Variety.Code.TooLong',
   Variety_Description_TooLong: 'Variety.Description.TooLong',

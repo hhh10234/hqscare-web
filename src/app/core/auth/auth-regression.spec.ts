@@ -1,5 +1,6 @@
 import {
   HttpClient,
+  HttpContext,
   HttpErrorResponse,
   provideHttpClient,
   withInterceptors,
@@ -19,7 +20,10 @@ import {
 import { TokenStorageService } from '@core/auth/token-storage.service';
 import { REFRESH_COOKIE_NAME } from '@core/auth/constants/auth-storage.constants';
 import { bearerInterceptor } from '@core/http/bearer.interceptor';
-import { ORIGIN_SESSION_EPOCH } from '@core/constants/http-context.constants';
+import {
+  ORIGIN_SESSION_EPOCH,
+  RESET_REQUEST_OWNERSHIP,
+} from '@core/constants/http-context.constants';
 import { errorInterceptor } from '@core/http/error.interceptor';
 import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { refreshInterceptor } from '@core/http/refresh.interceptor';
@@ -4714,6 +4718,168 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
           auth.ngOnDestroy();
           http.verify();
         });
+      });
+    });
+
+    describe('Password Recovery E1 / E2 Session Boundary Regression', () => {
+      it('in-flight password-reset/confirm receiving 401 after E2 login does NOT trigger refresh or wipe E2 session (ADR-FE-006, FE-015)', async () => {
+        service['_sessionState'].set('anonymous');
+        service['_currentEpoch'] = 1;
+
+        const context = new HttpContext().set(
+          RESET_REQUEST_OWNERSHIP,
+          () => service.sessionState() === 'anonymous' && service.currentEpoch === 1,
+        );
+
+        http
+          .post(
+            `${api}/api/auth/password-reset/confirm`,
+            {
+              email: 'user@example.test',
+              code: '123456',
+              newPassword: 'NewPassword123!',
+            },
+            { context },
+          )
+          .subscribe({ error: () => undefined });
+        await settle();
+
+        const req = httpTesting.expectOne(`${api}/api/auth/password-reset/confirm`);
+        expect(req.request.headers.has('Authorization')).toBe(false);
+
+        // While request is in-flight, new session E2 logs in
+        establish(2, 'AT2', 'RT2');
+
+        // E1 confirm returns 401
+        req.flush(
+          { errorCode: 'Auth.InvalidPasswordResetCode', status: 401 },
+          { status: 401, statusText: 'Unauthorized' },
+        );
+        await settle();
+
+        // Must not trigger refresh interceptor or wipe E2 session
+        expect(httpTesting.match(`${api}/api/auth/refresh-token`)).toHaveLength(0);
+        expect(tokenStorage.accessToken()).toBe('AT2');
+        expect(tokenStorage.readCookie(REFRESH_COOKIE_NAME)).toBe('RT2');
+        expect(tokenStorage.getSharedEpoch()).toBe(2);
+        expect(tokenStorage.getTombstone()).toBeNull();
+        expect(tokenStorage.isRevoked()).toBe(false);
+        expect(service.sessionState()).toBe('authenticated');
+        expect(routerMock.navigate).not.toHaveBeenCalledWith(['/auth/login']);
+      });
+
+      it('in-flight password-reset/confirm receiving 500 after E2 login suppresses error toast via RESET_REQUEST_OWNERSHIP and preserves E2 session (FE-019, FE-020)', async () => {
+        service['_sessionState'].set('anonymous');
+        service['_currentEpoch'] = 1;
+
+        const context = new HttpContext().set(
+          RESET_REQUEST_OWNERSHIP,
+          () => service.sessionState() === 'anonymous' && service.currentEpoch === 1,
+        );
+
+        http
+          .post(
+            `${api}/api/auth/password-reset/confirm`,
+            {
+              email: 'user@example.test',
+              code: '123456',
+              newPassword: 'NewPassword123!',
+            },
+            { context },
+          )
+          .subscribe({ error: () => undefined });
+        await settle();
+
+        const req = httpTesting.expectOne(`${api}/api/auth/password-reset/confirm`);
+
+        // Establish E2 while request is in-flight
+        establish(2, 'AT2', 'RT2');
+
+        req.flush(
+          {
+            errorCode: 'Common.UnexpectedError',
+            status: 500,
+            traceId: 'trace-500-recovery-e1',
+          },
+          { status: 500, statusText: 'Internal Server Error' },
+        );
+        await settle();
+
+        // Stale error toast is suppressed
+        expect(messageMock.add).not.toHaveBeenCalled();
+        expect(tokenStorage.accessToken()).toBe('AT2');
+        expect(service.sessionState()).toBe('authenticated');
+      });
+
+      it('in-flight password-reset/request receiving 500 after E2 login suppresses error toast via RESET_REQUEST_OWNERSHIP (FE-019, FE-020)', async () => {
+        service['_sessionState'].set('anonymous');
+        service['_currentEpoch'] = 1;
+
+        const context = new HttpContext().set(
+          RESET_REQUEST_OWNERSHIP,
+          () => service.sessionState() === 'anonymous' && service.currentEpoch === 1,
+        );
+
+        http
+          .post(
+            `${api}/api/auth/password-reset/request`,
+            { email: 'user@example.test' },
+            { context },
+          )
+          .subscribe({ error: () => undefined });
+        await settle();
+
+        const req = httpTesting.expectOne(`${api}/api/auth/password-reset/request`);
+
+        // Establish E2 while request is in-flight
+        establish(2, 'AT2', 'RT2');
+
+        req.flush(
+          {
+            errorCode: 'Common.UnexpectedError',
+            status: 500,
+            traceId: 'trace-500-request-e1',
+          },
+          { status: 500, statusText: 'Internal Server Error' },
+        );
+        await settle();
+
+        // Stale error toast is suppressed
+        expect(messageMock.add).not.toHaveBeenCalled();
+        expect(tokenStorage.accessToken()).toBe('AT2');
+        expect(service.sessionState()).toBe('authenticated');
+      });
+
+      it('in-flight password-reset/request receiving 202 after E2 login does NOT touch E2 credentials or storage', async () => {
+        service['_sessionState'].set('anonymous');
+        service['_currentEpoch'] = 1;
+
+        const context = new HttpContext().set(
+          RESET_REQUEST_OWNERSHIP,
+          () => service.sessionState() === 'anonymous' && service.currentEpoch === 1,
+        );
+
+        http
+          .post(
+            `${api}/api/auth/password-reset/request`,
+            { email: 'user@example.test' },
+            { context },
+          )
+          .subscribe({ next: () => undefined });
+        await settle();
+
+        const req = httpTesting.expectOne(`${api}/api/auth/password-reset/request`);
+
+        // Establish E2 while request is in-flight
+        establish(2, 'AT2', 'RT2');
+
+        req.flush({}, { status: 202, statusText: 'Accepted' });
+        await settle();
+
+        expect(tokenStorage.accessToken()).toBe('AT2');
+        expect(tokenStorage.readCookie(REFRESH_COOKIE_NAME)).toBe('RT2');
+        expect(service.sessionState()).toBe('authenticated');
+        expect(service.currentEpoch).toBe(2);
       });
     });
   });

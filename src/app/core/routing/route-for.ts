@@ -25,41 +25,37 @@ export function routeFor(item: RouterItemModel, options: RouteForOptions): Route
     throw new Error('Route is missing title.');
   }
 
-  if (item.guestOnly === true && item.protected === true) {
+  if (item.guestOnly && item.protected) {
     throw new Error('Route cannot be both protected and guestOnly.');
   }
 
-  if (item.guestOnly === true && item.role !== undefined) {
+  if (item.guestOnly && item.role !== undefined) {
     throw new Error('Guest-only route must not specify role.');
   }
 
-  if (item.protected === false && !item.guestOnly && item.role !== undefined) {
+  if (!item.protected && !item.guestOnly && item.role !== undefined) {
     throw new Error('Public route must not have role specified.');
   }
 
-  if (item.child !== undefined && Object.keys(item.child).length > 0) {
-    throw new Error('Nested child routes are not supported by routeFor in this phase.');
+  if (item.child && Object.keys(item.child).length > 0) {
+    throw new Error('Nested child routes are not supported.');
   }
 
   const route: Route = {
     path: item.path,
     title: item.title,
     loadComponent: options.loadComponent,
-    data: {
-      routeItem: item,
-    },
+    data: item.role ? { routeItem: item, roles: item.role } : { routeItem: item },
   };
 
   if (item.protected) {
     route.canActivate = [authGuard];
-    if (item.role !== undefined) {
-      route.data = {
-        routeItem: item,
-        roles: item.role,
-      };
-    }
   } else if (item.guestOnly) {
     route.canActivate = [guestGuard];
+  }
+
+  if (options.canDeactivate) {
+    route.canDeactivate = options.canDeactivate;
   }
 
   return route;

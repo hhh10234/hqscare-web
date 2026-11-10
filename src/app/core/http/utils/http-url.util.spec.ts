@@ -7,6 +7,8 @@ describe('http-url.util', () => {
       expect(isExcludedAuthEndpoint('/api/auth/login')).toBe(true);
       expect(isExcludedAuthEndpoint('/api/auth/register')).toBe(true);
       expect(isExcludedAuthEndpoint('/api/auth/refresh-token')).toBe(true);
+      expect(isExcludedAuthEndpoint('/api/auth/password-reset/request')).toBe(true);
+      expect(isExcludedAuthEndpoint('/api/auth/password-reset/confirm')).toBe(true);
     });
 
     it('returns false for non-excluded paths', () => {

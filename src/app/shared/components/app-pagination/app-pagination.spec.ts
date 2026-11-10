@@ -6,7 +6,10 @@ import {
   provideTranslateService,
   TranslateService,
 } from '@ngx-translate/core';
-import { describe, expect, it, vi } from 'vitest';
+import { PrimeNG } from 'primeng/config';
+import { en as primeEn } from 'primelocale/js/en.js';
+import { vi as primeVi } from 'primelocale/js/vi.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppPaginationComponent } from './app-pagination';
 import { PageChangeEvent, PageSize } from './models/pagination.model';
 import { isValidPageSize } from './utils/pagination.util';
@@ -149,6 +152,8 @@ describe('AppPaginationComponent', () => {
     }).compileComponents();
 
     translate = TestBed.inject(TranslateService);
+    const primeNg = TestBed.inject(PrimeNG);
+    primeNg.setTranslation(primeEn);
     translate.setTranslation('en', {});
     translate.setTranslation('vi', {
       'Showing from {{from}} to {{to}} of {{total}} {{listName}}':
@@ -792,6 +797,70 @@ describe('AppPaginationComponent', () => {
 
       // Instance 2 emitted 0 events and was completely unaffected
       expect(dualHost.events2.length).toBe(0);
+    });
+  });
+
+  describe('9. Mounted pagination locale notification & aria-label updates', () => {
+    it('should update mounted Paginator accessible names without remounting on locale switch VI -> EN -> VI', async () => {
+      const primeNg = TestBed.inject(PrimeNG);
+
+      // Start in VI locale
+      primeNg.setTranslation(primeVi);
+      translate.use('vi');
+      fixture.changeDetectorRef.markForCheck();
+      await fixture.whenStable();
+
+      // Check mounted button aria-labels in VI
+      const firstBtn = element.querySelector<HTMLButtonElement>('.p-paginator-first');
+      const prevBtn = element.querySelector<HTMLButtonElement>('.p-paginator-prev');
+      const nextBtn = element.querySelector<HTMLButtonElement>('.p-paginator-next');
+      const lastBtn = element.querySelector<HTMLButtonElement>('.p-paginator-last');
+      const pageBtn = element.querySelector<HTMLButtonElement>('.p-paginator-page');
+
+      expect(firstBtn?.getAttribute('aria-label')).toBe('Trang đầu');
+      expect(prevBtn?.getAttribute('aria-label')).toBe('Trang trước');
+      expect(nextBtn?.getAttribute('aria-label')).toBe('Trang sau');
+      expect(lastBtn?.getAttribute('aria-label')).toBe('Trang cuối');
+      expect(pageBtn?.getAttribute('aria-label')).toBe('Trang 1');
+
+      // Clear any prior events
+      host.emittedEvents.length = 0;
+
+      // Switch to EN while mounted
+      primeNg.setTranslation(primeEn);
+      translate.use('en');
+      fixture.changeDetectorRef.markForCheck();
+      await fixture.whenStable();
+
+      // Assert DOM aria-labels updated to EN without remounting
+      expect(firstBtn?.getAttribute('aria-label')).toBe('First Page');
+      expect(prevBtn?.getAttribute('aria-label')).toBe('Previous Page');
+      expect(nextBtn?.getAttribute('aria-label')).toBe('Next Page');
+      expect(lastBtn?.getAttribute('aria-label')).toBe('Last Page');
+      expect(pageBtn?.getAttribute('aria-label')).toBe('Page 1');
+
+      // Assert zero false pageChange events emitted
+      expect(host.emittedEvents.length).toBe(0);
+      expect(host.pageIndex()).toBe(0);
+      expect(host.pageSize()).toBe(12);
+
+      // Switch back to VI while mounted
+      primeNg.setTranslation(primeVi);
+      translate.use('vi');
+      fixture.changeDetectorRef.markForCheck();
+      await fixture.whenStable();
+
+      // Assert DOM aria-labels updated back to VI
+      expect(firstBtn?.getAttribute('aria-label')).toBe('Trang đầu');
+      expect(prevBtn?.getAttribute('aria-label')).toBe('Trang trước');
+      expect(nextBtn?.getAttribute('aria-label')).toBe('Trang sau');
+      expect(lastBtn?.getAttribute('aria-label')).toBe('Trang cuối');
+      expect(pageBtn?.getAttribute('aria-label')).toBe('Trang 1');
+
+      // Assert zero false pageChange events emitted
+      expect(host.emittedEvents.length).toBe(0);
+      expect(host.pageIndex()).toBe(0);
+      expect(host.pageSize()).toBe(12);
     });
   });
 });
