@@ -10,6 +10,8 @@ import { AuthService } from '@core/auth/auth.service';
 import { OrchardContextData, OrchardContextService } from './orchard-context.service';
 import { INVENTORY_ITEM_DEFAULT_FILTER } from '../constants/inventory-item.constants';
 import { InventoryItemFormValue } from '../models/inventory-item.model';
+import { MaterialReceiptFormValue, ToolPurchaseFormValue } from '../models/stock-movement.model';
+import { STOCK_MOVEMENT_ERROR_MESSAGES } from '../utils/stock-movement-error.util';
 import { InventoryItemService } from './inventory-item.service';
 
 const orchard: OrchardContextData = {
@@ -25,6 +27,18 @@ const draft: InventoryItemFormValue = {
   inputProductId: 'product-1',
   purchasePackage: ' 25 kg ',
   conversionFactor: 25,
+};
+const receiptDraft: MaterialReceiptFormValue = {
+  receivedAt: new Date(Date.UTC(2026, 10, 9, 14, 30)),
+  packageQuantity: 4,
+  packagePrice: 650000,
+  note: '  bag  ',
+};
+const purchaseDraft: ToolPurchaseFormValue = {
+  purchasedAt: new Date(Date.UTC(2026, 10, 9, 14, 30)),
+  quantity: 2,
+  amount: 0,
+  note: '',
 };
 const item = {
   ...draft,
@@ -401,5 +415,156 @@ describe('InventoryItemService', () => {
     current.flush({}, { status: 400, statusText: 'Bad Request' });
     await second;
     expect(service.saving()).toBe(false);
+  });
+
+  it('recordMaterialReceipt calls inventoryItemsRecordMaterialReceipt with orchardId, itemId and mapped body', async () => {
+    const pending = service.recordMaterialReceipt('item-1', receiptDraft, '+/AQ==');
+    const request = http.expectOne(listUrl + '/item-1/receipts');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({
+      receivedAt: '2026-11-09T14:30:00.000Z',
+      packageQuantity: 4,
+      packagePrice: 650000,
+      sourceType: 'PrivatePurchase',
+      note: 'bag',
+      rowVersion: '+/AQ==',
+    });
+    request.flush('');
+    await flushReload();
+    const result = await pending;
+    expect(result).toEqual({ ok: true, value: undefined });
+    expect(service.saving()).toBe(false);
+  });
+
+  it('recordToolPurchase calls inventoryItemsRecordToolPurchase with orchardId, itemId and mapped body', async () => {
+    const pending = service.recordToolPurchase('item-1', purchaseDraft, '+/AQ==');
+    const request = http.expectOne(listUrl + '/item-1/tool-purchases');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({
+      purchasedAt: '2026-11-09T14:30:00.000Z',
+      quantity: 2,
+      amount: 0,
+      note: null,
+      rowVersion: '+/AQ==',
+    });
+    request.flush('');
+    await flushReload();
+    const result = await pending;
+    expect(result).toEqual({ ok: true, value: undefined });
+    expect(service.saving()).toBe(false);
+  });
+
+  it('reloads the list after a successful stock movement', async () => {
+    let settled = false;
+    const pending = service.recordMaterialReceipt('item-1', receiptDraft, '+/AQ==').then((res) => {
+      settled = true;
+      return res;
+    });
+    const post = http.expectOne(listUrl + '/item-1/receipts');
+    post.flush('');
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    await flushReload();
+    const result = await pending;
+    expect(settled).toBe(true);
+    expect(result).toEqual({ ok: true, value: undefined });
+  });
+
+  it('sets saving while recording and restores it in finally on failure', async () => {
+    const pending = service.recordMaterialReceipt('item-1', receiptDraft, '+/AQ==');
+    expect(service.saving()).toBe(true);
+    const request = http.expectOne(listUrl + '/item-1/receipts');
+    request.flush(
+      { errorCode: 'InventoryItem.ReceiptValueOutOfRange' },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    const result = await pending;
+    expect(result).toEqual({
+      ok: false,
+      error: {
+        kind: 'validation',
+        status: 400,
+        errorCode: 'InventoryItem.ReceiptValueOutOfRange',
+        traceId: undefined,
+        fieldErrors: {},
+        formErrors: [STOCK_MOVEMENT_ERROR_MESSAGES['InventoryItem.ReceiptValueOutOfRange']],
+      },
+    });
+    expect(service.saving()).toBe(false);
+    http.expectNone(listUrl);
+  });
+
+  it('discards a stock movement result after session epoch change', async () => {
+    const pending = service.recordToolPurchase('item-1', purchaseDraft, '+/AQ==');
+    const request = http.expectOne(listUrl + '/item-1/tool-purchases');
+    auth.sessionEpoch.set(2);
+    TestBed.tick();
+    request.flush('');
+    const result = await pending;
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: 'discarded' },
+    });
+    http.expectNone(() => true);
+  });
+
+  it('returns parsed conflict without reloading', async () => {
+    const pending = service.recordMaterialReceipt('item-1', receiptDraft, '+/AQ==');
+    const request = http.expectOne(listUrl + '/item-1/receipts');
+    request.flush(
+      { errorCode: 'Common.ConcurrencyConflict' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    const result = await pending;
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: 'conflict' },
+    });
+    http.expectNone((r) => r.url === listUrl);
+  });
+
+  it('maps stock movement errors with the stock movement parser', async () => {
+    const pending = service.recordMaterialReceipt('item-1', receiptDraft, '+/AQ==');
+    const request = http.expectOne(listUrl + '/item-1/receipts');
+    request.flush(
+      {
+        validationErrors: [
+          { field: 'packagePrice', code: 'InventoryItem.PackagePrice.OutOfRange' },
+        ],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    const result = await pending;
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.fieldErrors.packagePrice).toEqual([
+        STOCK_MOVEMENT_ERROR_MESSAGES['InventoryItem.PackagePrice.OutOfRange'],
+      ]);
+    }
+  });
+
+  it('sets orchardNotFound when recording hits MemberOrchard.NotFound', async () => {
+    const pending = service.recordMaterialReceipt('item-1', receiptDraft, '+/AQ==');
+    const request = http.expectOne(listUrl + '/item-1/receipts');
+    request.flush(
+      { errorCode: 'MemberOrchard.NotFound' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    const result = await pending;
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: 'orchardNotFound' },
+    });
+    expect(service.orchardState()).toBe('orchardNotFound');
+  });
+
+  it('returns discarded without a request when no orchard is selected', async () => {
+    context.orchardId.set(null);
+    const result = await service.recordMaterialReceipt('item-1', receiptDraft, '+/AQ==');
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: 'discarded' },
+    });
+    http.expectNone(() => true);
   });
 });

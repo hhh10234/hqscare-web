@@ -3,6 +3,8 @@ import { Api } from '@api/api';
 import { inventoryItemsCreateItem } from '@api/fn/inventory-items/inventory-items-create-item';
 import { inventoryItemsGetItem } from '@api/fn/inventory-items/inventory-items-get-item';
 import { inventoryItemsGetItems } from '@api/fn/inventory-items/inventory-items-get-items';
+import { inventoryItemsRecordMaterialReceipt } from '@api/fn/inventory-items/inventory-items-record-material-receipt';
+import { inventoryItemsRecordToolPurchase } from '@api/fn/inventory-items/inventory-items-record-tool-purchase';
 import { inventoryItemsUpdateItem } from '@api/fn/inventory-items/inventory-items-update-item';
 import { inventoryItemsUpdateItemStatus } from '@api/fn/inventory-items/inventory-items-update-item-status';
 import { InventoryItemDto } from '@api/models/inventory-item-dto';
@@ -22,12 +24,19 @@ import {
   InventoryOrchardState,
   ParsedInventoryItemError,
 } from '../models/inventory-item.model';
+import {
+  MaterialReceiptFormValue,
+  StockMovementResult,
+  ToolPurchaseFormValue,
+} from '../models/stock-movement.model';
 import { parseInventoryItemError } from '../utils/inventory-item-error.util';
 import {
   buildInventoryItemsQuery,
   toCreateInventoryItemRequest,
   toUpdateInventoryItemRequest,
 } from '../utils/inventory-item-form.util';
+import { parseStockMovementError } from '../utils/stock-movement-error.util';
+import { toMaterialReceiptRequest, toToolPurchaseRequest } from '../utils/stock-movement-form.util';
 
 /**
  * Checks pagination events against the shared supported sizes.
@@ -295,33 +304,90 @@ export class InventoryItemService {
   }
 
   /**
-   * Coordinates mutation outcomes and saving state without leaking across sessions.
-   * @param operation - Generated API invocation returning the mutation value.
-   * @returns {Promise<InventoryItemResult<T>>} Successful value or sanitized failure.
+   * Records a consumable material stock receipt and reloads the inventory.
+   * @param itemId - Target inventory item identifier.
+   * @param value - Validated material receipt form values.
+   * @param rowVersion - Concurrency token for the target item.
+   * @returns {Promise<StockMovementResult<void>>} Completion status or classified movement failure.
    */
-  private async mutate<T>(
+  recordMaterialReceipt(
+    itemId: string,
+    value: MaterialReceiptFormValue,
+    rowVersion: string,
+  ): Promise<StockMovementResult<void>> {
+    return this.runMutation(async (orchardId) => {
+      await this.api.invoke(inventoryItemsRecordMaterialReceipt, {
+        orchardId,
+        itemId,
+        body: toMaterialReceiptRequest(value, rowVersion),
+      });
+    }, parseStockMovementError);
+  }
+
+  /**
+   * Records a reusable tool purchase and reloads the inventory.
+   * @param itemId - Target inventory item identifier.
+   * @param value - Validated tool purchase form values.
+   * @param rowVersion - Concurrency token for the target item.
+   * @returns {Promise<StockMovementResult<void>>} Completion status or classified movement failure.
+   */
+  recordToolPurchase(
+    itemId: string,
+    value: ToolPurchaseFormValue,
+    rowVersion: string,
+  ): Promise<StockMovementResult<void>> {
+    return this.runMutation(async (orchardId) => {
+      await this.api.invoke(inventoryItemsRecordToolPurchase, {
+        orchardId,
+        itemId,
+        body: toToolPurchaseRequest(value, rowVersion),
+      });
+    }, parseStockMovementError);
+  }
+
+  /**
+   * Coordinates mutation outcomes and saving state without leaking across sessions.
+   * @param operation - Operation returning the mutation value given an active orchard id.
+   * @param parse - Error parser converting unknown failures into domain-specific error structures.
+   * @returns {Promise<{ readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E }>} Outcome with value or parsed failure.
+   */
+  private async runMutation<T, E extends { readonly kind: string }>(
     operation: (orchardId: string) => Promise<T>,
-  ): Promise<InventoryItemResult<T>> {
+    parse: (err: unknown) => E,
+  ): Promise<{ readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E }> {
     const epoch = this.synchronizeSession();
     const orchardId = this.context.orchardId();
-    if (!orchardId) return { ok: false, error: this.parseError({ name: 'SessionDiscardedError' }) };
+    if (!orchardId) {
+      return {
+        ok: false,
+        error: this.withOrchardState(parse({ name: 'SessionDiscardedError' })),
+      };
+    }
     this.pendingMutations++;
     this._saving.set(true);
     try {
       const value = await operation(orchardId);
       if (epoch !== this.authService.sessionEpoch()) {
-        return { ok: false, error: this.parseError({ name: 'SessionDiscardedError' }) };
+        return {
+          ok: false,
+          error: this.withOrchardState(parse({ name: 'SessionDiscardedError' })),
+        };
       }
       await this.load();
       if (epoch !== this.authService.sessionEpoch()) {
-        return { ok: false, error: this.parseError({ name: 'SessionDiscardedError' }) };
+        return {
+          ok: false,
+          error: this.withOrchardState(parse({ name: 'SessionDiscardedError' })),
+        };
       }
       return { ok: true, value };
     } catch (err: unknown) {
       return {
         ok: false,
-        error: this.parseError(
-          epoch !== this.authService.sessionEpoch() ? { name: 'SessionDiscardedError' } : err,
+        error: this.withOrchardState(
+          parse(
+            epoch !== this.authService.sessionEpoch() ? { name: 'SessionDiscardedError' } : err,
+          ),
         ),
       };
     } finally {
@@ -331,14 +397,32 @@ export class InventoryItemService {
       }
     }
   }
+
+  /**
+   * Coordinates mutation outcomes and saving state without leaking across sessions.
+   * @param operation - Generated API invocation returning the mutation value.
+   * @returns {Promise<InventoryItemResult<T>>} Successful value or sanitized failure.
+   */
+  private mutate<T>(operation: (orchardId: string) => Promise<T>): Promise<InventoryItemResult<T>> {
+    return this.runMutation(operation, parseInventoryItemError);
+  }
+
+  /**
+   * Tracks missing orchard state when an error indicates the orchard was not found.
+   * @param parsed - Structured error payload with a kind discriminator.
+   * @returns {E} The unchanged error payload.
+   */
+  private withOrchardState<E extends { readonly kind: string }>(parsed: E): E {
+    if (parsed.kind === 'orchardNotFound') this._orchardState.set('orchardNotFound');
+    return parsed;
+  }
+
   /**
    * Records a missing orchard for current detail or write failures.
    * @param err - Current request failure or discarded-session marker.
    * @returns {ParsedInventoryItemError} Safe contextual error.
    */
   private parseError(err: unknown): ParsedInventoryItemError {
-    const parsed = parseInventoryItemError(err);
-    if (parsed.kind === 'orchardNotFound') this._orchardState.set('orchardNotFound');
-    return parsed;
+    return this.withOrchardState(parseInventoryItemError(err));
   }
 }

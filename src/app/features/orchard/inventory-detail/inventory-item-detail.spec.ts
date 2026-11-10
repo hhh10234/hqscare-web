@@ -11,6 +11,9 @@ import { ConfirmDialog } from 'primeng/confirmdialog';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InventoryItemDto } from '@api/models/inventory-item-dto';
 import { InventoryItemResult, ParsedInventoryItemError } from '../models/inventory-item.model';
+import { ParsedStockMovementError } from '../models/stock-movement.model';
+import { InventoryReceiptDialog } from '../inventory-receipt/inventory-receipt-dialog';
+import { InventoryToolPurchaseDialog } from '../inventory-tool-purchase/inventory-tool-purchase-dialog';
 import { InventoryItemService } from '../services/inventory-item.service';
 import { InventoryItemDetail } from './inventory-item-detail';
 
@@ -88,6 +91,8 @@ describe('InventoryItemDetail', () => {
     saving: WritableSignal<boolean>;
     getById: ReturnType<typeof vi.fn>;
     setStatus: ReturnType<typeof vi.fn>;
+    recordMaterialReceipt: ReturnType<typeof vi.fn>;
+    recordToolPurchase: ReturnType<typeof vi.fn>;
   };
   let mockMessageService: {
     add: ReturnType<typeof vi.fn>;
@@ -99,6 +104,8 @@ describe('InventoryItemDetail', () => {
       saving: mockSaving,
       getById: vi.fn(),
       setStatus: vi.fn(),
+      recordMaterialReceipt: vi.fn(),
+      recordToolPurchase: vi.fn(),
     };
     mockMessageService = {
       add: vi.fn(),
@@ -814,5 +821,434 @@ describe('InventoryItemDetail', () => {
 
     expect(emittedItem).toEqual(sampleConsumable);
     expect(component.visible()).toBe(true);
+  });
+
+  it('shows Receive stock between Retire and Edit for an active consumable', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const footerButtons = fixture.debugElement.queryAll(
+      By.css('.flex.items-center.justify-end.w-full.gap-2 p-button'),
+    );
+    expect(footerButtons.length).toBe(3);
+    expect(footerButtons[0].attributes['icon']).toBe('pi pi-power-off');
+    expect(footerButtons[1].attributes['icon']).toBe('pi pi-download');
+    expect(footerButtons[2].attributes['icon']).toBe('pi pi-pencil');
+
+    expect(footerButtons[1].nativeElement.textContent.trim()).toBe(viCatalog['Receive stock']);
+    expect(viCatalog['Receive stock']).toBe('Nhập kho');
+  });
+
+  it('shows Buy more for an active tool and not Receive stock', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleTool,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'tool-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const footerButtons = fixture.debugElement.queryAll(
+      By.css('.flex.items-center.justify-end.w-full.gap-2 p-button'),
+    );
+    expect(footerButtons.length).toBe(3);
+    expect(footerButtons[0].attributes['icon']).toBe('pi pi-power-off');
+    expect(footerButtons[1].attributes['icon']).toBe('pi pi-shopping-cart');
+    expect(footerButtons[2].attributes['icon']).toBe('pi pi-pencil');
+
+    expect(footerButtons[1].nativeElement.textContent.trim()).toBe(viCatalog['Buy more']);
+    expect(viCatalog['Buy more']).toBe('Mua thêm');
+    expect(fixture.debugElement.query(By.css('[icon="pi pi-download"]'))).toBeNull();
+  });
+
+  it('shows no record button for a retired item', async () => {
+    const retiredItem: InventoryItemDto = {
+      ...sampleConsumable,
+      id: 'item-retired',
+      status: 'Retired',
+    };
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: retiredItem,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-retired');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    expect(fixture.debugElement.query(By.css('[icon="pi pi-download"]'))).toBeNull();
+    expect(fixture.debugElement.query(By.css('[icon="pi pi-shopping-cart"]'))).toBeNull();
+  });
+
+  it('does not open a record dialog for a retired item even if requested directly', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: { ...sampleConsumable, status: 'Retired' },
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    component['openRecord']();
+    await fixture.whenStable();
+
+    expect(component['receiptVisible']()).toBe(false);
+    expect(component['purchaseVisible']()).toBe(false);
+  });
+
+  it('disables the record button while saving', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const receiveBtn = fixture.debugElement.query(By.css('[icon="pi pi-download"]'));
+    expect(receiveBtn).toBeTruthy();
+    expect(receiveBtn.componentInstance.disabled).toBe(false);
+
+    mockSaving.set(true);
+    await fixture.whenStable();
+
+    expect(receiveBtn.componentInstance.disabled).toBe(true);
+  });
+
+  it('opens the receipt dialog for a consumable and the purchase dialog for a tool', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const receiptDialogDe = fixture.debugElement.query(By.directive(InventoryReceiptDialog));
+    const toolDialogDe = fixture.debugElement.query(By.directive(InventoryToolPurchaseDialog));
+
+    expect(receiptDialogDe.componentInstance.visible()).toBe(false);
+    expect(toolDialogDe.componentInstance.visible()).toBe(false);
+
+    const receiveBtn = fixture.debugElement.query(By.css('[icon="pi pi-download"]'));
+    const nativeReceiveBtn: HTMLButtonElement | null =
+      receiveBtn.nativeElement.querySelector('button') ?? receiveBtn.nativeElement;
+    nativeReceiveBtn?.click();
+    await fixture.whenStable();
+
+    expect(receiptDialogDe.componentInstance.visible()).toBe(true);
+    expect(toolDialogDe.componentInstance.visible()).toBe(false);
+
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleTool,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'tool-001');
+    component.visible.set(true);
+    const drawerDe = fixture.debugElement.query(By.css('p-drawer'));
+    drawerDe.triggerEventHandler('onShow', null);
+    await fixture.whenStable();
+
+    expect(receiptDialogDe.componentInstance.visible()).toBe(false);
+    expect(toolDialogDe.componentInstance.visible()).toBe(false);
+
+    const buyMoreBtn = fixture.debugElement.query(By.css('[icon="pi pi-shopping-cart"]'));
+    const nativeBuyMoreBtn: HTMLButtonElement | null =
+      buyMoreBtn.nativeElement.querySelector('button') ?? buyMoreBtn.nativeElement;
+    nativeBuyMoreBtn?.click();
+    await fixture.whenStable();
+
+    expect(receiptDialogDe.componentInstance.visible()).toBe(false);
+    expect(toolDialogDe.componentInstance.visible()).toBe(true);
+  });
+
+  it('passes the current item to the dialogs', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const receiptDialogDe = fixture.debugElement.query(By.directive(InventoryReceiptDialog));
+    const toolDialogDe = fixture.debugElement.query(By.directive(InventoryToolPurchaseDialog));
+
+    expect(receiptDialogDe.componentInstance.item()).toEqual(sampleConsumable);
+    expect(toolDialogDe.componentInstance.item()).toEqual(sampleConsumable);
+  });
+
+  it('reloads detail and emits changed after recorded', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    let changedEmitted = false;
+    component.changed.subscribe(() => {
+      changedEmitted = true;
+    });
+
+    expect(fakeService.getById).toHaveBeenCalledTimes(1);
+
+    const updatedItem: InventoryItemDto = {
+      ...sampleConsumable,
+      onHandQuantity: 1500,
+      rowVersion: 'ver-002',
+    };
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: updatedItem,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    const receiptDialogDe = fixture.debugElement.query(By.directive(InventoryReceiptDialog));
+    receiptDialogDe.componentInstance.recorded.emit();
+    await fixture.whenStable();
+
+    expect(fakeService.getById).toHaveBeenCalledTimes(2);
+    expect(component.item()).toEqual(updatedItem);
+    expect(changedEmitted).toBe(true);
+  });
+
+  it('reloads detail without emitting conflictDetected when a record conflicts', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    let conflictEmitted = false;
+    component.conflictDetected.subscribe(() => {
+      conflictEmitted = true;
+    });
+
+    const receiveBtn = fixture.debugElement.query(By.css('[icon="pi pi-download"]'));
+    const nativeReceiveBtn: HTMLButtonElement | null =
+      receiveBtn.nativeElement.querySelector('button') ?? receiveBtn.nativeElement;
+    nativeReceiveBtn?.click();
+    await fixture.whenStable();
+
+    const receiptDialogDe = fixture.debugElement.query(By.directive(InventoryReceiptDialog));
+    expect(receiptDialogDe.componentInstance.visible()).toBe(true);
+    expect(fakeService.getById).toHaveBeenCalledTimes(1);
+
+    const conflictError: ParsedStockMovementError = {
+      kind: 'conflict',
+      status: 409,
+      fieldErrors: {},
+      formErrors: ['The item was modified by another user.'],
+    };
+
+    receiptDialogDe.componentInstance.conflictDetected.emit(conflictError);
+    await fixture.whenStable();
+
+    expect(fakeService.getById).toHaveBeenCalledTimes(2);
+    expect(conflictEmitted).toBe(false);
+    expect(receiptDialogDe.componentInstance.visible()).toBe(true);
+  });
+
+  it('reloads detail and emits changed when the item was retired during recording', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    let changedEmitted = false;
+    component.changed.subscribe(() => {
+      changedEmitted = true;
+    });
+
+    expect(fakeService.getById).toHaveBeenCalledTimes(1);
+
+    const retiredItem: InventoryItemDto = {
+      ...sampleConsumable,
+      status: 'Retired',
+    };
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: retiredItem,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    const receiptDialogDe = fixture.debugElement.query(By.directive(InventoryReceiptDialog));
+    const retiredError: ParsedStockMovementError = {
+      kind: 'retired',
+      status: 409,
+      fieldErrors: {},
+      formErrors: ['This item is retired and cannot be modified.'],
+    };
+
+    receiptDialogDe.componentInstance.retiredDetected.emit(retiredError);
+    await fixture.whenStable();
+
+    expect(fakeService.getById).toHaveBeenCalledTimes(2);
+    expect(component.item()).toEqual(retiredItem);
+    expect(changedEmitted).toBe(true);
+  });
+
+  it('closes the drawer and dialogs and emits itemGone when the recorded item is gone', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const receiveBtn = fixture.debugElement.query(By.css('[icon="pi pi-download"]'));
+    const nativeReceiveBtn: HTMLButtonElement | null =
+      receiveBtn.nativeElement.querySelector('button') ?? receiveBtn.nativeElement;
+    nativeReceiveBtn?.click();
+    await fixture.whenStable();
+
+    const receiptDialogDe = fixture.debugElement.query(By.directive(InventoryReceiptDialog));
+    expect(receiptDialogDe.componentInstance.visible()).toBe(true);
+
+    let itemGoneEmitted = false;
+    component.itemGone.subscribe(() => {
+      itemGoneEmitted = true;
+    });
+
+    receiptDialogDe.componentInstance.itemGone.emit();
+    await fixture.whenStable();
+
+    expect(component.visible()).toBe(false);
+    expect(receiptDialogDe.componentInstance.visible()).toBe(false);
+    expect(itemGoneEmitted).toBe(true);
+  });
+
+  it('closes the dialogs when a reload finds the item gone', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const receiveBtn = fixture.debugElement.query(By.css('[icon="pi pi-download"]'));
+    const nativeReceiveBtn: HTMLButtonElement | null =
+      receiveBtn.nativeElement.querySelector('button') ?? receiveBtn.nativeElement;
+    nativeReceiveBtn?.click();
+    await fixture.whenStable();
+
+    const receiptDialogDe = fixture.debugElement.query(By.directive(InventoryReceiptDialog));
+    expect(receiptDialogDe.componentInstance.visible()).toBe(true);
+
+    let itemGoneEmitted = false;
+    component.itemGone.subscribe(() => {
+      itemGoneEmitted = true;
+    });
+
+    fakeService.getById.mockResolvedValue({
+      ok: false,
+      error: {
+        kind: 'notFound',
+        status: 404,
+        fieldErrors: {},
+        formErrors: [],
+        reloadLookups: false,
+      } satisfies ParsedInventoryItemError,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    receiptDialogDe.componentInstance.recorded.emit();
+    await fixture.whenStable();
+
+    expect(component.visible()).toBe(false);
+    expect(receiptDialogDe.componentInstance.visible()).toBe(false);
+    expect(itemGoneEmitted).toBe(true);
+  });
+
+  it('ignores a late recorded reload after the drawer was reopened', async () => {
+    let resolveReload: ((val: InventoryItemResult<InventoryItemDto>) => void) | undefined;
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    let changedEmitted = false;
+    component.changed.subscribe(() => {
+      changedEmitted = true;
+    });
+
+    fakeService.getById.mockImplementation(
+      () =>
+        new Promise<InventoryItemResult<InventoryItemDto>>((resolve) => {
+          resolveReload = resolve;
+        }),
+    );
+
+    const receiptDialogDe = fixture.debugElement.query(By.directive(InventoryReceiptDialog));
+    receiptDialogDe.componentInstance.recorded.emit();
+    await fixture.whenStable();
+
+    component.visible.set(false);
+    await fixture.whenStable();
+
+    const itemB: InventoryItemDto = {
+      ...sampleConsumable,
+      id: 'item-B',
+      itemName: 'Item B',
+    };
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: itemB,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-B');
+    component.visible.set(true);
+    const drawerDe = fixture.debugElement.query(By.css('p-drawer'));
+    drawerDe.triggerEventHandler('onShow', null);
+    await fixture.whenStable();
+
+    expect(component.item()).toEqual(itemB);
+
+    if (resolveReload) {
+      resolveReload({
+        ok: true,
+        value: {
+          ...sampleConsumable,
+          onHandQuantity: 9999,
+        },
+      });
+    }
+    await Promise.resolve();
+    await fixture.whenStable();
+
+    expect(changedEmitted).toBe(false);
+    expect(component.item()).toEqual(itemB);
+  });
+
+  it('Receive stock and Buy more exist in vi.json', () => {
+    expect(viCatalog['Receive stock']).toBe('Nhập kho');
+    expect(viCatalog['Buy more']).toBe('Mua thêm');
   });
 });

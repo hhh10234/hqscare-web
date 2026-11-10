@@ -18,6 +18,8 @@ import { Message } from 'primeng/message';
 import { Skeleton } from 'primeng/skeleton';
 import { Tag } from 'primeng/tag';
 import { ParsedInventoryItemError } from '../models/inventory-item.model';
+import { InventoryReceiptDialog } from '../inventory-receipt/inventory-receipt-dialog';
+import { InventoryToolPurchaseDialog } from '../inventory-tool-purchase/inventory-tool-purchase-dialog';
 import { InventoryItemService } from '../services/inventory-item.service';
 
 /**
@@ -26,7 +28,18 @@ import { InventoryItemService } from '../services/inventory-item.service';
  */
 @Component({
   selector: 'app-inventory-item-detail',
-  imports: [TranslatePipe, DecimalPipe, Drawer, Button, Tag, Message, Skeleton, ConfirmDialog],
+  imports: [
+    TranslatePipe,
+    DecimalPipe,
+    Drawer,
+    Button,
+    Tag,
+    Message,
+    Skeleton,
+    ConfirmDialog,
+    InventoryReceiptDialog,
+    InventoryToolPurchaseDialog,
+  ],
   providers: [ConfirmationService],
   templateUrl: './inventory-item-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -51,6 +64,9 @@ export class InventoryItemDetail {
   readonly loading = signal<boolean>(false);
   readonly loadFailed = signal<boolean>(false);
 
+  protected readonly receiptVisible = signal(false);
+  protected readonly purchaseVisible = signal(false);
+
   protected readonly conversionFactorPattern = '1 {{package}} = {{factor}} {{unit}}';
   protected readonly averageCostPattern = '{{amount}} đ / {{unit}}';
 
@@ -59,6 +75,8 @@ export class InventoryItemDetail {
    */
   protected onDrawerShow(): void {
     this.openGeneration++;
+    this.receiptVisible.set(false);
+    this.purchaseVisible.set(false);
     this.item.set(null);
     void this.loadDetail();
   }
@@ -86,6 +104,8 @@ export class InventoryItemDetail {
         return;
       }
       if (result.error.kind === 'notFound' || result.error.kind === 'orchardNotFound') {
+        this.receiptVisible.set(false);
+        this.purchaseVisible.set(false);
         this.visible.set(false);
         this.itemGone.emit();
         return;
@@ -196,6 +216,68 @@ export class InventoryItemDetail {
     if (current && current.id === this.itemId()) {
       this.editRequested.emit(current);
     }
+  }
+
+  /**
+   * Opens the stock receipt dialog for a consumable item or the purchase dialog for a tool.
+   */
+  protected openRecord(): void {
+    const current = this.item();
+    if (!current || current.id !== this.itemId() || current.status !== 'Active') {
+      return;
+    }
+    if (current.itemType === 'ConsumableMaterial') {
+      this.receiptVisible.set(true);
+      return;
+    }
+    if (current.itemType === 'ReusableTool') {
+      this.purchaseVisible.set(true);
+    }
+  }
+
+  /**
+   * Handles successful movement recording by reloading item detail and emitting change.
+   * @returns {Promise<void>} Resolves when reloading completes.
+   */
+  protected async onRecorded(): Promise<void> {
+    const generation = this.openGeneration;
+    await this.loadDetail();
+    if (generation !== this.openGeneration) {
+      return;
+    }
+    this.changed.emit();
+  }
+
+  /**
+   * Handles concurrency conflict during recording by reloading item detail.
+   * @returns {Promise<void>} Resolves when reloading completes.
+   */
+  protected async onRecordConflict(): Promise<void> {
+    // The dialog keeps the draft; reloading gives it the latest rowVersion through the item binding.
+    await this.loadDetail();
+  }
+
+  /**
+   * Handles retired item detected during recording by reloading detail and emitting change.
+   * @returns {Promise<void>} Resolves when reloading completes.
+   */
+  protected async onRecordRetired(): Promise<void> {
+    const generation = this.openGeneration;
+    await this.loadDetail();
+    if (generation !== this.openGeneration) {
+      return;
+    }
+    this.changed.emit();
+  }
+
+  /**
+   * Handles item deletion detected during recording by closing the drawer and dialogs.
+   */
+  protected onRecordItemGone(): void {
+    this.receiptVisible.set(false);
+    this.purchaseVisible.set(false);
+    this.visible.set(false);
+    this.itemGone.emit();
   }
 
   /**

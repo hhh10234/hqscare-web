@@ -243,6 +243,27 @@
             [disabled]="service.saving()"
             (onClick)="confirmRetire()"
           />
+          @if (it.itemType === 'ConsumableMaterial') {
+            <p-button
+              type="button"
+              icon="pi pi-download"
+              [label]="'Receive stock' | translate"
+              severity="secondary"
+              [outlined]="true"
+              [disabled]="service.saving()"
+              (onClick)="openRecord()"
+            />
+          } @else if (it.itemType === 'ReusableTool') {
+            <p-button
+              type="button"
+              icon="pi pi-shopping-cart"
+              [label]="'Buy more' | translate"
+              severity="secondary"
+              [outlined]="true"
+              [disabled]="service.saving()"
+              (onClick)="openRecord()"
+            />
+          }
           <p-button
             type="button"
             icon="pi pi-pencil"
@@ -263,3 +284,20 @@
     }
   </ng-template>
 </p-drawer>
+
+<app-inventory-receipt-dialog
+  [(visible)]="receiptVisible"
+  [item]="item()"
+  (recorded)="onRecorded()"
+  (conflictDetected)="onRecordConflict()"
+  (retiredDetected)="onRecordRetired()"
+  (itemGone)="onRecordItemGone()"
+/>
+<app-inventory-tool-purchase-dialog
+  [(visible)]="purchaseVisible"
+  [item]="item()"
+  (recorded)="onRecorded()"
+  (conflictDetected)="onRecordConflict()"
+  (retiredDetected)="onRecordRetired()"
+  (itemGone)="onRecordItemGone()"
+/>
