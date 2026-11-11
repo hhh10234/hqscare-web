@@ -17,6 +17,10 @@ export type { AuthRequestPasswordReset$Params as AuthRequestPasswordReset$Params
 export { authRequestPasswordReset as authRequestPasswordReset } from './fn/auth/auth-request-password-reset';
 export type { AuthConfirmPasswordReset$Params as AuthConfirmPasswordReset$Params } from './fn/auth/auth-confirm-password-reset';
 export { authConfirmPasswordReset as authConfirmPasswordReset } from './fn/auth/auth-confirm-password-reset';
+export type { CareTasksGetLaborCost$Params as CareTasksGetLaborCost$Params } from './fn/care-tasks/care-tasks-get-labor-cost';
+export { careTasksGetLaborCost as careTasksGetLaborCost } from './fn/care-tasks/care-tasks-get-labor-cost';
+export type { CareTasksRecordLaborCost$Params as CareTasksRecordLaborCost$Params } from './fn/care-tasks/care-tasks-record-labor-cost';
+export { careTasksRecordLaborCost as careTasksRecordLaborCost } from './fn/care-tasks/care-tasks-record-labor-cost';
 export type { CropSeasonsGetPaged$Params as CropSeasonsGetPaged$Params } from './fn/crop-seasons/crop-seasons-get-paged';
 export { cropSeasonsGetPaged as cropSeasonsGetPaged } from './fn/crop-seasons/crop-seasons-get-paged';
 export type { CropSeasonsCreate$Params as CropSeasonsCreate$Params } from './fn/crop-seasons/crop-seasons-create';
@@ -73,6 +77,8 @@ export type { InventoryItemsGetItem$Params as InventoryItemsGetItem$Params } fro
 export { inventoryItemsGetItem as inventoryItemsGetItem } from './fn/inventory-items/inventory-items-get-item';
 export type { InventoryItemsUpdateItem$Params as InventoryItemsUpdateItem$Params } from './fn/inventory-items/inventory-items-update-item';
 export { inventoryItemsUpdateItem as inventoryItemsUpdateItem } from './fn/inventory-items/inventory-items-update-item';
+export type { InventoryItemsGetMovements$Params as InventoryItemsGetMovements$Params } from './fn/inventory-items/inventory-items-get-movements';
+export { inventoryItemsGetMovements as inventoryItemsGetMovements } from './fn/inventory-items/inventory-items-get-movements';
 export type { InventoryItemsCreateLocalMaterial$Params as InventoryItemsCreateLocalMaterial$Params } from './fn/inventory-items/inventory-items-create-local-material';
 export { inventoryItemsCreateLocalMaterial as inventoryItemsCreateLocalMaterial } from './fn/inventory-items/inventory-items-create-local-material';
 export type { InventoryItemsCreateLocalTool$Params as InventoryItemsCreateLocalTool$Params } from './fn/inventory-items/inventory-items-create-local-tool';

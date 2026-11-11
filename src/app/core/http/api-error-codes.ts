@@ -94,6 +94,12 @@ export const API_ERROR_CODES = {
    */
   CareTask_CompletionReportRequired: 'CareTask.CompletionReportRequired',
   /**
+   * Correction reason exceeds maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: correctionReason exceeds 500 characters after trimming.
+   */
+  CareTask_CorrectionReason_TooLong: 'CareTask.CorrectionReason.TooLong',
+  /**
    * Routine care task requires an active crop season.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to create a RoutineCare task linked to a CropSeason that is not in Active status.
@@ -124,11 +130,23 @@ export const API_ERROR_CODES = {
    */
   CareTask_DuplicateAssignment: 'CareTask.DuplicateAssignment',
   /**
+   * Care task identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route care task identifier is an empty GUID.
+   */
+  CareTask_Id_Required: 'CareTask.Id.Required',
+  /**
    * Insufficient reserved material quantity to release.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Attempting to release a material reservation quantity greater than the item's current ReservedQuantity.
    */
   CareTask_InsufficientMaterialReservation: 'CareTask.InsufficientMaterialReservation',
+  /**
+   * Labor cost amount, note, or correction reason is outside the supported range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The amount is negative, above 9999999999999999.99, or has more than two decimal places; or the note or correction reason exceeds 500 characters after trimming.
+   */
+  CareTask_InvalidLaborCost: 'CareTask.InvalidLaborCost',
   /**
    * Planned resource quantity is invalid.
    * HTTP 400 | Default location hint: errorCode
@@ -160,6 +178,30 @@ export const API_ERROR_CODES = {
    */
   CareTask_InvitationNotAllowed: 'CareTask.InvitationNotAllowed',
   /**
+   * A reason is required when correcting a recorded labor cost.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The care task already has a recorded labor cost and the correction reason is empty or whitespace.
+   */
+  CareTask_LaborCostCorrectionReasonRequired: 'CareTask.LaborCostCorrectionReasonRequired',
+  /**
+   * Labor cost can only be recorded for an executed care task.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to record or correct the labor cost while CareTaskStatus is Scheduled, InProgress, or Cancelled.
+   */
+  CareTask_LaborCostNotAllowed: 'CareTask.LaborCostNotAllowed',
+  /**
+   * Labor cost note exceeds maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: laborCostNote exceeds 500 characters after trimming.
+   */
+  CareTask_LaborCostNote_TooLong: 'CareTask.LaborCostNote.TooLong',
+  /**
+   * The corrected labor cost and note equal the recorded values.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The care task already has a recorded labor cost and both the amount and the normalized note are unchanged.
+   */
+  CareTask_LaborCostUnchanged: 'CareTask.LaborCostUnchanged',
+  /**
    * The care task was not found.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The requested care task ID does not exist in the database.
@@ -171,6 +213,12 @@ export const API_ERROR_CODES = {
    * Conditions: A user who is not the owner of the member orchard attempts to verify or request rework on a care task.
    */
   CareTask_OnlyOwnerCanVerify: 'CareTask.OnlyOwnerCanVerify',
+  /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route orchard identifier is an empty GUID.
+   */
+  CareTask_OrchardId_Required: 'CareTask.OrchardId.Required',
   /**
    * Execution date cannot be in the past when rescheduling a care task.
    * HTTP 400 | Default location hint: errorCode
@@ -184,11 +232,35 @@ export const API_ERROR_CODES = {
    */
   CareTask_ReworkReasonRequired: 'CareTask.ReworkReasonRequired',
   /**
+   * Row version has an invalid format.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: rowVersion is not exactly eight bytes.
+   */
+  CareTask_RowVersion_InvalidFormat: 'CareTask.RowVersion.InvalidFormat',
+  /**
+   * Row version is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: rowVersion is missing or empty.
+   */
+  CareTask_RowVersion_Required: 'CareTask.RowVersion.Required',
+  /**
    * Reusable tool reconciliation quantities do not equal planned quantity.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: During verification, ReturnedQuantity + DamagedQuantity + LostQuantity does not equal PlannedQuantity for a tool resource.
    */
   CareTask_ToolQuantityMismatch: 'CareTask.ToolQuantityMismatch',
+  /**
+   * Total labor cost is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: totalLaborCost is negative, above 9999999999999999.99, or has more than two decimal places.
+   */
+  CareTask_TotalLaborCost_OutOfRange: 'CareTask.TotalLaborCost.OutOfRange',
+  /**
+   * Total labor cost is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: totalLaborCost is missing or null.
+   */
+  CareTask_TotalLaborCost_Required: 'CareTask.TotalLaborCost.Required',
   /**
    * Corrective care task requires a chosen treatment and an active finding.
    * HTTP 400 | Default location hint: errorCode
@@ -1326,6 +1398,12 @@ export const API_ERROR_CODES = {
    */
   InventoryItem_ConversionFactor_Required: 'InventoryItem.ConversionFactor.Required',
   /**
+   * Period start date is outside the supported range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: fromDate is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  InventoryItem_FromDate_OutOfRange: 'InventoryItem.FromDate.OutOfRange',
+  /**
    * Source tool status is not a supported value.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: fromStatus is not a defined ToolStatusTransitionPool value.
@@ -1637,6 +1715,18 @@ export const API_ERROR_CODES = {
    * Conditions: Creating an item with an inactive stock unit, or changing an item's stock unit to one.
    */
   InventoryItem_StockUnitInactive: 'InventoryItem.StockUnitInactive',
+  /**
+   * Period end date is before the start date.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Both fromDate and toDate are supplied within the supported range and toDate is earlier than fromDate.
+   */
+  InventoryItem_ToDate_BeforeFromDate: 'InventoryItem.ToDate.BeforeFromDate',
+  /**
+   * Period end date is outside the supported range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: toDate is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  InventoryItem_ToDate_OutOfRange: 'InventoryItem.ToDate.OutOfRange',
   /**
    * Destination tool status is not a supported value.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -3888,11 +3978,15 @@ export const ROOT_ERROR_CODES = {
   CareTask_DetailsLockedAfterStart: 'CareTask.DetailsLockedAfterStart',
   CareTask_DuplicateAssignment: 'CareTask.DuplicateAssignment',
   CareTask_InsufficientMaterialReservation: 'CareTask.InsufficientMaterialReservation',
+  CareTask_InvalidLaborCost: 'CareTask.InvalidLaborCost',
   CareTask_InvalidPlannedQuantity: 'CareTask.InvalidPlannedQuantity',
   CareTask_InvalidResourceQuantity: 'CareTask.InvalidResourceQuantity',
   CareTask_InvalidStatusTransition: 'CareTask.InvalidStatusTransition',
   CareTask_InvitationInvalid: 'CareTask.InvitationInvalid',
   CareTask_InvitationNotAllowed: 'CareTask.InvitationNotAllowed',
+  CareTask_LaborCostCorrectionReasonRequired: 'CareTask.LaborCostCorrectionReasonRequired',
+  CareTask_LaborCostNotAllowed: 'CareTask.LaborCostNotAllowed',
+  CareTask_LaborCostUnchanged: 'CareTask.LaborCostUnchanged',
   CareTask_NotFound: 'CareTask.NotFound',
   CareTask_OnlyOwnerCanVerify: 'CareTask.OnlyOwnerCanVerify',
   CareTask_PastExecutionDateNotAllowed: 'CareTask.PastExecutionDateNotAllowed',
@@ -4257,6 +4351,14 @@ export const VALIDATION_ERROR_CODES = {
   Auth_PasswordResetCode_InvalidFormat: 'Auth.PasswordResetCode.InvalidFormat',
   Auth_PasswordResetCode_Required: 'Auth.PasswordResetCode.Required',
   Auth_RefreshToken_Required: 'Auth.RefreshToken.Required',
+  CareTask_CorrectionReason_TooLong: 'CareTask.CorrectionReason.TooLong',
+  CareTask_Id_Required: 'CareTask.Id.Required',
+  CareTask_LaborCostNote_TooLong: 'CareTask.LaborCostNote.TooLong',
+  CareTask_OrchardId_Required: 'CareTask.OrchardId.Required',
+  CareTask_RowVersion_InvalidFormat: 'CareTask.RowVersion.InvalidFormat',
+  CareTask_RowVersion_Required: 'CareTask.RowVersion.Required',
+  CareTask_TotalLaborCost_OutOfRange: 'CareTask.TotalLaborCost.OutOfRange',
+  CareTask_TotalLaborCost_Required: 'CareTask.TotalLaborCost.Required',
   Common_InvalidInput: 'Common.InvalidInput',
   Common_InvalidInputType: 'Common.InvalidInputType',
   Common_InvalidJsonFormat: 'Common.InvalidJsonFormat',
@@ -4316,6 +4418,7 @@ export const VALIDATION_ERROR_CODES = {
   InventoryItem_ConversionFactor_PrecisionInvalid:
     'InventoryItem.ConversionFactor.PrecisionInvalid',
   InventoryItem_ConversionFactor_Required: 'InventoryItem.ConversionFactor.Required',
+  InventoryItem_FromDate_OutOfRange: 'InventoryItem.FromDate.OutOfRange',
   InventoryItem_FromStatus_InvalidValue: 'InventoryItem.FromStatus.InvalidValue',
   InventoryItem_FromStatus_Required: 'InventoryItem.FromStatus.Required',
   InventoryItem_Id_Required: 'InventoryItem.Id.Required',
@@ -4353,6 +4456,8 @@ export const VALIDATION_ERROR_CODES = {
   InventoryItem_SourceType_Required: 'InventoryItem.SourceType.Required',
   InventoryItem_Status_InvalidValue: 'InventoryItem.Status.InvalidValue',
   InventoryItem_StockUnitId_Required: 'InventoryItem.StockUnitId.Required',
+  InventoryItem_ToDate_BeforeFromDate: 'InventoryItem.ToDate.BeforeFromDate',
+  InventoryItem_ToDate_OutOfRange: 'InventoryItem.ToDate.OutOfRange',
   InventoryItem_ToStatus_InvalidValue: 'InventoryItem.ToStatus.InvalidValue',
   InventoryItem_ToStatus_Required: 'InventoryItem.ToStatus.Required',
   MemberOrchard_Address_Required: 'MemberOrchard.Address.Required',
