@@ -1,0 +1,226 @@
+<p-dialog
+  [(visible)]="visible"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  styleClass="w-full max-w-5xl"
+  [header]="headerTitleKey | translate: { name: item()?.itemName ?? '' }"
+  (onShow)="onShow()"
+  appendTo="body"
+>
+  <div class="flex flex-col gap-3 py-2">
+    <span class="text-xs text-muted-color">
+      {{ (item()?.itemType === 'ReusableTool' ? 'Tool' : 'Consumable item') | translate }} ·
+      {{ unitKey | translate: { unit: item()?.stockUnitName ?? '' } }}
+    </span>
+    <form
+      [formGroup]="form"
+      (ngSubmit)="apply()"
+      novalidate
+      class="flex flex-wrap items-start gap-3"
+    >
+      <div class="flex flex-col gap-1 w-56">
+        <app-form-label for="movementFromDate">
+          {{ 'From date' | translate }}
+        </app-form-label>
+        <p-datepicker
+          inputId="movementFromDate"
+          formControlName="fromDate"
+          dateFormat="dd/mm/yy"
+          [minDate]="minDate"
+          [maxDate]="maxDate"
+          [showIcon]="true"
+          [showClear]="true"
+          [fluid]="true"
+          appendTo="body"
+          [invalid]="service.fieldErrors().fromDate !== undefined"
+        />
+        @if (service.fieldErrors().fromDate; as err) {
+          <p-message id="movementFromDate-error" severity="error" variant="simple" size="small">{{
+            err | translate
+          }}</p-message>
+        }
+      </div>
+      <div class="flex flex-col gap-1 w-56">
+        <app-form-label for="movementToDate">
+          {{ 'To date' | translate }}
+        </app-form-label>
+        <p-datepicker
+          inputId="movementToDate"
+          formControlName="toDate"
+          dateFormat="dd/mm/yy"
+          [minDate]="minDate"
+          [maxDate]="maxDate"
+          [showIcon]="true"
+          [showClear]="true"
+          [fluid]="true"
+          appendTo="body"
+          [invalid]="service.fieldErrors().toDate !== undefined"
+        />
+        @if (service.fieldErrors().toDate; as err) {
+          <p-message id="movementToDate-error" severity="error" variant="simple" size="small">{{
+            err | translate
+          }}</p-message>
+        }
+      </div>
+      <div class="flex gap-2 pt-6">
+        <p-button
+          type="submit"
+          [label]="'Apply' | translate"
+          icon="pi pi-filter"
+          [disabled]="service.loading()"
+        />
+        <p-button
+          type="button"
+          [label]="'Clear filter' | translate"
+          severity="secondary"
+          [outlined]="true"
+          [disabled]="service.loading()"
+          (onClick)="clearFilter()"
+        />
+      </div>
+    </form>
+    <span class="text-xs text-muted-color">
+      {{ 'Dates follow Vietnam time and include both ends.' | translate }}
+      {{ 'Sorted from oldest to newest.' | translate }}
+    </span>
+    @switch (viewState()) {
+      @case ('loading') {
+        <div class="flex flex-col gap-2 py-4">
+          @for (row of skeletonRows; track row) {
+            <p-skeleton width="100%" height="2rem" />
+          }
+        </div>
+      }
+      @case ('empty') {
+        <div
+          class="flex flex-col items-center justify-center gap-3 border border-surface rounded-lg p-8 text-center"
+        >
+          <i class="pi pi-history text-4xl text-muted-color" aria-hidden="true"></i>
+          <span class="font-semibold text-color">
+            {{ 'No movements for this item yet.' | translate }}
+          </span>
+        </div>
+      }
+      @case ('emptyFiltered') {
+        <div
+          class="flex flex-col items-center justify-center gap-3 border border-surface rounded-lg p-8 text-center"
+        >
+          <i class="pi pi-history text-4xl text-muted-color" aria-hidden="true"></i>
+          <span class="font-semibold text-color">
+            {{ 'No movements in the selected date range.' | translate }}
+          </span>
+          <p-button
+            type="button"
+            [label]="'Clear filter' | translate"
+            severity="secondary"
+            [outlined]="true"
+            (onClick)="clearFilter()"
+          />
+        </div>
+      }
+      @case ('error') {
+        <div
+          class="flex flex-col items-center justify-center gap-2 border border-surface rounded-lg p-8 text-center"
+        >
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <span class="font-semibold text-color">
+            {{ "Couldn't load the movement history" | translate }}
+          </span>
+          @if (service.error()?.formError; as formErr) {
+            <span class="text-sm text-muted-color">{{ formErr | translate }}</span>
+          }
+          @if (service.error()?.traceId; as traceId) {
+            <span class="text-xs text-muted-color">{{
+              traceIdKey | translate: { traceId: traceId }
+            }}</span>
+          }
+          <div class="pt-2">
+            <p-button type="button" [label]="'Try again' | translate" (onClick)="retry()" />
+          </div>
+        </div>
+      }
+      @case ('data') {
+        <app-table
+          [columns]="columns()"
+          [data]="service.rows()"
+          rowKey="id"
+          [loading]="service.loading()"
+          cellPlaceholder="—"
+          [ariaLabel]="'Movement history' | translate"
+        >
+          <ng-template appTableCell="time" [appTableCellType]="service.rows()" let-row="row">
+            <span class="whitespace-nowrap">{{ row.movementDate | date: 'dd/MM/yyyy HH:mm' }}</span>
+          </ng-template>
+
+          <ng-template appTableCell="type" [appTableCellType]="service.rows()" let-row="row">
+            <p-tag [severity]="typeSeverity[row.type]" [value]="typeLabels[row.type] | translate" />
+          </ng-template>
+
+          <ng-template appTableCell="change" [appTableCellType]="service.rows()" let-row="row">
+            <span class="font-semibold whitespace-nowrap">
+              {{ signFor(row) }}{{ row.quantity | number: '1.0-4' : 'vi' }}
+              {{ item()?.stockUnitName }}
+            </span>
+          </ng-template>
+
+          <ng-template appTableCell="unitPrice" [appTableCellType]="service.rows()" let-row="row">
+            @if (row.unitPrice === null) {
+              <span class="text-muted-color">—</span>
+            } @else {
+              {{ amountPattern | translate: { amount: (row.unitPrice | number: '1.0-2' : 'vi') } }}
+            }
+          </ng-template>
+
+          <ng-template appTableCell="amount" [appTableCellType]="service.rows()" let-row="row">
+            @if (row.amount === null) {
+              <span class="text-muted-color">—</span>
+            } @else {
+              {{ amountPattern | translate: { amount: (row.amount | number: '1.0-2' : 'vi') } }}
+            }
+          </ng-template>
+
+          <ng-template appTableCell="source" [appTableCellType]="service.rows()" let-row="row">
+            @if (row.poolChange; as pc) {
+              {{
+                poolChangeKey
+                  | translate
+                    : {
+                        from: (poolLabels[pc.from] | translate),
+                        to: (poolLabels[pc.to] | translate),
+                      }
+              }}
+            } @else if (row.reason !== null) {
+              {{ row.reasonIsKey ? (row.reason | translate) : row.reason }}
+            } @else {
+              {{ row.sourceLabel | translate }}
+            }
+            @if (row.packageQuantity !== null) {
+              <span class="block text-xs text-muted-color">
+                {{
+                  packagesKey | translate: { count: (row.packageQuantity | number: '1.0-4' : 'vi') }
+                }}
+              </span>
+            }
+          </ng-template>
+
+          <ng-template appTableCell="note" [appTableCellType]="service.rows()" let-row="row">
+            @if (row.note === null) {
+              <span class="text-muted-color">—</span>
+            } @else {
+              <span class="line-clamp-2" [attr.title]="row.note">{{ row.note }}</span>
+            }
+          </ng-template>
+        </app-table>
+
+        <p-paginator
+          [first]="service.pageIndex() * pageSize"
+          [rows]="pageSize"
+          [totalRecords]="service.totalCount()"
+          [alwaysShow]="false"
+          (onPageChange)="onPageChange($event)"
+        />
+      }
+    }
+  </div>
+</p-dialog>

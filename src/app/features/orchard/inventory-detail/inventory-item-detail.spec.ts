@@ -13,9 +13,17 @@ import { InventoryItemDto } from '@api/models/inventory-item-dto';
 import { InventoryItemResult, ParsedInventoryItemError } from '../models/inventory-item.model';
 import { ParsedStockMovementError } from '../models/stock-movement.model';
 import { InventoryAdjustmentDialog } from '../inventory-adjustment/inventory-adjustment-dialog';
+import { InventoryMovementHistoryDialog } from '../inventory-movements/inventory-movement-history-dialog';
 import { InventoryReceiptDialog } from '../inventory-receipt/inventory-receipt-dialog';
 import { InventoryToolPurchaseDialog } from '../inventory-tool-purchase/inventory-tool-purchase-dialog';
 import { InventoryToolStatusDialog } from '../inventory-tool-status/inventory-tool-status-dialog';
+import {
+  MovementDateRange,
+  MovementField,
+  MovementRow,
+  ParsedMovementHistoryError,
+} from '../models/inventory-movement.model';
+import { InventoryMovementService } from '../services/inventory-movement.service';
 import { InventoryItemService } from '../services/inventory-item.service';
 import { InventoryItemDetail } from './inventory-item-detail';
 
@@ -98,6 +106,20 @@ describe('InventoryItemDetail', () => {
     recordStockAdjustment: ReturnType<typeof vi.fn>;
     recordToolStatusChange: ReturnType<typeof vi.fn>;
   };
+  let fakeMovementService: {
+    rows: WritableSignal<MovementRow[]>;
+    totalCount: WritableSignal<number>;
+    pageIndex: WritableSignal<number>;
+    appliedRange: WritableSignal<MovementDateRange>;
+    loading: WritableSignal<boolean>;
+    loaded: WritableSignal<boolean>;
+    fieldErrors: WritableSignal<Partial<Record<MovementField, string>>>;
+    error: WritableSignal<ParsedMovementHistoryError | null>;
+    gone: WritableSignal<'item' | 'orchard' | null>;
+    filtered: WritableSignal<boolean>;
+    load: ReturnType<typeof vi.fn>;
+    reset: ReturnType<typeof vi.fn>;
+  };
   let mockMessageService: {
     add: ReturnType<typeof vi.fn>;
   };
@@ -113,6 +135,20 @@ describe('InventoryItemDetail', () => {
       recordStockAdjustment: vi.fn(),
       recordToolStatusChange: vi.fn(),
     };
+    fakeMovementService = {
+      rows: signal<MovementRow[]>([]),
+      totalCount: signal<number>(0),
+      pageIndex: signal<number>(0),
+      appliedRange: signal<MovementDateRange>({ fromDate: null, toDate: null }),
+      loading: signal<boolean>(false),
+      loaded: signal<boolean>(false),
+      fieldErrors: signal<Partial<Record<MovementField, string>>>({}),
+      error: signal<ParsedMovementHistoryError | null>(null),
+      gone: signal<'item' | 'orchard' | null>(null),
+      filtered: signal<boolean>(false),
+      load: vi.fn().mockResolvedValue(undefined),
+      reset: vi.fn(),
+    };
     mockMessageService = {
       add: vi.fn(),
     };
@@ -126,7 +162,13 @@ describe('InventoryItemDetail', () => {
         { provide: InventoryItemService, useValue: fakeService },
         { provide: MessageService, useValue: mockMessageService },
       ],
-    }).compileComponents();
+    })
+      .overrideComponent(InventoryMovementHistoryDialog, {
+        set: {
+          providers: [{ provide: InventoryMovementService, useValue: fakeMovementService }],
+        },
+      })
+      .compileComponents();
 
     translate = TestBed.inject(TranslateService);
     translate.setTranslation('vi', viCatalog, true);
@@ -1587,5 +1629,215 @@ describe('InventoryItemDetail', () => {
   it('Stock count and Change status exist in vi.json', () => {
     expect(viCatalog['Stock count']).toBe('Kiểm kê');
     expect(viCatalog['Change status']).toBe('Đổi trạng thái');
+  });
+
+  it('shows the history button for active and retired items and opens the dialog', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    let historyBtn = fixture.debugElement.query(By.css('p-button[icon="pi pi-history"]'));
+    expect(historyBtn).not.toBeNull();
+    let nativeHistoryBtn: HTMLButtonElement | null =
+      historyBtn.nativeElement.querySelector('button') ?? historyBtn.nativeElement;
+    nativeHistoryBtn?.click();
+    await fixture.whenStable();
+
+    expect(component['historyVisible']()).toBe(true);
+
+    const retiredConsumable: InventoryItemDto = {
+      ...sampleConsumable,
+      status: 'Retired',
+    };
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: retiredConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    component['historyVisible'].set(false);
+    component.visible.set(false);
+    await fixture.whenStable();
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    historyBtn = fixture.debugElement.query(By.css('p-button[icon="pi pi-history"]'));
+    expect(historyBtn).not.toBeNull();
+    nativeHistoryBtn = historyBtn.nativeElement.querySelector('button') ?? historyBtn.nativeElement;
+    nativeHistoryBtn?.click();
+    await fixture.whenStable();
+
+    expect(component['historyVisible']()).toBe(true);
+  });
+
+  it('shows the negative stock banner and tag when on hand is below zero', async () => {
+    const negativeItem: InventoryItemDto = {
+      ...sampleConsumable,
+      onHandQuantity: -20,
+      availableQuantity: -20,
+      reservedQuantity: 0,
+    };
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: negativeItem,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const errorMsg = fixture.debugElement.query(By.css('p-message[severity="error"]'));
+    expect(errorMsg).not.toBeNull();
+    expect(errorMsg.nativeElement.textContent).toContain('Tồn kho đang âm 20 Bao');
+
+    const warnMsg = fixture.debugElement.query(By.css('p-message[severity="warn"]'));
+    expect(warnMsg).toBeNull();
+
+    const tags = fixture.debugElement.queryAll(By.css('p-tag'));
+    const negativeTag = tags.find(
+      (t) => t.nativeElement.textContent?.trim() === viCatalog['Negative stock'],
+    );
+    expect(negativeTag).toBeDefined();
+  });
+
+  it('shows the shortage banner and tag when only available is below zero', async () => {
+    const shortageItem: InventoryItemDto = {
+      ...sampleConsumable,
+      onHandQuantity: 50,
+      reservedQuantity: 100,
+      availableQuantity: -50,
+    };
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: shortageItem,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const warnMsg = fixture.debugElement.query(By.css('p-message[severity="warn"]'));
+    expect(warnMsg).not.toBeNull();
+    expect(warnMsg.nativeElement.textContent).toContain('Thiếu 50 Bao');
+
+    const errorMsg = fixture.debugElement.query(By.css('p-message[severity="error"]'));
+    expect(errorMsg).toBeNull();
+
+    const tags = fixture.debugElement.queryAll(By.css('p-tag'));
+    const shortageTag = tags.find(
+      (t) => t.nativeElement.textContent?.trim() === viCatalog['Shortage'],
+    );
+    expect(shortageTag).toBeDefined();
+
+    const negativeTag = tags.find(
+      (t) => t.nativeElement.textContent?.trim() === viCatalog['Negative stock'],
+    );
+    expect(negativeTag).toBeUndefined();
+  });
+
+  it('shows no stock warning when quantities are sufficient', async () => {
+    const sufficientItem: InventoryItemDto = {
+      ...sampleConsumable,
+      onHandQuantity: 100,
+      reservedQuantity: 20,
+      availableQuantity: 80,
+    };
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sufficientItem,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const errorMsg = fixture.debugElement.query(By.css('p-message[severity="error"]'));
+    expect(errorMsg).toBeNull();
+
+    const warnMsg = fixture.debugElement.query(By.css('p-message[severity="warn"]'));
+    expect(warnMsg).toBeNull();
+
+    const tags = fixture.debugElement.queryAll(By.css('p-tag'));
+    expect(
+      tags.some((t) => t.nativeElement.textContent?.trim() === viCatalog['Negative stock']),
+    ).toBe(false);
+    expect(tags.some((t) => t.nativeElement.textContent?.trim() === viCatalog['Shortage'])).toBe(
+      false,
+    );
+  });
+
+  it('closes the drawer when the history dialog reports itemGone', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    component['historyVisible'].set(true);
+    await fixture.whenStable();
+
+    let itemGoneEmitted = false;
+    let emitCount = 0;
+    component.itemGone.subscribe(() => {
+      itemGoneEmitted = true;
+      emitCount++;
+    });
+
+    const historyDialogDe = fixture.debugElement.query(
+      By.directive(InventoryMovementHistoryDialog),
+    );
+    expect(historyDialogDe).not.toBeNull();
+    historyDialogDe.componentInstance.itemGone.emit();
+    await fixture.whenStable();
+
+    expect(component.visible()).toBe(false);
+    expect(component['historyVisible']()).toBe(false);
+    expect(itemGoneEmitted).toBe(true);
+    expect(emitCount).toBe(1);
+  });
+
+  it('resets historyVisible when the drawer reopens', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    component['historyVisible'].set(true);
+    expect(component['historyVisible']()).toBe(true);
+
+    component.visible.set(false);
+    await fixture.whenStable();
+
+    const drawerDe = fixture.debugElement.query(By.css('p-drawer'));
+    drawerDe.triggerEventHandler('onShow', null);
+    await fixture.whenStable();
+
+    expect(component['historyVisible']()).toBe(false);
+  });
+
+  it('every new history and warning key exists in vi.json', () => {
+    expect(viCatalog['MOVEMENT HISTORY']).toBe('LỊCH SỬ BIẾN ĐỘNG');
+    expect(viCatalog['View history']).toBe('Xem lịch sử');
+    expect(viCatalog['Shortage']).toBe('Thiếu hụt');
+    expect(viCatalog['Negative stock']).toBe('Tồn âm');
+    expect(
+      viCatalog[
+        'Stock on hand is negative by {{value}} {{unit}}. Do a stock count to match reality.'
+      ],
+    ).toBe('Tồn kho đang âm {{value}} {{unit}}. Hãy kiểm kê để khớp thực tế.');
+    expect(viCatalog['Short by {{value}} {{unit}} against the quantity reserved for tasks.']).toBe(
+      'Thiếu {{value}} {{unit}} so với số đang giữ chỗ cho công việc.',
+    );
   });
 });

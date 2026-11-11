@@ -118,6 +118,32 @@
         }
       </dl>
 
+      @if (warning(); as w) {
+        @if (w.negativeOnHand) {
+          <p-message severity="error" class="w-full">
+            {{
+              negativeStockKey
+                | translate
+                  : {
+                      value: (w.onHandDeficit | number: '1.0-4' : 'vi'),
+                      unit: it.stockUnitName,
+                    }
+            }}
+          </p-message>
+        } @else if (w.shortage) {
+          <p-message severity="warn" class="w-full">
+            {{
+              shortageKey
+                | translate
+                  : {
+                      value: (w.availableDeficit | number: '1.0-4' : 'vi'),
+                      unit: it.stockUnitName,
+                    }
+            }}
+          </p-message>
+        }
+      }
+
       <div class="flex flex-col gap-2">
         <div class="flex items-center justify-between gap-2">
           <span class="text-xs uppercase text-muted-color font-semibold">
@@ -158,6 +184,9 @@
               </span>
               <span class="text-xs text-muted-color">{{ it.stockUnitName }}</span>
             </div>
+            @if (warning()?.negativeOnHand) {
+              <p-tag severity="danger" [value]="'Negative stock' | translate" class="self-start" />
+            }
           </div>
 
           <div
@@ -182,6 +211,9 @@
               </span>
               <span class="text-xs text-muted-color">{{ it.stockUnitName }}</span>
             </div>
+            @if (warning()?.shortage) {
+              <p-tag severity="danger" [value]="'Shortage' | translate" class="self-start" />
+            }
           </div>
 
           @if (it.itemType === 'ReusableTool') {
@@ -245,6 +277,20 @@
           </dd>
         </div>
       </dl>
+
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs uppercase text-muted-color font-semibold">{{
+          'MOVEMENT HISTORY' | translate
+        }}</span>
+        <p-button
+          type="button"
+          icon="pi pi-history"
+          [label]="'View history' | translate"
+          [text]="true"
+          size="small"
+          (onClick)="openHistory()"
+        />
+      </div>
 
       <p-message severity="info" class="w-full">
         {{
@@ -340,5 +386,10 @@
   (recorded)="onRecorded()"
   (conflictDetected)="onRecordConflict()"
   (retiredDetected)="onRecordRetired()"
+  (itemGone)="onRecordItemGone()"
+/>
+<app-inventory-movement-history-dialog
+  [(visible)]="historyVisible"
+  [item]="item()"
   (itemGone)="onRecordItemGone()"
 />

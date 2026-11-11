@@ -2,6 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   inject,
   input,
   model,
@@ -19,10 +20,12 @@ import { Skeleton } from 'primeng/skeleton';
 import { Tag } from 'primeng/tag';
 import { ParsedInventoryItemError } from '../models/inventory-item.model';
 import { InventoryAdjustmentDialog } from '../inventory-adjustment/inventory-adjustment-dialog';
+import { InventoryMovementHistoryDialog } from '../inventory-movements/inventory-movement-history-dialog';
 import { InventoryReceiptDialog } from '../inventory-receipt/inventory-receipt-dialog';
 import { InventoryToolPurchaseDialog } from '../inventory-tool-purchase/inventory-tool-purchase-dialog';
 import { InventoryToolStatusDialog } from '../inventory-tool-status/inventory-tool-status-dialog';
 import { InventoryItemService } from '../services/inventory-item.service';
+import { stockWarning } from '../utils/inventory-movement.util';
 
 /**
  * Drawer component presenting detailed information, stock quantities, and status actions
@@ -43,6 +46,7 @@ import { InventoryItemService } from '../services/inventory-item.service';
     InventoryToolPurchaseDialog,
     InventoryAdjustmentDialog,
     InventoryToolStatusDialog,
+    InventoryMovementHistoryDialog,
   ],
   providers: [ConfirmationService],
   templateUrl: './inventory-item-detail.html',
@@ -72,6 +76,15 @@ export class InventoryItemDetail {
   protected readonly purchaseVisible = signal(false);
   protected readonly adjustmentVisible = signal(false);
   protected readonly toolStatusVisible = signal(false);
+  protected readonly historyVisible = signal(false);
+  protected readonly warning = computed(() => {
+    const current = this.item();
+    return current === null ? null : stockWarning(current);
+  });
+  protected readonly negativeStockKey =
+    'Stock on hand is negative by {{value}} {{unit}}. Do a stock count to match reality.';
+  protected readonly shortageKey =
+    'Short by {{value}} {{unit}} against the quantity reserved for tasks.';
 
   protected readonly conversionFactorPattern = '1 {{package}} = {{factor}} {{unit}}';
   protected readonly averageCostPattern = '{{amount}} đ / {{unit}}';
@@ -85,6 +98,7 @@ export class InventoryItemDetail {
     this.purchaseVisible.set(false);
     this.adjustmentVisible.set(false);
     this.toolStatusVisible.set(false);
+    this.historyVisible.set(false);
     this.item.set(null);
     void this.loadDetail();
   }
@@ -116,6 +130,7 @@ export class InventoryItemDetail {
         this.purchaseVisible.set(false);
         this.adjustmentVisible.set(false);
         this.toolStatusVisible.set(false);
+        this.historyVisible.set(false);
         this.visible.set(false);
         this.itemGone.emit();
         return;
@@ -263,6 +278,17 @@ export class InventoryItemDetail {
   }
 
   /**
+   * Opens the movement history dialog for the loaded item, whatever its status.
+   */
+  protected openHistory(): void {
+    const current = this.item();
+    if (!current || current.id !== this.itemId()) {
+      return;
+    }
+    this.historyVisible.set(true);
+  }
+
+  /**
    * Handles successful movement or correction recording by reloading item detail and emitting change.
    * @returns {Promise<void>} Resolves when reloading completes.
    */
@@ -305,6 +331,7 @@ export class InventoryItemDetail {
     this.purchaseVisible.set(false);
     this.adjustmentVisible.set(false);
     this.toolStatusVisible.set(false);
+    this.historyVisible.set(false);
     this.visible.set(false);
     this.itemGone.emit();
   }

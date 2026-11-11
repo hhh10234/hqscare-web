@@ -982,4 +982,67 @@ describe('InventoryItemList', () => {
     await fixture.whenStable();
     expect(fakeService.load).toHaveBeenCalledTimes(1);
   });
+
+  it('tags rows with negative available stock as Shortage', async () => {
+    mockOrchardState.set('ready');
+    const shortageItem: InventoryItemDto = {
+      ...sampleConsumable,
+      id: 'item-shortage',
+      onHandQuantity: 50,
+      reservedQuantity: 100,
+      availableQuantity: -50,
+    };
+    mockItems.set([shortageItem]);
+    mockTotalCount.set(1);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const row = fixture.nativeElement.querySelector('tbody tr');
+    expect(row).not.toBeNull();
+    const cells = row.querySelectorAll('td');
+    expect(cells[5]?.textContent).toContain(viCatalog['Shortage']);
+    expect(cells[0]?.textContent).not.toContain(viCatalog['Negative stock']);
+  });
+
+  it('tags rows with negative on hand stock as Negative stock', async () => {
+    mockOrchardState.set('ready');
+    const negativeItem: InventoryItemDto = {
+      ...sampleConsumable,
+      id: 'item-negative',
+      onHandQuantity: -20,
+      reservedQuantity: 0,
+      availableQuantity: -20,
+    };
+    mockItems.set([negativeItem]);
+    mockTotalCount.set(1);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const row = fixture.nativeElement.querySelector('tbody tr');
+    expect(row).not.toBeNull();
+    const cells = row.querySelectorAll('td');
+    expect(cells[0]?.textContent).toContain(viCatalog['Negative stock']);
+    expect(cells[5]?.textContent).toContain(viCatalog['Shortage']);
+  });
+
+  it('does not tag rows with sufficient stock', async () => {
+    mockOrchardState.set('ready');
+    const sufficientItem: InventoryItemDto = {
+      ...sampleConsumable,
+      id: 'item-sufficient',
+      onHandQuantity: 0,
+      reservedQuantity: 0,
+      availableQuantity: 0,
+    };
+    mockItems.set([sufficientItem]);
+    mockTotalCount.set(1);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const row = fixture.nativeElement.querySelector('tbody tr');
+    expect(row).not.toBeNull();
+    const text = row.textContent ?? '';
+    expect(text).not.toContain(viCatalog['Shortage']);
+    expect(text).not.toContain(viCatalog['Negative stock']);
+  });
 });
