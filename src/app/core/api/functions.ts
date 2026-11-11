@@ -83,6 +83,10 @@ export type { InventoryItemsRecordMaterialReceipt$Params as InventoryItemsRecord
 export { inventoryItemsRecordMaterialReceipt as inventoryItemsRecordMaterialReceipt } from './fn/inventory-items/inventory-items-record-material-receipt';
 export type { InventoryItemsRecordToolPurchase$Params as InventoryItemsRecordToolPurchase$Params } from './fn/inventory-items/inventory-items-record-tool-purchase';
 export { inventoryItemsRecordToolPurchase as inventoryItemsRecordToolPurchase } from './fn/inventory-items/inventory-items-record-tool-purchase';
+export type { InventoryItemsRecordStockAdjustment$Params as InventoryItemsRecordStockAdjustment$Params } from './fn/inventory-items/inventory-items-record-stock-adjustment';
+export { inventoryItemsRecordStockAdjustment as inventoryItemsRecordStockAdjustment } from './fn/inventory-items/inventory-items-record-stock-adjustment';
+export type { InventoryItemsRecordToolStatusChange$Params as InventoryItemsRecordToolStatusChange$Params } from './fn/inventory-items/inventory-items-record-tool-status-change';
+export { inventoryItemsRecordToolStatusChange as inventoryItemsRecordToolStatusChange } from './fn/inventory-items/inventory-items-record-tool-status-change';
 export type { MemberOrchardsGetPaged$Params as MemberOrchardsGetPaged$Params } from './fn/member-orchards/member-orchards-get-paged';
 export { memberOrchardsGetPaged as memberOrchardsGetPaged } from './fn/member-orchards/member-orchards-get-paged';
 export type { MemberOrchardsGetMemberOrchardById$Params as MemberOrchardsGetMemberOrchardById$Params } from './fn/member-orchards/member-orchards-get-member-orchard-by-id';

@@ -147,7 +147,9 @@ export type { PreviewPlantPositionsRequest } from './models/preview-plant-positi
 export type { ProblemDetails } from './models/problem-details';
 export type { PublishedSeasonSummaryDto } from './models/published-season-summary-dto';
 export type { RecordMaterialStockReceiptRequest } from './models/record-material-stock-receipt-request';
+export type { RecordStockAdjustmentRequest } from './models/record-stock-adjustment-request';
 export type { RecordToolPurchaseRequest } from './models/record-tool-purchase-request';
+export type { RecordToolStatusChangeRequest } from './models/record-tool-status-change-request';
 export type { RefreshTokenCommand } from './models/refresh-token-command';
 export type { RegisterMemberOrchardCommand } from './models/register-member-orchard-command';
 export type { RegisterMemberOrchardResponseDto } from './models/register-member-orchard-response-dto';
@@ -174,6 +176,8 @@ export type { SeasonProductionSummaryDto } from './models/season-production-summ
 export type { SeasonProductionSummaryGradeItemDto } from './models/season-production-summary-grade-item-dto';
 export type { SeasonProductionSummaryPreviewDto } from './models/season-production-summary-preview-dto';
 export type { SeasonProductionSummaryPreviewGradeDto } from './models/season-production-summary-preview-grade-dto';
+export type { StockAdjustmentReason } from './models/stock-adjustment-reason';
+export type { ToolStatusTransitionPool } from './models/tool-status-transition-pool';
 export type { UnitDto } from './models/unit-dto';
 export type { UnpublishedOrchardSummaryDto } from './models/unpublished-orchard-summary-dto';
 export type { UpdateFruitTypeRequest } from './models/update-fruit-type-request';

@@ -1259,11 +1259,23 @@ export const API_ERROR_CODES = {
    */
   Inspection_NotFound: 'Inspection.NotFound',
   /**
+   * Physical count equals the recorded on-hand quantity.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: physicalQuantity equals the current OnHandQuantity, so the adjustment would not change stock.
+   */
+  InventoryItem_AdjustmentNoChange: 'InventoryItem.AdjustmentNoChange',
+  /**
    * Adjustment reason is required.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Attempting to record a stock adjustment without providing a mandatory reason.
    */
   InventoryItem_AdjustmentReasonRequired: 'InventoryItem.AdjustmentReasonRequired',
+  /**
+   * Derived stock adjustment quantity or amount is out of range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Current on-hand quantity, adjustment delta, weighted average cost, or valued amount exceeds storage bounds or precision limits.
+   */
+  InventoryItem_AdjustmentValueOutOfRange: 'InventoryItem.AdjustmentValueOutOfRange',
   /**
    * Inventory item is already active.
    * HTTP 409 | Default location hint: errorCode
@@ -1313,6 +1325,18 @@ export const API_ERROR_CODES = {
    * Conditions: Conversion factor is explicitly null in material request.
    */
   InventoryItem_ConversionFactor_Required: 'InventoryItem.ConversionFactor.Required',
+  /**
+   * Source tool status is not a supported value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: fromStatus is not a defined ToolStatusTransitionPool value.
+   */
+  InventoryItem_FromStatus_InvalidValue: 'InventoryItem.FromStatus.InvalidValue',
+  /**
+   * Source tool status is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: fromStatus is missing or null.
+   */
+  InventoryItem_FromStatus_Required: 'InventoryItem.FromStatus.Required',
   /**
    * Inventory item identifier is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -1434,6 +1458,12 @@ export const API_ERROR_CODES = {
    */
   InventoryItem_NotFound: 'InventoryItem.NotFound',
   /**
+   * Note is required when the adjustment reason is Other.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: reason is Other and note is missing, empty, or whitespace.
+   */
+  InventoryItem_Note_RequiredForOtherReason: 'InventoryItem.Note.RequiredForOtherReason',
+  /**
    * Note exceeds maximum length.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Trimmed note exceeds 500 characters.
@@ -1482,6 +1512,18 @@ export const API_ERROR_CODES = {
    */
   InventoryItem_PageSize_OutOfRange: 'InventoryItem.PageSize.OutOfRange',
   /**
+   * Physical quantity is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: physicalQuantity is negative, exceeds 99999999999999.9999, or has more than four decimal places.
+   */
+  InventoryItem_PhysicalQuantity_OutOfRange: 'InventoryItem.PhysicalQuantity.OutOfRange',
+  /**
+   * Physical quantity is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: physicalQuantity is missing or null.
+   */
+  InventoryItem_PhysicalQuantity_Required: 'InventoryItem.PhysicalQuantity.Required',
+  /**
    * Shared product is already mapped to another item of the orchard.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Creating or updating an item with a shared input product that another item of the same orchard (active or retired) already maps, including a concurrent write rejected by UQ_InventoryItem_Orchard_Product.
@@ -1517,6 +1559,18 @@ export const API_ERROR_CODES = {
    * Conditions: quantity is missing or null.
    */
   InventoryItem_Quantity_Required: 'InventoryItem.Quantity.Required',
+  /**
+   * Adjustment reason is not a supported value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: reason is not a defined StockAdjustmentReason value.
+   */
+  InventoryItem_Reason_InvalidValue: 'InventoryItem.Reason.InvalidValue',
+  /**
+   * Adjustment reason is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: reason is missing or null.
+   */
+  InventoryItem_Reason_Required: 'InventoryItem.Reason.Required',
   /**
    * Derived stock receipt quantity, price, or cost is out of range.
    * HTTP 400 | Default location hint: errorCode
@@ -1584,11 +1638,29 @@ export const API_ERROR_CODES = {
    */
   InventoryItem_StockUnitInactive: 'InventoryItem.StockUnitInactive',
   /**
+   * Destination tool status is not a supported value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: toStatus is not a defined ToolStatusTransitionPool value.
+   */
+  InventoryItem_ToStatus_InvalidValue: 'InventoryItem.ToStatus.InvalidValue',
+  /**
+   * Destination tool status is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: toStatus is missing or null.
+   */
+  InventoryItem_ToStatus_Required: 'InventoryItem.ToStatus.Required',
+  /**
    * Derived tool purchase quantity, price, or amount is out of range.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Derived available quantity, unit price, or storage precision exceeds bounds, or amount preservation fails before mutation.
    */
   InventoryItem_ToolPurchaseValueOutOfRange: 'InventoryItem.ToolPurchaseValueOutOfRange',
+  /**
+   * Tool status pool quantity is out of range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The current source or destination pool is negative, exceeds 99999999999999.9999, or has more than four decimal places, or the destination pool plus the moved quantity exceeds 99999999999999.9999.
+   */
+  InventoryItem_ToolStatusValueOutOfRange: 'InventoryItem.ToolStatusValueOutOfRange',
   /**
    * Stock unit cannot be changed after movements.
    * HTTP 409 | Default location hint: errorCode
@@ -3958,7 +4030,9 @@ export const ROOT_ERROR_CODES = {
   Inspection_FutureDateNotAllowed: 'Inspection.FutureDateNotAllowed',
   Inspection_InvalidScope: 'Inspection.InvalidScope',
   Inspection_NotFound: 'Inspection.NotFound',
+  InventoryItem_AdjustmentNoChange: 'InventoryItem.AdjustmentNoChange',
   InventoryItem_AdjustmentReasonRequired: 'InventoryItem.AdjustmentReasonRequired',
+  InventoryItem_AdjustmentValueOutOfRange: 'InventoryItem.AdjustmentValueOutOfRange',
   InventoryItem_AlreadyActive: 'InventoryItem.AlreadyActive',
   InventoryItem_AlreadyRetired: 'InventoryItem.AlreadyRetired',
   InventoryItem_InputProductInactive: 'InventoryItem.InputProductInactive',
@@ -3977,6 +4051,7 @@ export const ROOT_ERROR_CODES = {
   InventoryItem_ReceiptValueOutOfRange: 'InventoryItem.ReceiptValueOutOfRange',
   InventoryItem_StockUnitInactive: 'InventoryItem.StockUnitInactive',
   InventoryItem_ToolPurchaseValueOutOfRange: 'InventoryItem.ToolPurchaseValueOutOfRange',
+  InventoryItem_ToolStatusValueOutOfRange: 'InventoryItem.ToolStatusValueOutOfRange',
   InventoryItem_UnitCannotBeChanged: 'InventoryItem.UnitCannotBeChanged',
   MemberOrchard_AlreadyActive: 'MemberOrchard.AlreadyActive',
   MemberOrchard_AlreadyHasOwner: 'MemberOrchard.AlreadyHasOwner',
@@ -4241,6 +4316,8 @@ export const VALIDATION_ERROR_CODES = {
   InventoryItem_ConversionFactor_PrecisionInvalid:
     'InventoryItem.ConversionFactor.PrecisionInvalid',
   InventoryItem_ConversionFactor_Required: 'InventoryItem.ConversionFactor.Required',
+  InventoryItem_FromStatus_InvalidValue: 'InventoryItem.FromStatus.InvalidValue',
+  InventoryItem_FromStatus_Required: 'InventoryItem.FromStatus.Required',
   InventoryItem_Id_Required: 'InventoryItem.Id.Required',
   InventoryItem_InputProductId_InvalidValue: 'InventoryItem.InputProductId.InvalidValue',
   InventoryItem_IsActive_Required: 'InventoryItem.IsActive.Required',
@@ -4249,6 +4326,7 @@ export const VALIDATION_ERROR_CODES = {
   InventoryItem_ItemName_TooLong: 'InventoryItem.ItemName.TooLong',
   InventoryItem_ItemType_InvalidValue: 'InventoryItem.ItemType.InvalidValue',
   InventoryItem_ItemType_Required: 'InventoryItem.ItemType.Required',
+  InventoryItem_Note_RequiredForOtherReason: 'InventoryItem.Note.RequiredForOtherReason',
   InventoryItem_Note_TooLong: 'InventoryItem.Note.TooLong',
   InventoryItem_OrchardId_Required: 'InventoryItem.OrchardId.Required',
   InventoryItem_PackagePrice_OutOfRange: 'InventoryItem.PackagePrice.OutOfRange',
@@ -4257,11 +4335,15 @@ export const VALIDATION_ERROR_CODES = {
   InventoryItem_PackageQuantity_Required: 'InventoryItem.PackageQuantity.Required',
   InventoryItem_PageNumber_OutOfRange: 'InventoryItem.PageNumber.OutOfRange',
   InventoryItem_PageSize_OutOfRange: 'InventoryItem.PageSize.OutOfRange',
+  InventoryItem_PhysicalQuantity_OutOfRange: 'InventoryItem.PhysicalQuantity.OutOfRange',
+  InventoryItem_PhysicalQuantity_Required: 'InventoryItem.PhysicalQuantity.Required',
   InventoryItem_PurchasePackage_TooLong: 'InventoryItem.PurchasePackage.TooLong',
   InventoryItem_PurchasedAt_OutOfRange: 'InventoryItem.PurchasedAt.OutOfRange',
   InventoryItem_PurchasedAt_Required: 'InventoryItem.PurchasedAt.Required',
   InventoryItem_Quantity_OutOfRange: 'InventoryItem.Quantity.OutOfRange',
   InventoryItem_Quantity_Required: 'InventoryItem.Quantity.Required',
+  InventoryItem_Reason_InvalidValue: 'InventoryItem.Reason.InvalidValue',
+  InventoryItem_Reason_Required: 'InventoryItem.Reason.Required',
   InventoryItem_ReceivedAt_OutOfRange: 'InventoryItem.ReceivedAt.OutOfRange',
   InventoryItem_ReceivedAt_Required: 'InventoryItem.ReceivedAt.Required',
   InventoryItem_RowVersion_InvalidFormat: 'InventoryItem.RowVersion.InvalidFormat',
@@ -4271,6 +4353,8 @@ export const VALIDATION_ERROR_CODES = {
   InventoryItem_SourceType_Required: 'InventoryItem.SourceType.Required',
   InventoryItem_Status_InvalidValue: 'InventoryItem.Status.InvalidValue',
   InventoryItem_StockUnitId_Required: 'InventoryItem.StockUnitId.Required',
+  InventoryItem_ToStatus_InvalidValue: 'InventoryItem.ToStatus.InvalidValue',
+  InventoryItem_ToStatus_Required: 'InventoryItem.ToStatus.Required',
   MemberOrchard_Address_Required: 'MemberOrchard.Address.Required',
   MemberOrchard_Address_TooLong: 'MemberOrchard.Address.TooLong',
   MemberOrchard_ApproximateArea_OutOfRange: 'MemberOrchard.ApproximateArea.OutOfRange',
