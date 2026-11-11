@@ -4,7 +4,9 @@ import { inventoryItemsCreateItem } from '@api/fn/inventory-items/inventory-item
 import { inventoryItemsGetItem } from '@api/fn/inventory-items/inventory-items-get-item';
 import { inventoryItemsGetItems } from '@api/fn/inventory-items/inventory-items-get-items';
 import { inventoryItemsRecordMaterialReceipt } from '@api/fn/inventory-items/inventory-items-record-material-receipt';
+import { inventoryItemsRecordStockAdjustment } from '@api/fn/inventory-items/inventory-items-record-stock-adjustment';
 import { inventoryItemsRecordToolPurchase } from '@api/fn/inventory-items/inventory-items-record-tool-purchase';
+import { inventoryItemsRecordToolStatusChange } from '@api/fn/inventory-items/inventory-items-record-tool-status-change';
 import { inventoryItemsUpdateItem } from '@api/fn/inventory-items/inventory-items-update-item';
 import { inventoryItemsUpdateItemStatus } from '@api/fn/inventory-items/inventory-items-update-item-status';
 import { InventoryItemDto } from '@api/models/inventory-item-dto';
@@ -26,8 +28,10 @@ import {
 } from '../models/inventory-item.model';
 import {
   MaterialReceiptFormValue,
+  StockAdjustmentFormValue,
   StockMovementResult,
   ToolPurchaseFormValue,
+  ToolStatusChangeFormValue,
 } from '../models/stock-movement.model';
 import { parseInventoryItemError } from '../utils/inventory-item-error.util';
 import {
@@ -36,7 +40,12 @@ import {
   toUpdateInventoryItemRequest,
 } from '../utils/inventory-item-form.util';
 import { parseStockMovementError } from '../utils/stock-movement-error.util';
-import { toMaterialReceiptRequest, toToolPurchaseRequest } from '../utils/stock-movement-form.util';
+import {
+  toMaterialReceiptRequest,
+  toStockAdjustmentRequest,
+  toToolPurchaseRequest,
+  toToolStatusChangeRequest,
+} from '../utils/stock-movement-form.util';
 
 /**
  * Checks pagination events against the shared supported sizes.
@@ -341,6 +350,48 @@ export class InventoryItemService {
         orchardId,
         itemId,
         body: toToolPurchaseRequest(value, rowVersion),
+      });
+    }, parseStockMovementError);
+  }
+
+  /**
+   * Records a consumable material stock adjustment and reloads the inventory.
+   * @param itemId - Target inventory item identifier.
+   * @param value - Validated stock adjustment form values.
+   * @param rowVersion - Concurrency token for the target item.
+   * @returns {Promise<StockMovementResult<void>>} Completion status or classified movement failure.
+   */
+  recordStockAdjustment(
+    itemId: string,
+    value: StockAdjustmentFormValue,
+    rowVersion: string,
+  ): Promise<StockMovementResult<void>> {
+    return this.runMutation(async (orchardId) => {
+      await this.api.invoke(inventoryItemsRecordStockAdjustment, {
+        orchardId,
+        itemId,
+        body: toStockAdjustmentRequest(value, rowVersion),
+      });
+    }, parseStockMovementError);
+  }
+
+  /**
+   * Records a reusable tool status transition and reloads the inventory.
+   * @param itemId - Target inventory item identifier.
+   * @param value - Validated tool status change form values.
+   * @param rowVersion - Concurrency token for the target item.
+   * @returns {Promise<StockMovementResult<void>>} Completion status or classified movement failure.
+   */
+  recordToolStatusChange(
+    itemId: string,
+    value: ToolStatusChangeFormValue,
+    rowVersion: string,
+  ): Promise<StockMovementResult<void>> {
+    return this.runMutation(async (orchardId) => {
+      await this.api.invoke(inventoryItemsRecordToolStatusChange, {
+        orchardId,
+        itemId,
+        body: toToolStatusChangeRequest(value, rowVersion),
       });
     }, parseStockMovementError);
   }

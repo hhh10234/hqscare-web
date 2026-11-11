@@ -10,7 +10,12 @@ import { AuthService } from '@core/auth/auth.service';
 import { OrchardContextData, OrchardContextService } from './orchard-context.service';
 import { INVENTORY_ITEM_DEFAULT_FILTER } from '../constants/inventory-item.constants';
 import { InventoryItemFormValue } from '../models/inventory-item.model';
-import { MaterialReceiptFormValue, ToolPurchaseFormValue } from '../models/stock-movement.model';
+import {
+  MaterialReceiptFormValue,
+  StockAdjustmentFormValue,
+  ToolPurchaseFormValue,
+  ToolStatusChangeFormValue,
+} from '../models/stock-movement.model';
 import { STOCK_MOVEMENT_ERROR_MESSAGES } from '../utils/stock-movement-error.util';
 import { InventoryItemService } from './inventory-item.service';
 
@@ -38,6 +43,17 @@ const purchaseDraft: ToolPurchaseFormValue = {
   purchasedAt: new Date(Date.UTC(2026, 10, 9, 14, 30)),
   quantity: 2,
   amount: 0,
+  note: '',
+};
+const adjustmentDraft: StockAdjustmentFormValue = {
+  physicalQuantity: 0,
+  reason: 'Other',
+  note: '  wet bags  ',
+};
+const statusDraft: ToolStatusChangeFormValue = {
+  fromStatus: 'Available',
+  toStatus: 'Damaged',
+  quantity: 2,
   note: '',
 };
 const item = {
@@ -566,5 +582,124 @@ describe('InventoryItemService', () => {
       error: { kind: 'discarded' },
     });
     http.expectNone(() => true);
+  });
+
+  it('recordStockAdjustment calls inventoryItemsRecordStockAdjustment with orchardId, itemId and mapped body', async () => {
+    const pending = service.recordStockAdjustment('item-1', adjustmentDraft, '+/AQ==');
+    const request = http.expectOne(listUrl + '/item-1/adjustments');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({
+      physicalQuantity: 0,
+      reason: 'Other',
+      note: 'wet bags',
+      rowVersion: '+/AQ==',
+    });
+    request.flush('');
+    await flushReload();
+    const result = await pending;
+    expect(result).toEqual({ ok: true, value: undefined });
+    expect(service.saving()).toBe(false);
+  });
+
+  it('recordToolStatusChange calls inventoryItemsRecordToolStatusChange with orchardId, itemId and mapped body', async () => {
+    const pending = service.recordToolStatusChange('item-1', statusDraft, '+/AQ==');
+    const request = http.expectOne(listUrl + '/item-1/tool-status-changes');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({
+      quantity: 2,
+      fromStatus: 'Available',
+      toStatus: 'Damaged',
+      note: null,
+      rowVersion: '+/AQ==',
+    });
+    request.flush('');
+    await flushReload();
+    const result = await pending;
+    expect(result).toEqual({ ok: true, value: undefined });
+    expect(service.saving()).toBe(false);
+  });
+
+  it('reloads the list after a successful correction', async () => {
+    let settled = false;
+    const pending = service.recordToolStatusChange('item-1', statusDraft, '+/AQ==').then((res) => {
+      settled = true;
+      return res;
+    });
+    const post = http.expectOne(listUrl + '/item-1/tool-status-changes');
+    post.flush('');
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    await flushReload();
+    const result = await pending;
+    expect(settled).toBe(true);
+    expect(result).toEqual({ ok: true, value: undefined });
+  });
+
+  it('restores saving after a failed correction', async () => {
+    const pending = service.recordStockAdjustment('item-1', adjustmentDraft, '+/AQ==');
+    expect(service.saving()).toBe(true);
+    const request = http.expectOne(listUrl + '/item-1/adjustments');
+    request.flush(
+      { errorCode: 'InventoryItem.AdjustmentNoChange' },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    const result = await pending;
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        kind: 'validation',
+        fieldErrors: {
+          physicalQuantity: [STOCK_MOVEMENT_ERROR_MESSAGES['InventoryItem.AdjustmentNoChange']],
+        },
+      },
+    });
+    expect(service.saving()).toBe(false);
+    http.expectNone(listUrl);
+  });
+
+  it('maps InsufficientSourcePool from a tool status change to the quantity field', async () => {
+    const pending = service.recordToolStatusChange('item-1', statusDraft, '+/AQ==');
+    const request = http.expectOne(listUrl + '/item-1/tool-status-changes');
+    request.flush(
+      { errorCode: 'InventoryItem.InsufficientSourcePool' },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    const result = await pending;
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.fieldErrors.quantity).toEqual([
+        STOCK_MOVEMENT_ERROR_MESSAGES['InventoryItem.InsufficientSourcePool'],
+      ]);
+    }
+  });
+
+  it('returns a parsed conflict for a correction without reloading', async () => {
+    const pending = service.recordToolStatusChange('item-1', statusDraft, '+/AQ==');
+    const request = http.expectOne(listUrl + '/item-1/tool-status-changes');
+    request.flush(
+      { errorCode: 'Common.ConcurrencyConflict' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    const result = await pending;
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: 'conflict' },
+    });
+    http.expectNone((r) => r.url === listUrl);
+  });
+
+  it('sets orchardNotFound when a correction hits MemberOrchard.NotFound', async () => {
+    const pending = service.recordStockAdjustment('item-1', adjustmentDraft, '+/AQ==');
+    const request = http.expectOne(listUrl + '/item-1/adjustments');
+    request.flush(
+      { errorCode: 'MemberOrchard.NotFound' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    const result = await pending;
+    expect(result).toMatchObject({
+      ok: false,
+      error: { kind: 'orchardNotFound' },
+    });
+    expect(service.orchardState()).toBe('orchardNotFound');
   });
 });

@@ -46,6 +46,24 @@ export const STOCK_MOVEMENT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   'InventoryItem.InvalidToolPrice': 'The total amount is invalid for this tool.',
   'InventoryItem.ToolPurchaseValueOutOfRange':
     'The purchase value is out of range. Check the quantity and total amount.',
+  'InventoryItem.PhysicalQuantity.Required': 'Physical quantity is required.',
+  'InventoryItem.PhysicalQuantity.OutOfRange':
+    'Physical quantity must be 0 or more with at most 4 decimal places.',
+  'InventoryItem.Reason.Required': 'Choose an adjustment reason.',
+  'InventoryItem.Reason.InvalidValue': 'Choose an adjustment reason.',
+  'InventoryItem.Note.RequiredForOtherReason': 'Enter a note when the reason is Other.',
+  'InventoryItem.AdjustmentNoChange':
+    'The physical quantity equals the current stock. There is nothing to adjust.',
+  'InventoryItem.AdjustmentValueOutOfRange':
+    'The adjustment is outside the range the system can store. Check the physical quantity.',
+  'InventoryItem.FromStatus.Required': 'Choose the current status.',
+  'InventoryItem.FromStatus.InvalidValue': 'Choose the current status.',
+  'InventoryItem.ToStatus.Required': 'Choose the new status.',
+  'InventoryItem.ToStatus.InvalidValue': 'Choose the new status.',
+  'InventoryItem.InvalidTransition': 'This status change is not allowed. Choose another pair.',
+  'InventoryItem.InsufficientSourcePool': 'The quantity exceeds the tools in the selected status.',
+  'InventoryItem.ToolStatusValueOutOfRange':
+    'The status change is outside the range the system can store.',
   'InventoryItem.ItemRetired': 'This item was retired. Recording is no longer available.',
   'InventoryItem.NotFound': 'The item no longer exists.',
   'MemberOrchard.NotFound': 'Orchard not found.',
@@ -66,6 +84,17 @@ const FIELD_BY_CODE: Readonly<Record<string, StockMovementField>> = {
   'InventoryItem.Quantity.OutOfRange': 'quantity',
   'InventoryItem.Amount.Required': 'amount',
   'InventoryItem.Amount.OutOfRange': 'amount',
+  'InventoryItem.PhysicalQuantity.Required': 'physicalQuantity',
+  'InventoryItem.PhysicalQuantity.OutOfRange': 'physicalQuantity',
+  'InventoryItem.AdjustmentNoChange': 'physicalQuantity',
+  'InventoryItem.Reason.Required': 'reason',
+  'InventoryItem.Reason.InvalidValue': 'reason',
+  'InventoryItem.Note.RequiredForOtherReason': 'note',
+  'InventoryItem.FromStatus.Required': 'fromStatus',
+  'InventoryItem.FromStatus.InvalidValue': 'fromStatus',
+  'InventoryItem.ToStatus.Required': 'toStatus',
+  'InventoryItem.ToStatus.InvalidValue': 'toStatus',
+  'InventoryItem.InsufficientSourcePool': 'quantity',
   'InventoryItem.Note.TooLong': 'note',
 };
 
@@ -104,6 +133,10 @@ function isStockMovementField(field: string | undefined): field is StockMovement
     field === 'purchasedAt' ||
     field === 'quantity' ||
     field === 'amount' ||
+    field === 'physicalQuantity' ||
+    field === 'reason' ||
+    field === 'fromStatus' ||
+    field === 'toStatus' ||
     field === 'note'
   );
 }

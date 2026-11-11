@@ -119,9 +119,34 @@
       </dl>
 
       <div class="flex flex-col gap-2">
-        <span class="text-xs uppercase text-muted-color font-semibold">
-          {{ 'QUANTITIES ({{unit}})' | translate: { unit: it.stockUnitName } }}
-        </span>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs uppercase text-muted-color font-semibold">
+            {{ 'QUANTITIES ({{unit}})' | translate: { unit: it.stockUnitName } }}
+          </span>
+          @if (it.status === 'Active') {
+            @if (it.itemType === 'ConsumableMaterial') {
+              <p-button
+                type="button"
+                icon="pi pi-calculator"
+                [label]="'Stock count' | translate"
+                [text]="true"
+                size="small"
+                [disabled]="service.saving()"
+                (onClick)="openCorrection()"
+              />
+            } @else if (it.itemType === 'ReusableTool') {
+              <p-button
+                type="button"
+                icon="pi pi-arrow-right-arrow-left"
+                [label]="'Change status' | translate"
+                [text]="true"
+                size="small"
+                [disabled]="service.saving()"
+                (onClick)="openCorrection()"
+              />
+            }
+          }
+        </div>
         <div class="grid grid-cols-3 gap-3">
           <div
             class="border border-surface rounded-lg p-3 flex flex-col gap-1 bg-surface-0 dark:bg-surface-900"
@@ -295,6 +320,22 @@
 />
 <app-inventory-tool-purchase-dialog
   [(visible)]="purchaseVisible"
+  [item]="item()"
+  (recorded)="onRecorded()"
+  (conflictDetected)="onRecordConflict()"
+  (retiredDetected)="onRecordRetired()"
+  (itemGone)="onRecordItemGone()"
+/>
+<app-inventory-adjustment-dialog
+  [(visible)]="adjustmentVisible"
+  [item]="item()"
+  (recorded)="onRecorded()"
+  (conflictDetected)="onRecordConflict()"
+  (retiredDetected)="onRecordRetired()"
+  (itemGone)="onRecordItemGone()"
+/>
+<app-inventory-tool-status-dialog
+  [(visible)]="toolStatusVisible"
   [item]="item()"
   (recorded)="onRecorded()"
   (conflictDetected)="onRecordConflict()"

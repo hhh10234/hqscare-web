@@ -12,8 +12,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InventoryItemDto } from '@api/models/inventory-item-dto';
 import { InventoryItemResult, ParsedInventoryItemError } from '../models/inventory-item.model';
 import { ParsedStockMovementError } from '../models/stock-movement.model';
+import { InventoryAdjustmentDialog } from '../inventory-adjustment/inventory-adjustment-dialog';
 import { InventoryReceiptDialog } from '../inventory-receipt/inventory-receipt-dialog';
 import { InventoryToolPurchaseDialog } from '../inventory-tool-purchase/inventory-tool-purchase-dialog';
+import { InventoryToolStatusDialog } from '../inventory-tool-status/inventory-tool-status-dialog';
 import { InventoryItemService } from '../services/inventory-item.service';
 import { InventoryItemDetail } from './inventory-item-detail';
 
@@ -93,6 +95,8 @@ describe('InventoryItemDetail', () => {
     setStatus: ReturnType<typeof vi.fn>;
     recordMaterialReceipt: ReturnType<typeof vi.fn>;
     recordToolPurchase: ReturnType<typeof vi.fn>;
+    recordStockAdjustment: ReturnType<typeof vi.fn>;
+    recordToolStatusChange: ReturnType<typeof vi.fn>;
   };
   let mockMessageService: {
     add: ReturnType<typeof vi.fn>;
@@ -106,6 +110,8 @@ describe('InventoryItemDetail', () => {
       setStatus: vi.fn(),
       recordMaterialReceipt: vi.fn(),
       recordToolPurchase: vi.fn(),
+      recordStockAdjustment: vi.fn(),
+      recordToolStatusChange: vi.fn(),
     };
     mockMessageService = {
       add: vi.fn(),
@@ -1250,5 +1256,336 @@ describe('InventoryItemDetail', () => {
   it('Receive stock and Buy more exist in vi.json', () => {
     expect(viCatalog['Receive stock']).toBe('Nhập kho');
     expect(viCatalog['Buy more']).toBe('Mua thêm');
+  });
+
+  it('shows Stock count in the quantities header for an active consumable and not Change status', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const stockCountBtn = fixture.debugElement.query(By.css('p-button[icon="pi pi-calculator"]'));
+    expect(stockCountBtn).toBeTruthy();
+    expect(stockCountBtn.nativeElement.textContent.trim()).toBe(viCatalog['Stock count']);
+    expect(viCatalog['Stock count']).toBe('Kiểm kê');
+
+    expect(
+      fixture.debugElement.query(By.css('p-button[icon="pi pi-arrow-right-arrow-left"]')),
+    ).toBeNull();
+  });
+
+  it('shows Change status for an active tool and not Stock count', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleTool,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'tool-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const changeStatusBtn = fixture.debugElement.query(
+      By.css('p-button[icon="pi pi-arrow-right-arrow-left"]'),
+    );
+    expect(changeStatusBtn).toBeTruthy();
+    expect(changeStatusBtn.nativeElement.textContent.trim()).toBe(viCatalog['Change status']);
+    expect(viCatalog['Change status']).toBe('Đổi trạng thái');
+
+    expect(fixture.debugElement.query(By.css('p-button[icon="pi pi-calculator"]'))).toBeNull();
+  });
+
+  it('keeps the footer actions unchanged when the correction buttons are shown', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const footerButtons = fixture.debugElement.queryAll(
+      By.css('.flex.items-center.justify-end.w-full.gap-2 p-button'),
+    );
+    expect(footerButtons.length).toBe(3);
+    expect(footerButtons[0].attributes['icon']).toBe('pi pi-power-off');
+    expect(footerButtons[1].attributes['icon']).toBe('pi pi-download');
+    expect(footerButtons[2].attributes['icon']).toBe('pi pi-pencil');
+  });
+
+  it('shows no correction button for a retired item', async () => {
+    const retiredItem: InventoryItemDto = {
+      ...sampleConsumable,
+      id: 'item-retired',
+      status: 'Retired',
+    };
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: retiredItem,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-retired');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    expect(fixture.debugElement.query(By.css('p-button[icon="pi pi-calculator"]'))).toBeNull();
+    expect(
+      fixture.debugElement.query(By.css('p-button[icon="pi pi-arrow-right-arrow-left"]')),
+    ).toBeNull();
+  });
+
+  it('does not open a correction dialog for a retired item even if requested directly', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: { ...sampleConsumable, status: 'Retired' },
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    component['openCorrection']();
+    await fixture.whenStable();
+
+    expect(component['adjustmentVisible']()).toBe(false);
+    expect(component['toolStatusVisible']()).toBe(false);
+  });
+
+  it('disables the correction button while saving', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const stockCountBtn = fixture.debugElement.query(By.css('p-button[icon="pi pi-calculator"]'));
+    expect(stockCountBtn).toBeTruthy();
+    expect(stockCountBtn.componentInstance.disabled).toBe(false);
+
+    mockSaving.set(true);
+    await fixture.whenStable();
+
+    expect(stockCountBtn.componentInstance.disabled).toBe(true);
+  });
+
+  it('opens the stock count dialog for a consumable and the status change dialog for a tool', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const adjustmentDialogDe = fixture.debugElement.query(By.directive(InventoryAdjustmentDialog));
+    const toolStatusDialogDe = fixture.debugElement.query(By.directive(InventoryToolStatusDialog));
+
+    expect(adjustmentDialogDe.componentInstance.visible()).toBe(false);
+    expect(toolStatusDialogDe.componentInstance.visible()).toBe(false);
+
+    const stockCountBtn = fixture.debugElement.query(By.css('p-button[icon="pi pi-calculator"]'));
+    const nativeStockCountBtn: HTMLButtonElement | null =
+      stockCountBtn.nativeElement.querySelector('button') ?? stockCountBtn.nativeElement;
+    nativeStockCountBtn?.click();
+    await fixture.whenStable();
+
+    expect(adjustmentDialogDe.componentInstance.visible()).toBe(true);
+    expect(toolStatusDialogDe.componentInstance.visible()).toBe(false);
+
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleTool,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'tool-001');
+    component.visible.set(true);
+    const drawerDe = fixture.debugElement.query(By.css('p-drawer'));
+    drawerDe.triggerEventHandler('onShow', null);
+    await fixture.whenStable();
+
+    expect(adjustmentDialogDe.componentInstance.visible()).toBe(false);
+    expect(toolStatusDialogDe.componentInstance.visible()).toBe(false);
+
+    const changeStatusBtn = fixture.debugElement.query(
+      By.css('p-button[icon="pi pi-arrow-right-arrow-left"]'),
+    );
+    const nativeChangeStatusBtn: HTMLButtonElement | null =
+      changeStatusBtn.nativeElement.querySelector('button') ?? changeStatusBtn.nativeElement;
+    nativeChangeStatusBtn?.click();
+    await fixture.whenStable();
+
+    expect(adjustmentDialogDe.componentInstance.visible()).toBe(false);
+    expect(toolStatusDialogDe.componentInstance.visible()).toBe(true);
+  });
+
+  it('passes the current item to the correction dialogs', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const adjustmentDialogDe = fixture.debugElement.query(By.directive(InventoryAdjustmentDialog));
+    const toolStatusDialogDe = fixture.debugElement.query(By.directive(InventoryToolStatusDialog));
+
+    expect(adjustmentDialogDe.componentInstance.item()).toEqual(sampleConsumable);
+    expect(toolStatusDialogDe.componentInstance.item()).toEqual(sampleConsumable);
+  });
+
+  it('reloads detail and emits changed after a correction is recorded', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    let changedEmitted = false;
+    component.changed.subscribe(() => {
+      changedEmitted = true;
+    });
+
+    expect(fakeService.getById).toHaveBeenCalledTimes(1);
+
+    const updatedItem: InventoryItemDto = {
+      ...sampleConsumable,
+      onHandQuantity: 1500,
+      rowVersion: 'ver-002',
+    };
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: updatedItem,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    const adjustmentDialogDe = fixture.debugElement.query(By.directive(InventoryAdjustmentDialog));
+    adjustmentDialogDe.componentInstance.recorded.emit();
+    await fixture.whenStable();
+
+    expect(fakeService.getById).toHaveBeenCalledTimes(2);
+    expect(component.item()).toEqual(updatedItem);
+    expect(changedEmitted).toBe(true);
+  });
+
+  it('reloads detail without emitting conflictDetected when a correction conflicts', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleTool,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'tool-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    let conflictEmitted = false;
+    component.conflictDetected.subscribe(() => {
+      conflictEmitted = true;
+    });
+
+    const changeStatusBtn = fixture.debugElement.query(
+      By.css('p-button[icon="pi pi-arrow-right-arrow-left"]'),
+    );
+    const nativeChangeStatusBtn: HTMLButtonElement | null =
+      changeStatusBtn.nativeElement.querySelector('button') ?? changeStatusBtn.nativeElement;
+    nativeChangeStatusBtn?.click();
+    await fixture.whenStable();
+
+    const toolStatusDialogDe = fixture.debugElement.query(By.directive(InventoryToolStatusDialog));
+    expect(toolStatusDialogDe.componentInstance.visible()).toBe(true);
+    expect(fakeService.getById).toHaveBeenCalledTimes(1);
+
+    const conflictError: ParsedStockMovementError = {
+      kind: 'conflict',
+      status: 409,
+      fieldErrors: {},
+      formErrors: ['The item was modified by another user.'],
+    };
+
+    toolStatusDialogDe.componentInstance.conflictDetected.emit(conflictError);
+    await fixture.whenStable();
+
+    expect(fakeService.getById).toHaveBeenCalledTimes(2);
+    expect(conflictEmitted).toBe(false);
+    expect(toolStatusDialogDe.componentInstance.visible()).toBe(true);
+  });
+
+  it('closes the drawer and correction dialogs and emits itemGone when the corrected item is gone', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const stockCountBtn = fixture.debugElement.query(By.css('p-button[icon="pi pi-calculator"]'));
+    const nativeStockCountBtn: HTMLButtonElement | null =
+      stockCountBtn.nativeElement.querySelector('button') ?? stockCountBtn.nativeElement;
+    nativeStockCountBtn?.click();
+    await fixture.whenStable();
+
+    const adjustmentDialogDe = fixture.debugElement.query(By.directive(InventoryAdjustmentDialog));
+    const toolStatusDialogDe = fixture.debugElement.query(By.directive(InventoryToolStatusDialog));
+    expect(adjustmentDialogDe.componentInstance.visible()).toBe(true);
+
+    let itemGoneEmitted = false;
+    component.itemGone.subscribe(() => {
+      itemGoneEmitted = true;
+    });
+
+    adjustmentDialogDe.componentInstance.itemGone.emit();
+    await fixture.whenStable();
+
+    expect(component.visible()).toBe(false);
+    expect(adjustmentDialogDe.componentInstance.visible()).toBe(false);
+    expect(toolStatusDialogDe.componentInstance.visible()).toBe(false);
+    expect(itemGoneEmitted).toBe(true);
+  });
+
+  it('resets the correction dialogs when the drawer reopens', async () => {
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const stockCountBtn = fixture.debugElement.query(By.css('p-button[icon="pi pi-calculator"]'));
+    const nativeStockCountBtn: HTMLButtonElement | null =
+      stockCountBtn.nativeElement.querySelector('button') ?? stockCountBtn.nativeElement;
+    nativeStockCountBtn?.click();
+    await fixture.whenStable();
+
+    expect(component['adjustmentVisible']()).toBe(true);
+
+    component.visible.set(false);
+    await fixture.whenStable();
+
+    const drawerDe = fixture.debugElement.query(By.css('p-drawer'));
+    drawerDe.triggerEventHandler('onShow', null);
+    await fixture.whenStable();
+
+    expect(component['adjustmentVisible']()).toBe(false);
+    expect(component['toolStatusVisible']()).toBe(false);
+  });
+
+  it('Stock count and Change status exist in vi.json', () => {
+    expect(viCatalog['Stock count']).toBe('Kiểm kê');
+    expect(viCatalog['Change status']).toBe('Đổi trạng thái');
   });
 });

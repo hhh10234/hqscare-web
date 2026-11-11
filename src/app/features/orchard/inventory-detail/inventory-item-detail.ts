@@ -18,8 +18,10 @@ import { Message } from 'primeng/message';
 import { Skeleton } from 'primeng/skeleton';
 import { Tag } from 'primeng/tag';
 import { ParsedInventoryItemError } from '../models/inventory-item.model';
+import { InventoryAdjustmentDialog } from '../inventory-adjustment/inventory-adjustment-dialog';
 import { InventoryReceiptDialog } from '../inventory-receipt/inventory-receipt-dialog';
 import { InventoryToolPurchaseDialog } from '../inventory-tool-purchase/inventory-tool-purchase-dialog';
+import { InventoryToolStatusDialog } from '../inventory-tool-status/inventory-tool-status-dialog';
 import { InventoryItemService } from '../services/inventory-item.service';
 
 /**
@@ -39,6 +41,8 @@ import { InventoryItemService } from '../services/inventory-item.service';
     ConfirmDialog,
     InventoryReceiptDialog,
     InventoryToolPurchaseDialog,
+    InventoryAdjustmentDialog,
+    InventoryToolStatusDialog,
   ],
   providers: [ConfirmationService],
   templateUrl: './inventory-item-detail.html',
@@ -66,6 +70,8 @@ export class InventoryItemDetail {
 
   protected readonly receiptVisible = signal(false);
   protected readonly purchaseVisible = signal(false);
+  protected readonly adjustmentVisible = signal(false);
+  protected readonly toolStatusVisible = signal(false);
 
   protected readonly conversionFactorPattern = '1 {{package}} = {{factor}} {{unit}}';
   protected readonly averageCostPattern = '{{amount}} đ / {{unit}}';
@@ -77,6 +83,8 @@ export class InventoryItemDetail {
     this.openGeneration++;
     this.receiptVisible.set(false);
     this.purchaseVisible.set(false);
+    this.adjustmentVisible.set(false);
+    this.toolStatusVisible.set(false);
     this.item.set(null);
     void this.loadDetail();
   }
@@ -106,6 +114,8 @@ export class InventoryItemDetail {
       if (result.error.kind === 'notFound' || result.error.kind === 'orchardNotFound') {
         this.receiptVisible.set(false);
         this.purchaseVisible.set(false);
+        this.adjustmentVisible.set(false);
+        this.toolStatusVisible.set(false);
         this.visible.set(false);
         this.itemGone.emit();
         return;
@@ -236,7 +246,24 @@ export class InventoryItemDetail {
   }
 
   /**
-   * Handles successful movement recording by reloading item detail and emitting change.
+   * Opens the stock count dialog for a consumable item or the status change dialog for a tool.
+   */
+  protected openCorrection(): void {
+    const current = this.item();
+    if (!current || current.id !== this.itemId() || current.status !== 'Active') {
+      return;
+    }
+    if (current.itemType === 'ConsumableMaterial') {
+      this.adjustmentVisible.set(true);
+      return;
+    }
+    if (current.itemType === 'ReusableTool') {
+      this.toolStatusVisible.set(true);
+    }
+  }
+
+  /**
+   * Handles successful movement or correction recording by reloading item detail and emitting change.
    * @returns {Promise<void>} Resolves when reloading completes.
    */
   protected async onRecorded(): Promise<void> {
@@ -249,7 +276,7 @@ export class InventoryItemDetail {
   }
 
   /**
-   * Handles concurrency conflict during recording by reloading item detail.
+   * Handles concurrency conflict during recording or correction by reloading item detail.
    * @returns {Promise<void>} Resolves when reloading completes.
    */
   protected async onRecordConflict(): Promise<void> {
@@ -258,7 +285,7 @@ export class InventoryItemDetail {
   }
 
   /**
-   * Handles retired item detected during recording by reloading detail and emitting change.
+   * Handles retired item detected during recording or correction by reloading detail and emitting change.
    * @returns {Promise<void>} Resolves when reloading completes.
    */
   protected async onRecordRetired(): Promise<void> {
@@ -271,11 +298,13 @@ export class InventoryItemDetail {
   }
 
   /**
-   * Handles item deletion detected during recording by closing the drawer and dialogs.
+   * Handles item deletion detected during recording or correction by closing the drawer and dialogs.
    */
   protected onRecordItemGone(): void {
     this.receiptVisible.set(false);
     this.purchaseVisible.set(false);
+    this.adjustmentVisible.set(false);
+    this.toolStatusVisible.set(false);
     this.visible.set(false);
     this.itemGone.emit();
   }

@@ -277,4 +277,124 @@ describe('parseStockMovementError', () => {
       fieldErrors: {},
     });
   });
+
+  it('maps Note.RequiredForOtherReason to note field', () => {
+    const code = 'InventoryItem.Note.RequiredForOtherReason';
+    const message = STOCK_MOVEMENT_ERROR_MESSAGES[code];
+
+    const fromValidation = parseStockMovementError(new ValidationErrors([{ field: 'note', code }]));
+    expect(fromValidation).toMatchObject({
+      kind: 'validation',
+      status: 400,
+      fieldErrors: { note: [message] },
+      formErrors: [],
+    });
+
+    const fromHttp = parseStockMovementError(
+      new HandledHttpError({ status: 400, errorCode: code }),
+    );
+    expect(fromHttp).toMatchObject({
+      kind: 'validation',
+      status: 400,
+      fieldErrors: { note: [message] },
+      formErrors: [],
+    });
+  });
+
+  it('maps AdjustmentNoChange to physicalQuantity', () => {
+    const code = 'InventoryItem.AdjustmentNoChange';
+    const message = STOCK_MOVEMENT_ERROR_MESSAGES[code];
+
+    const fromHttp = parseStockMovementError(
+      new HandledHttpError({ status: 400, errorCode: code }),
+    );
+    expect(fromHttp).toMatchObject({
+      kind: 'validation',
+      status: 400,
+      fieldErrors: { physicalQuantity: [message] },
+      formErrors: [],
+    });
+  });
+
+  it('maps InsufficientSourcePool to quantity', () => {
+    const code = 'InventoryItem.InsufficientSourcePool';
+    const message = STOCK_MOVEMENT_ERROR_MESSAGES[code];
+
+    const fromHttp = parseStockMovementError(
+      new HandledHttpError({ status: 400, errorCode: code }),
+    );
+    expect(fromHttp).toMatchObject({
+      kind: 'validation',
+      status: 400,
+      fieldErrors: { quantity: [message] },
+      formErrors: [],
+    });
+  });
+
+  it('maps InvalidTransition, AdjustmentValueOutOfRange and ToolStatusValueOutOfRange to form errors', () => {
+    const codes = [
+      'InventoryItem.InvalidTransition',
+      'InventoryItem.AdjustmentValueOutOfRange',
+      'InventoryItem.ToolStatusValueOutOfRange',
+    ];
+    for (const errorCode of codes) {
+      const parsed = parseStockMovementError(new HandledHttpError({ status: 400, errorCode }));
+      expect(parsed).toMatchObject({
+        kind: 'validation',
+        status: 400,
+        formErrors: [STOCK_MOVEMENT_ERROR_MESSAGES[errorCode]],
+        fieldErrors: {},
+      });
+    }
+  });
+
+  it('maps every UC-071 and UC-072 field code to its control', () => {
+    const fieldCodes: [string, StockMovementField][] = [
+      ['InventoryItem.PhysicalQuantity.Required', 'physicalQuantity'],
+      ['InventoryItem.PhysicalQuantity.OutOfRange', 'physicalQuantity'],
+      ['InventoryItem.Reason.Required', 'reason'],
+      ['InventoryItem.Reason.InvalidValue', 'reason'],
+      ['InventoryItem.FromStatus.Required', 'fromStatus'],
+      ['InventoryItem.FromStatus.InvalidValue', 'fromStatus'],
+      ['InventoryItem.ToStatus.Required', 'toStatus'],
+      ['InventoryItem.ToStatus.InvalidValue', 'toStatus'],
+      ['InventoryItem.Note.RequiredForOtherReason', 'note'],
+      ['InventoryItem.AdjustmentNoChange', 'physicalQuantity'],
+    ];
+
+    for (const [errorCode, field] of fieldCodes) {
+      const parsed = parseStockMovementError(new HandledHttpError({ status: 400, errorCode }));
+      expect(parsed).toMatchObject({
+        kind: 'validation',
+        status: 400,
+        fieldErrors: {
+          [field]: [STOCK_MOVEMENT_ERROR_MESSAGES[errorCode]],
+        },
+        formErrors: [],
+      });
+    }
+  });
+
+  it('accepts physicalQuantity, reason, fromStatus and toStatus validation fields', () => {
+    const entries = [
+      { field: 'physicalQuantity', code: 'InventoryItem.PhysicalQuantity.Required' },
+      { field: 'reason', code: 'InventoryItem.Reason.Required' },
+      { field: 'fromStatus', code: 'InventoryItem.FromStatus.Required' },
+      { field: 'toStatus', code: 'InventoryItem.ToStatus.Required' },
+    ];
+    const parsed = parseStockMovementError(new ValidationErrors(entries));
+    expect(parsed).toMatchObject({
+      kind: 'validation',
+      status: 400,
+      fieldErrors: {
+        physicalQuantity: [
+          STOCK_MOVEMENT_ERROR_MESSAGES['InventoryItem.PhysicalQuantity.Required'],
+        ],
+        reason: [STOCK_MOVEMENT_ERROR_MESSAGES['InventoryItem.Reason.Required']],
+        fromStatus: [STOCK_MOVEMENT_ERROR_MESSAGES['InventoryItem.FromStatus.Required']],
+        toStatus: [STOCK_MOVEMENT_ERROR_MESSAGES['InventoryItem.ToStatus.Required']],
+      },
+      formErrors: [],
+    });
+  });
 });

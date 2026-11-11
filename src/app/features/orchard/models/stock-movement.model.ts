@@ -1,3 +1,12 @@
+import { StockAdjustmentReason } from '@api/models/stock-adjustment-reason';
+import { ToolStatusTransitionPool } from '@api/models/tool-status-transition-pool';
+
+/** Adjustment reason without the generator's null member. */
+export type AdjustmentReason = NonNullable<StockAdjustmentReason>;
+
+/** Tool status pool selectable in UC-072, without the generator's null member. */
+export type ToolPool = NonNullable<ToolStatusTransitionPool>;
+
 export interface MaterialReceiptFormValue {
   receivedAt: Date;
   packageQuantity: number;
@@ -12,6 +21,37 @@ export interface ToolPurchaseFormValue {
   note: string;
 }
 
+export interface StockAdjustmentFormValue {
+  physicalQuantity: number;
+  reason: AdjustmentReason;
+  note: string;
+}
+
+export interface ToolStatusChangeFormValue {
+  fromStatus: ToolPool;
+  toStatus: ToolPool;
+  quantity: number;
+  note: string;
+}
+
+export interface StockAdjustmentPreview {
+  readonly delta: number;
+  readonly availableAfter: number;
+  readonly noChange: boolean;
+  readonly negativeAvailable: boolean;
+}
+
+export interface ToolPoolChange {
+  readonly pool: ToolPool;
+  readonly before: number;
+  readonly after: number;
+}
+
+export interface ToolStatusPreview {
+  readonly from: ToolPoolChange;
+  readonly to: ToolPoolChange;
+}
+
 export type StockMovementField =
   | 'receivedAt'
   | 'packageQuantity'
@@ -19,6 +59,10 @@ export type StockMovementField =
   | 'purchasedAt'
   | 'quantity'
   | 'amount'
+  | 'physicalQuantity'
+  | 'reason'
+  | 'fromStatus'
+  | 'toStatus'
   | 'note';
 
 export type StockMovementErrorKind =

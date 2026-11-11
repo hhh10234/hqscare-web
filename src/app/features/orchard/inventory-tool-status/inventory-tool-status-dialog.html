@@ -1,0 +1,306 @@
+<p-confirmdialog key="toolStatusDispose">
+  <ng-template #message let-message>
+    <div class="flex items-center gap-3">
+      @if (message.icon) {
+        <i [class]="'p-confirmdialog-icon ' + message.icon" aria-hidden="true"></i>
+      }
+      <span class="p-confirmdialog-message">{{ message.message }}</span>
+    </div>
+  </ng-template>
+</p-confirmdialog>
+
+<p-dialog
+  [(visible)]="visible"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  styleClass="w-full max-w-lg"
+  [header]="headerTitleKey | translate: { name: item()?.itemName ?? '' }"
+  (onShow)="onShow()"
+  appendTo="body"
+>
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-4 py-2">
+    <!-- Error summary banner -->
+    <div
+      #errorSummary
+      id="errorSummary"
+      role="alert"
+      tabindex="-1"
+      [class.hidden]="formErrors().length === 0"
+    >
+      @if (formErrors().length > 0) {
+        <p-message [severity]="bannerSeverity()" class="w-full">
+          <div class="flex flex-col gap-1">
+            @for (err of formErrors(); track $index) {
+              <span>{{ err | translate }}</span>
+            }
+            @if (traceId(); as tid) {
+              <span class="text-xs">{{ traceIdKey | translate: { traceId: tid } }}</span>
+            }
+          </div>
+        </p-message>
+      }
+    </div>
+
+    <!-- Read-only 5 pools block -->
+    <dl class="border border-surface rounded-lg p-3 flex flex-col gap-2 m-0 text-sm">
+      <div class="flex items-center justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Available' | translate }}</dt>
+        <dd class="font-medium text-color m-0">
+          {{ item()?.availableQuantity | number: '1.0-4' : 'vi' }} {{ item()?.stockUnitName }}
+        </dd>
+      </div>
+      <div class="flex flex-col gap-1">
+        <div class="flex items-center justify-between gap-4">
+          <dt class="text-muted-color flex items-center gap-1">
+            <span>{{ 'Reserved' | translate }}</span>
+            <i class="pi pi-lock text-xs" aria-hidden="true"></i>
+          </dt>
+          <dd class="font-medium text-color m-0">
+            {{ item()?.reservedQuantity | number: '1.0-4' : 'vi' }} {{ item()?.stockUnitName }}
+          </dd>
+        </div>
+        <small class="text-xs text-muted-color">
+          {{ 'Managed by care tasks; cannot be changed here.' | translate }}
+        </small>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Damaged' | translate }}</dt>
+        <dd class="font-medium text-color m-0">
+          {{ item()?.damagedQuantity | number: '1.0-4' : 'vi' }} {{ item()?.stockUnitName }}
+        </dd>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Lost' | translate }}</dt>
+        <dd class="font-medium text-color m-0">
+          {{ item()?.lostQuantity | number: '1.0-4' : 'vi' }} {{ item()?.stockUnitName }}
+        </dd>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Disposed' | translate }}</dt>
+        <dd class="font-medium text-color m-0">
+          {{ item()?.retiredQuantity | number: '1.0-4' : 'vi' }} {{ item()?.stockUnitName }}
+        </dd>
+      </div>
+    </dl>
+
+    <!-- Row: From status & To status -->
+    <div class="grid grid-cols-2 gap-3">
+      <!-- From status -->
+      <div class="flex flex-col gap-1">
+        <app-form-label id="fromStatus-label" for="fromStatus" [required]="true">
+          {{ 'From status' | translate }}
+        </app-form-label>
+        <p-select
+          inputId="fromStatus"
+          ariaLabelledBy="fromStatus-label"
+          formControlName="fromStatus"
+          [options]="sourceOptions()"
+          optionLabel="label"
+          optionValue="value"
+          optionDisabled="disabled"
+          [placeholder]="'Choose a status' | translate"
+          [fluid]="true"
+          appendTo="body"
+          [invalid]="hasError('fromStatus')"
+          [pt]="{ label: { 'aria-invalid': hasError('fromStatus') ? 'true' : null } }"
+          (onChange)="clearFieldError('fromStatus')"
+        />
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('fromStatus')) {
+            <p-message severity="error" size="small" variant="simple" id="fromStatus-error">
+              {{ getFieldError('fromStatus') | translate }}
+            </p-message>
+          } @else {
+            <small class="text-xs text-muted-color" id="fromStatus-help">
+              {{ 'Statuses with no tools are disabled.' | translate }}
+            </small>
+          }
+        </div>
+      </div>
+
+      <!-- To status -->
+      <div class="flex flex-col gap-1">
+        <app-form-label id="toStatus-label" for="toStatus" [required]="true">
+          {{ 'To status' | translate }}
+        </app-form-label>
+        <p-select
+          inputId="toStatus"
+          ariaLabelledBy="toStatus-label"
+          formControlName="toStatus"
+          [options]="targetOptions()"
+          optionLabel="label"
+          optionValue="value"
+          [placeholder]="'Choose a status' | translate"
+          [fluid]="true"
+          appendTo="body"
+          [invalid]="hasError('toStatus')"
+          [pt]="{ label: { 'aria-invalid': hasError('toStatus') ? 'true' : null } }"
+          (onChange)="clearFieldError('toStatus')"
+        />
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('toStatus')) {
+            <p-message severity="error" size="small" variant="simple" id="toStatus-error">
+              {{ getFieldError('toStatus') | translate }}
+            </p-message>
+          } @else {
+            <small class="text-xs text-muted-color" id="toStatus-help">
+              {{
+                (formValue().fromStatus === null
+                  ? 'Choose the current status first.'
+                  : 'Only allowed changes are listed.'
+                ) | translate
+              }}
+            </small>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- Quantity -->
+    <div class="flex flex-col gap-1">
+      <app-form-label id="quantity-label" for="quantity" [required]="true">
+        {{ 'Quantity' | translate }}
+      </app-form-label>
+      <p-inputnumber
+        inputId="quantity"
+        ariaLabelledBy="quantity-label"
+        [ariaDescribedBy]="getDescribedBy('quantity') ?? undefined"
+        formControlName="quantity"
+        mode="decimal"
+        locale="vi"
+        [minFractionDigits]="0"
+        [maxFractionDigits]="0"
+        [min]="1"
+        [useGrouping]="true"
+        [fluid]="true"
+        [invalid]="hasError('quantity')"
+        [pt]="{
+          pcInputText: {
+            root: { 'aria-invalid': hasError('quantity') ? 'true' : null },
+          },
+        }"
+        (onInput)="clearFieldError('quantity')"
+      />
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('quantity')) {
+          <p-message severity="error" size="small" variant="simple" id="quantity-error">
+            {{ getFieldError('quantity') | translate }}
+          </p-message>
+        } @else {
+          <small class="text-xs text-muted-color" id="quantity-help">
+            {{
+              formValue().fromStatus === null
+                ? ('Choose the current status first.' | translate)
+                : (maxHelpKey
+                  | translate
+                    : {
+                        max: (maxQuantity() | number: '1.0-0' : 'vi'),
+                        unit: item()?.stockUnitName,
+                      })
+            }}
+          </small>
+        }
+      </div>
+    </div>
+
+    <!-- Note -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="note" [required]="false">
+        {{ 'Note' | translate }}
+      </app-form-label>
+      <textarea
+        pTextarea
+        id="note"
+        rows="3"
+        formControlName="note"
+        [placeholder]="'e.g. blade broke while pruning' | translate"
+        class="w-full"
+        [fluid]="true"
+        [invalid]="hasError('note')"
+        [attr.maxlength]="limits.note"
+        [attr.aria-invalid]="hasError('note') ? 'true' : null"
+        [attr.aria-describedby]="getDescribedBy('note')"
+        (input)="clearFieldError('note')"
+      ></textarea>
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('note')) {
+          <p-message severity="error" size="small" variant="simple" id="note-error">
+            {{ getFieldError('note') | translate }}
+          </p-message>
+        } @else {
+          <span></span>
+        }
+        <span class="text-xs text-muted-color whitespace-nowrap">
+          {{ formValue().note.length }}/{{ limits.note }}
+        </span>
+      </div>
+    </div>
+
+    <!-- Preview Box -->
+    <div
+      class="border border-surface rounded-lg p-3 bg-surface-50 dark:bg-surface-800 flex flex-col gap-2 text-sm"
+    >
+      <div class="flex items-center gap-2 text-xs font-bold uppercase text-muted-color">
+        <i class="pi pi-eye" aria-hidden="true"></i>
+        <span>{{ 'Preview' | translate }}</span>
+      </div>
+      @if (preview(); as p) {
+        <div class="flex items-center justify-between gap-4">
+          <span class="text-muted-color">{{ poolLabelFor(p.from.pool) }}</span>
+          <span class="font-bold text-color">
+            {{ p.from.before | number: '1.0-4' : 'vi' }} →
+            {{ p.from.after | number: '1.0-4' : 'vi' }} {{ item()?.stockUnitName }}
+          </span>
+        </div>
+        <div class="flex items-center justify-between gap-4">
+          <span class="text-muted-color">{{ poolLabelFor(p.to.pool) }}</span>
+          <span class="font-bold text-color">
+            {{ p.to.before | number: '1.0-4' : 'vi' }} → {{ p.to.after | number: '1.0-4' : 'vi' }}
+            {{ item()?.stockUnitName }}
+          </span>
+        </div>
+        <small class="text-xs text-muted-color">
+          {{ 'Recorded at the moment you save. No cost or depreciation is recorded.' | translate }}
+        </small>
+      } @else {
+        <small class="text-xs text-muted-color">
+          {{ 'Choose the statuses and quantity to see the preview.' | translate }}
+        </small>
+      }
+    </div>
+
+    <!-- Disposal warning -->
+    @if (isDisposal()) {
+      <p-message severity="warn" class="w-full">
+        {{ 'Disposal cannot be undone. Disposed tools no longer count as available.' | translate }}
+      </p-message>
+    }
+  </form>
+
+  <ng-template #footer>
+    <div class="flex items-center justify-end gap-2 w-full">
+      <p-button
+        type="button"
+        [label]="'Cancel' | translate"
+        severity="secondary"
+        [outlined]="true"
+        (onClick)="cancel()"
+      />
+      <p-button
+        type="button"
+        [label]="
+          isDisposal()
+            ? (disposeLabelKey
+              | translate: { count: formValue().quantity ?? 0, unit: item()?.stockUnitName })
+            : ('Save status change' | translate)
+        "
+        [severity]="isDisposal() ? 'danger' : undefined"
+        icon="pi pi-check"
+        [loading]="service.saving()"
+        [disabled]="!canSave()"
+        (onClick)="submit()"
+      />
+    </div>
+  </ng-template>
+</p-dialog>
