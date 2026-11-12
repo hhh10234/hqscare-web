@@ -14,9 +14,11 @@ import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { dirtyNavigationGuard } from '@core/routing/dirty-navigation.guard';
 import { OrchardBoundaryComponent } from './boundary/orchard-boundary';
 import { InventoryItemList } from './inventory-list/inventory-item-list';
+import { LaborCostList } from './labor-cost-list/labor-cost-list';
 import { PolygonCoordinates } from './models/orchard-geo.model';
 import { ORCHARD_ROUTES } from './orchard.routes';
 import { InventoryItemService } from './services/inventory-item.service';
+import { LaborCostService } from './services/labor-cost.service';
 import { OrchardRowsComponent } from './rows/orchard-rows';
 import { OrchardBoundaryService } from './services/orchard-boundary.service';
 import {
@@ -48,8 +50,8 @@ describe('ORCHARD_ROUTES', () => {
     globalThis.ResizeObserver = MockResizeObserver;
   });
 
-  it('should define exactly 4 routes for boundary, zones, rows and inventory', () => {
-    expect(ORCHARD_ROUTES).toHaveLength(4);
+  it('should define exactly 5 routes for boundary, zones, rows, inventory and labor costs', () => {
+    expect(ORCHARD_ROUTES).toHaveLength(5);
   });
 
   it('configures the protected inventory leaf from the registry without canDeactivate', () => {
@@ -76,6 +78,32 @@ describe('ORCHARD_ROUTES', () => {
       throw new Error('Inventory route must define a lazy component loader.');
     }
     expect(await loadComponent()).toBe(InventoryItemList);
+  });
+
+  it('configures the protected labor costs leaf from the registry without canDeactivate', () => {
+    const route = ORCHARD_ROUTES.find((item) => item.path === 'orchard/labor-costs');
+    expect(route).toBeDefined();
+    expect(ROUTES_REGISTRY.orchardLaborCosts.path).toBe('orchard/labor-costs');
+    expect(ROUTES_REGISTRY.orchardLaborCosts.router).toBe('/orchard/labor-costs');
+    expect(ROUTES_REGISTRY.orchardLaborCosts.protected).toBe(true);
+    expect(ROUTES_REGISTRY.orchardLaborCosts.displayInNav).toBe(false);
+    expect(route?.title).toBe('Labor Costs');
+    expect(route?.data?.['routeItem']).toBe(ROUTES_REGISTRY.orchardLaborCosts);
+    expect(route?.data?.['roles']).toBe(ROUTES_REGISTRY.orchardLaborCosts.role);
+    expect(route?.data?.['roles']).toEqual(['OrchardOwner']);
+    expect(route?.canActivate).toEqual([authGuard]);
+    expect(route?.canDeactivate).toBeUndefined();
+  });
+
+  it('lazy loads LaborCostList', async () => {
+    const loadComponent = ORCHARD_ROUTES.find(
+      (route) => route.path === 'orchard/labor-costs',
+    )?.loadComponent;
+    expect(loadComponent).toBeTypeOf('function');
+    if (typeof loadComponent !== 'function') {
+      throw new Error('Labor costs route must define a lazy component loader.');
+    }
+    expect(await loadComponent()).toBe(LaborCostList);
   });
 
   describe('inventory real Router role navigation', () => {
@@ -139,6 +167,71 @@ describe('ORCHARD_ROUTES', () => {
         expect(TestBed.inject(Router).url).toBe('/403');
         expect(component).toBeInstanceOf(InventoryForbiddenStub);
         expect(TestBed.inject(InventoryItemService).init).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('labor costs real Router role navigation', () => {
+    const currentRole = signal<string | null>(null);
+
+    beforeEach(() => {
+      currentRole.set(null);
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideTranslateService(),
+          provideRouter([
+            ...ORCHARD_ROUTES,
+            { path: ROUTES_REGISTRY.forbidden.path, component: InventoryForbiddenStub },
+          ]),
+          Api,
+          MessageService,
+          {
+            provide: AuthService,
+            useValue: {
+              sessionState: signal('authenticated'),
+              sessionEpoch: signal(1),
+              currentRole,
+              role: currentRole,
+              bootstrap: vi.fn().mockResolvedValue(undefined),
+            },
+          },
+        ],
+      });
+      vi.spyOn(TestBed.inject(LaborCostService), 'init').mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+      TestBed.inject(HttpTestingController).verify();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+    });
+
+    it('allows OrchardOwner into the labor costs page', async () => {
+      currentRole.set('OrchardOwner');
+      const harness = await RouterTestingHarness.create();
+      const component = await harness.navigateByUrl('/orchard/labor-costs', LaborCostList);
+      await harness.fixture.whenStable();
+
+      expect(component).toBeInstanceOf(LaborCostList);
+      expect(TestBed.inject(Router).url).toBe('/orchard/labor-costs');
+      expect(TestBed.inject(LaborCostService).init).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['CooperativeRepresentative', 'Worker', 'Admin', 'UnknownRole'])(
+      'redirects authenticated %s to forbidden before initializing labor costs',
+      async (role) => {
+        currentRole.set(role);
+        const harness = await RouterTestingHarness.create();
+        const component = await harness.navigateByUrl(
+          '/orchard/labor-costs',
+          InventoryForbiddenStub,
+        );
+
+        expect(TestBed.inject(Router).url).toBe('/403');
+        expect(component).toBeInstanceOf(InventoryForbiddenStub);
+        expect(TestBed.inject(LaborCostService).init).not.toHaveBeenCalled();
       },
     );
   });

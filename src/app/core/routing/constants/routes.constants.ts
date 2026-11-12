@@ -95,6 +95,7 @@ export const ROUTES_REGISTRY = {
   orchardZones: orchardRoute('zones', 'Zone Management'),
   orchardRows: orchardRoute('rows', 'Planting Rows'),
   orchardInventoryItems: orchardRoute('inventory-items', 'Orchard Inventory'),
+  orchardLaborCosts: orchardRoute('labor-costs', 'Labor Costs'),
   inputProducts: {
     path: 'input-products',
     router: '/input-products',

@@ -1,0 +1,263 @@
+<div class="flex flex-col gap-5 w-full">
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <span class="text-xs uppercase text-muted-color font-semibold">
+        {{ 'YOUR ORCHARD' | translate }}
+      </span>
+      <h1 class="text-2xl font-bold m-0 text-color">
+        @if (service.orchardName(); as orchardName) {
+          {{ 'Labor costs — {{name}}' | translate: { name: orchardName } }}
+        } @else {
+          {{ 'Labor costs' | translate }}
+        }
+      </h1>
+      <p class="text-sm text-muted-color mt-1">
+        {{
+          'Executed tasks of your orchard. Record the total labor cost of each task; changes need a reason.'
+            | translate
+        }}
+      </p>
+    </div>
+  </header>
+
+  <!-- Filter Card -->
+  @if (service.orchardState() === 'ready') {
+    <section
+      class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-2"
+    >
+      <app-filter
+        [fields]="filterFields"
+        [loading]="service.loading()"
+        (filterApply)="onFilterApply($event)"
+        (filterReset)="onFilterReset()"
+      />
+      @if (service.filterError(); as filterError) {
+        <p-message severity="error" class="w-full">
+          {{ filterError | translate }}
+        </p-message>
+      }
+    </section>
+  }
+
+  <!-- Content / Table Card -->
+  <section
+    class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-4"
+  >
+    @switch (viewState()) {
+      @case ('loading') {
+        <div class="flex flex-col gap-3 py-3">
+          @for (row of skeletonRows; track $index) {
+            <p-skeleton width="100%" height="1rem" />
+          }
+        </div>
+      }
+      @case ('noOrchard') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'No orchard assigned yet' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              'Your account is not assigned to an orchard. Contact the cooperative representative.'
+                | translate
+            }}
+          </p>
+        </div>
+      }
+      @case ('orchardNotFound') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'Orchard not found' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{ 'The orchard does not exist or you do not manage it.' | translate }}
+          </p>
+        </div>
+      }
+      @case ('orchardError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load your orchard" | translate }}
+          </div>
+          <p-button
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryContext()"
+          />
+        </div>
+      }
+      @case ('listError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load the task list" | translate }}
+          </div>
+          <p class="text-sm text-muted-color m-0">
+            {{ 'Check your connection and try again.' | translate }}
+          </p>
+          @if (service.loadError()?.traceId; as traceId) {
+            <p class="text-xs text-muted-color m-0">
+              {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+            </p>
+          }
+          <p-button
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryLoad()"
+          />
+        </div>
+      }
+      @case ('empty') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-wallet text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'No executed tasks yet' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{ 'Completed tasks appear here so you can record their labor cost.' | translate }}
+          </p>
+        </div>
+      }
+      @case ('emptyFiltered') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-search text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'No tasks match the filters' | translate }}
+          </div>
+          <p-button
+            [label]="'Clear filters' | translate"
+            severity="secondary"
+            (onClick)="onClearFilters()"
+          />
+        </div>
+      }
+      @case ('data') {
+        <div class="flex flex-col gap-3">
+          <app-table
+            [columns]="columns()"
+            [data]="service.items()"
+            rowKey="taskId"
+            [loading]="service.loading()"
+            cellPlaceholder="—"
+            [ariaLabel]="'Labor costs' | translate"
+          >
+            <!-- Execution date custom column template -->
+            <ng-template
+              appTableCell="executionDate"
+              [appTableCellType]="service.items()"
+              let-row="row"
+            >
+              <span>{{ row.executionDate | date: 'dd/MM/yyyy' }}</span>
+            </ng-template>
+
+            <!-- Task custom column template -->
+            <ng-template appTableCell="task" [appTableCellType]="service.items()" let-row="row">
+              <div class="flex flex-col gap-1">
+                <p-tag
+                  [severity]="typeSeverity[row.taskType]"
+                  [value]="typeLabels[row.taskType] | translate"
+                  class="self-start"
+                />
+                <span class="text-xs text-muted-color">
+                  {{ row.cropSeasonName ?? ('Not in a crop season' | translate) }}
+                </span>
+              </div>
+            </ng-template>
+
+            <!-- Target custom column template -->
+            <ng-template appTableCell="target" [appTableCellType]="service.items()" let-row="row">
+              @let label = targetLabelOf(row);
+              <span>{{ label.key | translate: label.params }}</span>
+            </ng-template>
+
+            <!-- Method custom column template -->
+            <ng-template appTableCell="method" [appTableCellType]="service.items()" let-row="row">
+              <span>
+                @if (row.executionMethod === 'Personal') {
+                  {{ 'Done by the owner' | translate }}
+                } @else {
+                  {{ workersKey | translate: { count: row.workerCount } }}
+                }
+              </span>
+            </ng-template>
+
+            <!-- Completed at custom column template -->
+            <ng-template
+              appTableCell="completedAt"
+              [appTableCellType]="service.items()"
+              let-row="row"
+            >
+              @if (row.completedAt === null) {
+                <span class="text-muted-color">—</span>
+              } @else {
+                <span>{{ row.completedAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+              }
+            </ng-template>
+
+            <!-- Status custom column template -->
+            <ng-template appTableCell="status" [appTableCellType]="service.items()" let-row="row">
+              <p-tag
+                [severity]="statusSeverity[row.status]"
+                [value]="statusLabels[row.status] | translate"
+              />
+            </ng-template>
+
+            <!-- Labor cost custom column template -->
+            <ng-template
+              appTableCell="laborCost"
+              [appTableCellType]="service.items()"
+              let-row="row"
+            >
+              @if (row.totalLaborCost === null) {
+                <p-tag severity="secondary" [value]="'Not recorded' | translate" />
+              } @else {
+                <span class="font-bold">
+                  {{
+                    amountPattern
+                      | translate
+                        : {
+                            amount: (row.totalLaborCost | number: '1.0-2' : 'vi'),
+                          }
+                  }}
+                </span>
+              }
+            </ng-template>
+
+            <!-- Actions custom column template -->
+            <ng-template appTableCell="actions" [appTableCellType]="service.items()" let-row="row">
+              <div class="flex items-center justify-end">
+                <p-button
+                  [text]="true"
+                  size="small"
+                  [icon]="row.totalLaborCost === null ? 'pi pi-plus' : 'pi pi-pencil'"
+                  [label]="(row.totalLaborCost === null ? 'Record cost' : 'Edit') | translate"
+                  (onClick)="openCost(row)"
+                />
+              </div>
+            </ng-template>
+          </app-table>
+
+          <app-pagination
+            [pageIndex]="service.pageIndex()"
+            [pageSize]="service.pageSize()"
+            [totalRecords]="service.totalCount()"
+            [listName]="'tasks' | translate"
+            (pageChange)="onPageChange($event)"
+          />
+        </div>
+      }
+    }
+  </section>
+
+  <app-labor-cost-dialog
+    [(visible)]="dialogVisible"
+    [taskId]="selectedTaskId()"
+    (taskGone)="onTaskGone()"
+  />
+</div>
