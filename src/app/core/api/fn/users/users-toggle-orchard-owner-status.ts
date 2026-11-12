@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { UpdateUserStatusRequest } from '../../models/update-user-status-request';
+import { ToggleOrchardOwnerStatusRequest } from '../../models/toggle-orchard-owner-status-request';
 
-export interface UsersUpdateStatus$Params {
+export interface UsersToggleOrchardOwnerStatus$Params {
   id: string;
-      body: UpdateUserStatusRequest
+      body: ToggleOrchardOwnerStatusRequest
 }
 
-export function usersUpdateStatus(http: HttpClient, rootUrl: string, params: UsersUpdateStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-  const rb = new RequestBuilder(rootUrl, usersUpdateStatus.PATH, 'put');
+export function usersToggleOrchardOwnerStatus(http: HttpClient, rootUrl: string, params: UsersToggleOrchardOwnerStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  const rb = new RequestBuilder(rootUrl, usersToggleOrchardOwnerStatus.PATH, 'put');
   if (params) {
     rb.path('id', params.id, {});
     rb.body(params.body, 'application/json');
@@ -31,4 +31,4 @@ export function usersUpdateStatus(http: HttpClient, rootUrl: string, params: Use
   );
 }
 
-usersUpdateStatus.PATH = '/api/users/{id}/status';
+usersToggleOrchardOwnerStatus.PATH = '/api/orchard-owners/{id}/status';

@@ -82,6 +82,24 @@ export const API_ERROR_CODES = {
    */
   CampaignItem_PurchasedQuantityAndPriceRequired: 'CampaignItem.PurchasedQuantityAndPriceRequired',
   /**
+   * Multiple structural care plan adjustments exist on the same effective date.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to snapshot care task cycle when two or more structural adjustments for the same care action share the winning maximum effective date.
+   */
+  CareTask_AmbiguousCarePlanAdjustment: 'CareTask.AmbiguousCarePlanAdjustment',
+  /**
+   * Cancellation reason is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Cancellation reason is missing, null, empty, or whitespace when cancelling a care task.
+   */
+  CareTask_CancellationReason_Required: 'CareTask.CancellationReason.Required',
+  /**
+   * Cancellation reason cannot exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Cancellation reason string length exceeds maximum limit of 500 characters.
+   */
+  CareTask_CancellationReason_TooLong: 'CareTask.CancellationReason.TooLong',
+  /**
    * Cancellation reason is required when cancelling a care task.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Attempting to cancel a care task with an empty or whitespace cancellation reason.
@@ -100,6 +118,12 @@ export const API_ERROR_CODES = {
    */
   CareTask_CorrectionReason_TooLong: 'CareTask.CorrectionReason.TooLong',
   /**
+   * Crop season identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Crop season identifier is missing, null, or empty GUID.
+   */
+  CareTask_CropSeasonId_Required: 'CareTask.CropSeasonId.Required',
+  /**
    * Routine care task requires an active crop season.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to create a RoutineCare task linked to a CropSeason that is not in Active status.
@@ -111,6 +135,12 @@ export const API_ERROR_CODES = {
    * Conditions: Attempting to create a RoutineCare task without a valid CropSeasonId and CropSeasonStageId.
    */
   CareTask_CropSeasonRequired: 'CareTask.CropSeasonRequired',
+  /**
+   * Crop season stage identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Crop season stage identifier is missing, null, or empty GUID.
+   */
+  CareTask_CropSeasonStageId_Required: 'CareTask.CropSeasonStageId.Required',
   /**
    * Care task target or linked entity belongs to a different orchard or invalid scope.
    * HTTP 400 | Default location hint: errorCode
@@ -130,9 +160,33 @@ export const API_ERROR_CODES = {
    */
   CareTask_DuplicateAssignment: 'CareTask.DuplicateAssignment',
   /**
+   * Execution date is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Execution date field is missing or default.
+   */
+  CareTask_ExecutionDate_Required: 'CareTask.ExecutionDate.Required',
+  /**
+   * Execution method is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Execution method value is not a valid CareTaskExecutionMethod enum member.
+   */
+  CareTask_ExecutionMethod_InvalidValue: 'CareTask.ExecutionMethod.InvalidValue',
+  /**
+   * From date cannot be greater than to date.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: From date filter is later than to date filter in date range criteria.
+   */
+  CareTask_FromDate_GreaterThanToDate: 'CareTask.FromDate.GreaterThanToDate',
+  /**
+   * Execution period start date is outside the supported range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: fromDate is earlier than 2000-01-01 or later than 2100-12-31 on the executed care task list.
+   */
+  CareTask_FromDate_OutOfRange: 'CareTask.FromDate.OutOfRange',
+  /**
    * Care task identifier is required.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: The route care task identifier is an empty GUID.
+   * Conditions: Care task identifier is missing, null, or empty GUID.
    */
   CareTask_Id_Required: 'CareTask.Id.Required',
   /**
@@ -165,6 +219,12 @@ export const API_ERROR_CODES = {
    * Conditions: Attempting to perform an operation or status transition not permitted from the current CareTaskStatus.
    */
   CareTask_InvalidStatusTransition: 'CareTask.InvalidStatusTransition',
+  /**
+   * Care plan structural adjustment contains an invalid cycle interval.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to snapshot care task cycle from a structural care plan adjustment where NewCycleIntervalDays is less than or equal to zero.
+   */
+  CareTask_InvalidStructuralAdjustmentInterval: 'CareTask.InvalidStructuralAdjustmentInterval',
   /**
    * Worker invitation token or state is invalid.
    * HTTP 400 | Default location hint: errorCode
@@ -202,11 +262,29 @@ export const API_ERROR_CODES = {
    */
   CareTask_LaborCostUnchanged: 'CareTask.LaborCostUnchanged',
   /**
+   * Member orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Member orchard identifier is missing, null, or empty GUID.
+   */
+  CareTask_MemberOrchardId_Required: 'CareTask.MemberOrchardId.Required',
+  /**
+   * New execution date is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: New execution date field is missing or default when rescheduling a care task.
+   */
+  CareTask_NewExecutionDate_Required: 'CareTask.NewExecutionDate.Required',
+  /**
    * The care task was not found.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The requested care task ID does not exist in the database.
    */
   CareTask_NotFound: 'CareTask.NotFound',
+  /**
+   * Notes cannot exceed 1000 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Notes string length exceeds maximum limit of 1000 characters.
+   */
+  CareTask_Notes_TooLong: 'CareTask.Notes.TooLong',
   /**
    * Only the orchard owner can verify or request rework on a care task.
    * HTTP 403 | Default location hint: errorCode
@@ -220,11 +298,53 @@ export const API_ERROR_CODES = {
    */
   CareTask_OrchardId_Required: 'CareTask.OrchardId.Required',
   /**
+   * Page number is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Page number is less than 1 or causes integer overflow when calculating offset.
+   */
+  CareTask_PageNumber_OutOfRange: 'CareTask.PageNumber.OutOfRange',
+  /**
+   * Page size is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Page size is less than 1 or greater than 100.
+   */
+  CareTask_PageSize_OutOfRange: 'CareTask.PageSize.OutOfRange',
+  /**
    * Execution date cannot be in the past when rescheduling a care task.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Attempting to reschedule a Scheduled care task to a new ExecutionDate earlier than today in Vietnam timezone.
    */
   CareTask_PastExecutionDateNotAllowed: 'CareTask.PastExecutionDateNotAllowed',
+  /**
+   * Duplicate inventory item in planned resources.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Planned resources collection contains duplicate inventory item identifiers.
+   */
+  CareTask_PlannedResources_DuplicateItem: 'CareTask.PlannedResources.DuplicateItem',
+  /**
+   * Planned resource element cannot be null.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Planned resources collection contains a null element.
+   */
+  CareTask_PlannedResources_ElementRequired: 'CareTask.PlannedResources.ElementRequired',
+  /**
+   * Planned resource quantity must be greater than zero.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Planned resource quantity is less than or equal to zero.
+   */
+  CareTask_PlannedResources_InvalidQuantity: 'CareTask.PlannedResources.InvalidQuantity',
+  /**
+   * Inventory item identifier is required for planned resource.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Inventory item identifier is missing, null, or empty GUID in planned resource.
+   */
+  CareTask_PlannedResources_ItemIdRequired: 'CareTask.PlannedResources.ItemIdRequired',
+  /**
+   * Reschedule reason cannot exceed 1000 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Reschedule reason string length exceeds maximum limit of 1000 characters.
+   */
+  CareTask_Reason_TooLong: 'CareTask.Reason.TooLong',
   /**
    * Rework reason is required when requesting rework.
    * HTTP 400 | Default location hint: errorCode
@@ -232,17 +352,77 @@ export const API_ERROR_CODES = {
    */
   CareTask_ReworkReasonRequired: 'CareTask.ReworkReasonRequired',
   /**
+   * Row version must be a valid base64 string decoding to 8 bytes.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Row version is not valid base64 or does not decode to exactly 8 bytes.
+   */
+  CareTask_RowVersion_Invalid: 'CareTask.RowVersion.Invalid',
+  /**
    * Row version has an invalid format.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: rowVersion is not exactly eight bytes.
    */
   CareTask_RowVersion_InvalidFormat: 'CareTask.RowVersion.InvalidFormat',
   /**
-   * Row version is required.
+   * Row version concurrency token is required.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: rowVersion is missing or empty.
+   * Conditions: Row version is missing, null, empty, or whitespace when mutating a care task.
    */
   CareTask_RowVersion_Required: 'CareTask.RowVersion.Required',
+  /**
+   * Specific plant identifiers cannot contain duplicates.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Specific plant identifiers collection contains duplicate GUID elements.
+   */
+  CareTask_SpecificPlantIds_DuplicateItem: 'CareTask.SpecificPlantIds.DuplicateItem',
+  /**
+   * Specific plant identifiers are required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Specific plant identifiers collection is null or empty when scope is SpecificPlants.
+   */
+  CareTask_SpecificPlantIds_Required: 'CareTask.SpecificPlantIds.Required',
+  /**
+   * Care task status filter is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Status value is not a valid CareTaskStatus enum member, or, on the executed care task list, is neither Completed nor Verified.
+   */
+  CareTask_Status_InvalidValue: 'CareTask.Status.InvalidValue',
+  /**
+   * Target plant identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Target plant identifier is missing, null, or empty GUID when scope is Plant.
+   */
+  CareTask_TargetPlantId_Required: 'CareTask.TargetPlantId.Required',
+  /**
+   * Target row identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Target row identifier is missing, null, or empty GUID when scope is Row.
+   */
+  CareTask_TargetRowId_Required: 'CareTask.TargetRowId.Required',
+  /**
+   * Target scope is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Target scope value is not a valid CareTaskTargetScope enum member.
+   */
+  CareTask_TargetScope_InvalidValue: 'CareTask.TargetScope.InvalidValue',
+  /**
+   * Target zone identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Target zone identifier is missing, null, or empty GUID when scope is Zone or SpecificPlants.
+   */
+  CareTask_TargetZoneId_Required: 'CareTask.TargetZoneId.Required',
+  /**
+   * Care task type filter is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Task type value is not a valid CareTaskType enum member.
+   */
+  CareTask_TaskType_InvalidValue: 'CareTask.TaskType.InvalidValue',
+  /**
+   * Execution period end date is outside the supported range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: toDate is earlier than 2000-01-01 or later than 2100-12-31 on the executed care task list.
+   */
+  CareTask_ToDate_OutOfRange: 'CareTask.ToDate.OutOfRange',
   /**
    * Reusable tool reconciliation quantities do not equal planned quantity.
    * HTTP 400 | Default location hint: errorCode
@@ -267,6 +447,12 @@ export const API_ERROR_CODES = {
    * Conditions: Creating a Corrective care task without ChosenTreatment or without an active Finding.
    */
   CareTask_TreatmentRequired: 'CareTask.TreatmentRequired',
+  /**
+   * Work instructions cannot exceed 2000 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Work instructions string length exceeds maximum limit of 2000 characters.
+   */
+  CareTask_WorkInstructions_TooLong: 'CareTask.WorkInstructions.TooLong',
   /**
    * The record was modified by another user.
    * HTTP 409 | Default location hint: errorCode
@@ -1956,11 +2142,35 @@ export const API_ERROR_CODES = {
    */
   Notification_NotFound: 'Notification.NotFound',
   /**
+   * Expense amount is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Expense amount is less than or equal to 0, exceeds 9999999999999999.99, or has more than two decimal places.
+   */
+  OperationalExpense_Amount_OutOfRange: 'OperationalExpense.Amount.OutOfRange',
+  /**
+   * Expense amount is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Expense amount is missing or null.
+   */
+  OperationalExpense_Amount_Required: 'OperationalExpense.Amount.Required',
+  /**
    * RelatedCareTask entity ID does not match RelatedCareTaskId.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: The provided CareTask entity has an Id that differs from RelatedCareTaskId.
    */
   OperationalExpense_CareTaskMismatch: 'OperationalExpense.CareTaskMismatch',
+  /**
+   * Expense category is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Expense category value is not a defined ExpenseCategory enum member.
+   */
+  OperationalExpense_Category_InvalidValue: 'OperationalExpense.Category.InvalidValue',
+  /**
+   * Expense category is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Expense category is missing or null.
+   */
+  OperationalExpense_Category_Required: 'OperationalExpense.Category.Required',
   /**
    * Expense category cannot be empty.
    * HTTP 400 | Default location hint: errorCode
@@ -1968,17 +2178,54 @@ export const API_ERROR_CODES = {
    */
   OperationalExpense_CategoryRequired: 'OperationalExpense.CategoryRequired',
   /**
+   * RelatedCropSeason entity ID does not match RelatedCropSeasonId.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The provided CropSeason entity has an Id that differs from RelatedCropSeasonId.
+   */
+  OperationalExpense_CropSeasonMismatch: 'OperationalExpense.CropSeasonMismatch',
+  /**
+   * The orchard of the related crop season cannot be verified.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The provided CropSeason entity has neither its Zone nor its BaselineLifecycle loaded.
+   */
+  OperationalExpense_CropSeasonOrchardUnverifiable:
+    'OperationalExpense.CropSeasonOrchardUnverifiable',
+  /**
    * Operational expense cannot be linked to a care task belonging to a different orchard.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: The linked CareTask belongs to a MemberOrchardId different from the operational expense's MemberOrchardId.
    */
   OperationalExpense_CrossOrchardCareTask: 'OperationalExpense.CrossOrchardCareTask',
   /**
+   * Operational expense cannot be linked to a zone belonging to a different orchard.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The linked Zone belongs to a MemberOrchardId different from the operational expense's MemberOrchardId.
+   */
+  OperationalExpense_CrossOrchardZone: 'OperationalExpense.CrossOrchardZone',
+  /**
    * Linking to care tasks is deferred and not supported in Batch 4.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Attempting to specify non-null RelatedCareTaskId before Batch 5.
    */
   OperationalExpense_DeferredTargetNotSupported: 'OperationalExpense.DeferredTargetNotSupported',
+  /**
+   * Expense date is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Expense date is missing or null.
+   */
+  OperationalExpense_ExpenseDate_Required: 'OperationalExpense.ExpenseDate.Required',
+  /**
+   * From date filter is outside the supported range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: From date filter is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  OperationalExpense_FromDate_OutOfRange: 'OperationalExpense.FromDate.OutOfRange',
+  /**
+   * Operational expense identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The operational expense identifier is missing, null, or an empty GUID.
+   */
+  OperationalExpense_Id_Required: 'OperationalExpense.Id.Required',
   /**
    * Operational expense amount must be greater than zero.
    * HTTP 400 | Default location hint: errorCode
@@ -1992,11 +2239,86 @@ export const API_ERROR_CODES = {
    */
   OperationalExpense_NotFound: 'OperationalExpense.NotFound',
   /**
+   * Expense note exceeds maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Expense note exceeds 500 characters after trimming.
+   */
+  OperationalExpense_Note_TooLong: 'OperationalExpense.Note.TooLong',
+  /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route orchard identifier is missing, null, or an empty GUID.
+   */
+  OperationalExpense_OrchardId_Required: 'OperationalExpense.OrchardId.Required',
+  /**
+   * Operational expense cannot be linked to a cancelled care task.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The linked CareTask has status Cancelled.
+   */
+  OperationalExpense_RelatedCareTaskCancelled: 'OperationalExpense.RelatedCareTaskCancelled',
+  /**
+   * Related care task identifier is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Related care task identifier is provided as an empty GUID.
+   */
+  OperationalExpense_RelatedCareTaskId_InvalidValue:
+    'OperationalExpense.RelatedCareTaskId.InvalidValue',
+  /**
    * Related care task entity is required when RelatedCareTaskId is specified.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Attempting to create an operational expense with a non-null RelatedCareTaskId without providing the CareTask entity.
    */
   OperationalExpense_RelatedCareTaskRequired: 'OperationalExpense.RelatedCareTaskRequired',
+  /**
+   * Related crop season identifier is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Related crop season identifier is provided as an empty GUID.
+   */
+  OperationalExpense_RelatedCropSeasonId_InvalidValue:
+    'OperationalExpense.RelatedCropSeasonId.InvalidValue',
+  /**
+   * Related crop season entity is required when RelatedCropSeasonId is specified.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create an operational expense with a non-null RelatedCropSeasonId without providing the CropSeason entity.
+   */
+  OperationalExpense_RelatedCropSeasonRequired: 'OperationalExpense.RelatedCropSeasonRequired',
+  /**
+   * Multiple related targets are not allowed.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: More than one related link (care task, zone, or crop season) is provided for the operational expense.
+   */
+  OperationalExpense_RelatedTarget_MultipleNotAllowed:
+    'OperationalExpense.RelatedTarget.MultipleNotAllowed',
+  /**
+   * Related zone identifier is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Related zone identifier is provided as an empty GUID.
+   */
+  OperationalExpense_RelatedZoneId_InvalidValue: 'OperationalExpense.RelatedZoneId.InvalidValue',
+  /**
+   * Related zone entity is required when RelatedZoneId is specified.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create an operational expense with a non-null RelatedZoneId without providing the Zone entity.
+   */
+  OperationalExpense_RelatedZoneRequired: 'OperationalExpense.RelatedZoneRequired',
+  /**
+   * To date cannot be earlier than from date.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: To date filter is earlier than from date filter when both dates are within the supported range.
+   */
+  OperationalExpense_ToDate_BeforeFromDate: 'OperationalExpense.ToDate.BeforeFromDate',
+  /**
+   * To date filter is outside the supported range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: To date filter is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  OperationalExpense_ToDate_OutOfRange: 'OperationalExpense.ToDate.OutOfRange',
+  /**
+   * RelatedZone entity ID does not match RelatedZoneId.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The provided Zone entity has an Id that differs from RelatedZoneId.
+   */
+  OperationalExpense_ZoneMismatch: 'OperationalExpense.ZoneMismatch',
   /**
    * Boundary changes are forbidden when updating administrative orchard information.
    * HTTP 403 | Default location hint: errorCode
@@ -3059,6 +3381,30 @@ export const API_ERROR_CODES = {
   SeasonProductionSummaryGrades_SummaryIdRequired:
     'SeasonProductionSummaryGrades.SummaryIdRequired',
   /**
+   * The idempotency key is bound to a different request.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The stored operation does not match the authenticated actor, target, operation type or normalized request fingerprint.
+   */
+  SecurityOperation_BindingConflict: 'SecurityOperation.BindingConflict',
+  /**
+   * The completed password reset cannot return the temporary password again.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: A replay refers to a password reset whose credential transaction has already committed.
+   */
+  SecurityOperation_CredentialAlreadyIssued: 'SecurityOperation.CredentialAlreadyIssued',
+  /**
+   * The caller is not permitted to dispatch this security operation.
+   * HTTP 403 | Default location hint: errorCode
+   * Conditions: The authenticated caller does not have the cooperative representative role.
+   */
+  SecurityOperation_NotAuthorized: 'SecurityOperation.NotAuthorized',
+  /**
+   * The security operation is pending or its outcome is unknown.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The operation has already been dispatched, is being completed, lacks confirmed receipt evidence or cannot be claimed by this request.
+   */
+  SecurityOperation_Pending: 'SecurityOperation.Pending',
+  /**
    * Additional requested quantity must be greater than zero.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Additional quantity is less than or equal to zero.
@@ -3219,6 +3565,12 @@ export const API_ERROR_CODES = {
    */
   Unit_Status_InvalidValue: 'Unit.Status.InvalidValue',
   /**
+   * The account must be activated before it can be unlocked.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Administrative unlock attempt on an inactive orchard owner account.
+   */
+  User_AccountInactive: 'User.AccountInactive',
+  /**
    * This account has been deactivated or locked by an administrator.
    * HTTP 403 | Default location hint: errorCode
    * Conditions: User account has isActive = false set administratively.
@@ -3231,6 +3583,12 @@ export const API_ERROR_CODES = {
    */
   User_AccountLockedTemporarily: 'User.AccountLockedTemporarily',
   /**
+   * The account is not currently locked.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Administrative unlock attempt on an account that is not locked out.
+   */
+  User_AccountNotLocked: 'User.AccountNotLocked',
+  /**
    * Administrators cannot deactivate their own account.
    * HTTP 400 | Default location hint: both
    * Conditions: Admin user attempted to deactivate their own account.
@@ -3242,6 +3600,24 @@ export const API_ERROR_CODES = {
    * Conditions: Admin user attempted to delete their own account.
    */
   User_CannotDeleteSelf: 'User.CannotDeleteSelf',
+  /**
+   * Only orchard owner accounts can be managed via this endpoint.
+   * HTTP 403 | Default location hint: errorCode
+   * Conditions: Attempting to perform orchard owner operations on a non-owner user.
+   */
+  User_CannotModifyNonOrchardOwner: 'User.CannotModifyNonOrchardOwner',
+  /**
+   * Verification code must contain six digits.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Email-change verification code is not six ASCII digits.
+   */
+  User_Code_InvalidFormat: 'User.Code.InvalidFormat',
+  /**
+   * Verification code is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Email-change verification code is missing or empty.
+   */
+  User_Code_Required: 'User.Code.Required',
   /**
    * Current password is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -3273,6 +3649,12 @@ export const API_ERROR_CODES = {
    */
   User_EmailAlreadyExists: 'User.EmailAlreadyExists',
   /**
+   * Please wait before requesting another recovery email change code.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The account has requested a code within the cooldown period or a newer challenge replaced the pending send.
+   */
+  User_EmailChangeCooldown: 'User.EmailChangeCooldown',
+  /**
    * Full name is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Full name field is missing, null, or empty string.
@@ -3291,6 +3673,36 @@ export const API_ERROR_CODES = {
    */
   User_Id_Required: 'User.Id.Required',
   /**
+   * Identifier format is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Identifier is neither a valid username nor a valid email address.
+   */
+  User_Identifier_InvalidFormat: 'User.Identifier.InvalidFormat',
+  /**
+   * Identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Identifier field is missing, null, or empty string.
+   */
+  User_Identifier_Required: 'User.Identifier.Required',
+  /**
+   * Identifier exceeds maximum allowed length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Identifier string length is greater than allowed maximum length (50 for username, 256 for email).
+   */
+  User_Identifier_TooLong: 'User.Identifier.TooLong',
+  /**
+   * Identifier must be at least 3 characters long.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Identifier string length is less than 3 characters.
+   */
+  User_Identifier_TooShort: 'User.Identifier.TooShort',
+  /**
+   * Owner identity verification must be confirmed.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The representative has not explicitly confirmed identity verification before resetting access.
+   */
+  User_IdentityVerified_Required: 'User.IdentityVerified.Required',
+  /**
    * Invalid username or password.
    * HTTP 401 | Default location hint: errorCode
    * Conditions: Authentication failed due to incorrect username or password combination.
@@ -3302,6 +3714,12 @@ export const API_ERROR_CODES = {
    * Conditions: Password change request where the provided current password does not match the stored hash.
    */
   User_InvalidCurrentPassword: 'User.InvalidCurrentPassword',
+  /**
+   * The recovery email change code is invalid or expired.
+   * HTTP 400 | Default location hint: both
+   * Conditions: The challenge is missing, expired, exhausted, already consumed, or does not match the current account version and new email.
+   */
+  User_InvalidEmailChangeCode: 'User.InvalidEmailChangeCode',
   /**
    * Active status is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -3405,11 +3823,47 @@ export const API_ERROR_CODES = {
    */
   User_PhoneNumber_InvalidFormat: 'User.PhoneNumber.InvalidFormat',
   /**
+   * Phone number is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Phone number field is missing, null, or empty string.
+   */
+  User_PhoneNumber_Required: 'User.PhoneNumber.Required',
+  /**
    * Phone number must not exceed 20 characters.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Phone number string length is greater than 20 characters.
    */
   User_PhoneNumber_TooLong: 'User.PhoneNumber.TooLong',
+  /**
+   * A user with this phone number already exists.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Account creation or update attempt with a phone number that is already registered to another active user.
+   */
+  User_PhoneNumberAlreadyExists: 'User.PhoneNumberAlreadyExists',
+  /**
+   * Reason is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Reason string field is missing, null, or empty string.
+   */
+  User_Reason_Required: 'User.Reason.Required',
+  /**
+   * Reason must not exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Reason string length exceeds 500 characters.
+   */
+  User_Reason_TooLong: 'User.Reason.TooLong',
+  /**
+   * Row version is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Row version field is missing, null, or empty.
+   */
+  User_RowVersion_Required: 'User.RowVersion.Required',
+  /**
+   * The account already has the requested status.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to activate an already active account or deactivate an already inactive account.
+   */
+  User_StatusAlreadySet: 'User.StatusAlreadySet',
   /**
    * Username format is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -3970,6 +4424,7 @@ export const ROOT_ERROR_CODES = {
   CampaignItem_ContextResolutionFailed: 'CampaignItem.ContextResolutionFailed',
   CampaignItem_NotFound: 'CampaignItem.NotFound',
   CampaignItem_PurchasedQuantityAndPriceRequired: 'CampaignItem.PurchasedQuantityAndPriceRequired',
+  CareTask_AmbiguousCarePlanAdjustment: 'CareTask.AmbiguousCarePlanAdjustment',
   CareTask_CancellationReasonRequired: 'CareTask.CancellationReasonRequired',
   CareTask_CompletionReportRequired: 'CareTask.CompletionReportRequired',
   CareTask_CropSeasonNotActive: 'CareTask.CropSeasonNotActive',
@@ -3982,6 +4437,7 @@ export const ROOT_ERROR_CODES = {
   CareTask_InvalidPlannedQuantity: 'CareTask.InvalidPlannedQuantity',
   CareTask_InvalidResourceQuantity: 'CareTask.InvalidResourceQuantity',
   CareTask_InvalidStatusTransition: 'CareTask.InvalidStatusTransition',
+  CareTask_InvalidStructuralAdjustmentInterval: 'CareTask.InvalidStructuralAdjustmentInterval',
   CareTask_InvitationInvalid: 'CareTask.InvitationInvalid',
   CareTask_InvitationNotAllowed: 'CareTask.InvitationNotAllowed',
   CareTask_LaborCostCorrectionReasonRequired: 'CareTask.LaborCostCorrectionReasonRequired',
@@ -4163,11 +4619,19 @@ export const ROOT_ERROR_CODES = {
   Notification_NotFound: 'Notification.NotFound',
   OperationalExpense_CareTaskMismatch: 'OperationalExpense.CareTaskMismatch',
   OperationalExpense_CategoryRequired: 'OperationalExpense.CategoryRequired',
+  OperationalExpense_CropSeasonMismatch: 'OperationalExpense.CropSeasonMismatch',
+  OperationalExpense_CropSeasonOrchardUnverifiable:
+    'OperationalExpense.CropSeasonOrchardUnverifiable',
   OperationalExpense_CrossOrchardCareTask: 'OperationalExpense.CrossOrchardCareTask',
+  OperationalExpense_CrossOrchardZone: 'OperationalExpense.CrossOrchardZone',
   OperationalExpense_DeferredTargetNotSupported: 'OperationalExpense.DeferredTargetNotSupported',
   OperationalExpense_InvalidAmount: 'OperationalExpense.InvalidAmount',
   OperationalExpense_NotFound: 'OperationalExpense.NotFound',
+  OperationalExpense_RelatedCareTaskCancelled: 'OperationalExpense.RelatedCareTaskCancelled',
   OperationalExpense_RelatedCareTaskRequired: 'OperationalExpense.RelatedCareTaskRequired',
+  OperationalExpense_RelatedCropSeasonRequired: 'OperationalExpense.RelatedCropSeasonRequired',
+  OperationalExpense_RelatedZoneRequired: 'OperationalExpense.RelatedZoneRequired',
+  OperationalExpense_ZoneMismatch: 'OperationalExpense.ZoneMismatch',
   Orchard_BoundaryModificationForbidden: 'Orchard.BoundaryModificationForbidden',
   OrchardSupplyRequest_InvalidStatusTransition: 'OrchardSupplyRequest.InvalidStatusTransition',
   OrchardSupplyRequest_NotFound: 'OrchardSupplyRequest.NotFound',
@@ -4277,6 +4741,10 @@ export const ROOT_ERROR_CODES = {
     'SeasonProductionSummaryGrades.QuantityScaleExceeded',
   SeasonProductionSummaryGrades_SummaryIdRequired:
     'SeasonProductionSummaryGrades.SummaryIdRequired',
+  SecurityOperation_BindingConflict: 'SecurityOperation.BindingConflict',
+  SecurityOperation_CredentialAlreadyIssued: 'SecurityOperation.CredentialAlreadyIssued',
+  SecurityOperation_NotAuthorized: 'SecurityOperation.NotAuthorized',
+  SecurityOperation_Pending: 'SecurityOperation.Pending',
   SupplementaryRequest_AdditionalQuantityMustBePositive:
     'SupplementaryRequest.AdditionalQuantityMustBePositive',
   SupplementaryRequest_NotFound: 'SupplementaryRequest.NotFound',
@@ -4297,14 +4765,21 @@ export const ROOT_ERROR_CODES = {
   Unit_CodeAlreadyExists: 'Unit.CodeAlreadyExists',
   Unit_NameAlreadyExists: 'Unit.NameAlreadyExists',
   Unit_NotFound: 'Unit.NotFound',
+  User_AccountInactive: 'User.AccountInactive',
   User_AccountLocked: 'User.AccountLocked',
   User_AccountLockedTemporarily: 'User.AccountLockedTemporarily',
+  User_AccountNotLocked: 'User.AccountNotLocked',
   User_CannotDeactivateSelf: 'User.CannotDeactivateSelf',
   User_CannotDeleteSelf: 'User.CannotDeleteSelf',
+  User_CannotModifyNonOrchardOwner: 'User.CannotModifyNonOrchardOwner',
   User_EmailAlreadyExists: 'User.EmailAlreadyExists',
+  User_EmailChangeCooldown: 'User.EmailChangeCooldown',
   User_InvalidCredentials: 'User.InvalidCredentials',
   User_InvalidCurrentPassword: 'User.InvalidCurrentPassword',
+  User_InvalidEmailChangeCode: 'User.InvalidEmailChangeCode',
   User_NotFound: 'User.NotFound',
+  User_PhoneNumberAlreadyExists: 'User.PhoneNumberAlreadyExists',
+  User_StatusAlreadySet: 'User.StatusAlreadySet',
   User_UsernameAlreadyExists: 'User.UsernameAlreadyExists',
   Variety_AlreadyActive: 'Variety.AlreadyActive',
   Variety_AlreadyInactive: 'Variety.AlreadyInactive',
@@ -4351,14 +4826,43 @@ export const VALIDATION_ERROR_CODES = {
   Auth_PasswordResetCode_InvalidFormat: 'Auth.PasswordResetCode.InvalidFormat',
   Auth_PasswordResetCode_Required: 'Auth.PasswordResetCode.Required',
   Auth_RefreshToken_Required: 'Auth.RefreshToken.Required',
+  CareTask_CancellationReason_Required: 'CareTask.CancellationReason.Required',
+  CareTask_CancellationReason_TooLong: 'CareTask.CancellationReason.TooLong',
   CareTask_CorrectionReason_TooLong: 'CareTask.CorrectionReason.TooLong',
+  CareTask_CropSeasonId_Required: 'CareTask.CropSeasonId.Required',
+  CareTask_CropSeasonStageId_Required: 'CareTask.CropSeasonStageId.Required',
+  CareTask_ExecutionDate_Required: 'CareTask.ExecutionDate.Required',
+  CareTask_ExecutionMethod_InvalidValue: 'CareTask.ExecutionMethod.InvalidValue',
+  CareTask_FromDate_GreaterThanToDate: 'CareTask.FromDate.GreaterThanToDate',
+  CareTask_FromDate_OutOfRange: 'CareTask.FromDate.OutOfRange',
   CareTask_Id_Required: 'CareTask.Id.Required',
   CareTask_LaborCostNote_TooLong: 'CareTask.LaborCostNote.TooLong',
+  CareTask_MemberOrchardId_Required: 'CareTask.MemberOrchardId.Required',
+  CareTask_NewExecutionDate_Required: 'CareTask.NewExecutionDate.Required',
+  CareTask_Notes_TooLong: 'CareTask.Notes.TooLong',
   CareTask_OrchardId_Required: 'CareTask.OrchardId.Required',
+  CareTask_PageNumber_OutOfRange: 'CareTask.PageNumber.OutOfRange',
+  CareTask_PageSize_OutOfRange: 'CareTask.PageSize.OutOfRange',
+  CareTask_PlannedResources_DuplicateItem: 'CareTask.PlannedResources.DuplicateItem',
+  CareTask_PlannedResources_ElementRequired: 'CareTask.PlannedResources.ElementRequired',
+  CareTask_PlannedResources_InvalidQuantity: 'CareTask.PlannedResources.InvalidQuantity',
+  CareTask_PlannedResources_ItemIdRequired: 'CareTask.PlannedResources.ItemIdRequired',
+  CareTask_Reason_TooLong: 'CareTask.Reason.TooLong',
+  CareTask_RowVersion_Invalid: 'CareTask.RowVersion.Invalid',
   CareTask_RowVersion_InvalidFormat: 'CareTask.RowVersion.InvalidFormat',
   CareTask_RowVersion_Required: 'CareTask.RowVersion.Required',
+  CareTask_SpecificPlantIds_DuplicateItem: 'CareTask.SpecificPlantIds.DuplicateItem',
+  CareTask_SpecificPlantIds_Required: 'CareTask.SpecificPlantIds.Required',
+  CareTask_Status_InvalidValue: 'CareTask.Status.InvalidValue',
+  CareTask_TargetPlantId_Required: 'CareTask.TargetPlantId.Required',
+  CareTask_TargetRowId_Required: 'CareTask.TargetRowId.Required',
+  CareTask_TargetScope_InvalidValue: 'CareTask.TargetScope.InvalidValue',
+  CareTask_TargetZoneId_Required: 'CareTask.TargetZoneId.Required',
+  CareTask_TaskType_InvalidValue: 'CareTask.TaskType.InvalidValue',
+  CareTask_ToDate_OutOfRange: 'CareTask.ToDate.OutOfRange',
   CareTask_TotalLaborCost_OutOfRange: 'CareTask.TotalLaborCost.OutOfRange',
   CareTask_TotalLaborCost_Required: 'CareTask.TotalLaborCost.Required',
+  CareTask_WorkInstructions_TooLong: 'CareTask.WorkInstructions.TooLong',
   Common_InvalidInput: 'Common.InvalidInput',
   Common_InvalidInputType: 'Common.InvalidInputType',
   Common_InvalidJsonFormat: 'Common.InvalidJsonFormat',
@@ -4479,6 +4983,24 @@ export const VALIDATION_ERROR_CODES = {
   MemberOrchard_RowVersion_Required: 'MemberOrchard.RowVersion.Required',
   MemberOrchard_Status_InvalidValue: 'MemberOrchard.Status.InvalidValue',
   Notification_Id_Required: 'Notification.Id.Required',
+  OperationalExpense_Amount_OutOfRange: 'OperationalExpense.Amount.OutOfRange',
+  OperationalExpense_Amount_Required: 'OperationalExpense.Amount.Required',
+  OperationalExpense_Category_InvalidValue: 'OperationalExpense.Category.InvalidValue',
+  OperationalExpense_Category_Required: 'OperationalExpense.Category.Required',
+  OperationalExpense_ExpenseDate_Required: 'OperationalExpense.ExpenseDate.Required',
+  OperationalExpense_FromDate_OutOfRange: 'OperationalExpense.FromDate.OutOfRange',
+  OperationalExpense_Id_Required: 'OperationalExpense.Id.Required',
+  OperationalExpense_Note_TooLong: 'OperationalExpense.Note.TooLong',
+  OperationalExpense_OrchardId_Required: 'OperationalExpense.OrchardId.Required',
+  OperationalExpense_RelatedCareTaskId_InvalidValue:
+    'OperationalExpense.RelatedCareTaskId.InvalidValue',
+  OperationalExpense_RelatedCropSeasonId_InvalidValue:
+    'OperationalExpense.RelatedCropSeasonId.InvalidValue',
+  OperationalExpense_RelatedTarget_MultipleNotAllowed:
+    'OperationalExpense.RelatedTarget.MultipleNotAllowed',
+  OperationalExpense_RelatedZoneId_InvalidValue: 'OperationalExpense.RelatedZoneId.InvalidValue',
+  OperationalExpense_ToDate_BeforeFromDate: 'OperationalExpense.ToDate.BeforeFromDate',
+  OperationalExpense_ToDate_OutOfRange: 'OperationalExpense.ToDate.OutOfRange',
   OrchardMap_Layers_InvalidValue: 'OrchardMap.Layers.InvalidValue',
   OrchardMap_LifecycleStatuses_InvalidValue: 'OrchardMap.LifecycleStatuses.InvalidValue',
   OrchardMap_MaxLatitude_OutOfRange: 'OrchardMap.MaxLatitude.OutOfRange',
@@ -4573,6 +5095,8 @@ export const VALIDATION_ERROR_CODES = {
   Unit_Status_InvalidValue: 'Unit.Status.InvalidValue',
   User_CannotDeactivateSelf: 'User.CannotDeactivateSelf',
   User_CannotDeleteSelf: 'User.CannotDeleteSelf',
+  User_Code_InvalidFormat: 'User.Code.InvalidFormat',
+  User_Code_Required: 'User.Code.Required',
   User_CurrentPassword_Required: 'User.CurrentPassword.Required',
   User_Email_InvalidFormat: 'User.Email.InvalidFormat',
   User_Email_Required: 'User.Email.Required',
@@ -4580,7 +5104,13 @@ export const VALIDATION_ERROR_CODES = {
   User_FullName_Required: 'User.FullName.Required',
   User_FullName_TooLong: 'User.FullName.TooLong',
   User_Id_Required: 'User.Id.Required',
+  User_Identifier_InvalidFormat: 'User.Identifier.InvalidFormat',
+  User_Identifier_Required: 'User.Identifier.Required',
+  User_Identifier_TooLong: 'User.Identifier.TooLong',
+  User_Identifier_TooShort: 'User.Identifier.TooShort',
+  User_IdentityVerified_Required: 'User.IdentityVerified.Required',
   User_InvalidCurrentPassword: 'User.InvalidCurrentPassword',
+  User_InvalidEmailChangeCode: 'User.InvalidEmailChangeCode',
   User_IsActive_Required: 'User.IsActive.Required',
   User_NewPassword_MissingDigit: 'User.NewPassword.MissingDigit',
   User_NewPassword_MissingLowercase: 'User.NewPassword.MissingLowercase',
@@ -4597,7 +5127,11 @@ export const VALIDATION_ERROR_CODES = {
   User_Password_Required: 'User.Password.Required',
   User_Password_TooShort: 'User.Password.TooShort',
   User_PhoneNumber_InvalidFormat: 'User.PhoneNumber.InvalidFormat',
+  User_PhoneNumber_Required: 'User.PhoneNumber.Required',
   User_PhoneNumber_TooLong: 'User.PhoneNumber.TooLong',
+  User_Reason_Required: 'User.Reason.Required',
+  User_Reason_TooLong: 'User.Reason.TooLong',
+  User_RowVersion_Required: 'User.RowVersion.Required',
   User_Username_InvalidFormat: 'User.Username.InvalidFormat',
   User_Username_Required: 'User.Username.Required',
   User_Username_TooLong: 'User.Username.TooLong',

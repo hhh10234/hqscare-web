@@ -7,15 +7,18 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
+import { UnlockOrchardOwnerRequest } from '../../models/unlock-orchard-owner-request';
 
-export interface UsersDeleteUser$Params {
+export interface UsersUnlockOrchardOwner$Params {
   id: string;
+      body: UnlockOrchardOwnerRequest
 }
 
-export function usersDeleteUser(http: HttpClient, rootUrl: string, params: UsersDeleteUser$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
-  const rb = new RequestBuilder(rootUrl, usersDeleteUser.PATH, 'delete');
+export function usersUnlockOrchardOwner(http: HttpClient, rootUrl: string, params: UsersUnlockOrchardOwner$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
+  const rb = new RequestBuilder(rootUrl, usersUnlockOrchardOwner.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
+    rb.body(params.body, 'application/json');
   }
 
   return http.request(
@@ -28,4 +31,4 @@ export function usersDeleteUser(http: HttpClient, rootUrl: string, params: Users
   );
 }
 
-usersDeleteUser.PATH = '/api/users/{id}';
+usersUnlockOrchardOwner.PATH = '/api/orchard-owners/{id}/unlock';

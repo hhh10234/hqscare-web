@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { UserDto } from '../../models/user-dto';
+import { CareTaskDetailDto } from '../../models/care-task-detail-dto';
 
-export interface UsersGetUserById$Params {
+export interface CareTasksGetById$Params {
   id: string;
 }
 
-export function usersGetUserById(http: HttpClient, rootUrl: string, params: UsersGetUserById$Params, context?: HttpContext): Observable<StrictHttpResponse<UserDto>> {
-  const rb = new RequestBuilder(rootUrl, usersGetUserById.PATH, 'get');
+export function careTasksGetById(http: HttpClient, rootUrl: string, params: CareTasksGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<CareTaskDetailDto>> {
+  const rb = new RequestBuilder(rootUrl, careTasksGetById.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
   }
@@ -24,9 +24,9 @@ export function usersGetUserById(http: HttpClient, rootUrl: string, params: User
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<UserDto>;
+      return r as StrictHttpResponse<CareTaskDetailDto>;
     })
   );
 }
 
-usersGetUserById.PATH = '/api/users/{id}';
+careTasksGetById.PATH = '/api/care-tasks/{id}';

@@ -7,20 +7,18 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfUserDto } from '../../models/paginated-list-of-user-dto';
+import { PaginatedListOfMemberOrchardDto } from '../../models/paginated-list-of-member-orchard-dto';
 
-export interface UsersGetUsers$Params {
+export interface MemberOrchardsGetAvailable$Params {
   PageNumber?: number;
   PageSize?: number;
-  SearchTerm?: string;
 }
 
-export function usersGetUsers(http: HttpClient, rootUrl: string, params?: UsersGetUsers$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfUserDto>> {
-  const rb = new RequestBuilder(rootUrl, usersGetUsers.PATH, 'get');
+export function memberOrchardsGetAvailable(http: HttpClient, rootUrl: string, params?: MemberOrchardsGetAvailable$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfMemberOrchardDto>> {
+  const rb = new RequestBuilder(rootUrl, memberOrchardsGetAvailable.PATH, 'get');
   if (params) {
     rb.query('PageNumber', params.PageNumber, {});
     rb.query('PageSize', params.PageSize, {});
-    rb.query('SearchTerm', params.SearchTerm, {});
   }
 
   return http.request(
@@ -28,9 +26,9 @@ export function usersGetUsers(http: HttpClient, rootUrl: string, params?: UsersG
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfUserDto>;
+      return r as StrictHttpResponse<PaginatedListOfMemberOrchardDto>;
     })
   );
 }
 
-usersGetUsers.PATH = '/api/users';
+memberOrchardsGetAvailable.PATH = '/api/member-orchards/available';
