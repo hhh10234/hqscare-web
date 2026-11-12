@@ -1041,5 +1041,11 @@
   "Shortage": "Thiếu hụt",
   "Negative stock": "Tồn âm",
   "Stock on hand is negative by {{value}} {{unit}}. Do a stock count to match reality.": "Tồn kho đang âm {{value}} {{unit}}. Hãy kiểm kê để khớp thực tế.",
-  "Short by {{value}} {{unit}} against the quantity reserved for tasks.": "Thiếu {{value}} {{unit}} so với số đang giữ chỗ cho công việc."
+  "Short by {{value}} {{unit}} against the quantity reserved for tasks.": "Thiếu {{value}} {{unit}} so với số đang giữ chỗ cho công việc.",
+  "Username or email": "Tên đăng nhập hoặc email",
+  "Enter username or email": "Nhập tên đăng nhập hoặc email",
+  "Username or email is required.": "Tên đăng nhập hoặc email là bắt buộc.",
+  "Invalid username or email format.": "Tên đăng nhập hoặc email không hợp lệ.",
+  "Username or email is too short.": "Tên đăng nhập hoặc email quá ngắn.",
+  "Username or email is too long.": "Tên đăng nhập hoặc email quá dài."
 }

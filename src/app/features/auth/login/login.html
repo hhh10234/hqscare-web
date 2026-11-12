@@ -64,12 +64,12 @@
         <!-- Username Field -->
         <div class="flex flex-col w-full">
           <app-form-label for="login-username" required class="block mb-1.5">
-            {{ 'Username' | translate }}
+            {{ 'Username or email' | translate }}
           </app-form-label>
           <app-input-text
             inputId="login-username"
             formControlName="username"
-            [placeholder]="'Enter username' | translate"
+            [placeholder]="'Enter username or email' | translate"
             autocomplete="username"
             [required]="true"
             [invalid]="
@@ -97,7 +97,7 @@
                 class="mt-1 inline-block"
                 role="alert"
               >
-                {{ 'Username is required.' | translate }}
+                {{ 'Username or email is required.' | translate }}
               </p-message>
             }
             @if (loginForm.controls.username.errors?.['server']; as serverError) {

@@ -328,7 +328,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
   it('NAV-P3: login 403 User.AccountLockedTemporarily keeps the user on the login form', async () => {
     tokenStorage.setSharedEpoch(1);
     const attempt = service
-      .login({ username: 'user@example.test', password: 'secret-not-real' })
+      .login({ identifier: 'user@example.test', password: 'secret-not-real' })
       .catch(() => undefined);
     await settle();
     httpTesting
@@ -782,7 +782,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     tokenStorage.setSharedEpoch(1);
     let caughtErr: unknown = null;
     const attempt = service
-      .login({ username: 'user@example.test', password: 'secret-password' })
+      .login({ identifier: 'user@example.test', password: 'secret-password' })
       .catch((err: unknown) => {
         caughtErr = err;
       });
@@ -1183,7 +1183,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       });
 
       const loginPromise = service
-        .login({ username: 'user@example.test', password: 'password123' })
+        .login({ identifier: 'user@example.test', password: 'password123' })
         .catch(() => undefined);
       await settle();
 
@@ -1219,7 +1219,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       });
 
       const loginPromise = service
-        .login({ username: 'user@example.test', password: 'password123' })
+        .login({ identifier: 'user@example.test', password: 'password123' })
         .catch(() => undefined);
       await settle();
 
@@ -1256,7 +1256,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       });
 
       const loginPromise = service
-        .login({ username: 'user@example.test', password: 'password123' })
+        .login({ identifier: 'user@example.test', password: 'password123' })
         .catch(() => undefined);
       await settle();
 
@@ -3144,7 +3144,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
         // While old refresh is pending, user logs in locally on this tab
         const loginPromise = service.login({
-          username: 'user2@example.test',
+          identifier: 'user2@example.test',
           password: 'Password123!',
         });
         await settle();
@@ -3492,7 +3492,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
         // Start local login attempt
         const loginPromise = service.login({
-          username: 'user@test.org',
+          identifier: 'user@test.org',
           password: 'Password123!',
         });
         await settle();
@@ -3526,7 +3526,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3640,7 +3640,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3680,7 +3680,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3717,7 +3717,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3756,7 +3756,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3801,7 +3801,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3857,7 +3857,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3905,7 +3905,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3944,7 +3944,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -4001,7 +4001,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let oldError: unknown;
         let newError: unknown;
         const first = service
-          .login({ username: 'first@test.org', password: 'Password123!' })
+          .login({ identifier: 'first@test.org', password: 'Password123!' })
           .catch((e) => {
             oldError = e;
             return null;
@@ -4010,7 +4010,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const oldReq = httpTesting.expectOne(`${api}/api/auth/login`);
 
         const second = service
-          .login({ username: 'second@test.org', password: 'Password123!' })
+          .login({ identifier: 'second@test.org', password: 'Password123!' })
           .catch((e) => {
             newError = e;
             return null;
@@ -4054,7 +4054,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let oldError: unknown;
         let newError: unknown;
         const first = service
-          .login({ username: 'first@test.org', password: 'Password123!' })
+          .login({ identifier: 'first@test.org', password: 'Password123!' })
           .catch((e) => {
             oldError = e;
             return null;
@@ -4063,7 +4063,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const oldReq = httpTesting.expectOne(`${api}/api/auth/login`);
 
         const second = service
-          .login({ username: 'second@test.org', password: 'Password123!' })
+          .login({ identifier: 'second@test.org', password: 'Password123!' })
           .catch((e) => {
             newError = e;
             return null;
@@ -4108,7 +4108,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let oldError: unknown;
         let newError: unknown;
         const first = service
-          .login({ username: 'first@test.org', password: 'Password123!' })
+          .login({ identifier: 'first@test.org', password: 'Password123!' })
           .catch((e) => {
             oldError = e;
             return null;
@@ -4117,7 +4117,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const oldReq = httpTesting.expectOne(`${api}/api/auth/login`);
 
         const second = service
-          .login({ username: 'second@test.org', password: 'Password123!' })
+          .login({ identifier: 'second@test.org', password: 'Password123!' })
           .catch((e) => {
             newError = e;
             return null;
@@ -4166,7 +4166,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let oldError: unknown;
         let newError: unknown;
         const first = service
-          .login({ username: 'first@test.org', password: 'Password123!' })
+          .login({ identifier: 'first@test.org', password: 'Password123!' })
           .catch((e) => {
             oldError = e;
             return null;
@@ -4175,7 +4175,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const oldReq = httpTesting.expectOne(`${api}/api/auth/login`);
 
         const second = service
-          .login({ username: 'second@test.org', password: 'Password123!' })
+          .login({ identifier: 'second@test.org', password: 'Password123!' })
           .catch((e) => {
             newError = e;
             return null;
@@ -4227,7 +4227,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let oldError: unknown;
         let newError: unknown;
         const first = service
-          .login({ username: 'first@test.org', password: 'Password123!' })
+          .login({ identifier: 'first@test.org', password: 'Password123!' })
           .catch((e) => {
             oldError = e;
             return null;
@@ -4236,7 +4236,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const oldReq = httpTesting.expectOne(`${api}/api/auth/login`);
 
         const second = service
-          .login({ username: 'second@test.org', password: 'Password123!' })
+          .login({ identifier: 'second@test.org', password: 'Password123!' })
           .catch((e) => {
             newError = e;
             return null;
@@ -4281,7 +4281,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let oldError: unknown;
         let newError: unknown;
         const first = service
-          .login({ username: 'first@test.org', password: 'Password123!' })
+          .login({ identifier: 'first@test.org', password: 'Password123!' })
           .catch((e) => {
             oldError = e;
             return null;
@@ -4290,7 +4290,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const oldReq = httpTesting.expectOne(`${api}/api/auth/login`);
 
         const second = service
-          .login({ username: 'second@test.org', password: 'Password123!' })
+          .login({ identifier: 'second@test.org', password: 'Password123!' })
           .catch((e) => {
             newError = e;
             return null;
@@ -4416,7 +4416,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
           expect(held.has(flightLock)).toBe(false);
 
           const login = service.login({
-            username: 'fixture@example.test',
+            identifier: 'fixture@example.test',
             password: 'fixture-password',
           });
           await advance();

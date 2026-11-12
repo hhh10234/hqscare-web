@@ -660,7 +660,8 @@ export class Login implements OnInit {
     const password = this.loginForm.controls.password.value;
 
     try {
-      await this.authService.login({ username, password });
+      // The backend accepts a username or an email as `identifier` and normalizes it.
+      await this.authService.login({ identifier: username, password });
       const rawReturnUrl: unknown = this.route.snapshot.queryParams['returnUrl'];
       const returnUrlStr = typeof rawReturnUrl === 'string' ? rawReturnUrl : null;
       const target = sanitizeReturnUrl(returnUrlStr) ?? ROUTES_REGISTRY.home.router;
@@ -675,7 +676,7 @@ export class Login implements OnInit {
         for (const vErr of err.validationErrors) {
           const field = vErr.field?.toLowerCase();
           const msg = isReady ? translateValidationErrorMessage(vErr, this.translate) : null;
-          if (field === 'username') {
+          if (field === 'identifier' || field === 'username') {
             this.rawUsernameError.set(vErr);
             if (msg) {
               this.loginForm.controls.username.setErrors({ server: msg });

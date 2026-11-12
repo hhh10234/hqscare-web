@@ -39,6 +39,9 @@ describe('Login UI and Accessibility', () => {
     'Show password': 'Hiện mật khẩu',
     'Hide password': 'Ẩn mật khẩu',
     'Username is required.': 'Vui lòng nhập tên đăng nhập',
+    'Username or email': 'Tên đăng nhập hoặc email',
+    'Enter username or email': 'Nhập tên đăng nhập hoặc email',
+    'Username or email is required.': 'Vui lòng nhập tên đăng nhập hoặc email',
     'Password is required.': 'Vui lòng nhập mật khẩu',
     'Error reference code': 'Mã tra cứu lỗi',
     Copy: 'Sao chép',
@@ -341,7 +344,7 @@ describe('Login UI and Accessibility', () => {
 
     const requiredError = compiled.querySelector('#username-required-error');
     expect(requiredError).not.toBeNull();
-    expect(requiredError?.textContent).toContain('Vui lòng nhập tên đăng nhập');
+    expect(requiredError?.textContent).toContain('Vui lòng nhập tên đăng nhập hoặc email');
 
     // 3. Clear error by providing valid username
     component['loginForm'].controls.username.setValue('orchard_manager');
@@ -912,7 +915,7 @@ describe('Login UI and Accessibility', () => {
         expect(msgElement?.getAttribute('role')).toBe('alert');
         expect(msgElement?.classList.contains('mt-1')).toBe(true);
         expect(msgElement?.classList.contains('inline-block')).toBe(true);
-        expect(msgElement?.textContent?.trim()).toBe('Vui lòng nhập tên đăng nhập');
+        expect(msgElement?.textContent?.trim()).toBe('Vui lòng nhập tên đăng nhập hoặc email');
 
         const msgDebug = fixture.debugElement.query(By.css('#username-required-error'));
         expect(msgDebug).not.toBeNull();
@@ -947,7 +950,7 @@ describe('Login UI and Accessibility', () => {
         const msgElement = compiled.querySelector('#username-required-error');
         expect(msgElement).not.toBeNull();
         expect(msgElement?.tagName).toBe('P-MESSAGE');
-        expect(msgElement?.textContent?.trim()).toBe('Vui lòng nhập tên đăng nhập');
+        expect(msgElement?.textContent?.trim()).toBe('Vui lòng nhập tên đăng nhập hoặc email');
 
         expect(usernameInput?.getAttribute('aria-invalid')).toBe('true');
         expect(usernameInput?.getAttribute('aria-describedby')).toBe('username-required-error');
