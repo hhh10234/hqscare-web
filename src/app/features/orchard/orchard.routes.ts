@@ -5,7 +5,7 @@ import { routeFor } from '@core/routing/route-for';
 
 /**
  * Lazy routes for Orchard Boundary (UC-033), Zone Management (UC-034), Planting Rows (UC-035), Orchard
- * Inventory (UC-068), and Labor Costs (UC-074). Protected by authGuard for OrchardOwner; boundary, zones and rows also use dirtyNavigationGuard.
+ * Inventory (UC-068), Labor Costs (UC-074), and Operational Expenses (UC-075). Protected by authGuard for OrchardOwner; boundary, zones and rows also use dirtyNavigationGuard.
  */
 export const ORCHARD_ROUTES: Routes = [
   routeFor(ROUTES_REGISTRY.orchardBoundary, {
@@ -27,5 +27,11 @@ export const ORCHARD_ROUTES: Routes = [
   }),
   routeFor(ROUTES_REGISTRY.orchardLaborCosts, {
     loadComponent: () => import('./labor-cost-list/labor-cost-list').then((m) => m.LaborCostList),
+  }),
+  routeFor(ROUTES_REGISTRY.orchardOperationalExpenses, {
+    loadComponent: () =>
+      import('./operational-expense-list/operational-expense-list').then(
+        (m) => m.OperationalExpenseList,
+      ),
   }),
 ];

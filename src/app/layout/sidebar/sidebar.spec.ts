@@ -135,6 +135,7 @@ describe('Sidebar', () => {
     'Zone Management': 'Phân vùng',
     'Orchard Inventory': 'Kho vật tư',
     'Labor Costs': 'Chi phí nhân công',
+    'Operational Expenses': 'Chi phí vận hành',
   };
 
   const mockTranslationsEn = {};
@@ -1097,7 +1098,7 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
       expect(orchardItems?.id).toBe('orchardManagement');
-      expect(orchardItems?.items?.length).toBe(5);
+      expect(orchardItems?.items?.length).toBe(6);
 
       const boundaryItem = orchardItems?.items?.find(
         (c: AppNavMenuItem) => c.id === 'orchardBoundary',
@@ -1133,6 +1134,14 @@ describe('Sidebar', () => {
       expect(laborCostsAnchor).toBeTruthy();
       expect(laborCostsAnchor?.getAttribute('href')).toBe(ROUTES_REGISTRY.orchardLaborCosts.router);
       expect(laborCostsAnchor?.textContent).toContain('Chi phí nhân công');
+
+      const operationalExpensesAnchor: HTMLAnchorElement | null =
+        fixture.nativeElement.querySelector('a[data-route-id="orchardOperationalExpenses"]');
+      expect(operationalExpensesAnchor).toBeTruthy();
+      expect(operationalExpensesAnchor?.getAttribute('href')).toBe(
+        ROUTES_REGISTRY.orchardOperationalExpenses.router,
+      );
+      expect(operationalExpensesAnchor?.textContent).toContain('Chi phí vận hành');
 
       const boundaryAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
         'a[data-route-id="orchardBoundary"]',
