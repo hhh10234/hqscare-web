@@ -499,6 +499,8 @@ describe('AppLayout', () => {
       '/catalogs/fruit-types',
       '/catalogs/varieties',
       '/catalogs/units',
+      '/input-products',
+      '/input-campaigns',
     ]);
     expect(menuItems[0]?.label).toBe('Trang chủ');
     expect(menuItems[1]?.label).toBe('Trang mẫu');

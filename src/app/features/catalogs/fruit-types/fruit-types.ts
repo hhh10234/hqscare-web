@@ -1,3 +1,5 @@
+import { Tag } from 'primeng/tag';
+import { Textarea } from 'primeng/textarea';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -42,6 +44,8 @@ import { Select } from 'primeng/select';
     Message,
     Dialog,
     Select,
+    Tag,
+    Textarea,
   ],
   templateUrl: './fruit-types.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

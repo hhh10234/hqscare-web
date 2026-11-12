@@ -79,7 +79,15 @@
           "defaultConfiguration": "development"
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "options": {
+            "coverageInclude": [
+              "src/app/features/input-coordination/**/*.ts",
+              "src/app/core/http/error.interceptor.ts"
+            ],
+            "coverageExclude": ["**/*.spec.ts"],
+            "coverageThresholds": { "statements": 80, "branches": 80, "functions": 80, "lines": 80 }
+          }
         },
         "lint": {
           "builder": "@angular-eslint/builder:lint",

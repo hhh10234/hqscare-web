@@ -31,14 +31,14 @@ describe('Login UI and Accessibility', () => {
       'Đăng nhập HQSCare để quản lý và chăm sóc vườn.',
     'Planting with a plan.': 'Chăm vườn có kế hoạch.',
     'Track tasks, accompany each harvest season.': 'Theo dõi công việc, đồng hành cùng mỗi mùa vụ.',
-    Username: 'Tên đăng nhập',
+    'Username or email': 'Tên đăng nhập hoặc email',
     Password: 'Mật khẩu',
-    'Enter username': 'Nhập tên đăng nhập',
+    'Enter username or email': 'Nhập tên đăng nhập hoặc email',
     'Enter password': 'Nhập mật khẩu',
     'Forgot password?': 'Quên mật khẩu?',
     'Show password': 'Hiện mật khẩu',
     'Hide password': 'Ẩn mật khẩu',
-    'Username is required.': 'Vui lòng nhập tên đăng nhập',
+    'Username or email is required.': 'Vui lòng nhập tên đăng nhập',
     'Password is required.': 'Vui lòng nhập mật khẩu',
     'Error reference code': 'Mã tra cứu lỗi',
     Copy: 'Sao chép',
@@ -126,30 +126,34 @@ describe('Login UI and Accessibility', () => {
     expect(cardTitle?.textContent?.trim()).toBe('Đăng nhập');
   });
 
-  it('should render accessible form labels for Username and Password associated with native inputs', async () => {
+  it('should render accessible form labels for Identifier and Password associated with native inputs', async () => {
     const fixture = await createAndInitComponent();
     const compiled = fixture.nativeElement;
 
-    // 1. Username label association and required asterisk
-    const usernameLabel = compiled.querySelector('app-form-label[for="login-username"] label');
-    const usernameInput = compiled.querySelector('#login-username');
+    // 1. Identifier label association and required asterisk
+    const identifierLabel = compiled.querySelector('app-form-label[for="login-identifier"] label');
+    const identifierInput = compiled.querySelector('#login-identifier');
 
-    expect(usernameLabel).not.toBeNull();
-    expect(usernameInput).not.toBeNull();
-    expect(usernameLabel instanceof HTMLLabelElement).toBe(true);
-    expect(usernameInput instanceof HTMLInputElement).toBe(true);
-    if (usernameLabel instanceof HTMLLabelElement && usernameInput instanceof HTMLInputElement) {
-      expect(usernameLabel.htmlFor).toBe('login-username');
-      expect(usernameLabel.control).toBe(usernameInput);
-      if (usernameInput.labels) {
-        expect(Array.from(usernameInput.labels)).toContain(usernameLabel);
+    expect(identifierLabel).not.toBeNull();
+    expect(identifierInput).not.toBeNull();
+    expect(identifierLabel instanceof HTMLLabelElement).toBe(true);
+    expect(identifierInput instanceof HTMLInputElement).toBe(true);
+    if (
+      identifierLabel instanceof HTMLLabelElement &&
+      identifierInput instanceof HTMLInputElement
+    ) {
+      expect(identifierLabel.htmlFor).toBe('login-identifier');
+      expect(identifierLabel.control).toBe(identifierInput);
+      if (identifierInput.labels) {
+        expect(Array.from(identifierInput.labels)).toContain(identifierLabel);
       }
     }
-    expect(usernameLabel?.textContent).toContain('Tên đăng nhập');
-    const usernameAsterisk = usernameLabel?.querySelector('span[aria-hidden="true"]');
-    expect(usernameAsterisk).not.toBeNull();
-    expect(usernameAsterisk?.textContent?.trim()).toBe('*');
-    expect(usernameAsterisk?.classList.contains('text-[var(--app-danger-text)]')).toBe(true);
+    expect(identifierLabel?.textContent).toContain('Tên đăng nhập hoặc email');
+    expect(identifierInput?.getAttribute('autocomplete')).toBe('username');
+    const identifierAsterisk = identifierLabel?.querySelector('span[aria-hidden="true"]');
+    expect(identifierAsterisk).not.toBeNull();
+    expect(identifierAsterisk?.textContent?.trim()).toBe('*');
+    expect(identifierAsterisk?.classList.contains('text-[var(--app-danger-text)]')).toBe(true);
 
     // 2. Password label association and required asterisk
     const passwordLabel = compiled.querySelector('app-form-label[for="login-password"] label');
@@ -310,79 +314,79 @@ describe('Login UI and Accessibility', () => {
     expect(compiled.querySelector('#password-server-error')).toBeNull();
   });
 
-  it('should apply PrimeNG invalid state on username upon native blur when touched but pristine and clear on valid input', async () => {
+  it('should apply PrimeNG invalid state on identifier upon native blur when touched but pristine and clear on valid input', async () => {
     const fixture = await createAndInitComponent();
     const component = fixture.componentInstance;
     const compiled = fixture.nativeElement;
 
-    const usernameInput = compiled.querySelector('#login-username');
-    expect(usernameInput).not.toBeNull();
+    const identifierInput = compiled.querySelector('#login-identifier');
+    expect(identifierInput).not.toBeNull();
 
     // 1. Initial clean state: untouched, pristine, no invalid class
-    expect(component['loginForm'].controls.username.touched).toBe(false);
-    expect(component['loginForm'].controls.username.pristine).toBe(true);
-    expect(usernameInput?.classList.contains('p-invalid')).toBe(false);
-    expect(usernameInput?.getAttribute('aria-invalid')).toBe('false');
-    expect(compiled.querySelector('#username-required-error')).toBeNull();
+    expect(component['loginForm'].controls.identifier.touched).toBe(false);
+    expect(component['loginForm'].controls.identifier.pristine).toBe(true);
+    expect(identifierInput?.classList.contains('p-invalid')).toBe(false);
+    expect(identifierInput?.getAttribute('aria-invalid')).toBe('false');
+    expect(compiled.querySelector('#identifier-required-error')).toBeNull();
 
-    // 2. Dispatch native focus then blur on username input without typing (touched but pristine)
-    usernameInput?.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
-    usernameInput?.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
+    // 2. Dispatch native focus then blur on identifier input without typing (touched but pristine)
+    identifierInput?.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
+    identifierInput?.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
 
     // Verify touched is true, still pristine, but receives PrimeNG p-invalid and ARIA attributes
-    expect(component['loginForm'].controls.username.touched).toBe(true);
-    expect(component['loginForm'].controls.username.pristine).toBe(true);
-    expect(usernameInput?.classList.contains('p-invalid')).toBe(true);
-    expect(usernameInput?.getAttribute('aria-invalid')).toBe('true');
-    expect(usernameInput?.getAttribute('aria-describedby')).toBe('username-required-error');
+    expect(component['loginForm'].controls.identifier.touched).toBe(true);
+    expect(component['loginForm'].controls.identifier.pristine).toBe(true);
+    expect(identifierInput?.classList.contains('p-invalid')).toBe(true);
+    expect(identifierInput?.getAttribute('aria-invalid')).toBe('true');
+    expect(identifierInput?.getAttribute('aria-describedby')).toBe('identifier-required-error');
 
-    const requiredError = compiled.querySelector('#username-required-error');
+    const requiredError = compiled.querySelector('#identifier-required-error');
     expect(requiredError).not.toBeNull();
     expect(requiredError?.textContent).toContain('Vui lòng nhập tên đăng nhập');
 
-    // 3. Clear error by providing valid username
-    component['loginForm'].controls.username.setValue('orchard_manager');
+    // 3. Clear error by providing valid identifier
+    component['loginForm'].controls.identifier.setValue('orchard_manager');
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(component['loginForm'].controls.username.valid).toBe(true);
-    expect(usernameInput?.classList.contains('p-invalid')).toBe(false);
-    expect(usernameInput?.getAttribute('aria-invalid')).toBe('false');
-    expect(usernameInput?.getAttribute('aria-describedby')).toBeNull();
-    expect(compiled.querySelector('#username-required-error')).toBeNull();
+    expect(component['loginForm'].controls.identifier.valid).toBe(true);
+    expect(identifierInput?.classList.contains('p-invalid')).toBe(false);
+    expect(identifierInput?.getAttribute('aria-invalid')).toBe('false');
+    expect(identifierInput?.getAttribute('aria-describedby')).toBeNull();
+    expect(compiled.querySelector('#identifier-required-error')).toBeNull();
   });
 
   it('should configure PrimeNG default field sizing and toggle centering without overriding sizing utilities, and compact submit button', async () => {
     const fixture = await createAndInitComponent();
     const compiled = fixture.nativeElement;
 
-    const usernameInput = compiled.querySelector('input#login-username');
+    const identifierInput = compiled.querySelector('input#login-identifier');
     const passwordInput = compiled.querySelector('input#login-password');
     const submitButton =
       compiled.querySelector('#login-submit-button button') ??
       compiled.querySelector('#login-submit-button .p-button');
     const toggleElement = compiled.querySelector('[data-app-toggle="password"]');
 
-    expect(usernameInput).not.toBeNull();
+    expect(identifierInput).not.toBeNull();
     expect(passwordInput).not.toBeNull();
     expect(submitButton).not.toBeNull();
     expect(submitButton instanceof HTMLButtonElement).toBe(true);
     expect(toggleElement).not.toBeNull();
 
     // Verify default size: absence of both small and large size classes from PrimeNG
-    expect(usernameInput?.classList.contains('p-inputtext-sm')).toBe(false);
-    expect(usernameInput?.classList.contains('p-inputtext-lg')).toBe(false);
+    expect(identifierInput?.classList.contains('p-inputtext-sm')).toBe(false);
+    expect(identifierInput?.classList.contains('p-inputtext-lg')).toBe(false);
     expect(passwordInput?.classList.contains('p-inputtext-sm')).toBe(false);
     expect(passwordInput?.classList.contains('p-inputtext-lg')).toBe(false);
 
     // Verify absence of arbitrary overriding sizing utilities (min-h-14, py-3, text-base)
-    expect(usernameInput?.classList.contains('min-h-14')).toBe(false);
-    expect(usernameInput?.classList.contains('py-3')).toBe(false);
-    expect(usernameInput?.classList.contains('text-base')).toBe(false);
+    expect(identifierInput?.classList.contains('min-h-14')).toBe(false);
+    expect(identifierInput?.classList.contains('py-3')).toBe(false);
+    expect(identifierInput?.classList.contains('text-base')).toBe(false);
 
     expect(passwordInput?.classList.contains('min-h-14')).toBe(false);
     expect(passwordInput?.classList.contains('py-3')).toBe(false);
@@ -414,7 +418,7 @@ describe('Login UI and Accessibility', () => {
     const compiled = fixture.nativeElement;
 
     component['loginForm'].setValue({
-      username: 'validuser',
+      identifier: 'validuser',
       password: 'SecretPassword123!',
     });
     fixture.detectChanges();
@@ -501,9 +505,9 @@ describe('Login UI and Accessibility', () => {
     const compiled = fixture.nativeElement;
 
     const toggleElement = compiled.querySelector('[data-app-toggle="password"]');
-    const usernameInput = compiled.querySelector('#login-username');
+    const identifierInput = compiled.querySelector('#login-identifier');
     expect(toggleElement).not.toBeNull();
-    expect(usernameInput).not.toBeNull();
+    expect(identifierInput).not.toBeNull();
 
     toggleElement?.dispatchEvent(
       new KeyboardEvent('keydown', {
@@ -513,17 +517,17 @@ describe('Login UI and Accessibility', () => {
       }),
     );
 
-    // Move focus to username input immediately after dispatch, before afterNextRender resolves
-    if (usernameInput instanceof HTMLElement) {
-      usernameInput.focus();
+    // Move focus to identifier input immediately after dispatch, before afterNextRender resolves
+    if (identifierInput instanceof HTMLElement) {
+      identifierInput.focus();
     }
-    expect(document.activeElement).toBe(usernameInput);
+    expect(document.activeElement).toBe(identifierInput);
 
     fixture.detectChanges();
     await fixture.whenStable();
 
     // Verify focus was NOT stolen back to the toggle element
-    expect(document.activeElement).toBe(usernameInput);
+    expect(document.activeElement).toBe(identifierInput);
   });
 
   it('should reactively update toggle aria-label on language switch on the same mounted instance', async () => {
@@ -842,71 +846,71 @@ describe('Login UI and Accessibility', () => {
   });
 
   describe('Standardized @if + p-message field validation errors and ARIA synchronization', () => {
-    describe('Username Field Validation', () => {
-      it('should keep username pristine and untouched without rendering error messages or ARIA descriptors even if synthetic errors exist', async () => {
+    describe('Identifier Field Validation', () => {
+      it('should keep identifier pristine and untouched without rendering error messages or ARIA descriptors even if synthetic errors exist', async () => {
         const fixture = await createAndInitComponent();
         const component = fixture.componentInstance;
         const compiled = fixture.nativeElement;
-        const usernameInput = compiled.querySelector('#login-username');
+        const identifierInput = compiled.querySelector('#login-identifier');
 
         // Initial empty state: pristine, untouched, invalid
-        expect(component['loginForm'].controls.username.pristine).toBe(true);
-        expect(component['loginForm'].controls.username.touched).toBe(false);
-        expect(component['loginForm'].controls.username.invalid).toBe(true);
-        expect(usernameInput?.getAttribute('aria-invalid')).toBe('false');
-        expect(usernameInput?.getAttribute('aria-describedby')).toBeNull();
-        expect(compiled.querySelector('#username-required-error')).toBeNull();
-        expect(compiled.querySelector('#username-server-error')).toBeNull();
+        expect(component['loginForm'].controls.identifier.pristine).toBe(true);
+        expect(component['loginForm'].controls.identifier.touched).toBe(false);
+        expect(component['loginForm'].controls.identifier.invalid).toBe(true);
+        expect(identifierInput?.getAttribute('aria-invalid')).toBe('false');
+        expect(identifierInput?.getAttribute('aria-describedby')).toBeNull();
+        expect(compiled.querySelector('#identifier-required-error')).toBeNull();
+        expect(compiled.querySelector('#identifier-server-error')).toBeNull();
 
         // Synthetic server error while still pristine and untouched
-        component['loginForm'].controls.username.setErrors({ server: 'Account suspended' });
+        component['loginForm'].controls.identifier.setErrors({ server: 'Account suspended' });
         fixture.detectChanges();
         await fixture.whenStable();
 
-        expect(component['loginForm'].controls.username.pristine).toBe(true);
-        expect(component['loginForm'].controls.username.touched).toBe(false);
-        expect(usernameInput?.getAttribute('aria-invalid')).toBe('false');
-        expect(usernameInput?.getAttribute('aria-describedby')).toBeNull();
-        expect(compiled.querySelector('#username-required-error')).toBeNull();
-        expect(compiled.querySelector('#username-server-error')).toBeNull();
+        expect(component['loginForm'].controls.identifier.pristine).toBe(true);
+        expect(component['loginForm'].controls.identifier.touched).toBe(false);
+        expect(identifierInput?.getAttribute('aria-invalid')).toBe('false');
+        expect(identifierInput?.getAttribute('aria-describedby')).toBeNull();
+        expect(compiled.querySelector('#identifier-required-error')).toBeNull();
+        expect(compiled.querySelector('#identifier-server-error')).toBeNull();
 
         // Synthetic multi-error while still pristine and untouched
-        component['loginForm'].controls.username.setErrors({
+        component['loginForm'].controls.identifier.setErrors({
           required: true,
           server: 'Account suspended',
         });
         fixture.detectChanges();
         await fixture.whenStable();
 
-        expect(usernameInput?.getAttribute('aria-invalid')).toBe('false');
-        expect(usernameInput?.getAttribute('aria-describedby')).toBeNull();
-        expect(compiled.querySelector('#username-required-error')).toBeNull();
-        expect(compiled.querySelector('#username-server-error')).toBeNull();
+        expect(identifierInput?.getAttribute('aria-invalid')).toBe('false');
+        expect(identifierInput?.getAttribute('aria-describedby')).toBeNull();
+        expect(compiled.querySelector('#identifier-required-error')).toBeNull();
+        expect(compiled.querySelector('#identifier-server-error')).toBeNull();
       });
 
-      it('should display required p-message on username when dirty and untouched, with correct Message inputs and ARIA descriptors', async () => {
+      it('should display required p-message on identifier when dirty and untouched, with correct Message inputs and ARIA descriptors', async () => {
         const fixture = await createAndInitComponent();
         const component = fixture.componentInstance;
         const compiled = fixture.nativeElement;
-        const usernameInput = compiled.querySelector('input#login-username');
-        expect(usernameInput).not.toBeNull();
+        const identifierInput = compiled.querySelector('input#login-identifier');
+        expect(identifierInput).not.toBeNull();
 
         // Dispatch native input event to make control dirty without blurring (untouched)
-        if (usernameInput instanceof HTMLInputElement) {
-          usernameInput.value = 'typed_then_cleared';
-          usernameInput.dispatchEvent(new Event('input', { bubbles: true }));
-          usernameInput.value = '';
-          usernameInput.dispatchEvent(new Event('input', { bubbles: true }));
+        if (identifierInput instanceof HTMLInputElement) {
+          identifierInput.value = 'typed_then_cleared';
+          identifierInput.dispatchEvent(new Event('input', { bubbles: true }));
+          identifierInput.value = '';
+          identifierInput.dispatchEvent(new Event('input', { bubbles: true }));
         }
         fixture.detectChanges();
         await fixture.whenStable();
         fixture.detectChanges();
 
-        expect(component['loginForm'].controls.username.dirty).toBe(true);
-        expect(component['loginForm'].controls.username.touched).toBe(false);
-        expect(component['loginForm'].controls.username.invalid).toBe(true);
+        expect(component['loginForm'].controls.identifier.dirty).toBe(true);
+        expect(component['loginForm'].controls.identifier.touched).toBe(false);
+        expect(component['loginForm'].controls.identifier.invalid).toBe(true);
 
-        const msgElement = compiled.querySelector('#username-required-error');
+        const msgElement = compiled.querySelector('#identifier-required-error');
         expect(msgElement).not.toBeNull();
         expect(msgElement?.tagName).toBe('P-MESSAGE');
         expect(msgElement?.getAttribute('role')).toBe('alert');
@@ -914,7 +918,7 @@ describe('Login UI and Accessibility', () => {
         expect(msgElement?.classList.contains('inline-block')).toBe(true);
         expect(msgElement?.textContent?.trim()).toBe('Vui lòng nhập tên đăng nhập');
 
-        const msgDebug = fixture.debugElement.query(By.css('#username-required-error'));
+        const msgDebug = fixture.debugElement.query(By.css('#identifier-required-error'));
         expect(msgDebug).not.toBeNull();
         const msgInstance = msgDebug.componentInstance;
         expect(msgInstance instanceof Message).toBe(true);
@@ -924,59 +928,59 @@ describe('Login UI and Accessibility', () => {
           expect(msgInstance.size).toBe('small');
         }
 
-        expect(usernameInput?.getAttribute('aria-invalid')).toBe('true');
-        expect(usernameInput?.getAttribute('aria-describedby')).toBe('username-required-error');
+        expect(identifierInput?.getAttribute('aria-invalid')).toBe('true');
+        expect(identifierInput?.getAttribute('aria-describedby')).toBe('identifier-required-error');
       });
 
-      it('should display required p-message on username when touched and pristine via native blur', async () => {
+      it('should display required p-message on identifier when touched and pristine via native blur', async () => {
         const fixture = await createAndInitComponent();
         const component = fixture.componentInstance;
         const compiled = fixture.nativeElement;
-        const usernameInput = compiled.querySelector('#login-username');
+        const identifierInput = compiled.querySelector('#login-identifier');
 
-        usernameInput?.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
-        usernameInput?.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
+        identifierInput?.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
+        identifierInput?.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
         fixture.detectChanges();
         await fixture.whenStable();
         fixture.detectChanges();
 
-        expect(component['loginForm'].controls.username.touched).toBe(true);
-        expect(component['loginForm'].controls.username.pristine).toBe(true);
-        expect(component['loginForm'].controls.username.invalid).toBe(true);
+        expect(component['loginForm'].controls.identifier.touched).toBe(true);
+        expect(component['loginForm'].controls.identifier.pristine).toBe(true);
+        expect(component['loginForm'].controls.identifier.invalid).toBe(true);
 
-        const msgElement = compiled.querySelector('#username-required-error');
+        const msgElement = compiled.querySelector('#identifier-required-error');
         expect(msgElement).not.toBeNull();
         expect(msgElement?.tagName).toBe('P-MESSAGE');
         expect(msgElement?.textContent?.trim()).toBe('Vui lòng nhập tên đăng nhập');
 
-        expect(usernameInput?.getAttribute('aria-invalid')).toBe('true');
-        expect(usernameInput?.getAttribute('aria-describedby')).toBe('username-required-error');
+        expect(identifierInput?.getAttribute('aria-invalid')).toBe('true');
+        expect(identifierInput?.getAttribute('aria-describedby')).toBe('identifier-required-error');
       });
 
-      it('should render server-only error message on username when invalid and touched or dirty', async () => {
+      it('should render server-only error message on identifier when invalid and touched or dirty', async () => {
         const fixture = await createAndInitComponent();
         const component = fixture.componentInstance;
         const compiled = fixture.nativeElement;
-        const usernameInput = compiled.querySelector('#login-username');
+        const identifierInput = compiled.querySelector('#login-identifier');
 
         // Provide value so required validator passes, then mark touched and set server error
-        component['loginForm'].controls.username.setValue('john_doe');
-        usernameInput?.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
-        usernameInput?.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
-        component['loginForm'].controls.username.setErrors({
-          server: 'Invalid username credentials',
+        component['loginForm'].controls.identifier.setValue('john_doe');
+        identifierInput?.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
+        identifierInput?.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
+        component['loginForm'].controls.identifier.setErrors({
+          server: 'Invalid identifier credentials',
         });
         fixture.detectChanges();
         await fixture.whenStable();
         fixture.detectChanges();
 
-        expect(compiled.querySelector('#username-required-error')).toBeNull();
-        const serverMsg = compiled.querySelector('#username-server-error');
+        expect(compiled.querySelector('#identifier-required-error')).toBeNull();
+        const serverMsg = compiled.querySelector('#identifier-server-error');
         expect(serverMsg).not.toBeNull();
         expect(serverMsg?.tagName).toBe('P-MESSAGE');
-        expect(serverMsg?.textContent?.trim()).toBe('Invalid username credentials');
+        expect(serverMsg?.textContent?.trim()).toBe('Invalid identifier credentials');
 
-        const msgDebug = fixture.debugElement.query(By.css('#username-server-error'));
+        const msgDebug = fixture.debugElement.query(By.css('#identifier-server-error'));
         expect(msgDebug).not.toBeNull();
         const msgInstance = msgDebug.componentInstance;
         expect(msgInstance instanceof Message).toBe(true);
@@ -986,20 +990,20 @@ describe('Login UI and Accessibility', () => {
           expect(msgInstance.size).toBe('small');
         }
 
-        expect(usernameInput?.getAttribute('aria-invalid')).toBe('true');
-        expect(usernameInput?.getAttribute('aria-describedby')).toBe('username-server-error');
+        expect(identifierInput?.getAttribute('aria-invalid')).toBe('true');
+        expect(identifierInput?.getAttribute('aria-describedby')).toBe('identifier-server-error');
       });
 
-      it('should render both required and server p-messages simultaneously on username with space-separated token list in aria-describedby and verify all IDs exist', async () => {
+      it('should render both required and server p-messages simultaneously on identifier with space-separated token list in aria-describedby and verify all IDs exist', async () => {
         const fixture = await createAndInitComponent();
         const component = fixture.componentInstance;
         const compiled = fixture.nativeElement;
-        const usernameInput = compiled.querySelector('#login-username');
+        const identifierInput = compiled.querySelector('#login-identifier');
 
         // Trigger touched and set synthetic multi-error
-        usernameInput?.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
-        usernameInput?.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
-        component['loginForm'].controls.username.setErrors({
+        identifierInput?.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
+        identifierInput?.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
+        component['loginForm'].controls.identifier.setErrors({
           required: true,
           server: 'Account suspended by administrator',
         });
@@ -1007,15 +1011,15 @@ describe('Login UI and Accessibility', () => {
         await fixture.whenStable();
         fixture.detectChanges();
 
-        const reqMsg = compiled.querySelector('#username-required-error');
-        const srvMsg = compiled.querySelector('#username-server-error');
+        const reqMsg = compiled.querySelector('#identifier-required-error');
+        const srvMsg = compiled.querySelector('#identifier-server-error');
         expect(reqMsg).not.toBeNull();
         expect(srvMsg).not.toBeNull();
         expect(reqMsg?.tagName).toBe('P-MESSAGE');
         expect(srvMsg?.tagName).toBe('P-MESSAGE');
 
-        const describedBy = usernameInput?.getAttribute('aria-describedby');
-        expect(describedBy).toBe('username-required-error username-server-error');
+        const describedBy = identifierInput?.getAttribute('aria-describedby');
+        expect(describedBy).toBe('identifier-required-error identifier-server-error');
 
         // Verify every referenced ID in the space-separated list exists in DOM
         const ids = (describedBy ?? '').split(' ');
@@ -1025,16 +1029,16 @@ describe('Login UI and Accessibility', () => {
         }
       });
 
-      it('should cleanly transition username from multi-error to single error to zero errors without orphan or stale ARIA references', async () => {
+      it('should cleanly transition identifier from multi-error to single error to zero errors without orphan or stale ARIA references', async () => {
         const fixture = await createAndInitComponent();
         const component = fixture.componentInstance;
         const compiled = fixture.nativeElement;
-        const usernameInput = compiled.querySelector('#login-username');
+        const identifierInput = compiled.querySelector('#login-identifier');
 
         // Step 1: Start with multi-error
-        usernameInput?.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
-        usernameInput?.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
-        component['loginForm'].controls.username.setErrors({
+        identifierInput?.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
+        identifierInput?.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
+        component['loginForm'].controls.identifier.setErrors({
           required: true,
           server: 'Initial server validation failure',
         });
@@ -1042,33 +1046,33 @@ describe('Login UI and Accessibility', () => {
         await fixture.whenStable();
         fixture.detectChanges();
 
-        expect(usernameInput?.getAttribute('aria-describedby')).toBe(
-          'username-required-error username-server-error',
+        expect(identifierInput?.getAttribute('aria-describedby')).toBe(
+          'identifier-required-error identifier-server-error',
         );
 
         // Step 2: Transition from 2 errors to 1 error (server only)
-        component['loginForm'].controls.username.setErrors({
+        component['loginForm'].controls.identifier.setErrors({
           server: 'Initial server validation failure',
         });
         fixture.detectChanges();
         await fixture.whenStable();
         fixture.detectChanges();
 
-        expect(compiled.querySelector('#username-required-error')).toBeNull();
-        expect(compiled.querySelector('#username-server-error')).not.toBeNull();
-        expect(usernameInput?.getAttribute('aria-describedby')).toBe('username-server-error');
+        expect(compiled.querySelector('#identifier-required-error')).toBeNull();
+        expect(compiled.querySelector('#identifier-server-error')).not.toBeNull();
+        expect(identifierInput?.getAttribute('aria-describedby')).toBe('identifier-server-error');
 
         // Step 3: Transition to 0 errors (valid input)
-        component['loginForm'].controls.username.setValue('valid_orchard_admin');
-        component['loginForm'].controls.username.setErrors(null);
+        component['loginForm'].controls.identifier.setValue('valid_orchard_admin');
+        component['loginForm'].controls.identifier.setErrors(null);
         fixture.detectChanges();
         await fixture.whenStable();
         fixture.detectChanges();
 
-        expect(compiled.querySelector('#username-required-error')).toBeNull();
-        expect(compiled.querySelector('#username-server-error')).toBeNull();
-        expect(usernameInput?.getAttribute('aria-invalid')).toBe('false');
-        expect(usernameInput?.getAttribute('aria-describedby')).toBeNull();
+        expect(compiled.querySelector('#identifier-required-error')).toBeNull();
+        expect(compiled.querySelector('#identifier-server-error')).toBeNull();
+        expect(identifierInput?.getAttribute('aria-invalid')).toBe('false');
+        expect(identifierInput?.getAttribute('aria-describedby')).toBeNull();
       });
     });
 

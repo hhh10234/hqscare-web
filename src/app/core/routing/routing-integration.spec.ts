@@ -616,3 +616,107 @@ describe('UC-010–013 actual guard metadata', () => {
     }
   });
 });
+
+describe('FE-01 actual lazy catalog route', () => {
+  it('loads the production page and retains registry identity and actual guards', async () => {
+    const { INPUT_COORDINATION_ROUTES } =
+      await import('@features/input-coordination/input-coordination.routes');
+    const route = INPUT_COORDINATION_ROUTES.find(
+      (item) => item.path === ROUTES_REGISTRY.inputProducts.path,
+    );
+    expect(INPUT_COORDINATION_ROUTES).toHaveLength(7);
+    expect(route?.path).toBe('input-products');
+    expect(route?.data?.['routeItem']).toBe(ROUTES_REGISTRY.inputProducts);
+    expect(route?.data?.['roles']).toBe(ROUTES_REGISTRY.inputProducts.role);
+    expect(route?.canActivate).toContain(authGuard);
+    const { InputProducts } =
+      await import('@features/input-coordination/input-products/input-products');
+    const loader = route?.loadComponent;
+    if (!loader) throw new Error('Missing catalog loader');
+    expect(await TestBed.runInInjectionContext(() => loader())).toBe(InputProducts);
+  });
+  it.each(['CooperativeRepresentative', 'OrchardOwner', 'Admin', null])(
+    'checks deep-link access for role %s with the real guard',
+    async (role) => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            routeFor(ROUTES_REGISTRY.inputProducts, {
+              loadComponent: () => Promise.resolve(TestProtectedComponent),
+            }),
+            routeFor(ROUTES_REGISTRY.forbidden, {
+              loadComponent: () => Promise.resolve(TestProtectedComponent),
+            }),
+            routeFor(ROUTES_REGISTRY.login, {
+              loadComponent: () => Promise.resolve(TestProtectedComponent),
+            }),
+          ]),
+          {
+            provide: AuthService,
+            useValue: {
+              sessionState: signal(role ? 'authenticated' : 'anonymous'),
+              role: signal(role),
+              bootstrap: vi.fn().mockResolvedValue(undefined),
+            },
+          },
+        ],
+      });
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl('/input-products');
+      const url = TestBed.inject(Router).url;
+      expect(url).toBe(
+        role === 'Admin'
+          ? '/403'
+          : role
+            ? '/input-products'
+            : '/auth/login?returnUrl=%2Finput-products',
+      );
+    },
+  );
+});
+
+describe.each([
+  ROUTES_REGISTRY.inputCampaignCoordination,
+  ROUTES_REGISTRY.inputCampaignPurchase,
+  ROUTES_REGISTRY.inputCampaignAllocations,
+])('FE-01 actual cooperative guard $path', (item) => {
+  it.each(['CooperativeRepresentative', 'OrchardOwner', 'Admin', null])(
+    'checks cooperative deep-link access for role %s',
+    async (role) => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            routeFor(item, {
+              loadComponent: () => Promise.resolve(TestProtectedComponent),
+            }),
+            routeFor(ROUTES_REGISTRY.forbidden, {
+              loadComponent: () => Promise.resolve(TestProtectedComponent),
+            }),
+            routeFor(ROUTES_REGISTRY.login, {
+              loadComponent: () => Promise.resolve(TestProtectedComponent),
+            }),
+          ]),
+          {
+            provide: AuthService,
+            useValue: {
+              sessionState: signal(role ? 'authenticated' : 'anonymous'),
+              role: signal(role),
+              bootstrap: vi.fn().mockResolvedValue(undefined),
+            },
+          },
+        ],
+      });
+      const harness = await RouterTestingHarness.create();
+      const target = item.router.replace(':id', '11111111-1111-4111-8111-111111111111');
+      await harness.navigateByUrl(target);
+      const url = TestBed.inject(Router).url;
+      expect(url).toBe(
+        role === 'CooperativeRepresentative'
+          ? target
+          : role
+            ? '/403'
+            : '/auth/login?returnUrl=' + encodeURIComponent(target),
+      );
+    },
+  );
+});

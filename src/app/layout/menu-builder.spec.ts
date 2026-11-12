@@ -58,8 +58,10 @@ describe('menu-builder', () => {
       '/catalogs/fruit-types',
       '/catalogs/varieties',
       '/catalogs/units',
+      '/input-products',
+      '/input-campaigns',
     ]);
-    expect(items).toHaveLength(7);
+    expect(items).toHaveLength(9);
 
     const homeItem = items.find((i) => i.routerLink === '/home');
     expect(homeItem).toBeDefined();

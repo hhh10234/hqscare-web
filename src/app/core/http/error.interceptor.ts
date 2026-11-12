@@ -7,6 +7,8 @@ import {
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import {
+  FEATURE_FORM_ERRORS,
+  FEATURE_REQUEST_OWNERSHIP,
   IS_LOGOUT_REQUEST,
   ORIGIN_SESSION_EPOCH,
   RESET_REQUEST_OWNERSHIP,
@@ -100,6 +102,19 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const isLogoutReq = req.context.get(IS_LOGOUT_REQUEST);
 
   /**
+   * Checks notification ownership without changing authentication error handling.
+   * @returns {boolean} Whether the feature still owns this request's presentation.
+   */
+  const checkFeatureOwnership = (): boolean => {
+    const ownsRequest = req.context.get(FEATURE_REQUEST_OWNERSHIP);
+    try {
+      return ownsRequest === null || ownsRequest();
+    } catch {
+      return false;
+    }
+  };
+
+  /**
    * Safely retrieves a localized string from TranslateService.
    * If TranslateService is absent, returns the English key directly.
    *
@@ -122,7 +137,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
    * @param action - Callback invoked with the settled language state to display the toast message.
    */
   const scheduleToast = (action: (settlement: SettlementState) => void): void => {
-    if (!messageService || !translate || !checkResetOwnership()) {
+    if (!messageService || !translate || !checkResetOwnership() || !checkFeatureOwnership()) {
       return;
     }
     if (!languageService) {
@@ -144,6 +159,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           !settlement ||
           settlement.status === 'all-failed' ||
           !checkResetOwnership() ||
+          !checkFeatureOwnership() ||
           (!isLogoutReq && checkSessionEpochDiscard())
         ) {
           return;
@@ -225,6 +241,16 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
       }
 
       // G. Classification for Caller / Presentation Layer
+
+      const isPublicAuthEndpoint =
+        pathname === '/api/auth/login' || pathname === '/api/auth/register' || isResetEndpoint;
+      if (
+        !isPublicAuthEndpoint &&
+        req.context.get(FEATURE_FORM_ERRORS) &&
+        (err.status === 400 || err.status === 404 || err.status === 409)
+      ) {
+        return throwError(() => err);
+      }
 
       // HTTP 400 Bad Request
       if (err.status === 400) {

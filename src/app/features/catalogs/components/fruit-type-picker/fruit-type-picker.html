@@ -1,14 +1,18 @@
 <div class="flex flex-col gap-2">
   <label [for]="inputId() + '-search'">{{ 'Search fruit types' | translate }}</label>
-  <div class="flex flex-wrap gap-2">
+  <div class="flex gap-2">
     <input
       pInputText
       [id]="inputId() + '-search'"
       [formControl]="search"
       maxlength="100"
+      class="min-w-0 flex-1"
       [readonly]="disabled()"
     /><p-button
       type="button"
+      icon="pi pi-search"
+      severity="secondary"
+      [outlined]="true"
       [label]="'Search' | translate"
       [disabled]="disabled() || loading()"
       (onClick)="load(true)"
@@ -16,6 +20,7 @@
   </div>
   <p-select
     [inputId]="inputId()"
+    class="w-full"
     [options]="options()"
     optionLabel="name"
     optionValue="id"

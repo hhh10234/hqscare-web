@@ -4,6 +4,7 @@
 export interface AuthResponseDto {
   accessToken: string;
   expiresAt: string;
+  mustChangePassword: boolean;
   refreshToken: string;
   role: string;
 }

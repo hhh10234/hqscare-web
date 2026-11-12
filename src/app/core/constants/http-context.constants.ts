@@ -3,6 +3,9 @@ import { HttpContextToken } from '@angular/common/http';
 /** Delegates business errors to a feature form after session safety checks. */
 export const FEATURE_FORM_ERRORS = new HttpContextToken<boolean>(() => false);
 
+/** Checks feature request ownership before scheduling and displaying deferred notifications. */
+export const FEATURE_REQUEST_OWNERSHIP = new HttpContextToken<(() => boolean) | null>(() => null);
+
 /**
  * Context token indicating whether the request is a logout operation.
  * Used to coordinate between AuthService and HTTP interceptors.

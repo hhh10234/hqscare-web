@@ -1,0 +1,296 @@
+@if (sessionValid()) {
+  <section class="flex min-w-0 flex-col gap-6" aria-labelledby="coordination-heading">
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <div class="flex min-w-0 gap-4">
+        <span
+          class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-highlight text-primary"
+          aria-hidden="true"
+          ><i class="pi pi-sliders-h text-xl"></i
+        ></span>
+        <div>
+          <p class="mb-1 text-sm text-muted-color">{{ 'Input coordination' | translate }}</p>
+          <h1 id="coordination-heading" class="text-2xl font-semibold tracking-tight">
+            {{ 'Cooperative coordination' | translate }}
+          </h1>
+          <p class="mt-2 max-w-2xl text-muted-color">
+            {{ 'Review member demand, confirm purchases and coordinate allocations.' | translate }}
+          </p>
+        </div>
+      </div>
+      @if (detailUrl(); as url) {
+        <a
+          pButton
+          severity="secondary"
+          [outlined]="true"
+          [routerLink]="url"
+          [queryParams]="context()"
+          >{{ 'View purchase round' | translate }}</a
+        >
+      }
+    </header>
+    @if (loading()) {
+      <p aria-live="polite">{{ 'Loading…' | translate }}</p>
+    }
+    @if (failure(); as error) {
+      <p-message severity="error"
+        >{{ error.key | translate }}
+        @if (error.traceId) {
+          {{ 'Reference: {{traceId}}' | translate: { traceId: error.traceId } }}
+        }</p-message
+      ><p-button [label]="'Retry' | translate" (onClick)="load()" />
+    }
+    @if (campaign(); as current) {
+      <div
+        class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900"
+      >
+        <div>
+          <h2 class="text-lg font-semibold">{{ current.campaignName }}</h2>
+          <div class="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted-color">
+            <p-tag [value]="statuses[current.effectiveStatus] | translate" /><span
+              >{{ 'Registration deadline' | translate }}:
+              {{ current.registrationDeadline | date: 'dd/MM/yyyy' }}</span
+            ><span
+              >{{ 'Server business date' | translate }}:
+              {{ current.serverBusinessDate | date: 'dd/MM/yyyy' }}</span
+            >
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          @if (canPurchase() && purchaseUrl(); as url) {
+            <a pButton [routerLink]="url" [queryParams]="context()">{{
+              'Confirm purchase' | translate
+            }}</a>
+          }
+          @if (canAllocate() && allocationUrl(); as url) {
+            <a pButton [routerLink]="url" [queryParams]="context()">{{
+              'Manage allocations' | translate
+            }}</a>
+          }
+        </div>
+      </div>
+    }
+    @if (invalidQuery()) {
+      <p-message severity="warn">{{
+        'The page filters are invalid. Reset them to continue.' | translate
+      }}</p-message
+      ><p-button [label]="'Reset' | translate" (onClick)="reset('all')" />
+    } @else if (campaign()) {
+      <section
+        class="min-w-0 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
+        aria-labelledby="summary-heading"
+      >
+        <header
+          class="flex flex-wrap items-center justify-between gap-3 border-b border-surface p-5"
+        >
+          <div>
+            <h2 id="summary-heading" class="text-lg font-semibold">
+              {{ 'Demand by material' | translate }}
+            </h2>
+            <p class="mt-1 text-sm text-muted-color">
+              {{
+                'Quantities are grouped by item and unit. Different units are not added together.'
+                  | translate
+              }}
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <p-button
+              severity="secondary"
+              [outlined]="true"
+              [label]="'Choose a campaign item' | translate"
+              (onClick)="picker.set({ kind: 'campaignItem', region: 'Summary' })"
+            /><p-button
+              severity="secondary"
+              [text]="true"
+              [label]="'Reset' | translate"
+              (onClick)="reset('Summary')"
+            />
+          </div>
+        </header>
+        <div class="p-5" aria-live="polite">
+          @if (summaryFailure(); as error) {
+            <p-message severity="error">{{ error.key | translate }}</p-message
+            ><p-button [label]="'Retry' | translate" (onClick)="loadSummary()" />
+          } @else {
+            <app-table
+              [data]="summary()"
+              [columns]="translatedSummaryColumns()"
+              rowKey="id"
+              [loading]="summaryLoading()"
+              [locale]="language.currentLang()"
+              [ariaLabel]="'Demand by material' | translate"
+              [emptyMessage]="'No matching records.' | translate"
+            >
+              <ng-template appTableCell="requestedTotal" [appTableCellType]="summary()" let-row>
+                @if (row.requestedTotal === null) {
+                  <span>{{ 'Not recorded' | translate }}</span>
+                } @else {
+                  {{ row.requestedTotal | number: '1.0-4' : language.currentLang() }}
+                }
+              </ng-template>
+              <ng-template appTableCell="purchasedQuantity" [appTableCellType]="summary()" let-row>
+                @if (row.purchasedQuantity === null) {
+                  <span>{{ 'Not recorded' | translate }}</span>
+                } @else {
+                  {{ row.purchasedQuantity | number: '1.0-4' : language.currentLang() }}
+                }
+              </ng-template>
+              <ng-template appTableCell="allocatedTotal" [appTableCellType]="summary()" let-row>
+                @if (row.allocatedTotal === null) {
+                  <span>{{ 'Not recorded' | translate }}</span>
+                } @else {
+                  {{ row.allocatedTotal | number: '1.0-4' : language.currentLang() }}
+                }
+              </ng-template>
+              <ng-template
+                appTableCell="unallocatedQuantity"
+                [appTableCellType]="summary()"
+                let-row
+              >
+                @if (row.unallocatedQuantity === null) {
+                  <span>{{ 'Not recorded' | translate }}</span>
+                } @else {
+                  {{ row.unallocatedQuantity | number: '1.0-4' : language.currentLang() }}
+                }
+              </ng-template>
+              <ng-template
+                appTableCell="supplierReceivedTotal"
+                [appTableCellType]="summary()"
+                let-row
+              >
+                @if (row.supplierReceivedTotal === null) {
+                  <span>{{ 'Not recorded' | translate }}</span>
+                } @else {
+                  {{ row.supplierReceivedTotal | number: '1.0-4' : language.currentLang() }}
+                }
+              </ng-template>
+              <ng-template appTableCell="handedOverTotal" [appTableCellType]="summary()" let-row>
+                @if (row.handedOverTotal === null) {
+                  <span>{{ 'Not recorded' | translate }}</span>
+                } @else {
+                  {{ row.handedOverTotal | number: '1.0-4' : language.currentLang() }}
+                }
+              </ng-template>
+              <ng-template
+                appTableCell="confirmedReceivedTotal"
+                [appTableCellType]="summary()"
+                let-row
+              >
+                @if (row.confirmedReceivedTotal === null) {
+                  <span>{{ 'Not recorded' | translate }}</span>
+                } @else {
+                  {{ row.confirmedReceivedTotal | number: '1.0-4' : language.currentLang() }}
+                }
+              </ng-template>
+              <ng-template
+                appTableCell="remainingSupplierStock"
+                [appTableCellType]="summary()"
+                let-row
+              >
+                @if (row.remainingSupplierStock === null) {
+                  <span>{{ 'Not recorded' | translate }}</span>
+                } @else {
+                  {{ row.remainingSupplierStock | number: '1.0-4' : language.currentLang() }}
+                }
+              </ng-template>
+            </app-table>
+          }
+          @if (summaryMetadata(); as metadata) {
+            <app-pagination
+              [listName]="'Campaign items' | translate"
+              [totalRecords]="metadata.totalCount"
+              [pageSize]="summaryQuery().pageSize"
+              [pageIndex]="summaryQuery().pageNumber - 1"
+              (pageChange)="paginate($event, 'Summary')"
+            />
+          }
+        </div>
+      </section>
+      <section
+        class="min-w-0 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
+        aria-labelledby="demands-heading"
+      >
+        <header
+          class="flex flex-wrap items-center justify-between gap-3 border-b border-surface p-5"
+        >
+          <h2 id="demands-heading" class="text-lg font-semibold">
+            {{ 'Member demands' | translate }}
+          </h2>
+          <div class="flex flex-wrap gap-2">
+            <p-button
+              severity="secondary"
+              [outlined]="true"
+              [label]="'Choose a campaign item' | translate"
+              (onClick)="picker.set({ kind: 'campaignItem', region: 'Demand' })"
+            /><p-button
+              severity="secondary"
+              [outlined]="true"
+              [label]="'Choose an orchard' | translate"
+              (onClick)="picker.set({ kind: 'orchard', region: 'Demand' })"
+            /><p-button
+              severity="secondary"
+              [text]="true"
+              [label]="'Reset' | translate"
+              (onClick)="reset('Demand')"
+            />
+          </div>
+        </header>
+        <div class="p-5" aria-live="polite">
+          @if (demandFailure(); as error) {
+            <p-message severity="error">{{ error.key | translate }}</p-message
+            ><p-button [label]="'Retry' | translate" (onClick)="loadDemands()" />
+          } @else {
+            @if (labelFailure()) {
+              <p-message severity="warn">{{
+                'Some item labels could not be loaded. Retry before editing.' | translate
+              }}</p-message
+              ><p-button [label]="'Retry' | translate" (onClick)="loadDemands()" />
+            }
+            <app-table
+              [data]="demands()"
+              [columns]="translatedDemandColumns()"
+              rowKey="id"
+              [loading]="demandLoading()"
+              [locale]="language.currentLang()"
+              [ariaLabel]="'Member demands' | translate"
+              [emptyMessage]="'No matching records.' | translate"
+            >
+              <ng-template appTableCell="item" [appTableCellType]="demands()" let-row>
+                @if (labels().get(row.campaignItemId); as label) {
+                  {{ label.productName }} · {{ label.unitName }}
+                } @else {
+                  {{ 'Item label unavailable' | translate }}
+                }
+              </ng-template>
+              <ng-template appTableCell="allocated" [appTableCellType]="demands()" let-row>
+                @if (row.allocatedQuantity === null) {
+                  {{ 'Not allocated' | translate }}
+                } @else {
+                  {{ row.allocatedQuantity | number: '1.0-4' : language.currentLang() }}
+                }
+              </ng-template>
+            </app-table>
+          }
+          @if (demandMetadata(); as metadata) {
+            <app-pagination
+              [listName]="'Member demands' | translate"
+              [totalRecords]="metadata.totalCount"
+              [pageSize]="demandQuery().pageSize"
+              [pageIndex]="demandQuery().pageNumber - 1"
+              (pageChange)="paginate($event, 'Demand')"
+            />
+          }
+        </div>
+      </section>
+    }
+    @if (picker(); as current) {
+      <app-coordination-scope-picker
+        [campaignId]="id()"
+        [kind]="current.kind"
+        [owner]="ownsPicker"
+        (selected)="selectScope($event)"
+        (closed)="picker.set(null)"
+      />
+    }
+  </section>
+}

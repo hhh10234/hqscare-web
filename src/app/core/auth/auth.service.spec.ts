@@ -1,3 +1,7 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ApiConfiguration } from '@api/api-configuration';
+import { authLogin } from '@api/fn/auth/auth-login';
 import { computed } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -121,6 +125,7 @@ describe('AuthService', () => {
       vi.spyOn(tabSync, 'requestTokenAnswer').mockResolvedValue(null);
 
       const fakeResponse: AuthResponseDto = {
+        mustChangePassword: false,
         accessToken: 'new-acc-tok',
         refreshToken: 'new-ref-tok',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -178,6 +183,7 @@ describe('AuthService', () => {
   describe('Login Flow & T9 Recovery Sequence', () => {
     it('should successfully login and execute 7-step recovery sequence under lock', async () => {
       const loginResponse: AuthResponseDto = {
+        mustChangePassword: false,
         accessToken: 'acc-login-123',
         refreshToken: 'ref-login-456',
         expiresAt: new Date(Date.now() + 120000).toISOString(),
@@ -188,10 +194,13 @@ describe('AuthService', () => {
       const broadcastSpy = vi.spyOn(tabSync, 'broadcast');
 
       const result = await service.login({
-        username: 'testuser',
+        identifier: 'testuser',
         password: 'Password123!',
       });
 
+      expect(apiMock.invoke).toHaveBeenCalledWith(authLogin, {
+        body: { identifier: 'testuser', password: 'Password123!' },
+      });
       expect(result).toEqual(loginResponse);
       expect(service.sessionState()).toBe('authenticated');
       expect(service.isAuthenticated()).toBe(true);
@@ -213,21 +222,23 @@ describe('AuthService', () => {
       });
       apiMock.invoke.mockReturnValueOnce(firstPromise);
 
-      const p1 = service.login({ username: 'user1', password: 'pwd' });
+      const p1 = service.login({ identifier: 'user1', password: 'pwd' });
 
       // Start second login before first resolves
       const secondResponse: AuthResponseDto = {
+        mustChangePassword: false,
         accessToken: 'acc-2',
         refreshToken: 'ref-2',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
         role: 'OrchardOwner',
       };
       apiMock.invoke.mockResolvedValueOnce(secondResponse);
-      const p2 = service.login({ username: 'user2', password: 'pwd' });
+      const p2 = service.login({ identifier: 'user2', password: 'pwd' });
 
       // Resolve first
       if (resolveFirst) {
         resolveFirst({
+          mustChangePassword: false,
           accessToken: 'acc-1',
           refreshToken: 'ref-1',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -247,13 +258,14 @@ describe('AuthService', () => {
       });
       apiMock.invoke.mockReturnValue(loginPromise);
 
-      const p = service.login({ username: 'u', password: 'p' });
+      const p = service.login({ identifier: 'u', password: 'p' });
 
       // Simulate epoch change while in flight (e.g. from logout or other tab)
       tokenStorage.setSharedEpoch(5);
 
       if (resolveLogin) {
         resolveLogin({
+          mustChangePassword: false,
           accessToken: 'acc',
           refreshToken: 'ref',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -271,11 +283,12 @@ describe('AuthService', () => {
       });
       apiMock.invoke.mockReturnValue(loginPromise);
 
-      const p = service.login({ username: 'u', password: 'p' });
+      const p = service.login({ identifier: 'u', password: 'p' });
 
       service.cancelAllAttempts();
       if (resolveLogin) {
         resolveLogin({
+          mustChangePassword: false,
           accessToken: 'acc',
           refreshToken: 'ref',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -290,12 +303,13 @@ describe('AuthService', () => {
   describe('Token Refresh Flow (T2, Single-Flight & Recovery)', () => {
     it('should return existing token if unexpired and valid in memory', async () => {
       apiMock.invoke.mockResolvedValue({
+        mustChangePassword: false,
         accessToken: 'cached-acc',
         refreshToken: 'cached-rt',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
         role: 'OrchardOwner',
       });
-      await service.login({ username: 'testuser', password: 'Password123!' });
+      await service.login({ identifier: 'testuser', password: 'Password123!' });
 
       apiMock.invoke.mockClear();
 
@@ -324,6 +338,7 @@ describe('AuthService', () => {
 
       if (resolveApi) {
         resolveApi({
+          mustChangePassword: false,
           accessToken: 'concurrent-acc',
           refreshToken: 'concurrent-new-rt',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -351,6 +366,7 @@ describe('AuthService', () => {
       tokenStorage.setTokenVersion(1);
 
       apiMock.invoke.mockResolvedValue({
+        mustChangePassword: false,
         accessToken: 'new-acc',
         refreshToken: 'corrupt-new-rt',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -368,12 +384,13 @@ describe('AuthService', () => {
   describe('Standardized 5-Step Logout Sequence (R10, T7)', () => {
     it('should execute Happy Path logout with exactly 1 HTTP request and snapshot credentials', async () => {
       apiMock.invoke.mockResolvedValueOnce({
+        mustChangePassword: false,
         accessToken: 'valid-snapshot-access',
         refreshToken: 'valid-snapshot-refresh',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
         role: 'OrchardOwner',
       });
-      await service.login({ username: 'user1', password: 'pwd' });
+      await service.login({ identifier: 'user1', password: 'pwd' });
 
       const currentEpoch = service.currentEpoch;
       apiMock.invoke.mockReset();
@@ -421,12 +438,13 @@ describe('AuthService', () => {
 
     it('should emit 0 HTTP logout requests when epoch mismatches under lock (Ca C1 & Ca C2)', async () => {
       apiMock.invoke.mockResolvedValueOnce({
+        mustChangePassword: false,
         accessToken: 'access-epoch-1',
         refreshToken: 'refresh-epoch-1',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
         role: 'OrchardOwner',
       });
-      await service.login({ username: 'user1', password: 'pwd' });
+      await service.login({ identifier: 'user1', password: 'pwd' });
       apiMock.invoke.mockReset();
 
       // Another tab logs in and commits new session at next epoch
@@ -560,13 +578,14 @@ describe('AuthService', () => {
 
       // First login: transitions to authenticated with role 'OrchardOwner'
       apiMock.invoke.mockResolvedValueOnce({
+        mustChangePassword: false,
         accessToken: 'new-acc-1',
         refreshToken: 'new-ref-1',
         expiresAt: new Date(Date.now() + 60000).toISOString(),
         role: 'OrchardOwner',
       });
 
-      await service.login({ username: 'test1', password: 'password' });
+      await service.login({ identifier: 'test1', password: 'password' });
 
       const epochAfterFirstLogin = service.sessionEpoch();
       expect(epochAfterFirstLogin).toBeGreaterThan(initialEpoch);
@@ -584,13 +603,14 @@ describe('AuthService', () => {
 
       // Second login: authenticated -> authenticated with the SAME role 'OrchardOwner'
       apiMock.invoke.mockResolvedValueOnce({
+        mustChangePassword: false,
         accessToken: 'new-acc-2',
         refreshToken: 'new-ref-2',
         expiresAt: new Date(Date.now() + 60000).toISOString(),
         role: 'OrchardOwner',
       });
 
-      await service.login({ username: 'test2', password: 'password' });
+      await service.login({ identifier: 'test2', password: 'password' });
 
       const epochAfterSecondLogin = service.sessionEpoch();
       expect(epochAfterSecondLogin).toBeGreaterThan(epochAfterFirstLogin);
@@ -606,4 +626,39 @@ describe('AuthService', () => {
       expect(untrackedRunCount).toBe(1);
     });
   });
+});
+
+describe('Login generated HTTP body contract', () => {
+  beforeEach(() =>
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ApiConfiguration, useValue: { rootUrl: '' } },
+      ],
+    }),
+  );
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+  it.each(['member', 'member@example.test'])(
+    'serializes only identifier and password for %s',
+    async (identifier) => {
+      const api = TestBed.inject(Api),
+        http = TestBed.inject(HttpTestingController);
+      const pending = api.invoke(authLogin, {
+        body: { identifier, password: ' example password ' },
+      });
+      const request = http.expectOne('/api/auth/login');
+      expect(request.request.method).toBe('POST');
+      expect(request.request.body).toEqual({ identifier, password: ' example password ' });
+      expect(Object.keys(request.request.body).sort()).toEqual(['identifier', 'password']);
+      request.flush({
+        accessToken: 'fake-access',
+        refreshToken: 'fake-refresh',
+        expiresAt: '2026-12-01T00:00:00Z',
+        role: 'OrchardOwner',
+        mustChangePassword: false,
+      });
+      expect((await pending).mustChangePassword).toBe(false);
+    },
+  );
 });

@@ -16,7 +16,7 @@ import {
   PageChangeEvent,
 } from '@shared/components/app-pagination/models/pagination.model';
 import { isValidPageSize } from '@shared/components/app-pagination/utils/pagination.util';
-import { Button } from 'primeng/button';
+import { Button, ButtonDirective } from 'primeng/button';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
@@ -33,6 +33,7 @@ import { MemberOrchardsService } from '../services/member-orchards.service';
     AppTableCellDirective,
     AppPaginationComponent,
     Button,
+    ButtonDirective,
     InputText,
     Message,
     Select,

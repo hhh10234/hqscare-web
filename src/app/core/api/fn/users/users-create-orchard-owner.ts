@@ -30,4 +30,4 @@ export function usersCreateOrchardOwner(http: HttpClient, rootUrl: string, param
   );
 }
 
-usersCreateOrchardOwner.PATH = '/api/users/orchard-owners';
+usersCreateOrchardOwner.PATH = '/api/orchard-owners';

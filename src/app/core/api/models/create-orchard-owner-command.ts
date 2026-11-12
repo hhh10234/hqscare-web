@@ -6,6 +6,6 @@ export interface CreateOrchardOwnerCommand {
   fullName: string;
   initialPassword: string;
   orchardId: string;
-  phoneNumber: (string | null);
+  phoneNumber: string;
   username: string;
 }

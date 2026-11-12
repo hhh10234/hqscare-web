@@ -5,7 +5,24 @@ export interface UserProfileDto {
   email: string;
   fullName: string;
   id: string;
+
+  /**
+   * Indicates whether the user must change password before accessing restricted resources.
+   */
+  mustChangePassword?: boolean;
+
+  /**
+   * Read-only physical address of the associated member orchard, if any.
+   */
+  orchardAddress?: (string | null);
+  orchardId?: (string | null);
+  orchardName?: (string | null);
   phoneNumber: (string | null);
   role: string;
+
+  /**
+   * Base64-encoded concurrency token
+   */
+  rowVersion: string;
   username: string;
 }

@@ -306,3 +306,40 @@ describe('UC-010–013 registry permissions', () => {
     }
   });
 });
+
+describe('FE-01 product registry', () => {
+  it('protects the input catalog with exactly the two business roles', () => {
+    expect(ROUTES_REGISTRY.inputProducts).toEqual({
+      path: 'input-products',
+      router: '/input-products',
+      title: 'Input products',
+      displayInNav: true,
+      icon: 'pi pi-box',
+      protected: true,
+      role: ['CooperativeRepresentative', 'OrchardOwner'],
+    });
+  });
+});
+
+describe('FE-01 cooperative purchase and allocation registry', () => {
+  it.each([
+    [
+      ROUTES_REGISTRY.inputCampaignCoordination,
+      '/input-campaigns/:id/coordination',
+      'Cooperative coordination',
+    ],
+    [ROUTES_REGISTRY.inputCampaignPurchase, '/input-campaigns/:id/purchase', 'Confirm purchase'],
+    [
+      ROUTES_REGISTRY.inputCampaignAllocations,
+      '/input-campaigns/:id/allocations',
+      'Manage allocations',
+    ],
+  ])('restricts the hidden page $1 to representatives', (item, url, title) => {
+    expect(item.router).toBe(url);
+    expect(item.path).toBe(url.slice(1));
+    expect(item.title).toBe(title);
+    expect(item.role).toEqual(['CooperativeRepresentative']);
+    expect(item.protected).toBe(true);
+    expect(item.displayInNav).toBe(false);
+  });
+});

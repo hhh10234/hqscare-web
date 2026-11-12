@@ -3,5 +3,10 @@
 
 export interface UpdateProfileCommand {
   fullName: string;
-  phoneNumber: (string | null);
+  phoneNumber?: (string | null);
+
+  /**
+   * Base64-encoded concurrency token
+   */
+  rowVersion: string;
 }
