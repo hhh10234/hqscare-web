@@ -1,7 +1,12 @@
 import { RouterChildModel } from '@core/routing/models/router-item.model';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 
-import { AppNavMenuItem, buildContextualOrchardMenuItems, buildMenuItems } from './menu-builder';
+import {
+  analyzeActiveRoute,
+  AppNavMenuItem,
+  buildContextualOrchardMenuItems,
+  buildMenuItems,
+} from './menu-builder';
 
 describe('menu-builder', () => {
   const mockNavLabelsVi: Record<string, string> = {
@@ -48,9 +53,19 @@ describe('menu-builder', () => {
 
   it('should build menu items from ROUTES_REGISTRY when user is authenticated', () => {
     const onLogoutSpy = vi.fn();
-    const items = buildMenuItems(ROUTES_REGISTRY, mockNavLabelsVi, true, onLogoutSpy);
+    const items = buildMenuItems(
+      ROUTES_REGISTRY,
+      mockNavLabelsVi,
+      true,
+      onLogoutSpy,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { userRole: 'CooperativeRepresentative' },
+    );
 
-    // Displays public pages, the four UC entries, and logout; filtering remains authentication-only.
+    // Cooperative representatives see shared pages and member orchards.
     expect(items.map((item) => item.routerLink).filter(Boolean)).toEqual([
       '/home',
       '/demo',
@@ -81,6 +96,114 @@ describe('menu-builder', () => {
 
     logoutItem?.command?.({ item: logoutItem });
     expect(onLogoutSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['OrchardOwner', false, true],
+    ['CooperativeRepresentative', true, false],
+    ['Admin', false, false],
+    ['UnknownRole', false, false],
+    [null, false, false],
+  ])('filters production navigation for role %s', (userRole, memberOrchards, ownerGroup) => {
+    const items = buildMenuItems(
+      ROUTES_REGISTRY,
+      mockNavLabelsVi,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { userRole },
+    );
+    const links = items.map((item) => item.routerLink).filter(Boolean);
+    const shared = userRole === 'OrchardOwner' || userRole === 'CooperativeRepresentative';
+    expect(links).toEqual([
+      '/home',
+      '/demo',
+      ...(memberOrchards ? ['/member-orchards'] : []),
+      ...(shared
+        ? [
+            '/catalogs/fruit-types',
+            '/catalogs/varieties',
+            '/catalogs/units',
+            '/input-products',
+            '/input-campaigns',
+          ]
+        : []),
+    ]);
+    expect(items.some((item) => item.id === 'orchardManagement')).toBe(ownerGroup);
+    const analysis = analyzeActiveRoute(
+      ROUTES_REGISTRY,
+      true,
+      (path) => path === '/member-orchards',
+      userRole,
+    );
+    expect(analysis.activeId).toBe(memberOrchards ? 'orchards' : undefined);
+  });
+
+  it('hides protected links and contextual owner links while the session is not authenticated', () => {
+    const items = buildMenuItems(
+      ROUTES_REGISTRY,
+      mockNavLabelsVi,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { userRole: 'OrchardOwner' },
+    );
+    expect(items.map((item) => item.id)).toEqual(['home', 'demo', 'login']);
+  });
+
+  it('filters nested roles without opening a restricted parent or retaining empty groups', () => {
+    const registry: RouterChildModel = {
+      restrictedParent: {
+        title: 'Cooperative',
+        protected: true,
+        role: ['CooperativeRepresentative'],
+        child: { publicChild: { title: 'Public', protected: false, router: '/public' } },
+      },
+      group: {
+        title: 'Group',
+        protected: false,
+        child: {
+          cooperativeChild: {
+            title: 'Cooperative',
+            protected: true,
+            role: ['CooperativeRepresentative'],
+            router: '/coop',
+          },
+        },
+      },
+      shared: {
+        title: 'Shared',
+        protected: true,
+        router: '/shared',
+        child: {
+          ownerChild: {
+            title: 'Owner',
+            protected: true,
+            role: ['OrchardOwner'],
+            router: '/shared/owner',
+          },
+        },
+      },
+    };
+    const items = buildMenuItems(
+      registry,
+      {},
+      true,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      { userRole: 'UnknownRole' },
+    );
+    expect(items.map((item) => item.routerLink)).toEqual(['/shared']);
+    expect(items[0]?.items).toBeUndefined();
   });
 
   it('should exclude logout item when user is authenticated but onLogout is omitted', () => {

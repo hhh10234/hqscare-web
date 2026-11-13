@@ -10,6 +10,7 @@ import {
 import { AuthService } from '@core/auth/auth.service';
 import { SessionState } from '@core/auth/models/auth.model';
 import { authGuard } from './auth.guard';
+import { ROUTES_REGISTRY } from './constants/routes.constants';
 import { sanitizeReturnUrl, validateReturnUrl } from './utils/return-url.util';
 
 describe('authGuard', () => {
@@ -200,6 +201,50 @@ describe('authGuard', () => {
       state.url = url;
       return state;
     }
+
+    it.each([
+      [ROUTES_REGISTRY.orchards, ['CooperativeRepresentative']],
+      [ROUTES_REGISTRY.orchardRegister, ['CooperativeRepresentative']],
+      [ROUTES_REGISTRY.orchardDetail, ['CooperativeRepresentative']],
+      [ROUTES_REGISTRY.fruitTypes, ['CooperativeRepresentative', 'OrchardOwner']],
+      [ROUTES_REGISTRY.varieties, ['CooperativeRepresentative', 'OrchardOwner']],
+      [ROUTES_REGISTRY.units, ['CooperativeRepresentative', 'OrchardOwner']],
+      [ROUTES_REGISTRY.inputProducts, ['CooperativeRepresentative', 'OrchardOwner']],
+      [ROUTES_REGISTRY.inputCampaigns, ['CooperativeRepresentative', 'OrchardOwner']],
+      [ROUTES_REGISTRY.inputCampaignDetail, ['CooperativeRepresentative', 'OrchardOwner']],
+      [ROUTES_REGISTRY.inputCampaignCreate, ['CooperativeRepresentative']],
+      [ROUTES_REGISTRY.inputCampaignCoordination, ['CooperativeRepresentative']],
+      [ROUTES_REGISTRY.inputCampaignPurchase, ['CooperativeRepresentative']],
+      [ROUTES_REGISTRY.inputCampaignAllocations, ['CooperativeRepresentative']],
+      [ROUTES_REGISTRY.orchardBoundary, ['OrchardOwner']],
+      [ROUTES_REGISTRY.orchardZones, ['OrchardOwner']],
+      [ROUTES_REGISTRY.orchardRows, ['OrchardOwner']],
+    ])('enforces the production screen role matrix, case %#', async (item, permittedRoles) => {
+      const target = item.router.replace(':id', '11111111-1111-4111-8111-111111111111');
+      for (const role of [
+        'CooperativeRepresentative',
+        'OrchardOwner',
+        'Admin',
+        'UnknownRole',
+        null,
+      ]) {
+        authServiceMock.role.set(role);
+        authServiceMock.sessionState.set(role ? 'authenticated' : 'anonymous');
+        const result = await TestBed.runInInjectionContext(() =>
+          authGuard(createRouteSnapshot({ roles: item.role }), createStateSnapshot(target)),
+        );
+        if (role && permittedRoles.includes(role)) {
+          expect(result).toBe(true);
+        } else {
+          expect(result).toBeInstanceOf(UrlTree);
+          if (result instanceof UrlTree) {
+            expect(result.toString()).toBe(
+              role ? '/403' : '/auth/login?returnUrl=' + encodeURIComponent(target),
+            );
+          }
+        }
+      }
+    });
 
     it('should await bootstrap if sessionState is checking', async () => {
       let resolveBootstrap!: () => void;

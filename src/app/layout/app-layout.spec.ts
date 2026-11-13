@@ -473,6 +473,7 @@ describe('AppLayout', () => {
 
   it('should render navigation menu dynamically for authenticated user and call logout and close drawer via account footer native buttons', async () => {
     authServiceMock.sessionState.set('authenticated');
+    authServiceMock.currentRole.set('CooperativeRepresentative');
     const fixture = TestBed.createComponent(AppLayout);
     await fixture.whenStable();
 
@@ -491,7 +492,7 @@ describe('AppLayout', () => {
     fixture.detectChanges();
 
     const menuItems = getSidebar(fixture).menuItems();
-    // Includes the four UC entries; logout remains exclusively in the account footer.
+    // Cooperative navigation includes member orchards; logout stays in the account footer.
     expect(menuItems.map((item) => item.routerLink)).toEqual([
       '/home',
       '/demo',

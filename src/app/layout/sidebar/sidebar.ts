@@ -215,6 +215,7 @@ export class Sidebar {
       this.routesRegistry(),
       this.authService.sessionState() === 'authenticated',
       (path) => this.isRouteActive(path),
+      this.authService.currentRole(),
     );
   });
 
