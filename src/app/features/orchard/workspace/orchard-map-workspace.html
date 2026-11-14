@@ -1,0 +1,432 @@
+<div class="workspace-container flex flex-col w-full min-h-full flex-1 box-border p-4">
+  <p-toast></p-toast>
+
+  <!-- Top Header & Mode Dock -->
+  <div
+    class="workspace-header flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-surface mb-4"
+  >
+    <div class="flex flex-col gap-1">
+      <h1 class="text-xl font-bold text-color m-0" data-testid="workspace-title">
+        {{ 'Orchard Map Workspace' | translate }}
+      </h1>
+    </div>
+
+    <!-- Mode Dock Selector (Boundary | Zones | Rows) -->
+    <p-selectbutton
+      [options]="modeOptions"
+      [ngModel]="activeTab()"
+      (ngModelChange)="onTabChangeRequest($event)"
+      [disabled]="!zoneCoordinator.isAllZonesComplete()"
+      [pt]="modeDockPt()"
+      optionLabel="label"
+      optionValue="value"
+      data-testid="workspace-mode-dock"
+    >
+      <ng-template pTemplate="item" let-item>
+        <span [attr.data-testid]="'workspace-tab-' + item.value">
+          {{ item.label | translate }}
+        </span>
+      </ng-template>
+    </p-selectbutton>
+  </div>
+
+  <!-- Orchard Context Loading / Error / Notice Banners -->
+  @if (contextService.isLoading()) {
+    <div class="mb-4">
+      <p-message severity="info" size="small" class="w-full">
+        <span>{{ 'Loading orchard map context...' | translate }}</span>
+      </p-message>
+    </div>
+  } @else if (contextService.isError()) {
+    <div class="mb-4">
+      <p-message severity="error" size="small" class="w-full">
+        <div class="flex items-center justify-between gap-3 w-full">
+          <span>{{ 'Failed to load orchard map context.' | translate }}</span>
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            size="small"
+            icon="pi pi-refresh"
+            (click)="onRetryContext()"
+            class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+            data-testid="workspace-retry-context-btn"
+          >
+            <span>{{ 'Retry' | translate }}</span>
+          </button>
+        </div>
+      </p-message>
+    </div>
+  } @else if (!currentOrchardId()) {
+    <div class="mb-4">
+      <p-message severity="warn" size="small" class="w-full">
+        <span>{{
+          'An orchard context is required to view boundary and zones. Please select an orchard from the dashboard first.'
+            | translate
+        }}</span>
+      </p-message>
+    </div>
+  }
+
+  <!-- Main Map and Side Panel Layout Section -->
+  <div
+    class="workspace-map-section flex flex-col w-full gap-4 flex-1 min-h-0 lg:flex-row lg:items-stretch lg:h-full"
+  >
+    <!-- Map Editor Viewport -->
+    <div
+      class="workspace-map-viewport relative flex flex-col flex-1 min-h-[400px] md:min-h-[500px] lg:min-h-[650px] h-full min-w-0 w-full"
+    >
+      @if (zoneCoordinator.allZonesError(); as errorMsg) {
+        <div
+          class="workspace-map-error-state absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-surface-50 dark:bg-surface-900 border border-surface rounded-lg"
+          data-testid="workspace-map-error-state"
+          role="alert"
+        >
+          <i class="pi pi-exclamation-circle text-4xl text-red-500 mb-3" aria-hidden="true"></i>
+          <h2
+            class="text-base font-semibold text-color m-0 mb-1"
+            data-testid="workspace-map-error-title"
+          >
+            {{ 'Failed to load zones' | translate }}
+          </h2>
+          <p class="text-sm text-muted-color m-0 mb-4 max-w-md">
+            {{ 'Failed to load zones' | translate }}
+          </p>
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            size="small"
+            icon="pi pi-refresh"
+            (click)="onRetryLoadZones()"
+            [disabled]="zoneCoordinator.isLoadingAllZones()"
+            class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+            data-testid="workspace-map-error-retry-btn"
+          >
+            <span>{{ 'Retry Loading Zones' | translate }}</span>
+          </button>
+        </div>
+      } @else if (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete()) {
+        <div
+          class="workspace-map-loading-state absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-surface-50 dark:bg-surface-900 border border-surface rounded-lg"
+          data-testid="workspace-map-loading-state"
+          role="status"
+          aria-live="polite"
+        >
+          <i class="pi pi-spin pi-spinner text-4xl text-primary mb-3" aria-hidden="true"></i>
+          <span class="text-sm font-medium text-color" data-testid="workspace-map-loading-text">
+            {{ 'Loading...' | translate }}
+          </span>
+        </div>
+      }
+
+      <app-map-editor
+        class="flex flex-col flex-1 w-full h-full min-h-0"
+        [class.invisible]="
+          !!zoneCoordinator.allZonesError() ||
+          (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete())
+        "
+        [attr.inert]="
+          zoneCoordinator.allZonesError() ||
+          (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete())
+            ? ''
+            : null
+        "
+        [attr.aria-hidden]="
+          zoneCoordinator.allZonesError() ||
+          (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete())
+            ? 'true'
+            : null
+        "
+        [entityType]="activeMapEntityType()"
+        [coordinates]="activePolygonCoordinates()"
+        [backgroundCoordinates]="boundaryCoordinator.canonicalCoordinates()"
+        [backgroundZoneCoordinates]="zoneCoordinator.canonicalCoordinates()"
+        [completeZones]="zoneCoordinator.allZones()"
+        [selectedZoneId]="activeSelectedZoneId()"
+        [pageRows]="rowItemModels()"
+        [selectedRowId]="rowCoordinator.selectedRowId()"
+        [rowLineCoordinates]="activeRowLineCoordinates()"
+        [canonicalVertices]="activeRowCanonicalVertices()"
+        [farPositions]="rowCoordinator.farPositions()"
+        [rowMode]="activeRowMapMode()"
+        [mode]="activeMapMode()"
+        (modeChange)="onMapModeChange($event)"
+        [readOnly]="!isCurrentModeEditing()"
+        [isConfigured]="boundaryCoordinator.isConfigured()"
+        [isDataReady]="isMapDataReady()"
+        [contextEpoch]="activeContextEpoch()"
+        [initialFitCoordinates]="activeFitCoordinates()"
+        [hasActiveDraft]="isCurrentDraftActive()"
+        [showBoundaryLayer]="effectiveShowBoundary()"
+        [showZonesLayer]="effectiveShowZones()"
+        [showRowsLayer]="effectiveShowRows()"
+        [showLayerControlsDock]="true"
+        [isBoundaryToggleDisabled]="isBoundaryToggleDisabled()"
+        [isZoneToggleDisabled]="isZoneToggleDisabled()"
+        [isRowToggleDisabled]="isRowToggleDisabled()"
+        [boundaryLockDescriptionId]="boundaryLockDescriptionId()"
+        [zoneLockDescriptionId]="zoneLockDescriptionId()"
+        [rowLockDescriptionId]="rowLockDescriptionId()"
+        [(isLegendOpen)]="isLegendOpen"
+        (boundaryLayerToggle)="onBoundaryToggle()"
+        (zonesLayerToggle)="onZonesToggle()"
+        (rowsLayerToggle)="onRowsToggle()"
+        (coordinatesChange)="onMapCoordinatesChange($event)"
+        (validationChange)="onMapValidationChange($event)"
+        (zoneSelect)="onMapZoneSelect($event)"
+        (rowSelect)="onMapRowSelect($event)"
+        (rowDraftChange)="onMapRowDraftChange($event)"
+        (canonicalUpdate)="onMapCanonicalUpdate($event)"
+      >
+        <!-- Boundary Presenter Projected into MapEditor Side Panel via direct attribute selector -->
+        @if (activeTab() === 'boundary') {
+          <app-boundary-panel
+            editor-body
+            [isConfigured]="boundaryCoordinator.isConfigured()"
+            [isEditing]="boundaryCoordinator.isEditing()"
+            [isDirty]="boundaryCoordinator.isDirty()"
+            [canSave]="boundaryCoordinator.canSave()"
+            [isSaving]="isBoundarySaving()"
+            [isSaveLocked]="boundaryCoordinator.isSaveLocked()"
+            [isAdmissionLocked]="isActionAdmissionLocked()"
+            [saveState]="boundaryCoordinator.saveState()"
+            [saveError]="boundaryCoordinator.saveError()"
+            [validation]="boundaryValidation()"
+            [fieldErrors]="boundaryCoordinator.fieldErrors()"
+            [vertexCount]="boundaryVertexCount()"
+            [holeCount]="boundaryHoleCount()"
+            (startEdit)="onStartEditBoundary()"
+            (save)="onSaveBoundary()"
+            (cancelEdit)="onCancelBoundary()"
+            (reload)="onReloadBoundary()"
+          />
+        }
+
+        <!-- Zone Presenter Projected into MapEditor Side Panel via direct attribute selector -->
+        @if (activeTab() === 'zones') {
+          <app-zone-panel
+            editor-body
+            [allZones]="zoneCoordinator.allZones()"
+            [selectedZone]="zoneCoordinator.selectedZone()"
+            [isEditing]="zoneCoordinator.isEditing()"
+            [isCreateMode]="zoneCoordinator.mode() === 'CREATE'"
+            [draftZoneName]="zoneCoordinator.draftZoneName()"
+            [isDirty]="zoneCoordinator.isDirty()"
+            [canSave]="zoneCoordinator.canSave()"
+            [isSaving]="isZoneSaving()"
+            [isSaveLocked]="zoneCoordinator.isSaveLocked()"
+            [isAdmissionLocked]="isActionAdmissionLocked()"
+            [saveState]="zoneCoordinator.saveState()"
+            [saveError]="zoneCoordinator.saveError()"
+            [fieldErrors]="zoneCoordinator.fieldErrors()"
+            [validation]="zoneValidation()"
+            [vertexCount]="zoneVertexCount()"
+            [holeCount]="zoneHoleCount()"
+            [isDeleting]="isZoneDeleting()"
+            (zoneNameChange)="onZoneNameChange($event)"
+            (startCreate)="onStartCreateZone()"
+            (startEdit)="onStartEditZone()"
+            (save)="onSaveZone()"
+            (cancelEdit)="onCancelZone()"
+            (delete)="onDeleteZone()"
+            (reload)="onReloadZone()"
+          />
+        }
+      </app-map-editor>
+    </div>
+
+    <!-- Row Presenter Rendered in External Side Panel in Row Mode (Figma 98:26) -->
+    @if (activeTab() === 'rows') {
+      <aside
+        class="workspace-row-panel w-full box-border lg:w-[360px] lg:shrink-0 bg-surface-0 dark:bg-surface-900 border border-surface rounded-lg shadow-sm"
+      >
+        <app-row-panel
+          [selectedRow]="rowCoordinator.selectedRowDetail()"
+          [isEditing]="rowCoordinator.isEditing()"
+          [isCreateMode]="rowCoordinator.mode() === 'CREATE'"
+          [draftRowCode]="rowCoordinator.formRowCode()"
+          [draftRowName]="rowCoordinator.formRowName()"
+          [canonicalVertices]="activeRowCanonicalVertices()"
+          [selectedVertexIndex]="rowCoordinator.selectedVertexIndex()"
+          [lengthMeters]="rowCoordinator.lengthMeters()"
+          [canUndo]="rowCoordinator.canUndo()"
+          [canSave]="rowCoordinator.canSave()"
+          [isSaving]="isRowSaving()"
+          [isSaveLocked]="rowCoordinator.isSaveLocked()"
+          [isAdmissionLocked]="isActionAdmissionLocked()"
+          [saveState]="rowCoordinator.saveState()"
+          [saveError]="rowSaveError()"
+          [traceId]="rowTraceId()"
+          [unknownObservation]="rowUnknownObservation()"
+          [conflictObservation]="rowConflictObservation()"
+          [fieldErrors]="rowFieldErrors()"
+          [validation]="latestMapValidation()"
+          [hasFarPositions]="rowCoordinator.hasFarPositions()"
+          [farPositions]="rowCoordinator.farPositions()"
+          [isDeleting]="isRowDeleting()"
+          (rowCodeChange)="onRowCodeChange($event)"
+          (rowNameChange)="onRowNameChange($event)"
+          (startCreate)="onStartCreateRow()"
+          (startEdit)="onStartEditRow()"
+          (save)="onSaveRow()"
+          (cancelEdit)="onCancelRow()"
+          (delete)="onDeleteRow()"
+          (undo)="onUndoRow()"
+          (selectVertex)="onSelectRowVertex($event)"
+          (reload)="onReloadRow()"
+          (acceptObservedState)="onAcceptObservedRowState($event)"
+          (discardObservedState)="onDiscardObservedRowState()"
+          (confirmConflictDraft)="onConfirmConflictDraftRow($event)"
+          (acceptConflictObservedState)="onAcceptConflictObservedStateRow($event)"
+          (finishDraw)="onFinishRowDraw()"
+          (applyManualCoordinate)="onApplyManualRowCoordinate($event)"
+          (deleteManualVertex)="onDeleteManualRowVertex($event)"
+        />
+      </aside>
+    }
+  </div>
+
+  <!-- Row Table Presenter Spanning Full Width Below Map and Panel (Figma 98:26) -->
+  @if (activeTab() === 'rows') {
+    <div class="workspace-row-table w-full box-border mt-4">
+      <app-row-table
+        [allZones]="zoneCoordinator.allZones()"
+        [selectedZoneId]="rowCoordinator.selectedZoneId()"
+        [rows]="rowCoordinator.rows()"
+        [selectedRowId]="rowCoordinator.selectedRowId()"
+        [totalCount]="rowCoordinator.totalCount()"
+        [pageIndex]="rowCoordinator.pageIndex()"
+        [pageSize]="rowCoordinator.pageSize()"
+        [isLoading]="rowCoordinator.isLoadingRows()"
+        [isAllZonesComplete]="zoneCoordinator.isAllZonesComplete()"
+        [disabled]="rowCoordinator.isEditing() || rowCoordinator.isSaveLocked()"
+        [rowsError]="rowCoordinator.rowsError()"
+        [detailError]="rowCoordinator.detailError()"
+        (selectZone)="onSelectRowZone($event)"
+        (selectRow)="onSelectRowFromTable($event)"
+        (pageChange)="onRowPageChange($event)"
+        (startCreate)="onStartCreateRow()"
+        (startEdit)="onStartEditRowFromTable($event)"
+        (deleteRow)="onDeleteRowFromTable($event)"
+        (retryLoadZones)="onRetryLoadZones()"
+        (retryLoadRows)="onRetryLoadRows()"
+        (retryLoadDetail)="onRetryLoadDetail()"
+      />
+    </div>
+  }
+
+  <!-- Serialized Discard Confirmation Modal Dialog -->
+  <p-dialog
+    header="{{ 'Discard Unsaved Changes' | translate }}"
+    [visible]="isDiscardDialogOpen()"
+    [modal]="true"
+    [closable]="false"
+    [style]="{ width: '450px' }"
+    data-testid="workspace-discard-dialog"
+  >
+    <div class="flex items-center gap-3 p-2">
+      <i class="pi pi-exclamation-triangle text-2xl text-amber-500 shrink-0"></i>
+      <span class="text-sm text-color leading-normal">
+        {{ 'You have unsaved changes. Do you want to discard them?' | translate }}
+      </span>
+    </div>
+    <ng-template pTemplate="footer">
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          (click)="onCancelDiscard()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="workspace-discard-cancel-btn"
+        >
+          <span>{{ 'Cancel' | translate }}</span>
+        </button>
+        <button
+          pButton
+          type="button"
+          severity="danger"
+          (click)="onConfirmDiscard()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="workspace-discard-confirm-btn"
+        >
+          <span>{{ 'Discard' | translate }}</span>
+        </button>
+      </div>
+    </ng-template>
+  </p-dialog>
+
+  <!-- Serialized Delete Row Confirmation Modal Dialog -->
+  <p-dialog
+    header="{{ 'Delete Planting Row' | translate }}"
+    [visible]="isDeleteRowDialogOpen()"
+    [modal]="true"
+    [closable]="false"
+    [style]="{ width: '450px' }"
+    data-testid="workspace-delete-row-dialog"
+  >
+    <div class="flex flex-col gap-3 p-2">
+      <div class="flex items-center gap-3">
+        <i class="pi pi-exclamation-triangle text-2xl text-red-500 shrink-0"></i>
+        <span class="text-sm text-color leading-normal">
+          {{
+            'Are you sure you want to delete this planting row? This action cannot be undone.'
+              | translate
+          }}
+        </span>
+      </div>
+      @if (pendingDeleteRow(); as row) {
+        <div
+          class="bg-surface-50 dark:bg-surface-800 p-2.5 rounded border border-surface text-xs flex flex-col gap-1.5"
+          data-testid="workspace-delete-row-details"
+        >
+          <div class="flex items-center justify-between">
+            <span class="text-muted-color">{{ 'Row Code' | translate }}:</span>
+            <span
+              class="font-mono font-semibold text-color"
+              data-testid="workspace-delete-row-code"
+              >{{ row.rowCode }}</span
+            >
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-muted-color">{{ 'Row Name' | translate }}:</span>
+            <span class="font-medium text-color" data-testid="workspace-delete-row-name">{{
+              row.rowName
+            }}</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-muted-color">{{ 'Version' | translate }}:</span>
+            <span class="font-mono text-color" data-testid="workspace-delete-row-version">{{
+              row.rowVersion
+            }}</span>
+          </div>
+        </div>
+      }
+    </div>
+    <ng-template pTemplate="footer">
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          (click)="onCancelDeleteRow()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="workspace-delete-row-cancel-btn"
+        >
+          <span>{{ 'Cancel' | translate }}</span>
+        </button>
+        <button
+          pButton
+          type="button"
+          severity="danger"
+          (click)="onConfirmDeleteRow()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="workspace-delete-row-confirm-btn"
+        >
+          <span>{{ 'Delete' | translate }}</span>
+        </button>
+      </div>
+    </ng-template>
+  </p-dialog>
+</div>

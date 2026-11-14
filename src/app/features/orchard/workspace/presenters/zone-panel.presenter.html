@@ -1,0 +1,267 @@
+<div class="flex flex-col gap-3 p-3 text-sm">
+  <!-- Status & Header Bar -->
+  <div class="flex items-center justify-between gap-2 pb-2 border-b border-surface">
+    <span class="font-semibold text-color">
+      @if (isEditing()) {
+        {{ (isCreateMode() ? 'Create Zone' : 'Edit Zone') | translate }}
+      } @else if (selectedZone(); as zone) {
+        {{ zone.zoneName }}
+      } @else {
+        {{ 'Zones Overview' | translate }}
+      }
+    </span>
+    @if (isEditing()) {
+      <p-tag
+        severity="info"
+        size="small"
+        [value]="(isCreateMode() ? 'Creating' : 'Editing') | translate"
+      ></p-tag>
+    } @else if (selectedZone(); as zone) {
+      <p-tag
+        severity="success"
+        size="small"
+        [value]="zone.zoneCode ?? ('Zone' | translate)"
+      ></p-tag>
+    } @else {
+      <span class="text-xs text-muted-color"
+        >{{ allZones().length }} {{ 'Zones' | translate }}</span
+      >
+    }
+  </div>
+
+  <!-- Concurrency Conflict 409 Notice -->
+  @if (saveState() === 'CONFLICT_409') {
+    <p-message severity="warn" size="small" role="alert" class="w-full shrink-0">
+      <div class="flex flex-col gap-2 w-full">
+        <span class="font-semibold">{{ 'Data Version Conflict' | translate }}</span>
+        <span>{{
+          (saveError() | translate) ||
+            ('The zone was updated by another session. Please reload to review the latest state.'
+              | translate)
+        }}</span>
+        <button
+          pButton
+          type="button"
+          severity="warn"
+          size="small"
+          icon="pi pi-download"
+          (click)="onReload()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        >
+          <span>{{ 'Reload Latest Data' | translate }}</span>
+        </button>
+      </div>
+    </p-message>
+  }
+
+  <!-- Unknown Outcome Locked Notice -->
+  @if (saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
+    <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
+      <div class="flex flex-col gap-2 w-full">
+        <span class="font-semibold">{{ 'Server Connection Lost' | translate }}</span>
+        <span>{{
+          (saveError() | translate) ||
+            ('Cannot determine save outcome on server. Save is locked to preserve your local draft.'
+              | translate)
+        }}</span>
+        <button
+          pButton
+          type="button"
+          severity="danger"
+          size="small"
+          icon="pi pi-refresh"
+          (click)="onReload()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        >
+          <span>{{ 'Retry Connection' | translate }}</span>
+        </button>
+      </div>
+    </p-message>
+  }
+
+  <!-- Edit / Create Form View -->
+  @if (isEditing()) {
+    <div class="flex flex-col gap-3">
+      <!-- Zone Name Input -->
+      <div class="flex flex-col gap-1">
+        <label for="zone-name-input" class="text-xs font-semibold text-color">
+          {{ 'Zone Name' | translate }} <span class="text-red-500">*</span>
+        </label>
+        <input
+          id="zone-name-input"
+          pInputText
+          type="text"
+          class="w-full"
+          [placeholder]="'Enter zone name' | translate"
+          [ngModel]="draftZoneName()"
+          (ngModelChange)="onNameChange($event)"
+          [disabled]="isSaving() || isSaveLocked()"
+          data-testid="zone-name-input"
+        />
+        @if (fieldErrors()['zoneName']; as nameErrors) {
+          @for (err of nameErrors; track err) {
+            <span class="text-xs text-red-500 font-medium" data-testid="zone-name-error">{{
+              err | translate
+            }}</span>
+          }
+        }
+      </div>
+
+      <!-- Zone Code Input / Help text -->
+      <div class="flex flex-col gap-1">
+        <label for="zone-code-input" class="text-xs font-semibold text-color">
+          {{ 'Zone Code' | translate }}
+        </label>
+        @if (isCreateMode()) {
+          <div
+            class="p-2 rounded bg-surface-50 dark:bg-surface-800 border border-surface text-xs text-muted-color"
+            data-testid="zone-code-auto-note"
+          >
+            <i class="pi pi-info-circle mr-1"></i>
+            {{ 'Zone code will be automatically generated upon creation.' | translate }}
+          </div>
+        } @else {
+          <input
+            id="zone-code-input"
+            pInputText
+            type="text"
+            class="w-full"
+            [value]="selectedZone()?.zoneCode ?? ''"
+            [disabled]="true"
+            [readonly]="true"
+            data-testid="zone-code-readonly-input"
+          />
+          <span class="text-xs text-muted-color">
+            {{ 'Zone code is immutable and cannot be changed after creation.' | translate }}
+          </span>
+        }
+        @if (fieldErrors()['zoneCode']; as codeErrors) {
+          @for (err of codeErrors; track err) {
+            <span class="text-xs text-red-500 font-medium" data-testid="zone-code-error">{{
+              err | translate
+            }}</span>
+          }
+        }
+      </div>
+
+      <!-- Geometry Validation Feedback -->
+      @if (validation() && !validation()?.isValid) {
+        <div
+          class="p-2 rounded bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs"
+          data-testid="zone-validation-error"
+        >
+          @for (err of validation()?.errors; track err) {
+            <div>{{ err | translate }}</div>
+          }
+        </div>
+      }
+
+      <!-- Vertex Metrics -->
+      <div class="grid grid-cols-2 gap-2 text-xs mt-1">
+        <div class="bg-surface-50 dark:bg-surface-800 p-2 rounded border border-surface">
+          <span class="text-muted-color block">{{ 'Vertices' | translate }}</span>
+          <span class="font-semibold text-sm text-color mt-0.5 block">{{ vertexCount() }}</span>
+        </div>
+        <div class="bg-surface-50 dark:bg-surface-800 p-2 rounded border border-surface">
+          <span class="text-muted-color block">{{ 'Holes' | translate }}</span>
+          <span class="font-semibold text-sm text-color mt-0.5 block">{{ holeCount() }}</span>
+        </div>
+      </div>
+    </div>
+  } @else if (selectedZone(); as zone) {
+    <!-- Selected Zone Read-only Detail View -->
+    <div class="flex flex-col gap-2">
+      <div
+        class="bg-surface-50 dark:bg-surface-800 p-3 rounded border border-surface flex flex-col gap-2"
+      >
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-muted-color">{{ 'Zone Code' | translate }}:</span>
+          <span class="font-mono font-semibold text-color">{{ zone.zoneCode }}</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-xs text-muted-color">{{ 'Zone Name' | translate }}:</span>
+          <span class="font-medium text-color">{{ zone.zoneName }}</span>
+        </div>
+      </div>
+    </div>
+  } @else {
+    <!-- Empty / No Zone Selected Notice -->
+    <div class="flex flex-col items-center justify-center p-6 text-center gap-2 text-muted-color">
+      <i class="pi pi-map text-2xl opacity-60"></i>
+      <p class="text-xs">
+        {{ 'Select a zone on the map or click Create Zone to define a new zone.' | translate }}
+      </p>
+    </div>
+  }
+
+  <!-- Footer Action Controls -->
+  <div class="flex items-center justify-end gap-2 pt-2 border-t border-surface mt-auto">
+    @if (isEditing()) {
+      <button
+        pButton
+        type="button"
+        severity="secondary"
+        icon="pi pi-times"
+        [disabled]="isSaving()"
+        (click)="onCancel()"
+        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        data-testid="zone-cancel-btn"
+      >
+        <span>{{ 'Cancel' | translate }}</span>
+      </button>
+      <button
+        pButton
+        type="button"
+        severity="primary"
+        icon="pi pi-check"
+        [loading]="isSaving()"
+        [disabled]="!canSave() || isSaving() || isSaveLocked()"
+        (click)="onSave()"
+        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        data-testid="zone-save-btn"
+      >
+        <span>{{ 'Save Zone' | translate }}</span>
+      </button>
+    } @else if (selectedZone(); as zone) {
+      <button
+        pButton
+        type="button"
+        severity="danger"
+        [text]="true"
+        icon="pi pi-trash"
+        [disabled]="isSaveLocked() || isDeleting() || isAdmissionLocked()"
+        [loading]="isDeleting()"
+        (click)="onDelete()"
+        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        data-testid="zone-delete-btn"
+      >
+        <span>{{ 'Delete Zone' | translate }}</span>
+      </button>
+      <button
+        pButton
+        type="button"
+        severity="primary"
+        icon="pi pi-pencil"
+        [disabled]="isSaveLocked() || isAdmissionLocked()"
+        (click)="onStartEdit()"
+        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        data-testid="zone-edit-btn"
+      >
+        <span>{{ 'Edit Zone' | translate }}</span>
+      </button>
+    } @else {
+      <button
+        pButton
+        type="button"
+        severity="primary"
+        icon="pi pi-plus"
+        [disabled]="isSaveLocked() || isAdmissionLocked()"
+        (click)="onStartCreate()"
+        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        data-testid="zone-start-create-btn"
+      >
+        <span>{{ 'Create Zone' | translate }}</span>
+      </button>
+    }
+  </div>
+</div>

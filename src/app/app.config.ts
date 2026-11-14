@@ -8,7 +8,7 @@ import {
   provideAppInitializer,
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
-import { provideRouter, TitleStrategy } from '@angular/router';
+import { provideRouter, TitleStrategy, withRouterConfig } from '@angular/router';
 import { provideApiConfiguration } from '@api/api-configuration';
 import { AuthService } from '@core/auth/auth.service';
 import { bearerInterceptor } from '@core/http/bearer.interceptor';
@@ -33,7 +33,7 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withInterceptors([errorInterceptor, refreshInterceptor, bearerInterceptor])),
-    provideRouter(routes),
+    provideRouter(routes, withRouterConfig({ canceledNavigationResolution: 'computed' })),
     { provide: TitleStrategy, useClass: AppTitleStrategy },
     provideApiConfiguration(environment.apiBaseUrl),
     providePrimeNG({

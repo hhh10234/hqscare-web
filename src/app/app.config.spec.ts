@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { TitleStrategy } from '@angular/router';
+import { ROUTER_CONFIGURATION, TitleStrategy } from '@angular/router';
 import { ApiConfiguration } from '@api/api-configuration';
 import { AuthService } from '@core/auth/auth.service';
 import { TokenStorageService } from '@core/auth/token-storage.service';
@@ -212,6 +212,11 @@ describe('AppConfig', () => {
   it('should provide TitleStrategy as instance of AppTitleStrategy', () => {
     const strategy = TestBed.inject(TitleStrategy);
     expect(strategy).toBeInstanceOf(AppTitleStrategy);
+  });
+
+  it('should configure router with canceledNavigationResolution computed via public ROUTER_CONFIGURATION token', () => {
+    const config = TestBed.inject(ROUTER_CONFIGURATION);
+    expect(config.canceledNavigationResolution).toBe('computed');
   });
 });
 

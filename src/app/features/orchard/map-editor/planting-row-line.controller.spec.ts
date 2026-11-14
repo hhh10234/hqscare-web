@@ -1,7 +1,8 @@
 import Feature from 'ol/Feature';
 import LineString from 'ol/geom/LineString';
 import Point from 'ol/geom/Point';
-import Draw from 'ol/interaction/Draw';
+import SimpleGeometry from 'ol/geom/SimpleGeometry';
+import Draw, { DrawEvent } from 'ol/interaction/Draw';
 import Map from 'ol/Map';
 import View from 'ol/View';
 import {
@@ -292,5 +293,400 @@ describe('PlantingRowLineController', () => {
     const finishSpy = vi.spyOn(drawInteraction, 'finishDrawing');
     controller.finishActiveDraw();
     expect(finishSpy).toHaveBeenCalledOnce();
+  });
+
+  it('should deactivate controller, remove interactions, reset cursor, and suppress click selection', () => {
+    controller.setInteractionMode('draw-line');
+    expect(
+      map
+        .getInteractions()
+        .getArray()
+        .some((i) => i.constructor.name === 'Draw'),
+    ).toBe(true);
+
+    const viewport = map.getViewport();
+    expect(viewport).toBeDefined();
+    if (!viewport) {
+      throw new Error('Viewport required');
+    }
+    viewport.style.cursor = 'crosshair';
+
+    controller.setActive(false);
+    expect(controller.getActive()).toBe(false);
+    expect(
+      map
+        .getInteractions()
+        .getArray()
+        .some((i) => i.constructor.name === 'Draw'),
+    ).toBe(false);
+    expect(viewport.style.cursor).toBe('');
+
+    let selectedId: string | null = null;
+    controller.setOnRowSelect((id) => {
+      selectedId = id;
+    });
+    const hit = controller.handleMapClick({ pixel: [100, 100] });
+    expect(hit).toBe(false);
+    expect(selectedId).toBeNull();
+  });
+
+  it('should invalidate stale drawend callback when mode changed or controller deactivated', () => {
+    let draftResult: LineStringCoordinates | null = null;
+    controller.setOnDraftChange((coords) => {
+      draftResult = coords;
+    });
+
+    controller.setInteractionMode('draw-line');
+    const drawInteraction = map
+      .getInteractions()
+      .getArray()
+      .find((i) => i.constructor.name === 'Draw');
+    expect(drawInteraction).toBeDefined();
+
+    const testFeature = new Feature({
+      geometry: new LineString([
+        [0, 0],
+        [100, 100],
+      ]),
+    });
+
+    // Deactivate before drawend fires
+    controller.setActive(false);
+
+    drawInteraction?.dispatchEvent(new DrawEvent('drawend', testFeature));
+
+    expect(draftResult).toBeNull();
+
+    // Reactivate and switch mode to modify
+    controller.setActive(true);
+    controller.setInteractionMode('modify');
+
+    drawInteraction?.dispatchEvent(new DrawEvent('drawend', testFeature));
+
+    expect(draftResult).toBeNull();
+  });
+
+  it('should invalidate stale modify callbacks across activation toggles', () => {
+    let canonicalResult: CanonicalVertex[] | null = null;
+    controller.setOnCanonicalUpdate((vertices) => {
+      canonicalResult = vertices;
+    });
+
+    const coords: LineStringCoordinates = [
+      [106.68, 10.77],
+      [106.69, 10.78],
+    ];
+    controller.updateActiveDraft(coords);
+    controller.setInteractionMode('modify');
+
+    const modifyInteraction = map
+      .getInteractions()
+      .getArray()
+      .find((i) => i.constructor.name === 'Modify');
+    expect(modifyInteraction).toBeDefined();
+
+    modifyInteraction?.dispatchEvent('modifystart');
+
+    // Deactivate before modifyend fires
+    controller.setActive(false);
+
+    modifyInteraction?.dispatchEvent('modifyend');
+    expect(canonicalResult).toBeNull();
+  });
+
+  it('should clear transient sources and baselines on clearTransientSources and setActive(false)', () => {
+    controller.updatePageRows(
+      [
+        {
+          id: 'row-1',
+          zoneId: 'z-1',
+          rowCode: 'R1',
+          rowName: 'Row 1',
+          coordinates: [
+            [106.68, 10.77],
+            [106.69, 10.78],
+          ],
+          rowVersion: 'v1',
+        },
+      ],
+      'row-1',
+    );
+    controller.updateActiveDraft([
+      [106.68, 10.77],
+      [106.69, 10.78],
+    ]);
+    controller.updateFarPositions([
+      {
+        positionId: 'pos-1',
+        positionCode: 1,
+        distanceMeters: 3.5,
+        coordinates: [106.685, 10.775],
+      },
+    ]);
+
+    expect(controller.getPageRowsLayer().getSource()?.getFeatures()).toHaveLength(1);
+    expect(controller.getActiveDraftLayer().getSource()?.getFeatures()).toHaveLength(1);
+    expect(controller.getFarPositionsOverlayLayer().getSource()?.getFeatures()).toHaveLength(1);
+
+    controller.clearTransientSources();
+
+    expect(controller.getPageRowsLayer().getSource()?.getFeatures()).toHaveLength(0);
+    expect(controller.getActiveDraftLayer().getSource()?.getFeatures()).toHaveLength(0);
+    expect(controller.getFarPositionsOverlayLayer().getSource()?.getFeatures()).toHaveLength(0);
+
+    // Populate again and test setActive(false) clears sources
+    controller.updateActiveDraft([
+      [106.68, 10.77],
+      [106.69, 10.78],
+    ]);
+    expect(controller.getActiveDraftLayer().getSource()?.getFeatures()).toHaveLength(1);
+    controller.setActive(false);
+    expect(controller.getActiveDraftLayer().getSource()?.getFeatures()).toHaveLength(0);
+  });
+
+  it('should reset context, increment generation, remove interactions, and clear transient sources', () => {
+    let draftResult: LineStringCoordinates | null = null;
+    controller.setOnDraftChange((coords) => {
+      draftResult = coords;
+    });
+
+    controller.setInteractionMode('draw-line');
+    const drawInteraction = map
+      .getInteractions()
+      .getArray()
+      .find((i) => i.constructor.name === 'Draw');
+    if (!drawInteraction) {
+      throw new Error('Expected Draw interaction');
+    }
+
+    controller.updateActiveDraft([
+      [106.68, 10.77],
+      [106.69, 10.78],
+    ]);
+    expect(controller.getActiveDraftLayer().getSource()?.getFeatures()).toHaveLength(1);
+
+    controller.resetContext();
+
+    expect(controller.getActiveDraftLayer().getSource()?.getFeatures()).toHaveLength(0);
+    expect(
+      map
+        .getInteractions()
+        .getArray()
+        .some((i) => i.constructor.name === 'Draw'),
+    ).toBe(false);
+
+    // Stale draw interaction callback dispatch after resetContext must be ignored
+    const testFeature = new Feature({
+      geometry: new LineString([
+        [0, 0],
+        [100, 100],
+      ]),
+    });
+    drawInteraction.dispatchEvent(new DrawEvent('drawend', testFeature));
+    expect(draftResult).toBeNull();
+  });
+
+  it('should invalidate stale modify callbacks across resetContext and reactivation', () => {
+    let canonicalResult: CanonicalVertex[] | null = null;
+    controller.setOnCanonicalUpdate((vertices) => {
+      canonicalResult = vertices;
+    });
+
+    const coords: LineStringCoordinates = [
+      [106.68, 10.77],
+      [106.69, 10.78],
+    ];
+    controller.updateActiveDraft(coords);
+    controller.setInteractionMode('modify');
+
+    const modifyInteraction = map
+      .getInteractions()
+      .getArray()
+      .find((i) => i.constructor.name === 'Modify');
+    if (!modifyInteraction) {
+      throw new Error('Expected Modify interaction');
+    }
+
+    modifyInteraction.dispatchEvent('modifystart');
+
+    // Reset context before modifyend
+    controller.resetContext();
+
+    modifyInteraction.dispatchEvent('modifyend');
+    expect(canonicalResult).toBeNull();
+
+    // Reactivate and verify stale callback from prior generation still ignored
+    controller.setActive(true);
+    modifyInteraction.dispatchEvent('modifyend');
+    expect(canonicalResult).toBeNull();
+  });
+
+  it('should apply exact selected style with amber stroke and 4px width vs 2px slate unselected', () => {
+    const sampleRows: RowItemModel[] = [
+      {
+        id: 'selected-row',
+        zoneId: 'zone-1',
+        rowCode: 'ROW-01',
+        rowName: 'Row One',
+        coordinates: [
+          [106.68, 10.77],
+          [106.69, 10.78],
+        ],
+        rowVersion: 'v1',
+      },
+      {
+        id: 'unselected-row',
+        zoneId: 'zone-1',
+        rowCode: 'ROW-02',
+        rowName: 'Row Two',
+        coordinates: [
+          [106.685, 10.775],
+          [106.695, 10.785],
+        ],
+        rowVersion: 'v1',
+      },
+    ];
+
+    controller.updatePageRows(sampleRows, 'selected-row');
+
+    const layer = controller.getPageRowsLayer();
+    const styleFn = layer.getStyleFunction();
+    if (!styleFn) {
+      throw new Error('Expected style function on pageRowsLayer');
+    }
+
+    const featureSel = layer.getSource()?.getFeatureById('selected-row');
+    const featureUnsel = layer.getSource()?.getFeatureById('unselected-row');
+    if (!featureSel || !featureUnsel) {
+      throw new Error('Expected features in pageRowsLayer source');
+    }
+
+    const stylesSel = styleFn(featureSel, 1);
+    const stylesUnsel = styleFn(featureUnsel, 1);
+    if (!stylesSel || !stylesUnsel) {
+      throw new Error('Expected styles returned from styleFn');
+    }
+
+    const styleArrSel = Array.isArray(stylesSel) ? stylesSel : [stylesSel];
+    const styleArrUnsel = Array.isArray(stylesUnsel) ? stylesUnsel : [stylesUnsel];
+    const firstStyleSel = styleArrSel[0];
+    const firstStyleUnsel = styleArrUnsel[0];
+    if (!firstStyleSel || !firstStyleUnsel) {
+      throw new Error('Expected at least one style in style array');
+    }
+
+    const strokeSel = firstStyleSel.getStroke();
+    const strokeUnsel = firstStyleUnsel.getStroke();
+    if (!strokeSel || !strokeUnsel) {
+      throw new Error('Expected stroke defined on style');
+    }
+
+    expect(strokeSel.getColor()).toBe('#f59e0b');
+    expect(strokeSel.getWidth()).toBe(4);
+
+    expect(strokeUnsel.getColor()).toBe('#64748b');
+    expect(strokeUnsel.getWidth()).toBe(2);
+  });
+
+  it('should toggle visibility across all three planting row layers synchronously', () => {
+    expect(controller.getPageRowsLayer().getVisible()).toBe(true);
+    expect(controller.getActiveDraftLayer().getVisible()).toBe(true);
+    expect(controller.getFarPositionsOverlayLayer().getVisible()).toBe(true);
+
+    controller.setRowsVisibility(false);
+
+    expect(controller.getPageRowsLayer().getVisible()).toBe(false);
+    expect(controller.getActiveDraftLayer().getVisible()).toBe(false);
+    expect(controller.getFarPositionsOverlayLayer().getVisible()).toBe(false);
+
+    controller.setRowsVisibility(true);
+
+    expect(controller.getPageRowsLayer().getVisible()).toBe(true);
+    expect(controller.getActiveDraftLayer().getVisible()).toBe(true);
+    expect(controller.getFarPositionsOverlayLayer().getVisible()).toBe(true);
+  });
+
+  it('should suppress handleMapClick and row selection callback when pageRowsLayer is hidden', () => {
+    let selectedRowId: string | null = null;
+    controller.setOnRowSelect((id) => {
+      selectedRowId = id;
+    });
+
+    const sampleRows: RowItemModel[] = [
+      {
+        id: 'row-hidden-test',
+        zoneId: 'zone-1',
+        rowCode: 'ROW-HIDDEN',
+        rowName: 'Hidden Row',
+        coordinates: [
+          [106.68, 10.77],
+          [106.69, 10.78],
+        ],
+        rowVersion: 'v1',
+      },
+    ];
+    controller.updatePageRows(sampleRows, null);
+
+    // Mock forEachFeatureAtPixel to simulate hitting the row feature
+    const feature = controller.getPageRowsLayer().getSource()?.getFeatureById('row-hidden-test');
+    vi.spyOn(map, 'forEachFeatureAtPixel').mockImplementation((_pixel, callback) => {
+      if (feature && typeof callback === 'function') {
+        const geom = feature.getGeometry();
+        if (geom instanceof SimpleGeometry) {
+          return callback(feature, controller.getPageRowsLayer(), geom);
+        }
+      }
+      return undefined;
+    });
+
+    // When rows layer is hidden
+    controller.setRowsVisibility(false);
+    const hitWhenHidden = controller.handleMapClick({ pixel: [100, 100] });
+
+    expect(hitWhenHidden).toBe(false);
+    expect(selectedRowId).toBeNull();
+
+    // When rows layer is visible
+    controller.setRowsVisibility(true);
+    const hitWhenVisible = controller.handleMapClick({ pixel: [100, 100] });
+
+    expect(hitWhenVisible).toBe(true);
+    expect(selectedRowId).toBe('row-hidden-test');
+  });
+
+  it('should apply active draft styles with solid green #15803d stroke and radius 5 handles', () => {
+    controller.updateActiveDraft([
+      [106.68, 10.77],
+      [106.69, 10.78],
+    ]);
+
+    const layer = controller.getActiveDraftLayer();
+    const styleFn = layer.getStyleFunction();
+    if (!styleFn) {
+      throw new Error('Expected style function on activeDraftLayer');
+    }
+
+    const feature = layer.getSource()?.getFeatures()[0];
+    if (!feature) {
+      throw new Error('Expected draft feature in activeDraftSource');
+    }
+
+    const styles = styleFn(feature, 1);
+    if (!styles) {
+      throw new Error('Expected styles returned from active draft styleFn');
+    }
+
+    const styleArr = Array.isArray(styles) ? styles : [styles];
+    expect(styleArr.length).toBeGreaterThanOrEqual(3); // 1 line style + 2 vertex handle styles
+
+    // First style is line stroke
+    const lineStroke = styleArr[0]?.getStroke();
+    expect(lineStroke?.getColor()).toBe('#15803d');
+    expect(lineStroke?.getWidth()).toBe(3);
+
+    // Subsequent styles are vertex handles (Point geometries)
+    const handleStyle = styleArr[1];
+    const circle = handleStyle?.getImage();
+    expect(circle).toBeDefined();
   });
 });

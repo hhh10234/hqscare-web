@@ -89,7 +89,5 @@ export const ROUTES_REGISTRY = {
     displayInNav: false,
     protected: false,
   },
-  orchardBoundary: orchardRoute('boundary', 'Orchard Boundary'),
-  orchardZones: orchardRoute('zones', 'Zone Management'),
-  orchardRows: orchardRoute('rows', 'Planting Rows'),
+  orchardMap: orchardRoute('map', 'Orchard Map Workspace'),
 } satisfies RouterChildModel;

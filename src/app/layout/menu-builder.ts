@@ -275,11 +275,7 @@ function convertTreeToMenuItems(
  * @param {ContextualOrchardMenuOptions} options - Options configuring the contextual menu.
  * @returns {AppNavMenuItem | undefined} The orchard group menu item, or undefined if not OrchardOwner.
  */
-export const ORCHARD_CHILD_DESCRIPTORS = [
-  ['orchardBoundary', 'map-marker'],
-  ['orchardZones', 'th-large'],
-  ['orchardRows', 'bars'],
-] as const;
+export const ORCHARD_CHILD_DESCRIPTORS = [['orchardMap', 'map']] as const;
 
 export function buildContextualOrchardMenuItems(
   options: ContextualOrchardMenuOptions,

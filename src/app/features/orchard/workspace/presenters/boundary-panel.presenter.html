@@ -1,0 +1,162 @@
+<div class="flex flex-col gap-3 p-3 text-sm">
+  <!-- Metrics & Status Header -->
+  <div class="flex items-center justify-between gap-2 pb-2 border-b border-surface">
+    <span class="font-semibold text-color">
+      {{ 'Boundary Metrics' | translate }}
+    </span>
+    @if (isConfigured()) {
+      <p-tag severity="success" size="small" [value]="'Configured' | translate"></p-tag>
+    } @else {
+      <p-tag severity="warn" size="small" [value]="'Not Configured' | translate"></p-tag>
+    }
+  </div>
+
+  <div class="grid grid-cols-2 gap-2 text-xs">
+    <div class="bg-surface-50 dark:bg-surface-800 p-2 rounded border border-surface">
+      <span class="text-muted-color block">{{ 'Total Vertices' | translate }}</span>
+      <span
+        class="font-semibold text-sm text-color mt-0.5 block"
+        data-testid="boundary-vertex-count"
+        >{{ vertexCount() }}</span
+      >
+    </div>
+    <div class="bg-surface-50 dark:bg-surface-800 p-2 rounded border border-surface">
+      <span class="text-muted-color block">{{ 'Holes' | translate }}</span>
+      <span
+        class="font-semibold text-sm text-color mt-0.5 block"
+        data-testid="boundary-hole-count"
+        >{{ holeCount() }}</span
+      >
+    </div>
+  </div>
+
+  <!-- Unconfigured Boundary Notice -->
+  @if (!isConfigured()) {
+    <p-message severity="info" size="small" class="w-full shrink-0">
+      <div class="flex items-center gap-2">
+        <span class="font-semibold">{{ 'No Boundary Configured' | translate }}:</span>
+        <span>
+          {{
+            'Click and drag on the map or add vertices in the table below to configure boundary.'
+              | translate
+          }}
+        </span>
+      </div>
+    </p-message>
+  }
+
+  <!-- Concurrency Conflict 409 Notice -->
+  @if (saveState() === 'CONFLICT_409') {
+    <p-message severity="warn" size="small" role="alert" class="w-full shrink-0">
+      <div class="flex flex-col gap-2 w-full">
+        <span class="font-semibold">{{ 'Data Version Conflict' | translate }}</span>
+        <span>{{
+          (saveError() | translate) ||
+            ('The orchard boundary was updated by another session. Please reload to review the latest state.'
+              | translate)
+        }}</span>
+        <button
+          pButton
+          type="button"
+          severity="warn"
+          size="small"
+          icon="pi pi-download"
+          (click)="onReload()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        >
+          <span>{{ 'Reload Latest Data' | translate }}</span>
+        </button>
+      </div>
+    </p-message>
+  }
+
+  <!-- Unknown Outcome Locked Notice -->
+  @if (saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
+    <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
+      <div class="flex flex-col gap-2 w-full">
+        <span class="font-semibold">{{ 'Server Connection Lost' | translate }}</span>
+        <span>{{
+          (saveError() | translate) ||
+            ('Cannot determine save outcome on server. Save is locked to preserve your local draft.'
+              | translate)
+        }}</span>
+        <button
+          pButton
+          type="button"
+          severity="danger"
+          size="small"
+          icon="pi pi-refresh"
+          (click)="onReload()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        >
+          <span>{{ 'Retry Connection' | translate }}</span>
+        </button>
+      </div>
+    </p-message>
+  }
+
+  <!-- Validation Error Display -->
+  @if (validation() && !validation()?.isValid) {
+    <div
+      class="p-2 rounded bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs"
+      data-testid="boundary-validation-error"
+    >
+      @for (err of validation()?.errors; track err) {
+        <div>{{ err | translate }}</div>
+      }
+    </div>
+  }
+
+  <!-- Field Errors Display -->
+  @for (entry of fieldErrors() | keyvalue; track entry.key) {
+    @for (err of entry.value; track err) {
+      <div class="text-xs text-red-500 font-medium" data-testid="boundary-field-error">
+        {{ err | translate }}
+      </div>
+    }
+  }
+
+  <!-- Action Controls -->
+  <div class="flex items-center justify-end gap-2 pt-2 border-t border-surface mt-auto">
+    @if (!isEditing()) {
+      <button
+        pButton
+        type="button"
+        severity="primary"
+        icon="pi pi-pencil"
+        [disabled]="isSaveLocked() || isAdmissionLocked()"
+        (click)="onStartEdit()"
+        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        data-testid="boundary-start-edit-btn"
+      >
+        <span>{{ 'Edit Boundary' | translate }}</span>
+      </button>
+    } @else {
+      <button
+        pButton
+        type="button"
+        severity="secondary"
+        icon="pi pi-times"
+        [disabled]="isSaving()"
+        (click)="onCancel()"
+        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        data-testid="boundary-cancel-btn"
+      >
+        <span>{{ 'Cancel' | translate }}</span>
+      </button>
+      <button
+        pButton
+        type="button"
+        severity="primary"
+        icon="pi pi-check"
+        [loading]="isSaving()"
+        [disabled]="!canSave() || isSaving() || isSaveLocked()"
+        (click)="onSave()"
+        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        data-testid="boundary-save-btn"
+      >
+        <span>{{ 'Save Boundary' | translate }}</span>
+      </button>
+    }
+  </div>
+</div>

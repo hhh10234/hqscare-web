@@ -217,12 +217,9 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
     if (this.panelMode() === 'detail' || this.panelMode() === 'list') {
       return false;
     }
-    const code = this.dialogZoneCode().trim();
     const name = this.dialogZoneName().trim();
     const isGeomValid = this.dialogIsGeometryValid();
-    return (
-      code.length > 0 && code.length <= 50 && name.length > 0 && name.length <= 100 && isGeomValid
-    );
+    return name.length > 0 && name.length <= 100 && isGeomValid;
   });
 
   readonly dialogHeader = computed<string>(() => {
@@ -843,7 +840,6 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
     if (mode === 'create') {
       try {
         await this.zoneService.createZone(orchardId, {
-          zoneCode: this.dialogZoneCode(),
           zoneName: this.dialogZoneName(),
           coordinates: this.dialogCoordinates(),
         });

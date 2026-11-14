@@ -1,0 +1,2182 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  linkedSignal,
+  OnDestroy,
+  OnInit,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import {
+  ActivatedRoute,
+  Navigation,
+  NavigationCancel,
+  NavigationEnd,
+  NavigationError,
+  Router,
+} from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { filter } from 'rxjs';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { SelectButtonModule } from 'primeng/selectbutton';
+import { ButtonModule } from 'primeng/button';
+import { ToastModule } from 'primeng/toast';
+import { DialogModule } from 'primeng/dialog';
+import { MessageModule } from 'primeng/message';
+import { MessageService } from 'primeng/api';
+
+import { AuthService } from '@core/auth/auth.service';
+import { OrchardContextService } from '../services/orchard-context.service';
+import { OrchardBoundaryService } from '../services/orchard-boundary.service';
+import { OrchardZoneService } from '../services/orchard-zone.service';
+import { OrchardRowService } from '../services/orchard-row.service';
+import { OrchardBoundaryCoordinator } from './orchard-boundary.coordinator';
+import { OrchardZoneCoordinator } from './orchard-zone.coordinator';
+import { OrchardRowCoordinator } from './orchard-row.coordinator';
+import {
+  WorkspaceTransitionGate,
+  WorkspaceTransitionRequest,
+  RowUnknownObservation,
+  RowConflictObservation,
+} from './workspace-transition.gate';
+
+import { MapEditorComponent } from '../map-editor/map-editor';
+import { BoundaryPanelPresenter } from './presenters/boundary-panel.presenter';
+import { ZonePanelPresenter } from './presenters/zone-panel.presenter';
+import { RowPanelPresenter } from './presenters/row-panel.presenter';
+import { RowTablePresenter } from './presenters/row-table.presenter';
+
+import { PlantingRowDto } from '@api/models/planting-row-dto';
+import {
+  CanonicalVertex,
+  GeometryValidationResult,
+  isLineStringCoordinates,
+  LineStringCoordinates,
+  MapInteractionMode,
+  PolygonCoordinates,
+  RowItemModel,
+  RowMapInteractionMode,
+} from '../models/orchard-geo.model';
+import { validatePolygonCoordinates } from '../utils/orchard-geo.util';
+
+export type WorkspaceTabMode = 'boundary' | 'zones' | 'rows';
+
+/**
+ * Type guard verifying whether an unknown value is a valid WorkspaceTabMode.
+ *
+ * @param {unknown} value - Value to test.
+ * @returns {boolean} True if value is 'boundary' | 'zones' | 'rows'.
+ */
+export function isWorkspaceTabMode(value: unknown): value is WorkspaceTabMode {
+  return value === 'boundary' || value === 'zones' || value === 'rows';
+}
+
+/**
+ * Captured transition context used to detect synchronous identity or data drift
+ * while the discard confirmation dialog is open.
+ */
+interface CapturedTransitionContext {
+  readonly revision: number;
+  readonly sessionEpoch: number;
+  readonly orchardId: string | null;
+  readonly role: string | null;
+  readonly tab: WorkspaceTabMode;
+  readonly selectedZoneId: string | null;
+  readonly selectedRowId: string | null;
+}
+
+/**
+ * Captured delete row context used to verify monotonic ownership and version identity
+ * before executing delete mutation.
+ */
+export interface CapturedDeleteRowContext {
+  readonly revision: number;
+  readonly sessionEpoch: number;
+  readonly role: string | null;
+  readonly orchardId: string;
+  readonly zoneId: string;
+  readonly rowId: string;
+  readonly rowCode: string;
+  readonly rowName: string;
+  readonly rowVersion: string;
+}
+
+/**
+ * Pure helper mapping a PlantingRowDto to a RowItemModel for map-editor consumption.
+ * Validates non-null fields and geometry coordinates with strict LineString discriminator
+ * and deep clones the coordinates array to guarantee an independent geometry snapshot.
+ *
+ * @param {PlantingRowDto} dto - The raw planting row DTO.
+ * @returns {RowItemModel | null} Valid RowItemModel with independent coordinates or null if invalid or incomplete.
+ */
+export function mapPlantingRowDtoToRowItemModel(dto: PlantingRowDto): RowItemModel | null {
+  if (
+    !dto.id ||
+    !dto.zoneId ||
+    !dto.rowCode ||
+    !dto.rowName ||
+    !dto.rowVersion ||
+    dto.rowLineGeometry?.type !== 'LineString' ||
+    !dto.rowLineGeometry?.coordinates ||
+    !isLineStringCoordinates(dto.rowLineGeometry.coordinates) ||
+    dto.rowLineGeometry.coordinates.length < 2
+  ) {
+    return null;
+  }
+
+  const coordinates: LineStringCoordinates = dto.rowLineGeometry.coordinates.map((pt) => [
+    pt[0],
+    pt[1],
+  ]);
+
+  return {
+    id: dto.id,
+    zoneId: dto.zoneId,
+    rowCode: dto.rowCode,
+    rowName: dto.rowName,
+    coordinates,
+    rowVersion: dto.rowVersion,
+  };
+}
+
+/**
+ * Unified Orchard Map Workspace Component Shell (UC-033/034/035).
+ * Coordinates Boundary, Zone, and Planting Row map-first workflows with a single OpenLayers map,
+ * hierarchical scoped Element Injector providers, and serialized transition guards.
+ */
+@Component({
+  selector: 'app-orchard-map-workspace',
+  standalone: true,
+  imports: [
+    CommonModule,
+    FormsModule,
+    TranslatePipe,
+    SelectButtonModule,
+    ButtonModule,
+    ToastModule,
+    DialogModule,
+    MessageModule,
+    MapEditorComponent,
+    BoundaryPanelPresenter,
+    ZonePanelPresenter,
+    RowPanelPresenter,
+    RowTablePresenter,
+  ],
+  providers: [
+    MessageService,
+    OrchardBoundaryService,
+    OrchardZoneService,
+    OrchardRowService,
+    OrchardBoundaryCoordinator,
+    OrchardZoneCoordinator,
+    OrchardRowCoordinator,
+  ],
+  templateUrl: './orchard-map-workspace.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
+  public readonly authService = inject(AuthService);
+  public readonly contextService = inject(OrchardContextService);
+  public readonly route = inject(ActivatedRoute);
+  public readonly router = inject(Router);
+  public readonly destroyRef = inject(DestroyRef);
+  public readonly messageService = inject(MessageService);
+  public readonly translate = inject(TranslateService);
+
+  public readonly boundaryCoordinator = inject(OrchardBoundaryCoordinator);
+  public readonly zoneCoordinator = inject(OrchardZoneCoordinator);
+  public readonly rowCoordinator = inject(OrchardRowCoordinator);
+  public readonly rowService = inject(OrchardRowService);
+  public readonly transitionGate = inject(WorkspaceTransitionGate);
+
+  // Mode & Navigation State
+  public readonly activeTab = signal<WorkspaceTabMode>('boundary');
+  public readonly modeOptions: { label: string; value: WorkspaceTabMode }[] = [
+    { label: 'Boundary', value: 'boundary' },
+    { label: 'Zones', value: 'zones' },
+    { label: 'Planting Rows', value: 'rows' },
+  ];
+
+  // ViewChild reference to MapEditorComponent for finish active draw seam
+  public readonly mapEditor = viewChild(MapEditorComponent);
+
+  // Serialized Transition Guard State
+  private activeTransitionToken: symbol | null = null;
+  private activeDiscardToken: symbol | null = null;
+  private activeNavigationId: number | null = null;
+  private activeNavigation: Navigation | null = null;
+  private activeNavigationContext: {
+    readonly orchardId: string | null;
+    readonly sessionEpoch: number;
+    readonly role: string | null;
+    readonly state: string;
+  } | null = null;
+  private pendingTransitionAction: (() => void | Promise<void>) | null = null;
+  private pendingTransitionResolve: ((canNavigate: boolean) => void) | null = null;
+  private monotonicTransitionRevision = 0;
+  private capturedContext: CapturedTransitionContext | null = null;
+  public readonly isDiscardDialogOpen = signal<boolean>(false);
+  private gateToken: symbol | null = null;
+  private readonly bootstrapRevision = signal<number>(1);
+  private readonly contextIdentityRevision = linkedSignal<
+    { orchardId: string | null; role: string | null; state: string },
+    number
+  >({
+    source: () => ({
+      orchardId: this.contextService.orchardId(),
+      role: this.authService.currentRole(),
+      state: this.authService.sessionState(),
+    }),
+    computation: (_source, prev) => (prev ? prev.value + 1 : 1),
+  });
+  private isDestroyed = false;
+
+  // Lifetime tracking for reactive effect orchestration
+  private lastTrackedEpoch = -1;
+  private lastTrackedOrchardId: string | null = null;
+  private lastTrackedRole: string | null = null;
+  private lastTrackedState: string | null = null;
+
+  // Row Delete Confirmation Dialog State
+  public readonly isDeleteRowDialogOpen = signal<boolean>(false);
+  public readonly pendingDeleteRow = signal<PlantingRowDto | null>(null);
+  private capturedDeleteRowContext: CapturedDeleteRowContext | null = null;
+
+  // Local Interaction Modes for Drawing Holes vs Exterior & Rows
+  public readonly localBoundaryMapMode = signal<MapInteractionMode | null>(null);
+  public readonly localZoneMapMode = signal<MapInteractionMode | null>(null);
+  public readonly localRowMapMode = signal<RowMapInteractionMode | null>(null);
+  public readonly latestMapValidation = signal<GeometryValidationResult | null>(null);
+
+  /**
+   * Constructs the OrchardMapWorkspaceComponent and registers reactive effects
+   * for true lifetime orchestration (sessionEpoch, orchardId, role, and auth state lifetime transitions).
+   */
+  constructor() {
+    effect(() => {
+      const epoch = this.authService.sessionEpoch();
+      const orchardId = this.contextService.orchardId();
+      const role = this.authService.currentRole();
+      const state = this.authService.sessionState();
+
+      untracked(() => {
+        if (
+          this.lastTrackedEpoch !== epoch ||
+          this.lastTrackedOrchardId !== orchardId ||
+          this.lastTrackedRole !== role ||
+          this.lastTrackedState !== state
+        ) {
+          this.lastTrackedEpoch = epoch;
+          this.lastTrackedOrchardId = orchardId;
+          this.lastTrackedRole = role;
+          this.lastTrackedState = state;
+
+          // Advance bootstrap revision so activeContextEpoch monotonically increments
+          this.bootstrapRevision.update((r) => r + 1);
+
+          // Invalidate active in-flight navigation, dialogs, and settle pending transitions
+          if (this.activeNavigation !== null) {
+            try {
+              this.activeNavigation.abort();
+            } catch {
+              // no-op if navigation already completed or not abortable
+            }
+            this.activeNavigation = null;
+          }
+          this.activeNavigationContext = null;
+          this.settleActiveIntent(this.activeTransitionToken, false);
+          this.isDeleteRowDialogOpen.set(false);
+          this.pendingDeleteRow.set(null);
+          this.capturedDeleteRowContext = null;
+
+          // Reset local map modes and validation buffers
+          this.localBoundaryMapMode.set(null);
+          this.localZoneMapMode.set(null);
+          this.localRowMapMode.set(null);
+          this.latestMapValidation.set(null);
+
+          // If authenticated and has orchardId, trigger bootstrap
+          if (role === 'OrchardOwner' && state === 'authenticated' && orchardId) {
+            void this.bootstrapOrchard(orchardId);
+          }
+        }
+      });
+    });
+
+    this.router.events
+      .pipe(
+        filter(
+          (e): e is NavigationEnd | NavigationCancel | NavigationError =>
+            e instanceof NavigationEnd ||
+            e instanceof NavigationCancel ||
+            e instanceof NavigationError,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((event) => {
+        if (event instanceof NavigationEnd) {
+          const parsed = this.router.parseUrl(event.urlAfterRedirects || event.url);
+          const primary = parsed.root.children['primary'];
+          const segments = primary ? primary.segments.map((s) => s.path).join('/') : '';
+
+          const isOwned = this.activeNavigationId !== null && this.activeNavigationId === event.id;
+          const currentOrchard = this.contextService.orchardId();
+          const currentEpoch = this.authService.sessionEpoch();
+          const currentRole = this.authService.currentRole();
+          const currentState = this.authService.sessionState();
+
+          const contextMatches =
+            this.activeNavigationContext !== null &&
+            this.activeNavigationContext.orchardId === currentOrchard &&
+            this.activeNavigationContext.sessionEpoch === currentEpoch &&
+            this.activeNavigationContext.role === currentRole &&
+            this.activeNavigationContext.state === currentState;
+
+          if (segments === 'orchard/map' && isOwned && contextMatches) {
+            const rawMode = parsed.queryParams['mode'];
+            const targetMode: WorkspaceTabMode = isWorkspaceTabMode(rawMode) ? rawMode : 'boundary';
+            this.applyCommittedMode(targetMode);
+          }
+          // Mode committed: release active transition reservation ONLY IF this navigation owned it!
+          if (isOwned) {
+            this.activeTransitionToken = null;
+            this.activeDiscardToken = null;
+            this.activeNavigationId = null;
+            this.activeNavigation = null;
+            this.activeNavigationContext = null;
+            this.capturedContext = null;
+            this.pendingTransitionResolve = null;
+          }
+        } else {
+          // Stale cancel guard: Only cancel if activeNavigationId strictly matches event.id!
+          if (this.activeNavigationId !== null && this.activeNavigationId === event.id) {
+            this.settleActiveIntent(this.activeTransitionToken, false);
+            this.activeTransitionToken = null;
+            this.activeDiscardToken = null;
+            this.activeNavigationId = null;
+            this.activeNavigation = null;
+            this.activeNavigationContext = null;
+          }
+        }
+      });
+  }
+
+  // Orchard Identity
+  public readonly currentOrchardId = computed<string | null>(() => {
+    return this.contextService.orchardId();
+  });
+
+  // Active Map Entity Type for MapEditor ('boundary' | 'zone' | 'row')
+  public readonly activeMapEntityType = computed<'boundary' | 'zone' | 'row'>(() => {
+    const tab = this.activeTab();
+    if (tab === 'zones') {
+      return 'zone';
+    }
+    if (tab === 'rows') {
+      return 'row';
+    }
+    return 'boundary';
+  });
+
+  // Mapped Row Item Models for Map Editor
+  public readonly rowItemModels = computed<readonly RowItemModel[]>(() => {
+    const rawRows = this.rowCoordinator.rows();
+    const mapped: RowItemModel[] = [];
+    for (const r of rawRows) {
+      const item = mapPlantingRowDtoToRowItemModel(r);
+      if (item) {
+        mapped.push(item);
+      }
+    }
+    return mapped;
+  });
+
+  // Active Map Polygon Coordinates based on current tab mode
+  public readonly activePolygonCoordinates = computed<PolygonCoordinates>(() => {
+    const tab = this.activeTab();
+    if (tab === 'boundary') {
+      return this.boundaryCoordinator.displayCoordinates();
+    }
+    if (tab === 'zones') {
+      return this.zoneCoordinator.displayCoordinates();
+    }
+    return [];
+  });
+
+  // Active Map Interaction Mode (view, draw-exterior, draw-hole, modify)
+  public readonly activeMapMode = computed<MapInteractionMode>(() => {
+    const tab = this.activeTab();
+    if (tab === 'boundary') {
+      if (!this.boundaryCoordinator.isEditing()) {
+        return 'view';
+      }
+      if (
+        !this.boundaryCoordinator.isConfigured() &&
+        this.boundaryCoordinator.displayCoordinates().length === 0
+      ) {
+        return this.localBoundaryMapMode() ?? 'draw-exterior';
+      }
+      return this.localBoundaryMapMode() ?? 'modify';
+    }
+    if (tab === 'zones') {
+      if (!this.zoneCoordinator.isEditing()) {
+        return 'view';
+      }
+      if (
+        this.zoneCoordinator.mode() === 'CREATE' &&
+        this.zoneCoordinator.displayCoordinates().length === 0
+      ) {
+        return this.localZoneMapMode() ?? 'draw-exterior';
+      }
+      return this.localZoneMapMode() ?? 'modify';
+    }
+    return 'view';
+  });
+
+  // Active Row Map Interaction Mode
+  public readonly activeRowMapMode = computed<RowMapInteractionMode>(() => {
+    if (this.activeTab() !== 'rows') {
+      return 'view';
+    }
+    const mode = this.rowCoordinator.mode();
+    if (mode === 'CREATE') {
+      if (this.activeRowLineCoordinates() && (this.activeRowLineCoordinates()?.length ?? 0) >= 2) {
+        return this.localRowMapMode() ?? 'modify';
+      }
+      return this.localRowMapMode() ?? 'draw-line';
+    }
+    if (mode === 'EDIT') {
+      return this.localRowMapMode() ?? 'modify';
+    }
+    return 'view';
+  });
+
+  // Active Context Epoch combining sessionEpoch, context identity revision, and reactive bootstrap revision
+  public readonly activeContextEpoch = computed<number>(() => {
+    const sessionEpoch = this.authService.sessionEpoch();
+    return sessionEpoch * 100000 + this.contextIdentityRevision() * 1000 + this.bootstrapRevision();
+  });
+
+  // Active Fit Coordinates for MapEditor initial viewport fitting
+  public readonly activeFitCoordinates = computed<PolygonCoordinates>(() => {
+    const tab = this.activeTab();
+    if (tab === 'zones' || tab === 'rows') {
+      const zoneCoords = this.zoneCoordinator.canonicalCoordinates();
+      if (zoneCoords && zoneCoords.length > 0) {
+        return zoneCoords;
+      }
+    }
+    return this.boundaryCoordinator.canonicalCoordinates();
+  });
+
+  // Active Draft indicator for MapEditor (true if user is actively editing a draft)
+  public readonly isCurrentDraftActive = computed<boolean>(() => {
+    const tab = this.activeTab();
+    if (tab === 'boundary') {
+      return this.boundaryCoordinator.isEditing() || this.boundaryCoordinator.isDirty();
+    }
+    if (tab === 'zones') {
+      return this.zoneCoordinator.isEditing() || this.zoneCoordinator.isDirty();
+    }
+    if (tab === 'rows') {
+      return this.rowCoordinator.isEditing() || this.rowCoordinator.isDirty();
+    }
+    return false;
+  });
+
+  // Active editing indicators per entity type for layer control locks and visibility
+  public readonly isBoundaryEditing = computed<boolean>(() => {
+    return this.boundaryCoordinator.isEditing() || this.boundaryCoordinator.isDirty();
+  });
+
+  public readonly isZoneEditing = computed<boolean>(() => {
+    return this.zoneCoordinator.isEditing() || this.zoneCoordinator.isDirty();
+  });
+
+  public readonly isRowEditing = computed<boolean>(() => {
+    return this.rowCoordinator.isEditing() || this.rowCoordinator.isDirty();
+  });
+
+  // User visibility preferences (default true, legend default closed)
+  public readonly userShowBoundary = signal<boolean>(true);
+  public readonly userShowZones = signal<boolean>(true);
+  public readonly userShowRows = signal<boolean>(true);
+  public readonly isLegendOpen = signal<boolean>(false);
+
+  // Single Effective Visibility Pipeline: Active edit forces layer visible
+  public readonly effectiveShowBoundary = computed<boolean>(() => {
+    return this.isBoundaryEditing() || this.userShowBoundary();
+  });
+
+  public readonly effectiveShowZones = computed<boolean>(() => {
+    return this.isZoneEditing() || this.userShowZones();
+  });
+
+  public readonly effectiveShowRows = computed<boolean>(() => {
+    return this.isRowEditing() || this.userShowRows();
+  });
+
+  // Lock status (cannot hide active editing layer)
+  public readonly isBoundaryToggleDisabled = computed<boolean>(() => this.isBoundaryEditing());
+  public readonly isZoneToggleDisabled = computed<boolean>(() => this.isZoneEditing());
+  public readonly isRowToggleDisabled = computed<boolean>(() => this.isRowEditing());
+
+  // Scoped accessible description IDs for locks
+  public readonly boundaryLockDescriptionId = signal<string>('workspace-boundary-lock-desc');
+  public readonly zoneLockDescriptionId = signal<string>('workspace-zone-lock-desc');
+  public readonly rowLockDescriptionId = signal<string>('workspace-row-lock-desc');
+
+  /**
+   * Toggles boundary layer visibility preference if not locked by active editing.
+   *
+   * @returns {void}
+   */
+  public onBoundaryToggle(): void {
+    if (this.isBoundaryToggleDisabled()) {
+      return;
+    }
+    this.userShowBoundary.update((v) => !v);
+  }
+
+  /**
+   * Toggles zones layer visibility preference if not locked by active editing.
+   *
+   * @returns {void}
+   */
+  public onZonesToggle(): void {
+    if (this.isZoneToggleDisabled()) {
+      return;
+    }
+    this.userShowZones.update((v) => !v);
+  }
+
+  /**
+   * Toggles planting rows layer visibility preference if not locked by active editing.
+   *
+   * @returns {void}
+   */
+  public onRowsToggle(): void {
+    if (this.isRowToggleDisabled()) {
+      return;
+    }
+    this.userShowRows.update((v) => !v);
+  }
+
+  /**
+   * Toggles map legend display.
+   *
+   * @returns {void}
+   */
+  public onLegendToggle(): void {
+    this.isLegendOpen.update((v) => !v);
+  }
+
+  // Active Selected Zone ID for MapEditor (Zone mode uses zoneCoordinator, Row mode uses rowCoordinator)
+  public readonly activeSelectedZoneId = computed<string | null>(() => {
+    if (this.activeTab() === 'zones') {
+      return this.zoneCoordinator.selectedZoneId();
+    }
+    if (this.activeTab() === 'rows') {
+      return this.rowCoordinator.selectedZoneId();
+    }
+    return null;
+  });
+
+  // Authoritative fit and data readiness indicator for MapEditor
+  public readonly isMapDataReady = computed<boolean>(() => {
+    if (!this.contextService.isReady() || !this.currentOrchardId()) {
+      return false;
+    }
+    const tab = this.activeTab();
+    if (tab === 'boundary') {
+      return !this.boundaryCoordinator.isLoading() && !this.boundaryCoordinator.loadError();
+    }
+    if (tab === 'zones') {
+      return (
+        !this.zoneCoordinator.isLoadingAllZones() &&
+        this.zoneCoordinator.isAllZonesComplete() &&
+        !this.zoneCoordinator.allZonesError()
+      );
+    }
+    if (tab === 'rows') {
+      return (
+        !this.rowCoordinator.isLoadingRows() &&
+        this.zoneCoordinator.isAllZonesComplete() &&
+        !this.rowCoordinator.rowsError()
+      );
+    }
+    return false;
+  });
+
+  // Diagnostic RFC 9457 Trace ID for planting row mutations/errors (privacy facade: returns traceId only when context is valid)
+  public readonly rowTraceId = computed<string | null>(() => {
+    return this.rowCoordinator.isContextValid() ? this.rowService.traceId() : null;
+  });
+
+  // Active UNKNOWN_OUTCOME_LOCKED observation for planting rows
+  public readonly rowUnknownObservation = computed<RowUnknownObservation | null>(() => {
+    return this.rowCoordinator.unknownObservation();
+  });
+
+  // Active CONFLICT_409 observation for planting rows
+  public readonly rowConflictObservation = computed<RowConflictObservation | null>(() => {
+    return this.rowCoordinator.conflictObservation();
+  });
+
+  // Active row line coordinates (VIEW uses authoritative selected row detail, deep-cloned)
+  public readonly activeRowLineCoordinates = computed<LineStringCoordinates | null>(() => {
+    if (this.activeTab() !== 'rows') {
+      return null;
+    }
+    if (this.rowCoordinator.mode() === 'VIEW') {
+      const detail = this.rowCoordinator.selectedRowDetail();
+      if (
+        detail?.rowLineGeometry?.type === 'LineString' &&
+        isLineStringCoordinates(detail.rowLineGeometry.coordinates)
+      ) {
+        return detail.rowLineGeometry.coordinates.map((pt) => [pt[0], pt[1]]);
+      }
+      return null;
+    }
+    return this.rowCoordinator.draftCoords()?.map((pt) => [pt[0], pt[1]]) ?? null;
+  });
+
+  // Active row canonical vertices (VIEW uses authoritative coordinates)
+  public readonly activeRowCanonicalVertices = computed<readonly CanonicalVertex[]>(() => {
+    if (this.activeTab() !== 'rows') {
+      return [];
+    }
+    if (this.rowCoordinator.mode() === 'VIEW') {
+      const coords = this.activeRowLineCoordinates();
+      if (coords && coords.length > 0) {
+        return coords.map((pt, idx) => ({
+          id: `v-${idx}`,
+          lon: pt[0],
+          lat: pt[1],
+        }));
+      }
+      return [];
+    }
+    return this.rowCoordinator.draftCanonical();
+  });
+
+  // Row Service signals for error facade masked synchronously by ownership facts
+  public readonly rowFieldErrors = computed<Record<string, string[]>>(() => {
+    if (
+      this.isDestroyed ||
+      this.authService.sessionState() !== 'authenticated' ||
+      this.authService.currentRole() !== 'OrchardOwner' ||
+      !this.contextService.isReady() ||
+      this.contextService.isLoading() ||
+      this.contextService.isError() ||
+      !this.contextService.orchardId() ||
+      !this.zoneCoordinator.isAllZonesComplete() ||
+      !this.rowCoordinator.isContextValid()
+    ) {
+      return {};
+    }
+    return this.rowService.fieldErrors();
+  });
+
+  public readonly rowSaveError = computed<string | null>(() => {
+    if (
+      this.isDestroyed ||
+      this.authService.sessionState() !== 'authenticated' ||
+      this.authService.currentRole() !== 'OrchardOwner' ||
+      !this.contextService.isReady() ||
+      this.contextService.isLoading() ||
+      this.contextService.isError() ||
+      !this.contextService.orchardId() ||
+      !this.zoneCoordinator.isAllZonesComplete() ||
+      !this.rowCoordinator.isContextValid()
+    ) {
+      return null;
+    }
+    return this.rowService.saveError();
+  });
+
+  // Whether current mode is editing
+  public readonly isCurrentModeEditing = computed<boolean>(() => {
+    const tab = this.activeTab();
+    if (tab === 'boundary') {
+      return this.boundaryCoordinator.isEditing();
+    }
+    if (tab === 'zones') {
+      return this.zoneCoordinator.isEditing();
+    }
+    if (tab === 'rows') {
+      return this.rowCoordinator.isEditing();
+    }
+    return false;
+  });
+
+  // In-Flight Saving Computed Signals
+  public readonly isBoundarySaving = computed<boolean>(() => {
+    return this.boundaryCoordinator.saveState() === 'SAVING_LOCKED';
+  });
+
+  public readonly isZoneSaving = computed<boolean>(() => {
+    return this.zoneCoordinator.saveState() === 'SAVING_LOCKED';
+  });
+
+  public readonly isRowSaving = computed<boolean>(() => {
+    return this.rowCoordinator.saveState() === 'SAVING_LOCKED';
+  });
+
+  public readonly isZoneDeleting = computed<boolean>(() => {
+    return (
+      this.zoneCoordinator.isOperationPending() &&
+      this.zoneCoordinator.saveState() === 'SAVING_LOCKED'
+    );
+  });
+
+  public readonly isRowDeleting = computed<boolean>(() => {
+    return (
+      this.rowCoordinator.isOperationPending() &&
+      this.rowCoordinator.activeOperationKind() === 'MUTATION_DELETE'
+    );
+  });
+
+  // Boundary Metrics and Validation
+  public readonly boundaryValidation = computed<GeometryValidationResult>(() => {
+    return validatePolygonCoordinates(this.boundaryCoordinator.displayCoordinates());
+  });
+
+  public readonly boundaryVertexCount = computed<number>(() => {
+    const coords = this.boundaryCoordinator.displayCoordinates();
+    if (!coords || coords.length === 0 || !coords[0]) {
+      return 0;
+    }
+    let total = 0;
+    for (const ring of coords) {
+      if (ring) {
+        total += ring.length > 1 ? ring.length - 1 : ring.length;
+      }
+    }
+    return total;
+  });
+
+  public readonly boundaryHoleCount = computed<number>(() => {
+    const coords = this.boundaryCoordinator.displayCoordinates();
+    return coords && coords.length > 1 ? coords.length - 1 : 0;
+  });
+
+  // Zone Metrics and Validation
+  public readonly zoneValidation = computed<GeometryValidationResult>(() => {
+    return validatePolygonCoordinates(this.zoneCoordinator.displayCoordinates());
+  });
+
+  public readonly zoneVertexCount = computed<number>(() => {
+    const coords = this.zoneCoordinator.displayCoordinates();
+    if (!coords || coords.length === 0 || !coords[0]) {
+      return 0;
+    }
+    let total = 0;
+    for (const ring of coords) {
+      if (ring) {
+        total += ring.length > 1 ? ring.length - 1 : ring.length;
+      }
+    }
+    return total;
+  });
+
+  public readonly zoneHoleCount = computed<number>(() => {
+    const coords = this.zoneCoordinator.displayCoordinates();
+    return coords && coords.length > 1 ? coords.length - 1 : 0;
+  });
+
+  /**
+   * Evaluates whether the workspace is currently locked for action admission.
+   *
+   * @returns {boolean} True if actions in presenters should render disabled; false otherwise.
+   */
+  public readonly isActionAdmissionLocked = computed<boolean>(() => {
+    return !this.isWorkspaceSafeForAction();
+  });
+
+  /**
+   * PassThrough configuration for the mode dock SelectButton to project accessibility attributes
+   * and minimum touch target size (>= 49px AC-W07) onto child toggle buttons.
+   */
+  public readonly modeDockPt = computed(() => {
+    const isLocked = !this.zoneCoordinator.isAllZonesComplete();
+    return {
+      pcToggleButton: {
+        root: {
+          'aria-disabled': isLocked ? 'true' : 'false',
+          tabindex: isLocked ? -1 : 0,
+          class: 'min-h-[49px] min-w-[49px] flex items-center justify-center px-4',
+        },
+      },
+    };
+  });
+
+  public async ngOnInit(): Promise<void> {
+    // Read route query params for initial mode
+    const modeParam = this.route.snapshot.queryParamMap.get('mode');
+    if (modeParam === 'boundary' || modeParam === 'zones' || modeParam === 'rows') {
+      this.activeTab.set(modeParam);
+    }
+
+    // Register transition gate callbacks on the parent/route provided transition gate
+    this.gateToken = this.transitionGate.registerTransitionCallbacks({
+      hasUnsavedChanges: () => this.hasUnsavedChanges(),
+      canTransition: (targetOrRequest, navId) => this.canTransition(targetOrRequest, navId),
+    });
+
+    // Initialize orchard data through cold bootstrap
+    await this.initializeContextAndBootstrap();
+  }
+
+  public ngOnDestroy(): void {
+    this.isDestroyed = true;
+    if (this.gateToken) {
+      this.transitionGate.unregisterTransitionCallbacks(this.gateToken);
+      this.gateToken = null;
+    }
+    this.settleActiveIntent(this.activeTransitionToken, false);
+    this.activeTransitionToken = null;
+    this.activeDiscardToken = null;
+    this.activeNavigationId = null;
+    this.activeNavigation = null;
+    this.activeNavigationContext = null;
+  }
+
+  /**
+   * Initializes the orchard context via single-flight bootstrap and orchestrates
+   * coordinator data loading with owner stamp verification.
+   *
+   * @returns {Promise<void>}
+   */
+  public async initializeContextAndBootstrap(): Promise<void> {
+    this.bootstrapRevision.update((r) => r + 1);
+    const gen = this.bootstrapRevision();
+    const epoch = this.authService.sessionEpoch();
+    const role = this.authService.currentRole();
+    const state = this.authService.sessionState();
+
+    if (role !== 'OrchardOwner' || state !== 'authenticated') {
+      return;
+    }
+
+    const contextData = await this.contextService.ensureInitialized();
+
+    if (
+      this.isDestroyed ||
+      gen !== this.bootstrapRevision() ||
+      this.authService.sessionEpoch() !== epoch ||
+      this.authService.currentRole() !== role ||
+      this.authService.sessionState() !== 'authenticated'
+    ) {
+      return;
+    }
+
+    if (contextData?.orchardId) {
+      await this.bootstrapOrchard(contextData.orchardId, gen, epoch, role);
+    }
+  }
+
+  /**
+   * Initializes boundary, zones, and rows coordinators for the given orchard with owner validation.
+   * Pre-checks current orchard against target orchard before invoking coordinator setContext.
+   *
+   * @param {string} orchardId - The orchard UUID.
+   * @param {number} gen - The bootstrap generation token.
+   * @param {number} epoch - The active session epoch.
+   * @param {string | null} role - The active user role.
+   * @returns {Promise<void>}
+   */
+  public async bootstrapOrchard(
+    orchardId: string,
+    gen = this.bootstrapRevision(),
+    epoch = this.authService.sessionEpoch(),
+    role = this.authService.currentRole(),
+  ): Promise<void> {
+    if (
+      this.isDestroyed ||
+      this.authService.sessionEpoch() !== epoch ||
+      this.authService.currentRole() !== role ||
+      this.authService.sessionState() !== 'authenticated' ||
+      this.contextService.orchardId() !== orchardId
+    ) {
+      return;
+    }
+
+    await this.boundaryCoordinator.setContext(orchardId);
+
+    if (
+      this.isDestroyed ||
+      gen !== this.bootstrapRevision() ||
+      this.authService.sessionEpoch() !== epoch ||
+      this.authService.currentRole() !== role ||
+      this.authService.sessionState() !== 'authenticated' ||
+      this.contextService.orchardId() !== orchardId
+    ) {
+      return;
+    }
+
+    await this.zoneCoordinator.setContext(orchardId);
+
+    if (
+      this.isDestroyed ||
+      gen !== this.bootstrapRevision() ||
+      this.authService.sessionEpoch() !== epoch ||
+      this.authService.currentRole() !== role ||
+      this.authService.sessionState() !== 'authenticated' ||
+      this.contextService.orchardId() !== orchardId
+    ) {
+      return;
+    }
+
+    if (this.zoneCoordinator.isAllZonesComplete()) {
+      const firstZone = this.zoneCoordinator.allZones()[0];
+      if (firstZone?.id) {
+        await this.rowCoordinator.setContext(orchardId, firstZone.id);
+      }
+    }
+  }
+
+  /**
+   * Retries context bootstrap when in ERROR state.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onRetryContext(): Promise<void> {
+    this.contextService.reset();
+    await this.initializeContextAndBootstrap();
+  }
+
+  /**
+   * Monotonically increments the transition revision counter to invalidate stale dialogs.
+   */
+  private incrementRevision(): void {
+    this.monotonicTransitionRevision++;
+  }
+
+  /**
+   * Admission safety and ownership predicate governing new transitions, navigation,
+   * and new-edit actions.
+   *
+   * Verifies true lifetime, authentication, role, orchard readiness, complete zone collections,
+   * no open dialogs, and absence of loading/saving/operation/conflict locks across all coordinators.
+   *
+   * @param {boolean} [checkActiveToken=true] - Whether to require no active transition token.
+   * @returns {boolean} True if workspace is safe for action admission; false otherwise.
+   */
+  public isWorkspaceSafeForAdmission(checkActiveToken = true): boolean {
+    if (this.isDestroyed) {
+      return false;
+    }
+    if (
+      this.authService.sessionState() !== 'authenticated' ||
+      this.authService.currentRole() !== 'OrchardOwner'
+    ) {
+      return false;
+    }
+    if (
+      !this.contextService.isReady() ||
+      this.contextService.isLoading() ||
+      this.contextService.isError() ||
+      !this.contextService.orchardId()
+    ) {
+      return false;
+    }
+    if (!this.zoneCoordinator.isAllZonesComplete()) {
+      return false;
+    }
+    if (checkActiveToken && this.activeTransitionToken !== null) {
+      return false;
+    }
+    if (this.isDiscardDialogOpen() || this.isDeleteRowDialogOpen()) {
+      return false;
+    }
+    if (
+      this.boundaryCoordinator.isLoading() ||
+      this.boundaryCoordinator.isSaveLocked() ||
+      this.boundaryCoordinator.saveState() === 'SAVING_LOCKED'
+    ) {
+      return false;
+    }
+    if (
+      this.zoneCoordinator.isLoadingAllZones() ||
+      this.zoneCoordinator.detailLoading() ||
+      this.zoneCoordinator.isOperationPending() ||
+      this.zoneCoordinator.isSaveLocked() ||
+      this.zoneCoordinator.saveState() === 'SAVING_LOCKED'
+    ) {
+      return false;
+    }
+    if (
+      this.rowCoordinator.isLoadingRows() ||
+      this.rowCoordinator.isOperationPending() ||
+      this.rowCoordinator.isSaveLocked() ||
+      this.rowCoordinator.saveState() === 'SAVING_LOCKED' ||
+      this.rowCoordinator.saveState() === 'UNKNOWN_OUTCOME_LOCKED' ||
+      this.rowCoordinator.saveState() === 'CONFLICT_409'
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Continuation safety predicate for an in-flight registered intent.
+   * Explicitly allows the modal dialog opened by the registered intent while enforcing
+   * that the active transition token matches the captured intent and lifetime facts remain valid.
+   *
+   * @param {symbol | null} token - The registered transition token.
+   * @param {boolean} [allowDiscardDialog=false] - Whether discard dialog is permitted.
+   * @returns {boolean} True if the captured intent can safely continue; false otherwise.
+   */
+  public isWorkspaceSafeForIntentContinuation(
+    token: symbol | null,
+    allowDiscardDialog = false,
+  ): boolean {
+    if (this.isDestroyed) {
+      return false;
+    }
+    if (
+      this.authService.sessionState() !== 'authenticated' ||
+      this.authService.currentRole() !== 'OrchardOwner'
+    ) {
+      return false;
+    }
+    if (
+      !this.contextService.isReady() ||
+      this.contextService.isLoading() ||
+      this.contextService.isError() ||
+      !this.contextService.orchardId()
+    ) {
+      return false;
+    }
+    if (!this.zoneCoordinator.isAllZonesComplete()) {
+      return false;
+    }
+    if (this.isDeleteRowDialogOpen()) {
+      return false;
+    }
+    if (!allowDiscardDialog && this.isDiscardDialogOpen()) {
+      return false;
+    }
+    if (token !== null && this.activeTransitionToken !== token) {
+      return false;
+    }
+    if (
+      this.boundaryCoordinator.isLoading() ||
+      this.boundaryCoordinator.isSaveLocked() ||
+      this.boundaryCoordinator.saveState() === 'SAVING_LOCKED'
+    ) {
+      return false;
+    }
+    if (
+      this.zoneCoordinator.isLoadingAllZones() ||
+      this.zoneCoordinator.detailLoading() ||
+      this.zoneCoordinator.isOperationPending() ||
+      this.zoneCoordinator.isSaveLocked() ||
+      this.zoneCoordinator.saveState() === 'SAVING_LOCKED'
+    ) {
+      return false;
+    }
+    if (
+      this.rowCoordinator.isLoadingRows() ||
+      this.rowCoordinator.isOperationPending() ||
+      this.rowCoordinator.isSaveLocked() ||
+      this.rowCoordinator.saveState() === 'SAVING_LOCKED' ||
+      this.rowCoordinator.saveState() === 'UNKNOWN_OUTCOME_LOCKED' ||
+      this.rowCoordinator.saveState() === 'CONFLICT_409'
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Backward-compatible alias for isWorkspaceSafeForAdmission.
+   *
+   * @param {boolean} [checkActiveToken=true] - Whether to require no active transition token.
+   * @returns {boolean} True if workspace is safe for action admission; false otherwise.
+   */
+  public isWorkspaceSafeForAction(checkActiveToken = true): boolean {
+    return this.isWorkspaceSafeForAdmission(checkActiveToken);
+  }
+
+  /**
+   * Checks whether any coordinator has unsaved modifications or locked intents.
+   *
+   * @returns {boolean} True if boundary, zone, or row coordinator has an unsaved dirty draft.
+   */
+  public hasUnsavedChanges(): boolean {
+    const tab = this.activeTab();
+    if (tab === 'boundary') {
+      return this.boundaryCoordinator.isDirty() || this.boundaryCoordinator.isEditing();
+    }
+    if (tab === 'zones') {
+      return this.zoneCoordinator.isDirty() || this.zoneCoordinator.isEditing();
+    }
+    if (tab === 'rows') {
+      return (
+        this.rowCoordinator.isEditing() ||
+        this.rowCoordinator.isDirty() ||
+        this.rowCoordinator.isSaveLocked() ||
+        this.rowCoordinator.isOperationPending()
+      );
+    }
+    return false;
+  }
+
+  /**
+   * Cancels editing on the active coordinator and verifies that editing was accepted.
+   *
+   * @returns {boolean} True if cancel was accepted and coordinator is no longer editing; false otherwise.
+   */
+  private cancelCurrentDraft(): boolean {
+    const tab = this.activeTab();
+    if (tab === 'boundary') {
+      if (this.boundaryCoordinator.isEditing()) {
+        this.boundaryCoordinator.cancelEditing();
+        if (this.boundaryCoordinator.isEditing()) {
+          return false;
+        }
+      }
+    } else if (tab === 'zones') {
+      if (this.zoneCoordinator.isEditing()) {
+        this.zoneCoordinator.cancelEditing();
+        if (this.zoneCoordinator.isEditing()) {
+          return false;
+        }
+      }
+    } else if (tab === 'rows') {
+      if (this.rowCoordinator.isEditing()) {
+        const accepted = this.rowCoordinator.cancelEditing();
+        if (!accepted || this.rowCoordinator.isEditing()) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Transition gate callback resolving whether external navigation can proceed.
+   * If targetMode matches activeTab (same-mode normalization), evaluates non-destructive full safety.
+   * Rejects navigation when workspace is unsafe, dialog is already open, or token is held.
+   * Guarantees resolver exclusivity: consecutive calls while dialog is open are immediately rejected
+   * without overwriting the pending resolver of the original registered intent.
+   *
+   * @param {string | WorkspaceTransitionRequest} [targetOrRequest] - Optional target mode or request object.
+   * @param {number} [navigationId] - Optional navigation identifier.
+   * @returns {Promise<boolean>} Promise resolving to true if safe to navigate; false otherwise.
+   */
+  public async canTransition(
+    targetOrRequest?: string | WorkspaceTransitionRequest,
+    navigationId?: number,
+  ): Promise<boolean> {
+    const targetMode =
+      typeof targetOrRequest === 'string' ? targetOrRequest : targetOrRequest?.targetMode;
+    const currentNav =
+      (typeof targetOrRequest === 'object' ? targetOrRequest?.navigation : undefined) ??
+      this.router.getCurrentNavigation();
+    const navId =
+      typeof targetOrRequest === 'object' && targetOrRequest?.navigationId !== undefined
+        ? targetOrRequest.navigationId
+        : (navigationId ?? currentNav?.id);
+    const navHandle = currentNav ?? null;
+
+    if (targetMode && targetMode === this.activeTab()) {
+      return this.isWorkspaceSafeForAdmission(true);
+    }
+    if (!this.isWorkspaceSafeForAdmission(true)) {
+      return false;
+    }
+    if (this.activeTransitionToken !== null || this.isDiscardDialogOpen()) {
+      return false;
+    }
+    if (!this.hasUnsavedChanges()) {
+      if (!this.cancelCurrentDraft()) {
+        return false;
+      }
+      // Clean fast-path holds reservation token until NavigationEnd or Cancel/Error
+      const token = Symbol('CleanTransitionToken');
+      this.activeTransitionToken = token;
+      this.activeNavigationId = navId ?? null;
+      this.activeNavigation = navHandle;
+      this.activeNavigationContext = {
+        orchardId: this.contextService.orchardId(),
+        sessionEpoch: this.authService.sessionEpoch(),
+        role: this.authService.currentRole(),
+        state: this.authService.sessionState(),
+      };
+      return true;
+    }
+
+    const token = Symbol('WorkspaceTransitionToken');
+    this.activeTransitionToken = token;
+    this.activeDiscardToken = token;
+    this.activeNavigationId = navId ?? null;
+    this.activeNavigation = navHandle;
+    this.activeNavigationContext = {
+      orchardId: this.contextService.orchardId(),
+      sessionEpoch: this.authService.sessionEpoch(),
+      role: this.authService.currentRole(),
+      state: this.authService.sessionState(),
+    };
+    this.capturedContext = {
+      revision: ++this.monotonicTransitionRevision,
+      sessionEpoch: this.authService.sessionEpoch(),
+      orchardId: this.contextService.orchardId(),
+      role: this.authService.currentRole(),
+      tab: this.activeTab(),
+      selectedZoneId: this.rowCoordinator.selectedZoneId(),
+      selectedRowId: this.rowCoordinator.selectedRowId(),
+    };
+    this.isDiscardDialogOpen.set(true);
+
+    return new Promise<boolean>((resolve) => {
+      this.pendingTransitionResolve = resolve;
+    });
+  }
+
+  /**
+   * Request transition with safety guard protecting against unsaved drafts.
+   * Holds a transition token across clean async targets to prevent concurrent executions.
+   *
+   * @param {() => void | Promise<void>} targetAction - Action to execute if transition is approved.
+   * @param {() => void} [onReject] - Optional callback when transition is rejected.
+   * @param {() => void} [onOpenDialog] - Optional callback executed when dialog is opened for registering intent.
+   * @returns {boolean} True if transition was executed synchronously; false if pending dialog or blocked.
+   */
+  public requestTransitionWithSafety(
+    targetAction: () => void | Promise<void>,
+    onReject?: () => void,
+    onOpenDialog?: () => void,
+  ): boolean {
+    if (!this.isWorkspaceSafeForAdmission(true)) {
+      onReject?.();
+      return false;
+    }
+
+    // Clean Fast-Path: if no unsaved changes, execute immediately holding token
+    if (!this.hasUnsavedChanges()) {
+      if (!this.cancelCurrentDraft()) {
+        onReject?.();
+        return false;
+      }
+      const token = Symbol('CleanTransitionToken');
+      this.activeTransitionToken = token;
+      this.activeNavigationId = null;
+      this.activeNavigation = null;
+      this.activeNavigationContext = null;
+      void (async () => {
+        try {
+          if (!this.isWorkspaceSafeForIntentContinuation(token, false)) {
+            return;
+          }
+          await targetAction();
+        } catch {
+          // Prevent unhandled promise rejection
+        } finally {
+          if (this.activeTransitionToken === token) {
+            this.activeTransitionToken = null;
+            this.activeNavigationId = null;
+            this.activeNavigation = null;
+            this.activeNavigationContext = null;
+          }
+        }
+      })();
+      return true;
+    }
+
+    // Dirty Draft: open discard confirmation modal dialog
+    const token = Symbol('WorkspaceTransitionToken');
+    this.activeTransitionToken = token;
+    this.activeDiscardToken = token;
+    this.activeNavigationId = null;
+    this.activeNavigation = null;
+    this.activeNavigationContext = null;
+    this.capturedContext = {
+      revision: ++this.monotonicTransitionRevision,
+      sessionEpoch: this.authService.sessionEpoch(),
+      orchardId: this.contextService.orchardId(),
+      role: this.authService.currentRole(),
+      tab: this.activeTab(),
+      selectedZoneId: this.rowCoordinator.selectedZoneId(),
+      selectedRowId: this.rowCoordinator.selectedRowId(),
+    };
+    this.pendingTransitionAction = targetAction;
+    onOpenDialog?.();
+    this.isDiscardDialogOpen.set(true);
+    return false;
+  }
+
+  /**
+   * Deterministically settles any active in-flight intent, closing the modal,
+   * releasing the pending action and captured context, settling the resolver with outcome,
+   * and releasing activeTransitionToken if it strictly matches token.
+   *
+   * @param {symbol | null} token - The active transition/discard token.
+   * @param {boolean} outcome - The resolution outcome (true = proceed, false = cancel/unsafe).
+   */
+  private settleActiveIntent(token: symbol | null, outcome: boolean): void {
+    if (this.activeNavigation !== null) {
+      try {
+        this.activeNavigation.abort();
+      } catch {
+        // no-op if navigation already completed or not abortable
+      }
+      this.activeNavigation = null;
+    }
+    this.activeNavigationContext = null;
+
+    if (!token || this.activeTransitionToken !== token) {
+      return;
+    }
+
+    if (this.activeDiscardToken === token) {
+      this.activeDiscardToken = null;
+      this.isDiscardDialogOpen.set(false);
+    }
+
+    const resolve = this.pendingTransitionResolve;
+    this.pendingTransitionAction = null;
+    this.pendingTransitionResolve = null;
+    this.capturedContext = null;
+    this.activeTransitionToken = null;
+    this.activeNavigationId = null;
+
+    resolve?.(outcome);
+  }
+
+  /**
+   * Confirms discard of dirty changes and executes the pending transition action
+   * only after verifying that synchronous context identity has not drifted and safety predicate holds.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onConfirmDiscard(): Promise<void> {
+    const token = this.activeTransitionToken;
+    const discardToken = this.activeDiscardToken;
+    const ctx = this.capturedContext;
+
+    if (!discardToken || !token || token !== discardToken || !ctx) {
+      return;
+    }
+
+    if (
+      ctx.revision !== this.monotonicTransitionRevision ||
+      ctx.sessionEpoch !== this.authService.sessionEpoch() ||
+      ctx.orchardId !== this.contextService.orchardId() ||
+      ctx.role !== this.authService.currentRole() ||
+      ctx.tab !== this.activeTab() ||
+      ctx.selectedZoneId !== this.rowCoordinator.selectedZoneId() ||
+      ctx.selectedRowId !== this.rowCoordinator.selectedRowId() ||
+      !this.isWorkspaceSafeForIntentContinuation(token, true)
+    ) {
+      this.settleActiveIntent(token, false);
+      return;
+    }
+
+    // Recheck navigation ownership before cancelling draft
+    const currentNav = this.router.getCurrentNavigation();
+    if (
+      this.activeNavigationId !== null &&
+      currentNav &&
+      currentNav.id !== this.activeNavigationId
+    ) {
+      this.settleActiveIntent(token, false);
+      return;
+    }
+
+    const cancelAccepted = this.cancelCurrentDraft();
+    if (!cancelAccepted || this.hasUnsavedChanges()) {
+      this.settleActiveIntent(token, false);
+      return;
+    }
+
+    // Modal is resolved, but we check safety before proceeding with continuation
+    this.activeDiscardToken = null;
+    this.isDiscardDialogOpen.set(false);
+
+    if (!this.isWorkspaceSafeForIntentContinuation(token, false)) {
+      this.settleActiveIntent(token, false);
+      return;
+    }
+
+    const action = this.pendingTransitionAction;
+    const resolve = this.pendingTransitionResolve;
+
+    this.pendingTransitionAction = null;
+    this.pendingTransitionResolve = null;
+    this.capturedContext = null;
+
+    try {
+      if (action) {
+        await action();
+      }
+      resolve?.(true);
+    } catch {
+      resolve?.(false);
+      if (this.activeTransitionToken === token) {
+        this.activeTransitionToken = null;
+        this.activeNavigationId = null;
+        this.activeNavigation = null;
+        this.activeNavigationContext = null;
+      }
+      return;
+    }
+
+    // Retain activeTransitionToken across routing navigation until NavigationEnd/Cancel/Error
+    if (!resolve) {
+      if (this.activeTransitionToken === token) {
+        this.activeTransitionToken = null;
+        this.activeNavigationId = null;
+        this.activeNavigation = null;
+        this.activeNavigationContext = null;
+      }
+    }
+  }
+
+  /**
+   * Cancels the discard request, preserving the active draft and closing the modal.
+   * Settles any pending navigation promise as false.
+   */
+  public onCancelDiscard(): void {
+    const discardToken = this.activeDiscardToken;
+    if (!discardToken || discardToken !== this.activeTransitionToken) {
+      return;
+    }
+    this.settleActiveIntent(discardToken, false);
+  }
+
+  /**
+   * Applies the committed tab mode upon successful navigation without triggering
+   * redundant bootstrap re-fetch, view fit, or mutating activeContextEpoch.
+   *
+   * @param {WorkspaceTabMode} targetMode - The canonical mode to apply.
+   */
+  public applyCommittedMode(targetMode: WorkspaceTabMode): void {
+    if (this.activeTab() === targetMode) {
+      return;
+    }
+    this.incrementRevision();
+    this.latestMapValidation.set(null);
+    this.localBoundaryMapMode.set(null);
+    this.localZoneMapMode.set(null);
+    this.localRowMapMode.set(null);
+    this.activeTab.set(targetMode);
+  }
+
+  /**
+   * Handles user mode dock selection (Boundary | Zones | Rows) by requesting router navigation.
+   * Mode apply happens only upon successful committed NavigationEnd.
+   *
+   * @param {WorkspaceTabMode} newTab - The target tab mode.
+   */
+  public onTabChangeRequest(newTab: WorkspaceTabMode): void {
+    if (newTab === this.activeTab()) {
+      return;
+    }
+    void this.router.navigate(['/orchard/map'], {
+      queryParams: { mode: newTab },
+    });
+  }
+
+  // --- Map Editor Event Forwarders ---
+
+  /**
+   * Synchronizes mode changes from map-editor component (model mode) to local mode signals.
+   *
+   * @param {MapInteractionMode} newMode - New interaction mode.
+   */
+  public onMapModeChange(newMode: MapInteractionMode): void {
+    this.incrementRevision();
+    this.latestMapValidation.set(null);
+    const tab = this.activeTab();
+    if (tab === 'boundary') {
+      this.localBoundaryMapMode.set(newMode);
+    } else if (tab === 'zones') {
+      this.localZoneMapMode.set(newMode);
+    }
+  }
+
+  /**
+   * Forwards polygon coordinate changes from the map to active coordinator.
+   *
+   * @param {PolygonCoordinates} coords - The new polygon coordinates.
+   */
+  public onMapCoordinatesChange(coords: PolygonCoordinates): void {
+    this.incrementRevision();
+    const tab = this.activeTab();
+    if (tab === 'boundary') {
+      this.boundaryCoordinator.updateCoordinates(coords);
+    } else if (tab === 'zones') {
+      this.zoneCoordinator.updateCoordinates(coords);
+    }
+  }
+
+  /**
+   * Forwards map validation changes.
+   *
+   * @param {GeometryValidationResult} result - Geometry validation result.
+   */
+  public onMapValidationChange(result: GeometryValidationResult): void {
+    this.latestMapValidation.set(result);
+  }
+
+  /**
+   * Handles zone selection on the map.
+   *
+   * @param {string} zoneId - The clicked zone UUID.
+   */
+  public onMapZoneSelect(zoneId: string): void {
+    if (this.activeTab() === 'zones') {
+      this.requestTransitionWithSafety(async () => {
+        this.incrementRevision();
+        await this.zoneCoordinator.selectZone(zoneId);
+      });
+    }
+  }
+
+  /**
+   * Handles row selection on the map.
+   *
+   * @param {string} rowId - The clicked row UUID.
+   */
+  public onMapRowSelect(rowId: string): void {
+    if (this.activeTab() === 'rows') {
+      this.requestTransitionWithSafety(async () => {
+        this.incrementRevision();
+        await this.rowCoordinator.selectRow(rowId);
+      });
+    }
+  }
+
+  /**
+   * Handles row draft coordinate modifications from map polyline drawing/editing.
+   *
+   * @param {LineStringCoordinates} coords - The modified line coordinates.
+   */
+  public onMapRowDraftChange(coords: LineStringCoordinates): void {
+    if (this.activeTab() === 'rows') {
+      this.incrementRevision();
+      this.rowCoordinator.setDraftCoords(coords);
+    }
+  }
+
+  /**
+   * Handles canonical vertex updates from map-editor vertex manipulation.
+   *
+   * @param {CanonicalVertex[]} vertices - The updated canonical vertex list.
+   */
+  public onMapCanonicalUpdate(vertices: CanonicalVertex[]): void {
+    if (this.activeTab() === 'rows') {
+      this.incrementRevision();
+      this.rowCoordinator.setCanonical(vertices);
+    }
+  }
+
+  // --- Boundary Presenter Actions ---
+
+  /**
+   * Enters boundary editing mode if workspace is safe.
+   */
+  public onStartEditBoundary(): void {
+    if (!this.isWorkspaceSafeForAction() || this.boundaryCoordinator.isEditing()) {
+      return;
+    }
+    this.incrementRevision();
+    this.boundaryCoordinator.startEditing();
+  }
+
+  /**
+   * Saves boundary modifications.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onSaveBoundary(): Promise<void> {
+    await this.boundaryCoordinator.save();
+  }
+
+  /**
+   * Cancels boundary editing and reverts draft.
+   */
+  public onCancelBoundary(): void {
+    this.incrementRevision();
+    this.boundaryCoordinator.cancelEditing();
+  }
+
+  /**
+   * Reconciles boundary after conflicts.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onReloadBoundary(): Promise<void> {
+    await this.boundaryCoordinator.reconcile();
+  }
+
+  // --- Zone Presenter Actions ---
+
+  /**
+   * Updates zone name draft in Zone Coordinator.
+   *
+   * @param {string} name - The new zone name.
+   */
+  public onZoneNameChange(name: string): void {
+    this.incrementRevision();
+    this.zoneCoordinator.updateZoneName(name);
+  }
+
+  /**
+   * Begins creation of a new zone if workspace is safe.
+   */
+  public onStartCreateZone(): void {
+    if (!this.isWorkspaceSafeForAction() || this.zoneCoordinator.isEditing()) {
+      return;
+    }
+    this.incrementRevision();
+    this.zoneCoordinator.startCreate();
+  }
+
+  /**
+   * Enters zone editing mode for the selected zone if workspace is safe.
+   */
+  public onStartEditZone(): void {
+    if (
+      !this.isWorkspaceSafeForAction() ||
+      this.zoneCoordinator.isEditing() ||
+      !this.zoneCoordinator.selectedZoneId()
+    ) {
+      return;
+    }
+    this.incrementRevision();
+    this.zoneCoordinator.startEditing();
+  }
+
+  /**
+   * Saves zone modifications.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onSaveZone(): Promise<void> {
+    await this.zoneCoordinator.save();
+  }
+
+  /**
+   * Cancels zone editing and discards draft.
+   */
+  public onCancelZone(): void {
+    this.incrementRevision();
+    this.zoneCoordinator.cancelEditing();
+  }
+
+  /**
+   * Deletes the currently selected zone.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onDeleteZone(): Promise<void> {
+    await this.zoneCoordinator.deleteCurrentZone();
+  }
+
+  /**
+   * Reconciles zones from server.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onReloadZone(): Promise<void> {
+    await this.zoneCoordinator.reconcile();
+  }
+
+  /**
+   * Retries loading zones after a failure.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onRetryLoadZones(): Promise<void> {
+    await this.zoneCoordinator.reloadAllZones();
+  }
+
+  // --- Row Presenter & Table Actions ---
+
+  /**
+   * Updates row code form input in Row Coordinator.
+   *
+   * @param {string} code - The new row code.
+   */
+  public onRowCodeChange(code: string): void {
+    this.incrementRevision();
+    this.rowCoordinator.setFormRowCode(code);
+  }
+
+  /**
+   * Updates row name form input in Row Coordinator.
+   *
+   * @param {string} name - The new row name.
+   */
+  public onRowNameChange(name: string): void {
+    this.incrementRevision();
+    this.rowCoordinator.setFormRowName(name);
+  }
+
+  /**
+   * Begins drawing a new planting row if workspace is safe.
+   */
+  public onStartCreateRow(): void {
+    if (
+      !this.isWorkspaceSafeForAction() ||
+      this.rowCoordinator.isEditing() ||
+      !this.rowCoordinator.selectedZoneId()
+    ) {
+      return;
+    }
+    this.localRowMapMode.set(null);
+    this.latestMapValidation.set(null);
+    this.incrementRevision();
+    this.rowCoordinator.startCreate();
+  }
+
+  /**
+   * Enters planting row editing mode for the selected row if workspace is safe.
+   */
+  public onStartEditRow(): void {
+    if (
+      !this.isWorkspaceSafeForAction() ||
+      this.rowCoordinator.isEditing() ||
+      !this.rowCoordinator.selectedRowId()
+    ) {
+      return;
+    }
+    this.incrementRevision();
+    this.rowCoordinator.startEditing();
+  }
+
+  /**
+   * Saves planting row modifications with owner verification.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onSaveRow(): Promise<void> {
+    const startEpoch = this.authService.sessionEpoch();
+    const startRole = this.authService.currentRole();
+    const startOrchardId = this.contextService.orchardId();
+
+    const success = await this.rowCoordinator.save();
+
+    if (
+      this.isDestroyed ||
+      this.authService.sessionEpoch() !== startEpoch ||
+      this.authService.currentRole() !== startRole ||
+      this.contextService.orchardId() !== startOrchardId
+    ) {
+      return;
+    }
+
+    if (success) {
+      this.messageService.add({
+        severity: 'success',
+        summary: this.translate.instant('Success'),
+        detail: this.translate.instant('Planting row saved successfully.'),
+      });
+    }
+  }
+
+  /**
+   * Cancels planting row editing and reverts polyline draft.
+   */
+  public onCancelRow(): void {
+    this.localRowMapMode.set(null);
+    this.latestMapValidation.set(null);
+    this.incrementRevision();
+    this.rowCoordinator.cancelEditing();
+  }
+
+  /**
+   * Initiates deletion of the current selected planting row from the panel with stamped context.
+   */
+  public onDeleteRow(): void {
+    const row = this.rowCoordinator.selectedRowDetail();
+    if (
+      !row?.id ||
+      !row.rowVersion ||
+      !this.isWorkspaceSafeForAction() ||
+      this.hasUnsavedChanges()
+    ) {
+      return;
+    }
+    const orchardId = this.contextService.orchardId();
+    const zoneId = this.rowCoordinator.selectedZoneId();
+    if (!orchardId || !zoneId) {
+      return;
+    }
+    this.capturedDeleteRowContext = {
+      revision: ++this.monotonicTransitionRevision,
+      sessionEpoch: this.authService.sessionEpoch(),
+      role: this.authService.currentRole(),
+      orchardId,
+      zoneId,
+      rowId: row.id,
+      rowCode: row.rowCode ?? '',
+      rowName: row.rowName ?? '',
+      rowVersion: row.rowVersion,
+    };
+    this.pendingDeleteRow.set({ ...row });
+    this.isDeleteRowDialogOpen.set(true);
+  }
+
+  /**
+   * Confirms deletion of the pending row, verifying stamped owner, identity, and version before mutation.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onConfirmDeleteRow(): Promise<void> {
+    const rowToDelete = this.pendingDeleteRow();
+    const captured = this.capturedDeleteRowContext;
+    this.pendingDeleteRow.set(null);
+    this.capturedDeleteRowContext = null;
+    this.isDeleteRowDialogOpen.set(false);
+
+    if (
+      !rowToDelete?.id ||
+      !captured ||
+      captured.revision !== this.monotonicTransitionRevision ||
+      captured.sessionEpoch !== this.authService.sessionEpoch() ||
+      captured.role !== this.authService.currentRole() ||
+      captured.orchardId !== this.contextService.orchardId() ||
+      captured.zoneId !== this.rowCoordinator.selectedZoneId() ||
+      captured.rowId !== rowToDelete.id ||
+      captured.rowId !== this.rowCoordinator.selectedRowId() ||
+      captured.rowVersion !== this.rowCoordinator.selectedRowDetail()?.rowVersion ||
+      !this.isWorkspaceSafeForAction(false)
+    ) {
+      return;
+    }
+
+    const startEpoch = this.authService.sessionEpoch();
+    const startRole = this.authService.currentRole();
+    const startOrchardId = this.contextService.orchardId();
+
+    const success = await this.rowCoordinator.deleteCurrentRow();
+
+    if (
+      this.isDestroyed ||
+      this.authService.sessionEpoch() !== startEpoch ||
+      this.authService.currentRole() !== startRole ||
+      this.contextService.orchardId() !== startOrchardId
+    ) {
+      return;
+    }
+
+    if (success) {
+      this.messageService.add({
+        severity: 'success',
+        summary: this.translate.instant('Success'),
+        detail: this.translate.instant('Planting row deleted successfully.'),
+      });
+    }
+  }
+
+  /**
+   * Cancels row deletion confirmation.
+   */
+  public onCancelDeleteRow(): void {
+    this.pendingDeleteRow.set(null);
+    this.capturedDeleteRowContext = null;
+    this.isDeleteRowDialogOpen.set(false);
+  }
+
+  /**
+   * Undoes the last vertex modification.
+   */
+  public onUndoRow(): void {
+    this.incrementRevision();
+    this.rowCoordinator.undo();
+  }
+
+  /**
+   * Selects a specific vertex in the canonical list, or null for deselect / new vertex.
+   *
+   * @param {number | null} index - Vertex index, or null.
+   */
+  public onSelectRowVertex(index: number | null): void {
+    this.incrementRevision();
+    this.rowCoordinator.selectVertex(index);
+  }
+
+  /**
+   * Reconciles or reloads row state according to current failure state (UNKNOWN vs CONFLICT vs DETAIL ERROR vs normal).
+   * Note: UNKNOWN outcome reload only reconciles observation; DOES NOT auto-accept observed state.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onReloadRow(): Promise<void> {
+    const state = this.rowCoordinator.saveState();
+    if (state === 'UNKNOWN_OUTCOME_LOCKED') {
+      await this.rowCoordinator.reconcileUnknown();
+    } else if (state === 'CONFLICT_409') {
+      await this.rowCoordinator.reloadLatestForConflict();
+    } else if (this.rowCoordinator.detailError() && this.rowCoordinator.selectedRowId()) {
+      await this.rowCoordinator.retryLoadDetail();
+    } else {
+      await this.rowCoordinator.retryLoadRows();
+    }
+  }
+
+  /**
+   * Accepts the observed state after explicit user review of an UNKNOWN_OUTCOME_LOCKED observation.
+   *
+   * @param {string} [observationId] - Optional observation ID being accepted.
+   */
+  public onAcceptObservedRowState(observationId?: string): void {
+    if (this.rowCoordinator.saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
+      this.incrementRevision();
+      this.rowCoordinator.acceptObservedState(observationId);
+    }
+  }
+
+  /**
+   * Discards the local working draft in UNKNOWN state while preserving locked server state.
+   */
+  public onDiscardObservedRowState(): void {
+    if (this.rowCoordinator.saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
+      this.incrementRevision();
+      this.rowCoordinator.discardUnknown();
+    }
+  }
+
+  /**
+   * Confirms conflict draft, adopting the server's version while keeping local polyline draft.
+   *
+   * @param {string} [observationId] - Optional observation ID being confirmed.
+   */
+  public onConfirmConflictDraftRow(observationId?: string): void {
+    if (this.rowCoordinator.saveState() === 'CONFLICT_409' || this.rowConflictObservation()) {
+      this.incrementRevision();
+      this.rowCoordinator.confirmConflictDraft(observationId);
+    }
+  }
+
+  /**
+   * Accepts the observed server state from a 409 conflict, discarding local draft.
+   *
+   * @param {string} [observationId] - Optional observation ID being accepted.
+   */
+  public onAcceptConflictObservedStateRow(observationId?: string): void {
+    if (this.rowCoordinator.saveState() === 'CONFLICT_409' || this.rowConflictObservation()) {
+      this.incrementRevision();
+      this.rowCoordinator.acceptConflictObservedState(observationId);
+    }
+  }
+
+  /**
+   * Programmatically finishes drawing the active row polyline on the map and switches to modify mode
+   * only when geometry has >= 2 vertices.
+   */
+  public onFinishRowDraw(): void {
+    this.mapEditor()?.finishActiveDraw();
+    const vertices = this.rowCoordinator.draftCanonical();
+    if (vertices.length >= 2) {
+      this.localRowMapMode.set('modify');
+    }
+    this.incrementRevision();
+  }
+
+  /**
+   * Applies manual numerical coordinates (longitude, latitude) to a vertex.
+   *
+   * @param {Object} event - The coordinate event.
+   * @param {number} event.index - Target vertex index.
+   * @param {[number, number]} event.coordinate - [lon, lat] coordinate pair.
+   */
+  public onApplyManualRowCoordinate(event: { index: number; coordinate: [number, number] }): void {
+    this.incrementRevision();
+    const canon = this.rowCoordinator.draftCanonical();
+    if (event.index < canon.length) {
+      this.rowCoordinator.editVertex(event.index, event.coordinate);
+    } else {
+      this.rowCoordinator.insertVertex(event.index, event.coordinate);
+    }
+  }
+
+  /**
+   * Deletes a vertex via manual controls.
+   *
+   * @param {number} index - Vertex index to delete.
+   */
+  public onDeleteManualRowVertex(index: number): void {
+    this.incrementRevision();
+    this.rowCoordinator.deleteVertex(index);
+  }
+
+  /**
+   * Changes active zone in planting row mode, syncing Zone Coordinator selection as well.
+   *
+   * @param {string} zoneId - The selected zone UUID.
+   */
+  public onSelectRowZone(zoneId: string): void {
+    const currentZone = this.rowCoordinator.selectedZoneId();
+    if (zoneId === currentZone) {
+      return;
+    }
+    this.requestTransitionWithSafety(async () => {
+      this.incrementRevision();
+      const startEpoch = this.authService.sessionEpoch();
+      const startRole = this.authService.currentRole();
+      const startOrchardId = this.currentOrchardId();
+      if (!startOrchardId) {
+        return;
+      }
+      await this.zoneCoordinator.selectZone(zoneId);
+      if (
+        this.isDestroyed ||
+        this.authService.sessionEpoch() !== startEpoch ||
+        this.authService.currentRole() !== startRole ||
+        this.currentOrchardId() !== startOrchardId ||
+        !this.isWorkspaceSafeForAdmission(false) ||
+        this.zoneCoordinator.selectedZoneId() !== zoneId ||
+        this.zoneCoordinator.selectedZone() === null ||
+        this.zoneCoordinator.detailError() !== null
+      ) {
+        return;
+      }
+      await this.rowCoordinator.setContext(startOrchardId, zoneId);
+    });
+  }
+
+  /**
+   * Selects a row from the data table.
+   *
+   * @param {PlantingRowDto} row - Clicked planting row DTO.
+   */
+  public onSelectRowFromTable(row: PlantingRowDto): void {
+    if (!row.id || row.id === this.rowCoordinator.selectedRowId()) {
+      return;
+    }
+    this.requestTransitionWithSafety(async () => {
+      this.incrementRevision();
+      await this.rowCoordinator.selectRow(row.id ?? null);
+    });
+  }
+
+  /**
+   * Handles paginator page changes in the row table.
+   *
+   * @param {{ pageIndex: number; pageSize: number }} event - Paginator event.
+   */
+  public onRowPageChange(event: { pageIndex: number; pageSize: number }): void {
+    if (event.pageIndex === this.rowCoordinator.pageIndex()) {
+      return;
+    }
+    this.requestTransitionWithSafety(async () => {
+      this.incrementRevision();
+      await this.rowCoordinator.changePage(event.pageIndex);
+    });
+  }
+
+  /**
+   * Begins editing a row from the data table, verifying that selection was accepted first.
+   *
+   * @param {PlantingRowDto} row - The row to edit.
+   */
+  public onStartEditRowFromTable(row: PlantingRowDto): void {
+    if (!row.id || !this.isWorkspaceSafeForAdmission()) {
+      return;
+    }
+    const targetRowId = row.id;
+    this.requestTransitionWithSafety(async () => {
+      this.incrementRevision();
+      const startEpoch = this.authService.sessionEpoch();
+      const startRole = this.authService.currentRole();
+      const startOrchardId = this.contextService.orchardId();
+      const startZoneId = this.rowCoordinator.selectedZoneId();
+
+      const selected = await this.rowCoordinator.selectRow(targetRowId);
+      if (
+        this.isDestroyed ||
+        !selected ||
+        this.authService.sessionEpoch() !== startEpoch ||
+        this.authService.currentRole() !== startRole ||
+        this.contextService.orchardId() !== startOrchardId ||
+        this.rowCoordinator.selectedZoneId() !== startZoneId ||
+        this.rowCoordinator.selectedRowId() !== targetRowId ||
+        !this.isWorkspaceSafeForAdmission(false)
+      ) {
+        return;
+      }
+      this.rowCoordinator.startEditing();
+    });
+  }
+
+  /**
+   * Requests deletion of a row from the data table, verifying selection and opening confirmation dialog.
+   *
+   * @param {PlantingRowDto} row - The row to delete.
+   */
+  public onDeleteRowFromTable(row: PlantingRowDto): void {
+    const rowId = row.id;
+    const rowVersion = row.rowVersion;
+    if (!rowId || !rowVersion || !this.isWorkspaceSafeForAdmission() || this.hasUnsavedChanges()) {
+      return;
+    }
+    this.requestTransitionWithSafety(async () => {
+      this.incrementRevision();
+      const startEpoch = this.authService.sessionEpoch();
+      const startRole = this.authService.currentRole();
+      const startOrchardId = this.contextService.orchardId();
+      const startZoneId = this.rowCoordinator.selectedZoneId();
+
+      const selected = await this.rowCoordinator.selectRow(rowId);
+      if (
+        this.isDestroyed ||
+        !selected ||
+        this.authService.sessionEpoch() !== startEpoch ||
+        this.authService.currentRole() !== startRole ||
+        this.contextService.orchardId() !== startOrchardId ||
+        this.rowCoordinator.selectedZoneId() !== startZoneId ||
+        this.rowCoordinator.selectedRowId() !== rowId ||
+        !this.isWorkspaceSafeForAdmission(false)
+      ) {
+        return;
+      }
+      if (!startOrchardId || !startZoneId) {
+        return;
+      }
+      this.capturedDeleteRowContext = {
+        revision: ++this.monotonicTransitionRevision,
+        sessionEpoch: startEpoch,
+        role: startRole,
+        orchardId: startOrchardId,
+        zoneId: startZoneId,
+        rowId,
+        rowCode: row.rowCode ?? '',
+        rowName: row.rowName ?? '',
+        rowVersion,
+      };
+      this.pendingDeleteRow.set({ ...row });
+      this.isDeleteRowDialogOpen.set(true);
+    });
+  }
+
+  /**
+   * Retries loading planting rows after a rows loading error.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onRetryLoadRows(): Promise<void> {
+    await this.rowCoordinator.retryLoadRows();
+  }
+
+  /**
+   * Retries loading planting row detail after a detail loading error.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onRetryLoadDetail(): Promise<void> {
+    await this.rowCoordinator.retryLoadDetail();
+  }
+}

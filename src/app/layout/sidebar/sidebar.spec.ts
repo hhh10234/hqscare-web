@@ -131,8 +131,10 @@ describe('Sidebar', () => {
     'Please select an orchard before accessing this feature':
       'Cần chọn vườn trước khi truy cập tính năng này',
     'Orchard Management': 'Quản lý vườn',
+    'Orchard Map Workspace': 'Không gian bản đồ vườn',
     'Orchard Boundary': 'Ranh giới vườn',
     'Zone Management': 'Phân vùng',
+    'Planting Rows': 'Luống cây',
   };
 
   const mockTranslationsEn = {};
@@ -167,8 +169,10 @@ describe('Sidebar', () => {
           {
             path: 'orchard',
             children: [
-              { path: 'boundary', component: StubPageComponent },
-              { path: 'zones', component: StubPageComponent },
+              { path: 'map', component: StubPageComponent },
+              { path: 'boundary', redirectTo: 'map', pathMatch: 'full' },
+              { path: 'zones', redirectTo: 'map', pathMatch: 'full' },
+              { path: 'rows', redirectTo: 'map', pathMatch: 'full' },
             ],
           },
           { path: 'auth/login', component: StubPageComponent },
@@ -1094,28 +1098,18 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
       expect(orchardItems?.id).toBe('orchardManagement');
-      expect(orchardItems?.items?.length).toBe(3);
+      expect(orchardItems?.items?.length).toBe(1);
 
-      const boundaryItem = orchardItems?.items?.find(
-        (c: AppNavMenuItem) => c.id === 'orchardBoundary',
+      const mapItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardMap');
+      expect(mapItem?.routerLink).toBe('/orchard/map');
+      expect(mapItem?.isMissingContext).toBe(false);
+
+      const mapAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
+        'a[data-route-id="orchardMap"]',
       );
-      expect(boundaryItem?.routerLink).toBe('/orchard/boundary');
-      expect(boundaryItem?.isMissingContext).toBe(false);
-
-      const zonesItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardZones');
-      expect(zonesItem?.routerLink).toBe('/orchard/zones');
-      expect(zonesItem?.isMissingContext).toBe(false);
-
-      const rowsItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardRows');
-      expect(rowsItem?.routerLink).toBe('/orchard/rows');
-      expect(rowsItem?.isMissingContext).toBe(false);
-
-      const boundaryAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
-        'a[data-route-id="orchardBoundary"]',
-      );
-      expect(boundaryAnchor).toBeTruthy();
-      expect(boundaryAnchor?.getAttribute('href')).toBe('/orchard/boundary');
-      expect(boundaryAnchor?.getAttribute('aria-disabled')).toBeNull();
+      expect(mapAnchor).toBeTruthy();
+      expect(mapAnchor?.getAttribute('href')).toBe('/orchard/map');
+      expect(mapAnchor?.getAttribute('aria-disabled')).toBeNull();
     });
 
     it('should render static enabled links for OrchardOwner when on general route like /demo', async () => {
@@ -1141,22 +1135,44 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
 
-      const boundaryItem = orchardItems?.items?.find(
-        (c: AppNavMenuItem) => c.id === 'orchardBoundary',
-      );
-      expect(boundaryItem?.isMissingContext).toBe(false);
-      expect(boundaryItem?.routerLink).toBe('/orchard/boundary');
+      const mapItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardMap');
+      expect(mapItem?.isMissingContext).toBe(false);
+      expect(mapItem?.routerLink).toBe('/orchard/map');
 
       // Check desktop anchor is navigable
-      const desktopBoundaryAnchor: HTMLElement | null = fixture.nativeElement.querySelector(
-        'nav[data-layout-nav="desktop"] [data-route-id="orchardBoundary"]',
+      const desktopMapAnchor: HTMLElement | null = fixture.nativeElement.querySelector(
+        'nav[data-layout-nav="desktop"] [data-route-id="orchardMap"]',
       );
-      expect(desktopBoundaryAnchor).toBeTruthy();
-      expect(desktopBoundaryAnchor?.getAttribute('aria-disabled')).toBeNull();
-      expect(desktopBoundaryAnchor?.getAttribute('href')).toBe('/orchard/boundary');
+      expect(desktopMapAnchor).toBeTruthy();
+      expect(desktopMapAnchor?.getAttribute('aria-disabled')).toBeNull();
+      expect(desktopMapAnchor?.getAttribute('href')).toBe('/orchard/map');
     });
 
-    it('should activate currentActiveRouteId as orchardBoundary when on /orchard/boundary', async () => {
+    it('should activate currentActiveRouteId as orchardMap when on /orchard/map', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await router.navigateByUrl('/orchard/map');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+      meReq.flush({
+        id: 'u-owner',
+        username: 'owner',
+        fullName: 'Orchard Owner',
+        email: 'owner@example.com',
+        role: 'OrchardOwner',
+        phoneNumber: null,
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      expect(sidebar.currentActiveRouteId()).toBe('orchardMap');
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
+    });
+
+    it('should activate currentActiveRouteId as orchardMap when navigating to compatibility redirect /orchard/boundary', async () => {
       authServiceMock.sessionState.set('authenticated');
       authServiceMock.currentRole.set('OrchardOwner');
       await router.navigateByUrl('/orchard/boundary');
@@ -1176,10 +1192,11 @@ describe('Sidebar', () => {
       await fixture.whenStable();
 
       const sidebar = getSidebar(fixture);
-      expect(sidebar.currentActiveRouteId()).toBe('orchardBoundary');
+      expect(sidebar.currentActiveRouteId()).toBe('orchardMap');
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
     });
 
-    it('should activate currentActiveRouteId as orchardZones when on /orchard/zones', async () => {
+    it('should activate currentActiveRouteId as orchardMap when navigating to compatibility redirect /orchard/zones', async () => {
       authServiceMock.sessionState.set('authenticated');
       authServiceMock.currentRole.set('OrchardOwner');
       await router.navigateByUrl('/orchard/zones');
@@ -1199,56 +1216,11 @@ describe('Sidebar', () => {
       await fixture.whenStable();
 
       const sidebar = getSidebar(fixture);
-      expect(sidebar.currentActiveRouteId()).toBe('orchardZones');
-    });
-
-    it('should activate currentActiveRouteId as orchardRows when on /orchard/rows', async () => {
-      authServiceMock.sessionState.set('authenticated');
-      authServiceMock.currentRole.set('OrchardOwner');
-      await router.navigateByUrl('/orchard/rows');
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
-      meReq.flush({
-        id: 'u-owner',
-        username: 'owner',
-        fullName: 'Orchard Owner',
-        email: 'owner@example.com',
-        role: 'OrchardOwner',
-        phoneNumber: null,
-      });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const sidebar = getSidebar(fixture);
-      expect(sidebar.currentActiveRouteId()).toBe('orchardRows');
-    });
-
-    it('should maintain ancestorRouteIds containing orchardManagement when active on boundary', async () => {
-      authServiceMock.sessionState.set('authenticated');
-      authServiceMock.currentRole.set('OrchardOwner');
-      await router.navigateByUrl('/orchard/boundary');
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
-      meReq.flush({
-        id: 'u-owner',
-        username: 'owner',
-        fullName: 'Orchard Owner',
-        email: 'owner@example.com',
-        role: 'OrchardOwner',
-        phoneNumber: null,
-      });
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      const sidebar = getSidebar(fixture);
+      expect(sidebar.currentActiveRouteId()).toBe('orchardMap');
       expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
     });
 
-    it('should maintain ancestorRouteIds containing orchardManagement when active on rows', async () => {
+    it('should activate currentActiveRouteId as orchardMap when navigating to compatibility redirect /orchard/rows', async () => {
       authServiceMock.sessionState.set('authenticated');
       authServiceMock.currentRole.set('OrchardOwner');
       await router.navigateByUrl('/orchard/rows');
@@ -1268,6 +1240,7 @@ describe('Sidebar', () => {
       await fixture.whenStable();
 
       const sidebar = getSidebar(fixture);
+      expect(sidebar.currentActiveRouteId()).toBe('orchardMap');
       expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
     });
 

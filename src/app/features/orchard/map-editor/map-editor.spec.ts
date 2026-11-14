@@ -1,12 +1,44 @@
 import { Component, ComponentRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
+import Feature from 'ol/Feature';
+import LineString from 'ol/geom/LineString';
+import Point from 'ol/geom/Point';
+import Polygon from 'ol/geom/Polygon';
+import SimpleGeometry from 'ol/geom/SimpleGeometry';
 import ImageTile from 'ol/ImageTile';
+import Draw, { DrawEvent } from 'ol/interaction/Draw';
+import VectorLayer from 'ol/layer/Vector';
+import Map from 'ol/Map';
+import { fromLonLat } from 'ol/proj';
+import BuilderGroup from 'ol/render/canvas/BuilderGroup';
+import { renderFeature } from 'ol/renderer/vector';
+import VectorSource from 'ol/source/Vector';
 import XYZ from 'ol/source/XYZ';
+import { Circle as CircleStyle, Stroke, Style } from 'ol/style';
 import TileState from 'ol/TileState';
 import { vi } from 'vitest';
-import { PolygonCoordinates } from '../models/orchard-geo.model';
+import { ZoneDto } from '@api/models/zone-dto';
+import {
+  CanonicalVertex,
+  LineStringCoordinates,
+  PolygonCoordinates,
+} from '../models/orchard-geo.model';
 import { MapEditorComponent } from './map-editor';
+
+/**
+ * Normalizes OpenLayers StyleFunction result into a guaranteed non-empty array of Style objects.
+ * Throws explicit descriptive error if style function returned void or null.
+ *
+ * @param {Style | Style[] | void} result - The return value of OpenLayers StyleFunction.
+ * @returns {Style[]} Normalized array of Style instances.
+ */
+function getStylesArray(result: Style | Style[] | void): Style[] {
+  if (!result) {
+    throw new Error('Expected Style or Style[] from style function, got void or null');
+  }
+  return Array.isArray(result) ? result : [result];
+}
 
 describe('MapEditorComponent', () => {
   let component: MapEditorComponent;
@@ -886,7 +918,7 @@ describe('MapEditorComponent', () => {
       ]);
       fixture.detectChanges();
 
-      const bgSource = Reflect.get(component, 'backgroundSource');
+      const bgSource = Reflect.get(component, 'backgroundBoundarySource');
       expect(bgSource).not.toBeNull();
       expect(bgSource.getFeatures().length).toBe(1);
 
@@ -906,7 +938,7 @@ describe('MapEditorComponent', () => {
       ]);
       fixture.detectChanges();
 
-      const bgSource = Reflect.get(component, 'backgroundSource');
+      const bgSource = Reflect.get(component, 'backgroundBoundarySource');
       expect(bgSource.getFeatures().length).toBe(1);
 
       componentRef.setInput('backgroundCoordinates', null);
@@ -986,7 +1018,7 @@ describe('MapEditorComponent', () => {
     it('should confirm privacy notice on native Enable button click, attach TileLayer at index 0, render attribution, and preserve vector layers', () => {
       const mapInstance = Reflect.get(component, 'mapInstance');
       const initialLayers = mapInstance.getLayers().getArray();
-      expect(initialLayers.length).toBe(3);
+      expect(initialLayers.length).toBe(8);
 
       const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
       toggleBtn.click();
@@ -1011,11 +1043,13 @@ describe('MapEditorComponent', () => {
       expect(component.showTilePrivacyNotice()).toBe(false);
 
       const updatedLayers = mapInstance.getLayers().getArray();
-      expect(updatedLayers.length).toBe(4);
+      expect(updatedLayers.length).toBe(9);
       expect(updatedLayers[0]).toBe(Reflect.get(component, 'tileLayer'));
-      expect(updatedLayers[1]).toBe(Reflect.get(component, 'backgroundLayer'));
-      expect(updatedLayers[2]).toBe(Reflect.get(component, 'vectorLayer'));
-      expect(updatedLayers[3]).toBe(Reflect.get(component, 'highlightLayer'));
+      expect(updatedLayers[1]).toBe(component.getBackgroundBoundaryLayer());
+      expect(updatedLayers[2]).toBe(component.getBackgroundZoneLayer());
+      expect(updatedLayers[3]).toBe(Reflect.get(component, 'completeZonesLayer'));
+      expect(updatedLayers[4]).toBe(Reflect.get(component, 'vectorLayer'));
+      expect(updatedLayers[5]).toBe(Reflect.get(component, 'highlightLayer'));
 
       const viewport = fixture.nativeElement.querySelector('.map-viewport');
       expect(viewport.classList.contains('offline-grid')).toBe(false);
@@ -1108,7 +1142,7 @@ describe('MapEditorComponent', () => {
       fixture.detectChanges();
 
       const mapInstance = Reflect.get(component, 'mapInstance');
-      expect(mapInstance.getLayers().getArray().length).toBe(4);
+      expect(mapInstance.getLayers().getArray().length).toBe(9);
 
       const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
       toggleBtn.click(); // toggles OFF
@@ -1117,10 +1151,12 @@ describe('MapEditorComponent', () => {
       expect(component.isTilesEnabled()).toBe(false);
 
       const currentLayers = mapInstance.getLayers().getArray();
-      expect(currentLayers.length).toBe(3);
-      expect(currentLayers[0]).toBe(Reflect.get(component, 'backgroundLayer'));
-      expect(currentLayers[1]).toBe(Reflect.get(component, 'vectorLayer'));
-      expect(currentLayers[2]).toBe(Reflect.get(component, 'highlightLayer'));
+      expect(currentLayers.length).toBe(8);
+      expect(currentLayers[0]).toBe(component.getBackgroundBoundaryLayer());
+      expect(currentLayers[1]).toBe(component.getBackgroundZoneLayer());
+      expect(currentLayers[2]).toBe(Reflect.get(component, 'completeZonesLayer'));
+      expect(currentLayers[3]).toBe(Reflect.get(component, 'vectorLayer'));
+      expect(currentLayers[4]).toBe(Reflect.get(component, 'highlightLayer'));
 
       const viewport = fixture.nativeElement.querySelector('.map-viewport');
       expect(viewport.classList.contains('offline-grid')).toBe(true);
@@ -2244,6 +2280,2060 @@ describe('MapEditorComponent', () => {
       const updateSizeSpy = vi.spyOn(map, 'updateSize');
       component.refreshMapSize();
       expect(updateSizeSpy).toHaveBeenCalled();
+    });
+  });
+
+  describe('Slice 2: MapEditor Seams, Dynamic Entity Transitions & Complete Zones', () => {
+    const mockZones: ZoneDto[] = [
+      {
+        id: 'zone-alpha',
+        orchardId: 'orchard-1',
+        zoneCode: 'Z-01',
+        zoneName: 'Zone Alpha',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: [
+            // Exterior ring
+            [
+              [106.68, 10.77],
+              [106.7, 10.77],
+              [106.7, 10.79],
+              [106.68, 10.79],
+              [106.68, 10.77],
+            ],
+            // Interior hole
+            [
+              [106.685, 10.775],
+              [106.695, 10.775],
+              [106.695, 10.785],
+              [106.685, 10.785],
+              [106.685, 10.775],
+            ],
+          ],
+        },
+        rowVersion: 'v1',
+      },
+      {
+        id: 'zone-beta',
+        orchardId: 'orchard-1',
+        zoneCode: 'Z-02',
+        zoneName: 'Zone Beta',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [106.71, 10.77],
+              [106.72, 10.77],
+              [106.72, 10.78],
+              [106.71, 10.78],
+              [106.71, 10.77],
+            ],
+          ],
+        },
+        rowVersion: 'v1',
+      },
+    ];
+
+    it('should maintain single Map and View identity across dynamic entity switches (boundary -> row -> zone -> row)', () => {
+      const map = Reflect.get(component, 'mapInstance');
+      const view = map.getView();
+      const initialMap = map;
+      const initialView = view;
+      const initialCenter = view.getCenter();
+      const initialZoom = view.getZoom();
+      const initialRes = view.getResolution();
+      const initialRot = view.getRotation();
+
+      const fitSpy = vi.spyOn(view, 'fit');
+
+      // Sequence: boundary -> row -> zone -> row -> boundary
+      componentRef.setInput('entityType', 'boundary');
+      fixture.detectChanges();
+      expect(Reflect.get(component, 'mapInstance')).toBe(initialMap);
+      expect(map.getView()).toBe(initialView);
+      expect(component.rowLineController.getActive()).toBe(false);
+
+      componentRef.setInput('entityType', 'row');
+      fixture.detectChanges();
+      expect(Reflect.get(component, 'mapInstance')).toBe(initialMap);
+      expect(map.getView()).toBe(initialView);
+      expect(component.rowLineController.getActive()).toBe(true);
+
+      componentRef.setInput('entityType', 'zone');
+      fixture.detectChanges();
+      expect(Reflect.get(component, 'mapInstance')).toBe(initialMap);
+      expect(map.getView()).toBe(initialView);
+      expect(component.rowLineController.getActive()).toBe(false);
+
+      componentRef.setInput('entityType', 'row');
+      fixture.detectChanges();
+      expect(Reflect.get(component, 'mapInstance')).toBe(initialMap);
+      expect(map.getView()).toBe(initialView);
+      expect(component.rowLineController.getActive()).toBe(true);
+
+      // Verify layer count did not leak
+      expect(map.getLayers().getArray().length).toBe(8);
+
+      // Verify View properties preserved
+      expect(view.getCenter()).toEqual(initialCenter);
+      expect(view.getZoom()).toBe(initialZoom);
+      expect(view.getResolution()).toBe(initialRes);
+      expect(view.getRotation()).toBe(initialRot);
+
+      // Mode and entity transitions must not trigger view.fit
+      expect(fitSpy).not.toHaveBeenCalled();
+    });
+
+    it('should force row controller interaction mode to view when readOnly is true and suppress draw/modify interactions', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('readOnly', true);
+      componentRef.setInput('rowMode', 'modify');
+      fixture.detectChanges();
+
+      const map = Reflect.get(component, 'mapInstance');
+      const interactions = map.getInteractions().getArray();
+
+      // In readOnly mode, no Draw or Modify interaction should exist on the map
+      const hasDrawOrModify = interactions.some(
+        (i: { constructor: { name: string } }) =>
+          i.constructor.name === 'Draw' || i.constructor.name === 'Modify',
+      );
+      expect(hasDrawOrModify).toBe(false);
+
+      // But row line controller is active in 'view' mode, allowing click row selection
+      expect(component.rowLineController.getActive()).toBe(true);
+
+      let selectedId: string | null = null;
+      component.rowSelect.subscribe((id) => {
+        selectedId = id;
+      });
+
+      const handleMapClickSpy = vi
+        .spyOn(component.rowLineController, 'handleMapClick')
+        .mockImplementation(() => {
+          component.rowSelect.emit('row-readonly-1');
+          return true;
+        });
+
+      map.dispatchEvent({
+        type: 'singleclick',
+        coordinate: [106.68, 10.77],
+        pixel: [100, 100],
+      });
+
+      expect(handleMapClickSpy).toHaveBeenCalled();
+      expect(selectedId).toBe('row-readonly-1');
+    });
+
+    it('should render completeZones with multiple rings/holes and update styles on selectedZoneId', () => {
+      const source = component.getCompleteZonesSource();
+      expect(source).toBeTruthy();
+      expect(source?.getFeatures().length).toBe(0);
+
+      // Legacy null check
+      componentRef.setInput('completeZones', null);
+      fixture.detectChanges();
+      expect(source?.getFeatures().length).toBe(0);
+
+      // Populate with 2 zones, one having a hole
+      componentRef.setInput('completeZones', mockZones);
+      fixture.detectChanges();
+
+      const features = source?.getFeatures() ?? [];
+      expect(features.length).toBe(2);
+
+      const zoneAlpha = source?.getFeatureById('zone-alpha');
+      expect(zoneAlpha).toBeTruthy();
+      const geomAlpha = zoneAlpha?.getGeometry();
+      expect(geomAlpha).toBeInstanceOf(Polygon);
+      if (geomAlpha instanceof Polygon) {
+        // Exterior + 1 interior hole = 2 linear rings
+        expect(geomAlpha.getLinearRings().length).toBe(2);
+      }
+
+      const zoneBeta = source?.getFeatureById('zone-beta');
+      expect(zoneBeta).toBeTruthy();
+
+      // Check selection highlight trigger
+      const layer = component.getCompleteZonesLayer();
+      expect(layer).toBeDefined();
+      if (!layer) {
+        throw new Error('Expected completeZonesLayer');
+      }
+      const layerChangedSpy = vi.spyOn(layer, 'changed');
+      componentRef.setInput('selectedZoneId', 'zone-alpha');
+      fixture.detectChanges();
+
+      expect(layerChangedSpy).toHaveBeenCalled();
+
+      // Empty collection clears source
+      componentRef.setInput('completeZones', []);
+      fixture.detectChanges();
+      expect(source?.getFeatures().length).toBe(0);
+    });
+
+    it('should select complete zone on singleclick in zone view mode and prioritize active draft over complete zones', () => {
+      componentRef.setInput('entityType', 'zone');
+      component.setMode('view');
+      componentRef.setInput('completeZones', mockZones);
+      fixture.detectChanges();
+
+      let emittedZoneId: string | null = null;
+      component.zoneSelect.subscribe((id) => {
+        emittedZoneId = id;
+      });
+
+      const map = Reflect.get(component, 'mapInstance');
+      const completeLayer = component.getCompleteZonesLayer();
+      expect(completeLayer).toBeDefined();
+      if (!completeLayer) {
+        throw new Error('Expected completeZonesLayer');
+      }
+
+      // 1. Singleclick hitting a complete zone feature emits zoneSelect
+      const alphaFeature = component.getCompleteZonesSource()?.getFeatureById('zone-alpha');
+      vi.spyOn(map, 'forEachFeatureAtPixel').mockImplementation((_pixel, callback) => {
+        if (typeof callback === 'function' && alphaFeature) {
+          return callback(alphaFeature, completeLayer);
+        }
+        return undefined;
+      });
+
+      map.dispatchEvent({
+        type: 'singleclick',
+        coordinate: [106.685, 10.775],
+        pixel: [100, 100],
+      });
+      fixture.detectChanges();
+
+      expect(emittedZoneId).toBe('zone-alpha');
+
+      // 2. Active draft ring hit takes priority over complete zones
+      emittedZoneId = null;
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      const draftFeature = Reflect.get(component, 'vectorSource').getFeatures()[0];
+      const draftLayer = Reflect.get(component, 'vectorLayer');
+
+      vi.spyOn(map, 'forEachFeatureAtPixel').mockImplementation(
+        (_pixel: unknown, callback: unknown, options: unknown) => {
+          if (
+            options &&
+            typeof options === 'object' &&
+            'layerFilter' in options &&
+            typeof options.layerFilter === 'function' &&
+            options.layerFilter(draftLayer)
+          ) {
+            if (typeof callback === 'function') {
+              return callback(draftFeature, draftLayer);
+            }
+          }
+          return undefined;
+        },
+      );
+
+      const draftGeom = draftFeature.getGeometry();
+      expect(draftGeom).toBeInstanceOf(Polygon);
+      if (!(draftGeom instanceof Polygon)) {
+        throw new Error('Expected Polygon geometry');
+      }
+      const edgePoint = draftGeom.getCoordinates()[0][0];
+
+      map.dispatchEvent({
+        type: 'singleclick',
+        coordinate: edgePoint,
+        pixel: [100, 100],
+      });
+      fixture.detectChanges();
+
+      // Priority went to ring selection and panel open, not zoneSelect
+      expect(emittedZoneId).toBeNull();
+      expect(component.isPanelOpen()).toBe(true);
+
+      // 3. In row mode, singleclick does not emit zoneSelect
+      componentRef.setInput('entityType', 'row');
+      fixture.detectChanges();
+
+      map.dispatchEvent({
+        type: 'singleclick',
+        coordinate: [106.685, 10.775],
+        pixel: [100, 100],
+      });
+
+      expect(emittedZoneId).toBeNull();
+    });
+  });
+
+  describe('Slice 2 Entity Transitions, Context Reset, and Lifecycle Seams', () => {
+    it('should clear polygon vectorSource on transition to row and rehydrate when returning to boundary without mutating owner coordinates', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      const vectorSource = Reflect.get(component, 'vectorSource');
+      if (!vectorSource) {
+        throw new Error('Expected vectorSource');
+      }
+      expect(vectorSource.getFeatures()).toHaveLength(1);
+
+      let coordsEmitted = false;
+      component.coordinatesChange.subscribe(() => {
+        coordsEmitted = true;
+      });
+
+      // Switch to row
+      componentRef.setInput('entityType', 'row');
+      fixture.detectChanges();
+
+      expect(vectorSource.getFeatures()).toHaveLength(0);
+      expect(coordsEmitted).toBe(false);
+      expect(component.rowLineController.getActive()).toBe(true);
+
+      // Switch back to boundary
+      componentRef.setInput('entityType', 'boundary');
+      fixture.detectChanges();
+
+      expect(vectorSource.getFeatures()).toHaveLength(1);
+      expect(component.rowLineController.getActive()).toBe(false);
+    });
+
+    it('should clear row draft, far positions, and page rows on transition to zone without emitting changes and rehydrate on return', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('rowLineCoordinates', [
+        [106.68, 10.77],
+        [106.69, 10.78],
+      ]);
+      componentRef.setInput('farPositions', [
+        {
+          positionId: 'far-1',
+          positionCode: 1,
+          distanceMeters: 4.2,
+          coordinates: [106.685, 10.775],
+        },
+      ]);
+      componentRef.setInput('pageRows', [
+        {
+          id: 'row-test-1',
+          zoneId: 'zone-1',
+          rowCode: 'R01',
+          rowName: 'Row 01',
+          coordinates: [
+            [106.68, 10.77],
+            [106.69, 10.78],
+          ],
+          rowVersion: 'v1',
+        },
+      ]);
+      fixture.detectChanges();
+
+      const draftLayer = component.rowLineController.getActiveDraftLayer();
+      const farLayer = component.rowLineController.getFarPositionsOverlayLayer();
+      const rowsLayer = component.rowLineController.getPageRowsLayer();
+
+      expect(draftLayer.getSource()?.getFeatures()).toHaveLength(1);
+      expect(farLayer.getSource()?.getFeatures()).toHaveLength(1);
+      expect(rowsLayer.getSource()?.getFeatures()).toHaveLength(1);
+
+      let draftEmitted = false;
+      component.rowDraftChange.subscribe(() => {
+        draftEmitted = true;
+      });
+      let canonicalEmitted = false;
+      component.canonicalUpdate.subscribe(() => {
+        canonicalEmitted = true;
+      });
+
+      // Switch to zone
+      componentRef.setInput('entityType', 'zone');
+      fixture.detectChanges();
+
+      expect(component.rowLineController.getActive()).toBe(false);
+      expect(draftLayer.getSource()?.getFeatures()).toHaveLength(0);
+      expect(farLayer.getSource()?.getFeatures()).toHaveLength(0);
+      expect(rowsLayer.getSource()?.getFeatures()).toHaveLength(0);
+      expect(draftEmitted).toBe(false);
+      expect(canonicalEmitted).toBe(false);
+
+      // Switch back to row
+      componentRef.setInput('entityType', 'row');
+      fixture.detectChanges();
+
+      expect(component.rowLineController.getActive()).toBe(true);
+      expect(draftLayer.getSource()?.getFeatures()).toHaveLength(1);
+      expect(farLayer.getSource()?.getFeatures()).toHaveLength(1);
+      expect(rowsLayer.getSource()?.getFeatures()).toHaveLength(1);
+    });
+
+    it('should reset keyboard buffer and selectedRingIndex when switching between boundary and zone entities', () => {
+      componentRef.setInput('entityType', 'boundary');
+      fixture.detectChanges();
+
+      component.startKeyboardRing(0, false);
+      expect(component.keyboardBuffer()).not.toBeNull();
+
+      // Switch to zone: uncommitted keyboard buffer from boundary must be discarded
+      componentRef.setInput('entityType', 'zone');
+      fixture.detectChanges();
+
+      expect(component.keyboardBuffer()).toBeNull();
+      expect(component.selectedRingIndex()).toBe(0);
+    });
+
+    it('should invalidate active row draw callback and clear transient state on contextEpoch change', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('rowMode', 'draw-line');
+      componentRef.setInput('contextEpoch', 10);
+      fixture.detectChanges();
+
+      const map = Reflect.get(component, 'mapInstance');
+      if (!(map instanceof Map)) {
+        throw new Error('Expected Map instance');
+      }
+      const interactions = map.getInteractions().getArray();
+      const drawInteraction = interactions.find((i) => i.constructor.name === 'Draw');
+      if (!drawInteraction) {
+        throw new Error('Expected Draw interaction');
+      }
+
+      let rowDraftEmitted = false;
+      component.rowDraftChange.subscribe(() => {
+        rowDraftEmitted = true;
+      });
+
+      // True context change: contextEpoch increments before fresh owner data arrives
+      componentRef.setInput('contextEpoch', 11);
+      fixture.detectChanges();
+
+      // Stale drawend dispatch from previous context interaction
+      const testFeature = new Feature({
+        geometry: new LineString([
+          [0, 0],
+          [100, 100],
+        ]),
+      });
+      drawInteraction.dispatchEvent(new DrawEvent('drawend', testFeature));
+
+      expect(rowDraftEmitted).toBe(false);
+      expect(
+        component.rowLineController.getActiveDraftLayer().getSource()?.getFeatures(),
+      ).toHaveLength(0);
+    });
+
+    it('should ignore stale polygon drawend callbacks after switching entity to row', () => {
+      componentRef.setInput('entityType', 'boundary');
+      component.setMode('draw-exterior');
+      fixture.detectChanges();
+
+      const map = Reflect.get(component, 'mapInstance');
+      if (!(map instanceof Map)) {
+        throw new Error('Expected Map instance');
+      }
+      const interactions = map.getInteractions().getArray();
+      const drawInteraction = interactions.find((i) => i.constructor.name === 'Draw');
+      if (!drawInteraction) {
+        throw new Error('Expected Draw interaction');
+      }
+
+      let coordsEmitted = false;
+      component.coordinatesChange.subscribe(() => {
+        coordsEmitted = true;
+      });
+
+      // Switch to row
+      componentRef.setInput('entityType', 'row');
+      fixture.detectChanges();
+
+      const testFeature = new Feature({
+        geometry: new Polygon([
+          [
+            [0, 0],
+            [10, 0],
+            [10, 10],
+            [0, 10],
+            [0, 0],
+          ],
+        ]),
+      });
+      drawInteraction.dispatchEvent(new DrawEvent('drawend', testFeature));
+
+      expect(coordsEmitted).toBe(false);
+    });
+
+    it('should attach row draw-line interaction correctly on initial render before first detectChanges', () => {
+      const freshFixture = TestBed.createComponent(MapEditorComponent);
+      const freshRef = freshFixture.componentRef;
+      freshRef.setInput('entityType', 'row');
+      freshRef.setInput('rowMode', 'draw-line');
+      freshFixture.detectChanges();
+
+      expect(freshFixture.componentInstance.rowLineController.getActive()).toBe(true);
+
+      const freshMap = Reflect.get(freshFixture.componentInstance, 'mapInstance');
+      if (!(freshMap instanceof Map)) {
+        throw new Error('Expected Map instance');
+      }
+      const hasDraw = freshMap
+        .getInteractions()
+        .getArray()
+        .some((i) => i.constructor.name === 'Draw');
+      expect(hasDraw).toBe(true);
+
+      freshFixture.destroy();
+    });
+
+    it('should preserve Map and View identity across repeated entity transition cycles without leaking layers or listeners', () => {
+      const map = Reflect.get(component, 'mapInstance');
+      if (!(map instanceof Map)) {
+        throw new Error('Expected Map instance');
+      }
+      const view = map.getView();
+      view.setCenter([106.7, 10.8]);
+      view.setZoom(14);
+      view.setRotation(0.5);
+
+      const initialLayerCount = map.getLayers().getArray().length;
+
+      // Run repeated cycles: boundary -> row -> zone -> row -> boundary
+      const entities: ('boundary' | 'row' | 'zone')[] = [
+        'row',
+        'zone',
+        'row',
+        'boundary',
+        'row',
+        'zone',
+        'row',
+        'boundary',
+      ];
+
+      for (const ent of entities) {
+        componentRef.setInput('entityType', ent);
+        fixture.detectChanges();
+      }
+
+      const currentMap = Reflect.get(component, 'mapInstance');
+      expect(currentMap).toBe(map);
+      expect(currentMap.getView()).toBe(view);
+
+      const center = view.getCenter();
+      expect(center).toBeDefined();
+      if (center) {
+        expect(center[0]).toBeCloseTo(106.7, 5);
+        expect(center[1]).toBeCloseTo(10.8, 5);
+      }
+      expect(view.getZoom()).toBe(14);
+      expect(view.getRotation()).toBe(0.5);
+
+      // Layer count should not accumulate across transitions
+      expect(map.getLayers().getArray().length).toBe(initialLayerCount);
+    });
+
+    it('should execute active readonly row hit-testing via real controller without mocking handleMapClick', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('readOnly', true);
+      componentRef.setInput('pageRows', [
+        {
+          id: 'readonly-row-hit',
+          zoneId: 'z1',
+          rowCode: 'RO-01',
+          rowName: 'Readonly Row',
+          coordinates: [
+            [106.68, 10.77],
+            [106.69, 10.78],
+          ],
+          rowVersion: 'v1',
+        },
+      ]);
+      fixture.detectChanges();
+
+      let selectedRowId: string | null = null;
+      component.rowSelect.subscribe((id) => {
+        selectedRowId = id;
+      });
+
+      const map = Reflect.get(component, 'mapInstance');
+      if (!map) {
+        throw new Error('Expected Map instance');
+      }
+
+      const pageRowsLayer = component.rowLineController.getPageRowsLayer();
+      const hitFeature = new Feature({
+        id: 'readonly-row-hit',
+        geometry: new Point([0, 0]),
+      });
+
+      vi.spyOn(map, 'forEachFeatureAtPixel').mockImplementation(
+        (pixel: unknown, callback: unknown) => {
+          if (typeof callback === 'function') {
+            return callback(hitFeature, pageRowsLayer, hitFeature.getGeometry());
+          }
+          return undefined;
+        },
+      );
+
+      map.dispatchEvent({
+        type: 'singleclick',
+        coordinate: [106.685, 10.775],
+        pixel: [100, 100],
+      });
+
+      expect(selectedRowId).toBe('readonly-row-hit');
+    });
+
+    it('should not reset context, refit, or clear completeZones when keyboard buffer opens, edits, commits, or cancels', () => {
+      const mockZone: ZoneDto = {
+        id: 'cz-1',
+        orchardId: 'orchard-1',
+        zoneCode: 'Z01',
+        zoneName: 'Zone One',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [106.68, 10.77],
+              [106.7, 10.77],
+              [106.7, 10.79],
+              [106.68, 10.79],
+              [106.68, 10.77],
+            ],
+          ],
+        },
+      };
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('completeZones', [mockZone]);
+      fixture.detectChanges();
+
+      const czSource = Reflect.get(component, 'completeZonesSource');
+      expect(czSource?.getFeatures()).toHaveLength(1);
+
+      const mapInstance = Reflect.get(component, 'mapInstance');
+      if (!(mapInstance instanceof Map)) {
+        throw new Error('Expected mapInstance to be an instance of Map');
+      }
+
+      const fitSpy = vi.spyOn(mapInstance.getView(), 'fit');
+      const resetContextSpy = vi.spyOn(component.rowLineController, 'resetContext');
+
+      // 1. Open keyboard buffer
+      component.startKeyboardRing(0, false);
+      fixture.detectChanges();
+
+      expect(component.keyboardBuffer()).not.toBeNull();
+      expect(czSource?.getFeatures()).toHaveLength(1);
+      expect(resetContextSpy).not.toHaveBeenCalled();
+      expect(fitSpy).not.toHaveBeenCalled();
+
+      // 2. Edit coordinate via HTMLInputElement event and verify buffer values
+      const inputLng = document.createElement('input');
+      inputLng.value = '106.685';
+      inputLng.addEventListener('input', (e) => component.updateBufferVertexCoordinate(1, 0, e));
+      inputLng.dispatchEvent(new Event('input'));
+
+      const inputLat = document.createElement('input');
+      inputLat.value = '10.775';
+      inputLat.addEventListener('input', (e) => component.updateBufferVertexCoordinate(1, 1, e));
+      inputLat.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      const buf = component.keyboardBuffer();
+      expect(buf).not.toBeNull();
+      expect(buf?.vertices[1][0]).toBeCloseTo(106.685, 5);
+      expect(buf?.vertices[1][1]).toBeCloseTo(10.775, 5);
+      expect(czSource?.getFeatures()).toHaveLength(1);
+      expect(resetContextSpy).not.toHaveBeenCalled();
+      expect(fitSpy).not.toHaveBeenCalled();
+
+      // 3. Commit keyboard buffer
+      const emittedCoords: PolygonCoordinates[] = [];
+      component.coordinatesChange.subscribe((coords) => {
+        emittedCoords.push(coords);
+      });
+      component.commitKeyboardBuffer();
+      fixture.detectChanges();
+
+      expect(component.keyboardBuffer()).toBeNull();
+      expect(emittedCoords).toHaveLength(1);
+      const committed = emittedCoords[0];
+      expect(committed[0][1][0]).toBeCloseTo(106.685, 5);
+      expect(committed[0][1][1]).toBeCloseTo(10.775, 5);
+      expect(czSource?.getFeatures()).toHaveLength(1);
+      expect(resetContextSpy).not.toHaveBeenCalled();
+      expect(fitSpy).not.toHaveBeenCalled();
+
+      // 4. Open and Cancel buffer
+      component.startKeyboardRing(0, false);
+      fixture.detectChanges();
+      expect(component.keyboardBuffer()).not.toBeNull();
+
+      component.cancelKeyboardBuffer();
+      fixture.detectChanges();
+
+      expect(component.keyboardBuffer()).toBeNull();
+      expect(czSource?.getFeatures()).toHaveLength(1);
+      expect(resetContextSpy).not.toHaveBeenCalled();
+      expect(fitSpy).not.toHaveBeenCalled();
+    });
+
+    it('should not clear context sources on selectedRingIndex changes, but actual contextEpoch change cancels buffer and clears sources', () => {
+      const mockZone2: ZoneDto = {
+        id: 'cz-2',
+        orchardId: 'orchard-1',
+        zoneCode: 'Z02',
+        zoneName: 'Zone Two',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [106.68, 10.77],
+              [106.7, 10.77],
+              [106.7, 10.79],
+              [106.68, 10.79],
+              [106.68, 10.77],
+            ],
+          ],
+        },
+      };
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('completeZones', [mockZone2]);
+      fixture.detectChanges();
+
+      const czSource = Reflect.get(component, 'completeZonesSource');
+      const vSource = Reflect.get(component, 'vectorSource');
+      expect(czSource?.getFeatures()).toHaveLength(1);
+      expect(vSource?.getFeatures()).toHaveLength(1);
+
+      // Open buffer and select different ring
+      component.startKeyboardRing(1, true);
+      component.selectedRingIndex.set(1);
+      fixture.detectChanges();
+
+      expect(component.keyboardBuffer()).not.toBeNull();
+      expect(czSource?.getFeatures()).toHaveLength(1);
+      expect(vSource?.getFeatures()).toHaveLength(1);
+
+      // Now fire true contextEpoch change
+      componentRef.setInput('contextEpoch', 99);
+      fixture.detectChanges();
+
+      // Keyboard buffer cancelled, sources cleared
+      expect(component.keyboardBuffer()).toBeNull();
+      expect(czSource?.getFeatures()).toHaveLength(0);
+      expect(vSource?.getFeatures()).toHaveLength(0);
+      expect(component.selectedRingIndex()).toBe(0);
+    });
+
+    it('should cleanly restore row controller and active interactions on fresh row inputs after context reset in draw-line mode', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('rowMode', 'draw-line');
+      componentRef.setInput('pageRows', [
+        {
+          id: 'row-pre',
+          zoneId: 'z1',
+          rowCode: 'R-PRE',
+          rowName: 'Pre Row',
+          coordinates: [
+            [106.68, 10.77],
+            [106.69, 10.78],
+          ],
+          rowVersion: 'v1',
+        },
+      ]);
+      componentRef.setInput('contextEpoch', 100);
+      fixture.detectChanges();
+
+      const mapInstance = Reflect.get(component, 'mapInstance');
+      if (!(mapInstance instanceof Map)) {
+        throw new Error('Expected mapInstance to be an instance of Map');
+      }
+
+      expect(
+        component.rowLineController.getPageRowsLayer().getSource()?.getFeatures(),
+      ).toHaveLength(1);
+
+      const initialDraw = mapInstance
+        .getInteractions()
+        .getArray()
+        .find((i): i is Draw => i instanceof Draw);
+      if (!initialDraw) {
+        throw new Error('Expected initial Draw interaction');
+      }
+
+      const emittedDrafts: LineStringCoordinates[] = [];
+      component.rowDraftChange.subscribe((coords) => {
+        emittedDrafts.push(coords);
+      });
+
+      // Trigger context reset
+      componentRef.setInput('contextEpoch', 101);
+      fixture.detectChanges();
+
+      expect(
+        component.rowLineController.getPageRowsLayer().getSource()?.getFeatures(),
+      ).toHaveLength(0);
+
+      // Stale callback from pre-epoch Draw interaction is ignored
+      const staleFeature = new Feature({
+        geometry: new LineString([fromLonLat([106.68, 10.77]), fromLonLat([106.69, 10.78])]),
+      });
+      initialDraw.dispatchEvent(new DrawEvent('drawend', staleFeature));
+      expect(emittedDrafts).toHaveLength(0);
+
+      // Fresh row inputs arrive from owner with unchanged draw-line mode
+      componentRef.setInput('pageRows', [
+        {
+          id: 'row-fresh',
+          zoneId: 'z1',
+          rowCode: 'R-FRESH',
+          rowName: 'Fresh Row',
+          coordinates: [
+            [106.681, 10.771],
+            [106.691, 10.781],
+          ],
+          rowVersion: 'v2',
+        },
+      ]);
+      fixture.detectChanges();
+
+      const freshFeatures = component.rowLineController
+        .getPageRowsLayer()
+        .getSource()
+        ?.getFeatures();
+      expect(freshFeatures).toHaveLength(1);
+      expect(freshFeatures?.[0].get('id')).toBe('row-fresh');
+
+      // Current valid Draw interaction is active and emits fresh draft
+      const currentDraw = mapInstance
+        .getInteractions()
+        .getArray()
+        .find((i): i is Draw => i instanceof Draw);
+      if (!currentDraw) {
+        throw new Error('Expected current Draw interaction');
+      }
+
+      const freshDrawFeature = new Feature({
+        geometry: new LineString([fromLonLat([106.685, 10.775]), fromLonLat([106.695, 10.785])]),
+      });
+      currentDraw.dispatchEvent(new DrawEvent('drawend', freshDrawFeature));
+      expect(emittedDrafts).toHaveLength(1);
+      const freshDraft = emittedDrafts[0];
+      expect(freshDraft[0][0]).toBeCloseTo(106.685, 5);
+      expect(freshDraft[0][1]).toBeCloseTo(10.775, 5);
+    });
+
+    it('should cleanly restore row controller and active modify interaction on fresh row inputs after context reset in modify mode', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('rowMode', 'modify');
+      componentRef.setInput('rowLineCoordinates', [
+        [106.68, 10.77],
+        [106.69, 10.78],
+      ]);
+      componentRef.setInput('canonicalVertices', [
+        { id: 'v-0', lon: 106.68, lat: 10.77 },
+        { id: 'v-1', lon: 106.69, lat: 10.78 },
+      ]);
+      componentRef.setInput('contextEpoch', 200);
+      fixture.detectChanges();
+
+      const mapInstance = Reflect.get(component, 'mapInstance');
+      if (!(mapInstance instanceof Map)) {
+        throw new Error('Expected mapInstance to be an instance of Map');
+      }
+
+      expect(
+        component.rowLineController.getActiveDraftLayer().getSource()?.getFeatures(),
+      ).toHaveLength(1);
+
+      const initialModify = mapInstance
+        .getInteractions()
+        .getArray()
+        .find((i) => i.constructor.name === 'Modify');
+      if (!initialModify) {
+        throw new Error('Expected initial Modify interaction');
+      }
+
+      const emittedCanonical: CanonicalVertex[][] = [];
+      component.canonicalUpdate.subscribe((verts) => {
+        emittedCanonical.push(verts);
+      });
+
+      // Trigger context reset
+      componentRef.setInput('contextEpoch', 201);
+      fixture.detectChanges();
+
+      expect(
+        component.rowLineController.getActiveDraftLayer().getSource()?.getFeatures(),
+      ).toHaveLength(0);
+
+      // Stale modify callback from pre-epoch is ignored
+      initialModify.dispatchEvent('modifystart');
+      initialModify.dispatchEvent('modifyend');
+      expect(emittedCanonical).toHaveLength(0);
+
+      // Fresh row line inputs arrive in unchanged modify mode
+      componentRef.setInput('rowLineCoordinates', [
+        [106.682, 10.772],
+        [106.692, 10.782],
+      ]);
+      componentRef.setInput('canonicalVertices', [
+        { id: 'v-fresh-0', lon: 106.682, lat: 10.772 },
+        { id: 'v-fresh-1', lon: 106.692, lat: 10.782 },
+      ]);
+      fixture.detectChanges();
+
+      const draftFeatures = component.rowLineController
+        .getActiveDraftLayer()
+        .getSource()
+        ?.getFeatures();
+      expect(draftFeatures).toHaveLength(1);
+
+      const currentModify = mapInstance
+        .getInteractions()
+        .getArray()
+        .find((i) => i.constructor.name === 'Modify');
+      if (!currentModify) {
+        throw new Error('Expected current Modify interaction');
+      }
+
+      // Trigger valid modify on fresh draft
+      const draftGeom = draftFeatures?.[0]?.getGeometry();
+      if (!(draftGeom instanceof LineString)) {
+        throw new Error('Expected draft geometry to be LineString');
+      }
+      currentModify.dispatchEvent('modifystart');
+      const projected = draftGeom.getCoordinates();
+      projected[0] = fromLonLat([106.683, 10.773]);
+      draftGeom.setCoordinates(projected);
+      currentModify.dispatchEvent('modifyend');
+
+      expect(emittedCanonical).toHaveLength(1);
+      const canonicalResult = emittedCanonical[0];
+      expect(canonicalResult[0].id).toBe('v-fresh-0');
+      expect(canonicalResult[0].lon).toBeCloseTo(106.683, 4);
+      expect(canonicalResult[0].lat).toBeCloseTo(10.773, 4);
+    });
+
+    it('should initialize modify interaction properly when initial mode is modify with valid polygon coordinates', () => {
+      const freshFixture = TestBed.createComponent(MapEditorComponent);
+      const freshComp = freshFixture.componentInstance;
+      const freshRef = freshFixture.componentRef;
+
+      freshRef.setInput('entityType', 'boundary');
+      freshRef.setInput('mode', 'modify');
+      freshRef.setInput('coordinates', validPolygonCoords);
+      freshFixture.detectChanges();
+
+      const map = Reflect.get(freshComp, 'mapInstance');
+      if (!map) {
+        throw new Error('Expected mapInstance');
+      }
+
+      const hasModify = map
+        .getInteractions()
+        .getArray()
+        .some((i: { constructor: { name: string } }) => i.constructor.name === 'Modify');
+      expect(hasModify).toBe(true);
+
+      freshFixture.destroy();
+    });
+
+    it('should force view mode on rowLineController when readOnly is true even if rowMode is draw-line', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('rowMode', 'draw-line');
+      componentRef.setInput('readOnly', true);
+      fixture.detectChanges();
+
+      const map = Reflect.get(component, 'mapInstance');
+      if (!map) {
+        throw new Error('Expected mapInstance');
+      }
+
+      const hasDraw = map
+        .getInteractions()
+        .getArray()
+        .some((i: { constructor: { name: string } }) => i.constructor.name === 'Draw');
+      expect(hasDraw).toBe(false);
+    });
+  });
+
+  describe('Step J2: Layer Controls Dock, Controlled Visibility Pipeline & Legend', () => {
+    it('should not render layer controls dock when showLayerControlsDock is false (default)', () => {
+      expect(component.showLayerControlsDock()).toBe(false);
+      const dock = fixture.nativeElement.querySelector('.map-layer-controls-dock');
+      expect(dock).toBeNull();
+    });
+
+    it('should render layer controls dock with touch target buttons when showLayerControlsDock is true', () => {
+      componentRef.setInput('showLayerControlsDock', true);
+      fixture.detectChanges();
+
+      const dock = fixture.nativeElement.querySelector('.map-layer-controls-dock');
+      expect(dock).toBeTruthy();
+      const buttons = dock.querySelectorAll('button');
+      expect(buttons.length).toBe(4);
+      for (const btn of buttons) {
+        expect(btn.classList.contains('min-w-14')).toBe(true);
+        expect(btn.classList.contains('min-h-14')).toBe(true);
+      }
+    });
+
+    it('should reactively apply layer visibility to boundary and zones background layers', () => {
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('backgroundCoordinates', validPolygonCoords);
+      componentRef.setInput('backgroundZoneCoordinates', validPolygonCoords);
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('mode', 'view');
+      fixture.detectChanges();
+
+      const boundaryLayer = component.getBackgroundBoundaryLayer();
+      const zoneLayer = component.getBackgroundZoneLayer();
+      const completeZonesLayer = component.getCompleteZonesLayer();
+
+      expect(boundaryLayer?.getVisible()).toBe(true);
+      expect(zoneLayer?.getVisible()).toBe(true);
+      expect(completeZonesLayer?.getVisible()).toBe(true);
+
+      // Hide boundary layer
+      componentRef.setInput('showBoundaryLayer', false);
+      fixture.detectChanges();
+      expect(boundaryLayer?.getVisible()).toBe(false);
+
+      // Hide zones layer
+      componentRef.setInput('showZonesLayer', false);
+      fixture.detectChanges();
+      expect(zoneLayer?.getVisible()).toBe(false);
+      expect(completeZonesLayer?.getVisible()).toBe(false);
+
+      // Restore both
+      componentRef.setInput('showBoundaryLayer', true);
+      componentRef.setInput('showZonesLayer', true);
+      fixture.detectChanges();
+      expect(boundaryLayer?.getVisible()).toBe(true);
+      expect(zoneLayer?.getVisible()).toBe(true);
+      expect(completeZonesLayer?.getVisible()).toBe(true);
+    });
+
+    it('should force vectorLayer visible when active draft or non-view mode is active even if input is false', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('showBoundaryLayer', false);
+      componentRef.setInput('hasActiveDraft', true);
+      fixture.detectChanges();
+
+      expect(component.effectivePolygonVisibility()).toBe(true);
+      const vectorLayer = Reflect.get(component, 'vectorLayer');
+      expect(vectorLayer?.getVisible()).toBe(true);
+
+      // When draft is inactive and mode is view, can be hidden
+      componentRef.setInput('hasActiveDraft', false);
+      componentRef.setInput('mode', 'view');
+      fixture.detectChanges();
+
+      expect(component.effectivePolygonVisibility()).toBe(false);
+      expect(vectorLayer?.getVisible()).toBe(false);
+    });
+
+    it('should clear highlight feature on vectorLayer hide and reconstruct it on re-show for selectedRingIndex', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('mode', 'view');
+      componentRef.setInput('hasActiveDraft', false);
+      component.selectedRingIndex.set(0);
+      fixture.detectChanges();
+
+      const highlightLayer = Reflect.get(component, 'highlightLayer');
+      const highlightSource = Reflect.get(component, 'highlightSource');
+      expect(highlightLayer?.getVisible()).toBe(true);
+      expect(highlightSource?.getFeatures().length).toBe(1);
+
+      // Hide boundary layer
+      componentRef.setInput('showBoundaryLayer', false);
+      fixture.detectChanges();
+
+      expect(highlightLayer?.getVisible()).toBe(false);
+      expect(highlightSource?.getFeatures().length).toBe(0);
+      // Selected ring index is preserved
+      expect(component.selectedRingIndex()).toBe(0);
+
+      // Re-show boundary layer
+      componentRef.setInput('showBoundaryLayer', true);
+      fixture.detectChanges();
+
+      expect(highlightLayer?.getVisible()).toBe(true);
+      expect(highlightSource?.getFeatures().length).toBe(1);
+    });
+
+    it('should suppress singleclick hit-test on completeZonesLayer when layer is hidden', () => {
+      const mockZone: ZoneDto = {
+        id: 'zone-hit-test-1',
+        zoneCode: 'Z-HIT',
+        zoneName: 'Zone Hit Test',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: validPolygonCoords,
+        },
+      };
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('completeZones', [mockZone]);
+      componentRef.setInput('showZonesLayer', false);
+      fixture.detectChanges();
+
+      const map = Reflect.get(component, 'mapInstance');
+      const completeLayer = component.getCompleteZonesLayer();
+      expect(completeLayer?.getVisible()).toBe(false);
+
+      const emittedZoneIds: string[] = [];
+      component.zoneSelect.subscribe((id) => emittedZoneIds.push(id));
+
+      const feature = component.getCompleteZonesSource()?.getFeatureById('zone-hit-test-1');
+      vi.spyOn(map, 'forEachFeatureAtPixel').mockImplementation((_pixel, callback) => {
+        if (typeof callback === 'function' && feature && completeLayer) {
+          const geom = feature.getGeometry();
+          if (geom instanceof SimpleGeometry) {
+            return callback(feature, completeLayer, geom);
+          }
+        }
+        return undefined;
+      });
+
+      map.dispatchEvent({
+        type: 'singleclick',
+        coordinate: [106.685, 10.775],
+        pixel: [100, 100],
+      });
+
+      expect(emittedZoneIds).toHaveLength(0);
+    });
+
+    it('should auto-collapse legend when side panel opens, but opening legend does not close side panel', () => {
+      componentRef.setInput('showLayerControlsDock', true);
+      component.openPanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(true);
+
+      // Open legend
+      component.isLegendOpen.set(true);
+      fixture.detectChanges();
+      // Side panel must remain open
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.isLegendOpen()).toBe(true);
+
+      // Close panel then re-open panel
+      component.closePanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(false);
+
+      component.openPanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(true);
+      // Opening panel auto-collapses legend
+      expect(component.isLegendOpen()).toBe(false);
+    });
+
+    it('should style canonical selected zone with amber stroke and secondary outline in vectorLayer', () => {
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('selectedZoneId', 'zone-123');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('mode', 'view');
+      fixture.detectChanges();
+
+      const layer = component.getVectorLayer();
+      expect(layer).toBeDefined();
+      const styleFn = layer?.getStyleFunction();
+      expect(styleFn).toBeDefined();
+
+      const feature = layer?.getSource()?.getFeatures()[0];
+      expect(feature).toBeDefined();
+      if (!styleFn || !feature) {
+        throw new Error('Expected styleFn and feature');
+      }
+
+      const styles = styleFn(feature, 1);
+      const styleArr = getStylesArray(styles);
+      expect(styleArr.length).toBeGreaterThanOrEqual(3);
+
+      // Check fill style
+      const fillStyle = styleArr.find((s) => s.getFill() && !s.getStroke());
+      if (!fillStyle) {
+        throw new Error('Expected fillStyle on selected zone');
+      }
+      const fill = fillStyle.getFill();
+      if (!fill) {
+        throw new Error('Expected fill on fillStyle');
+      }
+      expect(fill.getColor()).toBe('rgba(245, 158, 11, 0.2)');
+
+      // Check secondary outline
+      const outlineStyle = styleArr.find((s) => s.getStroke()?.getColor() === '#ffffff');
+      if (!outlineStyle) {
+        throw new Error('Expected outlineStyle on selected zone');
+      }
+      const outlineStroke = outlineStyle.getStroke();
+      if (!outlineStroke) {
+        throw new Error('Expected outlineStroke on outlineStyle');
+      }
+      expect(outlineStroke.getWidth()).toBe(5.5);
+
+      // Check primary amber stroke
+      const amberStyle = styleArr.find((s) => s.getStroke()?.getColor() === '#f59e0b');
+      if (!amberStyle) {
+        throw new Error('Expected amberStyle on selected zone');
+      }
+      const amberStroke = amberStyle.getStroke();
+      if (!amberStroke) {
+        throw new Error('Expected amberStroke on amberStyle');
+      }
+      expect(amberStroke.getWidth()).toBe(3.5);
+    });
+
+    it('should style boundary in vectorLayer with green solid 3px outer and dashed holes with contrast cues', () => {
+      const polygonWithHole: PolygonCoordinates = [
+        [
+          [106.68, 10.77],
+          [106.7, 10.77],
+          [106.7, 10.79],
+          [106.68, 10.79],
+          [106.68, 10.77],
+        ],
+        [
+          [106.685, 10.775],
+          [106.695, 10.775],
+          [106.695, 10.785],
+          [106.685, 10.785],
+          [106.685, 10.775],
+        ],
+      ];
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', polygonWithHole);
+      componentRef.setInput('mode', 'view');
+      fixture.detectChanges();
+
+      const layer = component.getVectorLayer();
+      const styleFn = layer?.getStyleFunction();
+      const feature = layer?.getSource()?.getFeatures()[0];
+      if (!styleFn || !feature) {
+        throw new Error('Expected styleFn and feature');
+      }
+
+      const styles = styleFn(feature, 1);
+      const styleArr = getStylesArray(styles);
+      expect(styleArr.length).toBeGreaterThanOrEqual(4);
+
+      // Fill style
+      const fillStyle = styleArr.find((s) => s.getFill() && !s.getStroke() && !s.getGeometry());
+      if (!fillStyle) {
+        throw new Error('Expected fillStyle on boundary');
+      }
+      const fill = fillStyle.getFill();
+      if (!fill) {
+        throw new Error('Expected fill on fillStyle');
+      }
+      expect(fill.getColor()).toBe('rgba(21, 128, 61, 0.15)');
+
+      // Outer contrast outline
+      const contrastStyle = styleArr.find((s) => s.getStroke()?.getColor() === '#ffffff');
+      if (!contrastStyle) {
+        throw new Error('Expected contrastStyle on boundary outer');
+      }
+      const contrastStroke = contrastStyle.getStroke();
+      if (!contrastStroke) {
+        throw new Error('Expected contrastStroke on contrastStyle');
+      }
+      expect(contrastStroke.getWidth()).toBe(5);
+
+      // Outer solid green stroke
+      const outerStrokeStyle = styleArr.find(
+        (s) => s.getStroke()?.getColor() === '#15803d' && s.getStroke()?.getWidth() === 3,
+      );
+      if (!outerStrokeStyle) {
+        throw new Error('Expected outerStrokeStyle on boundary');
+      }
+      expect(outerStrokeStyle).toBeDefined();
+
+      // Hole interior fill cue
+      const holeCueStyle = styleArr.find((s) => {
+        const f = s.getFill();
+        return f && f.getColor() === 'rgba(255, 255, 255, 0.55)';
+      });
+      if (!holeCueStyle) {
+        throw new Error('Expected holeCueStyle with rgba(255, 255, 255, 0.55) fill');
+      }
+      expect(holeCueStyle).toBeDefined();
+      const holeCueGeom = holeCueStyle.getGeometry();
+      if (!(holeCueGeom instanceof Polygon)) {
+        throw new Error('Expected holeCueGeom to be Polygon');
+      }
+      const featGeom = feature.getGeometry();
+      if (!(featGeom instanceof Polygon)) {
+        throw new Error('Expected featGeom to be Polygon');
+      }
+      const rings = featGeom.getLinearRings();
+      expect(holeCueGeom.getCoordinates()[0]).toEqual(rings[1].getCoordinates());
+      expect(holeCueGeom.getCoordinates()[0]).not.toEqual(rings[0].getCoordinates());
+
+      // Hole dashed stroke
+      const holeDashedStyle = styleArr.find(
+        (s) =>
+          s.getStroke()?.getColor() === '#15803d' &&
+          s.getStroke()?.getWidth() === 2 &&
+          Array.isArray(s.getStroke()?.getLineDash()),
+      );
+      if (!holeDashedStyle) {
+        throw new Error('Expected holeDashedStyle on boundary hole');
+      }
+      expect(holeDashedStyle).toBeDefined();
+    });
+
+    it('should expose normal active vertex handles on polygon in edit mode distinct from manipulated vertex', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('mode', 'modify');
+      fixture.detectChanges();
+
+      const layer = component.getVectorLayer();
+      const styleFn = layer?.getStyleFunction();
+      const feature = layer?.getSource()?.getFeatures()[0];
+      if (!styleFn || !feature) {
+        throw new Error('Expected styleFn and feature');
+      }
+
+      const styles = styleFn(feature, 1);
+      const styleArr = getStylesArray(styles);
+
+      // Normal active vertex handles style on vectorLayer: CircleStyle with radius 5, green fill, white stroke
+      const vertexHandleStyle = styleArr.find((s) => {
+        const img = s.getImage();
+        return img instanceof CircleStyle && img.getRadius() === 5;
+      });
+      if (!vertexHandleStyle) {
+        throw new Error('Expected vertexHandleStyle with CircleStyle radius 5');
+      }
+      const circle = vertexHandleStyle.getImage();
+      if (!(circle instanceof CircleStyle)) {
+        throw new Error('Expected circle to be CircleStyle');
+      }
+      const fill = circle.getFill();
+      const stroke = circle.getStroke();
+      if (!fill || !stroke) {
+        throw new Error('Expected fill and stroke on circle');
+      }
+      expect(fill.getColor()).toBe('#15803d');
+      expect(stroke.getColor()).toBe('#ffffff');
+      expect(stroke.getWidth()).toBe(2);
+    });
+
+    it('should not expose vertex handles on polygon in view mode', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('mode', 'view');
+      fixture.detectChanges();
+
+      const layer = component.getVectorLayer();
+      const styleFn = layer?.getStyleFunction();
+      const feature = layer?.getSource()?.getFeatures()[0];
+      if (!styleFn || !feature) {
+        throw new Error('Expected styleFn and feature');
+      }
+
+      const styles = styleFn(feature, 1);
+      const styleArr = getStylesArray(styles);
+      const vertexHandleStyle = styleArr.find((s) => s.getImage() !== null);
+      expect(vertexHandleStyle).toBeUndefined();
+    });
+
+    it('should not expose vertex handles on polygon when readOnly is true', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('mode', 'modify');
+      componentRef.setInput('readOnly', true);
+      fixture.detectChanges();
+
+      const layer = component.getVectorLayer();
+      const styleFn = layer?.getStyleFunction();
+      const feature = layer?.getSource()?.getFeatures()[0];
+      if (!styleFn || !feature) {
+        throw new Error('Expected styleFn and feature');
+      }
+
+      const styles = styleFn(feature, 1);
+      const styleArr = getStylesArray(styles);
+      const vertexHandleStyle = styleArr.find((s) => s.getImage() !== null);
+      expect(vertexHandleStyle).toBeUndefined();
+    });
+
+    it('should style completeZonesLayer with amber stroke for selected and green for unselected', () => {
+      componentRef.setInput('selectedZoneId', 'zone-sel');
+      fixture.detectChanges();
+
+      const layer = component.getCompleteZonesLayer();
+      const styleFn = layer?.getStyleFunction();
+      if (!styleFn) {
+        throw new Error('Expected completeZonesLayer styleFn');
+      }
+
+      const featureSel = new Feature({
+        geometry: new Polygon([
+          [
+            [106.68, 10.77],
+            [106.69, 10.77],
+            [106.69, 10.78],
+            [106.68, 10.78],
+            [106.68, 10.77],
+          ],
+        ]),
+      });
+      featureSel.setId('zone-sel');
+
+      const featureUnsel = new Feature({
+        geometry: new Polygon([
+          [
+            [106.68, 10.77],
+            [106.69, 10.77],
+            [106.69, 10.78],
+            [106.68, 10.78],
+            [106.68, 10.77],
+          ],
+        ]),
+      });
+      featureUnsel.setId('zone-other');
+
+      const stylesSel = styleFn(featureSel, 1);
+      const stylesUnsel = styleFn(featureUnsel, 1);
+      const selArr = getStylesArray(stylesSel);
+      const unselArr = getStylesArray(stylesUnsel);
+
+      const selAmber = selArr.find((s) => s.getStroke()?.getColor() === '#f59e0b');
+      if (!selAmber) {
+        throw new Error('Expected selAmber');
+      }
+      const selStroke = selAmber.getStroke();
+      if (!selStroke) {
+        throw new Error('Expected selStroke');
+      }
+      expect(selStroke.getWidth()).toBe(3.5);
+
+      const unselGreen = unselArr.find((s) => s.getStroke()?.getColor() === '#16a34a');
+      if (!unselGreen) {
+        throw new Error('Expected unselGreen');
+      }
+      const unselStroke = unselGreen.getStroke();
+      if (!unselStroke) {
+        throw new Error('Expected unselStroke');
+      }
+      expect(unselStroke.getWidth()).toBe(2);
+    });
+
+    it('should style backgroundBoundaryLayer with solid green outer ring, dashed holes, and hole interior cue', () => {
+      const polygonWithHole = new Polygon([
+        [
+          [106.68, 10.77],
+          [106.7, 10.77],
+          [106.7, 10.79],
+          [106.68, 10.79],
+          [106.68, 10.77],
+        ],
+        [
+          [106.685, 10.775],
+          [106.695, 10.775],
+          [106.695, 10.785],
+          [106.685, 10.785],
+          [106.685, 10.775],
+        ],
+      ]);
+      const feature = new Feature({ geometry: polygonWithHole });
+      const layer = component.getBackgroundBoundaryLayer();
+      const styleFn = layer?.getStyleFunction();
+      if (!styleFn) {
+        throw new Error('Expected styleFn');
+      }
+
+      const styles = styleFn(feature, 1);
+      const arr = getStylesArray(styles);
+      expect(arr.length).toBeGreaterThanOrEqual(3);
+
+      const outer = arr.find(
+        (s) => s.getStroke()?.getColor() === '#15803d' && !s.getStroke()?.getLineDash(),
+      );
+      if (!outer) {
+        throw new Error('Expected outer stroke on background boundary');
+      }
+      const outerStroke = outer.getStroke();
+      if (!outerStroke) {
+        throw new Error('Expected outerStroke');
+      }
+      expect(outerStroke.getWidth()).toBe(2);
+
+      // Hole interior cue fill on background boundary
+      const holeCue = arr.find((s) => {
+        const f = s.getFill();
+        return f && f.getColor() === 'rgba(255, 255, 255, 0.55)';
+      });
+      if (!holeCue) {
+        throw new Error('Expected holeCue on background boundary hole');
+      }
+      expect(holeCue).toBeDefined();
+      const cueGeom = holeCue.getGeometry();
+      if (!(cueGeom instanceof Polygon)) {
+        throw new Error('Expected cueGeom to be Polygon');
+      }
+      const bgRings = polygonWithHole.getLinearRings();
+      expect(cueGeom.getCoordinates()[0]).toEqual(bgRings[1].getCoordinates());
+      expect(cueGeom.getCoordinates()[0]).not.toEqual(bgRings[0].getCoordinates());
+
+      const hole = arr.find(
+        (s) =>
+          s.getStroke()?.getColor() === '#15803d' && Array.isArray(s.getStroke()?.getLineDash()),
+      );
+      if (!hole) {
+        throw new Error('Expected hole dashed stroke on background boundary');
+      }
+      const holeStroke = hole.getStroke();
+      if (!holeStroke) {
+        throw new Error('Expected holeStroke');
+      }
+      expect(holeStroke.getWidth()).toBe(2);
+    });
+
+    it('should apply has-action-toolbar class to controls stack when action toolbar is active', () => {
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('readOnly', false);
+      componentRef.setInput('entityType', 'boundary');
+      fixture.detectChanges();
+
+      const stack = fixture.nativeElement.querySelector('.map-controls-stack');
+      expect(stack).toBeTruthy();
+      expect(stack?.classList.contains('has-action-toolbar')).toBe(true);
+
+      // When readOnly is true, has-action-toolbar must be false
+      componentRef.setInput('readOnly', true);
+      fixture.detectChanges();
+      expect(stack?.classList.contains('has-action-toolbar')).toBe(false);
+    });
+
+    it('should bind has-legend-open and responsive min-height classes to canvas container according to rendered legend open/close state', () => {
+      const container = fixture.nativeElement.querySelector('.map-canvas-container');
+      expect(container instanceof HTMLElement).toBe(true);
+      if (container instanceof HTMLElement) {
+        expect(container.classList.contains('map-canvas-container')).toBe(true);
+        expect(container.classList.contains('flex-1')).toBe(true);
+        expect(container.classList.contains('h-full')).toBe(true);
+        expect(container.classList.contains('min-h-0')).toBe(true);
+        expect(container.classList.contains('shrink-0')).toBe(false);
+
+        // When legend is closed:
+        expect(container.classList.contains('has-legend-open')).toBe(false);
+        expect(container.classList.contains('min-h-[12rem]')).toBe(true);
+        expect(container.classList.contains('sm:min-h-[16rem]')).toBe(true);
+        expect(container.classList.contains('min-h-[20rem]')).toBe(false);
+        expect(container.classList.contains('sm:min-h-[22rem]')).toBe(false);
+        expect(container.classList.contains('h-56')).toBe(false);
+        expect(container.classList.contains('sm:h-72')).toBe(false);
+
+        // Open legend
+        component.isLegendOpen.set(true);
+        fixture.detectChanges();
+        expect(container.classList.contains('has-legend-open')).toBe(true);
+        expect(container.classList.contains('flex-1')).toBe(true);
+        expect(container.classList.contains('h-full')).toBe(true);
+        expect(container.classList.contains('min-h-0')).toBe(true);
+        expect(container.classList.contains('shrink-0')).toBe(false);
+        expect(container.classList.contains('min-h-[20rem]')).toBe(true);
+        expect(container.classList.contains('sm:min-h-[22rem]')).toBe(true);
+        expect(container.classList.contains('min-h-[12rem]')).toBe(false);
+        expect(container.classList.contains('sm:min-h-[16rem]')).toBe(false);
+        expect(container.classList.contains('h-96')).toBe(false);
+        expect(container.classList.contains('sm:h-[26rem]')).toBe(false);
+
+        // Close legend
+        component.isLegendOpen.set(false);
+        fixture.detectChanges();
+        expect(container.classList.contains('has-legend-open')).toBe(false);
+        expect(container.classList.contains('min-h-[12rem]')).toBe(true);
+        expect(container.classList.contains('sm:min-h-[16rem]')).toBe(true);
+        expect(container.classList.contains('min-h-[20rem]')).toBe(false);
+        expect(container.classList.contains('sm:min-h-[22rem]')).toBe(false);
+      }
+    });
+
+    it('should restore focus to legend toggle button on collapse only if focus was inside legend', () => {
+      componentRef.setInput('showLayerControlsDock', true);
+      component.isLegendOpen.set(true);
+      fixture.detectChanges();
+
+      const btn = component.legendToggleBtn()?.nativeElement;
+      const legendPanel = component.legendPanel()?.nativeElement;
+      expect(btn).toBeDefined();
+      expect(legendPanel).toBeDefined();
+
+      if (!btn || !legendPanel) {
+        throw new Error('Expected legend elements');
+      }
+
+      // 1. Focus inside legend panel
+      const closeBtn = legendPanel.querySelector('button');
+      closeBtn?.focus();
+      expect(document.activeElement).toBe(closeBtn);
+
+      component.onLegendToggleClick();
+      fixture.detectChanges();
+      expect(component.isLegendOpen()).toBe(false);
+      expect(document.activeElement).toBe(btn);
+
+      // 2. Focus outside legend panel (e.g. an external input)
+      const externalInput = document.createElement('input');
+      document.body.appendChild(externalInput);
+      externalInput.focus();
+      expect(document.activeElement).toBe(externalInput);
+
+      component.isLegendOpen.set(true);
+      fixture.detectChanges();
+
+      // Close legend via method while focus is on externalInput
+      component.onLegendToggleClick();
+      fixture.detectChanges();
+      // External focus must NOT be stolen
+      expect(document.activeElement).toBe(externalInput);
+
+      document.body.removeChild(externalInput);
+    });
+
+    it('should render map viewport sizing chain hierarchy from host to viewport with flex-fill carrier classes', () => {
+      const hostEl = fixture.nativeElement;
+      const editorContainer = hostEl.querySelector('.map-editor-container');
+      const mapCol = hostEl.querySelector('.map-column');
+      const viewportWrapper = hostEl.querySelector('.viewport-wrapper');
+      const canvasContainer = hostEl.querySelector('.map-canvas-container');
+      const mapViewport = hostEl.querySelector('.map-viewport');
+
+      expect(editorContainer).toBeTruthy();
+      expect(mapCol).toBeTruthy();
+      expect(viewportWrapper).toBeTruthy();
+      expect(canvasContainer).toBeTruthy();
+      expect(mapViewport).toBeTruthy();
+
+      expect(hostEl.contains(editorContainer)).toBe(true);
+      expect(editorContainer?.contains(mapCol)).toBe(true);
+      expect(mapCol?.contains(viewportWrapper)).toBe(true);
+      expect(viewportWrapper?.contains(canvasContainer)).toBe(true);
+      expect(canvasContainer?.contains(mapViewport)).toBe(true);
+      expect(mapViewport?.getAttribute('role')).toBe('region');
+
+      // Non-vacuous sizing chain carrier assertions
+      expect(editorContainer?.classList.contains('flex-1')).toBe(true);
+      expect(editorContainer?.classList.contains('h-full')).toBe(true);
+      expect(editorContainer?.classList.contains('min-h-0')).toBe(true);
+
+      expect(mapCol?.classList.contains('flex-1')).toBe(true);
+      expect(mapCol?.classList.contains('self-stretch')).toBe(true);
+      expect(mapCol?.classList.contains('h-full')).toBe(true);
+
+      expect(viewportWrapper?.classList.contains('flex-1')).toBe(true);
+      expect(viewportWrapper?.classList.contains('h-full')).toBe(true);
+      expect(viewportWrapper?.classList.contains('min-h-0')).toBe(true);
+      expect(viewportWrapper?.classList.contains('flex-col')).toBe(true);
+
+      expect(canvasContainer?.classList.contains('flex-1')).toBe(true);
+      expect(canvasContainer?.classList.contains('h-full')).toBe(true);
+      expect(canvasContainer?.classList.contains('min-h-0')).toBe(true);
+      expect(canvasContainer?.classList.contains('shrink-0')).toBe(false);
+
+      expect(mapViewport?.classList.contains('flex-1')).toBe(true);
+      expect(mapViewport?.classList.contains('h-full')).toBe(true);
+      expect(mapViewport?.classList.contains('min-h-0')).toBe(true);
+    });
+
+    it('should establish flex formatting context on map-viewport and contain OpenLayers ol-viewport child', () => {
+      const hostEl = fixture.nativeElement;
+      const viewportEl = hostEl.querySelector('.map-viewport');
+      expect(viewportEl instanceof HTMLElement).toBe(true);
+      if (viewportEl instanceof HTMLElement) {
+        expect(viewportEl.classList.contains('flex')).toBe(true);
+        expect(viewportEl.classList.contains('flex-col')).toBe(true);
+        expect(viewportEl.classList.contains('w-full')).toBe(true);
+        expect(viewportEl.classList.contains('h-full')).toBe(true);
+        expect(viewportEl.classList.contains('flex-1')).toBe(true);
+        expect(viewportEl.classList.contains('min-h-0')).toBe(true);
+
+        const olViewport = viewportEl.querySelector('.ol-viewport');
+        expect(olViewport instanceof HTMLElement).toBe(true);
+        if (olViewport instanceof HTMLElement) {
+          expect(viewportEl.contains(olViewport)).toBe(true);
+        }
+      }
+    });
+  });
+
+  describe('R22: OpenLayers Installed Vector Geometry Renderer Conformance', () => {
+    const polygonWithHoleCoords: PolygonCoordinates = [
+      [
+        [106.68, 10.77],
+        [106.69, 10.77],
+        [106.69, 10.78],
+        [106.68, 10.78],
+        [106.68, 10.77],
+      ],
+      [
+        [106.682, 10.772],
+        [106.688, 10.772],
+        [106.688, 10.778],
+        [106.682, 10.778],
+        [106.682, 10.772],
+      ],
+    ];
+
+    interface StyleRenderVerification {
+      geometryType: string;
+      isImageStyle: boolean;
+      builderTypes: string[];
+      instructionCount: number;
+    }
+
+    /**
+     * Verifies that the resolved geometry of a feature-style pair is supported by
+     * OpenLayers GEOMETRY_RENDERERS (never LinearRing) and executes cleanly through
+     * the installed renderFeature pipeline onto an active BuilderGroup without throwing.
+     * Separates vector replay verification from Image/handle styles without fake builder keys.
+     *
+     * @param {Feature} feature - Target OpenLayers Feature.
+     * @param {Style} style - Target OpenLayers Style.
+     * @returns {StyleRenderVerification} Geometry metadata, image style flag, builder types, and draw instruction count.
+     */
+    function verifyFeatureStyleWithInstalledRenderer(
+      feature: Feature,
+      style: Style,
+    ): StyleRenderVerification {
+      const geomFn = style.getGeometryFunction();
+      const geom = geomFn ? geomFn(feature) : feature.getGeometry();
+      if (!geom) {
+        throw new Error('Expected resolved geometry from style or feature');
+      }
+      const geomType = geom.getType();
+      expect(geomType).not.toBe('LinearRing');
+      expect([
+        'Point',
+        'LineString',
+        'Polygon',
+        'MultiPoint',
+        'MultiLineString',
+        'MultiPolygon',
+        'GeometryCollection',
+        'Circle',
+      ]).toContain(geomType);
+
+      // In jsdom test environment, HTMLCanvasElement.prototype.getContext('2d') is uninstalled,
+      // which causes ImageBuilder rasterization for CircleStyle to throw.
+      // Image/handle styles are inspected for geometry and style metadata separately without fake builder keys.
+      if (style.getImage()) {
+        return {
+          geometryType: geomType,
+          isImageStyle: true,
+          builderTypes: [],
+          instructionCount: 0,
+        };
+      }
+
+      // Compute extent encompassing the resolved geometry with a positive buffer
+      const [minX, minY, maxX, maxY] = geom.getExtent();
+      const buffer = 1000;
+      const renderExtent: [number, number, number, number] = [
+        minX - buffer,
+        minY - buffer,
+        maxX + buffer,
+        maxY + buffer,
+      ];
+
+      const builderGroup = new BuilderGroup(0.5, renderExtent, 1, 1);
+      const noopTransform = vi.fn();
+      expect(() => {
+        renderFeature(builderGroup, feature, style, 0.25, noopTransform, undefined, false, 0);
+      }).not.toThrow();
+
+      const finished = builderGroup.finish();
+      const builderTypes: string[] = [];
+      let instructionCount = 0;
+      for (const zKey of Object.keys(finished)) {
+        const zBuilders = finished[zKey];
+        for (const bType of Object.keys(zBuilders)) {
+          builderTypes.push(bType);
+          instructionCount += zBuilders[bType].instructions.length;
+        }
+      }
+
+      return {
+        geometryType: geomType,
+        isImageStyle: false,
+        builderTypes,
+        instructionCount,
+      };
+    }
+
+    it('should confirm OpenLayers installed vector renderer throws on raw LinearRing and succeeds on LineString', () => {
+      const testPoly = new Polygon([
+        [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+          [0, 10],
+          [0, 0],
+        ],
+      ]);
+      const rawRing = testPoly.getLinearRings()[0];
+      const strokeStyleRaw = new Style({
+        geometry: rawRing,
+        stroke: new Stroke({ color: '#15803d', width: 2 }),
+      });
+      const groupRaw = new BuilderGroup(0.5, [-100, -100, 100, 100], 1, 1);
+      const noopTransform = vi.fn();
+      expect(() => {
+        renderFeature(
+          groupRaw,
+          new Feature({ geometry: testPoly }),
+          strokeStyleRaw,
+          0.25,
+          noopTransform,
+        );
+      }).toThrowError(/geometryRenderer is not a function/);
+
+      const lineGeom = new LineString(rawRing.getCoordinates());
+      const strokeStyleFixed = new Style({
+        geometry: lineGeom,
+        stroke: new Stroke({ color: '#15803d', width: 2 }),
+      });
+      const groupFixed = new BuilderGroup(0.5, [-100, -100, 100, 100], 1, 1);
+      expect(() => {
+        renderFeature(
+          groupFixed,
+          new Feature({ geometry: testPoly }),
+          strokeStyleFixed,
+          0.25,
+          noopTransform,
+        );
+      }).not.toThrow();
+      const finished = groupFixed.finish();
+      const builderTypes: string[] = [];
+      let instructionCount = 0;
+      for (const zKey of Object.keys(finished)) {
+        const zBuilders = finished[zKey];
+        for (const bType of Object.keys(zBuilders)) {
+          builderTypes.push(bType);
+          instructionCount += zBuilders[bType].instructions.length;
+        }
+      }
+      expect(builderTypes).toContain('LineString');
+      expect(instructionCount).toBeGreaterThan(0);
+    });
+
+    it('should replay all background boundary styles through installed vector renderer without throwing', () => {
+      componentRef.setInput('backgroundCoordinates', polygonWithHoleCoords);
+      fixture.detectChanges();
+
+      const bgLayer = component.getBackgroundBoundaryLayer();
+      expect(bgLayer).toBeTruthy();
+      const bgSource = bgLayer?.getSource();
+      const features = bgSource?.getFeatures() ?? [];
+      expect(features.length).toBe(1);
+
+      const bgFeature = features[0];
+      const styleFn = bgLayer?.getStyleFunction();
+      expect(styleFn).toBeDefined();
+
+      const styles = getStylesArray(styleFn?.(bgFeature, 1));
+      // Exterior fill (Polygon), exterior stroke (LineString), hole interior fill (Polygon), hole stroke (LineString)
+      expect(styles.length).toBe(4);
+
+      const results = styles.map((s) => verifyFeatureStyleWithInstalledRenderer(bgFeature, s));
+      expect(results.map((r) => r.geometryType)).toEqual([
+        'Polygon',
+        'LineString',
+        'Polygon',
+        'LineString',
+      ]);
+      for (const r of results) {
+        expect(r.isImageStyle).toBe(false);
+        expect(r.builderTypes.length).toBeGreaterThan(0);
+        expect(r.instructionCount).toBeGreaterThan(0);
+      }
+    });
+
+    it('should replay all active boundary styles through installed vector renderer in view and edit modes', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', polygonWithHoleCoords);
+      componentRef.setInput('mode', 'view');
+      componentRef.setInput('readOnly', false);
+      fixture.detectChanges();
+
+      const vecLayer = component.getVectorLayer();
+      expect(vecLayer).toBeTruthy();
+      const vecFeature = vecLayer?.getSource()?.getFeatures()[0];
+      if (!vecFeature) {
+        throw new Error('Expected active boundary vector feature');
+      }
+
+      const styleFn = vecLayer?.getStyleFunction();
+      expect(styleFn).toBeDefined();
+
+      // View mode: exterior fill + 2 exterior strokes + hole fill cue + 2 hole dashed strokes = 6 styles
+      const viewStyles = getStylesArray(styleFn?.(vecFeature, 1));
+      expect(viewStyles.length).toBe(6);
+
+      const viewResults = viewStyles.map((s) =>
+        verifyFeatureStyleWithInstalledRenderer(vecFeature, s),
+      );
+      expect(viewResults.map((r) => r.geometryType)).toEqual([
+        'Polygon',
+        'LineString',
+        'LineString',
+        'Polygon',
+        'LineString',
+        'LineString',
+      ]);
+      for (const r of viewResults) {
+        expect(r.isImageStyle).toBe(false);
+        expect(r.builderTypes.length).toBeGreaterThan(0);
+        expect(r.instructionCount).toBeGreaterThan(0);
+      }
+
+      // Edit / modify mode: adds vertex handles MultiPoint = 7 styles
+      componentRef.setInput('mode', 'modify');
+      fixture.detectChanges();
+
+      const editFeature = vecLayer?.getSource()?.getFeatures()[0];
+      if (!editFeature) {
+        throw new Error('Expected active boundary vector feature in modify mode');
+      }
+
+      const editStyles = getStylesArray(styleFn?.(editFeature, 1));
+      expect(editStyles.length).toBe(7);
+
+      const editResults = editStyles.map((s) =>
+        verifyFeatureStyleWithInstalledRenderer(editFeature, s),
+      );
+      // First 6 styles are vector outline/fill styles
+      for (let i = 0; i < 6; i++) {
+        expect(editResults[i].isImageStyle).toBe(false);
+        expect(editResults[i].builderTypes.length).toBeGreaterThan(0);
+        expect(editResults[i].instructionCount).toBeGreaterThan(0);
+      }
+      // 7th style is vertex handle image style
+      expect(editResults[6].isImageStyle).toBe(true);
+      expect(editResults[6].geometryType).toBe('MultiPoint');
+      expect(editStyles[6].getImage()).toBeInstanceOf(CircleStyle);
+    });
+
+    it('should replay all active zone styles through installed vector renderer in view and edit modes', () => {
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('coordinates', polygonWithHoleCoords);
+      componentRef.setInput('mode', 'view');
+      componentRef.setInput('readOnly', false);
+      fixture.detectChanges();
+
+      const vecLayer = component.getVectorLayer();
+      expect(vecLayer).toBeTruthy();
+      const vecFeature = vecLayer?.getSource()?.getFeatures()[0];
+      if (!vecFeature) {
+        throw new Error('Expected active zone vector feature');
+      }
+
+      const styleFn = vecLayer?.getStyleFunction();
+      expect(styleFn).toBeDefined();
+
+      // View mode: zone amber fill + 2 exterior strokes + 1 hole dashed stroke = 4 styles
+      const viewStyles = getStylesArray(styleFn?.(vecFeature, 1));
+      expect(viewStyles.length).toBe(4);
+
+      const viewResults = viewStyles.map((s) =>
+        verifyFeatureStyleWithInstalledRenderer(vecFeature, s),
+      );
+      expect(viewResults.map((r) => r.geometryType)).toEqual([
+        'Polygon',
+        'LineString',
+        'LineString',
+        'LineString',
+      ]);
+      for (const r of viewResults) {
+        expect(r.isImageStyle).toBe(false);
+        expect(r.builderTypes.length).toBeGreaterThan(0);
+        expect(r.instructionCount).toBeGreaterThan(0);
+      }
+
+      // Edit mode: adds vertex handles MultiPoint = 5 styles
+      componentRef.setInput('mode', 'modify');
+      fixture.detectChanges();
+
+      const editFeature = vecLayer?.getSource()?.getFeatures()[0];
+      if (!editFeature) {
+        throw new Error('Expected active zone vector feature in modify mode');
+      }
+
+      const editStyles = getStylesArray(styleFn?.(editFeature, 1));
+      expect(editStyles.length).toBe(5);
+
+      const editResults = editStyles.map((s) =>
+        verifyFeatureStyleWithInstalledRenderer(editFeature, s),
+      );
+      // First 4 styles are vector outline/fill styles
+      for (let i = 0; i < 4; i++) {
+        expect(editResults[i].isImageStyle).toBe(false);
+        expect(editResults[i].builderTypes.length).toBeGreaterThan(0);
+        expect(editResults[i].instructionCount).toBeGreaterThan(0);
+      }
+      // 5th style is vertex handle image style
+      expect(editResults[4].isImageStyle).toBe(true);
+      expect(editResults[4].geometryType).toBe('MultiPoint');
+      expect(editStyles[4].getImage()).toBeInstanceOf(CircleStyle);
+    });
+
+    it('should replay selected-ring highlight features through installed vector renderer on exterior and hole rings', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', polygonWithHoleCoords);
+      componentRef.setInput('mode', 'view');
+      fixture.detectChanges();
+
+      const highlightLayer = Reflect.get(component, 'highlightLayer');
+      if (!(highlightLayer instanceof VectorLayer)) {
+        throw new Error('Expected highlightLayer to be an instance of VectorLayer');
+      }
+      const highlightSource = highlightLayer.getSource();
+      if (!(highlightSource instanceof VectorSource)) {
+        throw new Error('Expected highlightSource to be an instance of VectorSource');
+      }
+
+      const rawStyle = highlightLayer.getStyle();
+      if (!(rawStyle instanceof Style)) {
+        throw new Error('Expected highlight style to be an instance of Style');
+      }
+      const hlStyle = rawStyle;
+
+      // Exterior ring selection (index 0)
+      component.selectedRingIndex.set(0);
+      fixture.detectChanges();
+
+      const hlFeatures0 = highlightSource.getFeatures();
+      expect(hlFeatures0.length).toBe(1);
+      const hlFeat0 = hlFeatures0[0];
+      expect(hlFeat0.getGeometry()?.getType()).toBe('LineString');
+
+      const res0 = verifyFeatureStyleWithInstalledRenderer(hlFeat0, hlStyle);
+      expect(res0.geometryType).toBe('LineString');
+      expect(res0.isImageStyle).toBe(false);
+      expect(res0.builderTypes).toContain('LineString');
+      expect(res0.instructionCount).toBeGreaterThan(0);
+
+      // Hole ring selection (index 1)
+      component.selectedRingIndex.set(1);
+      fixture.detectChanges();
+
+      const hlFeatures1 = highlightSource.getFeatures();
+      expect(hlFeatures1.length).toBe(1);
+      const hlFeat1 = hlFeatures1[0];
+      expect(hlFeat1.getGeometry()?.getType()).toBe('LineString');
+
+      const res1 = verifyFeatureStyleWithInstalledRenderer(hlFeat1, hlStyle);
+      expect(res1.geometryType).toBe('LineString');
+      expect(res1.isImageStyle).toBe(false);
+      expect(res1.builderTypes).toContain('LineString');
+      expect(res1.instructionCount).toBeGreaterThan(0);
     });
   });
 });

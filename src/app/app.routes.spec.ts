@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import localeVi from '@angular/common/locales/vi';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Route, Router, Routes } from '@angular/router';
+import { provideRouter, Route, Router, Routes, withRouterConfig } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AuthService } from '@core/auth/auth.service';
 import { SessionState } from '@core/auth/models/auth.model';
@@ -15,9 +15,12 @@ import { RouterItemModel } from '@core/routing/models/router-item.model';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { ThemeService } from '@core/theme/theme.service';
 import { AUTH_ROUTES } from '@features/auth/auth.routes';
+import { ORCHARD_ROUTES } from '@features/orchard/orchard.routes';
 import { Login } from '@features/auth/login/login';
 import { Forbidden } from '@features/forbidden/forbidden';
 import { NotFound } from '@features/not-found/not-found';
+import { Demo } from '@features/demo/demo';
+import { OrchardMapWorkspaceComponent } from '@features/orchard/workspace/orchard-map-workspace';
 import { provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { MessageService } from 'primeng/api';
@@ -45,7 +48,14 @@ interface TechnicalRoute {
   route: Route;
 }
 
-const ALLOWED_REDIRECT_PATHS = new Set(['', 'auth', 'login']);
+const ALLOWED_REDIRECT_PATHS = new Set([
+  '',
+  'auth',
+  'login',
+  'orchard/boundary',
+  'orchard/zones',
+  'orchard/rows',
+]);
 const ALLOWED_REDIRECT_KEYS = new Set(['path', 'pathMatch', 'redirectTo']);
 const ALLOWED_SHELL_KEYS = new Set(['path', 'loadComponent', 'children']);
 
@@ -211,7 +221,18 @@ async function resolveRouteTree(
         structuralDepth === 1 &&
         routeList === AUTH_ROUTES &&
         (r === AUTH_ROUTES[0] || r === AUTH_ROUTES[4]);
-      if (structuralDepth > 0 && !isRootAuthAlias) {
+
+      const isOrchardRedirect =
+        structuralDepth === 2 &&
+        routeList === ORCHARD_ROUTES &&
+        ((r.path === 'orchard/boundary' &&
+          r.redirectTo === `${ROUTES_REGISTRY.orchardMap.router}?mode=boundary`) ||
+          (r.path === 'orchard/zones' &&
+            r.redirectTo === `${ROUTES_REGISTRY.orchardMap.router}?mode=zones`) ||
+          (r.path === 'orchard/rows' &&
+            r.redirectTo === `${ROUTES_REGISTRY.orchardMap.router}?mode=rows`));
+
+      if (structuralDepth > 0 && !isRootAuthAlias && !isOrchardRedirect) {
         throw new Error(
           `Unauthorized nested redirect route: path='${r.path}' must only be declared at top-level, found structuralDepth=${structuralDepth}`,
         );
@@ -346,10 +367,6 @@ describe('AppRoutes', () => {
     },
   };
 
-  beforeAll(async () => {
-    await import('@features/demo/demo');
-  });
-
   beforeEach(() => {
     vi.stubGlobal(
       'matchMedia',
@@ -372,19 +389,20 @@ describe('AppRoutes', () => {
     }
     vi.stubGlobal('ResizeObserver', MockResizeObserver);
 
+    const mockRole = signal<string | null>(null);
     authServiceMock = {
       sessionState: signal<SessionState>('anonymous'),
       sessionEpoch: signal<number>(1),
-      currentRole: signal<string | null>(null),
+      currentRole: mockRole,
       bootstrap: vi.fn().mockResolvedValue(undefined),
-      role: signal<string | null>(null),
+      role: mockRole,
     };
 
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter(routes),
+        provideRouter(routes, withRouterConfig({ canceledNavigationResolution: 'computed' })),
         providePrimeNG(),
         MessageService,
         LanguageService,
@@ -910,6 +928,7 @@ describe('AppRoutes', () => {
     expect(component).toBeInstanceOf(AppLayout);
     const demoEl = harness.routeNativeElement?.querySelector('app-demo');
     expect(demoEl).toBeTruthy();
+    expect(Demo).toBeDefined();
     const router = TestBed.inject(Router);
     expect(router.url).toBe('/demo');
   });
@@ -1062,7 +1081,7 @@ describe('AppRoutes', () => {
     expect(link?.getAttribute('href')).toBe(ROUTES_REGISTRY.home.router);
   });
 
-  it('should redirect anonymous user navigating to orchard boundary to /auth/login with returnUrl', async () => {
+  it('should redirect anonymous user navigating to orchard boundary to /auth/login with canonical returnUrl', async () => {
     authServiceMock.sessionState.set('anonymous');
     authServiceMock.role.set(null);
 
@@ -1076,7 +1095,7 @@ describe('AppRoutes', () => {
 
     expect(component).toBeInstanceOf(Login);
     const router = TestBed.inject(Router);
-    expect(router.url).toBe('/auth/login?returnUrl=%2Forchard%2Fboundary');
+    expect(router.url).toBe('/auth/login?returnUrl=%2Forchard%2Fmap%3Fmode%3Dboundary');
   });
 
   it('should redirect unauthorized role navigating to orchard boundary to /403', async () => {
@@ -1096,7 +1115,7 @@ describe('AppRoutes', () => {
     expect(router.url).toBe('/403');
   });
 
-  it('should permit OrchardOwner navigating to orchard boundary inside AppLayout', async () => {
+  it('should permit OrchardOwner navigating to legacy orchard boundary redirecting to /orchard/map?mode=boundary', async () => {
     authServiceMock.sessionState.set('authenticated');
     authServiceMock.role.set('OrchardOwner');
 
@@ -1107,13 +1126,30 @@ describe('AppRoutes', () => {
     for (const r of reqs) {
       r.flush(mockTranslations);
     }
+    const mapReq = httpTesting.expectOne({
+      method: 'GET',
+      url: '/api/orchardmap?Layers=Boundary',
+    });
+    mapReq.flush({
+      orchardId: '11111111-1111-4111-8111-111111111111',
+      orchardCode: 'ORCH-01',
+      orchardName: 'Orchard One',
+      hasBoundary: false,
+      boundary: null,
+      zones: [],
+      rows: [],
+      positions: [],
+      status: 'Active',
+      truncatedLayers: [],
+    });
 
     expect(component).toBeInstanceOf(AppLayout);
+    expect(OrchardMapWorkspaceComponent).toBeDefined();
     const router = TestBed.inject(Router);
-    expect(router.url).toBe('/orchard/boundary');
+    expect(router.url).toBe('/orchard/map?mode=boundary');
   });
 
-  it('should permit OrchardOwner navigating to orchard zones inside AppLayout', async () => {
+  it('should permit OrchardOwner navigating to legacy orchard zones redirecting to /orchard/map?mode=zones', async () => {
     authServiceMock.sessionState.set('authenticated');
     authServiceMock.role.set('OrchardOwner');
 
@@ -1124,13 +1160,29 @@ describe('AppRoutes', () => {
     for (const r of reqs) {
       r.flush(mockTranslations);
     }
+    const mapReq = httpTesting.expectOne({
+      method: 'GET',
+      url: '/api/orchardmap?Layers=Boundary',
+    });
+    mapReq.flush({
+      orchardId: '11111111-1111-4111-8111-111111111111',
+      orchardCode: 'ORCH-01',
+      orchardName: 'Orchard One',
+      hasBoundary: false,
+      boundary: null,
+      zones: [],
+      rows: [],
+      positions: [],
+      status: 'Active',
+      truncatedLayers: [],
+    });
 
     expect(component).toBeInstanceOf(AppLayout);
     const router = TestBed.inject(Router);
-    expect(router.url).toBe('/orchard/zones');
+    expect(router.url).toBe('/orchard/map?mode=zones');
   });
 
-  it('should permit OrchardOwner navigating to orchard rows inside AppLayout', async () => {
+  it('should permit OrchardOwner navigating to legacy orchard rows redirecting to /orchard/map?mode=rows', async () => {
     authServiceMock.sessionState.set('authenticated');
     authServiceMock.role.set('OrchardOwner');
 
@@ -1141,9 +1193,58 @@ describe('AppRoutes', () => {
     for (const r of reqs) {
       r.flush(mockTranslations);
     }
+    const mapReq = httpTesting.expectOne({
+      method: 'GET',
+      url: '/api/orchardmap?Layers=Boundary',
+    });
+    mapReq.flush({
+      orchardId: '11111111-1111-4111-8111-111111111111',
+      orchardCode: 'ORCH-01',
+      orchardName: 'Orchard One',
+      hasBoundary: false,
+      boundary: null,
+      zones: [],
+      rows: [],
+      positions: [],
+      status: 'Active',
+      truncatedLayers: [],
+    });
 
     expect(component).toBeInstanceOf(AppLayout);
     const router = TestBed.inject(Router);
-    expect(router.url).toBe('/orchard/rows');
+    expect(router.url).toBe('/orchard/map?mode=rows');
+  });
+
+  it('should permit OrchardOwner navigating directly to canonical /orchard/map with default mode=boundary', async () => {
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('OrchardOwner');
+
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/orchard/map');
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+    const mapReq = httpTesting.expectOne({
+      method: 'GET',
+      url: '/api/orchardmap?Layers=Boundary',
+    });
+    mapReq.flush({
+      orchardId: '11111111-1111-4111-8111-111111111111',
+      orchardCode: 'ORCH-01',
+      orchardName: 'Orchard One',
+      hasBoundary: false,
+      boundary: null,
+      zones: [],
+      rows: [],
+      positions: [],
+      status: 'Active',
+      truncatedLayers: [],
+    });
+
+    expect(component).toBeInstanceOf(AppLayout);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/orchard/map?mode=boundary');
   });
 });

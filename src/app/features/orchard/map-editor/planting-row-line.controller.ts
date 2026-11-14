@@ -25,6 +25,8 @@ import { PlantingRowCanonicalUtil, ProjectedVertex } from '../utils/planting-row
  */
 export class PlantingRowLineController {
   private mapInstance: Map | null = null;
+  private isActive = true;
+  private interactionGeneration = 0;
 
   // Vector Sources
   private readonly pageRowsSource = new VectorSource();
@@ -96,6 +98,17 @@ export class PlantingRowLineController {
    */
   public setOnCanonicalUpdate(callback: (vertices: CanonicalVertex[]) => void): void {
     this.onCanonicalUpdateCallback = callback;
+  }
+
+  /**
+   * Sets visibility of all planting row layers (page rows, active draft, far positions).
+   *
+   * @param {boolean} visible - Whether row layers should be visible.
+   */
+  public setRowsVisibility(visible: boolean): void {
+    this.pageRowsLayer.setVisible(visible);
+    this.activeDraftLayer.setVisible(visible);
+    this.farPositionsOverlayLayer.setVisible(visible);
   }
 
   /**
@@ -203,25 +216,99 @@ export class PlantingRowLineController {
   }
 
   /**
+   * Sets whether planting row line interactions and handlers are active on the map.
+   * When inactive, interactions are removed, cursor is reset, and selection/callbacks are suppressed.
+   *
+   * @param {boolean} active - True to activate controller; false to deactivate.
+   * @returns {void}
+   */
+  public setActive(active: boolean): void {
+    if (this.isActive === active) {
+      return;
+    }
+    this.isActive = active;
+    this.interactionGeneration++;
+    if (!active) {
+      this.removeInteractions();
+      this.resetCursor();
+      this.clearTransientSources();
+    } else {
+      if (this.mapInstance) {
+        this.setInteractionMode(this.currentMode);
+      }
+    }
+  }
+
+  /**
+   * Resets controller lifecycle when orchard context epoch changes.
+   * Increments interaction generation to invalidate pending callbacks,
+   * removes active interactions, resets cursor, and clears all transient sources.
+   *
+   * @returns {void}
+   */
+  public resetContext(): void {
+    this.interactionGeneration++;
+    this.removeInteractions();
+    this.resetCursor();
+    this.clearTransientSources();
+  }
+
+  /**
+   * Clears all vector sources and transient baseline state in the controller.
+   *
+   * @returns {void}
+   */
+  public clearTransientSources(): void {
+    this.pageRowsSource.clear();
+    this.activeDraftSource.clear();
+    this.farPositionsOverlaySource.clear();
+    this.activeCanonicalBaseline = [];
+    this.activeProjectedBaseline = [];
+    this.selectedRowId = null;
+  }
+
+  /**
+   * Gets current activation status of the planting row controller.
+   *
+   * @returns {boolean} True if active; false if inactive.
+   */
+  public getActive(): boolean {
+    return this.isActive;
+  }
+
+  /**
    * Sets current interaction mode (view, draw-line, modify) and updates map interactions.
    *
    * @param {RowMapInteractionMode} mode - Target interaction mode.
+   * @returns {void}
    */
   public setInteractionMode(mode: RowMapInteractionMode): void {
     this.currentMode = mode;
+    this.interactionGeneration++;
     this.removeInteractions();
+    this.resetCursor();
 
-    if (!this.mapInstance) {
+    if (!this.mapInstance || !this.isActive) {
       return;
     }
 
+    const currentGeneration = this.interactionGeneration;
+
     if (mode === 'draw-line') {
-      this.activeDrawInteraction = new Draw({
+      const draw = new Draw({
         source: this.activeDraftSource,
         type: 'LineString',
       });
+      this.activeDrawInteraction = draw;
 
-      this.activeDrawInteraction.on('drawend', (evt: DrawEvent) => {
+      draw.on('drawend', (evt: DrawEvent) => {
+        if (
+          !this.isActive ||
+          this.interactionGeneration !== currentGeneration ||
+          this.activeDrawInteraction !== draw
+        ) {
+          return;
+        }
         const feature = evt.feature;
         const geom = feature.getGeometry();
         if (geom instanceof LineString) {
@@ -236,24 +323,39 @@ export class PlantingRowLineController {
         }
       });
 
-      this.mapInstance.addInteraction(this.activeDrawInteraction);
+      this.mapInstance.addInteraction(draw);
     } else if (mode === 'modify') {
       // Navigator decision: OpenLayers Modify is MOVE-ONLY; insert/delete are handled via explicit UI buffer
-      this.activeModifyInteraction = new Modify({
+      const modify = new Modify({
         source: this.activeDraftSource,
         insertVertexCondition: () => false,
         deleteCondition: () => false,
       });
+      this.activeModifyInteraction = modify;
 
       let modifyStartCanonical: CanonicalVertex[] = [];
       let modifyStartProjected: ProjectedVertex[] = [];
 
-      this.activeModifyInteraction.on('modifystart', () => {
+      modify.on('modifystart', () => {
+        if (
+          !this.isActive ||
+          this.interactionGeneration !== currentGeneration ||
+          this.activeModifyInteraction !== modify
+        ) {
+          return;
+        }
         modifyStartCanonical = this.activeCanonicalBaseline.map((v) => ({ ...v }));
         modifyStartProjected = this.activeProjectedBaseline.map((p) => ({ ...p }));
       });
 
-      this.activeModifyInteraction.on('modifyend', () => {
+      modify.on('modifyend', () => {
+        if (
+          !this.isActive ||
+          this.interactionGeneration !== currentGeneration ||
+          this.activeModifyInteraction !== modify
+        ) {
+          return;
+        }
         const features = this.activeDraftSource.getFeatures();
         if (features.length === 0) {
           return;
@@ -305,7 +407,7 @@ export class PlantingRowLineController {
         }
       });
 
-      this.mapInstance.addInteraction(this.activeModifyInteraction);
+      this.mapInstance.addInteraction(modify);
     }
   }
 
@@ -316,7 +418,12 @@ export class PlantingRowLineController {
    * @returns {boolean} True if a row feature was hit and selected, false otherwise.
    */
   public handleMapClick(evt: { pixel: number[] }): boolean {
-    if (!this.mapInstance || this.currentMode !== 'view') {
+    if (
+      !this.isActive ||
+      !this.mapInstance ||
+      this.currentMode !== 'view' ||
+      !this.pageRowsLayer.getVisible()
+    ) {
       return false;
     }
 
@@ -351,6 +458,9 @@ export class PlantingRowLineController {
    * Finishes in-progress OpenLayers draw interaction if currently drawing.
    */
   public finishActiveDraw(): void {
+    if (!this.isActive) {
+      return;
+    }
     if (this.activeDrawInteraction) {
       try {
         this.activeDrawInteraction.finishDrawing();
@@ -364,7 +474,9 @@ export class PlantingRowLineController {
    * Cleans up interactions, removes layers from the map, and clears vector sources.
    */
   public dispose(): void {
+    this.interactionGeneration++;
     this.removeInteractions();
+    this.resetCursor();
 
     if (this.mapInstance) {
       this.mapInstance.removeLayer(this.pageRowsLayer);
@@ -408,6 +520,11 @@ export class PlantingRowLineController {
     return this.farPositionsOverlayLayer;
   }
 
+  /**
+   * Removes active draw and modify interactions from the map instance.
+   *
+   * @returns {void}
+   */
   private removeInteractions(): void {
     if (this.mapInstance) {
       if (this.activeDrawInteraction) {
@@ -421,6 +538,26 @@ export class PlantingRowLineController {
     }
   }
 
+  /**
+   * Resets viewport cursor to default.
+   *
+   * @returns {void}
+   */
+  private resetCursor(): void {
+    if (this.mapInstance) {
+      const viewport = this.mapInstance.getViewport();
+      if (viewport) {
+        viewport.style.cursor = '';
+      }
+    }
+  }
+
+  /**
+   * Styles a page row LineString feature.
+   *
+   * @param {FeatureLike} feature - OpenLayers feature representing a planting row.
+   * @returns {Style[]} Array of OpenLayers styles for the row feature.
+   */
   private stylePageRowFeature(feature: FeatureLike): Style[] {
     const isSelected = feature.get('id') === this.selectedRowId;
     const rowCode = feature.get('rowCode') || '';
@@ -445,12 +582,18 @@ export class PlantingRowLineController {
     return [lineStyle];
   }
 
+  /**
+   * Styles the active draft LineString feature with vertex handles.
+   *
+   * @param {FeatureLike} feature - OpenLayers feature representing the active draft row.
+   * @returns {Style[]} Array of OpenLayers styles for the active draft.
+   */
   private styleActiveDraftFeature(feature: FeatureLike): Style[] {
     const geom = feature.getGeometry();
     const styles: Style[] = [
       new Style({
         stroke: new Stroke({
-          color: '#3b82f6',
+          color: '#15803d',
           width: 3,
         }),
       }),
@@ -464,7 +607,7 @@ export class PlantingRowLineController {
             geometry: new Point(pt),
             image: new CircleStyle({
               radius: 5,
-              fill: new Fill({ color: '#3b82f6' }),
+              fill: new Fill({ color: '#15803d' }),
               stroke: new Stroke({ color: '#ffffff', width: 2 }),
             }),
           }),
@@ -475,6 +618,12 @@ export class PlantingRowLineController {
     return styles;
   }
 
+  /**
+   * Styles a far plant position point overlay feature.
+   *
+   * @param {FeatureLike} feature - OpenLayers feature representing a far plant position.
+   * @returns {Style[]} Array of OpenLayers styles for the far position point.
+   */
   private styleFarPositionFeature(feature: FeatureLike): Style[] {
     const distanceMeters = feature.get('distanceMeters');
     const distanceText = typeof distanceMeters === 'number' ? `${distanceMeters.toFixed(4)} m` : '';
