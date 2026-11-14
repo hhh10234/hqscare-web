@@ -16,6 +16,8 @@ import { OrchardBoundaryComponent } from './boundary/orchard-boundary';
 import { InventoryItemList } from './inventory-list/inventory-item-list';
 import { LaborCostList } from './labor-cost-list/labor-cost-list';
 import { OperationalExpenseList } from './operational-expense-list/operational-expense-list';
+import { CostSummary } from './cost-summary/cost-summary';
+import { MaterialConsumption } from './material-consumption/material-consumption';
 import { PolygonCoordinates } from './models/orchard-geo.model';
 import { ORCHARD_ROUTES } from './orchard.routes';
 import { InventoryItemService } from './services/inventory-item.service';
@@ -52,8 +54,8 @@ describe('ORCHARD_ROUTES', () => {
     globalThis.ResizeObserver = MockResizeObserver;
   });
 
-  it('should define exactly 6 routes for boundary, zones, rows, inventory, labor costs and operational expenses', () => {
-    expect(ORCHARD_ROUTES).toHaveLength(6);
+  it('should define exactly 8 routes for boundary, zones, rows, inventory, labor costs, operational expenses, cost summary and material consumption', () => {
+    expect(ORCHARD_ROUTES).toHaveLength(8);
   });
 
   it('configures the protected inventory leaf from the registry without canDeactivate', () => {
@@ -132,6 +134,49 @@ describe('ORCHARD_ROUTES', () => {
       throw new Error('Operational expenses route must define a lazy component loader.');
     }
     expect(await loadComponent()).toBe(OperationalExpenseList);
+  });
+
+  it.each([
+    [
+      'orchardCostSummary',
+      'orchard/cost-summary',
+      '/orchard/cost-summary',
+      'Operational Cost Summary',
+    ],
+    [
+      'orchardMaterialConsumption',
+      'orchard/material-consumption',
+      '/orchard/material-consumption',
+      'Material Consumption',
+    ],
+  ] as const)(
+    'configures the protected %s leaf from the registry for OrchardOwner only',
+    (key, routePath, router, title) => {
+      const item = ROUTES_REGISTRY[key];
+      const route = ORCHARD_ROUTES.find((r) => r.path === routePath);
+      expect(route).toBeDefined();
+      expect(item.path).toBe(routePath);
+      expect(item.router).toBe(router);
+      expect(item.protected).toBe(true);
+      expect(item.displayInNav).toBe(false);
+      expect(route?.title).toBe(title);
+      expect(route?.data?.['routeItem']).toBe(item);
+      expect(route?.data?.['roles']).toEqual(['OrchardOwner']);
+      expect(route?.canActivate).toEqual([authGuard]);
+      expect(route?.canDeactivate).toBeUndefined();
+    },
+  );
+
+  it('lazy loads CostSummary and MaterialConsumption', async () => {
+    const load = async (routePath: string): Promise<unknown> => {
+      const loader = ORCHARD_ROUTES.find((r) => r.path === routePath)?.loadComponent;
+      if (typeof loader !== 'function') {
+        throw new Error(`${routePath} must define a lazy component loader.`);
+      }
+      return loader();
+    };
+    expect(await load('orchard/cost-summary')).toBe(CostSummary);
+    expect(await load('orchard/material-consumption')).toBe(MaterialConsumption);
   });
 
   describe('inventory real Router role navigation', () => {

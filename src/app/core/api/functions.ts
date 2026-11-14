@@ -113,6 +113,8 @@ export type { InventoryItemsRecordStockAdjustment$Params as InventoryItemsRecord
 export { inventoryItemsRecordStockAdjustment as inventoryItemsRecordStockAdjustment } from './fn/inventory-items/inventory-items-record-stock-adjustment';
 export type { InventoryItemsRecordToolStatusChange$Params as InventoryItemsRecordToolStatusChange$Params } from './fn/inventory-items/inventory-items-record-tool-status-change';
 export { inventoryItemsRecordToolStatusChange as inventoryItemsRecordToolStatusChange } from './fn/inventory-items/inventory-items-record-tool-status-change';
+export type { MaterialConsumptionGet$Params as MaterialConsumptionGet$Params } from './fn/material-consumption/material-consumption-get';
+export { materialConsumptionGet as materialConsumptionGet } from './fn/material-consumption/material-consumption-get';
 export type { MemberOrchardsGetAvailable$Params as MemberOrchardsGetAvailable$Params } from './fn/member-orchards/member-orchards-get-available';
 export { memberOrchardsGetAvailable as memberOrchardsGetAvailable } from './fn/member-orchards/member-orchards-get-available';
 export type { MemberOrchardsGetPaged$Params as MemberOrchardsGetPaged$Params } from './fn/member-orchards/member-orchards-get-paged';
@@ -129,6 +131,8 @@ export type { NotificationsGetNotifications$Params as NotificationsGetNotificati
 export { notificationsGetNotifications as notificationsGetNotifications } from './fn/notifications/notifications-get-notifications';
 export type { NotificationsOpenNotification$Params as NotificationsOpenNotification$Params } from './fn/notifications/notifications-open-notification';
 export { notificationsOpenNotification as notificationsOpenNotification } from './fn/notifications/notifications-open-notification';
+export type { OperationalCostSummaryGet$Params as OperationalCostSummaryGet$Params } from './fn/operational-cost-summary/operational-cost-summary-get';
+export { operationalCostSummaryGet as operationalCostSummaryGet } from './fn/operational-cost-summary/operational-cost-summary-get';
 export type { OperationalExpensesGetList$Params as OperationalExpensesGetList$Params } from './fn/operational-expenses/operational-expenses-get-list';
 export { operationalExpensesGetList as operationalExpensesGetList } from './fn/operational-expenses/operational-expenses-get-list';
 export type { OperationalExpensesCreate$Params as OperationalExpensesCreate$Params } from './fn/operational-expenses/operational-expenses-create';

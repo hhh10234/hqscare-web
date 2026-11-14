@@ -1944,6 +1944,49 @@ export const API_ERROR_CODES = {
    */
   InventoryItem_UnitCannotBeChanged: 'InventoryItem.UnitCannotBeChanged',
   /**
+   * Crop season filter is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The cropSeasonId query parameter is an empty GUID.
+   */
+  MaterialConsumption_CropSeasonId_InvalidValue: 'MaterialConsumption.CropSeasonId.InvalidValue',
+  /**
+   * Start date is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The start date is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  MaterialConsumption_FromDate_OutOfRange: 'MaterialConsumption.FromDate.OutOfRange',
+  /**
+   * Inventory item filter is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The inventoryItemId query parameter is an empty GUID.
+   */
+  MaterialConsumption_InventoryItemId_InvalidValue:
+    'MaterialConsumption.InventoryItemId.InvalidValue',
+  /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route orchard identifier is missing, null, or an empty GUID.
+   */
+  MaterialConsumption_OrchardId_Required: 'MaterialConsumption.OrchardId.Required',
+  /**
+   * End date must not be before the start date.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Both dates are present and in range and the end date is earlier than the start date.
+   */
+  MaterialConsumption_ToDate_BeforeFromDate: 'MaterialConsumption.ToDate.BeforeFromDate',
+  /**
+   * End date is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The end date is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  MaterialConsumption_ToDate_OutOfRange: 'MaterialConsumption.ToDate.OutOfRange',
+  /**
+   * Zone filter is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The zoneId query parameter is an empty GUID.
+   */
+  MaterialConsumption_ZoneId_InvalidValue: 'MaterialConsumption.ZoneId.InvalidValue',
+  /**
    * Address is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Address is missing, empty, or whitespace.
@@ -2141,6 +2184,60 @@ export const API_ERROR_CODES = {
    * Conditions: The requested notification ID does not exist in the database or does not belong to the current user.
    */
   Notification_NotFound: 'Notification.NotFound',
+  /**
+   * Start date is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The start date is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  OperationalCostSummary_FromDate_OutOfRange: 'OperationalCostSummary.FromDate.OutOfRange',
+  /**
+   * Start date is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The fromDate query parameter is missing.
+   */
+  OperationalCostSummary_FromDate_Required: 'OperationalCostSummary.FromDate.Required',
+  /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route orchard identifier is missing, null, or an empty GUID.
+   */
+  OperationalCostSummary_OrchardId_Required: 'OperationalCostSummary.OrchardId.Required',
+  /**
+   * Cost summary scope is not a supported value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The scope is a number outside the CostSummaryScope enum.
+   */
+  OperationalCostSummary_Scope_InvalidValue: 'OperationalCostSummary.Scope.InvalidValue',
+  /**
+   * Cost summary scope is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The scope query parameter is missing.
+   */
+  OperationalCostSummary_Scope_Required: 'OperationalCostSummary.Scope.Required',
+  /**
+   * Target identifier is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The targetId query parameter is an empty GUID.
+   */
+  OperationalCostSummary_TargetId_InvalidValue: 'OperationalCostSummary.TargetId.InvalidValue',
+  /**
+   * End date must not be before the start date.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Both dates are in range and the end date is earlier than the start date.
+   */
+  OperationalCostSummary_ToDate_BeforeFromDate: 'OperationalCostSummary.ToDate.BeforeFromDate',
+  /**
+   * End date is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The end date is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  OperationalCostSummary_ToDate_OutOfRange: 'OperationalCostSummary.ToDate.OutOfRange',
+  /**
+   * End date is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The toDate query parameter is missing.
+   */
+  OperationalCostSummary_ToDate_Required: 'OperationalCostSummary.ToDate.Required',
   /**
    * Expense amount is out of range.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -4964,6 +5061,14 @@ export const VALIDATION_ERROR_CODES = {
   InventoryItem_ToDate_OutOfRange: 'InventoryItem.ToDate.OutOfRange',
   InventoryItem_ToStatus_InvalidValue: 'InventoryItem.ToStatus.InvalidValue',
   InventoryItem_ToStatus_Required: 'InventoryItem.ToStatus.Required',
+  MaterialConsumption_CropSeasonId_InvalidValue: 'MaterialConsumption.CropSeasonId.InvalidValue',
+  MaterialConsumption_FromDate_OutOfRange: 'MaterialConsumption.FromDate.OutOfRange',
+  MaterialConsumption_InventoryItemId_InvalidValue:
+    'MaterialConsumption.InventoryItemId.InvalidValue',
+  MaterialConsumption_OrchardId_Required: 'MaterialConsumption.OrchardId.Required',
+  MaterialConsumption_ToDate_BeforeFromDate: 'MaterialConsumption.ToDate.BeforeFromDate',
+  MaterialConsumption_ToDate_OutOfRange: 'MaterialConsumption.ToDate.OutOfRange',
+  MaterialConsumption_ZoneId_InvalidValue: 'MaterialConsumption.ZoneId.InvalidValue',
   MemberOrchard_Address_Required: 'MemberOrchard.Address.Required',
   MemberOrchard_Address_TooLong: 'MemberOrchard.Address.TooLong',
   MemberOrchard_ApproximateArea_OutOfRange: 'MemberOrchard.ApproximateArea.OutOfRange',
@@ -4983,6 +5088,15 @@ export const VALIDATION_ERROR_CODES = {
   MemberOrchard_RowVersion_Required: 'MemberOrchard.RowVersion.Required',
   MemberOrchard_Status_InvalidValue: 'MemberOrchard.Status.InvalidValue',
   Notification_Id_Required: 'Notification.Id.Required',
+  OperationalCostSummary_FromDate_OutOfRange: 'OperationalCostSummary.FromDate.OutOfRange',
+  OperationalCostSummary_FromDate_Required: 'OperationalCostSummary.FromDate.Required',
+  OperationalCostSummary_OrchardId_Required: 'OperationalCostSummary.OrchardId.Required',
+  OperationalCostSummary_Scope_InvalidValue: 'OperationalCostSummary.Scope.InvalidValue',
+  OperationalCostSummary_Scope_Required: 'OperationalCostSummary.Scope.Required',
+  OperationalCostSummary_TargetId_InvalidValue: 'OperationalCostSummary.TargetId.InvalidValue',
+  OperationalCostSummary_ToDate_BeforeFromDate: 'OperationalCostSummary.ToDate.BeforeFromDate',
+  OperationalCostSummary_ToDate_OutOfRange: 'OperationalCostSummary.ToDate.OutOfRange',
+  OperationalCostSummary_ToDate_Required: 'OperationalCostSummary.ToDate.Required',
   OperationalExpense_Amount_OutOfRange: 'OperationalExpense.Amount.OutOfRange',
   OperationalExpense_Amount_Required: 'OperationalExpense.Amount.Required',
   OperationalExpense_Category_InvalidValue: 'OperationalExpense.Category.InvalidValue',

@@ -136,6 +136,8 @@ describe('Sidebar', () => {
     'Orchard Inventory': 'Kho vật tư',
     'Labor Costs': 'Chi phí nhân công',
     'Operational Expenses': 'Chi phí vận hành',
+    'Operational Cost Summary': 'Tổng hợp chi phí',
+    'Material Consumption': 'Tiêu hao vật tư',
   };
 
   const mockTranslationsEn = {};
@@ -1098,7 +1100,7 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
       expect(orchardItems?.id).toBe('orchardManagement');
-      expect(orchardItems?.items?.length).toBe(6);
+      expect(orchardItems?.items?.length).toBe(8);
 
       const boundaryItem = orchardItems?.items?.find(
         (c: AppNavMenuItem) => c.id === 'orchardBoundary',
