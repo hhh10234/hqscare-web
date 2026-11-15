@@ -80,6 +80,16 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
   let page: Harness;
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.stubGlobal('matchMedia', (media: string): MediaQueryList => ({
+      media,
+      matches: false,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(() => false),
+    }));
     epoch.set(1);
     role.set('CooperativeRepresentative');
     service.create.mockResolvedValue({ id });
@@ -109,6 +119,10 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
     });
     vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     page = TestBed.runInInjectionContext(() => new Harness());
+  });
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
   });
   /** Builds a valid local draft using generated reference records. */
   function validDraft(): void {

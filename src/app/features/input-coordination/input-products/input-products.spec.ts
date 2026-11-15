@@ -136,6 +136,16 @@ describe('Input product catalog page', () => {
       role: signal<string | null>('OrchardOwner'),
     };
     vi.resetAllMocks();
+    vi.stubGlobal('matchMedia', (media: string): MediaQueryList => ({
+      media,
+      matches: false,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(() => false),
+    }));
     service.list.mockResolvedValue(page);
     service.detail.mockResolvedValue(row);
     router.navigate.mockImplementation(async (_commands, extras) => {
@@ -158,6 +168,11 @@ describe('Input product catalog page', () => {
         { provide: InputProductsService, useValue: service },
       ],
     });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.unstubAllGlobals();
   });
 
   /**
