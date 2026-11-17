@@ -421,6 +421,24 @@ describe('Login', () => {
     expect(component['identifierServerError']()).toBe('Username or password is incorrect.');
   });
 
+  it('maps an identifier validation error to the username field instead of the form banner', async () => {
+    const fixture = await createAndInitComponent();
+    const component = fixture.componentInstance;
+
+    authServiceMock.login.mockRejectedValue(
+      new ValidationErrors([{ field: 'identifier', code: 'User.Identifier.Required' }]),
+    );
+
+    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.password.setValue('password123');
+
+    await component['onSubmit']();
+
+    // The mock dictionary has no Vietnamese entry for this key, so the English key text is shown.
+    expect(component['usernameServerError']()).toBe('Username or email is required.');
+    expect(component['rawError']()).toBeNull();
+  });
+
   it('should invalidate field error descriptors on input valueChanges so language change does not resurrect obsolete server errors', async () => {
     const fixture = await createAndInitComponent();
     const component = fixture.componentInstance;

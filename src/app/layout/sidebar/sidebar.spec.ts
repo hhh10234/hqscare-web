@@ -133,6 +133,11 @@ describe('Sidebar', () => {
     'Orchard Management': 'Quản lý vườn',
     'Orchard Boundary': 'Ranh giới vườn',
     'Zone Management': 'Phân vùng',
+    'Orchard Inventory': 'Kho vật tư',
+    'Labor Costs': 'Chi phí nhân công',
+    'Operational Expenses': 'Chi phí vận hành',
+    'Operational Cost Summary': 'Tổng hợp chi phí',
+    'Material Consumption': 'Tiêu hao vật tư',
   };
 
   const mockTranslationsEn = {};
@@ -169,6 +174,7 @@ describe('Sidebar', () => {
             children: [
               { path: 'boundary', component: StubPageComponent },
               { path: 'zones', component: StubPageComponent },
+              { path: 'inventory-items', component: StubPageComponent },
             ],
           },
           { path: 'auth/login', component: StubPageComponent },
@@ -1038,7 +1044,7 @@ describe('Sidebar', () => {
     expect(host.drawerChangeEvents).toHaveLength(0);
   });
 
-  describe('Contextual Orchard Navigation and Accessibility (UC-033/034)', () => {
+  describe('Contextual Orchard Navigation and Accessibility (UC-033/034/035/068)', () => {
     const validOrchardId = '11111111-1111-4111-8111-111111111111';
 
     it('updates desktop and mobile navigation when the authenticated role changes', async () => {
@@ -1130,7 +1136,7 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
       expect(orchardItems?.id).toBe('orchardManagement');
-      expect(orchardItems?.items?.length).toBe(3);
+      expect(orchardItems?.items?.length).toBe(8);
 
       const boundaryItem = orchardItems?.items?.find(
         (c: AppNavMenuItem) => c.id === 'orchardBoundary',
@@ -1145,6 +1151,35 @@ describe('Sidebar', () => {
       const rowsItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardRows');
       expect(rowsItem?.routerLink).toBe('/orchard/rows');
       expect(rowsItem?.isMissingContext).toBe(false);
+      const inventoryItem = orchardItems?.items?.find(
+        (item) => item.id === 'orchardInventoryItems',
+      );
+      expect(inventoryItem?.routerLink).toBe('/orchard/inventory-items');
+      expect(inventoryItem?.isMissingContext).toBe(false);
+      const inventoryAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
+        'a[data-route-id="orchardInventoryItems"]',
+      );
+      expect(inventoryAnchor).toBeTruthy();
+      expect(inventoryAnchor?.getAttribute('href')).toBe(
+        ROUTES_REGISTRY.orchardInventoryItems.router,
+      );
+      expect(inventoryAnchor?.textContent).toContain('Kho vật tư');
+      expect(inventoryAnchor?.getAttribute('aria-disabled')).toBeNull();
+
+      const laborCostsAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
+        'a[data-route-id="orchardLaborCosts"]',
+      );
+      expect(laborCostsAnchor).toBeTruthy();
+      expect(laborCostsAnchor?.getAttribute('href')).toBe(ROUTES_REGISTRY.orchardLaborCosts.router);
+      expect(laborCostsAnchor?.textContent).toContain('Chi phí nhân công');
+
+      const operationalExpensesAnchor: HTMLAnchorElement | null =
+        fixture.nativeElement.querySelector('a[data-route-id="orchardOperationalExpenses"]');
+      expect(operationalExpensesAnchor).toBeTruthy();
+      expect(operationalExpensesAnchor?.getAttribute('href')).toBe(
+        ROUTES_REGISTRY.orchardOperationalExpenses.router,
+      );
+      expect(operationalExpensesAnchor?.textContent).toContain('Chi phí vận hành');
 
       const boundaryAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
         'a[data-route-id="orchardBoundary"]',
@@ -1236,6 +1271,38 @@ describe('Sidebar', () => {
 
       const sidebar = getSidebar(fixture);
       expect(sidebar.currentActiveRouteId()).toBe('orchardZones');
+    });
+
+    it('marks inventory current with aria-current and orchardManagement as ancestor', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await router.navigateByUrl('/orchard/inventory-items');
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      expect(sidebar.currentActiveRouteId()).toBe('orchardInventoryItems');
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
+      const compiled: HTMLElement = fixture.nativeElement;
+      const inventoryAnchor = compiled.querySelector(
+        'nav[data-layout-nav="desktop"] a[data-route-id="orchardInventoryItems"]',
+      );
+      expect(inventoryAnchor).toBeTruthy();
+      expect(inventoryAnchor?.getAttribute('href')).toBe('/orchard/inventory-items');
+      expect(inventoryAnchor?.getAttribute('aria-current')).toBe('page');
+      expect(inventoryAnchor?.textContent).toContain('Kho vật tư');
+      expect(
+        compiled.querySelectorAll('nav[data-layout-nav="desktop"] a[aria-current="page"]'),
+      ).toHaveLength(1);
+
+      await router.navigateByUrl('/demo');
+      await fixture.whenStable();
+      expect(sidebar.currentActiveRouteId()).toBe('demo');
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(false);
+      expect(
+        compiled
+          .querySelector('a[data-route-id="orchardInventoryItems"]')
+          ?.hasAttribute('aria-current'),
+      ).toBe(false);
     });
 
     it('should activate currentActiveRouteId as orchardRows when on /orchard/rows', async () => {

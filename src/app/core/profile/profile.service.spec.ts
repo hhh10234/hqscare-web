@@ -39,6 +39,7 @@ describe('ProfileService', () => {
     email: 'coop@example.com',
     role: 'CooperativeRepresentative',
     phoneNumber: '0123456789',
+    rowVersion: 'AAAAAAAAB9E=',
   };
 
   beforeEach(() => {

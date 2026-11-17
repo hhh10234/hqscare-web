@@ -1,0 +1,325 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  input,
+  model,
+  output,
+  signal,
+} from '@angular/core';
+import { InputProductDto } from '@api/models/input-product-dto';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ConfirmationService, MessageService } from 'primeng/api';
+import { Button } from 'primeng/button';
+import { ConfirmDialog } from 'primeng/confirmdialog';
+import { Drawer } from 'primeng/drawer';
+import { Message } from 'primeng/message';
+import { Skeleton } from 'primeng/skeleton';
+import { Tag } from 'primeng/tag';
+import { ParsedInputProductError } from '../models/input-product.model';
+import { InputProductService } from '../services/input-product.service';
+
+/**
+ * Drawer component presenting detailed information, status toggling, and removal
+ * actions for a selected input product.
+ */
+@Component({
+  selector: 'app-input-product-detail',
+  imports: [TranslatePipe, Drawer, Button, Tag, Message, Skeleton, ConfirmDialog],
+  providers: [ConfirmationService],
+  templateUrl: './input-product-detail.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class InputProductDetail {
+  protected readonly service = inject(InputProductService);
+  private readonly confirmationService = inject(ConfirmationService);
+  private readonly messageService = inject(MessageService);
+  private readonly translate = inject(TranslateService);
+
+  private openGeneration = 0;
+
+  readonly visible = model<boolean>(false);
+  readonly productId = input<string | null>(null);
+
+  readonly editRequested = output<InputProductDto>();
+  readonly changed = output<void>();
+  readonly conflictDetected = output<ParsedInputProductError>();
+  readonly productGone = output<void>();
+
+  readonly product = signal<InputProductDto | null>(null);
+  readonly loading = signal<boolean>(false);
+  readonly loadFailed = signal<boolean>(false);
+
+  /**
+   * Resets component state and loads product details when the drawer is opened.
+   */
+  protected onDrawerShow(): void {
+    this.openGeneration++;
+    this.product.set(null);
+    void this.loadDetail();
+  }
+
+  /**
+   * Loads product details by identifier for display in the drawer.
+   * @returns {Promise<void>} Resolves when the product request completes.
+   */
+  async loadDetail(): Promise<void> {
+    const generation = this.openGeneration;
+    const id = this.productId();
+    if (!id) {
+      this.product.set(null);
+      return;
+    }
+    this.loading.set(true);
+    this.loadFailed.set(false);
+    try {
+      const result = await this.service.getById(id);
+      if (generation !== this.openGeneration) {
+        return;
+      }
+      if (result.ok) {
+        this.product.set(result.value);
+        return;
+      }
+      if (result.error.kind === 'notFound') {
+        this.visible.set(false);
+        this.productGone.emit();
+        return;
+      }
+      if (result.error.kind === 'discarded') {
+        return;
+      }
+      this.product.set(null);
+      this.loadFailed.set(true);
+    } finally {
+      if (generation === this.openGeneration) {
+        this.loading.set(false);
+      }
+    }
+  }
+
+  /**
+   * Opens the confirmation dialog for retiring the current active product.
+   */
+  confirmRetire(): void {
+    const prod = this.product();
+    if (!prod || prod.id !== this.productId()) {
+      return;
+    }
+    this.confirmationService.confirm({
+      header: this.translate.instant('Retire product?'),
+      message: this.translate.instant(
+        '"{{name}}" can no longer be selected for new input campaigns or orchard inventory items. Linked campaigns and inventory items stay unchanged. You can reactivate it later.',
+        { name: prod.productName },
+      ),
+      icon: 'pi pi-exclamation-triangle',
+      acceptVisible: true,
+      rejectVisible: true,
+      acceptLabel: this.translate.instant('Retire'),
+      rejectLabel: this.translate.instant('Cancel'),
+      accept: () => {
+        void this.changeStatus(false);
+      },
+    });
+  }
+
+  /**
+   * Opens the confirmation dialog for reactivating the current inactive product.
+   */
+  confirmReactivate(): void {
+    const prod = this.product();
+    if (!prod || prod.id !== this.productId()) {
+      return;
+    }
+    this.confirmationService.confirm({
+      header: this.translate.instant('Reactivate product?'),
+      message: this.translate.instant(
+        '"{{name}}" can be selected again for input campaigns and orchard inventory.',
+        { name: prod.productName },
+      ),
+      icon: 'pi pi-exclamation-triangle',
+      acceptVisible: true,
+      rejectVisible: true,
+      acceptLabel: this.translate.instant('Reactivate'),
+      rejectLabel: this.translate.instant('Cancel'),
+      accept: () => {
+        void this.changeStatus(true);
+      },
+    });
+  }
+
+  /**
+   * Opens the confirmation dialog for permanently deleting the product.
+   */
+  confirmDelete(): void {
+    const prod = this.product();
+    if (!prod || prod.id !== this.productId()) {
+      return;
+    }
+    this.confirmationService.confirm({
+      header: this.translate.instant('Delete product from the catalog?'),
+      message: this.translate.instant(
+        'You can delete "{{name}}" only if no input campaign or orchard inventory uses it. This cannot be undone.',
+        { name: prod.productName },
+      ),
+      icon: 'pi pi-exclamation-triangle',
+      acceptVisible: true,
+      rejectVisible: true,
+      acceptLabel: this.translate.instant('Delete product'),
+      rejectLabel: this.translate.instant('Cancel'),
+      acceptButtonProps: { severity: 'danger' },
+      accept: () => {
+        void this.remove();
+      },
+    });
+  }
+
+  /**
+   * Updates the active status of the current product and handles outcomes.
+   * @param isActive - Desired active status.
+   * @returns {Promise<void>} Resolves when status update handling completes.
+   */
+  async changeStatus(isActive: boolean): Promise<void> {
+    const prod = this.product();
+    if (!prod || prod.id !== this.productId()) {
+      return;
+    }
+    const generation = this.openGeneration;
+    const result = await this.service.setStatus(prod.id, isActive, prod.rowVersion);
+    if (generation !== this.openGeneration) {
+      return;
+    }
+    if (result.ok) {
+      const summary = this.translate.instant(isActive ? 'Product reactivated' : 'Product retired');
+      const detail = this.translate.instant(
+        isActive
+          ? 'It can be selected for input campaigns and orchard inventory again.'
+          : 'You can reactivate it at any time.',
+      );
+      this.messageService.add({ severity: 'success', summary, detail });
+      await this.loadDetail();
+      if (generation !== this.openGeneration) {
+        return;
+      }
+      this.changed.emit();
+      return;
+    }
+    await this.handleMutationError(result.error, generation);
+  }
+
+  /**
+   * Removes the product from the catalog and closes the drawer on success.
+   * @returns {Promise<void>} Resolves when deletion handling completes.
+   */
+  async remove(): Promise<void> {
+    const prod = this.product();
+    if (!prod || prod.id !== this.productId()) {
+      return;
+    }
+    const generation = this.openGeneration;
+    const result = await this.service.remove(prod.id, prod.rowVersion);
+    if (generation !== this.openGeneration) {
+      return;
+    }
+    if (result.ok) {
+      const summary = this.translate.instant('Product deleted');
+      const detail = this.translate.instant('The product was removed from the catalog.');
+      this.messageService.add({ severity: 'success', summary, detail });
+      this.visible.set(false);
+      this.changed.emit();
+      return;
+    }
+    if (result.error.kind === 'inUse') {
+      this.showInUseDialog(prod);
+      return;
+    }
+    await this.handleMutationError(result.error, generation);
+  }
+
+  /**
+   * Emits the edit requested event with the current product detail.
+   */
+  protected onEdit(): void {
+    const prod = this.product();
+    if (prod && prod.id === this.productId()) {
+      this.editRequested.emit(prod);
+    }
+  }
+
+  /**
+   * Opens a confirmation dialog explaining that an in-use product cannot be deleted,
+   * offering the user an option to retire it if currently active.
+   * @param prod - Current product attempting deletion.
+   */
+  private showInUseDialog(prod: InputProductDto): void {
+    const isActive = prod.status === 'Active';
+    if (isActive) {
+      this.confirmationService.confirm({
+        key: 'inUse',
+        header: this.translate.instant('Cannot delete a product in use'),
+        message: this.translate.instant(
+          'This product is used by input campaigns or orchard inventory and cannot be deleted. Retire it instead.',
+        ),
+        icon: 'pi pi-exclamation-triangle',
+        acceptVisible: true,
+        rejectVisible: true,
+        acceptLabel: this.translate.instant('Retire product'),
+        rejectLabel: this.translate.instant('Close'),
+        accept: () => {
+          this.confirmRetire();
+        },
+      });
+    } else {
+      this.confirmationService.confirm({
+        key: 'inUse',
+        header: this.translate.instant('Cannot delete a product in use'),
+        message: this.translate.instant(
+          'This product is used by input campaigns or orchard inventory and cannot be deleted. Retire it instead.',
+        ),
+        icon: 'pi pi-exclamation-triangle',
+        acceptVisible: false,
+        rejectVisible: true,
+        rejectLabel: this.translate.instant('Close'),
+      });
+    }
+  }
+
+  /**
+   * Processes API mutation failure outcomes according to error classification.
+   * @param error - Parsed error returned by the service.
+   * @param generation - The generation token captured when mutation was initiated.
+   * @returns {Promise<void>} Resolves when error handling completes.
+   */
+  private async handleMutationError(
+    error: ParsedInputProductError,
+    generation: number,
+  ): Promise<void> {
+    if (generation !== this.openGeneration) {
+      return;
+    }
+    switch (error.kind) {
+      case 'conflict':
+        await this.loadDetail();
+        if (generation !== this.openGeneration) {
+          return;
+        }
+        this.conflictDetected.emit(error);
+        break;
+      case 'statusChanged':
+        await this.loadDetail();
+        if (generation !== this.openGeneration) {
+          return;
+        }
+        this.changed.emit();
+        break;
+      case 'notFound':
+        this.visible.set(false);
+        this.productGone.emit();
+        break;
+      case 'discarded':
+        break;
+      default:
+        break;
+    }
+  }
+}

@@ -38,6 +38,10 @@ describe('Login UI and Accessibility', () => {
     'Forgot password?': 'Quên mật khẩu?',
     'Show password': 'Hiện mật khẩu',
     'Hide password': 'Ẩn mật khẩu',
+    'Username is required.': 'Vui lòng nhập tên đăng nhập',
+    'Username or email': 'Tên đăng nhập hoặc email',
+    'Enter username or email': 'Nhập tên đăng nhập hoặc email',
+    'Username or email is required.': 'Vui lòng nhập tên đăng nhập hoặc email',
     'Username or email is required.': 'Vui lòng nhập tên đăng nhập',
     'Password is required.': 'Vui lòng nhập mật khẩu',
     'Error reference code': 'Mã tra cứu lỗi',
@@ -345,7 +349,7 @@ describe('Login UI and Accessibility', () => {
 
     const requiredError = compiled.querySelector('#identifier-required-error');
     expect(requiredError).not.toBeNull();
-    expect(requiredError?.textContent).toContain('Vui lòng nhập tên đăng nhập');
+    expect(requiredError?.textContent).toContain('Vui lòng nhập tên đăng nhập hoặc email');
 
     // 3. Clear error by providing valid identifier
     component['loginForm'].controls.identifier.setValue('orchard_manager');
@@ -916,7 +920,7 @@ describe('Login UI and Accessibility', () => {
         expect(msgElement?.getAttribute('role')).toBe('alert');
         expect(msgElement?.classList.contains('mt-1')).toBe(true);
         expect(msgElement?.classList.contains('inline-block')).toBe(true);
-        expect(msgElement?.textContent?.trim()).toBe('Vui lòng nhập tên đăng nhập');
+        expect(msgElement?.textContent?.trim()).toBe('Vui lòng nhập tên đăng nhập hoặc email');
 
         const msgDebug = fixture.debugElement.query(By.css('#identifier-required-error'));
         expect(msgDebug).not.toBeNull();
@@ -951,7 +955,7 @@ describe('Login UI and Accessibility', () => {
         const msgElement = compiled.querySelector('#identifier-required-error');
         expect(msgElement).not.toBeNull();
         expect(msgElement?.tagName).toBe('P-MESSAGE');
-        expect(msgElement?.textContent?.trim()).toBe('Vui lòng nhập tên đăng nhập');
+        expect(msgElement?.textContent?.trim()).toBe('Vui lòng nhập tên đăng nhập hoặc email');
 
         expect(identifierInput?.getAttribute('aria-invalid')).toBe('true');
         expect(identifierInput?.getAttribute('aria-describedby')).toBe('identifier-required-error');

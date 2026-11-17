@@ -48,6 +48,13 @@ export const routes: Routes = [
         loadChildren: () =>
           import('@features/orchard/orchard.routes').then((m) => m.ORCHARD_ROUTES),
       },
+      {
+        path: '',
+        loadChildren: () =>
+          import('@features/input-products/input-products.routes').then(
+            (m) => m.INPUT_PRODUCTS_ROUTES,
+          ),
+      },
     ],
   },
 

@@ -1,0 +1,255 @@
+<div class="flex flex-col gap-5 w-full">
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="text-2xl font-bold m-0 text-color">
+        {{ 'Input Product Catalog' | translate }}
+      </h1>
+      <p class="text-sm text-muted-color mt-1">
+        {{ 'Shared input products used by input campaigns and orchard inventory.' | translate }}
+      </p>
+    </div>
+    @if (service.canManage()) {
+      <p-button icon="pi pi-plus" [label]="'Add product' | translate" (onClick)="openCreate()" />
+    }
+  </header>
+
+  <!-- Read-only banner for OrchardOwner -->
+  @if (!service.canManage()) {
+    <p-message severity="info" class="w-full">
+      <div class="flex flex-col gap-1">
+        <span class="font-semibold text-sm">
+          {{ 'Managed by the cooperative representative. You can view it.' | translate }}
+        </span>
+        <span class="text-sm">
+          {{
+            'Only the cooperative representative can add, edit, retire or delete products. To use a product in your orchard inventory, link it when you create an inventory item.'
+              | translate
+          }}
+        </span>
+      </div>
+    </p-message>
+  }
+
+  <!-- Filter Card -->
+  <section
+    class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-2"
+  >
+    <app-filter
+      [fields]="filterFields"
+      [loading]="service.loading()"
+      (filterApply)="onFilterApply($event)"
+      (filterReset)="onFilterReset()"
+    />
+    <p class="text-xs text-muted-color m-0">
+      {{ 'Keyword up to 100 characters. Category matches the exact value entered.' | translate }}
+    </p>
+  </section>
+
+  <!-- Table Card -->
+  <section
+    class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-4"
+  >
+    @switch (viewState()) {
+      @case ('loading') {
+        <div class="flex flex-col gap-3 py-3">
+          @for (row of skeletonRows; track $index) {
+            <p-skeleton width="100%" height="1rem" />
+          }
+        </div>
+      }
+      @case ('error') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load the catalog" | translate }}
+          </div>
+          <p class="text-sm text-muted-color m-0">
+            {{ 'Check your connection and try again.' | translate }}
+          </p>
+          @if (service.loadError()?.traceId; as traceId) {
+            <p class="text-xs text-muted-color m-0">
+              {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+            </p>
+          }
+          <p-button
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryLoad()"
+          />
+        </div>
+      }
+      @case ('empty') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-box text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'No products yet' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              'Add the first product so input campaigns and orchard inventory can share it.'
+                | translate
+            }}
+          </p>
+          @if (service.canManage()) {
+            <p-button
+              icon="pi pi-plus"
+              [label]="'Add product' | translate"
+              (onClick)="openCreate()"
+            />
+          }
+        </div>
+      }
+      @case ('emptyFiltered') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-search text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'No products match the filters' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              'Category matches the exact value entered. Try removing some conditions.' | translate
+            }}
+          </p>
+          <p-button
+            [label]="'Clear filters' | translate"
+            severity="secondary"
+            (onClick)="onClearFilters()"
+          />
+        </div>
+      }
+      @case ('data') {
+        <div class="flex flex-col gap-3">
+          <app-table
+            [columns]="columns()"
+            [data]="service.items()"
+            rowKey="id"
+            [loading]="service.loading()"
+            cellPlaceholder="—"
+            [ariaLabel]="'Input product catalog table' | translate"
+          >
+            <!-- Product custom column template -->
+            <ng-template appTableCell="product" [appTableCellType]="service.items()" let-row="row">
+              <div class="flex flex-col">
+                <span class="font-semibold text-color">{{ row.productName }}</span>
+                @if (row.activeIngredient) {
+                  <span class="text-xs text-muted-color">
+                    {{ 'Active ingredient: {{value}}' | translate: { value: row.activeIngredient }
+                    }}
+                  </span>
+                }
+              </div>
+            </ng-template>
+
+            <!-- Status custom column template -->
+            <ng-template appTableCell="status" [appTableCellType]="service.items()" let-row="row">
+              <p-tag
+                [severity]="row.status === 'Active' ? 'success' : 'secondary'"
+                [value]="(row.status === 'Active' ? 'In use' : 'Retired') | translate"
+              />
+            </ng-template>
+
+            <!-- Actions custom column template -->
+            <ng-template appTableCell="actions" [appTableCellType]="service.items()" let-row="row">
+              <div class="flex items-center justify-end gap-1">
+                <p-button
+                  icon="pi pi-eye"
+                  [text]="true"
+                  [rounded]="true"
+                  [ariaLabel]="'View details' | translate"
+                  [pTooltip]="'View details' | translate"
+                  (onClick)="openDetail(row)"
+                />
+                @if (service.canManage()) {
+                  <p-button
+                    icon="pi pi-pencil"
+                    [text]="true"
+                    [rounded]="true"
+                    [ariaLabel]="'Edit' | translate"
+                    [pTooltip]="'Edit' | translate"
+                    (onClick)="openEdit(row)"
+                  />
+                }
+              </div>
+            </ng-template>
+          </app-table>
+
+          <app-pagination
+            [pageIndex]="service.pageIndex()"
+            [pageSize]="service.pageSize()"
+            [totalRecords]="service.totalCount()"
+            [listName]="'products' | translate"
+            (pageChange)="onPageChange($event)"
+          />
+        </div>
+      }
+    }
+  </section>
+
+  <!-- Input Product Form Drawer -->
+  <app-input-product-form
+    [(visible)]="formVisible"
+    [mode]="formMode()"
+    [product]="formProduct()"
+    (conflictDetected)="onFormConflict($event)"
+    (productGone)="onProductGone()"
+  />
+
+  <!-- Input Product Detail Drawer -->
+  <app-input-product-detail
+    [(visible)]="detailVisible"
+    [productId]="detailId()"
+    (editRequested)="openEdit($event)"
+    (conflictDetected)="onDetailConflict($event)"
+    (productGone)="onProductGone()"
+  />
+
+  <!-- Conflict Dialog -->
+  <p-dialog
+    [header]="'Couldn\'t save because of a conflict' | translate"
+    [modal]="true"
+    [(visible)]="conflictVisible"
+    [draggable]="false"
+    [resizable]="false"
+    styleClass="w-full max-w-lg"
+  >
+    <div class="flex flex-col gap-3">
+      <p class="text-sm text-color m-0">
+        {{
+          'The product was just changed by someone else. Your draft is still on this screen; nothing was overwritten.'
+            | translate
+        }}
+      </p>
+
+      @if (conflict()?.source === 'form') {
+        <div>
+          <p-tag severity="success" [value]="'Draft kept' | translate" />
+        </div>
+      }
+
+      @if (conflict()?.error?.traceId; as traceId) {
+        <p class="text-xs text-muted-color m-0">
+          {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+        </p>
+      }
+    </div>
+
+    <ng-template #footer>
+      <div class="flex items-center justify-end gap-2 w-full">
+        @if (conflict()?.source === 'form') {
+          <p-button
+            [label]="'Reload latest data' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            [outlined]="true"
+            (onClick)="reloadLatest()"
+          />
+          <p-button [label]="'Keep viewing draft' | translate" (onClick)="keepDraft()" />
+        } @else {
+          <p-button [label]="'Close' | translate" (onClick)="keepDraft()" />
+        }
+      </div>
+    </ng-template>
+  </p-dialog>
+</div>
