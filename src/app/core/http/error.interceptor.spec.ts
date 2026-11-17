@@ -10,6 +10,8 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
 import {
+  FEATURE_FORM_ERRORS,
+  FEATURE_REQUEST_OWNERSHIP,
   IS_LOGOUT_REQUEST,
   ORIGIN_SESSION_EPOCH,
   RESET_REQUEST_OWNERSHIP,
@@ -170,6 +172,110 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
   afterEach(() => {
     httpTesting.verify();
     localStorage.clear();
+  });
+
+  it('delegates opt-in feature business errors without a global toast', () => {
+    let received: unknown;
+    http
+      .put(
+        `${environment.apiBaseUrl}/api/units/test`,
+        {},
+        { context: new HttpContext().set(FEATURE_FORM_ERRORS, true) },
+      )
+      .subscribe({
+        error: (error: unknown) => {
+          received = error;
+        },
+      });
+    httpTesting
+      .expectOne(`${environment.apiBaseUrl}/api/units/test`)
+      .flush(
+        { errorCode: 'Unit.CodeAlreadyExists', traceId: 'trace' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    expect(received).toBeInstanceOf(HttpErrorResponse);
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+  });
+
+  it('discards stale-session feature errors before delegating them to a form', () => {
+    let received: unknown;
+    const context = new HttpContext().set(FEATURE_FORM_ERRORS, true).set(ORIGIN_SESSION_EPOCH, 1);
+    http.put(`${environment.apiBaseUrl}/api/units/test`, {}, { context }).subscribe({
+      error: (error: unknown) => {
+        received = error;
+      },
+    });
+    tokenStorage.setSharedEpoch(2);
+    httpTesting
+      .expectOne(`${environment.apiBaseUrl}/api/units/test`)
+      .flush({ errorCode: 'Common.ConcurrencyConflict' }, { status: 409, statusText: 'Conflict' });
+    expect(received).toBeInstanceOf(SessionDiscardedError);
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+  });
+
+  it.each([400, 404, 409])('preserves the complete opt-in HTTP error for status %s', (status) => {
+    let received: unknown;
+    http
+      .get(`${environment.apiBaseUrl}/api/input-campaigns/test`, {
+        context: new HttpContext().set(FEATURE_FORM_ERRORS, true),
+      })
+      .subscribe({
+        error: (error: unknown) => {
+          received = error;
+        },
+      });
+    const body = {
+      errorCode: 'Common.ValidationFailed',
+      traceId: 'feature-trace',
+      validationErrors: [{ field: 'items[1].estimatedUnitPrice', code: 'Common.InvalidInputType' }],
+    };
+    httpTesting
+      .expectOne(`${environment.apiBaseUrl}/api/input-campaigns/test`)
+      .flush(body, { status, statusText: 'Business error' });
+    expect(received).toBeInstanceOf(HttpErrorResponse);
+    if (!(received instanceof HttpErrorResponse)) throw new Error('Expected raw HTTP error');
+    expect(received.error).toEqual(body);
+    expect(received.status).toBe(status);
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+  });
+
+  it.each(['before', 'after', 'throws'])('suppresses stale feature notifications: %s', (timing) => {
+    const settlement = new Subject<SettlementState>();
+    mockLanguageService.waitForSettlement.mockReturnValue(settlement);
+    let owned = timing !== 'before';
+    const context = new HttpContext().set(FEATURE_REQUEST_OWNERSHIP, () => {
+      if (timing === 'throws') throw new Error('Unmounted');
+      return owned;
+    });
+    let received: unknown;
+    http.get(`${environment.apiBaseUrl}/api/input-campaigns`, { context }).subscribe({
+      error: (error: unknown) => {
+        received = error;
+      },
+    });
+    httpTesting
+      .expectOne(`${environment.apiBaseUrl}/api/input-campaigns`)
+      .flush({}, { status: 500, statusText: 'Error' });
+    expect(received).toBeInstanceOf(HandledHttpError);
+    owned = false;
+    settlement.next({ status: 'target-success', lang: 'vi', requestId: 1 });
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+    expect(routerMock.navigate).not.toHaveBeenCalled();
+  });
+
+  it('displays an owned feature notification after language settlement', () => {
+    const settlement = new Subject<SettlementState>();
+    mockLanguageService.waitForSettlement.mockReturnValue(settlement);
+    const context = new HttpContext().set(FEATURE_REQUEST_OWNERSHIP, () => true);
+    http
+      .get(`${environment.apiBaseUrl}/api/input-campaigns`, { context })
+      .subscribe({ error: () => undefined });
+    httpTesting
+      .expectOne(`${environment.apiBaseUrl}/api/input-campaigns`)
+      .flush({}, { status: 500, statusText: 'Error' });
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+    settlement.next({ status: 'target-success', lang: 'vi', requestId: 1 });
+    expect(messageServiceMock.add).toHaveBeenCalledTimes(1);
   });
 
   it('should pass normal successful response through when epoch matches', () => {
@@ -915,6 +1021,29 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
         summary: 'Security Warning',
       }),
     );
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/auth/login']);
+  });
+
+  it('keeps security navigation even when feature notification ownership has ended', () => {
+    const targetUrl = `${environment.apiBaseUrl}/api/account/me`;
+    const context = new HttpContext()
+      .set(SKIP_REFRESH, true)
+      .set(FEATURE_FORM_ERRORS, true)
+      .set(FEATURE_REQUEST_OWNERSHIP, () => false);
+    let received: unknown;
+    http.get(targetUrl, { context }).subscribe({
+      error: (error: unknown) => {
+        received = error;
+      },
+    });
+    httpTesting
+      .expectOne(targetUrl)
+      .flush(
+        { errorCode: 'Auth.RefreshTokenReused', status: 401 },
+        { status: 401, statusText: 'Unauthorized' },
+      );
+    expect(received).toBeInstanceOf(HandledHttpError);
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
     expect(routerMock.navigate).toHaveBeenCalledWith(['/auth/login']);
   });
 

@@ -473,6 +473,7 @@ describe('AppLayout', () => {
 
   it('should render navigation menu dynamically for authenticated user and call logout and close drawer via account footer native buttons', async () => {
     authServiceMock.sessionState.set('authenticated');
+    authServiceMock.currentRole.set('CooperativeRepresentative');
     const fixture = TestBed.createComponent(AppLayout);
     await fixture.whenStable();
 
@@ -491,11 +492,22 @@ describe('AppLayout', () => {
     fixture.detectChanges();
 
     const menuItems = getSidebar(fixture).menuItems();
-    // Only Home, Demo, Input Product Catalog in navigation menu — logout is excluded to prevent duplication
-    expect(menuItems).toHaveLength(3);
+    // Cooperative navigation includes member orchards; logout stays in the account footer.
+    expect(menuItems.map((item) => item.routerLink)).toEqual([
+      '/home',
+      '/demo',
+      '/member-orchards',
+      '/catalogs/fruit-types',
+      '/catalogs/varieties',
+      '/catalogs/units',
+      '/input-products',
+      '/input-campaigns',
+    ]);
+    // All eight cooperative links appear once; logout remains in the account footer.
+    expect(menuItems).toHaveLength(8);
     expect(menuItems[0]?.label).toBe('Trang chủ');
     expect(menuItems[1]?.label).toBe('Trang mẫu');
-    expect(menuItems[2]?.routerLink).toBe('/input-products');
+    expect(menuItems.filter((item) => item.routerLink === '/input-products')).toHaveLength(1);
     expect(menuItems.find((i) => i.id === 'logout')).toBeUndefined();
 
     // 1. Trigger logout via desktop account footer native button

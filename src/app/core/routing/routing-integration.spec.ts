@@ -1,3 +1,6 @@
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routeFor } from './route-for';
+import { ROUTES_REGISTRY } from './constants/routes.constants';
 import { registerLocaleData } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -568,4 +571,151 @@ describe('Routing Integration & Layout Shell Separation', () => {
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('.test-protected')).toBeTruthy();
   });
+});
+
+describe('UC-010–013 actual guard metadata', () => {
+  it('rejects orchard URLs for owners and allows catalog read routes', async () => {
+    const registry = ROUTES_REGISTRY;
+    const fixtureRoutes: Routes = [
+      registry.orchards,
+      registry.orchardRegister,
+      registry.orchardDetail,
+      registry.fruitTypes,
+      registry.varieties,
+      registry.units,
+      registry.forbidden,
+    ].map((item) =>
+      routeFor(item, { loadComponent: () => Promise.resolve(TestProtectedComponent) }),
+    );
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(fixtureRoutes),
+        {
+          provide: AuthService,
+          useValue: {
+            sessionState: signal('authenticated'),
+            role: signal('OrchardOwner'),
+            bootstrap: vi.fn().mockResolvedValue(undefined),
+          },
+        },
+      ],
+    });
+    const harness = await RouterTestingHarness.create('/403');
+    const router = TestBed.inject(Router);
+    for (const url of [
+      '/member-orchards',
+      '/member-orchards/register',
+      '/member-orchards/11111111-1111-4111-8111-111111111111',
+    ]) {
+      await harness.navigateByUrl(url);
+      expect(router.url).toBe('/403');
+    }
+    for (const url of ['/catalogs/fruit-types', '/catalogs/varieties', '/catalogs/units']) {
+      await harness.navigateByUrl(url);
+      expect(router.url).toBe(url);
+    }
+  });
+});
+
+describe('FE-01 actual lazy catalog route', () => {
+  it('loads the production page and retains registry identity and actual guards', async () => {
+    const { INPUT_PRODUCTS_ROUTES } =
+      await import('@features/input-products/input-products.routes');
+    const route = INPUT_PRODUCTS_ROUTES.find(
+      (item) => item.path === ROUTES_REGISTRY.inputProducts.path,
+    );
+    expect(INPUT_PRODUCTS_ROUTES).toHaveLength(1);
+    expect(route?.path).toBe('input-products');
+    expect(route?.data?.['routeItem']).toBe(ROUTES_REGISTRY.inputProducts);
+    expect(route?.data?.['roles']).toBe(ROUTES_REGISTRY.inputProducts.role);
+    expect(route?.canActivate).toContain(authGuard);
+    const { InputProductList } = await import('@features/input-products/list/input-product-list');
+    const loader = route?.loadComponent;
+    if (!loader) throw new Error('Missing catalog loader');
+    expect(await TestBed.runInInjectionContext(() => loader())).toBe(InputProductList);
+  });
+  it.each(['CooperativeRepresentative', 'OrchardOwner', 'Admin', null])(
+    'checks deep-link access for role %s with the real guard',
+    async (role) => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            routeFor(ROUTES_REGISTRY.inputProducts, {
+              loadComponent: () => Promise.resolve(TestProtectedComponent),
+            }),
+            routeFor(ROUTES_REGISTRY.forbidden, {
+              loadComponent: () => Promise.resolve(TestProtectedComponent),
+            }),
+            routeFor(ROUTES_REGISTRY.login, {
+              loadComponent: () => Promise.resolve(TestProtectedComponent),
+            }),
+          ]),
+          {
+            provide: AuthService,
+            useValue: {
+              sessionState: signal(role ? 'authenticated' : 'anonymous'),
+              role: signal(role),
+              bootstrap: vi.fn().mockResolvedValue(undefined),
+            },
+          },
+        ],
+      });
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl('/input-products');
+      const url = TestBed.inject(Router).url;
+      expect(url).toBe(
+        role === 'Admin'
+          ? '/403'
+          : role
+            ? '/input-products'
+            : '/auth/login?returnUrl=%2Finput-products',
+      );
+    },
+  );
+});
+
+describe.each([
+  ROUTES_REGISTRY.inputCampaignCoordination,
+  ROUTES_REGISTRY.inputCampaignPurchase,
+  ROUTES_REGISTRY.inputCampaignAllocations,
+])('FE-01 actual cooperative guard $path', (item) => {
+  it.each(['CooperativeRepresentative', 'OrchardOwner', 'Admin', null])(
+    'checks cooperative deep-link access for role %s',
+    async (role) => {
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            routeFor(item, {
+              loadComponent: () => Promise.resolve(TestProtectedComponent),
+            }),
+            routeFor(ROUTES_REGISTRY.forbidden, {
+              loadComponent: () => Promise.resolve(TestProtectedComponent),
+            }),
+            routeFor(ROUTES_REGISTRY.login, {
+              loadComponent: () => Promise.resolve(TestProtectedComponent),
+            }),
+          ]),
+          {
+            provide: AuthService,
+            useValue: {
+              sessionState: signal(role ? 'authenticated' : 'anonymous'),
+              role: signal(role),
+              bootstrap: vi.fn().mockResolvedValue(undefined),
+            },
+          },
+        ],
+      });
+      const harness = await RouterTestingHarness.create();
+      const target = item.router.replace(':id', '11111111-1111-4111-8111-111111111111');
+      await harness.navigateByUrl(target);
+      const url = TestBed.inject(Router).url;
+      expect(url).toBe(
+        role === 'CooperativeRepresentative'
+          ? target
+          : role
+            ? '/403'
+            : '/auth/login?returnUrl=' + encodeURIComponent(target),
+      );
+    },
+  );
 });

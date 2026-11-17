@@ -61,36 +61,36 @@
         class="flex flex-col gap-5 w-full"
         novalidate
       >
-        <!-- Username Field -->
+        <!-- Identifier Field -->
         <div class="flex flex-col w-full">
-          <app-form-label for="login-username" required class="block mb-1.5">
+          <app-form-label for="login-identifier" required class="block mb-1.5">
             {{ 'Username or email' | translate }}
           </app-form-label>
           <app-input-text
-            inputId="login-username"
-            formControlName="username"
+            inputId="login-identifier"
+            formControlName="identifier"
             [placeholder]="'Enter username or email' | translate"
             autocomplete="username"
             [required]="true"
             [invalid]="
-              loginForm.controls.username.invalid &&
-              (loginForm.controls.username.touched || loginForm.controls.username.dirty)
+              loginForm.controls.identifier.invalid &&
+              (loginForm.controls.identifier.touched || loginForm.controls.identifier.dirty)
             "
             [aria-invalid]="
-              loginForm.controls.username.invalid &&
-              (loginForm.controls.username.touched || loginForm.controls.username.dirty)
+              loginForm.controls.identifier.invalid &&
+              (loginForm.controls.identifier.touched || loginForm.controls.identifier.dirty)
             "
-            [aria-describedby]="usernameDescribedBy()"
+            [aria-describedby]="identifierDescribedBy()"
             [showClear]="true"
-            (inputBlur)="onUsernameBlur()"
+            (inputBlur)="onIdentifierBlur()"
           />
           @if (
-            loginForm.controls.username.invalid &&
-            (loginForm.controls.username.touched || loginForm.controls.username.dirty)
+            loginForm.controls.identifier.invalid &&
+            (loginForm.controls.identifier.touched || loginForm.controls.identifier.dirty)
           ) {
-            @if (loginForm.controls.username.errors?.['required']) {
+            @if (loginForm.controls.identifier.errors?.['required']) {
               <p-message
-                id="username-required-error"
+                id="identifier-required-error"
                 severity="error"
                 variant="simple"
                 size="small"
@@ -100,9 +100,9 @@
                 {{ 'Username or email is required.' | translate }}
               </p-message>
             }
-            @if (loginForm.controls.username.errors?.['server']; as serverError) {
+            @if (loginForm.controls.identifier.errors?.['server']; as serverError) {
               <p-message
-                id="username-server-error"
+                id="identifier-server-error"
                 severity="error"
                 variant="simple"
                 size="small"

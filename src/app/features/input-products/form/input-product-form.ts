@@ -243,6 +243,9 @@ export class InputProductForm {
    * @returns {Promise<void>} Resolves once submission handling completes.
    */
   protected async submit(): Promise<void> {
+    if (this.service.saving()) {
+      return;
+    }
     this.submitted.set(true);
     this.form.markAllAsTouched();
     if (this.form.invalid) {

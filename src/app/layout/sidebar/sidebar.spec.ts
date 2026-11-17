@@ -1047,6 +1047,42 @@ describe('Sidebar', () => {
   describe('Contextual Orchard Navigation and Accessibility (UC-033/034/035/068)', () => {
     const validOrchardId = '11111111-1111-4111-8111-111111111111';
 
+    it('updates desktop and mobile navigation when the authenticated role changes', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('CooperativeRepresentative');
+      await fixture.whenStable();
+      for (const request of httpTesting.match((r) => r.url.endsWith('/api/account/me'))) {
+        request.flush({ username: 'role-test', role: 'CooperativeRepresentative' });
+      }
+      const sidebar = getSidebar(fixture);
+      for (const role of ['CooperativeRepresentative', 'OrchardOwner', 'UnknownRole']) {
+        authServiceMock.currentRole.set(role);
+        await fixture.whenStable();
+        for (const items of [sidebar.desktopMenuItems(), sidebar.mobileMenuItems()]) {
+          expect(items.some((item) => item.routerLink === '/member-orchards')).toBe(
+            role === 'CooperativeRepresentative',
+          );
+          expect(items.some((item) => item.id === 'orchardManagement')).toBe(
+            role === 'OrchardOwner',
+          );
+          expect(items.some((item) => item.routerLink === '/catalogs/units')).toBe(
+            role !== 'UnknownRole',
+          );
+        }
+        const memberLink = fixture.nativeElement.querySelector(
+          'nav[data-layout-nav="desktop"] a[data-route-id="orchards"]',
+        );
+        expect(memberLink !== null).toBe(role === 'CooperativeRepresentative');
+      }
+      authServiceMock.sessionState.set('checking');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await fixture.whenStable();
+      expect(sidebar.desktopMenuItems().some((item) => item.id === 'orchardManagement')).toBe(
+        false,
+      );
+      expect(sidebar.mobileMenuItems().some((item) => item.id === 'orchardManagement')).toBe(false);
+    });
+
     it('should hide orchard menu group when anonymous or role is not OrchardOwner', async () => {
       authServiceMock.sessionState.set('anonymous');
       authServiceMock.currentRole.set(null);

@@ -490,6 +490,12 @@ export const API_ERROR_CODES = {
    */
   Common_MethodNotAllowed: 'Common.MethodNotAllowed',
   /**
+   * Page is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The pagination object is null.
+   */
+  Common_Page_Required: 'Common.Page.Required',
+  /**
    * Page number must be greater than or equal to 1 and offset must not overflow.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Query parameter pageNumber is less than 1 or causes integer overflow when calculating offset.
@@ -1270,11 +1276,71 @@ export const API_ERROR_CODES = {
    */
   HarvestRecord_ZoneMismatchCropSeason: 'HarvestRecord.ZoneMismatchCropSeason',
   /**
+   * Allocations must not contain null or duplicate entries.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Allocations_Duplicate: 'InputCampaign.Allocations.Duplicate',
+  /**
+   * Allocations contains an invalid entry.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Allocations_InvalidValue: 'InputCampaign.Allocations.InvalidValue',
+  /**
+   * Allocations must contain between 1 and 100 entries.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Allocations_OutOfRange: 'InputCampaign.Allocations.OutOfRange',
+  /**
+   * Allocations is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Allocations_Required: 'InputCampaign.Allocations.Required',
+  /**
+   * Request body is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Body_InvalidValue: 'InputCampaign.Body.InvalidValue',
+  /**
+   * Request body is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Body_Required: 'InputCampaign.Body.Required',
+  /**
    * Campaign is already closed or purchased.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Attempting an operation restricted to earlier lifecycle stages on a purchased or closed campaign.
    */
   InputCampaign_CampaignAlreadyClosed: 'InputCampaign.CampaignAlreadyClosed',
+  /**
+   * The target identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_CampaignId_Required: 'InputCampaign.CampaignId.Required',
+  /**
+   * An optional target identifier must not be empty.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_CampaignItemId_Required: 'InputCampaign.CampaignItemId.Required',
+  /**
+   * CampaignName is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_CampaignName_Required: 'InputCampaign.CampaignName.Required',
+  /**
+   * CampaignName must not exceed 200 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_CampaignName_TooLong: 'InputCampaign.CampaignName.TooLong',
   /**
    * The input campaign is not open for registration.
    * HTTP 400 | Default location hint: errorCode
@@ -1301,11 +1367,119 @@ export const API_ERROR_CODES = {
    */
   InputCampaign_ContextResolutionFailed: 'InputCampaign.ContextResolutionFailed',
   /**
+   * DeliveryDate is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_DeliveryDate_Required: 'InputCampaign.DeliveryDate.Required',
+  /**
+   * DeliveryWindowNote must not exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_DeliveryWindowNote_TooLong: 'InputCampaign.DeliveryWindowNote.TooLong',
+  /**
+   * EstimatedUnitPrice is outside its supported range or precision.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_EstimatedUnitPrice_OutOfRange: 'InputCampaign.EstimatedUnitPrice.OutOfRange',
+  /**
+   * EstimatedUnitPrice is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_EstimatedUnitPrice_Required: 'InputCampaign.EstimatedUnitPrice.Required',
+  /**
+   * ExpectedDeliveryDate is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_ExpectedDeliveryDate_Required: 'InputCampaign.ExpectedDeliveryDate.Required',
+  /**
+   * Version must contain exactly eight bytes.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_ExpectedVersion_InvalidFormat: 'InputCampaign.ExpectedVersion.InvalidFormat',
+  /**
+   * The original version is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_ExpectedVersion_Required: 'InputCampaign.ExpectedVersion.Required',
+  /**
+   * HandoverDate is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_HandoverDate_Required: 'InputCampaign.HandoverDate.Required',
+  /**
+   * HandoverStatus is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_HandoverStatus_InvalidValue: 'InputCampaign.HandoverStatus.InvalidValue',
+  /**
+   * The target identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Id_Required: 'InputCampaign.Id.Required',
+  /**
+   * The referenced product, unit or orchard is inactive.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The FE-01 operation violates its documented invariant.
+   */
+  InputCampaign_InactiveReference: 'InputCampaign.InactiveReference',
+  /**
+   * The target identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_InputProductId_Required: 'InputCampaign.InputProductId.Required',
+  /**
    * Offered quantity must be positive for limited offer campaigns.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Campaign mode is QuantityLimitedOffer and offered quantity is less than or equal to zero.
    */
   InputCampaign_InvalidOfferedQuantity: 'InputCampaign.InvalidOfferedQuantity',
+  /**
+   * The request contains invalid, duplicate, missing or incompatible campaign records.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The FE-01 operation violates its documented invariant.
+   */
+  InputCampaign_InvalidRequest: 'InputCampaign.InvalidRequest',
+  /**
+   * Items must not contain null or duplicate entries.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Items_Duplicate: 'InputCampaign.Items.Duplicate',
+  /**
+   * Items contains an invalid entry.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Items_InvalidValue: 'InputCampaign.Items.InvalidValue',
+  /**
+   * Items must contain between 1 and 100 entries.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Items_OutOfRange: 'InputCampaign.Items.OutOfRange',
+  /**
+   * Items is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Items_Required: 'InputCampaign.Items.Required',
+  /**
+   * Mode is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Mode_InvalidValue: 'InputCampaign.Mode.InvalidValue',
   /**
    * The input campaign was not found.
    * HTTP 404 | Default location hint: errorCode
@@ -1313,17 +1487,185 @@ export const API_ERROR_CODES = {
    */
   InputCampaign_NotFound: 'InputCampaign.NotFound',
   /**
+   * Notes must not exceed 1000 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Notes_TooLong: 'InputCampaign.Notes.TooLong',
+  /**
+   * Offered quantity must be positive and use at most four decimal places.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_OfferedQuantity_OutOfRange: 'InputCampaign.OfferedQuantity.OutOfRange',
+  /**
+   * Pagination is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Page_InvalidValue: 'InputCampaign.Page.InvalidValue',
+  /**
+   * Page offset exceeds the supported range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_PageNumber_OutOfRange: 'InputCampaign.PageNumber.OutOfRange',
+  /**
+   * Page size must be between 1 and 100.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_PageSize_OutOfRange: 'InputCampaign.PageSize.OutOfRange',
+  /**
+   * PurchasedQuantity is outside its supported range or precision.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_PurchasedQuantity_OutOfRange: 'InputCampaign.PurchasedQuantity.OutOfRange',
+  /**
+   * PurchasedQuantity is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_PurchasedQuantity_Required: 'InputCampaign.PurchasedQuantity.Required',
+  /**
+   * Reason is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Reason_Required: 'InputCampaign.Reason.Required',
+  /**
+   * Reason must not exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Reason_TooLong: 'InputCampaign.Reason.TooLong',
+  /**
+   * RegistrationDeadline is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_RegistrationDeadline_Required: 'InputCampaign.RegistrationDeadline.Required',
+  /**
    * Registration deadline has expired.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Attempting to register, modify, or withdraw demand after the campaign registration deadline has passed.
    */
   InputCampaign_RegistrationDeadlineExpired: 'InputCampaign.RegistrationDeadlineExpired',
   /**
+   * SearchTerm must not exceed 100 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_SearchTerm_TooLong: 'InputCampaign.SearchTerm.TooLong',
+  /**
+   * Status is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_Status_InvalidValue: 'InputCampaign.Status.InvalidValue',
+  /**
+   * SupplierArrangement is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_SupplierArrangement_Required: 'InputCampaign.SupplierArrangement.Required',
+  /**
+   * SupplierArrangement must not exceed 250 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_SupplierArrangement_TooLong: 'InputCampaign.SupplierArrangement.TooLong',
+  /**
+   * SupplierReference is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_SupplierReference_Required: 'InputCampaign.SupplierReference.Required',
+  /**
+   * SupplierReference must not exceed 100 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_SupplierReference_TooLong: 'InputCampaign.SupplierReference.TooLong',
+  /**
+   * An optional target identifier must not be empty.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_TargetOrchardId_Required: 'InputCampaign.TargetOrchardId.Required',
+  /**
+   * The target identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_UnitId_Required: 'InputCampaign.UnitId.Required',
+  /**
+   * UnitPrice is outside its supported range or precision.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_UnitPrice_OutOfRange: 'InputCampaign.UnitPrice.OutOfRange',
+  /**
+   * UnitPrice is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputCampaign_UnitPrice_Required: 'InputCampaign.UnitPrice.Required',
+  /**
+   * AllocatedQuantity is outside its supported range or precision.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputDemand_AllocatedQuantity_OutOfRange: 'InputDemand.AllocatedQuantity.OutOfRange',
+  /**
+   * AllocatedQuantity is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputDemand_AllocatedQuantity_Required: 'InputDemand.AllocatedQuantity.Required',
+  /**
+   * Allocation cannot be lower than the quantity already handed over.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The FE-01 operation violates its documented invariant.
+   */
+  InputDemand_AllocationBelowHandedOverQuantity: 'InputDemand.AllocationBelowHandedOverQuantity',
+  /**
+   * The target identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputDemand_CampaignItemId_Required: 'InputDemand.CampaignItemId.Required',
+  /**
    * A demand for this campaign item has already been submitted by the orchard.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Orchard attempts to register multiple demands for the same campaign item.
    */
   InputDemand_DemandAlreadySubmitted: 'InputDemand.DemandAlreadySubmitted',
+  /**
+   * The target identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputDemand_DemandId_Required: 'InputDemand.DemandId.Required',
+  /**
+   * Version must contain exactly eight bytes.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputDemand_ExpectedVersion_InvalidFormat: 'InputDemand.ExpectedVersion.InvalidFormat',
+  /**
+   * The original version is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputDemand_ExpectedVersion_Required: 'InputDemand.ExpectedVersion.Required',
+  /**
+   * The target identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputDemand_Id_Required: 'InputDemand.Id.Required',
   /**
    * Allocated quantity cannot be negative.
    * HTTP 400 | Default location hint: errorCode
@@ -1343,11 +1685,103 @@ export const API_ERROR_CODES = {
    */
   InputDemand_QuantityMustBePositive: 'InputDemand.QuantityMustBePositive',
   /**
+   * Reason is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputDemand_Reason_Required: 'InputDemand.Reason.Required',
+  /**
+   * Reason must not exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputDemand_Reason_TooLong: 'InputDemand.Reason.TooLong',
+  /**
+   * Requested demand exceeds the offered quantity.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The FE-01 operation violates its documented invariant.
+   */
+  InputDemand_RequestExceedsOfferedQuantity: 'InputDemand.RequestExceedsOfferedQuantity',
+  /**
+   * RequestedQuantity is outside its supported range or precision.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputDemand_RequestedQuantity_OutOfRange: 'InputDemand.RequestedQuantity.OutOfRange',
+  /**
+   * RequestedQuantity is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputDemand_RequestedQuantity_Required: 'InputDemand.RequestedQuantity.Required',
+  /**
+   * The target identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputDemand_TargetOrchardId_Required: 'InputDemand.TargetOrchardId.Required',
+  /**
+   * The handover has already been confirmed.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The FE-01 operation violates its documented invariant.
+   */
+  InputHandover_AlreadyConfirmed: 'InputHandover.AlreadyConfirmed',
+  /**
+   * The target identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_CampaignItemId_Required: 'InputHandover.CampaignItemId.Required',
+  /**
+   * DiscrepancyReason must not exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_DiscrepancyReason_TooLong: 'InputHandover.DiscrepancyReason.TooLong',
+  /**
    * Discrepancy reason is required when received quantity differs from handover quantity.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: ReceivedQuantity != HandoverQuantity and DiscrepancyReason is empty or null.
    */
   InputHandover_DiscrepancyReasonRequired: 'InputHandover.DiscrepancyReasonRequired',
+  /**
+   * Version must contain exactly eight bytes.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_ExpectedInventoryVersion_InvalidFormat:
+    'InputHandover.ExpectedInventoryVersion.InvalidFormat',
+  /**
+   * The original version is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_ExpectedInventoryVersion_Required:
+    'InputHandover.ExpectedInventoryVersion.Required',
+  /**
+   * Version must contain exactly eight bytes.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_ExpectedVersion_InvalidFormat: 'InputHandover.ExpectedVersion.InvalidFormat',
+  /**
+   * The original version is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_ExpectedVersion_Required: 'InputHandover.ExpectedVersion.Required',
+  /**
+   * HandoverCode is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_HandoverCode_Required: 'InputHandover.HandoverCode.Required',
+  /**
+   * HandoverCode must not exceed 50 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_HandoverCode_TooLong: 'InputHandover.HandoverCode.TooLong',
   /**
    * Handover quantity exceeds remaining allocated quantity for the orchard.
    * HTTP 400 | Default location hint: errorCode
@@ -1361,11 +1795,71 @@ export const API_ERROR_CODES = {
    */
   InputHandover_HandoverExceedsAvailableStock: 'InputHandover.HandoverExceedsAvailableStock',
   /**
+   * The target identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_HandoverLineId_Required: 'InputHandover.HandoverLineId.Required',
+  /**
+   * HandoverQuantity is outside its supported range or precision.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_HandoverQuantity_OutOfRange: 'InputHandover.HandoverQuantity.OutOfRange',
+  /**
+   * HandoverQuantity is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_HandoverQuantity_Required: 'InputHandover.HandoverQuantity.Required',
+  /**
+   * The target identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_Id_Required: 'InputHandover.Id.Required',
+  /**
+   * The inventory item must be an active consumable material with the same stock unit.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The FE-01 operation violates its documented invariant.
+   */
+  InputHandover_IncompatibleInventoryItem: 'InputHandover.IncompatibleInventoryItem',
+  /**
    * Invalid handover status for this operation.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Attempting to confirm or modify a handover record that is not in WaitingForConfirmation status.
    */
   InputHandover_InvalidHandoverStatus: 'InputHandover.InvalidHandoverStatus',
+  /**
+   * An inventory item is required for a positive receipt.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_InventoryItemId_Required: 'InputHandover.InventoryItemId.Required',
+  /**
+   * Lines must not contain null or duplicate entries.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_Lines_Duplicate: 'InputHandover.Lines.Duplicate',
+  /**
+   * Lines contains an invalid entry.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_Lines_InvalidValue: 'InputHandover.Lines.InvalidValue',
+  /**
+   * Lines must contain between 1 and 100 entries.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_Lines_OutOfRange: 'InputHandover.Lines.OutOfRange',
+  /**
+   * Lines is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_Lines_Required: 'InputHandover.Lines.Required',
   /**
    * The input handover record was not found.
    * HTTP 404 | Default location hint: errorCode
@@ -1373,11 +1867,41 @@ export const API_ERROR_CODES = {
    */
   InputHandover_NotFound: 'InputHandover.NotFound',
   /**
+   * Notes must not exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_Notes_TooLong: 'InputHandover.Notes.TooLong',
+  /**
+   * The receipt exceeds the supported stock, cost or amount range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The FE-01 operation violates its documented invariant.
+   */
+  InputHandover_ReceiptOutOfRange: 'InputHandover.ReceiptOutOfRange',
+  /**
+   * ReceivedQuantity is outside its supported range or precision.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_ReceivedQuantity_OutOfRange: 'InputHandover.ReceivedQuantity.OutOfRange',
+  /**
+   * ReceivedQuantity is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_ReceivedQuantity_Required: 'InputHandover.ReceivedQuantity.Required',
+  /**
    * Received quantity is required and must be non-negative.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Confirming handover with missing or negative received quantity.
    */
   InputHandover_ReceivedQuantityRequired: 'InputHandover.ReceivedQuantityRequired',
+  /**
+   * The target identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  InputHandover_TargetOrchardId_Required: 'InputHandover.TargetOrchardId.Required',
   /**
    * Active ingredient exceeds the maximum length.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -3521,6 +4045,24 @@ export const API_ERROR_CODES = {
    */
   SupplementaryRequest_ShortageConditionNotMet: 'SupplementaryRequest.ShortageConditionNotMet',
   /**
+   * The target identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  SupplierDelivery_CampaignItemId_Required: 'SupplierDelivery.CampaignItemId.Required',
+  /**
+   * DeliveryReference is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  SupplierDelivery_DeliveryReference_Required: 'SupplierDelivery.DeliveryReference.Required',
+  /**
+   * DeliveryReference must not exceed 100 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  SupplierDelivery_DeliveryReference_TooLong: 'SupplierDelivery.DeliveryReference.TooLong',
+  /**
    * Note is required when total received quantity exceeds purchased quantity.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Receipt from supplier exceeds the purchased quantity and no explanatory note is provided.
@@ -3540,11 +4082,53 @@ export const API_ERROR_CODES = {
    */
   SupplierDelivery_InvalidPriorReceivedQuantity: 'SupplierDelivery.InvalidPriorReceivedQuantity',
   /**
+   * Lines must not contain null or duplicate entries.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  SupplierDelivery_Lines_Duplicate: 'SupplierDelivery.Lines.Duplicate',
+  /**
+   * Lines contains an invalid entry.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  SupplierDelivery_Lines_InvalidValue: 'SupplierDelivery.Lines.InvalidValue',
+  /**
+   * Lines must contain between 1 and 100 entries.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  SupplierDelivery_Lines_OutOfRange: 'SupplierDelivery.Lines.OutOfRange',
+  /**
+   * Lines is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  SupplierDelivery_Lines_Required: 'SupplierDelivery.Lines.Required',
+  /**
    * The supplier delivery record was not found.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The specified supplier delivery identifier does not exist.
    */
   SupplierDelivery_NotFound: 'SupplierDelivery.NotFound',
+  /**
+   * Note must not exceed 1000 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  SupplierDelivery_Note_TooLong: 'SupplierDelivery.Note.TooLong',
+  /**
+   * ReceivedQuantity is outside its supported range or precision.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  SupplierDelivery_ReceivedQuantity_OutOfRange: 'SupplierDelivery.ReceivedQuantity.OutOfRange',
+  /**
+   * ReceivedQuantity is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The FE-01 request field violates its documented validation rule.
+   */
+  SupplierDelivery_ReceivedQuantity_Required: 'SupplierDelivery.ReceivedQuantity.Required',
   /**
    * Received quantity must be greater than zero.
    * HTTP 400 | Default location hint: errorCode
@@ -4655,18 +5239,25 @@ export const ROOT_ERROR_CODES = {
   InputCampaign_CannotPublishWithoutItemsOrValidDeadline:
     'InputCampaign.CannotPublishWithoutItemsOrValidDeadline',
   InputCampaign_ContextResolutionFailed: 'InputCampaign.ContextResolutionFailed',
+  InputCampaign_InactiveReference: 'InputCampaign.InactiveReference',
   InputCampaign_InvalidOfferedQuantity: 'InputCampaign.InvalidOfferedQuantity',
+  InputCampaign_InvalidRequest: 'InputCampaign.InvalidRequest',
   InputCampaign_NotFound: 'InputCampaign.NotFound',
   InputCampaign_RegistrationDeadlineExpired: 'InputCampaign.RegistrationDeadlineExpired',
+  InputDemand_AllocationBelowHandedOverQuantity: 'InputDemand.AllocationBelowHandedOverQuantity',
   InputDemand_DemandAlreadySubmitted: 'InputDemand.DemandAlreadySubmitted',
   InputDemand_NegativeAllocatedQuantity: 'InputDemand.NegativeAllocatedQuantity',
   InputDemand_NotFound: 'InputDemand.NotFound',
   InputDemand_QuantityMustBePositive: 'InputDemand.QuantityMustBePositive',
+  InputDemand_RequestExceedsOfferedQuantity: 'InputDemand.RequestExceedsOfferedQuantity',
+  InputHandover_AlreadyConfirmed: 'InputHandover.AlreadyConfirmed',
   InputHandover_DiscrepancyReasonRequired: 'InputHandover.DiscrepancyReasonRequired',
   InputHandover_HandoverExceedsAllocation: 'InputHandover.HandoverExceedsAllocation',
   InputHandover_HandoverExceedsAvailableStock: 'InputHandover.HandoverExceedsAvailableStock',
+  InputHandover_IncompatibleInventoryItem: 'InputHandover.IncompatibleInventoryItem',
   InputHandover_InvalidHandoverStatus: 'InputHandover.InvalidHandoverStatus',
   InputHandover_NotFound: 'InputHandover.NotFound',
+  InputHandover_ReceiptOutOfRange: 'InputHandover.ReceiptOutOfRange',
   InputHandover_ReceivedQuantityRequired: 'InputHandover.ReceivedQuantityRequired',
   InputProduct_AlreadyActive: 'InputProduct.AlreadyActive',
   InputProduct_AlreadyInactive: 'InputProduct.AlreadyInactive',
@@ -4963,6 +5554,7 @@ export const VALIDATION_ERROR_CODES = {
   Common_InvalidInput: 'Common.InvalidInput',
   Common_InvalidInputType: 'Common.InvalidInputType',
   Common_InvalidJsonFormat: 'Common.InvalidJsonFormat',
+  Common_Page_Required: 'Common.Page.Required',
   Common_PageNumber_OutOfRange: 'Common.PageNumber.OutOfRange',
   Common_PageSize_OutOfRange: 'Common.PageSize.OutOfRange',
   Common_SearchTerm_TooLong: 'Common.SearchTerm.TooLong',
@@ -4998,6 +5590,87 @@ export const VALIDATION_ERROR_CODES = {
   FruitType_RowVersion_InvalidFormat: 'FruitType.RowVersion.InvalidFormat',
   FruitType_RowVersion_Required: 'FruitType.RowVersion.Required',
   FruitType_Status_InvalidValue: 'FruitType.Status.InvalidValue',
+  InputCampaign_Allocations_Duplicate: 'InputCampaign.Allocations.Duplicate',
+  InputCampaign_Allocations_InvalidValue: 'InputCampaign.Allocations.InvalidValue',
+  InputCampaign_Allocations_OutOfRange: 'InputCampaign.Allocations.OutOfRange',
+  InputCampaign_Allocations_Required: 'InputCampaign.Allocations.Required',
+  InputCampaign_Body_InvalidValue: 'InputCampaign.Body.InvalidValue',
+  InputCampaign_Body_Required: 'InputCampaign.Body.Required',
+  InputCampaign_CampaignId_Required: 'InputCampaign.CampaignId.Required',
+  InputCampaign_CampaignItemId_Required: 'InputCampaign.CampaignItemId.Required',
+  InputCampaign_CampaignName_Required: 'InputCampaign.CampaignName.Required',
+  InputCampaign_CampaignName_TooLong: 'InputCampaign.CampaignName.TooLong',
+  InputCampaign_DeliveryDate_Required: 'InputCampaign.DeliveryDate.Required',
+  InputCampaign_DeliveryWindowNote_TooLong: 'InputCampaign.DeliveryWindowNote.TooLong',
+  InputCampaign_EstimatedUnitPrice_OutOfRange: 'InputCampaign.EstimatedUnitPrice.OutOfRange',
+  InputCampaign_EstimatedUnitPrice_Required: 'InputCampaign.EstimatedUnitPrice.Required',
+  InputCampaign_ExpectedDeliveryDate_Required: 'InputCampaign.ExpectedDeliveryDate.Required',
+  InputCampaign_ExpectedVersion_InvalidFormat: 'InputCampaign.ExpectedVersion.InvalidFormat',
+  InputCampaign_ExpectedVersion_Required: 'InputCampaign.ExpectedVersion.Required',
+  InputCampaign_HandoverDate_Required: 'InputCampaign.HandoverDate.Required',
+  InputCampaign_HandoverStatus_InvalidValue: 'InputCampaign.HandoverStatus.InvalidValue',
+  InputCampaign_Id_Required: 'InputCampaign.Id.Required',
+  InputCampaign_InputProductId_Required: 'InputCampaign.InputProductId.Required',
+  InputCampaign_Items_Duplicate: 'InputCampaign.Items.Duplicate',
+  InputCampaign_Items_InvalidValue: 'InputCampaign.Items.InvalidValue',
+  InputCampaign_Items_OutOfRange: 'InputCampaign.Items.OutOfRange',
+  InputCampaign_Items_Required: 'InputCampaign.Items.Required',
+  InputCampaign_Mode_InvalidValue: 'InputCampaign.Mode.InvalidValue',
+  InputCampaign_Notes_TooLong: 'InputCampaign.Notes.TooLong',
+  InputCampaign_OfferedQuantity_OutOfRange: 'InputCampaign.OfferedQuantity.OutOfRange',
+  InputCampaign_Page_InvalidValue: 'InputCampaign.Page.InvalidValue',
+  InputCampaign_PageNumber_OutOfRange: 'InputCampaign.PageNumber.OutOfRange',
+  InputCampaign_PageSize_OutOfRange: 'InputCampaign.PageSize.OutOfRange',
+  InputCampaign_PurchasedQuantity_OutOfRange: 'InputCampaign.PurchasedQuantity.OutOfRange',
+  InputCampaign_PurchasedQuantity_Required: 'InputCampaign.PurchasedQuantity.Required',
+  InputCampaign_Reason_Required: 'InputCampaign.Reason.Required',
+  InputCampaign_Reason_TooLong: 'InputCampaign.Reason.TooLong',
+  InputCampaign_RegistrationDeadline_Required: 'InputCampaign.RegistrationDeadline.Required',
+  InputCampaign_SearchTerm_TooLong: 'InputCampaign.SearchTerm.TooLong',
+  InputCampaign_Status_InvalidValue: 'InputCampaign.Status.InvalidValue',
+  InputCampaign_SupplierArrangement_Required: 'InputCampaign.SupplierArrangement.Required',
+  InputCampaign_SupplierArrangement_TooLong: 'InputCampaign.SupplierArrangement.TooLong',
+  InputCampaign_SupplierReference_Required: 'InputCampaign.SupplierReference.Required',
+  InputCampaign_SupplierReference_TooLong: 'InputCampaign.SupplierReference.TooLong',
+  InputCampaign_TargetOrchardId_Required: 'InputCampaign.TargetOrchardId.Required',
+  InputCampaign_UnitId_Required: 'InputCampaign.UnitId.Required',
+  InputCampaign_UnitPrice_OutOfRange: 'InputCampaign.UnitPrice.OutOfRange',
+  InputCampaign_UnitPrice_Required: 'InputCampaign.UnitPrice.Required',
+  InputDemand_AllocatedQuantity_OutOfRange: 'InputDemand.AllocatedQuantity.OutOfRange',
+  InputDemand_AllocatedQuantity_Required: 'InputDemand.AllocatedQuantity.Required',
+  InputDemand_CampaignItemId_Required: 'InputDemand.CampaignItemId.Required',
+  InputDemand_DemandId_Required: 'InputDemand.DemandId.Required',
+  InputDemand_ExpectedVersion_InvalidFormat: 'InputDemand.ExpectedVersion.InvalidFormat',
+  InputDemand_ExpectedVersion_Required: 'InputDemand.ExpectedVersion.Required',
+  InputDemand_Id_Required: 'InputDemand.Id.Required',
+  InputDemand_Reason_Required: 'InputDemand.Reason.Required',
+  InputDemand_Reason_TooLong: 'InputDemand.Reason.TooLong',
+  InputDemand_RequestedQuantity_OutOfRange: 'InputDemand.RequestedQuantity.OutOfRange',
+  InputDemand_RequestedQuantity_Required: 'InputDemand.RequestedQuantity.Required',
+  InputDemand_TargetOrchardId_Required: 'InputDemand.TargetOrchardId.Required',
+  InputHandover_CampaignItemId_Required: 'InputHandover.CampaignItemId.Required',
+  InputHandover_DiscrepancyReason_TooLong: 'InputHandover.DiscrepancyReason.TooLong',
+  InputHandover_ExpectedInventoryVersion_InvalidFormat:
+    'InputHandover.ExpectedInventoryVersion.InvalidFormat',
+  InputHandover_ExpectedInventoryVersion_Required:
+    'InputHandover.ExpectedInventoryVersion.Required',
+  InputHandover_ExpectedVersion_InvalidFormat: 'InputHandover.ExpectedVersion.InvalidFormat',
+  InputHandover_ExpectedVersion_Required: 'InputHandover.ExpectedVersion.Required',
+  InputHandover_HandoverCode_Required: 'InputHandover.HandoverCode.Required',
+  InputHandover_HandoverCode_TooLong: 'InputHandover.HandoverCode.TooLong',
+  InputHandover_HandoverLineId_Required: 'InputHandover.HandoverLineId.Required',
+  InputHandover_HandoverQuantity_OutOfRange: 'InputHandover.HandoverQuantity.OutOfRange',
+  InputHandover_HandoverQuantity_Required: 'InputHandover.HandoverQuantity.Required',
+  InputHandover_Id_Required: 'InputHandover.Id.Required',
+  InputHandover_InventoryItemId_Required: 'InputHandover.InventoryItemId.Required',
+  InputHandover_Lines_Duplicate: 'InputHandover.Lines.Duplicate',
+  InputHandover_Lines_InvalidValue: 'InputHandover.Lines.InvalidValue',
+  InputHandover_Lines_OutOfRange: 'InputHandover.Lines.OutOfRange',
+  InputHandover_Lines_Required: 'InputHandover.Lines.Required',
+  InputHandover_Notes_TooLong: 'InputHandover.Notes.TooLong',
+  InputHandover_ReceivedQuantity_OutOfRange: 'InputHandover.ReceivedQuantity.OutOfRange',
+  InputHandover_ReceivedQuantity_Required: 'InputHandover.ReceivedQuantity.Required',
+  InputHandover_TargetOrchardId_Required: 'InputHandover.TargetOrchardId.Required',
   InputProduct_ActiveIngredient_TooLong: 'InputProduct.ActiveIngredient.TooLong',
   InputProduct_Brand_TooLong: 'InputProduct.Brand.TooLong',
   InputProduct_Category_Required: 'InputProduct.Category.Required',
@@ -5197,6 +5870,16 @@ export const VALIDATION_ERROR_CODES = {
   PlantingRow_RowVersion_Required: 'PlantingRow.RowVersion.Required',
   PlantingRow_ZoneId_Required: 'PlantingRow.ZoneId.Required',
   SeasonProductionSummary_CropSeasonId_Required: 'SeasonProductionSummary.CropSeasonId.Required',
+  SupplierDelivery_CampaignItemId_Required: 'SupplierDelivery.CampaignItemId.Required',
+  SupplierDelivery_DeliveryReference_Required: 'SupplierDelivery.DeliveryReference.Required',
+  SupplierDelivery_DeliveryReference_TooLong: 'SupplierDelivery.DeliveryReference.TooLong',
+  SupplierDelivery_Lines_Duplicate: 'SupplierDelivery.Lines.Duplicate',
+  SupplierDelivery_Lines_InvalidValue: 'SupplierDelivery.Lines.InvalidValue',
+  SupplierDelivery_Lines_OutOfRange: 'SupplierDelivery.Lines.OutOfRange',
+  SupplierDelivery_Lines_Required: 'SupplierDelivery.Lines.Required',
+  SupplierDelivery_Note_TooLong: 'SupplierDelivery.Note.TooLong',
+  SupplierDelivery_ReceivedQuantity_OutOfRange: 'SupplierDelivery.ReceivedQuantity.OutOfRange',
+  SupplierDelivery_ReceivedQuantity_Required: 'SupplierDelivery.ReceivedQuantity.Required',
   Unit_Code_Required: 'Unit.Code.Required',
   Unit_Code_TooLong: 'Unit.Code.TooLong',
   Unit_Description_TooLong: 'Unit.Description.TooLong',

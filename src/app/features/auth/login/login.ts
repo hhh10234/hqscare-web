@@ -46,7 +46,7 @@ import { catchError, take, timeout } from 'rxjs/operators';
 import { PasswordRecoveryService } from '../password-recovery/services/password-recovery.service';
 
 export interface LoginFormGroup {
-  username: FormControl<string>;
+  identifier: FormControl<string>;
   password: FormControl<string>;
 }
 
@@ -94,7 +94,7 @@ export class Login implements OnInit {
   protected readonly siteIdentity = SITE_IDENTITY;
 
   protected readonly loginForm = new FormGroup<LoginFormGroup>({
-    username: new FormControl('', {
+    identifier: new FormControl('', {
       nonNullable: true,
       validators: [Validators.required],
     }),
@@ -108,7 +108,7 @@ export class Login implements OnInit {
   protected readonly cooldownSeconds = signal(0);
   protected readonly formTraceId = signal<string | null>(null);
   protected readonly rawError = signal<FormErrorDescriptor | null>(null);
-  protected readonly rawUsernameError = signal<FieldValidationErrorDescriptor | null>(null);
+  protected readonly rawIdentifierError = signal<FieldValidationErrorDescriptor | null>(null);
   protected readonly rawPasswordError = signal<FieldValidationErrorDescriptor | null>(null);
   protected readonly validationErrors = signal<ProblemDetails['validationErrors'] | null>(null);
   protected readonly isCopied = signal(false);
@@ -155,26 +155,26 @@ export class Login implements OnInit {
   });
 
   /**
-   * Computed ARIA described-by attribute for the username input.
+   * Computed ARIA described-by attribute for the identifier input.
    * Tracks form status trigger, valid state, and errors to return a space-separated
    * list of error element IDs currently rendered in the DOM, or null when clean.
    *
    * @returns {string | null} Space-separated error IDs, or null if untouched/pristine or valid.
    */
-  protected readonly usernameDescribedBy = computed(() => {
+  protected readonly identifierDescribedBy = computed(() => {
     this.formStatusTrigger();
     const isTouchedOrDirty =
-      this.loginForm.controls.username.touched || this.loginForm.controls.username.dirty;
-    const isInvalid = this.loginForm.controls.username.invalid;
+      this.loginForm.controls.identifier.touched || this.loginForm.controls.identifier.dirty;
+    const isInvalid = this.loginForm.controls.identifier.invalid;
     if (!isInvalid || !isTouchedOrDirty) {
       return null;
     }
     const ids: string[] = [];
-    if (this.loginForm.controls.username.errors?.['required']) {
-      ids.push('username-required-error');
+    if (this.loginForm.controls.identifier.errors?.['required']) {
+      ids.push('identifier-required-error');
     }
-    if (this.loginForm.controls.username.errors?.['server']) {
-      ids.push('username-server-error');
+    if (this.loginForm.controls.identifier.errors?.['server']) {
+      ids.push('identifier-server-error');
     }
     return ids.length > 0 ? ids.join(' ') : null;
   });
@@ -417,9 +417,9 @@ export class Login implements OnInit {
   }
 
   /**
-   * Handles the blur event on the username input field to synchronize reactive validation state.
+   * Handles the blur event on the identifier input field to synchronize reactive validation state.
    */
-  protected onUsernameBlur(): void {
+  protected onIdentifierBlur(): void {
     this.formStatusTrigger.update((n) => n + 1);
   }
 
@@ -481,7 +481,7 @@ export class Login implements OnInit {
     }, 1000);
   }
 
-  protected readonly usernameServerError = computed(() => {
+  protected readonly identifierServerError = computed(() => {
     this.langChangeTrigger();
     this.languageService?.lastSettlement();
     this.languageService?.currentLang();
@@ -490,7 +490,7 @@ export class Login implements OnInit {
       return null;
     }
 
-    const vErr = this.rawUsernameError();
+    const vErr = this.rawIdentifierError();
     if (!vErr) return null;
     return translateValidationErrorMessage(vErr, this.translate);
   });
@@ -578,7 +578,7 @@ export class Login implements OnInit {
 
     merge(
       this.loginForm.events,
-      this.loginForm.controls.username.events,
+      this.loginForm.controls.identifier.events,
       this.loginForm.controls.password.events,
     )
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -586,11 +586,11 @@ export class Login implements OnInit {
         this.formStatusTrigger.update((n) => n + 1);
       });
 
-    this.loginForm.controls.username.valueChanges
+    this.loginForm.controls.identifier.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
-        if (this.rawUsernameError()) {
-          this.rawUsernameError.set(null);
+        if (this.rawIdentifierError()) {
+          this.rawIdentifierError.set(null);
         }
       });
 
@@ -609,14 +609,16 @@ export class Login implements OnInit {
     });
 
     effect(() => {
-      const userMsg = this.usernameServerError();
+      const userMsg = this.identifierServerError();
       if (userMsg) {
-        this.loginForm.controls.username.setErrors({ server: userMsg });
-        this.loginForm.controls.username.markAsTouched();
-      } else if (this.loginForm.controls.username.hasError('server')) {
-        const errors = { ...this.loginForm.controls.username.errors };
+        this.loginForm.controls.identifier.setErrors({ server: userMsg });
+        this.loginForm.controls.identifier.markAsTouched();
+      } else if (this.loginForm.controls.identifier.hasError('server')) {
+        const errors = { ...this.loginForm.controls.identifier.errors };
         delete errors['server'];
-        this.loginForm.controls.username.setErrors(Object.keys(errors).length > 0 ? errors : null);
+        this.loginForm.controls.identifier.setErrors(
+          Object.keys(errors).length > 0 ? errors : null,
+        );
       }
     });
 
@@ -634,12 +636,17 @@ export class Login implements OnInit {
   }
 
   /**
-   * Handles form submission by validating inputs, executing user login via AuthService, and navigating to the returnUrl.
+   * Handles form submission with a trimmed username-or-email identifier and unchanged password, then navigates to the returnUrl.
    * Catches and formats validation errors, HTTP errors, rate limit responses, and temporary/permanent account lockouts.
    *
    * @returns {Promise<void>} A promise resolving when login processing and navigation complete.
    */
   public async onSubmit(): Promise<void> {
+    if (!this.isSubmitDisabled()) {
+      const control = this.loginForm.controls.identifier;
+      const identifier = control.value.trim();
+      if (identifier !== control.value) control.setValue(identifier);
+    }
     // Submit gate: Immediately block handler if submitting or in active cooldown (FE-AUTH-009)
     // Prevents both Enter key and programmatic invocation during rate limit cooldown
     if (this.isSubmitDisabled() || this.loginForm.invalid) {
@@ -651,17 +658,16 @@ export class Login implements OnInit {
 
     this.isSubmitting.set(true);
     this.rawError.set(null);
-    this.rawUsernameError.set(null);
+    this.rawIdentifierError.set(null);
     this.rawPasswordError.set(null);
     this.validationErrors.set(null);
     this.formTraceId.set(null);
 
-    const username = this.loginForm.controls.username.value;
+    const identifier = this.loginForm.controls.identifier.value.trim();
     const password = this.loginForm.controls.password.value;
 
     try {
-      // The backend accepts a username or an email as `identifier` and normalizes it.
-      await this.authService.login({ identifier: username, password });
+      await this.authService.login({ identifier, password });
       const rawReturnUrl: unknown = this.route.snapshot.queryParams['returnUrl'];
       const returnUrlStr = typeof rawReturnUrl === 'string' ? rawReturnUrl : null;
       const target = sanitizeReturnUrl(returnUrlStr) ?? ROUTES_REGISTRY.home.router;
@@ -677,10 +683,10 @@ export class Login implements OnInit {
           const field = vErr.field?.toLowerCase();
           const msg = isReady ? translateValidationErrorMessage(vErr, this.translate) : null;
           if (field === 'identifier' || field === 'username') {
-            this.rawUsernameError.set(vErr);
+            this.rawIdentifierError.set(vErr);
             if (msg) {
-              this.loginForm.controls.username.setErrors({ server: msg });
-              this.loginForm.controls.username.markAsTouched();
+              this.loginForm.controls.identifier.setErrors({ server: msg });
+              this.loginForm.controls.identifier.markAsTouched();
             }
           } else if (field === 'password') {
             this.rawPasswordError.set(vErr);

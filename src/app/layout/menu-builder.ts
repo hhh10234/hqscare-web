@@ -1,5 +1,6 @@
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { RouterChildModel, RouterItemModel } from '@core/routing/models/router-item.model';
+import { hasRole } from '@core/routing/utils/role.util';
 import { MenuItem } from 'primeng/api';
 
 /**
@@ -40,7 +41,7 @@ export interface ActiveRouteAnalysis {
 export interface ContextualOrchardMenuOptions {
   /** Validated UUID of the active orchard context, or null/undefined if missing. */
   orchardId?: string | null;
-  /** User role in current session. Must be 'OrchardOwner' to generate the group. */
+  /** Current role for navigation access checks; only OrchardOwner receives the orchard group. */
   userRole?: string | null;
   /** Scope identifier ('desktop' or 'mobile') for unique aria-describedby DOM IDs. */
   scope?: 'desktop' | 'mobile';
@@ -81,12 +82,14 @@ interface NavTreeNode {
  *
  * @param {RouterChildModel} registry - The route definitions map for the current hierarchy level.
  * @param {boolean} isAuthenticated - Whether the user session is authenticated.
+ * @param {string | null | undefined} userRole - Current authenticated role, if available.
  * @param {string[]} parentPath - The accumulated array of ancestor node IDs from the root.
  * @returns {NavTreeNode[]} An array of filtered navigation tree nodes.
  */
 function buildNavTree(
   registry: RouterChildModel,
   isAuthenticated: boolean,
+  userRole: string | null | undefined,
   parentPath: string[] = [],
 ): NavTreeNode[] {
   const nodes: NavTreeNode[] = [];
@@ -95,14 +98,16 @@ function buildNavTree(
     if (
       item.displayInNav === false ||
       (item.guestOnly && isAuthenticated) ||
-      (item.protected && !isAuthenticated)
+      (item.protected && (!isAuthenticated || !hasRole(userRole, item.role)))
     ) {
       continue;
     }
 
     const currentId = parentPath.length > 0 ? `${parentPath[parentPath.length - 1]}.${key}` : key;
     const currentPath = [...parentPath, currentId];
-    const childNodes = item.child ? buildNavTree(item.child, isAuthenticated, currentPath) : [];
+    const childNodes = item.child
+      ? buildNavTree(item.child, isAuthenticated, userRole, currentPath)
+      : [];
 
     // Drop empty group (no router and no navigable children)
     if (!item.router && !childNodes.length) {
@@ -180,14 +185,19 @@ function analyzeActiveRouteFromTree(
  * @param {RouterChildModel} registry - The route definitions map.
  * @param {boolean} isAuthenticated - Whether the current session is authenticated.
  * @param {(path: string) => boolean} isRouteActive - Predicate determining if a route path is currently active.
+ * @param {string | null | undefined} userRole - Current authenticated role, if available.
  * @returns {ActiveRouteAnalysis} The analysis result containing active ID and ancestor IDs.
  */
 export function analyzeActiveRoute(
   registry: RouterChildModel,
   isAuthenticated: boolean,
   isRouteActive: (path: string) => boolean,
+  userRole?: string | null,
 ): ActiveRouteAnalysis {
-  return analyzeActiveRouteFromTree(buildNavTree(registry, isAuthenticated), isRouteActive);
+  return analyzeActiveRouteFromTree(
+    buildNavTree(registry, isAuthenticated, userRole),
+    isRouteActive,
+  );
 }
 
 /**
@@ -331,7 +341,7 @@ export function buildContextualOrchardMenuItems(
 
 /**
  * Recursively builds PrimeNG AppNavMenuItem navigation nodes from a route registry model.
- * Filters items based on navigation visibility (displayInNav) and session authentication state (guestOnly, protected).
+ * Filters items using navigation visibility, session authentication, and the guard's role policy.
  * Evaluates active and ancestor route states according to route hierarchy.
  *
  * @param {RouterChildModel} registry - The hierarchical route definitions map to convert into navigation items.
@@ -342,7 +352,7 @@ export function buildContextualOrchardMenuItems(
  * @param {((path: string) => boolean) | undefined} isRouteActive - Optional predicate determining if a route path is currently active.
  * @param {ReadonlySet<string> | undefined} expandedItemIds - Optional set of item IDs that should be expanded in the UI.
  * @param {((itemId: string) => void) | undefined} onToggleExpand - Optional callback when an item with children is toggled.
- * @param {Omit<ContextualOrchardMenuOptions, 'navLabels' | 'isRouteActive' | 'onItemSelect' | 'expandedItemIds' | 'onToggleExpand'> | undefined} orchardOptions - Optional contextual orchard menu options.
+ * @param {Omit<ContextualOrchardMenuOptions, 'navLabels' | 'isRouteActive' | 'onItemSelect' | 'expandedItemIds' | 'onToggleExpand'> | undefined} orchardOptions - Current role for all navigation filtering and optional orchard context.
  * @returns {AppNavMenuItem[]} The array of structured PrimeNG menu items ready for navigation rendering.
  */
 export function buildMenuItems(
@@ -359,7 +369,7 @@ export function buildMenuItems(
     'navLabels' | 'isRouteActive' | 'onItemSelect' | 'expandedItemIds' | 'onToggleExpand'
   >,
 ): AppNavMenuItem[] {
-  const tree = buildNavTree(registry, isAuthenticated);
+  const tree = buildNavTree(registry, isAuthenticated, orchardOptions?.userRole);
   const analysis = analyzeActiveRouteFromTree(tree, isRouteActive);
 
   const items = convertTreeToMenuItems(
@@ -372,7 +382,7 @@ export function buildMenuItems(
     onToggleExpand,
   );
 
-  if (orchardOptions?.userRole === 'OrchardOwner') {
+  if (isAuthenticated && orchardOptions?.userRole === 'OrchardOwner') {
     const orchardGroup = buildContextualOrchardMenuItems({
       ...orchardOptions,
       navLabels,

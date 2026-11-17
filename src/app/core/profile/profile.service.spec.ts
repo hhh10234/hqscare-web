@@ -32,13 +32,13 @@ describe('ProfileService', () => {
   };
 
   const mockProfile: UserProfileDto = {
+    rowVersion: 'AAAAAAAAAAE=',
     id: 'user-123',
     username: 'testcoop',
     fullName: 'Test Cooperative',
     email: 'coop@example.com',
     role: 'CooperativeRepresentative',
     phoneNumber: '0123456789',
-    rowVersion: 'AAAAAAAAB9E=',
   };
 
   beforeEach(() => {

@@ -1,3 +1,4 @@
+import { API_ERROR_CODES } from '../api-error-codes';
 /**
  * Centralized HTTP error constants and partial mappings from backend error codes and HTTP statuses to English text translation keys.
  * Used for typed partial lookups and localized error message resolution.
@@ -7,6 +8,142 @@
  * Partial mapping from backend error codes to standard English text translation keys.
  */
 export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
+  [API_ERROR_CODES.CampaignItem_AllocationExceedsPurchasedQuantity]:
+    'Total allocations cannot exceed the purchased quantity, including unchanged rows.',
+  [API_ERROR_CODES.CampaignItem_PurchasedQuantityAndPriceRequired]:
+    'Complete every purchase row before reviewing.',
+  [API_ERROR_CODES.InputCampaign_CampaignNotReadyForPurchase]:
+    'Registration must be closed after the server deadline before confirming a purchase.',
+  [API_ERROR_CODES.InputDemand_AllocationBelowHandedOverQuantity]:
+    'Allocation cannot be reduced below quantities in created handovers, including those awaiting confirmation.',
+  [API_ERROR_CODES.InputCampaign_Allocations_Duplicate]: 'Select each active demand only once.',
+  [API_ERROR_CODES.InputCampaign_Allocations_InvalidValue]: 'Select each active demand only once.',
+  [API_ERROR_CODES.InputCampaign_Allocations_OutOfRange]:
+    'Select between one and 100 allocation rows.',
+  [API_ERROR_CODES.InputCampaign_Allocations_Required]:
+    'Select between one and 100 allocation rows.',
+  [API_ERROR_CODES.InputCampaign_PurchasedQuantity_OutOfRange]:
+    'Enter a nonnegative quantity with at most four decimal places.',
+  [API_ERROR_CODES.InputDemand_AllocatedQuantity_OutOfRange]:
+    'Enter a nonnegative quantity with at most four decimal places.',
+  [API_ERROR_CODES.InputCampaign_UnitPrice_OutOfRange]:
+    'Enter a nonnegative VND price with at most two decimal places.',
+  [API_ERROR_CODES.InputCampaign_SupplierReference_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.InputCampaign_PurchasedQuantity_Required]: 'This field is required.',
+  [API_ERROR_CODES.InputDemand_AllocatedQuantity_Required]: 'This field is required.',
+  [API_ERROR_CODES.InputCampaign_UnitPrice_Required]: 'This field is required.',
+  [API_ERROR_CODES.InputCampaign_SupplierReference_Required]: 'This field is required.',
+  [API_ERROR_CODES.InputCampaign_ExpectedDeliveryDate_Required]: 'This field is required.',
+  [API_ERROR_CODES.User_Identifier_Required]: 'Username or email is required.',
+  [API_ERROR_CODES.User_Identifier_TooShort]: 'Username or email is too short.',
+  [API_ERROR_CODES.User_Identifier_TooLong]: 'Username or email is too long.',
+  [API_ERROR_CODES.User_Identifier_InvalidFormat]: 'Enter a valid username or email address.',
+  [API_ERROR_CODES.InputDemand_DemandAlreadySubmitted]:
+    'Demand already exists. Load the current demand before editing it.',
+  [API_ERROR_CODES.InputDemand_NotFound]:
+    'This demand is no longer active. Load the current state.',
+  [API_ERROR_CODES.InputDemand_QuantityMustBePositive]:
+    'Enter a positive quantity with at most four decimal places.',
+  [API_ERROR_CODES.InputDemand_RequestedQuantity_OutOfRange]:
+    'Enter a positive quantity with at most four decimal places.',
+  [API_ERROR_CODES.InputDemand_RequestExceedsOfferedQuantity]:
+    'The requested quantity exceeds the available offer. Review your quantity.',
+  [API_ERROR_CODES.InputDemand_Reason_Required]: 'Enter a reason with at most 500 characters.',
+  [API_ERROR_CODES.InputDemand_Reason_TooLong]: 'Enter a reason with at most 500 characters.',
+  [API_ERROR_CODES.InputDemand_ExpectedVersion_InvalidFormat]:
+    'The reviewed version is invalid. Reload the current state.',
+  [API_ERROR_CODES.InputCampaign_NotFound]: 'This purchase round is no longer available.',
+  [API_ERROR_CODES.InputCampaign_CampaignNotOpen]: 'This round is not open for registration.',
+  [API_ERROR_CODES.InputCampaign_CampaignAlreadyClosed]: 'Registration for this round has closed.',
+  [API_ERROR_CODES.InputCampaign_RegistrationDeadlineExpired]:
+    'The registration deadline has passed.',
+  [API_ERROR_CODES.InputCampaign_CannotPublishWithoutItemsOrValidDeadline]:
+    'Publication requires materials and a deadline after the server business date.',
+  [API_ERROR_CODES.InputCampaign_InactiveReference]:
+    'A selected reference is inactive. Choose an active product and unit.',
+  [API_ERROR_CODES.InputCampaign_Items_Duplicate]: 'Use each input product only once in a round.',
+  [API_ERROR_CODES.InputCampaign_ExpectedVersion_InvalidFormat]:
+    'The reviewed version is invalid. Reload the current state.',
+  [API_ERROR_CODES.InputCampaign_Reason_Required]: 'Enter a reason with at most 500 characters.',
+  [API_ERROR_CODES.InputCampaign_Reason_TooLong]: 'Enter a reason with at most 500 characters.',
+  [API_ERROR_CODES.InputProduct_NotFound]: 'This input product is no longer available.',
+  [API_ERROR_CODES.InputProduct_Category_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.InputProduct_Status_InvalidValue]:
+    'Invalid list filters. Reset the filters and try again.',
+  [API_ERROR_CODES.InputProduct_Id_Required]: 'Enter a valid record ID.',
+  [API_ERROR_CODES.Common_PageNumber_OutOfRange]:
+    'Invalid list filters. Reset the filters and try again.',
+  [API_ERROR_CODES.Common_PageSize_OutOfRange]:
+    'Invalid list filters. Reset the filters and try again.',
+  [API_ERROR_CODES.Common_SearchTerm_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.MemberOrchard_Status_InvalidValue]:
+    'Invalid list filters. Reset the filters and try again.',
+  [API_ERROR_CODES.FruitType_AlreadyActive]: 'The status has already changed. Reload the record.',
+  [API_ERROR_CODES.FruitType_AlreadyInactive]: 'The status has already changed. Reload the record.',
+  [API_ERROR_CODES.FruitType_Code_Required]: 'This field is required.',
+  [API_ERROR_CODES.FruitType_Code_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.FruitType_CodeAlreadyExists]: 'This code is already in use.',
+  [API_ERROR_CODES.FruitType_Description_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.FruitType_Id_Required]: 'This field is required.',
+  [API_ERROR_CODES.FruitType_IsActive_Required]: 'This field is required.',
+  [API_ERROR_CODES.FruitType_Name_Required]: 'This field is required.',
+  [API_ERROR_CODES.FruitType_Name_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.FruitType_NameAlreadyExists]: 'This name is already in use.',
+  [API_ERROR_CODES.FruitType_NotFound]: 'Requested resource not found.',
+  [API_ERROR_CODES.FruitType_RowVersion_InvalidFormat]: 'Reload the record before saving again.',
+  [API_ERROR_CODES.FruitType_RowVersion_Required]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_Address_Required]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_Address_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.MemberOrchard_AlreadyActive]:
+    'The status has already changed. Reload the record.',
+  [API_ERROR_CODES.MemberOrchard_AlreadyInactive]:
+    'The status has already changed. Reload the record.',
+  [API_ERROR_CODES.MemberOrchard_ApproximateArea_OutOfRange]:
+    'Enter a non-negative area with at most four decimal places and no loss of precision.',
+  [API_ERROR_CODES.MemberOrchard_CodeAlreadyExists]: 'This code is already in use.',
+  [API_ERROR_CODES.MemberOrchard_ContactInformation_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.MemberOrchard_Id_Required]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_IsActive_Required]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_NotFound]: 'Requested resource not found.',
+  [API_ERROR_CODES.MemberOrchard_OrchardCode_Required]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_OrchardCode_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.MemberOrchard_OrchardName_Required]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_OrchardName_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.MemberOrchard_Reason_Required]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_Reason_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.MemberOrchard_ReasonRequired]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_RowVersion_InvalidFormat]:
+    'Reload the record before saving again.',
+  [API_ERROR_CODES.MemberOrchard_RowVersion_Required]: 'This field is required.',
+  [API_ERROR_CODES.Unit_AlreadyActive]: 'The status has already changed. Reload the record.',
+  [API_ERROR_CODES.Unit_AlreadyInactive]: 'The status has already changed. Reload the record.',
+  [API_ERROR_CODES.Unit_Code_Required]: 'This field is required.',
+  [API_ERROR_CODES.Unit_Code_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.Unit_CodeAlreadyExists]: 'This code is already in use.',
+  [API_ERROR_CODES.Unit_Description_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.Unit_Id_Required]: 'This field is required.',
+  [API_ERROR_CODES.Unit_IsActive_Required]: 'This field is required.',
+  [API_ERROR_CODES.Unit_Name_Required]: 'This field is required.',
+  [API_ERROR_CODES.Unit_Name_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.Unit_NameAlreadyExists]: 'This name is already in use.',
+  [API_ERROR_CODES.Unit_NotFound]: 'Requested resource not found.',
+  [API_ERROR_CODES.Unit_RowVersion_InvalidFormat]: 'Reload the record before saving again.',
+  [API_ERROR_CODES.Unit_RowVersion_Required]: 'This field is required.',
+  [API_ERROR_CODES.Variety_AlreadyActive]: 'The status has already changed. Reload the record.',
+  [API_ERROR_CODES.Variety_AlreadyInactive]: 'The status has already changed. Reload the record.',
+  [API_ERROR_CODES.Variety_Code_Required]: 'This field is required.',
+  [API_ERROR_CODES.Variety_Code_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.Variety_CodeAlreadyExists]: 'This code is already in use.',
+  [API_ERROR_CODES.Variety_Description_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.Variety_FruitTypeId_Required]: 'This field is required.',
+  [API_ERROR_CODES.Variety_Id_Required]: 'This field is required.',
+  [API_ERROR_CODES.Variety_IsActive_Required]: 'This field is required.',
+  [API_ERROR_CODES.Variety_Name_Required]: 'This field is required.',
+  [API_ERROR_CODES.Variety_Name_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.Variety_NameAlreadyExists]: 'This name is already in use.',
+  [API_ERROR_CODES.Variety_NotFound]: 'Requested resource not found.',
+  [API_ERROR_CODES.Variety_RowVersion_InvalidFormat]: 'Reload the record before saving again.',
+  [API_ERROR_CODES.Variety_RowVersion_Required]: 'This field is required.',
   'Auth.Unauthorized': 'Unauthorized request.',
   'Auth.Forbidden': 'You do not have permission to perform this action.',
   'Auth.RefreshTokenReused': 'Refresh token was reused.',
@@ -24,10 +161,6 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   'User.Username.InvalidFormat': 'Invalid username format.',
   'User.Username.TooShort': 'Username is too short.',
   'User.Username.TooLong': 'Username is too long.',
-  'User.Identifier.Required': 'Username or email is required.',
-  'User.Identifier.InvalidFormat': 'Invalid username or email format.',
-  'User.Identifier.TooShort': 'Username or email is too short.',
-  'User.Identifier.TooLong': 'Username or email is too long.',
   'User.EmailAlreadyExists': 'This email is already in use.',
   'User.Email.Required': 'Email is required.',
   'User.Email.InvalidFormat': 'Invalid email format.',

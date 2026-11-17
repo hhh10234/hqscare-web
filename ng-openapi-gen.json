@@ -4,6 +4,5 @@
   "output": "src/app/core/api",
   "ignoreUnusedModels": false,
   "removeStaleFiles": true,
-  "endOfLineStyle": "lf",
-  "ignoreUnusedModels": false
+  "endOfLineStyle": "lf"
 }
