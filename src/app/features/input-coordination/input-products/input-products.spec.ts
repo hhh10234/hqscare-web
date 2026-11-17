@@ -89,6 +89,7 @@ const row: InputProductDto = {
   productName: 'NPK 16-16-8',
   category: 'Fertilizer',
   purchasePackage: '25 kg bag',
+  rowVersion: '+/8AAQIDBAU=',
   brand: null,
   manufacturer: null,
   activeIngredient: null,

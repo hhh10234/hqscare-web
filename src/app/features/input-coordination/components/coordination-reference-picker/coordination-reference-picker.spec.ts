@@ -30,6 +30,7 @@ const product = {
   productName: 'NPK',
   category: 'Fertilizer',
   purchasePackage: 'Bag',
+  rowVersion: '+/8AAQIDBAU=',
   brand: null,
   manufacturer: null,
   activeIngredient: null,

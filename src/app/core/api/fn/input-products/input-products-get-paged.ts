@@ -14,8 +14,8 @@ export interface InputProductsGetPaged$Params {
   PageNumber?: number;
   PageSize?: number;
   SearchTerm?: string;
-  Status?: MasterDataStatus;
   Category?: string;
+  Status?: MasterDataStatus;
 }
 
 export function inputProductsGetPaged(http: HttpClient, rootUrl: string, params?: InputProductsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInputProductDto>> {
@@ -24,8 +24,8 @@ export function inputProductsGetPaged(http: HttpClient, rootUrl: string, params?
     rb.query('PageNumber', params.PageNumber, {});
     rb.query('PageSize', params.PageSize, {});
     rb.query('SearchTerm', params.SearchTerm, {});
-    rb.query('Status', params.Status, {});
     rb.query('Category', params.Category, {});
+    rb.query('Status', params.Status, {});
   }
 
   return http.request(

@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CreateLocalMaterialRequest } from '../../models/create-local-material-request';
-import { InventoryItemDto } from '../../models/inventory-item-dto';
+import { LocalInventoryItemDto } from '../../models/local-inventory-item-dto';
 
 export interface InventoryItemsCreateLocalMaterial$Params {
   orchardId: string;
       body: CreateLocalMaterialRequest
 }
 
-export function inventoryItemsCreateLocalMaterial(http: HttpClient, rootUrl: string, params: InventoryItemsCreateLocalMaterial$Params, context?: HttpContext): Observable<StrictHttpResponse<InventoryItemDto>> {
+export function inventoryItemsCreateLocalMaterial(http: HttpClient, rootUrl: string, params: InventoryItemsCreateLocalMaterial$Params, context?: HttpContext): Observable<StrictHttpResponse<LocalInventoryItemDto>> {
   const rb = new RequestBuilder(rootUrl, inventoryItemsCreateLocalMaterial.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -27,7 +27,7 @@ export function inventoryItemsCreateLocalMaterial(http: HttpClient, rootUrl: str
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<InventoryItemDto>;
+      return r as StrictHttpResponse<LocalInventoryItemDto>;
     })
   );
 }

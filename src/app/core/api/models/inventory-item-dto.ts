@@ -4,19 +4,23 @@
 import { InventoryItemStatus } from '../models/inventory-item-status';
 import { InventoryItemType } from '../models/inventory-item-type';
 export interface InventoryItemDto {
-  availableQuantity?: number;
-  conversionFactor?: number;
-  id?: string;
-  itemName?: string;
-  itemType?: InventoryItemType;
-  materialAvailableQuantity?: number;
-  memberOrchardId?: string;
-  onHandQuantity?: number;
-  purchasePackage?: (string | null);
-  reservedQuantity?: number;
-  rowVersion?: string;
-  status?: InventoryItemStatus;
-  stockUnitCode?: string;
-  stockUnitId?: string;
-  stockUnitName?: string;
+  availableQuantity: number;
+  conversionFactor: number;
+  damagedQuantity: number;
+  id: string;
+  inputProductId: (string | null);
+  inputProductName: (string | null);
+  itemName: string;
+  itemType: InventoryItemType;
+  lostQuantity: number;
+  onHandQuantity: number;
+  orchardId: string;
+  purchasePackage: (string | null);
+  reservedQuantity: number;
+  retiredQuantity: number;
+  rowVersion: string;
+  status: InventoryItemStatus;
+  stockUnitId: string;
+  stockUnitName: string;
+  weightedAverageCost: (number | null);
 }

@@ -15,6 +15,7 @@ const row: CampaignDraftRow = {
     productName: 'NPK',
     category: 'Fertilizer',
     purchasePackage: 'Bag',
+    rowVersion: '+/8AAQIDBAU=',
     brand: null,
     manufacturer: null,
     activeIngredient: null,
@@ -32,6 +33,34 @@ const row: CampaignDraftRow = {
   offered: '5,25',
 };
 describe('reviewed campaign payload', () => {
+  it('keeps same-name products distinct by ID after reordering without copying product tokens', () => {
+    if (!row.product) throw new Error('The product fixture is required.');
+    const other = {
+      ...row,
+      key: 'other',
+      product: {
+        ...row.product,
+        id: '33333333-3333-4333-8333-333333333333',
+        manufacturer: 'Another manufacturer',
+        rowVersion: 'AQIDBAUGBwg=',
+      },
+    };
+    const result = campaignCreation(info, [other, row], 'vi');
+    expect(result?.items).toEqual([
+      {
+        inputProductId: other.product.id,
+        unitId: row.unit?.id,
+        estimatedUnitPrice: 0,
+        offeredQuantity: null,
+      },
+      {
+        inputProductId: row.product.id,
+        unitId: row.unit?.id,
+        estimatedUnitPrice: 0,
+        offeredQuantity: null,
+      },
+    ]);
+  });
   it('trims text, preserves free pricing and clears irrelevant offers without a conversion factor', () => {
     expect(campaignCreation(info, [row], 'vi')).toEqual({
       campaignName: 'Round',

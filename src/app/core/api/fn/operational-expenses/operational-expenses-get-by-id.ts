@@ -7,18 +7,18 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { InventoryItemDto } from '../../models/inventory-item-dto';
+import { OperationalExpenseDto } from '../../models/operational-expense-dto';
 
-export interface InventoryItemsGetById$Params {
+export interface OperationalExpensesGetById$Params {
   orchardId: string;
-  id: string;
+  expenseId: string;
 }
 
-export function inventoryItemsGetById(http: HttpClient, rootUrl: string, params: InventoryItemsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<InventoryItemDto>> {
-  const rb = new RequestBuilder(rootUrl, inventoryItemsGetById.PATH, 'get');
+export function operationalExpensesGetById(http: HttpClient, rootUrl: string, params: OperationalExpensesGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<OperationalExpenseDto>> {
+  const rb = new RequestBuilder(rootUrl, operationalExpensesGetById.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
-    rb.path('id', params.id, {});
+    rb.path('expenseId', params.expenseId, {});
   }
 
   return http.request(
@@ -26,9 +26,9 @@ export function inventoryItemsGetById(http: HttpClient, rootUrl: string, params:
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<InventoryItemDto>;
+      return r as StrictHttpResponse<OperationalExpenseDto>;
     })
   );
 }
 
-inventoryItemsGetById.PATH = '/api/orchards/{orchardId}/inventory-items/{id}';
+operationalExpensesGetById.PATH = '/api/orchards/{orchardId}/operational-expenses/{expenseId}';

@@ -10,5 +10,6 @@ export interface InputProductDto {
   manufacturer: (string | null);
   productName: string;
   purchasePackage: string;
+  rowVersion: string;
   status: MasterDataStatus;
 }

@@ -11,24 +11,24 @@ import { InventoryItemStatus } from '../../models/inventory-item-status';
 import { InventoryItemType } from '../../models/inventory-item-type';
 import { PaginatedListOfInventoryItemDto } from '../../models/paginated-list-of-inventory-item-dto';
 
-export interface InventoryItemsGetPaged$Params {
+export interface InventoryItemsGetItems$Params {
   orchardId: string;
   pageNumber?: number;
   pageSize?: number;
+  searchTerm?: string;
   itemType?: InventoryItemType;
   status?: InventoryItemStatus;
-  searchTerm?: string;
 }
 
-export function inventoryItemsGetPaged(http: HttpClient, rootUrl: string, params: InventoryItemsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInventoryItemDto>> {
-  const rb = new RequestBuilder(rootUrl, inventoryItemsGetPaged.PATH, 'get');
+export function inventoryItemsGetItems(http: HttpClient, rootUrl: string, params: InventoryItemsGetItems$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInventoryItemDto>> {
+  const rb = new RequestBuilder(rootUrl, inventoryItemsGetItems.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
     rb.query('pageNumber', params.pageNumber, {});
     rb.query('pageSize', params.pageSize, {});
+    rb.query('searchTerm', params.searchTerm, {});
     rb.query('itemType', params.itemType, {});
     rb.query('status', params.status, {});
-    rb.query('searchTerm', params.searchTerm, {});
   }
 
   return http.request(
@@ -41,4 +41,4 @@ export function inventoryItemsGetPaged(http: HttpClient, rootUrl: string, params
   );
 }
 
-inventoryItemsGetPaged.PATH = '/api/orchards/{orchardId}/inventory-items';
+inventoryItemsGetItems.PATH = '/api/orchards/{orchardId}/inventory-items';

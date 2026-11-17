@@ -112,6 +112,12 @@ export const API_ERROR_CODES = {
    */
   CareTask_CompletionReportRequired: 'CareTask.CompletionReportRequired',
   /**
+   * Correction reason exceeds maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: correctionReason exceeds 500 characters after trimming.
+   */
+  CareTask_CorrectionReason_TooLong: 'CareTask.CorrectionReason.TooLong',
+  /**
    * Crop season identifier is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Crop season identifier is missing, null, or empty GUID.
@@ -172,6 +178,12 @@ export const API_ERROR_CODES = {
    */
   CareTask_FromDate_GreaterThanToDate: 'CareTask.FromDate.GreaterThanToDate',
   /**
+   * Execution period start date is outside the supported range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: fromDate is earlier than 2000-01-01 or later than 2100-12-31 on the executed care task list.
+   */
+  CareTask_FromDate_OutOfRange: 'CareTask.FromDate.OutOfRange',
+  /**
    * Care task identifier is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Care task identifier is missing, null, or empty GUID.
@@ -183,6 +195,12 @@ export const API_ERROR_CODES = {
    * Conditions: Attempting to release a material reservation quantity greater than the item's current ReservedQuantity.
    */
   CareTask_InsufficientMaterialReservation: 'CareTask.InsufficientMaterialReservation',
+  /**
+   * Labor cost amount, note, or correction reason is outside the supported range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The amount is negative, above 9999999999999999.99, or has more than two decimal places; or the note or correction reason exceeds 500 characters after trimming.
+   */
+  CareTask_InvalidLaborCost: 'CareTask.InvalidLaborCost',
   /**
    * Planned resource quantity is invalid.
    * HTTP 400 | Default location hint: errorCode
@@ -220,6 +238,30 @@ export const API_ERROR_CODES = {
    */
   CareTask_InvitationNotAllowed: 'CareTask.InvitationNotAllowed',
   /**
+   * A reason is required when correcting a recorded labor cost.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The care task already has a recorded labor cost and the correction reason is empty or whitespace.
+   */
+  CareTask_LaborCostCorrectionReasonRequired: 'CareTask.LaborCostCorrectionReasonRequired',
+  /**
+   * Labor cost can only be recorded for an executed care task.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to record or correct the labor cost while CareTaskStatus is Scheduled, InProgress, or Cancelled.
+   */
+  CareTask_LaborCostNotAllowed: 'CareTask.LaborCostNotAllowed',
+  /**
+   * Labor cost note exceeds maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: laborCostNote exceeds 500 characters after trimming.
+   */
+  CareTask_LaborCostNote_TooLong: 'CareTask.LaborCostNote.TooLong',
+  /**
+   * The corrected labor cost and note equal the recorded values.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The care task already has a recorded labor cost and both the amount and the normalized note are unchanged.
+   */
+  CareTask_LaborCostUnchanged: 'CareTask.LaborCostUnchanged',
+  /**
    * Member orchard identifier is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Member orchard identifier is missing, null, or empty GUID.
@@ -249,6 +291,12 @@ export const API_ERROR_CODES = {
    * Conditions: A user who is not the owner of the member orchard attempts to verify or request rework on a care task.
    */
   CareTask_OnlyOwnerCanVerify: 'CareTask.OnlyOwnerCanVerify',
+  /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route orchard identifier is an empty GUID.
+   */
+  CareTask_OrchardId_Required: 'CareTask.OrchardId.Required',
   /**
    * Page number is out of range.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -310,6 +358,12 @@ export const API_ERROR_CODES = {
    */
   CareTask_RowVersion_Invalid: 'CareTask.RowVersion.Invalid',
   /**
+   * Row version has an invalid format.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: rowVersion is not exactly eight bytes.
+   */
+  CareTask_RowVersion_InvalidFormat: 'CareTask.RowVersion.InvalidFormat',
+  /**
    * Row version concurrency token is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Row version is missing, null, empty, or whitespace when mutating a care task.
@@ -330,7 +384,7 @@ export const API_ERROR_CODES = {
   /**
    * Care task status filter is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: Status value is not a valid CareTaskStatus enum member.
+   * Conditions: Status value is not a valid CareTaskStatus enum member, or, on the executed care task list, is neither Completed nor Verified.
    */
   CareTask_Status_InvalidValue: 'CareTask.Status.InvalidValue',
   /**
@@ -364,11 +418,29 @@ export const API_ERROR_CODES = {
    */
   CareTask_TaskType_InvalidValue: 'CareTask.TaskType.InvalidValue',
   /**
+   * Execution period end date is outside the supported range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: toDate is earlier than 2000-01-01 or later than 2100-12-31 on the executed care task list.
+   */
+  CareTask_ToDate_OutOfRange: 'CareTask.ToDate.OutOfRange',
+  /**
    * Reusable tool reconciliation quantities do not equal planned quantity.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: During verification, ReturnedQuantity + DamagedQuantity + LostQuantity does not equal PlannedQuantity for a tool resource.
    */
   CareTask_ToolQuantityMismatch: 'CareTask.ToolQuantityMismatch',
+  /**
+   * Total labor cost is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: totalLaborCost is negative, above 9999999999999999.99, or has more than two decimal places.
+   */
+  CareTask_TotalLaborCost_OutOfRange: 'CareTask.TotalLaborCost.OutOfRange',
+  /**
+   * Total labor cost is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: totalLaborCost is missing or null.
+   */
+  CareTask_TotalLaborCost_Required: 'CareTask.TotalLaborCost.Required',
   /**
    * Corrective care task requires a chosen treatment and an active finding.
    * HTTP 400 | Default location hint: errorCode
@@ -417,6 +489,12 @@ export const API_ERROR_CODES = {
    * Conditions: The route exists but does not support the requested HTTP method (e.g. POST to a GET-only endpoint).
    */
   Common_MethodNotAllowed: 'Common.MethodNotAllowed',
+  /**
+   * Page is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The pagination object is null.
+   */
+  Common_Page_Required: 'Common.Page.Required',
   /**
    * Page number must be greater than or equal to 1 and offset must not overflow.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -1825,6 +1903,12 @@ export const API_ERROR_CODES = {
    */
   InputHandover_TargetOrchardId_Required: 'InputHandover.TargetOrchardId.Required',
   /**
+   * Active ingredient exceeds the maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed active ingredient exceeds 250 characters; optional.
+   */
+  InputProduct_ActiveIngredient_TooLong: 'InputProduct.ActiveIngredient.TooLong',
+  /**
    * The input product is already active.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to activate an input product that is already in Active status.
@@ -1837,23 +1921,95 @@ export const API_ERROR_CODES = {
    */
   InputProduct_AlreadyInactive: 'InputProduct.AlreadyInactive',
   /**
+   * Brand exceeds the maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed brand exceeds 100 characters; brand is optional.
+   */
+  InputProduct_Brand_TooLong: 'InputProduct.Brand.TooLong',
+  /**
+   * Category is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Category is missing, empty, or whitespace.
+   */
+  InputProduct_Category_Required: 'InputProduct.Category.Required',
+  /**
    * Category exceeds the maximum length.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: The category filter exceeds 50 characters.
+   * Conditions: Trimmed category exceeds 50 characters (also used by the list category filter).
    */
   InputProduct_Category_TooLong: 'InputProduct.Category.TooLong',
   /**
    * Input product identifier is required.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: The target identifier is an empty GUID.
+   * Conditions: The route identifier is an empty GUID.
    */
   InputProduct_Id_Required: 'InputProduct.Id.Required',
+  /**
+   * The input product is in use and cannot be deleted.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Deleting an input product that is referenced by an input campaign item or an orchard inventory item, including a reference added while the delete is being saved.
+   */
+  InputProduct_InUse: 'InputProduct.InUse',
+  /**
+   * Active status is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The isActive field is missing or null.
+   */
+  InputProduct_IsActive_Required: 'InputProduct.IsActive.Required',
+  /**
+   * Manufacturer exceeds the maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed manufacturer exceeds 150 characters; manufacturer is optional.
+   */
+  InputProduct_Manufacturer_TooLong: 'InputProduct.Manufacturer.TooLong',
+  /**
+   * An input product with the same name and manufacturer already exists.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Another input product, including an inactive one, has the same trimmed product name and the same manufacturer; two products without a manufacturer also collide.
+   */
+  InputProduct_NameAlreadyExists: 'InputProduct.NameAlreadyExists',
   /**
    * The input product was not found.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The requested input product ID does not exist in the database.
    */
   InputProduct_NotFound: 'InputProduct.NotFound',
+  /**
+   * Product name is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Product name is missing, empty, or whitespace.
+   */
+  InputProduct_ProductName_Required: 'InputProduct.ProductName.Required',
+  /**
+   * Product name exceeds the maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed product name exceeds 150 characters.
+   */
+  InputProduct_ProductName_TooLong: 'InputProduct.ProductName.TooLong',
+  /**
+   * Purchase package is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Purchase package is missing, empty, or whitespace.
+   */
+  InputProduct_PurchasePackage_Required: 'InputProduct.PurchasePackage.Required',
+  /**
+   * Purchase package exceeds the maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed purchase package exceeds 100 characters.
+   */
+  InputProduct_PurchasePackage_TooLong: 'InputProduct.PurchasePackage.TooLong',
+  /**
+   * Row version has an invalid length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The decoded version does not contain exactly eight bytes.
+   */
+  InputProduct_RowVersion_InvalidFormat: 'InputProduct.RowVersion.InvalidFormat',
+  /**
+   * Row version is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The original version is missing, null, or empty.
+   */
+  InputProduct_RowVersion_Required: 'InputProduct.RowVersion.Required',
   /**
    * Status is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -1885,11 +2041,29 @@ export const API_ERROR_CODES = {
    */
   Inspection_NotFound: 'Inspection.NotFound',
   /**
+   * Physical count equals the recorded on-hand quantity.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: physicalQuantity equals the current OnHandQuantity, so the adjustment would not change stock.
+   */
+  InventoryItem_AdjustmentNoChange: 'InventoryItem.AdjustmentNoChange',
+  /**
    * Adjustment reason is required.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Attempting to record a stock adjustment without providing a mandatory reason.
    */
   InventoryItem_AdjustmentReasonRequired: 'InventoryItem.AdjustmentReasonRequired',
+  /**
+   * Derived stock adjustment quantity or amount is out of range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Current on-hand quantity, adjustment delta, weighted average cost, or valued amount exceeds storage bounds or precision limits.
+   */
+  InventoryItem_AdjustmentValueOutOfRange: 'InventoryItem.AdjustmentValueOutOfRange',
+  /**
+   * Inventory item is already active.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to reactivate an inventory item that is already in Active status.
+   */
+  InventoryItem_AlreadyActive: 'InventoryItem.AlreadyActive',
   /**
    * Inventory item is already retired.
    * HTTP 409 | Default location hint: errorCode
@@ -1897,9 +2071,21 @@ export const API_ERROR_CODES = {
    */
   InventoryItem_AlreadyRetired: 'InventoryItem.AlreadyRetired',
   /**
-   * Conversion factor exceeds maximum range.
+   * Amount is out of range.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: Conversion factor exceeds 99999999999999.9999.
+   * Conditions: amount is negative, exceeds 9999999999999999.99, or has more than two decimal places.
+   */
+  InventoryItem_Amount_OutOfRange: 'InventoryItem.Amount.OutOfRange',
+  /**
+   * Amount is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: amount is missing or null.
+   */
+  InventoryItem_Amount_Required: 'InventoryItem.Amount.Required',
+  /**
+   * Conversion factor is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Not greater than zero, greater than 99999999999999.9999, or more than four decimal places.
    */
   InventoryItem_ConversionFactor_OutOfRange: 'InventoryItem.ConversionFactor.OutOfRange',
   /**
@@ -1921,6 +2107,42 @@ export const API_ERROR_CODES = {
    * Conditions: Conversion factor is explicitly null in material request.
    */
   InventoryItem_ConversionFactor_Required: 'InventoryItem.ConversionFactor.Required',
+  /**
+   * Period start date is outside the supported range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: fromDate is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  InventoryItem_FromDate_OutOfRange: 'InventoryItem.FromDate.OutOfRange',
+  /**
+   * Source tool status is not a supported value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: fromStatus is not a defined ToolStatusTransitionPool value.
+   */
+  InventoryItem_FromStatus_InvalidValue: 'InventoryItem.FromStatus.InvalidValue',
+  /**
+   * Source tool status is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: fromStatus is missing or null.
+   */
+  InventoryItem_FromStatus_Required: 'InventoryItem.FromStatus.Required',
+  /**
+   * Inventory item identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route item identifier is an empty GUID.
+   */
+  InventoryItem_Id_Required: 'InventoryItem.Id.Required',
+  /**
+   * Input product identifier is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: inputProductId is provided as an empty GUID (omit or send null for a local item).
+   */
+  InventoryItem_InputProductId_InvalidValue: 'InventoryItem.InputProductId.InvalidValue',
+  /**
+   * Shared product is inactive and cannot be newly mapped.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Creating an item mapped to an inactive shared input product, or changing an item's mapping to one.
+   */
+  InventoryItem_InputProductInactive: 'InventoryItem.InputProductInactive',
   /**
    * Insufficient source pool quantity.
    * HTTP 400 | Default location hint: errorCode
@@ -1964,6 +2186,12 @@ export const API_ERROR_CODES = {
    */
   InventoryItem_InvalidTransition: 'InventoryItem.InvalidTransition',
   /**
+   * Active status is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The isActive field is missing or null.
+   */
+  InventoryItem_IsActive_Required: 'InventoryItem.IsActive.Required',
+  /**
    * Inventory item identifier is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: The inventory item ID is Guid.Empty.
@@ -1972,13 +2200,13 @@ export const API_ERROR_CODES = {
   /**
    * Item name is required.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: Item name is missing, empty, or whitespace.
+   * Conditions: Missing, empty, or whitespace.
    */
   InventoryItem_ItemName_Required: 'InventoryItem.ItemName.Required',
   /**
    * Item name exceeds maximum length.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: Item name length exceeds 150 characters.
+   * Conditions: Trimmed value exceeds 150 characters.
    */
   InventoryItem_ItemName_TooLong: 'InventoryItem.ItemName.TooLong',
   /**
@@ -1988,11 +2216,23 @@ export const API_ERROR_CODES = {
    */
   InventoryItem_ItemNameRequired: 'InventoryItem.ItemNameRequired',
   /**
-   * Item type filter is invalid.
+   * Retired inventory item cannot be modified.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to change the definition of an inventory item in Retired status.
+   */
+  InventoryItem_ItemRetired: 'InventoryItem.ItemRetired',
+  /**
+   * Item type is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: Item type value is not a valid InventoryItemType enum value.
+   * Conditions: itemType (body or list filter) is outside ConsumableMaterial and ReusableTool.
    */
   InventoryItem_ItemType_InvalidValue: 'InventoryItem.ItemType.InvalidValue',
+  /**
+   * Item type is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: itemType is missing or null when creating an item.
+   */
+  InventoryItem_ItemType_Required: 'InventoryItem.ItemType.Required',
   /**
    * Physical stock count cannot be negative.
    * HTTP 400 | Default location hint: errorCode
@@ -2006,11 +2246,47 @@ export const API_ERROR_CODES = {
    */
   InventoryItem_NotFound: 'InventoryItem.NotFound',
   /**
+   * Note is required when the adjustment reason is Other.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: reason is Other and note is missing, empty, or whitespace.
+   */
+  InventoryItem_Note_RequiredForOtherReason: 'InventoryItem.Note.RequiredForOtherReason',
+  /**
+   * Note exceeds maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed note exceeds 500 characters.
+   */
+  InventoryItem_Note_TooLong: 'InventoryItem.Note.TooLong',
+  /**
    * Orchard identifier is required.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: The orchard ID is Guid.Empty.
+   * Conditions: The route orchard identifier is an empty GUID.
    */
   InventoryItem_OrchardId_Required: 'InventoryItem.OrchardId.Required',
+  /**
+   * Package price is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: packagePrice is not greater than zero, exceeds 99999999999999.9999, or has more than four decimal places.
+   */
+  InventoryItem_PackagePrice_OutOfRange: 'InventoryItem.PackagePrice.OutOfRange',
+  /**
+   * Package price is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: packagePrice is missing or null.
+   */
+  InventoryItem_PackagePrice_Required: 'InventoryItem.PackagePrice.Required',
+  /**
+   * Package quantity is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: packageQuantity is not greater than zero, exceeds 99999999999999.9999, or has more than four decimal places.
+   */
+  InventoryItem_PackageQuantity_OutOfRange: 'InventoryItem.PackageQuantity.OutOfRange',
+  /**
+   * Package quantity is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: packageQuantity is missing or null.
+   */
+  InventoryItem_PackageQuantity_Required: 'InventoryItem.PackageQuantity.Required',
   /**
    * Page number is out of range.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -2024,11 +2300,95 @@ export const API_ERROR_CODES = {
    */
   InventoryItem_PageSize_OutOfRange: 'InventoryItem.PageSize.OutOfRange',
   /**
+   * Physical quantity is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: physicalQuantity is negative, exceeds 99999999999999.9999, or has more than four decimal places.
+   */
+  InventoryItem_PhysicalQuantity_OutOfRange: 'InventoryItem.PhysicalQuantity.OutOfRange',
+  /**
+   * Physical quantity is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: physicalQuantity is missing or null.
+   */
+  InventoryItem_PhysicalQuantity_Required: 'InventoryItem.PhysicalQuantity.Required',
+  /**
+   * Shared product is already mapped to another item of the orchard.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Creating or updating an item with a shared input product that another item of the same orchard (active or retired) already maps, including a concurrent write rejected by UQ_InventoryItem_Orchard_Product.
+   */
+  InventoryItem_ProductAlreadyMapped: 'InventoryItem.ProductAlreadyMapped',
+  /**
    * Purchase package exceeds maximum length.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: Purchase package length exceeds 100 characters.
+   * Conditions: Trimmed value exceeds 100 characters; optional.
    */
   InventoryItem_PurchasePackage_TooLong: 'InventoryItem.PurchasePackage.TooLong',
+  /**
+   * Purchase timestamp is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: purchasedAt is DateTimeOffset.MinValue in UTC or later than current system time.
+   */
+  InventoryItem_PurchasedAt_OutOfRange: 'InventoryItem.PurchasedAt.OutOfRange',
+  /**
+   * Purchase timestamp is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: purchasedAt is missing or null.
+   */
+  InventoryItem_PurchasedAt_Required: 'InventoryItem.PurchasedAt.Required',
+  /**
+   * Quantity is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: quantity is not greater than zero or exceeds Int32.MaxValue.
+   */
+  InventoryItem_Quantity_OutOfRange: 'InventoryItem.Quantity.OutOfRange',
+  /**
+   * Quantity is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: quantity is missing or null.
+   */
+  InventoryItem_Quantity_Required: 'InventoryItem.Quantity.Required',
+  /**
+   * Adjustment reason is not a supported value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: reason is not a defined StockAdjustmentReason value.
+   */
+  InventoryItem_Reason_InvalidValue: 'InventoryItem.Reason.InvalidValue',
+  /**
+   * Adjustment reason is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: reason is missing or null.
+   */
+  InventoryItem_Reason_Required: 'InventoryItem.Reason.Required',
+  /**
+   * Derived stock receipt quantity, price, or cost is out of range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Derived stock quantity, unit price, total amount, or weighted average cost exceeds storage bounds or precision limits.
+   */
+  InventoryItem_ReceiptValueOutOfRange: 'InventoryItem.ReceiptValueOutOfRange',
+  /**
+   * Receipt timestamp is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: receivedAt is DateTimeOffset.MinValue in UTC or later than current system time.
+   */
+  InventoryItem_ReceivedAt_OutOfRange: 'InventoryItem.ReceivedAt.OutOfRange',
+  /**
+   * Receipt timestamp is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: receivedAt is missing or null.
+   */
+  InventoryItem_ReceivedAt_Required: 'InventoryItem.ReceivedAt.Required',
+  /**
+   * Row version has an invalid length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The decoded version does not contain exactly eight bytes.
+   */
+  InventoryItem_RowVersion_InvalidFormat: 'InventoryItem.RowVersion.InvalidFormat',
+  /**
+   * Row version is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The original version is missing, null, or empty.
+   */
+  InventoryItem_RowVersion_Required: 'InventoryItem.RowVersion.Required',
   /**
    * Search term exceeds maximum length.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -2036,29 +2396,120 @@ export const API_ERROR_CODES = {
    */
   InventoryItem_SearchTerm_TooLong: 'InventoryItem.SearchTerm.TooLong',
   /**
-   * Status filter is invalid.
+   * Movement source type is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: Status value is not a valid InventoryItemStatus enum value.
+   * Conditions: sourceType is not MovementSourceType.PrivatePurchase or is an undefined enum value.
+   */
+  InventoryItem_SourceType_InvalidValue: 'InventoryItem.SourceType.InvalidValue',
+  /**
+   * Movement source type is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: sourceType is missing or null.
+   */
+  InventoryItem_SourceType_Required: 'InventoryItem.SourceType.Required',
+  /**
+   * Status is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The optional status filter is outside Active and Retired.
    */
   InventoryItem_Status_InvalidValue: 'InventoryItem.Status.InvalidValue',
   /**
    * Stock unit identifier is required.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: The stock unit ID is Guid.Empty.
+   * Conditions: stockUnitId is missing or an empty GUID.
    */
   InventoryItem_StockUnitId_Required: 'InventoryItem.StockUnitId.Required',
   /**
-   * The referenced stock unit is inactive.
-   * HTTP 400 | Default location hint: errorCode
-   * Conditions: Attempting to create an inventory item with an inactive stock unit.
+   * Stock unit is inactive and cannot be newly selected.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Creating an item with an inactive stock unit, or changing an item's stock unit to one.
    */
   InventoryItem_StockUnitInactive: 'InventoryItem.StockUnitInactive',
+  /**
+   * Period end date is before the start date.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Both fromDate and toDate are supplied within the supported range and toDate is earlier than fromDate.
+   */
+  InventoryItem_ToDate_BeforeFromDate: 'InventoryItem.ToDate.BeforeFromDate',
+  /**
+   * Period end date is outside the supported range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: toDate is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  InventoryItem_ToDate_OutOfRange: 'InventoryItem.ToDate.OutOfRange',
+  /**
+   * Destination tool status is not a supported value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: toStatus is not a defined ToolStatusTransitionPool value.
+   */
+  InventoryItem_ToStatus_InvalidValue: 'InventoryItem.ToStatus.InvalidValue',
+  /**
+   * Destination tool status is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: toStatus is missing or null.
+   */
+  InventoryItem_ToStatus_Required: 'InventoryItem.ToStatus.Required',
+  /**
+   * Derived tool purchase quantity, price, or amount is out of range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Derived available quantity, unit price, or storage precision exceeds bounds, or amount preservation fails before mutation.
+   */
+  InventoryItem_ToolPurchaseValueOutOfRange: 'InventoryItem.ToolPurchaseValueOutOfRange',
+  /**
+   * Tool status pool quantity is out of range.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The current source or destination pool is negative, exceeds 99999999999999.9999, or has more than four decimal places, or the destination pool plus the moved quantity exceeds 99999999999999.9999.
+   */
+  InventoryItem_ToolStatusValueOutOfRange: 'InventoryItem.ToolStatusValueOutOfRange',
   /**
    * Stock unit cannot be changed after movements.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to modify stock unit of an inventory item that already has recorded movements.
    */
   InventoryItem_UnitCannotBeChanged: 'InventoryItem.UnitCannotBeChanged',
+  /**
+   * Crop season filter is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The cropSeasonId query parameter is an empty GUID.
+   */
+  MaterialConsumption_CropSeasonId_InvalidValue: 'MaterialConsumption.CropSeasonId.InvalidValue',
+  /**
+   * Start date is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The start date is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  MaterialConsumption_FromDate_OutOfRange: 'MaterialConsumption.FromDate.OutOfRange',
+  /**
+   * Inventory item filter is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The inventoryItemId query parameter is an empty GUID.
+   */
+  MaterialConsumption_InventoryItemId_InvalidValue:
+    'MaterialConsumption.InventoryItemId.InvalidValue',
+  /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route orchard identifier is missing, null, or an empty GUID.
+   */
+  MaterialConsumption_OrchardId_Required: 'MaterialConsumption.OrchardId.Required',
+  /**
+   * End date must not be before the start date.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Both dates are present and in range and the end date is earlier than the start date.
+   */
+  MaterialConsumption_ToDate_BeforeFromDate: 'MaterialConsumption.ToDate.BeforeFromDate',
+  /**
+   * End date is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The end date is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  MaterialConsumption_ToDate_OutOfRange: 'MaterialConsumption.ToDate.OutOfRange',
+  /**
+   * Zone filter is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The zoneId query parameter is an empty GUID.
+   */
+  MaterialConsumption_ZoneId_InvalidValue: 'MaterialConsumption.ZoneId.InvalidValue',
   /**
    * Address is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -2258,11 +2709,89 @@ export const API_ERROR_CODES = {
    */
   Notification_NotFound: 'Notification.NotFound',
   /**
+   * Start date is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The start date is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  OperationalCostSummary_FromDate_OutOfRange: 'OperationalCostSummary.FromDate.OutOfRange',
+  /**
+   * Start date is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The fromDate query parameter is missing.
+   */
+  OperationalCostSummary_FromDate_Required: 'OperationalCostSummary.FromDate.Required',
+  /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route orchard identifier is missing, null, or an empty GUID.
+   */
+  OperationalCostSummary_OrchardId_Required: 'OperationalCostSummary.OrchardId.Required',
+  /**
+   * Cost summary scope is not a supported value.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The scope is a number outside the CostSummaryScope enum.
+   */
+  OperationalCostSummary_Scope_InvalidValue: 'OperationalCostSummary.Scope.InvalidValue',
+  /**
+   * Cost summary scope is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The scope query parameter is missing.
+   */
+  OperationalCostSummary_Scope_Required: 'OperationalCostSummary.Scope.Required',
+  /**
+   * Target identifier is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The targetId query parameter is an empty GUID.
+   */
+  OperationalCostSummary_TargetId_InvalidValue: 'OperationalCostSummary.TargetId.InvalidValue',
+  /**
+   * End date must not be before the start date.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Both dates are in range and the end date is earlier than the start date.
+   */
+  OperationalCostSummary_ToDate_BeforeFromDate: 'OperationalCostSummary.ToDate.BeforeFromDate',
+  /**
+   * End date is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The end date is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  OperationalCostSummary_ToDate_OutOfRange: 'OperationalCostSummary.ToDate.OutOfRange',
+  /**
+   * End date is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The toDate query parameter is missing.
+   */
+  OperationalCostSummary_ToDate_Required: 'OperationalCostSummary.ToDate.Required',
+  /**
+   * Expense amount is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Expense amount is less than or equal to 0, exceeds 9999999999999999.99, or has more than two decimal places.
+   */
+  OperationalExpense_Amount_OutOfRange: 'OperationalExpense.Amount.OutOfRange',
+  /**
+   * Expense amount is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Expense amount is missing or null.
+   */
+  OperationalExpense_Amount_Required: 'OperationalExpense.Amount.Required',
+  /**
    * RelatedCareTask entity ID does not match RelatedCareTaskId.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: The provided CareTask entity has an Id that differs from RelatedCareTaskId.
    */
   OperationalExpense_CareTaskMismatch: 'OperationalExpense.CareTaskMismatch',
+  /**
+   * Expense category is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Expense category value is not a defined ExpenseCategory enum member.
+   */
+  OperationalExpense_Category_InvalidValue: 'OperationalExpense.Category.InvalidValue',
+  /**
+   * Expense category is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Expense category is missing or null.
+   */
+  OperationalExpense_Category_Required: 'OperationalExpense.Category.Required',
   /**
    * Expense category cannot be empty.
    * HTTP 400 | Default location hint: errorCode
@@ -2270,17 +2799,54 @@ export const API_ERROR_CODES = {
    */
   OperationalExpense_CategoryRequired: 'OperationalExpense.CategoryRequired',
   /**
+   * RelatedCropSeason entity ID does not match RelatedCropSeasonId.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The provided CropSeason entity has an Id that differs from RelatedCropSeasonId.
+   */
+  OperationalExpense_CropSeasonMismatch: 'OperationalExpense.CropSeasonMismatch',
+  /**
+   * The orchard of the related crop season cannot be verified.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The provided CropSeason entity has neither its Zone nor its BaselineLifecycle loaded.
+   */
+  OperationalExpense_CropSeasonOrchardUnverifiable:
+    'OperationalExpense.CropSeasonOrchardUnverifiable',
+  /**
    * Operational expense cannot be linked to a care task belonging to a different orchard.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: The linked CareTask belongs to a MemberOrchardId different from the operational expense's MemberOrchardId.
    */
   OperationalExpense_CrossOrchardCareTask: 'OperationalExpense.CrossOrchardCareTask',
   /**
+   * Operational expense cannot be linked to a zone belonging to a different orchard.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The linked Zone belongs to a MemberOrchardId different from the operational expense's MemberOrchardId.
+   */
+  OperationalExpense_CrossOrchardZone: 'OperationalExpense.CrossOrchardZone',
+  /**
    * Linking to care tasks is deferred and not supported in Batch 4.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Attempting to specify non-null RelatedCareTaskId before Batch 5.
    */
   OperationalExpense_DeferredTargetNotSupported: 'OperationalExpense.DeferredTargetNotSupported',
+  /**
+   * Expense date is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Expense date is missing or null.
+   */
+  OperationalExpense_ExpenseDate_Required: 'OperationalExpense.ExpenseDate.Required',
+  /**
+   * From date filter is outside the supported range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: From date filter is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  OperationalExpense_FromDate_OutOfRange: 'OperationalExpense.FromDate.OutOfRange',
+  /**
+   * Operational expense identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The operational expense identifier is missing, null, or an empty GUID.
+   */
+  OperationalExpense_Id_Required: 'OperationalExpense.Id.Required',
   /**
    * Operational expense amount must be greater than zero.
    * HTTP 400 | Default location hint: errorCode
@@ -2294,11 +2860,86 @@ export const API_ERROR_CODES = {
    */
   OperationalExpense_NotFound: 'OperationalExpense.NotFound',
   /**
+   * Expense note exceeds maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Expense note exceeds 500 characters after trimming.
+   */
+  OperationalExpense_Note_TooLong: 'OperationalExpense.Note.TooLong',
+  /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route orchard identifier is missing, null, or an empty GUID.
+   */
+  OperationalExpense_OrchardId_Required: 'OperationalExpense.OrchardId.Required',
+  /**
+   * Operational expense cannot be linked to a cancelled care task.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The linked CareTask has status Cancelled.
+   */
+  OperationalExpense_RelatedCareTaskCancelled: 'OperationalExpense.RelatedCareTaskCancelled',
+  /**
+   * Related care task identifier is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Related care task identifier is provided as an empty GUID.
+   */
+  OperationalExpense_RelatedCareTaskId_InvalidValue:
+    'OperationalExpense.RelatedCareTaskId.InvalidValue',
+  /**
    * Related care task entity is required when RelatedCareTaskId is specified.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Attempting to create an operational expense with a non-null RelatedCareTaskId without providing the CareTask entity.
    */
   OperationalExpense_RelatedCareTaskRequired: 'OperationalExpense.RelatedCareTaskRequired',
+  /**
+   * Related crop season identifier is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Related crop season identifier is provided as an empty GUID.
+   */
+  OperationalExpense_RelatedCropSeasonId_InvalidValue:
+    'OperationalExpense.RelatedCropSeasonId.InvalidValue',
+  /**
+   * Related crop season entity is required when RelatedCropSeasonId is specified.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create an operational expense with a non-null RelatedCropSeasonId without providing the CropSeason entity.
+   */
+  OperationalExpense_RelatedCropSeasonRequired: 'OperationalExpense.RelatedCropSeasonRequired',
+  /**
+   * Multiple related targets are not allowed.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: More than one related link (care task, zone, or crop season) is provided for the operational expense.
+   */
+  OperationalExpense_RelatedTarget_MultipleNotAllowed:
+    'OperationalExpense.RelatedTarget.MultipleNotAllowed',
+  /**
+   * Related zone identifier is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Related zone identifier is provided as an empty GUID.
+   */
+  OperationalExpense_RelatedZoneId_InvalidValue: 'OperationalExpense.RelatedZoneId.InvalidValue',
+  /**
+   * Related zone entity is required when RelatedZoneId is specified.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to create an operational expense with a non-null RelatedZoneId without providing the Zone entity.
+   */
+  OperationalExpense_RelatedZoneRequired: 'OperationalExpense.RelatedZoneRequired',
+  /**
+   * To date cannot be earlier than from date.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: To date filter is earlier than from date filter when both dates are within the supported range.
+   */
+  OperationalExpense_ToDate_BeforeFromDate: 'OperationalExpense.ToDate.BeforeFromDate',
+  /**
+   * To date filter is outside the supported range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: To date filter is earlier than 2000-01-01 or later than 2100-12-31.
+   */
+  OperationalExpense_ToDate_OutOfRange: 'OperationalExpense.ToDate.OutOfRange',
+  /**
+   * RelatedZone entity ID does not match RelatedZoneId.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The provided Zone entity has an Id that differs from RelatedZoneId.
+   */
+  OperationalExpense_ZoneMismatch: 'OperationalExpense.ZoneMismatch',
   /**
    * Boundary changes are forbidden when updating administrative orchard information.
    * HTTP 403 | Default location hint: errorCode
@@ -4473,12 +5114,16 @@ export const ROOT_ERROR_CODES = {
   CareTask_DetailsLockedAfterStart: 'CareTask.DetailsLockedAfterStart',
   CareTask_DuplicateAssignment: 'CareTask.DuplicateAssignment',
   CareTask_InsufficientMaterialReservation: 'CareTask.InsufficientMaterialReservation',
+  CareTask_InvalidLaborCost: 'CareTask.InvalidLaborCost',
   CareTask_InvalidPlannedQuantity: 'CareTask.InvalidPlannedQuantity',
   CareTask_InvalidResourceQuantity: 'CareTask.InvalidResourceQuantity',
   CareTask_InvalidStatusTransition: 'CareTask.InvalidStatusTransition',
   CareTask_InvalidStructuralAdjustmentInterval: 'CareTask.InvalidStructuralAdjustmentInterval',
   CareTask_InvitationInvalid: 'CareTask.InvitationInvalid',
   CareTask_InvitationNotAllowed: 'CareTask.InvitationNotAllowed',
+  CareTask_LaborCostCorrectionReasonRequired: 'CareTask.LaborCostCorrectionReasonRequired',
+  CareTask_LaborCostNotAllowed: 'CareTask.LaborCostNotAllowed',
+  CareTask_LaborCostUnchanged: 'CareTask.LaborCostUnchanged',
   CareTask_NotFound: 'CareTask.NotFound',
   CareTask_OnlyOwnerCanVerify: 'CareTask.OnlyOwnerCanVerify',
   CareTask_PastExecutionDateNotAllowed: 'CareTask.PastExecutionDateNotAllowed',
@@ -4616,13 +5261,19 @@ export const ROOT_ERROR_CODES = {
   InputHandover_ReceivedQuantityRequired: 'InputHandover.ReceivedQuantityRequired',
   InputProduct_AlreadyActive: 'InputProduct.AlreadyActive',
   InputProduct_AlreadyInactive: 'InputProduct.AlreadyInactive',
+  InputProduct_InUse: 'InputProduct.InUse',
+  InputProduct_NameAlreadyExists: 'InputProduct.NameAlreadyExists',
   InputProduct_NotFound: 'InputProduct.NotFound',
   Inspection_CrossOrchardTarget: 'Inspection.CrossOrchardTarget',
   Inspection_FutureDateNotAllowed: 'Inspection.FutureDateNotAllowed',
   Inspection_InvalidScope: 'Inspection.InvalidScope',
   Inspection_NotFound: 'Inspection.NotFound',
+  InventoryItem_AdjustmentNoChange: 'InventoryItem.AdjustmentNoChange',
   InventoryItem_AdjustmentReasonRequired: 'InventoryItem.AdjustmentReasonRequired',
+  InventoryItem_AdjustmentValueOutOfRange: 'InventoryItem.AdjustmentValueOutOfRange',
+  InventoryItem_AlreadyActive: 'InventoryItem.AlreadyActive',
   InventoryItem_AlreadyRetired: 'InventoryItem.AlreadyRetired',
+  InventoryItem_InputProductInactive: 'InventoryItem.InputProductInactive',
   InventoryItem_InsufficientSourcePool: 'InventoryItem.InsufficientSourcePool',
   InventoryItem_InvalidConversionFactor: 'InventoryItem.InvalidConversionFactor',
   InventoryItem_InvalidItemType: 'InventoryItem.InvalidItemType',
@@ -4631,9 +5282,14 @@ export const ROOT_ERROR_CODES = {
   InventoryItem_InvalidToolQuantity: 'InventoryItem.InvalidToolQuantity',
   InventoryItem_InvalidTransition: 'InventoryItem.InvalidTransition',
   InventoryItem_ItemNameRequired: 'InventoryItem.ItemNameRequired',
+  InventoryItem_ItemRetired: 'InventoryItem.ItemRetired',
   InventoryItem_NegativePhysicalCount: 'InventoryItem.NegativePhysicalCount',
   InventoryItem_NotFound: 'InventoryItem.NotFound',
+  InventoryItem_ProductAlreadyMapped: 'InventoryItem.ProductAlreadyMapped',
+  InventoryItem_ReceiptValueOutOfRange: 'InventoryItem.ReceiptValueOutOfRange',
   InventoryItem_StockUnitInactive: 'InventoryItem.StockUnitInactive',
+  InventoryItem_ToolPurchaseValueOutOfRange: 'InventoryItem.ToolPurchaseValueOutOfRange',
+  InventoryItem_ToolStatusValueOutOfRange: 'InventoryItem.ToolStatusValueOutOfRange',
   InventoryItem_UnitCannotBeChanged: 'InventoryItem.UnitCannotBeChanged',
   MemberOrchard_AlreadyActive: 'MemberOrchard.AlreadyActive',
   MemberOrchard_AlreadyHasOwner: 'MemberOrchard.AlreadyHasOwner',
@@ -4651,11 +5307,19 @@ export const ROOT_ERROR_CODES = {
   Notification_NotFound: 'Notification.NotFound',
   OperationalExpense_CareTaskMismatch: 'OperationalExpense.CareTaskMismatch',
   OperationalExpense_CategoryRequired: 'OperationalExpense.CategoryRequired',
+  OperationalExpense_CropSeasonMismatch: 'OperationalExpense.CropSeasonMismatch',
+  OperationalExpense_CropSeasonOrchardUnverifiable:
+    'OperationalExpense.CropSeasonOrchardUnverifiable',
   OperationalExpense_CrossOrchardCareTask: 'OperationalExpense.CrossOrchardCareTask',
+  OperationalExpense_CrossOrchardZone: 'OperationalExpense.CrossOrchardZone',
   OperationalExpense_DeferredTargetNotSupported: 'OperationalExpense.DeferredTargetNotSupported',
   OperationalExpense_InvalidAmount: 'OperationalExpense.InvalidAmount',
   OperationalExpense_NotFound: 'OperationalExpense.NotFound',
+  OperationalExpense_RelatedCareTaskCancelled: 'OperationalExpense.RelatedCareTaskCancelled',
   OperationalExpense_RelatedCareTaskRequired: 'OperationalExpense.RelatedCareTaskRequired',
+  OperationalExpense_RelatedCropSeasonRequired: 'OperationalExpense.RelatedCropSeasonRequired',
+  OperationalExpense_RelatedZoneRequired: 'OperationalExpense.RelatedZoneRequired',
+  OperationalExpense_ZoneMismatch: 'OperationalExpense.ZoneMismatch',
   Orchard_BoundaryModificationForbidden: 'Orchard.BoundaryModificationForbidden',
   OrchardSupplyRequest_InvalidStatusTransition: 'OrchardSupplyRequest.InvalidStatusTransition',
   OrchardSupplyRequest_NotFound: 'OrchardSupplyRequest.NotFound',
@@ -4852,15 +5516,19 @@ export const VALIDATION_ERROR_CODES = {
   Auth_RefreshToken_Required: 'Auth.RefreshToken.Required',
   CareTask_CancellationReason_Required: 'CareTask.CancellationReason.Required',
   CareTask_CancellationReason_TooLong: 'CareTask.CancellationReason.TooLong',
+  CareTask_CorrectionReason_TooLong: 'CareTask.CorrectionReason.TooLong',
   CareTask_CropSeasonId_Required: 'CareTask.CropSeasonId.Required',
   CareTask_CropSeasonStageId_Required: 'CareTask.CropSeasonStageId.Required',
   CareTask_ExecutionDate_Required: 'CareTask.ExecutionDate.Required',
   CareTask_ExecutionMethod_InvalidValue: 'CareTask.ExecutionMethod.InvalidValue',
   CareTask_FromDate_GreaterThanToDate: 'CareTask.FromDate.GreaterThanToDate',
+  CareTask_FromDate_OutOfRange: 'CareTask.FromDate.OutOfRange',
   CareTask_Id_Required: 'CareTask.Id.Required',
+  CareTask_LaborCostNote_TooLong: 'CareTask.LaborCostNote.TooLong',
   CareTask_MemberOrchardId_Required: 'CareTask.MemberOrchardId.Required',
   CareTask_NewExecutionDate_Required: 'CareTask.NewExecutionDate.Required',
   CareTask_Notes_TooLong: 'CareTask.Notes.TooLong',
+  CareTask_OrchardId_Required: 'CareTask.OrchardId.Required',
   CareTask_PageNumber_OutOfRange: 'CareTask.PageNumber.OutOfRange',
   CareTask_PageSize_OutOfRange: 'CareTask.PageSize.OutOfRange',
   CareTask_PlannedResources_DuplicateItem: 'CareTask.PlannedResources.DuplicateItem',
@@ -4869,6 +5537,7 @@ export const VALIDATION_ERROR_CODES = {
   CareTask_PlannedResources_ItemIdRequired: 'CareTask.PlannedResources.ItemIdRequired',
   CareTask_Reason_TooLong: 'CareTask.Reason.TooLong',
   CareTask_RowVersion_Invalid: 'CareTask.RowVersion.Invalid',
+  CareTask_RowVersion_InvalidFormat: 'CareTask.RowVersion.InvalidFormat',
   CareTask_RowVersion_Required: 'CareTask.RowVersion.Required',
   CareTask_SpecificPlantIds_DuplicateItem: 'CareTask.SpecificPlantIds.DuplicateItem',
   CareTask_SpecificPlantIds_Required: 'CareTask.SpecificPlantIds.Required',
@@ -4878,10 +5547,14 @@ export const VALIDATION_ERROR_CODES = {
   CareTask_TargetScope_InvalidValue: 'CareTask.TargetScope.InvalidValue',
   CareTask_TargetZoneId_Required: 'CareTask.TargetZoneId.Required',
   CareTask_TaskType_InvalidValue: 'CareTask.TaskType.InvalidValue',
+  CareTask_ToDate_OutOfRange: 'CareTask.ToDate.OutOfRange',
+  CareTask_TotalLaborCost_OutOfRange: 'CareTask.TotalLaborCost.OutOfRange',
+  CareTask_TotalLaborCost_Required: 'CareTask.TotalLaborCost.Required',
   CareTask_WorkInstructions_TooLong: 'CareTask.WorkInstructions.TooLong',
   Common_InvalidInput: 'Common.InvalidInput',
   Common_InvalidInputType: 'Common.InvalidInputType',
   Common_InvalidJsonFormat: 'Common.InvalidJsonFormat',
+  Common_Page_Required: 'Common.Page.Required',
   Common_PageNumber_OutOfRange: 'Common.PageNumber.OutOfRange',
   Common_PageSize_OutOfRange: 'Common.PageSize.OutOfRange',
   Common_SearchTerm_TooLong: 'Common.SearchTerm.TooLong',
@@ -4998,25 +5671,77 @@ export const VALIDATION_ERROR_CODES = {
   InputHandover_ReceivedQuantity_OutOfRange: 'InputHandover.ReceivedQuantity.OutOfRange',
   InputHandover_ReceivedQuantity_Required: 'InputHandover.ReceivedQuantity.Required',
   InputHandover_TargetOrchardId_Required: 'InputHandover.TargetOrchardId.Required',
+  InputProduct_ActiveIngredient_TooLong: 'InputProduct.ActiveIngredient.TooLong',
+  InputProduct_Brand_TooLong: 'InputProduct.Brand.TooLong',
+  InputProduct_Category_Required: 'InputProduct.Category.Required',
   InputProduct_Category_TooLong: 'InputProduct.Category.TooLong',
   InputProduct_Id_Required: 'InputProduct.Id.Required',
+  InputProduct_IsActive_Required: 'InputProduct.IsActive.Required',
+  InputProduct_Manufacturer_TooLong: 'InputProduct.Manufacturer.TooLong',
+  InputProduct_ProductName_Required: 'InputProduct.ProductName.Required',
+  InputProduct_ProductName_TooLong: 'InputProduct.ProductName.TooLong',
+  InputProduct_PurchasePackage_Required: 'InputProduct.PurchasePackage.Required',
+  InputProduct_PurchasePackage_TooLong: 'InputProduct.PurchasePackage.TooLong',
+  InputProduct_RowVersion_InvalidFormat: 'InputProduct.RowVersion.InvalidFormat',
+  InputProduct_RowVersion_Required: 'InputProduct.RowVersion.Required',
   InputProduct_Status_InvalidValue: 'InputProduct.Status.InvalidValue',
+  InventoryItem_Amount_OutOfRange: 'InventoryItem.Amount.OutOfRange',
+  InventoryItem_Amount_Required: 'InventoryItem.Amount.Required',
   InventoryItem_ConversionFactor_OutOfRange: 'InventoryItem.ConversionFactor.OutOfRange',
   InventoryItem_ConversionFactor_Positive: 'InventoryItem.ConversionFactor.Positive',
   InventoryItem_ConversionFactor_PrecisionInvalid:
     'InventoryItem.ConversionFactor.PrecisionInvalid',
   InventoryItem_ConversionFactor_Required: 'InventoryItem.ConversionFactor.Required',
+  InventoryItem_FromDate_OutOfRange: 'InventoryItem.FromDate.OutOfRange',
+  InventoryItem_FromStatus_InvalidValue: 'InventoryItem.FromStatus.InvalidValue',
+  InventoryItem_FromStatus_Required: 'InventoryItem.FromStatus.Required',
+  InventoryItem_Id_Required: 'InventoryItem.Id.Required',
+  InventoryItem_InputProductId_InvalidValue: 'InventoryItem.InputProductId.InvalidValue',
+  InventoryItem_IsActive_Required: 'InventoryItem.IsActive.Required',
   InventoryItem_ItemId_Required: 'InventoryItem.ItemId.Required',
   InventoryItem_ItemName_Required: 'InventoryItem.ItemName.Required',
   InventoryItem_ItemName_TooLong: 'InventoryItem.ItemName.TooLong',
   InventoryItem_ItemType_InvalidValue: 'InventoryItem.ItemType.InvalidValue',
+  InventoryItem_ItemType_Required: 'InventoryItem.ItemType.Required',
+  InventoryItem_Note_RequiredForOtherReason: 'InventoryItem.Note.RequiredForOtherReason',
+  InventoryItem_Note_TooLong: 'InventoryItem.Note.TooLong',
   InventoryItem_OrchardId_Required: 'InventoryItem.OrchardId.Required',
+  InventoryItem_PackagePrice_OutOfRange: 'InventoryItem.PackagePrice.OutOfRange',
+  InventoryItem_PackagePrice_Required: 'InventoryItem.PackagePrice.Required',
+  InventoryItem_PackageQuantity_OutOfRange: 'InventoryItem.PackageQuantity.OutOfRange',
+  InventoryItem_PackageQuantity_Required: 'InventoryItem.PackageQuantity.Required',
   InventoryItem_PageNumber_OutOfRange: 'InventoryItem.PageNumber.OutOfRange',
   InventoryItem_PageSize_OutOfRange: 'InventoryItem.PageSize.OutOfRange',
+  InventoryItem_PhysicalQuantity_OutOfRange: 'InventoryItem.PhysicalQuantity.OutOfRange',
+  InventoryItem_PhysicalQuantity_Required: 'InventoryItem.PhysicalQuantity.Required',
   InventoryItem_PurchasePackage_TooLong: 'InventoryItem.PurchasePackage.TooLong',
+  InventoryItem_PurchasedAt_OutOfRange: 'InventoryItem.PurchasedAt.OutOfRange',
+  InventoryItem_PurchasedAt_Required: 'InventoryItem.PurchasedAt.Required',
+  InventoryItem_Quantity_OutOfRange: 'InventoryItem.Quantity.OutOfRange',
+  InventoryItem_Quantity_Required: 'InventoryItem.Quantity.Required',
+  InventoryItem_Reason_InvalidValue: 'InventoryItem.Reason.InvalidValue',
+  InventoryItem_Reason_Required: 'InventoryItem.Reason.Required',
+  InventoryItem_ReceivedAt_OutOfRange: 'InventoryItem.ReceivedAt.OutOfRange',
+  InventoryItem_ReceivedAt_Required: 'InventoryItem.ReceivedAt.Required',
+  InventoryItem_RowVersion_InvalidFormat: 'InventoryItem.RowVersion.InvalidFormat',
+  InventoryItem_RowVersion_Required: 'InventoryItem.RowVersion.Required',
   InventoryItem_SearchTerm_TooLong: 'InventoryItem.SearchTerm.TooLong',
+  InventoryItem_SourceType_InvalidValue: 'InventoryItem.SourceType.InvalidValue',
+  InventoryItem_SourceType_Required: 'InventoryItem.SourceType.Required',
   InventoryItem_Status_InvalidValue: 'InventoryItem.Status.InvalidValue',
   InventoryItem_StockUnitId_Required: 'InventoryItem.StockUnitId.Required',
+  InventoryItem_ToDate_BeforeFromDate: 'InventoryItem.ToDate.BeforeFromDate',
+  InventoryItem_ToDate_OutOfRange: 'InventoryItem.ToDate.OutOfRange',
+  InventoryItem_ToStatus_InvalidValue: 'InventoryItem.ToStatus.InvalidValue',
+  InventoryItem_ToStatus_Required: 'InventoryItem.ToStatus.Required',
+  MaterialConsumption_CropSeasonId_InvalidValue: 'MaterialConsumption.CropSeasonId.InvalidValue',
+  MaterialConsumption_FromDate_OutOfRange: 'MaterialConsumption.FromDate.OutOfRange',
+  MaterialConsumption_InventoryItemId_InvalidValue:
+    'MaterialConsumption.InventoryItemId.InvalidValue',
+  MaterialConsumption_OrchardId_Required: 'MaterialConsumption.OrchardId.Required',
+  MaterialConsumption_ToDate_BeforeFromDate: 'MaterialConsumption.ToDate.BeforeFromDate',
+  MaterialConsumption_ToDate_OutOfRange: 'MaterialConsumption.ToDate.OutOfRange',
+  MaterialConsumption_ZoneId_InvalidValue: 'MaterialConsumption.ZoneId.InvalidValue',
   MemberOrchard_Address_Required: 'MemberOrchard.Address.Required',
   MemberOrchard_Address_TooLong: 'MemberOrchard.Address.TooLong',
   MemberOrchard_ApproximateArea_OutOfRange: 'MemberOrchard.ApproximateArea.OutOfRange',
@@ -5036,6 +5761,33 @@ export const VALIDATION_ERROR_CODES = {
   MemberOrchard_RowVersion_Required: 'MemberOrchard.RowVersion.Required',
   MemberOrchard_Status_InvalidValue: 'MemberOrchard.Status.InvalidValue',
   Notification_Id_Required: 'Notification.Id.Required',
+  OperationalCostSummary_FromDate_OutOfRange: 'OperationalCostSummary.FromDate.OutOfRange',
+  OperationalCostSummary_FromDate_Required: 'OperationalCostSummary.FromDate.Required',
+  OperationalCostSummary_OrchardId_Required: 'OperationalCostSummary.OrchardId.Required',
+  OperationalCostSummary_Scope_InvalidValue: 'OperationalCostSummary.Scope.InvalidValue',
+  OperationalCostSummary_Scope_Required: 'OperationalCostSummary.Scope.Required',
+  OperationalCostSummary_TargetId_InvalidValue: 'OperationalCostSummary.TargetId.InvalidValue',
+  OperationalCostSummary_ToDate_BeforeFromDate: 'OperationalCostSummary.ToDate.BeforeFromDate',
+  OperationalCostSummary_ToDate_OutOfRange: 'OperationalCostSummary.ToDate.OutOfRange',
+  OperationalCostSummary_ToDate_Required: 'OperationalCostSummary.ToDate.Required',
+  OperationalExpense_Amount_OutOfRange: 'OperationalExpense.Amount.OutOfRange',
+  OperationalExpense_Amount_Required: 'OperationalExpense.Amount.Required',
+  OperationalExpense_Category_InvalidValue: 'OperationalExpense.Category.InvalidValue',
+  OperationalExpense_Category_Required: 'OperationalExpense.Category.Required',
+  OperationalExpense_ExpenseDate_Required: 'OperationalExpense.ExpenseDate.Required',
+  OperationalExpense_FromDate_OutOfRange: 'OperationalExpense.FromDate.OutOfRange',
+  OperationalExpense_Id_Required: 'OperationalExpense.Id.Required',
+  OperationalExpense_Note_TooLong: 'OperationalExpense.Note.TooLong',
+  OperationalExpense_OrchardId_Required: 'OperationalExpense.OrchardId.Required',
+  OperationalExpense_RelatedCareTaskId_InvalidValue:
+    'OperationalExpense.RelatedCareTaskId.InvalidValue',
+  OperationalExpense_RelatedCropSeasonId_InvalidValue:
+    'OperationalExpense.RelatedCropSeasonId.InvalidValue',
+  OperationalExpense_RelatedTarget_MultipleNotAllowed:
+    'OperationalExpense.RelatedTarget.MultipleNotAllowed',
+  OperationalExpense_RelatedZoneId_InvalidValue: 'OperationalExpense.RelatedZoneId.InvalidValue',
+  OperationalExpense_ToDate_BeforeFromDate: 'OperationalExpense.ToDate.BeforeFromDate',
+  OperationalExpense_ToDate_OutOfRange: 'OperationalExpense.ToDate.OutOfRange',
   OrchardMap_Layers_InvalidValue: 'OrchardMap.Layers.InvalidValue',
   OrchardMap_LifecycleStatuses_InvalidValue: 'OrchardMap.LifecycleStatuses.InvalidValue',
   OrchardMap_MaxLatitude_OutOfRange: 'OrchardMap.MaxLatitude.OutOfRange',

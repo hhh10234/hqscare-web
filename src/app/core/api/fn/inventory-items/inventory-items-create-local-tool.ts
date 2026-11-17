@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CreateLocalToolRequest } from '../../models/create-local-tool-request';
-import { InventoryItemDto } from '../../models/inventory-item-dto';
+import { LocalInventoryItemDto } from '../../models/local-inventory-item-dto';
 
 export interface InventoryItemsCreateLocalTool$Params {
   orchardId: string;
       body: CreateLocalToolRequest
 }
 
-export function inventoryItemsCreateLocalTool(http: HttpClient, rootUrl: string, params: InventoryItemsCreateLocalTool$Params, context?: HttpContext): Observable<StrictHttpResponse<InventoryItemDto>> {
+export function inventoryItemsCreateLocalTool(http: HttpClient, rootUrl: string, params: InventoryItemsCreateLocalTool$Params, context?: HttpContext): Observable<StrictHttpResponse<LocalInventoryItemDto>> {
   const rb = new RequestBuilder(rootUrl, inventoryItemsCreateLocalTool.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -27,7 +27,7 @@ export function inventoryItemsCreateLocalTool(http: HttpClient, rootUrl: string,
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<InventoryItemDto>;
+      return r as StrictHttpResponse<LocalInventoryItemDto>;
     })
   );
 }
