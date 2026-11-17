@@ -503,11 +503,11 @@ describe('AppLayout', () => {
       '/input-products',
       '/input-campaigns',
     ]);
-    // Only Home, Demo, Input Product Catalog in navigation menu — logout is excluded to prevent duplication
-    expect(menuItems).toHaveLength(3);
+    // All eight cooperative links appear once; logout remains in the account footer.
+    expect(menuItems).toHaveLength(8);
     expect(menuItems[0]?.label).toBe('Trang chủ');
     expect(menuItems[1]?.label).toBe('Trang mẫu');
-    expect(menuItems[2]?.routerLink).toBe('/input-products');
+    expect(menuItems.filter((item) => item.routerLink === '/input-products')).toHaveLength(1);
     expect(menuItems.find((i) => i.id === 'logout')).toBeUndefined();
 
     // 1. Trigger logout via desktop account footer native button

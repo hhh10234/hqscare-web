@@ -683,7 +683,7 @@ export class Login implements OnInit {
           const field = vErr.field?.toLowerCase();
           const msg = isReady ? translateValidationErrorMessage(vErr, this.translate) : null;
           if (field === 'identifier' || field === 'username') {
-            this.rawUsernameError.set(vErr);
+            this.rawIdentifierError.set(vErr);
             if (msg) {
               this.loginForm.controls.identifier.setErrors({ server: msg });
               this.loginForm.controls.identifier.markAsTouched();

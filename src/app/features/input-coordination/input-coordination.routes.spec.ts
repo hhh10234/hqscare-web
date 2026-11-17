@@ -6,13 +6,11 @@ import { authGuard } from '@core/routing/auth.guard';
 import { dirtyNavigationGuard } from '@core/routing/dirty-navigation.guard';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { INPUT_COORDINATION_ROUTES } from './input-coordination.routes';
-import { InputProducts } from './input-products/input-products';
 import { CampaignList } from './campaign-list/campaign-list';
 import { CampaignCreate } from './campaign-create/campaign-create';
 import { CampaignDetail } from './campaign-detail/campaign-detail';
 describe('actual input coordination lazy routes', () => {
   it.each([
-    [ROUTES_REGISTRY.inputProducts, InputProducts],
     [ROUTES_REGISTRY.inputCampaignCoordination, CampaignCoordination],
     [ROUTES_REGISTRY.inputCampaignPurchase, CampaignPurchase],
     [ROUTES_REGISTRY.inputCampaignAllocations, CampaignAllocations],

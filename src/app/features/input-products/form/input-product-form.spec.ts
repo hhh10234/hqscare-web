@@ -138,6 +138,44 @@ describe('InputProductForm', () => {
     vi.restoreAllMocks();
   });
 
+  it.each(['create', 'edit'])(
+    'does not resubmit the %s form while a write is pending',
+    async (mode) => {
+      fixture.componentRef.setInput('mode', mode);
+      fixture.componentRef.setInput('product', {
+        id: 'product-being-saved',
+        productName: 'NPK',
+        category: 'Fertilizer',
+        purchasePackage: 'Bag',
+        brand: null,
+        manufacturer: null,
+        activeIngredient: null,
+        rowVersion: 'AQIDBAUGBwg=',
+        status: 'Active',
+      } satisfies InputProductDto);
+      component.visible.set(true);
+      await fixture.whenStable();
+      component['form'].setValue({
+        productName: 'NPK',
+        category: 'Fertilizer',
+        purchasePackage: 'Bag',
+        brand: '',
+        manufacturer: '',
+        activeIngredient: '',
+      });
+      mockSaving.set(true);
+      fakeService.create.mockResolvedValue({ ok: true, value: 'duplicate-product' });
+      fakeService.update.mockResolvedValue({ ok: true, value: undefined });
+
+      await component['submit']();
+
+      expect(fakeService.create).not.toHaveBeenCalled();
+      expect(fakeService.update).not.toHaveBeenCalled();
+      expect(mockMessageService.add).not.toHaveBeenCalled();
+      expect(component.visible()).toBe(true);
+    },
+  );
+
   it('blocks submit and shows the summary banner when required fields are blank', async () => {
     component.visible.set(true);
     await fixture.whenStable();

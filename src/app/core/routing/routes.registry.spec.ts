@@ -312,7 +312,7 @@ describe('FE-01 product registry', () => {
     expect(ROUTES_REGISTRY.inputProducts).toEqual({
       path: 'input-products',
       router: '/input-products',
-      title: 'Input products',
+      title: 'Input Product Catalog',
       displayInNav: true,
       icon: 'pi pi-box',
       protected: true,

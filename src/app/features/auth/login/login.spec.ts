@@ -44,7 +44,7 @@ describe('Login', () => {
     Password: 'Mật khẩu',
     'Signing in...': 'Đang đăng nhập...',
     'Retry in {{seconds}}s': 'Thử lại sau {{seconds}} giây',
-    'Username or email is required.': 'Vui lòng nhập tên đăng nhập',
+    'Username or email is required.': 'Vui lòng nhập tên đăng nhập hoặc email.',
     'Password is required.': 'Vui lòng nhập mật khẩu',
     'Username or password is incorrect.': 'Tên đăng nhập hoặc mật khẩu không chính xác',
     'Your account has been locked. Please contact administrator.':
@@ -421,7 +421,7 @@ describe('Login', () => {
     expect(component['identifierServerError']()).toBe('Username or password is incorrect.');
   });
 
-  it('maps an identifier validation error to the username field instead of the form banner', async () => {
+  it('maps an identifier validation error to the identifier field instead of the form banner', async () => {
     const fixture = await createAndInitComponent();
     const component = fixture.componentInstance;
 
@@ -429,13 +429,13 @@ describe('Login', () => {
       new ValidationErrors([{ field: 'identifier', code: 'User.Identifier.Required' }]),
     );
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
 
-    // The mock dictionary has no Vietnamese entry for this key, so the English key text is shown.
-    expect(component['usernameServerError']()).toBe('Username or email is required.');
+    // The identifier error uses the current dictionary without becoming a form banner.
+    expect(component['identifierServerError']()).toBe('Vui lòng nhập tên đăng nhập hoặc email.');
     expect(component['rawError']()).toBeNull();
   });
 

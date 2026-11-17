@@ -619,21 +619,20 @@ describe('UC-010–013 actual guard metadata', () => {
 
 describe('FE-01 actual lazy catalog route', () => {
   it('loads the production page and retains registry identity and actual guards', async () => {
-    const { INPUT_COORDINATION_ROUTES } =
-      await import('@features/input-coordination/input-coordination.routes');
-    const route = INPUT_COORDINATION_ROUTES.find(
+    const { INPUT_PRODUCTS_ROUTES } =
+      await import('@features/input-products/input-products.routes');
+    const route = INPUT_PRODUCTS_ROUTES.find(
       (item) => item.path === ROUTES_REGISTRY.inputProducts.path,
     );
-    expect(INPUT_COORDINATION_ROUTES).toHaveLength(7);
+    expect(INPUT_PRODUCTS_ROUTES).toHaveLength(1);
     expect(route?.path).toBe('input-products');
     expect(route?.data?.['routeItem']).toBe(ROUTES_REGISTRY.inputProducts);
     expect(route?.data?.['roles']).toBe(ROUTES_REGISTRY.inputProducts.role);
     expect(route?.canActivate).toContain(authGuard);
-    const { InputProducts } =
-      await import('@features/input-coordination/input-products/input-products');
+    const { InputProductList } = await import('@features/input-products/list/input-product-list');
     const loader = route?.loadComponent;
     if (!loader) throw new Error('Missing catalog loader');
-    expect(await TestBed.runInInjectionContext(() => loader())).toBe(InputProducts);
+    expect(await TestBed.runInInjectionContext(() => loader())).toBe(InputProductList);
   });
   it.each(['CooperativeRepresentative', 'OrchardOwner', 'Admin', null])(
     'checks deep-link access for role %s with the real guard',

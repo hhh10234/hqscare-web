@@ -130,7 +130,6 @@ describe('AuthService', () => {
         refreshToken: 'new-ref-tok',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
         role: 'OrchardOwner',
-        mustChangePassword: false,
       };
       apiMock.invoke.mockResolvedValue(fakeResponse);
 
@@ -189,7 +188,6 @@ describe('AuthService', () => {
         refreshToken: 'ref-login-456',
         expiresAt: new Date(Date.now() + 120000).toISOString(),
         role: 'CooperativeRepresentative',
-        mustChangePassword: false,
       };
       apiMock.invoke.mockResolvedValue(loginResponse);
 
@@ -233,7 +231,6 @@ describe('AuthService', () => {
         refreshToken: 'ref-2',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
         role: 'OrchardOwner',
-        mustChangePassword: false,
       };
       apiMock.invoke.mockResolvedValueOnce(secondResponse);
       const p2 = service.login({ identifier: 'user2', password: 'pwd' });
@@ -246,7 +243,6 @@ describe('AuthService', () => {
           refreshToken: 'ref-1',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
           role: 'OrchardOwner',
-          mustChangePassword: false,
         });
       }
 
@@ -274,7 +270,6 @@ describe('AuthService', () => {
           refreshToken: 'ref',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
           role: 'OrchardOwner',
-          mustChangePassword: false,
         });
       }
 
@@ -298,7 +293,6 @@ describe('AuthService', () => {
           refreshToken: 'ref',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
           role: 'OrchardOwner',
-          mustChangePassword: false,
         });
       }
 
@@ -349,7 +343,6 @@ describe('AuthService', () => {
           refreshToken: 'concurrent-new-rt',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
           role: 'OrchardOwner',
-          mustChangePassword: false,
         });
       }
 

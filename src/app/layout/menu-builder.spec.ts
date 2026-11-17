@@ -77,8 +77,6 @@ describe('menu-builder', () => {
       '/input-campaigns',
     ]);
     expect(items).toHaveLength(9);
-    // Displays Home, Demo, Input Product Catalog, Logout (Login excluded because guestOnly: true)
-    expect(items).toHaveLength(4);
 
     const homeItem = items.find((i) => i.routerLink === '/home');
     expect(homeItem).toBeDefined();

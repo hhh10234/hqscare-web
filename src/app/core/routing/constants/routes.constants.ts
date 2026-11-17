@@ -107,11 +107,11 @@ export const ROUTES_REGISTRY = {
   inputProducts: {
     path: 'input-products',
     router: '/input-products',
-    title: 'Input products',
+    title: 'Input Product Catalog',
     displayInNav: true,
     icon: 'pi pi-box',
     protected: true,
-    role: ['CooperativeRepresentative', 'OrchardOwner'],
+    role: INPUT_PRODUCT_CATALOG_ROLES,
   },
   inputCampaigns: {
     path: 'input-campaigns',
@@ -211,13 +211,4 @@ export const ROUTES_REGISTRY = {
   orchardOperationalExpenses: orchardRoute('operational-expenses', 'Operational Expenses'),
   orchardCostSummary: orchardRoute('cost-summary', 'Operational Cost Summary'),
   orchardMaterialConsumption: orchardRoute('material-consumption', 'Material Consumption'),
-  inputProducts: {
-    path: 'input-products',
-    router: '/input-products',
-    title: 'Input Product Catalog',
-    displayInNav: true,
-    icon: 'pi pi-box',
-    protected: true,
-    role: INPUT_PRODUCT_CATALOG_ROLES,
-  },
 } satisfies RouterChildModel;

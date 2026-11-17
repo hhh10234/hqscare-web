@@ -29,7 +29,4 @@ export const INPUT_COORDINATION_ROUTES: Routes = [
     loadComponent: () => import('./campaign-detail/campaign-detail').then((m) => m.CampaignDetail),
     canDeactivate: [dirtyNavigationGuard],
   }),
-  routeFor(ROUTES_REGISTRY.inputProducts, {
-    loadComponent: () => import('./input-products/input-products').then((m) => m.InputProducts),
-  }),
 ];
