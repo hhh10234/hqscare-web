@@ -174,6 +174,7 @@ describe('api-error-codes contract and type parity', () => {
       'User.CannotDeactivateSelf',
       'User.CannotDeleteSelf',
       'User.InvalidCurrentPassword',
+      'User.InvalidEmailChangeCode',
     ]);
 
     const errorCodeOnly = catalogEntries
