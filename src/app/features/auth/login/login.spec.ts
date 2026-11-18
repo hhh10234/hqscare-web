@@ -40,11 +40,11 @@ describe('Login', () => {
   const mockTranslations = {
     'Sign In': 'Đăng nhập',
     'Enter your credentials to continue': 'Nhập thông tin tài khoản để tiếp tục',
-    Username: 'Tên đăng nhập',
+    'Username or email': 'Tên đăng nhập hoặc email',
     Password: 'Mật khẩu',
     'Signing in...': 'Đang đăng nhập...',
     'Retry in {{seconds}}s': 'Thử lại sau {{seconds}} giây',
-    'Username is required.': 'Vui lòng nhập tên đăng nhập',
+    'Username or email is required.': 'Vui lòng nhập tên đăng nhập hoặc email.',
     'Password is required.': 'Vui lòng nhập mật khẩu',
     'Username or password is incorrect.': 'Tên đăng nhập hoặc mật khẩu không chính xác',
     'Your account has been locked. Please contact administrator.':
@@ -124,11 +124,11 @@ describe('Login', () => {
     return fixture;
   }
 
-  it('should initialize login form with empty username and password', async () => {
+  it('should initialize login form with empty identifier and password', async () => {
     const fixture = await createAndInitComponent();
     const component = fixture.componentInstance;
 
-    expect(component['loginForm'].controls.username.value).toBe('');
+    expect(component['loginForm'].controls.identifier.value).toBe('');
     expect(component['loginForm'].controls.password.value).toBe('');
     expect(component['loginForm'].valid).toBe(false);
   });
@@ -138,11 +138,11 @@ describe('Login', () => {
     const component = fixture.componentInstance;
     const form = component['loginForm'];
 
-    expect(form.controls.username.hasError('required')).toBe(true);
+    expect(form.controls.identifier.hasError('required')).toBe(true);
     expect(form.controls.password.hasError('required')).toBe(true);
 
-    form.controls.username.setValue('validuser');
-    expect(form.controls.username.valid).toBe(true);
+    form.controls.identifier.setValue('validuser');
+    expect(form.controls.identifier.valid).toBe(true);
 
     form.controls.password.setValue('SecurePass123!');
     expect(form.controls.password.valid).toBe(true);
@@ -155,7 +155,7 @@ describe('Login', () => {
 
     await component['onSubmit']();
 
-    expect(component['loginForm'].controls.username.touched).toBe(true);
+    expect(component['loginForm'].controls.identifier.touched).toBe(true);
     expect(component['loginForm'].controls.password.touched).toBe(true);
     expect(authServiceMock.login).not.toHaveBeenCalled();
   });
@@ -167,13 +167,13 @@ describe('Login', () => {
 
     authServiceMock.login.mockResolvedValue(undefined);
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
 
     expect(authServiceMock.login).toHaveBeenCalledWith({
-      username: 'validuser',
+      identifier: 'validuser',
       password: 'password123',
     });
     expect(navigateSpy).toHaveBeenCalledWith('/home');
@@ -191,7 +191,7 @@ describe('Login', () => {
 
     authServiceMock.login.mockResolvedValue(undefined);
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
@@ -209,7 +209,7 @@ describe('Login', () => {
 
     authServiceMock.login.mockResolvedValue(undefined);
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
@@ -223,10 +223,10 @@ describe('Login', () => {
 
     authServiceMock.login.mockRejectedValue({
       errorCode: 'User.InvalidCredentials',
-      detail: 'Invalid username or password',
+      detail: 'Invalid identifier or password',
     });
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('wrongpassword');
 
     await component['onSubmit']();
@@ -249,7 +249,7 @@ describe('Login', () => {
       }),
     );
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
@@ -264,17 +264,17 @@ describe('Login', () => {
     const component = fixture.componentInstance;
 
     authServiceMock.login.mockRejectedValue(
-      new ValidationErrors([{ field: 'username', message: 'Tên đăng nhập đã tồn tại' }]),
+      new ValidationErrors([{ field: 'identifier', message: 'Tên đăng nhập đã tồn tại' }]),
     );
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
 
-    expect(component['loginForm'].controls.username.hasError('server')).toBe(true);
+    expect(component['loginForm'].controls.identifier.hasError('server')).toBe(true);
     expect(component['validationErrors']()).toEqual([
-      { field: 'username', message: 'Tên đăng nhập đã tồn tại' },
+      { field: 'identifier', message: 'Tên đăng nhập đã tồn tại' },
     ]);
   });
 
@@ -286,7 +286,7 @@ describe('Login', () => {
       new ValidationErrors([{ field: '', message: 'Dữ liệu đầu vào không hợp lệ' }]),
     );
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
@@ -305,7 +305,7 @@ describe('Login', () => {
       }),
     );
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
@@ -331,12 +331,12 @@ describe('Login', () => {
     const component = fixture.componentInstance;
 
     authServiceMock.login.mockRejectedValue(
-      new ValidationErrors([{ field: 'username', message: 'Tên đăng nhập đã tồn tại' }], {
+      new ValidationErrors([{ field: 'identifier', message: 'Tên đăng nhập đã tồn tại' }], {
         traceId: 'trace-login-val-mapped',
       }),
     );
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
@@ -357,7 +357,7 @@ describe('Login', () => {
       traceId: 'trace-login-prob-401',
     });
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('wrongpassword');
 
     await component['onSubmit']();
@@ -380,7 +380,7 @@ describe('Login', () => {
       errorCode: 'User.InvalidCredentials',
     });
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('wrongpassword');
 
     await component['onSubmit']();
@@ -398,14 +398,18 @@ describe('Login', () => {
     const component = fixture.componentInstance;
     const languageService = TestBed.inject(LanguageService);
 
-    const error400 = new ValidationErrors([{ field: 'username', code: 'User.InvalidCredentials' }]);
+    const error400 = new ValidationErrors([
+      { field: 'identifier', code: 'User.InvalidCredentials' },
+    ]);
     authServiceMock.login.mockRejectedValue(error400);
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
-    expect(component['usernameServerError']()).toBe('Tên đăng nhập hoặc mật khẩu không chính xác');
+    expect(component['identifierServerError']()).toBe(
+      'Tên đăng nhập hoặc mật khẩu không chính xác',
+    );
 
     // Switch to English (en.json = {})
     languageService.setLanguage('en');
@@ -414,7 +418,25 @@ describe('Login', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(component['usernameServerError']()).toBe('Username or password is incorrect.');
+    expect(component['identifierServerError']()).toBe('Username or password is incorrect.');
+  });
+
+  it('maps an identifier validation error to the identifier field instead of the form banner', async () => {
+    const fixture = await createAndInitComponent();
+    const component = fixture.componentInstance;
+
+    authServiceMock.login.mockRejectedValue(
+      new ValidationErrors([{ field: 'identifier', code: 'User.Identifier.Required' }]),
+    );
+
+    component['loginForm'].controls.identifier.setValue('validuser');
+    component['loginForm'].controls.password.setValue('password123');
+
+    await component['onSubmit']();
+
+    // The identifier error uses the current dictionary without becoming a form banner.
+    expect(component['identifierServerError']()).toBe('Vui lòng nhập tên đăng nhập hoặc email.');
+    expect(component['rawError']()).toBeNull();
   });
 
   it('should invalidate field error descriptors on input valueChanges so language change does not resurrect obsolete server errors', async () => {
@@ -423,23 +445,25 @@ describe('Login', () => {
     const languageService = TestBed.inject(LanguageService);
 
     const error400 = new ValidationErrors([
-      { field: 'username', code: 'User.InvalidCredentials' },
+      { field: 'identifier', code: 'User.InvalidCredentials' },
       { field: 'password', code: 'User.InvalidCredentials' },
     ]);
     authServiceMock.login.mockRejectedValue(error400);
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
-    expect(component['usernameServerError']()).toBe('Tên đăng nhập hoặc mật khẩu không chính xác');
+    expect(component['identifierServerError']()).toBe(
+      'Tên đăng nhập hoặc mật khẩu không chính xác',
+    );
     expect(component['passwordServerError']()).toBe('Tên đăng nhập hoặc mật khẩu không chính xác');
 
-    // User edits username and password
-    component['loginForm'].controls.username.setValue('new-user');
+    // User edits identifier and password
+    component['loginForm'].controls.identifier.setValue('new-user');
     component['loginForm'].controls.password.setValue('new-password123');
 
-    expect(component['usernameServerError']()).toBeNull();
+    expect(component['identifierServerError']()).toBeNull();
     expect(component['passwordServerError']()).toBeNull();
 
     // Switch to English: old errors MUST NOT be resurrected
@@ -449,7 +473,7 @@ describe('Login', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(component['usernameServerError']()).toBeNull();
+    expect(component['identifierServerError']()).toBeNull();
     expect(component['passwordServerError']()).toBeNull();
   });
 
@@ -460,7 +484,7 @@ describe('Login', () => {
 
     authServiceMock.login.mockRejectedValue(new SessionDiscardedError('Session epoch mismatch'));
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
@@ -480,7 +504,7 @@ describe('Login', () => {
 
     authServiceMock.login.mockRejectedValue(new AttemptCancelledError('Submission superseded'));
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
@@ -504,7 +528,7 @@ describe('Login', () => {
       }),
     );
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     vi.useFakeTimers();
@@ -543,7 +567,7 @@ describe('Login', () => {
       }),
     );
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
@@ -573,7 +597,7 @@ describe('Login', () => {
       }),
     );
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
@@ -604,7 +628,7 @@ describe('Login', () => {
       }),
     );
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     vi.useFakeTimers();
@@ -649,7 +673,7 @@ describe('Login', () => {
 
     authServiceMock.login.mockRejectedValue(normalizedProblem);
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('wrongpassword');
 
     await component['onSubmit']();
@@ -669,7 +693,7 @@ describe('Login', () => {
 
     authServiceMock.login.mockRejectedValue(fallbackProblem);
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('wrongpassword');
 
     await component['onSubmit']();
@@ -690,7 +714,7 @@ describe('Login', () => {
       }),
     );
 
-    component['loginForm'].controls.username.setValue('validuser');
+    component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
 
     await component['onSubmit']();
@@ -712,21 +736,21 @@ describe('Login', () => {
     expect(submitBtn.textContent).toContain('Retry in 8s');
   });
 
-  it('should clear username field and update form control when clear button is clicked', async () => {
+  it('should clear identifier field and update form control when clear button is clicked', async () => {
     const fixture = await createAndInitComponent();
     const component = fixture.componentInstance;
-    const usernameInput = fixture.nativeElement.querySelector('#login-username');
+    const identifierInput = fixture.nativeElement.querySelector('#login-identifier');
 
-    expect(usernameInput instanceof HTMLInputElement).toBe(true);
-    if (!(usernameInput instanceof HTMLInputElement)) {
+    expect(identifierInput instanceof HTMLInputElement).toBe(true);
+    if (!(identifierInput instanceof HTMLInputElement)) {
       return;
     }
 
-    component['loginForm'].controls.username.setValue('john_doe');
+    component['loginForm'].controls.identifier.setValue('john_doe');
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(usernameInput.value).toBe('john_doe');
+    expect(identifierInput.value).toBe('john_doe');
 
     const clearBtn = fixture.nativeElement.querySelector('button[type="button"][aria-label]');
     expect(clearBtn instanceof HTMLButtonElement).toBe(true);
@@ -738,11 +762,11 @@ describe('Login', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(usernameInput.value).toBe('');
-    expect(component['loginForm'].controls.username.value).toBe('');
-    expect(component['loginForm'].controls.username.dirty).toBe(true);
-    expect(component['loginForm'].controls.username.touched).toBe(true);
-    expect(document.activeElement).toBe(usernameInput);
+    expect(identifierInput.value).toBe('');
+    expect(component['loginForm'].controls.identifier.value).toBe('');
+    expect(component['loginForm'].controls.identifier.dirty).toBe(true);
+    expect(component['loginForm'].controls.identifier.touched).toBe(true);
+    expect(document.activeElement).toBe(identifierInput);
   });
 
   describe('Forgot Password & Success Notice Ticket Consumption', () => {
@@ -845,5 +869,50 @@ describe('Login', () => {
 
       expect(addSpy).not.toHaveBeenCalled();
     });
+  });
+  it.each(['member.name', 'member@example.test'])(
+    'sends a trimmed identifier %s while preserving password bytes',
+    async (identifier) => {
+      const fixture = await createAndInitComponent();
+      const component = fixture.componentInstance;
+      vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+      authServiceMock.login.mockResolvedValue(undefined);
+      component['loginForm'].setValue({
+        identifier: '  ' + identifier + '  ',
+        password: ' example password ',
+      });
+      await component.onSubmit();
+      expect(authServiceMock.login).toHaveBeenCalledWith({
+        identifier,
+        password: ' example password ',
+      });
+      expect(component['loginForm'].controls.identifier.value).toBe(identifier);
+    },
+  );
+  it('rejects a whitespace-only identifier before calling the login API', async () => {
+    const fixture = await createAndInitComponent();
+    const component = fixture.componentInstance;
+    component['loginForm'].setValue({ identifier: '   ', password: 'example-password' });
+    await component.onSubmit();
+    expect(authServiceMock.login).not.toHaveBeenCalled();
+    expect(component['loginForm'].controls.identifier.hasError('required')).toBe(true);
+  });
+  it.each([
+    'User.Identifier.Required',
+    'User.Identifier.TooShort',
+    'User.Identifier.TooLong',
+    'User.Identifier.InvalidFormat',
+  ])('maps backend identifier validation code %s to the identifier control', async (code) => {
+    const fixture = await createAndInitComponent();
+    const component = fixture.componentInstance;
+    component['loginForm'].setValue({ identifier: 'member', password: 'example-password' });
+    authServiceMock.login.mockRejectedValue(
+      new ValidationErrors([{ field: 'identifier', code }], { traceId: 'identifier-trace' }),
+    );
+    await component.onSubmit();
+    await fixture.whenStable();
+    expect(component['loginForm'].controls.identifier.hasError('server')).toBe(true);
+    expect(component['formTraceId']()).toBe('identifier-trace');
+    expect(component['loginForm'].controls.password.hasError('server')).toBe(false);
   });
 });

@@ -259,6 +259,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     const refresh = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
     expect(refresh.request.body).toEqual({ refreshToken: 'RT1' });
     refresh.flush({
+      mustChangePassword: false,
       accessToken: 'AT2',
       refreshToken: 'RT2',
       expiresAt: new Date(Date.now() + 900_000).toISOString(),
@@ -288,6 +289,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     const refresh = refreshMatches[0];
     expect(refresh.request.body).toEqual({ refreshToken: 'RT1' });
     refresh.flush({
+      mustChangePassword: false,
       accessToken: 'AT2',
       refreshToken: 'RT2',
       expiresAt: new Date(Date.now() + 900_000).toISOString(),
@@ -328,7 +330,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
   it('NAV-P3: login 403 User.AccountLockedTemporarily keeps the user on the login form', async () => {
     tokenStorage.setSharedEpoch(1);
     const attempt = service
-      .login({ username: 'user@example.test', password: 'secret-not-real' })
+      .login({ identifier: 'user@example.test', password: 'secret-not-real' })
       .catch(() => undefined);
     await settle();
     httpTesting
@@ -539,6 +541,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     // Refresh succeeds
     const refresh = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
     refresh.flush({
+      mustChangePassword: false,
       accessToken: 'AT2',
       refreshToken: 'RT2',
       expiresAt: new Date(Date.now() + 900_000).toISOString(),
@@ -568,6 +571,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     tokenStorage.setRevokedEpoch(1);
 
     refresh.flush({
+      mustChangePassword: false,
       accessToken: 'AT2',
       refreshToken: 'RT2',
       expiresAt: new Date(Date.now() + 900_000).toISOString(),
@@ -645,6 +649,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     const req = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
     expect(req.request.body).toEqual({ refreshToken: 'RT1' });
     req.flush({
+      mustChangePassword: false,
       accessToken: 'AT2',
       refreshToken: 'RT2',
       expiresAt: new Date(Date.now() + 900_000).toISOString(),
@@ -715,6 +720,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       const req = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
       expect(req.request.body).toEqual({ refreshToken: 'RT1' });
       req.flush({
+        mustChangePassword: false,
         accessToken: 'AT2',
         refreshToken: 'RT2',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -782,7 +788,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     tokenStorage.setSharedEpoch(1);
     let caughtErr: unknown = null;
     const attempt = service
-      .login({ username: 'user@example.test', password: 'secret-password' })
+      .login({ identifier: 'user@example.test', password: 'secret-password' })
       .catch((err: unknown) => {
         caughtErr = err;
       });
@@ -824,6 +830,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     const req = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
     expect(req.request.body).toEqual({ refreshToken: 'RT1' });
     req.flush({
+      mustChangePassword: false,
       accessToken: 'AT2',
       refreshToken: 'RT2',
       expiresAt: new Date(Date.now() + 900_000).toISOString(),
@@ -976,6 +983,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
     // Refresh completes, but pre-replay check catches epoch change
     refreshReq.flush({
+      mustChangePassword: false,
       accessToken: 'AT1_NEW',
       refreshToken: 'RT1_NEW',
       expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -1020,6 +1028,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     const req2 = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
     expect(req2.request.body).toEqual({ refreshToken: 'RT2' });
     req2.flush({
+      mustChangePassword: false,
       accessToken: 'AT2_NEW',
       refreshToken: 'RT2_NEW',
       expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -1183,12 +1192,13 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       });
 
       const loginPromise = service
-        .login({ username: 'user@example.test', password: 'password123' })
+        .login({ identifier: 'user@example.test', password: 'password123' })
         .catch(() => undefined);
       await settle();
 
       const req = httpTesting.expectOne(`${api}/api/auth/login`);
       req.flush({
+        mustChangePassword: false,
         accessToken: 'AT_STEP2',
         refreshToken: 'RT_STEP2',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -1219,12 +1229,13 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       });
 
       const loginPromise = service
-        .login({ username: 'user@example.test', password: 'password123' })
+        .login({ identifier: 'user@example.test', password: 'password123' })
         .catch(() => undefined);
       await settle();
 
       const req = httpTesting.expectOne(`${api}/api/auth/login`);
       req.flush({
+        mustChangePassword: false,
         accessToken: 'AT_STEP3',
         refreshToken: 'RT_STEP3',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -1256,12 +1267,13 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       });
 
       const loginPromise = service
-        .login({ username: 'user@example.test', password: 'password123' })
+        .login({ identifier: 'user@example.test', password: 'password123' })
         .catch(() => undefined);
       await settle();
 
       const req = httpTesting.expectOne(`${api}/api/auth/login`);
       req.flush({
+        mustChangePassword: false,
         accessToken: 'AT_STEP4',
         refreshToken: 'RT_STEP4',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -1318,6 +1330,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
     const req = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
     req.flush({
+      mustChangePassword: false,
       accessToken: 'AT2',
       refreshToken: 'RT2',
       expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -1352,6 +1365,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
     // Refresh succeeds for Epoch 1
     const refreshReq = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
     refreshReq.flush({
+      mustChangePassword: false,
       accessToken: 'AT1_NEW',
       refreshToken: 'RT1_NEW',
       expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -1967,6 +1981,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
       // Now E1 refresh returns 200
       reqE1.flush({
+        mustChangePassword: false,
         accessToken: 'AT1_STALE',
         refreshToken: 'RT1_NEW',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -1980,6 +1995,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       const reqE2 = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
       expect(reqE2.request.body).toEqual({ refreshToken: 'RT2' });
       reqE2.flush({
+        mustChangePassword: false,
         accessToken: 'AT2_NEW',
         refreshToken: 'RT2_NEW',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2030,6 +2046,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       const reqE2 = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
       expect(reqE2.request.body).toEqual({ refreshToken: 'RT2' });
       reqE2.flush({
+        mustChangePassword: false,
         accessToken: 'AT2_FROM_409',
         refreshToken: 'RT2_NEW',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2077,6 +2094,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       const reqE2 = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
       expect(reqE2.request.body).toEqual({ refreshToken: 'RT2' });
       reqE2.flush({
+        mustChangePassword: false,
         accessToken: 'AT2_FROM_401',
         refreshToken: 'RT2_NEW',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2121,6 +2139,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       const reqE2 = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
       expect(reqE2.request.body).toEqual({ refreshToken: 'RT2' });
       reqE2.flush({
+        mustChangePassword: false,
         accessToken: 'AT2_FROM_NET',
         refreshToken: 'RT2_NEW',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2158,6 +2177,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
       // E1 refresh returns 200 HTTP response
       reqE1.flush({
+        mustChangePassword: false,
         accessToken: 'AT1_DISCARDED',
         refreshToken: 'RT1_DISCARDED',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2177,6 +2197,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       const reqE2 = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
       expect(reqE2.request.body).toEqual({ refreshToken: 'RT2' });
       reqE2.flush({
+        mustChangePassword: false,
         accessToken: 'AT2_AUTHENTICATED',
         refreshToken: 'RT2_NEW',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2211,6 +2232,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
       // E1 refresh returns 200 HTTP response
       reqE1.flush({
+        mustChangePassword: false,
         accessToken: 'AT1_DISCARDED',
         refreshToken: 'RT1_DISCARDED',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2228,6 +2250,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       // Settle pending E2 request
       const reqE2 = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
       reqE2.flush({
+        mustChangePassword: false,
         accessToken: 'AT2_AUTHENTICATED',
         refreshToken: 'RT2_NEW',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2256,6 +2279,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       tokenStorage.setRevoked(true);
 
       req.flush({
+        mustChangePassword: false,
         accessToken: 'AT1_NEW',
         refreshToken: 'RT1_NEW',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2388,6 +2412,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
       const reqE2 = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
       expect(reqE2.request.body).toEqual({ refreshToken: 'RT2' });
       reqE2.flush({
+        mustChangePassword: false,
         accessToken: 'AT2_AUTHENTICATED',
         refreshToken: 'RT2_NEW',
         expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2420,6 +2445,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
     // E1 refresh returns 200
     reqE1.flush({
+      mustChangePassword: false,
       accessToken: 'AT1_DISCARDED',
       refreshToken: 'RT1_DISCARDED',
       expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2462,6 +2488,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const reqE2 = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
         expect(reqE2.request.body).toEqual({ refreshToken: 'RT2' });
         reqE2.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_BOOTSTRAP',
           refreshToken: 'RT2_NEW',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2501,6 +2528,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const req = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
         expect(req.request.body).toEqual({ refreshToken: 'RT2' });
         req.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_GUARD',
           refreshToken: 'RT2_NEW',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2540,6 +2568,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const req = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
         expect(req.request.body).toEqual({ refreshToken: 'RT2' });
         req.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_SYNCED',
           refreshToken: 'RT2_NEW',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2616,6 +2645,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
         const req = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
         req.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_WAKEUP',
           refreshToken: 'RT2_NEW',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2658,6 +2688,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const requests = httpTesting.match(`${api}/api/auth/refresh-token`);
         expect(requests.length).toBe(1);
         requests[0].flush({
+          mustChangePassword: false,
           accessToken: 'AT2_COALESCED',
           refreshToken: 'RT2_NEW',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2687,6 +2718,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const req = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
         expect(req.request.body).toEqual({ refreshToken: 'RT3' });
         req.flush({
+          mustChangePassword: false,
           accessToken: 'AT3_CLEAN',
           refreshToken: 'RT3_NEW',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2716,6 +2748,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
           const req = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
           req.flush({
+            mustChangePassword: false,
             accessToken: 'AT2_ORPHAN_RECOVERED',
             refreshToken: 'RT2_NEW',
             expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -2789,6 +2822,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
           const req = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
           req.flush({
+            mustChangePassword: false,
             accessToken: 'AT2_FROM_BROADCAST',
             refreshToken: 'RT2_NEW',
             expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -3081,6 +3115,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
           const req = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
           expect(req.request.body).toEqual({ refreshToken: 'RT2_V7' });
           req.flush({
+            mustChangePassword: false,
             accessToken: 'AT2_V7',
             refreshToken: 'RT2_V8',
             expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -3144,13 +3179,14 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
         // While old refresh is pending, user logs in locally on this tab
         const loginPromise = service.login({
-          username: 'user2@example.test',
+          identifier: 'user2@example.test',
           password: 'Password123!',
         });
         await settle();
 
         const reqLogin = httpTesting.expectOne(`${api}/api/auth/login`);
         reqLogin.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_LOCAL_LOGIN',
           refreshToken: 'RT2_LOCAL_LOGIN',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -3252,6 +3288,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
           const req = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
           req.flush({
+            mustChangePassword: false,
             accessToken: 'AT2_HYDRATED',
             refreshToken: 'RT2_NEW',
             expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -3492,7 +3529,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
         // Start local login attempt
         const loginPromise = service.login({
-          username: 'user@test.org',
+          identifier: 'user@test.org',
           password: 'Password123!',
         });
         await settle();
@@ -3506,6 +3543,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
         // Flush login response
         reqLogin.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_LOGIN_SURVIVED',
           refreshToken: 'RT2_LOGIN_SURVIVED',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -3526,7 +3564,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3548,6 +3586,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
         // Flush login
         reqLogin.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_FAIL',
           refreshToken: 'RT2_FAIL',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -3601,6 +3640,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const req2 = httpTesting.expectOne(`${api}/api/auth/refresh-token`);
         expect(req2.request.body).toEqual({ refreshToken: 'RT2_CLEAN' });
         req2.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_RECOVERED',
           refreshToken: 'RT2_ROTATED',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -3640,7 +3680,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3655,6 +3695,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         await settle();
 
         reqLogin.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_AFTER_LOGOUT',
           refreshToken: 'RT2_AFTER_LOGOUT',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -3680,7 +3721,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3690,6 +3731,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
         const reqLogin = httpTesting.expectOne(`${api}/api/auth/login`);
         reqLogin.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_NO_FOCUS',
           refreshToken: 'RT2_NO_FOCUS',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -3717,7 +3759,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3730,6 +3772,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         await settle();
 
         reqLogin.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_CLEARED_PILL',
           refreshToken: 'RT2_CLEARED_PILL',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -3756,7 +3799,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3777,6 +3820,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         await settle();
 
         reqLogin.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_FAIL',
           refreshToken: 'RT2_FAIL',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -3801,7 +3845,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3823,6 +3867,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         await settle();
 
         reqLogin.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_FAIL_EPOCH',
           refreshToken: 'RT2_FAIL_EPOCH',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -3857,7 +3902,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3867,6 +3912,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
         const reqLogin = httpTesting.expectOne(`${api}/api/auth/login`);
         reqLogin.flush({
+          mustChangePassword: false,
           accessToken: 'AT3_COMMITTED',
           refreshToken: 'RT3_COMMITTED',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -3905,7 +3951,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3915,6 +3961,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
         const reqLogin = httpTesting.expectOne(`${api}/api/auth/login`);
         reqLogin.flush({
+          mustChangePassword: false,
           accessToken: 'AT3_WITH_BROADCAST',
           refreshToken: 'RT3_WITH_BROADCAST',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -3944,7 +3991,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let caughtError: unknown;
         const loginPromise = service
           .login({
-            username: 'user@test.org',
+            identifier: 'user@test.org',
             password: 'Password123!',
           })
           .catch((err) => {
@@ -3954,6 +4001,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
         const reqLogin = httpTesting.expectOne(`${api}/api/auth/login`);
         reqLogin.flush({
+          mustChangePassword: false,
           accessToken: 'AT3_KEY_NULL',
           refreshToken: 'RT3_KEY_NULL',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -4001,7 +4049,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let oldError: unknown;
         let newError: unknown;
         const first = service
-          .login({ username: 'first@test.org', password: 'Password123!' })
+          .login({ identifier: 'first@test.org', password: 'Password123!' })
           .catch((e) => {
             oldError = e;
             return null;
@@ -4010,7 +4058,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const oldReq = httpTesting.expectOne(`${api}/api/auth/login`);
 
         const second = service
-          .login({ username: 'second@test.org', password: 'Password123!' })
+          .login({ identifier: 'second@test.org', password: 'Password123!' })
           .catch((e) => {
             newError = e;
             return null;
@@ -4030,6 +4078,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         await settle();
 
         newReq.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_LATEST_LOGIN',
           refreshToken: 'RT2_LATEST_LOGIN',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -4054,7 +4103,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let oldError: unknown;
         let newError: unknown;
         const first = service
-          .login({ username: 'first@test.org', password: 'Password123!' })
+          .login({ identifier: 'first@test.org', password: 'Password123!' })
           .catch((e) => {
             oldError = e;
             return null;
@@ -4063,7 +4112,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const oldReq = httpTesting.expectOne(`${api}/api/auth/login`);
 
         const second = service
-          .login({ username: 'second@test.org', password: 'Password123!' })
+          .login({ identifier: 'second@test.org', password: 'Password123!' })
           .catch((e) => {
             newError = e;
             return null;
@@ -4072,6 +4121,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const newReq = httpTesting.expectOne(`${api}/api/auth/login`);
 
         oldReq.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_OBSOLETE',
           refreshToken: 'RT2_OBSOLETE',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -4084,6 +4134,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         await settle();
 
         newReq.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_LATEST_2',
           refreshToken: 'RT2_LATEST_2',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -4108,7 +4159,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let oldError: unknown;
         let newError: unknown;
         const first = service
-          .login({ username: 'first@test.org', password: 'Password123!' })
+          .login({ identifier: 'first@test.org', password: 'Password123!' })
           .catch((e) => {
             oldError = e;
             return null;
@@ -4117,7 +4168,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const oldReq = httpTesting.expectOne(`${api}/api/auth/login`);
 
         const second = service
-          .login({ username: 'second@test.org', password: 'Password123!' })
+          .login({ identifier: 'second@test.org', password: 'Password123!' })
           .catch((e) => {
             newError = e;
             return null;
@@ -4143,6 +4194,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         await settle();
 
         newReq.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_CANCELLED',
           refreshToken: 'RT2_CANCELLED',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -4166,7 +4218,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let oldError: unknown;
         let newError: unknown;
         const first = service
-          .login({ username: 'first@test.org', password: 'Password123!' })
+          .login({ identifier: 'first@test.org', password: 'Password123!' })
           .catch((e) => {
             oldError = e;
             return null;
@@ -4175,7 +4227,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const oldReq = httpTesting.expectOne(`${api}/api/auth/login`);
 
         const second = service
-          .login({ username: 'second@test.org', password: 'Password123!' })
+          .login({ identifier: 'second@test.org', password: 'Password123!' })
           .catch((e) => {
             newError = e;
             return null;
@@ -4202,6 +4254,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         await settle();
 
         newReq.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_CANCELLED',
           refreshToken: 'RT2_CANCELLED',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -4227,7 +4280,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let oldError: unknown;
         let newError: unknown;
         const first = service
-          .login({ username: 'first@test.org', password: 'Password123!' })
+          .login({ identifier: 'first@test.org', password: 'Password123!' })
           .catch((e) => {
             oldError = e;
             return null;
@@ -4236,7 +4289,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const oldReq = httpTesting.expectOne(`${api}/api/auth/login`);
 
         const second = service
-          .login({ username: 'second@test.org', password: 'Password123!' })
+          .login({ identifier: 'second@test.org', password: 'Password123!' })
           .catch((e) => {
             newError = e;
             return null;
@@ -4256,6 +4309,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         await settle();
 
         newReq.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_PILL_SURVIVED',
           refreshToken: 'RT2_PILL_SURVIVED',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -4281,7 +4335,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         let oldError: unknown;
         let newError: unknown;
         const first = service
-          .login({ username: 'first@test.org', password: 'Password123!' })
+          .login({ identifier: 'first@test.org', password: 'Password123!' })
           .catch((e) => {
             oldError = e;
             return null;
@@ -4290,7 +4344,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
         const oldReq = httpTesting.expectOne(`${api}/api/auth/login`);
 
         const second = service
-          .login({ username: 'second@test.org', password: 'Password123!' })
+          .login({ identifier: 'second@test.org', password: 'Password123!' })
           .catch((e) => {
             newError = e;
             return null;
@@ -4300,6 +4354,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
 
         // B responds first and authenticates
         newReq.flush({
+          mustChangePassword: false,
           accessToken: 'AT2_B_FIRST',
           refreshToken: 'RT2_B_FIRST',
           expiresAt: new Date(Date.now() + 600_000).toISOString(),
@@ -4356,6 +4411,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
             await contender;
           } finally {
             pending.flush({
+              mustChangePassword: false,
               accessToken: 'fixture-access-rotated-e1',
               refreshToken: 'fixture-refresh-rotated-e1',
               expiresAt: new Date(Date.now() + 900_000).toISOString(),
@@ -4405,6 +4461,7 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
           initial.flush({}, { status: 401, statusText: 'Unauthorized' });
           await advance();
           httpTesting.expectOne(`${api}/api/auth/refresh-token`).flush({
+            mustChangePassword: false,
             accessToken: 'fixture-access-rotated-e1',
             refreshToken: 'fixture-refresh-rotated-e1',
             expiresAt: new Date(Date.now() + 900_000).toISOString(),
@@ -4416,11 +4473,12 @@ describe('Auth Regression Suite (NAV-P1 through NAV-P14 & Approved Protocol Veri
           expect(held.has(flightLock)).toBe(false);
 
           const login = service.login({
-            username: 'fixture@example.test',
+            identifier: 'fixture@example.test',
             password: 'fixture-password',
           });
           await advance();
           httpTesting.expectOne(`${api}/api/auth/login`).flush({
+            mustChangePassword: false,
             accessToken: 'fixture-access-local-e2',
             refreshToken: 'fixture-refresh-local-e2',
             expiresAt: new Date(Date.now() + 900_000).toISOString(),

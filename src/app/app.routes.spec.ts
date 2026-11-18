@@ -462,6 +462,13 @@ describe('AppRoutes', () => {
       if (item === ROUTES_REGISTRY.home) {
         expect(leaf.canonicalUrl).toBe('/home');
       }
+      if (item === ROUTES_REGISTRY.inputProducts) {
+        const { InputProductList } =
+          await import('@features/input-products/list/input-product-list');
+        const load = leaf.route.loadComponent;
+        if (!load) throw new Error('Missing shared product catalog loader');
+        expect(await TestBed.runInInjectionContext(() => load())).toBe(InputProductList);
+      }
       // Identity preservation (exact reference)
       expect(leaf.data?.['routeItem']).toBe(item);
       // Title concordance

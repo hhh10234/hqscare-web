@@ -32,6 +32,7 @@ describe('ProfileService', () => {
   };
 
   const mockProfile: UserProfileDto = {
+    rowVersion: 'AAAAAAAAAAE=',
     id: 'user-123',
     username: 'testcoop',
     fullName: 'Test Cooperative',

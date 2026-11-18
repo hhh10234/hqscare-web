@@ -1,7 +1,17 @@
+interface CatalogFileReader {
+  readFileSync: (file: string, encoding: string) => string;
+}
+declare const require: (id: 'fs') => CatalogFileReader;
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { ProblemDetails } from '@api/models/problem-details';
-import { provideTranslateService, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
+import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
+import {
+  MissingTranslationHandler,
+  provideTranslateService,
+  TranslateService,
+} from '@ngx-translate/core';
 import { HttpTimeoutError, withTimeout } from '@core/utils/async-timeout.util';
 import {
   createSafeProblemFallback,
@@ -596,5 +606,82 @@ describe('http-error.util', () => {
         expect(translateValidationErrorMessage({ code: 'User.Password.Required' }, null)).toBe('');
       });
     });
+  });
+});
+
+describe('Identifier validation with shipped translation catalogs', () => {
+  it('uses actual Vietnamese keys and English fallback without falling back to cached Vietnamese', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideTranslateService({
+          missingTranslationHandler: {
+            provide: MissingTranslationHandler,
+            useClass: AppMissingTranslationHandler,
+          },
+        }),
+      ],
+    });
+    const translate = TestBed.inject(TranslateService);
+    const viCatalog: unknown = JSON.parse(
+      require('fs').readFileSync('public/i18n/vi.json', 'utf8'),
+    );
+    const enCatalog: unknown = JSON.parse(
+      require('fs').readFileSync('public/i18n/en.json', 'utf8'),
+    );
+    if (
+      !viCatalog ||
+      typeof viCatalog !== 'object' ||
+      Array.isArray(viCatalog) ||
+      !enCatalog ||
+      typeof enCatalog !== 'object' ||
+      Array.isArray(enCatalog)
+    )
+      throw new Error('Invalid translation resource');
+    const viText: Record<string, string> = {},
+      enText: Record<string, string> = {};
+    for (const [key, value] of Object.entries(viCatalog)) {
+      if (typeof value === 'string') viText[key] = value;
+    }
+    for (const [key, value] of Object.entries(enCatalog)) {
+      if (typeof value === 'string') enText[key] = value;
+    }
+    translate.setTranslation('vi', viText);
+    translate.setTranslation('en', enText);
+    await firstValueFrom(translate.use('vi'));
+    expect(translate.instant('Username or email')).toBe('Tên đăng nhập hoặc email');
+    expect(translate.instant('Enter username or email')).toBe('Nhập tên đăng nhập hoặc email');
+    expect(
+      translateValidationErrorMessage(
+        { field: 'identifier', code: 'User.Identifier.Required' },
+        translate,
+      ),
+    ).toBe('Vui lòng nhập tên đăng nhập hoặc email.');
+    expect(
+      translateValidationErrorMessage(
+        { field: 'identifier', code: 'User.Identifier.TooShort' },
+        translate,
+      ),
+    ).toBe('Tên đăng nhập hoặc email quá ngắn.');
+    expect(
+      translateValidationErrorMessage(
+        { field: 'identifier', code: 'User.Identifier.TooLong' },
+        translate,
+      ),
+    ).toBe('Tên đăng nhập hoặc email quá dài.');
+    expect(
+      translateValidationErrorMessage(
+        { field: 'identifier', code: 'User.Identifier.InvalidFormat' },
+        translate,
+      ),
+    ).toBe('Nhập tên đăng nhập hoặc địa chỉ email hợp lệ.');
+    await firstValueFrom(translate.use('en'));
+    expect(translate.instant('Username or email')).toBe('Username or email');
+    expect(
+      translateValidationErrorMessage(
+        { field: 'identifier', code: 'User.Identifier.InvalidFormat' },
+        translate,
+      ),
+    ).toBe('Enter a valid username or email address.');
+    TestBed.resetTestingModule();
   });
 });

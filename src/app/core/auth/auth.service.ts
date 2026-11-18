@@ -881,7 +881,7 @@ export class AuthService implements OnDestroy {
   /**
    * Performs user authentication via API, validates baseline epoch guards, and commits new credentials to storage.
    *
-   * @param command - The login credentials payload containing username/email and password.
+   * @param command - The login credentials payload containing an identifier (username or email) and an unchanged password.
    * @returns {Promise<AuthResponseDto>} Promise resolving with the authentication response DTO.
    */
   async login(command: LoginCommand): Promise<AuthResponseDto> {

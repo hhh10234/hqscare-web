@@ -144,6 +144,8 @@ jobs:
         run: npm run test:scripts
 
       - name: Run Angular unit tests (Vitest)
+        # The Angular builder runs Vitest with isolate=false, so each worker keeps every module it has
+        # loaded; on the hosted runner the default V8 heap (about a quarter of RAM) ran out mid-suite.
         env:
           NODE_OPTIONS: '--max-old-space-size=4096'
         run: |

@@ -1,0 +1,260 @@
+<p-drawer
+  [(visible)]="visible"
+  position="right"
+  [modal]="true"
+  [dismissible]="true"
+  styleClass="w-full max-w-lg"
+  (onShow)="onDrawerShow()"
+>
+  <ng-template #header>
+    <div class="flex flex-col gap-1">
+      <h2 class="text-lg font-bold m-0 text-color">
+        {{ (mode() === 'edit' ? 'Edit product' : 'Add product') | translate }}
+      </h2>
+      <p class="text-sm text-muted-color m-0">
+        {{ 'Shared product for input campaigns and member orchard inventory.' | translate }}
+      </p>
+    </div>
+  </ng-template>
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-4 py-2">
+    <!-- Banner for error summary -->
+    <div
+      #errorSummary
+      id="errorSummary"
+      role="alert"
+      tabindex="-1"
+      [class.hidden]="formErrors().length === 0"
+    >
+      @if (formErrors().length > 0) {
+        <p-message severity="error" class="w-full">
+          <div class="flex flex-col gap-1">
+            @for (err of formErrors(); track $index) {
+              <span>{{ err | translate }}</span>
+            }
+          </div>
+        </p-message>
+      }
+    </div>
+
+    <!-- 1. Product Name -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="productName" [required]="true">
+        {{ 'Product name' | translate }}
+      </app-form-label>
+      <input
+        pInputText
+        id="productName"
+        type="text"
+        formControlName="productName"
+        class="w-full"
+        [invalid]="hasError('productName')"
+        [attr.maxlength]="limits.productName"
+        [attr.placeholder]="'e.g. NPK 20-20-15 fertilizer' | translate"
+        [attr.aria-invalid]="hasError('productName') ? 'true' : null"
+        [attr.aria-describedby]="getDescribedBy('productName')"
+        (input)="clearFieldError('productName')"
+      />
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('productName')) {
+          <p-message severity="error" size="small" variant="simple" id="productName-error">
+            {{ getFieldError('productName') | translate }}
+          </p-message>
+        } @else {
+          <span></span>
+        }
+        <span class="text-xs text-muted-color whitespace-nowrap">
+          {{ (formValue().productName ?? '').length }}/{{ limits.productName }}
+        </span>
+      </div>
+    </div>
+
+    <!-- 2. Category -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="category" [required]="true">
+        {{ 'Category' | translate }}
+      </app-form-label>
+      <input
+        pInputText
+        id="category"
+        type="text"
+        formControlName="category"
+        class="w-full"
+        [invalid]="hasError('category')"
+        [attr.maxlength]="limits.category"
+        [attr.placeholder]="'e.g. Fertilizer, Pesticide' | translate"
+        [attr.aria-invalid]="hasError('category') ? 'true' : null"
+        [attr.aria-describedby]="getDescribedBy('category')"
+        (input)="clearFieldError('category')"
+      />
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('category')) {
+          <p-message severity="error" size="small" variant="simple" id="category-error">
+            {{ getFieldError('category') | translate }}
+          </p-message>
+        } @else {
+          <small class="text-xs text-muted-color" id="category-help">
+            {{ 'Entered manually. The list filter matches this exact value.' | translate }}
+          </small>
+        }
+        <span class="text-xs text-muted-color whitespace-nowrap">
+          {{ (formValue().category ?? '').length }}/{{ limits.category }}
+        </span>
+      </div>
+    </div>
+
+    <!-- 3. Purchase Package -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="purchasePackage" [required]="true">
+        {{ 'Purchase package' | translate }}
+      </app-form-label>
+      <input
+        pInputText
+        id="purchasePackage"
+        type="text"
+        formControlName="purchasePackage"
+        class="w-full"
+        [invalid]="hasError('purchasePackage')"
+        [attr.maxlength]="limits.purchasePackage"
+        [attr.placeholder]="'e.g. 50 kg bag' | translate"
+        [attr.aria-invalid]="hasError('purchasePackage') ? 'true' : null"
+        [attr.aria-describedby]="getDescribedBy('purchasePackage')"
+        (input)="clearFieldError('purchasePackage')"
+      />
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('purchasePackage')) {
+          <p-message severity="error" size="small" variant="simple" id="purchasePackage-error">
+            {{ getFieldError('purchasePackage') | translate }}
+          </p-message>
+        } @else {
+          <small class="text-xs text-muted-color" id="purchasePackage-help">
+            {{ 'Packaging used when buying.' | translate }}
+          </small>
+        }
+        <span class="text-xs text-muted-color whitespace-nowrap">
+          {{ (formValue().purchasePackage ?? '').length }}/{{ limits.purchasePackage }}
+        </span>
+      </div>
+    </div>
+
+    <!-- 4. Brand -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="brand">
+        {{ 'Brand' | translate }}
+      </app-form-label>
+      <input
+        pInputText
+        id="brand"
+        type="text"
+        formControlName="brand"
+        class="w-full"
+        [invalid]="hasError('brand')"
+        [attr.maxlength]="limits.brand"
+        [attr.placeholder]="'Optional' | translate"
+        [attr.aria-invalid]="hasError('brand') ? 'true' : null"
+        [attr.aria-describedby]="getDescribedBy('brand')"
+        (input)="clearFieldError('brand')"
+      />
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('brand')) {
+          <p-message severity="error" size="small" variant="simple" id="brand-error">
+            {{ getFieldError('brand') | translate }}
+          </p-message>
+        } @else {
+          <span></span>
+        }
+        <span class="text-xs text-muted-color whitespace-nowrap">
+          {{ (formValue().brand ?? '').length }}/{{ limits.brand }}
+        </span>
+      </div>
+    </div>
+
+    <!-- 5. Manufacturer -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="manufacturer">
+        {{ 'Manufacturer' | translate }}
+      </app-form-label>
+      <input
+        pInputText
+        id="manufacturer"
+        type="text"
+        formControlName="manufacturer"
+        class="w-full"
+        [invalid]="hasError('manufacturer')"
+        [attr.maxlength]="limits.manufacturer"
+        [attr.placeholder]="'Optional' | translate"
+        [attr.aria-invalid]="hasError('manufacturer') ? 'true' : null"
+        [attr.aria-describedby]="getDescribedBy('manufacturer')"
+        (input)="clearFieldError('manufacturer')"
+      />
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('manufacturer')) {
+          <p-message severity="error" size="small" variant="simple" id="manufacturer-error">
+            {{ getFieldError('manufacturer') | translate }}
+          </p-message>
+        } @else {
+          <small class="text-xs text-muted-color" id="manufacturer-help">
+            {{
+              'Product name and manufacturer must be unique, including retired products.'
+                | translate
+            }}
+          </small>
+        }
+        <span class="text-xs text-muted-color whitespace-nowrap">
+          {{ (formValue().manufacturer ?? '').length }}/{{ limits.manufacturer }}
+        </span>
+      </div>
+    </div>
+
+    <!-- 6. Active Ingredient -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="activeIngredient">
+        {{ 'Active ingredient' | translate }}
+      </app-form-label>
+      <textarea
+        pTextarea
+        id="activeIngredient"
+        formControlName="activeIngredient"
+        rows="3"
+        class="w-full"
+        [invalid]="hasError('activeIngredient')"
+        [attr.maxlength]="limits.activeIngredient"
+        [attr.placeholder]="'Optional, e.g. Abamectin 3.6%' | translate"
+        [attr.aria-invalid]="hasError('activeIngredient') ? 'true' : null"
+        [attr.aria-describedby]="getDescribedBy('activeIngredient')"
+        (input)="clearFieldError('activeIngredient')"
+      ></textarea>
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('activeIngredient')) {
+          <p-message severity="error" size="small" variant="simple" id="activeIngredient-error">
+            {{ getFieldError('activeIngredient') | translate }}
+          </p-message>
+        } @else {
+          <span></span>
+        }
+        <span class="text-xs text-muted-color whitespace-nowrap">
+          {{ (formValue().activeIngredient ?? '').length }}/{{ limits.activeIngredient }}
+        </span>
+      </div>
+    </div>
+  </form>
+
+  <ng-template #footer>
+    <div class="flex items-center justify-end gap-2 w-full">
+      <p-button
+        type="button"
+        [label]="'Cancel' | translate"
+        severity="secondary"
+        [outlined]="true"
+        (onClick)="cancel()"
+      />
+      <p-button
+        type="button"
+        [label]="'Save product' | translate"
+        icon="pi pi-save"
+        [loading]="service.saving()"
+        (onClick)="submit()"
+      />
+    </div>
+  </ng-template>
+</p-drawer>

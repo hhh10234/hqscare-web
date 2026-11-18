@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
   GuardsCheckStart,
@@ -14,12 +14,20 @@ import {
 import { RouterTestingHarness } from '@angular/router/testing';
 import { filter, firstValueFrom } from 'rxjs';
 import { provideTranslateService } from '@ngx-translate/core';
+import { MessageService } from 'primeng/api';
 import { Api } from '@api/api';
 import { AuthService } from '@core/auth/auth.service';
 import { authGuard } from '@core/routing/auth.guard';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
-import { MessageService } from 'primeng/api';
+import { InventoryItemList } from './inventory-list/inventory-item-list';
+import { LaborCostList } from './labor-cost-list/labor-cost-list';
+import { OperationalExpenseList } from './operational-expense-list/operational-expense-list';
+import { CostSummary } from './cost-summary/cost-summary';
+import { MaterialConsumption } from './material-consumption/material-consumption';
 import { ORCHARD_ROUTES } from './orchard.routes';
+import { InventoryItemService } from './services/inventory-item.service';
+import { LaborCostService } from './services/labor-cost.service';
+import { OperationalExpenseService } from './services/operational-expense.service';
 import {
   OrchardContextData,
   OrchardContextService,
@@ -31,6 +39,9 @@ import {
   workspaceCanDeactivateGuard,
   workspaceQueryTransitionGuard,
 } from './workspace/workspace-transition.gate';
+
+@Component({ template: '', changeDetection: ChangeDetectionStrategy.OnPush })
+class InventoryForbiddenStub {}
 
 describe('ORCHARD_ROUTES', () => {
   class MockResizeObserver {
@@ -49,8 +60,327 @@ describe('ORCHARD_ROUTES', () => {
     globalThis.ResizeObserver = MockResizeObserver;
   });
 
-  it('should define exactly 4 routes: 1 canonical workspace route and 3 compatibility redirects', () => {
-    expect(ORCHARD_ROUTES).toHaveLength(4);
+  it('should define exactly 9 routes: 1 canonical workspace route, 3 compatibility redirects, and 5 orchard management lazy routes', () => {
+    expect(ORCHARD_ROUTES).toHaveLength(9);
+  });
+
+  it('configures the protected inventory leaf from the registry without canDeactivate', () => {
+    const route = ORCHARD_ROUTES.find((item) => item.path === 'orchard/inventory-items');
+    expect(route).toBeDefined();
+    expect(ROUTES_REGISTRY.orchardInventoryItems.path).toBe('orchard/inventory-items');
+    expect(ROUTES_REGISTRY.orchardInventoryItems.router).toBe('/orchard/inventory-items');
+    expect(ROUTES_REGISTRY.orchardInventoryItems.protected).toBe(true);
+    expect(ROUTES_REGISTRY.orchardInventoryItems.displayInNav).toBe(false);
+    expect(route?.title).toBe('Orchard Inventory');
+    expect(route?.data?.['routeItem']).toBe(ROUTES_REGISTRY.orchardInventoryItems);
+    expect(route?.data?.['roles']).toBe(ROUTES_REGISTRY.orchardInventoryItems.role);
+    expect(route?.data?.['roles']).toEqual(['OrchardOwner']);
+    expect(route?.canActivate).toEqual([authGuard]);
+    expect(route?.canDeactivate).toBeUndefined();
+  });
+
+  it('lazy loads InventoryItemList', async () => {
+    const loadComponent = ORCHARD_ROUTES.find(
+      (route) => route.path === 'orchard/inventory-items',
+    )?.loadComponent;
+    expect(loadComponent).toBeTypeOf('function');
+    if (typeof loadComponent !== 'function') {
+      throw new Error('Inventory route must define a lazy component loader.');
+    }
+    expect(await loadComponent()).toBe(InventoryItemList);
+  });
+
+  it('configures the protected labor costs leaf from the registry without canDeactivate', () => {
+    const route = ORCHARD_ROUTES.find((item) => item.path === 'orchard/labor-costs');
+    expect(route).toBeDefined();
+    expect(ROUTES_REGISTRY.orchardLaborCosts.path).toBe('orchard/labor-costs');
+    expect(ROUTES_REGISTRY.orchardLaborCosts.router).toBe('/orchard/labor-costs');
+    expect(ROUTES_REGISTRY.orchardLaborCosts.protected).toBe(true);
+    expect(ROUTES_REGISTRY.orchardLaborCosts.displayInNav).toBe(false);
+    expect(route?.title).toBe('Labor Costs');
+    expect(route?.data?.['routeItem']).toBe(ROUTES_REGISTRY.orchardLaborCosts);
+    expect(route?.data?.['roles']).toBe(ROUTES_REGISTRY.orchardLaborCosts.role);
+    expect(route?.data?.['roles']).toEqual(['OrchardOwner']);
+    expect(route?.canActivate).toEqual([authGuard]);
+    expect(route?.canDeactivate).toBeUndefined();
+  });
+
+  it('lazy loads LaborCostList', async () => {
+    const loadComponent = ORCHARD_ROUTES.find(
+      (route) => route.path === 'orchard/labor-costs',
+    )?.loadComponent;
+    expect(loadComponent).toBeTypeOf('function');
+    if (typeof loadComponent !== 'function') {
+      throw new Error('Labor costs route must define a lazy component loader.');
+    }
+    expect(await loadComponent()).toBe(LaborCostList);
+  });
+
+  it('configures the protected operational expenses leaf from the registry without canDeactivate', () => {
+    const route = ORCHARD_ROUTES.find((item) => item.path === 'orchard/operational-expenses');
+    expect(route).toBeDefined();
+    expect(ROUTES_REGISTRY.orchardOperationalExpenses.path).toBe('orchard/operational-expenses');
+    expect(ROUTES_REGISTRY.orchardOperationalExpenses.router).toBe('/orchard/operational-expenses');
+    expect(ROUTES_REGISTRY.orchardOperationalExpenses.protected).toBe(true);
+    expect(ROUTES_REGISTRY.orchardOperationalExpenses.displayInNav).toBe(false);
+    expect(route?.title).toBe('Operational Expenses');
+    expect(route?.data?.['routeItem']).toBe(ROUTES_REGISTRY.orchardOperationalExpenses);
+    expect(route?.data?.['roles']).toBe(ROUTES_REGISTRY.orchardOperationalExpenses.role);
+    expect(route?.data?.['roles']).toEqual(['OrchardOwner']);
+    expect(route?.canActivate).toEqual([authGuard]);
+    expect(route?.canDeactivate).toBeUndefined();
+  });
+
+  it('lazy loads OperationalExpenseList', async () => {
+    const loadComponent = ORCHARD_ROUTES.find(
+      (route) => route.path === 'orchard/operational-expenses',
+    )?.loadComponent;
+    expect(loadComponent).toBeTypeOf('function');
+    if (typeof loadComponent !== 'function') {
+      throw new Error('Operational expenses route must define a lazy component loader.');
+    }
+    expect(await loadComponent()).toBe(OperationalExpenseList);
+  });
+
+  it.each([
+    [
+      'orchardCostSummary',
+      'orchard/cost-summary',
+      '/orchard/cost-summary',
+      'Operational Cost Summary',
+    ],
+    [
+      'orchardMaterialConsumption',
+      'orchard/material-consumption',
+      '/orchard/material-consumption',
+      'Material Consumption',
+    ],
+  ] as const)(
+    'configures the protected %s leaf from the registry for OrchardOwner only',
+    (key, routePath, router, title) => {
+      const item = ROUTES_REGISTRY[key];
+      const route = ORCHARD_ROUTES.find((r) => r.path === routePath);
+      expect(route).toBeDefined();
+      expect(item.path).toBe(routePath);
+      expect(item.router).toBe(router);
+      expect(item.protected).toBe(true);
+      expect(item.displayInNav).toBe(false);
+      expect(route?.title).toBe(title);
+      expect(route?.data?.['routeItem']).toBe(item);
+      expect(route?.data?.['roles']).toEqual(['OrchardOwner']);
+      expect(route?.canActivate).toEqual([authGuard]);
+      expect(route?.canDeactivate).toBeUndefined();
+    },
+  );
+
+  it('lazy loads CostSummary and MaterialConsumption', async () => {
+    const load = async (routePath: string): Promise<unknown> => {
+      const loader = ORCHARD_ROUTES.find((r) => r.path === routePath)?.loadComponent;
+      if (typeof loader !== 'function') {
+        throw new Error(`${routePath} must define a lazy component loader.`);
+      }
+      return loader();
+    };
+    expect(await load('orchard/cost-summary')).toBe(CostSummary);
+    expect(await load('orchard/material-consumption')).toBe(MaterialConsumption);
+  });
+
+  describe('inventory real Router role navigation', () => {
+    const currentRole = signal<string | null>(null);
+
+    beforeEach(() => {
+      currentRole.set(null);
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideTranslateService(),
+          provideRouter([
+            ...ORCHARD_ROUTES,
+            { path: ROUTES_REGISTRY.forbidden.path, component: InventoryForbiddenStub },
+          ]),
+          Api,
+          MessageService,
+          {
+            provide: AuthService,
+            useValue: {
+              sessionState: signal('authenticated'),
+              sessionEpoch: signal(1),
+              currentRole,
+              role: currentRole,
+              bootstrap: vi.fn().mockResolvedValue(undefined),
+            },
+          },
+        ],
+      });
+      vi.spyOn(TestBed.inject(InventoryItemService), 'init').mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+      TestBed.inject(HttpTestingController).verify();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+    });
+
+    it('allows OrchardOwner into the inventory page', async () => {
+      currentRole.set('OrchardOwner');
+      const harness = await RouterTestingHarness.create();
+      const component = await harness.navigateByUrl('/orchard/inventory-items', InventoryItemList);
+      await harness.fixture.whenStable();
+
+      expect(component).toBeInstanceOf(InventoryItemList);
+      expect(TestBed.inject(Router).url).toBe('/orchard/inventory-items');
+      expect(TestBed.inject(InventoryItemService).init).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['CooperativeRepresentative', 'Worker', 'Admin', 'UnknownRole'])(
+      'redirects authenticated %s to forbidden before initializing inventory',
+      async (role) => {
+        currentRole.set(role);
+        const harness = await RouterTestingHarness.create();
+        const component = await harness.navigateByUrl(
+          '/orchard/inventory-items',
+          InventoryForbiddenStub,
+        );
+
+        expect(TestBed.inject(Router).url).toBe('/403');
+        expect(component).toBeInstanceOf(InventoryForbiddenStub);
+        expect(TestBed.inject(InventoryItemService).init).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('labor costs real Router role navigation', () => {
+    const currentRole = signal<string | null>(null);
+
+    beforeEach(() => {
+      currentRole.set(null);
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideTranslateService(),
+          provideRouter([
+            ...ORCHARD_ROUTES,
+            { path: ROUTES_REGISTRY.forbidden.path, component: InventoryForbiddenStub },
+          ]),
+          Api,
+          MessageService,
+          {
+            provide: AuthService,
+            useValue: {
+              sessionState: signal('authenticated'),
+              sessionEpoch: signal(1),
+              currentRole,
+              role: currentRole,
+              bootstrap: vi.fn().mockResolvedValue(undefined),
+            },
+          },
+        ],
+      });
+      vi.spyOn(TestBed.inject(LaborCostService), 'init').mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+      TestBed.inject(HttpTestingController).verify();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+    });
+
+    it('allows OrchardOwner into the labor costs page', async () => {
+      currentRole.set('OrchardOwner');
+      const harness = await RouterTestingHarness.create();
+      const component = await harness.navigateByUrl('/orchard/labor-costs', LaborCostList);
+      await harness.fixture.whenStable();
+
+      expect(component).toBeInstanceOf(LaborCostList);
+      expect(TestBed.inject(Router).url).toBe('/orchard/labor-costs');
+      expect(TestBed.inject(LaborCostService).init).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['CooperativeRepresentative', 'Worker', 'Admin', 'UnknownRole'])(
+      'redirects authenticated %s to forbidden before initializing labor costs',
+      async (role) => {
+        currentRole.set(role);
+        const harness = await RouterTestingHarness.create();
+        const component = await harness.navigateByUrl(
+          '/orchard/labor-costs',
+          InventoryForbiddenStub,
+        );
+
+        expect(TestBed.inject(Router).url).toBe('/403');
+        expect(component).toBeInstanceOf(InventoryForbiddenStub);
+        expect(TestBed.inject(LaborCostService).init).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  describe('operational expenses real Router role navigation', () => {
+    const currentRole = signal<string | null>(null);
+
+    beforeEach(() => {
+      currentRole.set(null);
+      TestBed.configureTestingModule({
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideTranslateService(),
+          provideRouter([
+            ...ORCHARD_ROUTES,
+            { path: ROUTES_REGISTRY.forbidden.path, component: InventoryForbiddenStub },
+          ]),
+          Api,
+          MessageService,
+          {
+            provide: AuthService,
+            useValue: {
+              sessionState: signal('authenticated'),
+              sessionEpoch: signal(1),
+              currentRole,
+              role: currentRole,
+              bootstrap: vi.fn().mockResolvedValue(undefined),
+            },
+          },
+        ],
+      });
+      vi.spyOn(TestBed.inject(OperationalExpenseService), 'init').mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+      TestBed.inject(HttpTestingController).verify();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+    });
+
+    it('allows OrchardOwner into the operational expenses page', async () => {
+      currentRole.set('OrchardOwner');
+      const harness = await RouterTestingHarness.create();
+      const component = await harness.navigateByUrl(
+        '/orchard/operational-expenses',
+        OperationalExpenseList,
+      );
+      await harness.fixture.whenStable();
+
+      expect(component).toBeInstanceOf(OperationalExpenseList);
+      expect(TestBed.inject(Router).url).toBe('/orchard/operational-expenses');
+      expect(TestBed.inject(OperationalExpenseService).init).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['CooperativeRepresentative', 'Worker', 'Admin', 'UnknownRole'])(
+      'redirects authenticated %s to forbidden before initializing operational expenses',
+      async (role) => {
+        currentRole.set(role);
+        const harness = await RouterTestingHarness.create();
+        const component = await harness.navigateByUrl(
+          '/orchard/operational-expenses',
+          InventoryForbiddenStub,
+        );
+
+        expect(TestBed.inject(Router).url).toBe('/403');
+        expect(component).toBeInstanceOf(InventoryForbiddenStub);
+        expect(TestBed.inject(OperationalExpenseService).init).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it('should configure canonical orchard/map workspace route with authGuard, workspaceQueryTransitionGuard, workspaceCanDeactivateGuard, WorkspaceTransitionGate provider, and OrchardOwner role', async () => {

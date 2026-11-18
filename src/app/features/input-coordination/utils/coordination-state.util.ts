@@ -1,0 +1,60 @@
+import { CampaignDetailDto } from '@api/models/campaign-detail-dto';
+import { OrchardMapDto } from '@api/models/orchard-map-dto';
+import { isValidCalendarDateString } from '@shared/utils/calendar-date.util';
+
+/**
+ * Checks publish eligibility against the server business date and reviewed item count.
+ * @param campaign - Fresh server snapshot.
+ * @param itemCount - Authoritative item total.
+ * @returns {boolean} Whether publication can be offered.
+ */
+export function canPublishCampaign(campaign: CampaignDetailDto, itemCount: number): boolean {
+  return (
+    campaign.storedStatus === 'Draft' &&
+    campaign.effectiveStatus === 'Draft' &&
+    itemCount > 0 &&
+    isValidCalendarDateString(campaign.registrationDeadline) &&
+    isValidCalendarDateString(campaign.serverBusinessDate) &&
+    campaign.registrationDeadline > campaign.serverBusinessDate
+  );
+}
+
+/**
+ * Checks demand eligibility using server dates and an owner-scoped orchard.
+ * @param campaign - Fresh server snapshot.
+ * @param owner - Verified JWT-scoped orchard.
+ * @returns {boolean} Whether a demand editor may be opened.
+ */
+export function canEditDemand(campaign: CampaignDetailDto, owner: OrchardMapDto): boolean {
+  return (
+    owner.status === 'Active' &&
+    campaign.effectiveStatus === 'Open' &&
+    isValidCalendarDateString(campaign.registrationDeadline) &&
+    isValidCalendarDateString(campaign.serverBusinessDate) &&
+    campaign.registrationDeadline >= campaign.serverBusinessDate
+  );
+}
+
+/**
+ * Checks purchase eligibility exclusively against authoritative server dates and statuses.
+ * @param campaign - Current server campaign snapshot.
+ * @returns {boolean} Whether a complete purchase may be reviewed.
+ */
+export function canConfirmPurchase(campaign: CampaignDetailDto): boolean {
+  return (
+    (campaign.storedStatus === 'Open' || campaign.storedStatus === 'RegistrationClosed') &&
+    campaign.effectiveStatus === 'RegistrationClosed' &&
+    isValidCalendarDateString(campaign.registrationDeadline) &&
+    isValidCalendarDateString(campaign.serverBusinessDate) &&
+    campaign.registrationDeadline < campaign.serverBusinessDate
+  );
+}
+
+/**
+ * Checks whether both server statuses permit allocation changes.
+ * @param campaign - Current server campaign snapshot.
+ * @returns {boolean} Whether allocation changes may be reviewed.
+ */
+export function canSetAllocations(campaign: CampaignDetailDto): boolean {
+  return campaign.storedStatus === 'Purchased' && campaign.effectiveStatus === 'Purchased';
+}

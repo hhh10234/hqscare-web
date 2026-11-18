@@ -135,6 +135,11 @@ describe('Sidebar', () => {
     'Orchard Boundary': 'Ranh giới vườn',
     'Zone Management': 'Phân vùng',
     'Planting Rows': 'Luống cây',
+    'Orchard Inventory': 'Kho vật tư',
+    'Labor Costs': 'Chi phí nhân công',
+    'Operational Expenses': 'Chi phí vận hành',
+    'Operational Cost Summary': 'Tổng hợp chi phí',
+    'Material Consumption': 'Tiêu hao vật tư',
   };
 
   const mockTranslationsEn = {};
@@ -173,6 +178,7 @@ describe('Sidebar', () => {
               { path: 'boundary', redirectTo: 'map', pathMatch: 'full' },
               { path: 'zones', redirectTo: 'map', pathMatch: 'full' },
               { path: 'rows', redirectTo: 'map', pathMatch: 'full' },
+              { path: 'inventory-items', component: StubPageComponent },
             ],
           },
           { path: 'auth/login', component: StubPageComponent },
@@ -1042,8 +1048,44 @@ describe('Sidebar', () => {
     expect(host.drawerChangeEvents).toHaveLength(0);
   });
 
-  describe('Contextual Orchard Navigation and Accessibility (UC-033/034)', () => {
+  describe('Contextual Orchard Navigation and Accessibility (UC-033/034/035/068)', () => {
     const validOrchardId = '11111111-1111-4111-8111-111111111111';
+
+    it('updates desktop and mobile navigation when the authenticated role changes', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('CooperativeRepresentative');
+      await fixture.whenStable();
+      for (const request of httpTesting.match((r) => r.url.endsWith('/api/account/me'))) {
+        request.flush({ username: 'role-test', role: 'CooperativeRepresentative' });
+      }
+      const sidebar = getSidebar(fixture);
+      for (const role of ['CooperativeRepresentative', 'OrchardOwner', 'UnknownRole']) {
+        authServiceMock.currentRole.set(role);
+        await fixture.whenStable();
+        for (const items of [sidebar.desktopMenuItems(), sidebar.mobileMenuItems()]) {
+          expect(items.some((item) => item.routerLink === '/member-orchards')).toBe(
+            role === 'CooperativeRepresentative',
+          );
+          expect(items.some((item) => item.id === 'orchardManagement')).toBe(
+            role === 'OrchardOwner',
+          );
+          expect(items.some((item) => item.routerLink === '/catalogs/units')).toBe(
+            role !== 'UnknownRole',
+          );
+        }
+        const memberLink = fixture.nativeElement.querySelector(
+          'nav[data-layout-nav="desktop"] a[data-route-id="orchards"]',
+        );
+        expect(memberLink !== null).toBe(role === 'CooperativeRepresentative');
+      }
+      authServiceMock.sessionState.set('checking');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await fixture.whenStable();
+      expect(sidebar.desktopMenuItems().some((item) => item.id === 'orchardManagement')).toBe(
+        false,
+      );
+      expect(sidebar.mobileMenuItems().some((item) => item.id === 'orchardManagement')).toBe(false);
+    });
 
     it('should hide orchard menu group when anonymous or role is not OrchardOwner', async () => {
       authServiceMock.sessionState.set('anonymous');
@@ -1098,7 +1140,7 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
       expect(orchardItems?.id).toBe('orchardManagement');
-      expect(orchardItems?.items?.length).toBe(1);
+      expect(orchardItems?.items?.length).toBe(6);
 
       const mapItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardMap');
       expect(mapItem?.routerLink).toBe('/orchard/map');
@@ -1110,6 +1152,36 @@ describe('Sidebar', () => {
       expect(mapAnchor).toBeTruthy();
       expect(mapAnchor?.getAttribute('href')).toBe('/orchard/map');
       expect(mapAnchor?.getAttribute('aria-disabled')).toBeNull();
+
+      const inventoryItem = orchardItems?.items?.find(
+        (item) => item.id === 'orchardInventoryItems',
+      );
+      expect(inventoryItem?.routerLink).toBe('/orchard/inventory-items');
+      expect(inventoryItem?.isMissingContext).toBe(false);
+      const inventoryAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
+        'a[data-route-id="orchardInventoryItems"]',
+      );
+      expect(inventoryAnchor).toBeTruthy();
+      expect(inventoryAnchor?.getAttribute('href')).toBe(
+        ROUTES_REGISTRY.orchardInventoryItems.router,
+      );
+      expect(inventoryAnchor?.textContent).toContain('Kho vật tư');
+      expect(inventoryAnchor?.getAttribute('aria-disabled')).toBeNull();
+
+      const laborCostsAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
+        'a[data-route-id="orchardLaborCosts"]',
+      );
+      expect(laborCostsAnchor).toBeTruthy();
+      expect(laborCostsAnchor?.getAttribute('href')).toBe(ROUTES_REGISTRY.orchardLaborCosts.router);
+      expect(laborCostsAnchor?.textContent).toContain('Chi phí nhân công');
+
+      const operationalExpensesAnchor: HTMLAnchorElement | null =
+        fixture.nativeElement.querySelector('a[data-route-id="orchardOperationalExpenses"]');
+      expect(operationalExpensesAnchor).toBeTruthy();
+      expect(operationalExpensesAnchor?.getAttribute('href')).toBe(
+        ROUTES_REGISTRY.orchardOperationalExpenses.router,
+      );
+      expect(operationalExpensesAnchor?.textContent).toContain('Chi phí vận hành');
     });
 
     it('should render static enabled links for OrchardOwner when on general route like /demo', async () => {
@@ -1218,6 +1290,38 @@ describe('Sidebar', () => {
       const sidebar = getSidebar(fixture);
       expect(sidebar.currentActiveRouteId()).toBe('orchardMap');
       expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
+    });
+
+    it('marks inventory current with aria-current and orchardManagement as ancestor', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await router.navigateByUrl('/orchard/inventory-items');
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      expect(sidebar.currentActiveRouteId()).toBe('orchardInventoryItems');
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
+      const compiled: HTMLElement = fixture.nativeElement;
+      const inventoryAnchor = compiled.querySelector(
+        'nav[data-layout-nav="desktop"] a[data-route-id="orchardInventoryItems"]',
+      );
+      expect(inventoryAnchor).toBeTruthy();
+      expect(inventoryAnchor?.getAttribute('href')).toBe('/orchard/inventory-items');
+      expect(inventoryAnchor?.getAttribute('aria-current')).toBe('page');
+      expect(inventoryAnchor?.textContent).toContain('Kho vật tư');
+      expect(
+        compiled.querySelectorAll('nav[data-layout-nav="desktop"] a[aria-current="page"]'),
+      ).toHaveLength(1);
+
+      await router.navigateByUrl('/demo');
+      await fixture.whenStable();
+      expect(sidebar.currentActiveRouteId()).toBe('demo');
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(false);
+      expect(
+        compiled
+          .querySelector('a[data-route-id="orchardInventoryItems"]')
+          ?.hasAttribute('aria-current'),
+      ).toBe(false);
     });
 
     it('should activate currentActiveRouteId as orchardMap when navigating to compatibility redirect /orchard/rows', async () => {

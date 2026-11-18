@@ -48,9 +48,17 @@ function getFlatKeySet(obj: Record<string, unknown>, prefix = ''): Set<string> {
   return result;
 }
 
+/**
+ * Validates registry URLs and the selected public or authenticated scope recursively.
+ * @param registry - Registry tree under test.
+ * @param ancestorPaths - Parent route segments.
+ * @param allowProtected - Whether the fixture includes authenticated feature routes.
+ * @returns {void} Completes when structural checks pass.
+ */
 export function validateRegistryStructure(
   registry: RouterChildModel,
   ancestorPaths: string[] = [],
+  allowProtected = false,
 ): void {
   const siblingPaths = new Set<string>();
 
@@ -82,7 +90,7 @@ export function validateRegistryStructure(
 
     if (hasChild && !hasRouter) {
       if (child) {
-        validateRegistryStructure(child, [...ancestorPaths, item.path]);
+        validateRegistryStructure(child, [...ancestorPaths, item.path], allowProtected);
       }
     } else if (!hasChild && hasRouter) {
       const expectedRouter = '/' + [...ancestorPaths, item.path].filter((p) => p !== '').join('/');
@@ -99,7 +107,7 @@ export function validateRegistryStructure(
         );
       }
       if (child) {
-        validateRegistryStructure(child, [...ancestorPaths, item.path]);
+        validateRegistryStructure(child, [...ancestorPaths, item.path], allowProtected);
       }
     } else {
       throw new Error(
@@ -124,7 +132,7 @@ export function validateRegistryI18nKeys(registry: RouterChildModel, viKeys: Set
 
 describe('RoutesRegistry', () => {
   it('should validate structure invariants of ROUTES_REGISTRY', () => {
-    expect(() => validateRegistryStructure(ROUTES_REGISTRY)).not.toThrow();
+    expect(() => validateRegistryStructure(ROUTES_REGISTRY, [], true)).not.toThrow();
   });
 
   it('should pass recursive structural validation on valid nested fixture', () => {
@@ -275,5 +283,63 @@ describe('RoutesRegistry', () => {
     expect(() => validateRegistryI18nKeys(ROUTES_REGISTRY, incompleteViKeys)).toThrowError(
       /missing in vi\.json/,
     );
+  });
+});
+
+describe('UC-010–013 registry permissions', () => {
+  it('restricts orchard pages to representatives and exposes catalog reads to both business roles', () => {
+    for (const item of [
+      ROUTES_REGISTRY.orchards,
+      ROUTES_REGISTRY.orchardRegister,
+      ROUTES_REGISTRY.orchardDetail,
+    ]) {
+      expect(item.protected).toBe(true);
+      expect(item.role).toEqual(['CooperativeRepresentative']);
+    }
+    for (const item of [
+      ROUTES_REGISTRY.fruitTypes,
+      ROUTES_REGISTRY.varieties,
+      ROUTES_REGISTRY.units,
+    ]) {
+      expect(item.protected).toBe(true);
+      expect(item.role).toEqual(['CooperativeRepresentative', 'OrchardOwner']);
+    }
+  });
+});
+
+describe('FE-01 product registry', () => {
+  it('protects the input catalog with exactly the two business roles', () => {
+    expect(ROUTES_REGISTRY.inputProducts).toEqual({
+      path: 'input-products',
+      router: '/input-products',
+      title: 'Input Product Catalog',
+      displayInNav: true,
+      icon: 'pi pi-box',
+      protected: true,
+      role: ['CooperativeRepresentative', 'OrchardOwner'],
+    });
+  });
+});
+
+describe('FE-01 cooperative purchase and allocation registry', () => {
+  it.each([
+    [
+      ROUTES_REGISTRY.inputCampaignCoordination,
+      '/input-campaigns/:id/coordination',
+      'Cooperative coordination',
+    ],
+    [ROUTES_REGISTRY.inputCampaignPurchase, '/input-campaigns/:id/purchase', 'Confirm purchase'],
+    [
+      ROUTES_REGISTRY.inputCampaignAllocations,
+      '/input-campaigns/:id/allocations',
+      'Manage allocations',
+    ],
+  ])('restricts the hidden page $1 to representatives', (item, url, title) => {
+    expect(item.router).toBe(url);
+    expect(item.path).toBe(url.slice(1));
+    expect(item.title).toBe(title);
+    expect(item.role).toEqual(['CooperativeRepresentative']);
+    expect(item.protected).toBe(true);
+    expect(item.displayInNav).toBe(false);
   });
 });
