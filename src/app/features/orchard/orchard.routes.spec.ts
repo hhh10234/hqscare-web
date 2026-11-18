@@ -341,7 +341,10 @@ describe('ORCHARD_ROUTES', () => {
       expect(comp.activeTab()).toBe('rows');
 
       // Create dirty draft in row coordinator on mounted component
-      comp.rowCoordinator.startCreate();
+      const contextPromise = comp.rowCoordinator.setContext(orchardA, `zone-1-${orchardA}`);
+      await flushHarness(harness);
+      expect(await contextPromise).toBe(true);
+      expect(comp.rowCoordinator.startCreate()).toBe(true);
       comp.rowCoordinator.setFormRowCode('ROW-DIRTY-MOUNTED');
       expect(comp.hasUnsavedChanges()).toBe(true);
 
@@ -518,7 +521,10 @@ describe('ORCHARD_ROUTES', () => {
       expect(comp.activeTab()).toBe('rows');
 
       // Create draft in row coordinator on C (rows)
-      comp.rowCoordinator.startCreate();
+      const contextPromise = comp.rowCoordinator.setContext(orchardA, `zone-1-${orchardA}`);
+      await flushHarness(harness);
+      expect(await contextPromise).toBe(true);
+      expect(comp.rowCoordinator.startCreate()).toBe(true);
       comp.rowCoordinator.setFormRowCode('ROW-99');
       expect(comp.hasUnsavedChanges()).toBe(true);
 

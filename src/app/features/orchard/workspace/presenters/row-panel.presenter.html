@@ -1,25 +1,23 @@
 <div class="flex flex-col gap-3 p-3 text-sm">
   <!-- Status & Header Bar -->
-  <div class="flex items-center justify-between gap-2 pb-2 border-b border-surface">
-    <span class="font-semibold text-color">
-      @if (isEditing()) {
+  @if (isEditing()) {
+    <div class="flex items-center justify-between gap-2 pb-2 border-b border-surface">
+      <span class="font-semibold text-color text-base">
         {{ (isCreateMode() ? 'Create Planting Row' : 'Edit Planting Row') | translate }}
-      } @else if (selectedRow(); as row) {
-        {{ row.rowCode }} - {{ row.rowName }}
-      } @else {
-        {{ 'Planting Row Details' | translate }}
-      }
-    </span>
-    @if (isEditing()) {
+      </span>
       <p-tag
         severity="info"
         size="small"
         [value]="(isCreateMode() ? 'Drawing' : 'Editing') | translate"
       ></p-tag>
-    } @else if (selectedRow(); as row) {
-      <p-tag severity="success" size="small" [value]="row.rowCode ?? ('Row' | translate)"></p-tag>
-    }
-  </div>
+    </div>
+  } @else if (!selectedRow()) {
+    <div class="flex items-center justify-between gap-2 pb-2 border-b border-surface">
+      <span class="font-semibold text-color text-base">
+        {{ 'Planting Row Details' | translate }}
+      </span>
+    </div>
+  }
 
   <!-- Generic Unmapped Error Banner with RFC 9457 Trace ID -->
   @if (saveError() && saveState() !== 'CONFLICT_409' && saveState() !== 'UNKNOWN_OUTCOME_LOCKED') {
@@ -484,17 +482,15 @@
       <div
         class="bg-surface-50 dark:bg-surface-800 p-3 rounded border border-surface flex flex-col gap-2"
       >
-        <div class="flex items-center justify-between">
-          <span class="text-xs text-muted-color">{{ 'Row Code' | translate }}:</span>
-          <span class="font-mono font-semibold text-color" data-testid="row-detail-code">{{
-            row.rowCode
-          }}</span>
-        </div>
-        <div class="flex items-center justify-between">
-          <span class="text-xs text-muted-color">{{ 'Row Name' | translate }}:</span>
-          <span class="font-medium text-color" data-testid="row-detail-name">{{
-            row.rowName
-          }}</span>
+        <div class="flex items-center justify-between gap-2 min-w-0">
+          <span class="text-xs text-muted-color shrink-0">{{ 'Row Name' | translate }}:</span>
+          <span
+            class="font-medium text-color truncate"
+            data-testid="row-detail-name"
+            [pTooltip]="row.rowName"
+            tooltipPosition="top"
+            >{{ row.rowName }}</span
+          >
         </div>
         <div class="flex items-center justify-between">
           <span class="text-xs text-muted-color">{{ 'Length' | translate }}:</span>

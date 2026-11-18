@@ -1,33 +1,26 @@
 <div class="flex flex-col gap-3 p-3 text-sm">
   <!-- Status & Header Bar -->
-  <div class="flex items-center justify-between gap-2 pb-2 border-b border-surface">
-    <span class="font-semibold text-color">
-      @if (isEditing()) {
+  @if (isEditing()) {
+    <div class="flex items-center justify-between gap-2 pb-2 border-b border-surface">
+      <span class="font-semibold text-color text-base">
         {{ (isCreateMode() ? 'Create Zone' : 'Edit Zone') | translate }}
-      } @else if (selectedZone(); as zone) {
-        {{ zone.zoneName }}
-      } @else {
-        {{ 'Zones Overview' | translate }}
-      }
-    </span>
-    @if (isEditing()) {
+      </span>
       <p-tag
         severity="info"
         size="small"
         [value]="(isCreateMode() ? 'Creating' : 'Editing') | translate"
       ></p-tag>
-    } @else if (selectedZone(); as zone) {
-      <p-tag
-        severity="success"
-        size="small"
-        [value]="zone.zoneCode ?? ('Zone' | translate)"
-      ></p-tag>
-    } @else {
+    </div>
+  } @else if (!selectedZone()) {
+    <div class="flex items-center justify-between gap-2 pb-2 border-b border-surface">
+      <span class="font-semibold text-color text-base">
+        {{ 'Zones Overview' | translate }}
+      </span>
       <span class="text-xs text-muted-color"
         >{{ allZones().length }} {{ 'Zones' | translate }}</span
       >
-    }
-  </div>
+    </div>
+  }
 
   <!-- Concurrency Conflict 409 Notice -->
   @if (saveState() === 'CONFLICT_409') {
@@ -151,7 +144,7 @@
           data-testid="zone-validation-error"
         >
           @for (err of validation()?.errors; track err) {
-            <div>{{ err | translate }}</div>
+            <div>{{ err | formatGeometryError }}</div>
           }
         </div>
       }
@@ -174,13 +167,58 @@
       <div
         class="bg-surface-50 dark:bg-surface-800 p-3 rounded border border-surface flex flex-col gap-2"
       >
-        <div class="flex items-center justify-between">
-          <span class="text-xs text-muted-color">{{ 'Zone Code' | translate }}:</span>
-          <span class="font-mono font-semibold text-color">{{ zone.zoneCode }}</span>
+        <div class="flex items-center justify-between gap-2 min-w-0">
+          <span class="text-xs text-muted-color shrink-0">{{ 'Zone Name' | translate }}:</span>
+          <span
+            class="font-medium text-color truncate"
+            data-testid="zone-detail-name"
+            [pTooltip]="zone.zoneName"
+            tooltipPosition="top"
+            >{{ zone.zoneName }}</span
+          >
         </div>
-        <div class="flex items-center justify-between">
-          <span class="text-xs text-muted-color">{{ 'Zone Name' | translate }}:</span>
-          <span class="font-medium text-color">{{ zone.zoneName }}</span>
+
+        <!-- Planting Rows Status Section -->
+        <div class="mt-2 pt-2 border-t border-surface flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-muted-color">{{ 'Planting Rows' | translate }}:</span>
+            @if (isRowsLoading()) {
+              <span class="text-xs text-muted-color flex items-center gap-1">
+                <i class="pi pi-spin pi-spinner text-xs"></i>
+                {{ 'Loading planting rows...' | translate }}
+              </span>
+            } @else if (rowsError()) {
+              <span class="text-xs text-red-500 font-medium">{{ rowsError() | translate }}</span>
+            } @else {
+              <p-tag
+                severity="info"
+                size="small"
+                [value]="totalRowsCount() + ' ' + ('rows' | translate)"
+              ></p-tag>
+            }
+          </div>
+          @if (rowsError()) {
+            <div
+              class="flex items-center justify-between gap-2 p-2 rounded bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-xs"
+            >
+              <span class="text-red-700 dark:text-red-400">{{
+                'Failed to load planting rows.' | translate
+              }}</span>
+              <button
+                pButton
+                type="button"
+                severity="danger"
+                size="small"
+                [text]="true"
+                icon="pi pi-refresh"
+                (click)="onRetryRows()"
+                class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1"
+                data-testid="zone-retry-rows-btn"
+              >
+                <span>{{ 'Retry' | translate }}</span>
+              </button>
+            </div>
+          }
         </div>
       </div>
     </div>
@@ -195,7 +233,7 @@
   }
 
   <!-- Footer Action Controls -->
-  <div class="flex items-center justify-end gap-2 pt-2 border-t border-surface mt-auto">
+  <div class="flex items-center justify-end flex-wrap gap-2 pt-2 border-t border-surface mt-auto">
     @if (isEditing()) {
       <button
         pButton
@@ -223,6 +261,51 @@
         <span>{{ 'Save Zone' | translate }}</span>
       </button>
     } @else if (selectedZone(); as zone) {
+      @if (hasNoRows()) {
+        <button
+          pButton
+          type="button"
+          severity="success"
+          icon="pi pi-plus"
+          [disabled]="isSaveLocked() || isAdmissionLocked()"
+          (click)="onCreateRow()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="zone-create-row-btn"
+        >
+          <span>{{ 'Create Row' | translate }}</span>
+        </button>
+      } @else if (totalRowsCount() > 0) {
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          icon="pi pi-plus"
+          [disabled]="isSaveLocked() || isAdmissionLocked()"
+          (click)="onCreateRow()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="zone-add-row-btn"
+        >
+          <span>{{ 'Add Row' | translate }}</span>
+        </button>
+      }
+      <button
+        pButton
+        type="button"
+        severity="secondary"
+        icon="pi pi-list"
+        [disabled]="isSaveLocked() || isAdmissionLocked()"
+        [loading]="isRowsLoading()"
+        [attr.title]="
+          isAdmissionLocked()
+            ? ('Action unavailable while workspace is busy or loading' | translate)
+            : null
+        "
+        (click)="onViewRows()"
+        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        data-testid="zone-view-rows-btn"
+      >
+        <span>{{ 'View Planting Rows' | translate }}</span>
+      </button>
       <button
         pButton
         type="button"

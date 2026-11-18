@@ -1,34 +1,7 @@
-<div class="workspace-container flex flex-col w-full min-h-full flex-1 box-border p-4">
+<div
+  class="workspace-container isolate flex flex-col w-full h-full min-h-full flex-1 box-border p-2 sm:p-4"
+>
   <p-toast></p-toast>
-
-  <!-- Top Header & Mode Dock -->
-  <div
-    class="workspace-header flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-surface mb-4"
-  >
-    <div class="flex flex-col gap-1">
-      <h1 class="text-xl font-bold text-color m-0" data-testid="workspace-title">
-        {{ 'Orchard Map Workspace' | translate }}
-      </h1>
-    </div>
-
-    <!-- Mode Dock Selector (Boundary | Zones | Rows) -->
-    <p-selectbutton
-      [options]="modeOptions"
-      [ngModel]="activeTab()"
-      (ngModelChange)="onTabChangeRequest($event)"
-      [disabled]="!zoneCoordinator.isAllZonesComplete()"
-      [pt]="modeDockPt()"
-      optionLabel="label"
-      optionValue="value"
-      data-testid="workspace-mode-dock"
-    >
-      <ng-template pTemplate="item" let-item>
-        <span [attr.data-testid]="'workspace-tab-' + item.value">
-          {{ item.label | translate }}
-        </span>
-      </ng-template>
-    </p-selectbutton>
-  </div>
 
   <!-- Orchard Context Loading / Error / Notice Banners -->
   @if (contextService.isLoading()) {
@@ -74,7 +47,12 @@
   >
     <!-- Map Editor Viewport -->
     <div
-      class="workspace-map-viewport relative flex flex-col flex-1 min-h-[400px] md:min-h-[500px] lg:min-h-[650px] h-full min-w-0 w-full"
+      class="workspace-map-viewport relative flex flex-col flex-1 lg:min-h-[650px] lg:h-full min-w-0 w-full"
+      [class.min-h-[400px]]="!isLegendOpen()"
+      [class.md:min-h-[500px]]="!isLegendOpen()"
+      [class.h-full]="!isLegendOpen()"
+      [class.min-h-[520px]]="isLegendOpen()"
+      [class.h-auto]="isLegendOpen()"
     >
       @if (zoneCoordinator.allZonesError(); as errorMsg) {
         <div
@@ -121,7 +99,7 @@
       }
 
       <app-map-editor
-        class="flex flex-col flex-1 w-full h-full min-h-0"
+        class="flex flex-col flex-1 w-full lg:h-full"
         [class.invisible]="
           !!zoneCoordinator.allZonesError() ||
           (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete())
@@ -169,11 +147,13 @@
         [zoneLockDescriptionId]="zoneLockDescriptionId()"
         [rowLockDescriptionId]="rowLockDescriptionId()"
         [(isLegendOpen)]="isLegendOpen"
+        [(isPanelOpen)]="isPanelOpen"
         (boundaryLayerToggle)="onBoundaryToggle()"
         (zonesLayerToggle)="onZonesToggle()"
         (rowsLayerToggle)="onRowsToggle()"
         (coordinatesChange)="onMapCoordinatesChange($event)"
         (validationChange)="onMapValidationChange($event)"
+        (boundarySelect)="onMapBoundarySelect()"
         (zoneSelect)="onMapZoneSelect($event)"
         (rowSelect)="onMapRowSelect($event)"
         (rowDraftChange)="onMapRowDraftChange($event)"
@@ -196,6 +176,9 @@
             [fieldErrors]="boundaryCoordinator.fieldErrors()"
             [vertexCount]="boundaryVertexCount()"
             [holeCount]="boundaryHoleCount()"
+            [hasNoZones]="hasNoZones()"
+            [totalZonesCount]="totalZonesCount()"
+            (createZone)="onCreateZoneFromBoundary()"
             (startEdit)="onStartEditBoundary()"
             (save)="onSaveBoundary()"
             (cancelEdit)="onCancelBoundary()"
@@ -224,6 +207,10 @@
             [vertexCount]="zoneVertexCount()"
             [holeCount]="zoneHoleCount()"
             [isDeleting]="isZoneDeleting()"
+            [hasNoRows]="hasNoRows()"
+            [isRowsLoading]="isRowsLoadingForSelectedZone()"
+            [rowsError]="rowsErrorForSelectedZone()"
+            [totalRowsCount]="totalRowsCountForSelectedZone()"
             (zoneNameChange)="onZoneNameChange($event)"
             (startCreate)="onStartCreateZone()"
             (startEdit)="onStartEditZone()"
@@ -231,6 +218,9 @@
             (cancelEdit)="onCancelZone()"
             (delete)="onDeleteZone()"
             (reload)="onReloadZone()"
+            (createRow)="onCreateRowFromZone()"
+            (viewRows)="onViewRowsFromZone()"
+            (retryRows)="onRetryRowsFromZone()"
           />
         }
       </app-map-editor>
@@ -239,7 +229,7 @@
     <!-- Row Presenter Rendered in External Side Panel in Row Mode (Figma 98:26) -->
     @if (activeTab() === 'rows') {
       <aside
-        class="workspace-row-panel w-full box-border lg:w-[360px] lg:shrink-0 bg-surface-0 dark:bg-surface-900 border border-surface rounded-lg shadow-sm"
+        class="workspace-row-panel w-full box-border lg:w-[420px] lg:max-w-[480px] lg:shrink-0 bg-surface-0 dark:bg-surface-900 border border-surface rounded-lg shadow-sm"
       >
         <app-row-panel
           [selectedRow]="rowCoordinator.selectedRowDetail()"

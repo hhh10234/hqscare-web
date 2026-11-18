@@ -6,8 +6,10 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { TagModule } from 'primeng/tag';
 import { MessageModule } from 'primeng/message';
+import { Tooltip } from 'primeng/tooltip';
 import { ZoneDto } from '@api/models/zone-dto';
 import { GeometryValidationResult } from '../workspace-transition.gate';
+import { GeometryErrorFormatPipe } from '../geometry-error-format.pipe';
 
 /**
  * Presenter component for Zone creation, editing, detail view, and action controls
@@ -26,6 +28,8 @@ import { GeometryValidationResult } from '../workspace-transition.gate';
     InputTextModule,
     TagModule,
     MessageModule,
+    Tooltip,
+    GeometryErrorFormatPipe,
   ],
   templateUrl: './zone-panel.presenter.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,6 +53,10 @@ export class ZonePanelPresenter {
   public readonly holeCount = input<number>(0);
   public readonly isDeleting = input<boolean>(false);
   public readonly isAdmissionLocked = input<boolean>(false);
+  public readonly hasNoRows = input<boolean>(false);
+  public readonly isRowsLoading = input<boolean>(false);
+  public readonly rowsError = input<string | null>(null);
+  public readonly totalRowsCount = input<number>(0);
 
   // Outputs
   public readonly zoneNameChange = output<string>();
@@ -58,6 +66,34 @@ export class ZonePanelPresenter {
   public readonly cancelEdit = output<void>();
   public readonly delete = output<void>();
   public readonly reload = output<void>();
+  public readonly createRow = output<void>();
+  public readonly viewRows = output<void>();
+  public readonly retryRows = output<void>();
+
+  /**
+   * Emits the createRow event to initiate creating a new row within the selected zone.
+   */
+  public onCreateRow(): void {
+    if (!this.isSaveLocked() && !this.isAdmissionLocked()) {
+      this.createRow.emit();
+    }
+  }
+
+  /**
+   * Emits the viewRows event to view rows in the planting rows mode for the selected zone.
+   */
+  public onViewRows(): void {
+    if (!this.isSaveLocked() && !this.isAdmissionLocked()) {
+      this.viewRows.emit();
+    }
+  }
+
+  /**
+   * Emits the retryRows event to reload rows for the selected zone.
+   */
+  public onRetryRows(): void {
+    this.retryRows.emit();
+  }
 
   /**
    * Handles user text input for zone name and emits the trimmed or raw string.

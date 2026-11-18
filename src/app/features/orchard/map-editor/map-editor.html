@@ -1,19 +1,29 @@
 <div
-  class="map-editor-container flex flex-col lg:flex-row lg:items-stretch w-full flex-1 min-h-0 h-full lg:min-h-[650px] relative overflow-y-auto lg:overflow-y-hidden"
+  class="map-editor-container flex flex-col lg:flex-row lg:items-stretch w-full flex-1 lg:min-h-[650px] lg:h-full lg:overflow-y-hidden relative"
+  [class.min-h-0]="!isLegendOpen()"
+  [class.h-full]="!isLegendOpen()"
+  [class.overflow-y-auto]="!isLegendOpen()"
+  [class.h-auto]="isLegendOpen()"
+  [class.overflow-y-visible]="isLegendOpen()"
   [class.gap-0]="!isPanelOpen()"
   [class.gap-3]="isPanelOpen()"
   [attr.aria-label]="title() || ('Geometry Map' | translate)"
 >
   <!-- Left Column: Map Viewport with integrated title header and toolbar -->
   <div
-    class="map-column flex flex-col flex-1 min-w-0 self-stretch w-full h-full lg:min-h-[650px] relative border-surface bg-surface-0 dark:bg-surface-900 border-x border-b rounded-b-lg"
+    class="map-column flex flex-col flex-1 min-w-0 self-stretch w-full lg:min-h-[650px] lg:h-full relative border border-surface bg-surface-0 dark:bg-surface-900 rounded-lg overflow-hidden"
+    [class.min-h-[350px]]="!isLegendOpen()"
+    [class.sm:min-h-[420px]]="!isLegendOpen()"
+    [class.h-full]="!isLegendOpen()"
+    [class.min-h-[520px]]="isLegendOpen()"
+    [class.h-auto]="isLegendOpen()"
   >
     <!-- Map Frame Top Border with Integrated Tab/Legend -->
     @if (title() || (entityType() !== 'row' && shouldShowValidation())) {
       <div class="map-title-bar flex items-center w-full shrink-0 select-none min-w-0">
         <div class="title-bar-leading w-3 border-t border-surface rounded-tl-lg shrink-0"></div>
         <div
-          class="map-title-tab inline-flex flex-wrap items-center gap-1.5 px-2 py-1 border border-surface rounded-md shadow-xs text-xs font-semibold text-color min-w-0"
+          class="map-title-tab inline-flex flex-wrap items-center gap-1.5 px-1 py-0.5 text-xs font-semibold text-color min-w-0"
         >
           @if (title()) {
             <div class="inline-flex items-center gap-1.5 min-w-0">
@@ -82,19 +92,22 @@
     }
 
     <!-- Map Viewport -->
-    <div class="viewport-wrapper relative w-full flex-1 min-h-0 h-full flex flex-col">
+    <div
+      class="viewport-wrapper relative w-full flex-1 h-full flex flex-col rounded-b-lg overflow-hidden"
+      [class.min-h-0]="!isLegendOpen()"
+      [class.min-h-[490px]]="isLegendOpen()"
+    >
       <!-- Canvas and In-Canvas Docks -->
       <div
-        class="map-canvas-container relative w-full flex flex-col flex-1 min-h-0 h-full"
-        [class.min-h-[12rem]]="!isLegendOpen()"
-        [class.sm:min-h-[16rem]]="!isLegendOpen()"
-        [class.min-h-[20rem]]="isLegendOpen()"
-        [class.sm:min-h-[22rem]]="isLegendOpen()"
+        class="map-canvas-container relative w-full flex flex-col flex-1 h-full rounded-b-lg overflow-hidden"
+        [class.min-h-[320px]]="!isLegendOpen()"
+        [class.sm:min-h-[380px]]="!isLegendOpen()"
+        [class.min-h-[490px]]="isLegendOpen()"
         [class.has-legend-open]="isLegendOpen()"
       >
         <div
           #mapElement
-          class="map-viewport flex flex-col w-full h-full flex-1 min-h-0 relative bg-surface-50 dark:bg-surface-900 [&>.ol-viewport]:flex-1 [&>.ol-viewport]:min-h-0 [&>.ol-viewport]:w-full [&>.ol-viewport]:!h-full"
+          class="map-viewport flex flex-col w-full h-full flex-1 min-h-0 relative rounded-b-lg overflow-hidden bg-surface-50 dark:bg-surface-900 [&>.ol-viewport]:flex-1 [&>.ol-viewport]:min-h-0 [&>.ol-viewport]:w-full [&>.ol-viewport]:!h-full [&>.ol-viewport]:rounded-b-lg"
           [class.offline-grid]="!isTilesEnabled()"
           tabindex="0"
           role="region"
@@ -104,102 +117,34 @@
         <!-- Layer Controls & Shared Legend Stack (Top-Left Inside Map) -->
         @if (showLayerControlsDock()) {
           <div
-            class="map-controls-stack absolute top-2 left-2 z-20 max-w-[calc(100%-88px)] max-h-[calc(100%-88px)] flex flex-col gap-2 pointer-events-none [&>*]:pointer-events-auto"
+            class="map-controls-stack absolute top-2 left-2 z-20 max-w-[calc(100%-9rem)] max-h-[calc(100%-88px)] flex flex-col gap-2 pointer-events-none [&>*]:pointer-events-auto"
             [class.lg:top-[4.25rem]]="hasActionToolbar()"
             [class.lg:max-h-[calc(100%-4.25rem-80px)]]="hasActionToolbar()"
             [class.has-action-toolbar]="hasActionToolbar()"
           >
             <!-- Layer Controls Dock -->
             <div
-              class="map-layer-controls-dock flex flex-wrap items-center gap-1.5 p-1 bg-surface-0 dark:bg-surface-900 rounded-lg border border-surface shadow-sm"
+              class="map-layer-controls-dock flex flex-wrap items-center p-0.5 bg-surface-0/95 dark:bg-surface-900/95 rounded-lg border border-surface shadow-xs"
               [class.has-action-toolbar]="hasActionToolbar()"
               role="toolbar"
               [attr.aria-label]="'Layer controls' | translate"
             >
-              <!-- Boundary Layer Toggle -->
-              <button
-                pButton
-                type="button"
-                [icon]="showBoundaryLayer() ? 'pi pi-eye' : 'pi pi-eye-slash'"
-                [severity]="showBoundaryLayer() ? 'primary' : 'secondary'"
-                size="small"
-                [text]="!showBoundaryLayer()"
-                class="min-w-14 min-h-14 !p-0 flex items-center justify-center shrink-0"
-                [disabled]="isBoundaryToggleDisabled()"
-                (click)="onBoundaryToggleClick($event)"
-                [attr.aria-pressed]="showBoundaryLayer()"
-                [attr.aria-label]="
-                  (showBoundaryLayer() ? 'Hide boundary layer' : 'Show boundary layer') | translate
-                "
-                [attr.aria-describedby]="
-                  isBoundaryToggleDisabled() ? boundaryLockDescriptionId() : null
-                "
-                [pTooltip]="
-                  (showBoundaryLayer() ? 'Hide boundary layer' : 'Show boundary layer') | translate
-                "
-                tooltipPosition="bottom"
-              ></button>
-
-              <!-- Zones Layer Toggle -->
-              <button
-                pButton
-                type="button"
-                [icon]="showZonesLayer() ? 'pi pi-eye' : 'pi pi-eye-slash'"
-                [severity]="showZonesLayer() ? 'primary' : 'secondary'"
-                size="small"
-                [text]="!showZonesLayer()"
-                class="min-w-14 min-h-14 !p-0 flex items-center justify-center shrink-0"
-                [disabled]="isZoneToggleDisabled()"
-                (click)="onZonesToggleClick($event)"
-                [attr.aria-pressed]="showZonesLayer()"
-                [attr.aria-label]="
-                  (showZonesLayer() ? 'Hide zones layer' : 'Show zones layer') | translate
-                "
-                [attr.aria-describedby]="isZoneToggleDisabled() ? zoneLockDescriptionId() : null"
-                [pTooltip]="
-                  (showZonesLayer() ? 'Hide zones layer' : 'Show zones layer') | translate
-                "
-                tooltipPosition="bottom"
-              ></button>
-
-              <!-- Rows Layer Toggle -->
-              <button
-                pButton
-                type="button"
-                [icon]="showRowsLayer() ? 'pi pi-eye' : 'pi pi-eye-slash'"
-                [severity]="showRowsLayer() ? 'primary' : 'secondary'"
-                size="small"
-                [text]="!showRowsLayer()"
-                class="min-w-14 min-h-14 !p-0 flex items-center justify-center shrink-0"
-                [disabled]="isRowToggleDisabled()"
-                (click)="onRowsToggleClick($event)"
-                [attr.aria-pressed]="showRowsLayer()"
-                [attr.aria-label]="
-                  (showRowsLayer() ? 'Hide rows layer' : 'Show rows layer') | translate
-                "
-                [attr.aria-describedby]="isRowToggleDisabled() ? rowLockDescriptionId() : null"
-                [pTooltip]="(showRowsLayer() ? 'Hide rows layer' : 'Show rows layer') | translate"
-                tooltipPosition="bottom"
-              ></button>
-
-              <!-- Legend Toggle Button -->
-              <button
-                #legendToggleBtn
-                pButton
-                type="button"
-                icon="pi pi-info-circle"
-                [severity]="isLegendOpen() ? 'primary' : 'secondary'"
-                size="small"
-                [text]="!isLegendOpen()"
-                class="min-w-14 min-h-14 !p-0 flex items-center justify-center shrink-0"
-                (click)="onLegendToggleClick($event)"
-                [attr.aria-expanded]="isLegendOpen()"
-                [attr.aria-label]="
-                  (isLegendOpen() ? 'Close map legend' : 'Open map legend') | translate
-                "
-                [pTooltip]="(isLegendOpen() ? 'Close map legend' : 'Open map legend') | translate"
-                tooltipPosition="bottom"
-              ></button>
+              <!-- MultiSelect Layer Visibility Control -->
+              <p-multiselect
+                [options]="layerOptions()"
+                [ngModel]="selectedLayers()"
+                (ngModelChange)="onSelectedLayersChange($event)"
+                optionLabel="label"
+                optionValue="value"
+                optionDisabled="disabled"
+                [placeholder]="'Layers' | translate"
+                [selectedItemsLabel]="'{0} ' + ('Layers' | translate)"
+                [maxSelectedLabels]="1"
+                class="min-h-[49px] min-w-[49px] flex items-center"
+                styleClass="min-h-[49px] min-w-[49px] flex items-center !border-0 !shadow-none bg-transparent"
+                data-testid="map-layer-multiselect"
+                [attr.aria-label]="'Layers' | translate"
+              ></p-multiselect>
             </div>
 
             <!-- Screen reader accessible lock descriptions -->
@@ -216,134 +161,12 @@
                   | translate
               }}</span>
             </div>
-
-            <!-- Shared Legend Panel -->
-            @if (isLegendOpen()) {
-              <div
-                #legendPanel
-                class="map-legend-panel [scrollbar-width:thin] select-none w-64 max-w-full overflow-y-auto min-h-16 p-3 bg-surface-0 dark:bg-surface-900 border border-surface rounded-lg shadow-md flex flex-col gap-2.5"
-                [class.has-action-toolbar]="hasActionToolbar()"
-                role="region"
-                [attr.aria-label]="'Map Legend' | translate"
-              >
-                <div class="flex items-center justify-between pb-1.5 border-b border-surface">
-                  <span class="font-semibold text-xs text-color">{{
-                    'Map Legend' | translate
-                  }}</span>
-                  <button
-                    pButton
-                    type="button"
-                    icon="pi pi-times"
-                    severity="secondary"
-                    size="small"
-                    [text]="true"
-                    class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-                    (click)="onLegendToggleClick($event)"
-                    [attr.aria-label]="'Close map legend' | translate"
-                  ></button>
-                </div>
-
-                <div class="flex flex-col gap-2 text-xs text-color">
-                  <!-- Outer Boundary -->
-                  <div class="flex items-center gap-2">
-                    <span
-                      class="w-6 h-4 rounded-xs border-[3px] border-[#15803d] bg-[#15803d]/15 shadow-xs ring-1 ring-white shrink-0"
-                    ></span>
-                    <span>{{ 'Outer Boundary' | translate }}</span>
-                  </div>
-
-                  <!-- Exclusion Hole -->
-                  <div class="flex items-center gap-2">
-                    <span
-                      class="w-6 h-4 rounded-xs border-2 border-dashed border-[#15803d] bg-white/60 dark:bg-white/20 shrink-0"
-                    ></span>
-                    <span>{{ 'Exclusion Hole' | translate }}</span>
-                  </div>
-
-                  <!-- Boundary Reference -->
-                  <div class="flex items-center gap-2">
-                    <span
-                      class="w-6 h-4 rounded-xs border-2 border-solid border-[#15803d]/60 bg-[#15803d]/5 shrink-0"
-                    ></span>
-                    <span>{{ 'Boundary Reference' | translate }}</span>
-                  </div>
-
-                  <!-- Zones Unselected -->
-                  <div class="flex items-center gap-2">
-                    <span
-                      class="w-6 h-4 rounded-xs border-2 border-[#16a34a] bg-[#16a34a]/10 shrink-0"
-                    ></span>
-                    <span>{{ 'Zones (Unselected)' | translate }}</span>
-                  </div>
-
-                  <!-- Selected Zone / Ring -->
-                  <div class="flex items-center gap-2">
-                    <span
-                      class="w-6 h-4 rounded-xs border-[3.5px] border-[#f59e0b] bg-[#f59e0b]/20 shadow-xs ring-1 ring-white shrink-0"
-                    ></span>
-                    <span>{{ 'Selected Zone / Ring' | translate }}</span>
-                  </div>
-
-                  <!-- Planting Rows Current Page -->
-                  <div class="flex items-center gap-2">
-                    <span class="w-6 h-0.5 bg-[#64748b] shrink-0 my-1.5"></span>
-                    <span>{{ 'Planting Rows (Current Page)' | translate }}</span>
-                  </div>
-
-                  <!-- Selected Row -->
-                  <div class="flex items-center gap-2">
-                    <span class="w-6 h-1 bg-[#f59e0b] shrink-0 my-1.5"></span>
-                    <span>{{ 'Selected Row' | translate }}</span>
-                  </div>
-
-                  <!-- Active Draft Row -->
-                  <div class="flex items-center gap-2">
-                    <span class="w-6 flex items-center justify-center shrink-0">
-                      <span
-                        class="w-full h-[3px] bg-[#15803d] relative flex items-center justify-center"
-                      >
-                        <span
-                          class="w-2.5 h-2.5 rounded-full bg-[#15803d] border-2 border-white absolute"
-                        ></span>
-                      </span>
-                    </span>
-                    <span>{{ 'Active Draft Row' | translate }}</span>
-                  </div>
-
-                  <!-- Far Plant Position -->
-                  <div class="flex items-center gap-2">
-                    <span class="w-6 flex items-center justify-center shrink-0">
-                      <span class="w-3 h-3 rounded-full bg-[#ef4444] border-2 border-white"></span>
-                    </span>
-                    <span>{{ 'Far Plant Position (> 1.5m)' | translate }}</span>
-                  </div>
-
-                  <!-- Active Vertex Handle -->
-                  <div class="flex items-center gap-2">
-                    <span class="w-6 flex items-center justify-center shrink-0">
-                      <span
-                        class="w-2.5 h-2.5 rounded-full bg-[#15803d] border-2 border-white"
-                      ></span>
-                    </span>
-                    <span>{{ 'Active Vertex Handle' | translate }}</span>
-                  </div>
-
-                  <!-- Active Modified Vertex -->
-                  <div class="flex items-center gap-2">
-                    <span class="w-6 flex items-center justify-center shrink-0">
-                      <span class="w-3 h-3 rounded-full bg-[#f59e0b] border-2 border-white"></span>
-                    </span>
-                    <span>{{ 'Active Modified Vertex' | translate }}</span>
-                  </div>
-                </div>
-              </div>
-            }
           </div>
         }
 
         <!-- Base Map Toggle Control (Bottom-Left Inside Map) -->
         <div
-          class="map-tiles-dock absolute bottom-1.5 left-1.5 z-20 flex items-center p-1 bg-surface-0 dark:bg-surface-900 rounded-lg border border-surface shadow-sm"
+          class="map-tiles-dock absolute bottom-2 left-2 z-20 flex items-center"
           role="group"
           [attr.aria-label]="'Base map controls' | translate"
         >
@@ -351,10 +174,9 @@
             pButton
             type="button"
             icon="pi pi-map"
-            [severity]="isTilesEnabled() ? 'primary' : 'secondary'"
+            severity="primary"
             size="small"
-            [text]="!isTilesEnabled()"
-            class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+            class="min-w-14 min-h-14 !p-0 flex items-center justify-center rounded-lg shadow-sm"
             (click)="toggleTiles()"
             [pTooltip]="
               (isTilesEnabled() ? 'Base map is enabled' : 'Base map is disabled') | translate
@@ -366,86 +188,246 @@
           ></button>
         </div>
 
-        <!-- Map Viewport Controls (Top-Right Inside Map, Stacked Vertically) -->
+        <!-- Right Controls & Legend Rail (Top-Right to Bottom-Right) -->
         <div
-          class="map-viewport-controls absolute top-2 right-2 z-20 flex flex-col gap-2"
-          role="toolbar"
-          [attr.aria-label]="'Map viewport controls' | translate"
+          class="map-right-controls-rail absolute top-2 bottom-2 right-2 z-20 flex flex-col items-end max-w-[calc(100%-1rem)] pointer-events-none [&>*]:pointer-events-auto"
         >
-          <!-- Map Zoom Controls -->
+          <!-- Top: Map Viewport Controls (Side panel toggle + Zoom dock) -->
           <div
-            class="map-zoom-dock flex flex-col gap-1.5 p-1 bg-surface-0 dark:bg-surface-900 rounded-lg border border-surface shadow-sm"
-            role="group"
-            [attr.aria-label]="'Zoom controls' | translate"
+            class="map-viewport-controls flex flex-row items-start gap-1.5 shrink-0"
+            role="toolbar"
+            [attr.aria-label]="'Map viewport controls' | translate"
           >
-            <button
-              pButton
-              type="button"
-              icon="pi pi-plus"
-              severity="secondary"
-              size="small"
-              [text]="true"
-              class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-              (click)="zoomIn()"
-              [pTooltip]="'Zoom In' | translate"
-              tooltipPosition="left"
-              [title]="'Zoom In' | translate"
-              [attr.aria-label]="'Zoom In' | translate"
-            ></button>
+            <!-- Side Panel Toggle Control -->
+            @if (entityType() !== 'row') {
+              <div
+                class="map-panel-toggle flex items-center p-0.5 bg-surface-0/95 dark:bg-surface-900/95 rounded-lg border border-surface shadow-xs"
+                role="group"
+                [attr.aria-label]="'Side panel controls' | translate"
+              >
+                <button
+                  #panelToggleBtn
+                  pButton
+                  type="button"
+                  [icon]="isPanelOpen() ? 'pi pi-chevron-right' : 'pi pi-list'"
+                  severity="secondary"
+                  size="small"
+                  [text]="true"
+                  class="min-w-14 min-h-14 !p-0 flex items-center justify-center rounded-lg"
+                  (click)="togglePanel()"
+                  [pTooltip]="(isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate"
+                  tooltipPosition="left"
+                  [title]="(isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate"
+                  [attr.aria-label]="
+                    (isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate
+                  "
+                  [attr.aria-expanded]="isPanelOpen()"
+                ></button>
+              </div>
+            }
 
-            <button
-              pButton
-              type="button"
-              icon="pi pi-minus"
-              severity="secondary"
-              size="small"
-              [text]="true"
-              class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-              (click)="zoomOut()"
-              [pTooltip]="'Zoom Out' | translate"
-              tooltipPosition="left"
-              [title]="'Zoom Out' | translate"
-              [attr.aria-label]="'Zoom Out' | translate"
-            ></button>
-
-            <button
-              pButton
-              type="button"
-              icon="pi pi-expand"
-              severity="secondary"
-              size="small"
-              [text]="true"
-              class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-              (click)="fitExtent()"
-              [pTooltip]="'Fit to Extent' | translate"
-              tooltipPosition="left"
-              [title]="'Fit to Extent' | translate"
-              [attr.aria-label]="'Fit to Extent' | translate"
-            ></button>
-          </div>
-
-          <!-- Side Panel Toggle Control -->
-          @if (entityType() !== 'row') {
+            <!-- Map Zoom Controls -->
             <div
-              class="map-panel-toggle flex items-center p-1 bg-surface-0 dark:bg-surface-900 rounded-lg border border-surface shadow-sm"
+              class="map-zoom-dock flex flex-col gap-1 p-0.5 bg-surface-0/95 dark:bg-surface-900/95 rounded-lg border border-surface shadow-xs"
               role="group"
-              [attr.aria-label]="'Side panel controls' | translate"
+              [attr.aria-label]="'Zoom controls' | translate"
             >
               <button
-                #panelToggleBtn
                 pButton
                 type="button"
-                [icon]="isPanelOpen() ? 'pi pi-chevron-right' : 'pi pi-list'"
+                icon="pi pi-plus"
                 severity="secondary"
                 size="small"
                 [text]="true"
                 class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-                (click)="togglePanel()"
-                [pTooltip]="(isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate"
+                (click)="zoomIn()"
+                [pTooltip]="'Zoom In' | translate"
                 tooltipPosition="left"
-                [title]="(isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate"
-                [attr.aria-label]="(isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate"
-                [attr.aria-expanded]="isPanelOpen()"
+                [title]="'Zoom In' | translate"
+                [attr.aria-label]="'Zoom In' | translate"
+              ></button>
+
+              <button
+                pButton
+                type="button"
+                icon="pi pi-minus"
+                severity="secondary"
+                size="small"
+                [text]="true"
+                class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+                (click)="zoomOut()"
+                [pTooltip]="'Zoom Out' | translate"
+                tooltipPosition="left"
+                [title]="'Zoom Out' | translate"
+                [attr.aria-label]="'Zoom Out' | translate"
+              ></button>
+
+              <button
+                pButton
+                type="button"
+                icon="pi pi-expand"
+                severity="secondary"
+                size="small"
+                [text]="true"
+                class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+                (click)="fitExtent()"
+                [pTooltip]="'Fit to Extent' | translate"
+                tooltipPosition="left"
+                [title]="'Fit to Extent' | translate"
+                [attr.aria-label]="'Fit to Extent' | translate"
+              ></button>
+            </div>
+          </div>
+
+          <!-- Middle: Shared Legend Panel -->
+          @if (showLayerControlsDock() && isLegendOpen()) {
+            <div
+              #legendPanel
+              class="map-legend-panel select-none w-56 max-w-full flex-initial min-h-[168px] max-h-72 my-2 bg-surface-0 dark:bg-surface-900 border border-surface rounded-lg shadow-md flex flex-col overflow-hidden"
+              role="region"
+              [attr.aria-label]="'Map Legend' | translate"
+            >
+              <!-- Non-scrolling Header -->
+              <div
+                class="flex items-center justify-between p-2.5 pb-2 border-b border-surface shrink-0 bg-surface-0 dark:bg-surface-900"
+              >
+                <span class="font-semibold text-xs text-color">{{ 'Map Legend' | translate }}</span>
+                <button
+                  pButton
+                  type="button"
+                  icon="pi pi-times"
+                  severity="secondary"
+                  size="small"
+                  [text]="true"
+                  class="w-6 h-6 !p-0 flex items-center justify-center rounded"
+                  (click)="onLegendToggleClick($event)"
+                  [attr.aria-label]="'Close map legend' | translate"
+                  data-testid="map-legend-close-btn"
+                ></button>
+              </div>
+
+              <!-- Scrollable Items List -->
+              <div
+                class="map-legend-items-list flex flex-col gap-2 p-2.5 pt-2 text-xs text-color overflow-y-auto [scrollbar-width:thin] flex-1 min-h-[120px]"
+              >
+                <!-- Outer Boundary -->
+                <div class="flex items-center gap-2">
+                  <span
+                    class="w-6 h-4 rounded-xs border-[3px] border-[#15803d] bg-[#15803d]/15 shadow-xs ring-1 ring-white shrink-0"
+                  ></span>
+                  <span>{{ 'Outer Boundary' | translate }}</span>
+                </div>
+
+                <!-- Exclusion Hole -->
+                <div class="flex items-center gap-2">
+                  <span
+                    class="w-6 h-4 rounded-xs border-2 border-dashed border-[#15803d] bg-white/60 dark:bg-white/20 shrink-0"
+                  ></span>
+                  <span>{{ 'Exclusion Hole' | translate }}</span>
+                </div>
+
+                <!-- Boundary Reference -->
+                <div class="flex items-center gap-2">
+                  <span
+                    class="w-6 h-4 rounded-xs border-2 border-solid border-[#15803d]/60 bg-[#15803d]/5 shrink-0"
+                  ></span>
+                  <span>{{ 'Boundary Reference' | translate }}</span>
+                </div>
+
+                <!-- Zones Unselected -->
+                <div class="flex items-center gap-2">
+                  <span
+                    class="w-6 h-4 rounded-xs border-2 border-[#16a34a] bg-[#16a34a]/10 shrink-0"
+                  ></span>
+                  <span>{{ 'Zones (Unselected)' | translate }}</span>
+                </div>
+
+                <!-- Selected Zone / Ring -->
+                <div class="flex items-center gap-2">
+                  <span
+                    class="w-6 h-4 rounded-xs border-[3.5px] border-[#f59e0b] bg-[#f59e0b]/20 shadow-xs ring-1 ring-white shrink-0"
+                  ></span>
+                  <span>{{ 'Selected Zone / Ring' | translate }}</span>
+                </div>
+
+                <!-- Planting Rows Current Page -->
+                <div class="flex items-center gap-2">
+                  <span class="w-6 h-0.5 bg-[#64748b] shrink-0 my-1.5"></span>
+                  <span>{{ 'Planting Rows (Current Page)' | translate }}</span>
+                </div>
+
+                <!-- Selected Row -->
+                <div class="flex items-center gap-2">
+                  <span class="w-6 h-1 bg-[#f59e0b] shrink-0 my-1.5"></span>
+                  <span>{{ 'Selected Row' | translate }}</span>
+                </div>
+
+                <!-- Active Draft Row -->
+                <div class="flex items-center gap-2">
+                  <span class="w-6 flex items-center justify-center shrink-0">
+                    <span
+                      class="w-full h-[3px] bg-[#15803d] relative flex items-center justify-center"
+                    >
+                      <span
+                        class="w-2.5 h-2.5 rounded-full bg-[#15803d] border-2 border-white absolute"
+                      ></span>
+                    </span>
+                  </span>
+                  <span>{{ 'Active Draft Row' | translate }}</span>
+                </div>
+
+                <!-- Far Plant Position -->
+                <div class="flex items-center gap-2">
+                  <span class="w-6 flex items-center justify-center shrink-0">
+                    <span class="w-3 h-3 rounded-full bg-[#ef4444] border-2 border-white"></span>
+                  </span>
+                  <span>{{ 'Far Plant Position (> 1.5m)' | translate }}</span>
+                </div>
+
+                <!-- Active Vertex Handle -->
+                <div class="flex items-center gap-2">
+                  <span class="w-6 flex items-center justify-center shrink-0">
+                    <span
+                      class="w-2.5 h-2.5 rounded-full bg-[#15803d] border-2 border-white"
+                    ></span>
+                  </span>
+                  <span>{{ 'Active Vertex Handle' | translate }}</span>
+                </div>
+
+                <!-- Active Modified Vertex -->
+                <div class="flex items-center gap-2">
+                  <span class="w-6 flex items-center justify-center shrink-0">
+                    <span class="w-3 h-3 rounded-full bg-[#f59e0b] border-2 border-white"></span>
+                  </span>
+                  <span>{{ 'Active Modified Vertex' | translate }}</span>
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- Bottom: Shared Legend Controls Dock & Toggle Button -->
+          @if (showLayerControlsDock()) {
+            <div
+              class="map-legend-dock flex flex-col items-end shrink-0 mt-auto"
+              role="toolbar"
+              [attr.aria-label]="'Legend controls' | translate"
+            >
+              <button
+                #legendToggleBtn
+                pButton
+                type="button"
+                icon="pi pi-info-circle"
+                severity="primary"
+                size="small"
+                class="min-w-14 min-h-14 !p-0 flex items-center justify-center shrink-0 rounded-lg shadow-sm"
+                (click)="onLegendToggleClick($event)"
+                [attr.aria-expanded]="isLegendOpen()"
+                [attr.aria-label]="
+                  (isLegendOpen() ? 'Close map legend' : 'Open map legend') | translate
+                "
+                [pTooltip]="(isLegendOpen() ? 'Close map legend' : 'Open map legend') | translate"
+                tooltipPosition="left"
+                data-testid="map-legend-toggle-btn"
               ></button>
             </div>
           }
@@ -454,7 +436,7 @@
         <!-- Permanent OpenTopoMap & OpenStreetMap Attribution -->
         @if (isTilesEnabled()) {
           <div
-            class="map-attribution absolute bottom-1.5 left-20 right-20 z-20 text-xs text-muted-color text-center px-2 py-1 bg-surface-50 dark:bg-surface-900 border border-surface rounded shadow-sm flex flex-wrap justify-center gap-1"
+            class="map-attribution absolute bottom-1.5 left-20 right-20 z-10 text-xs text-muted-color text-center px-2 py-1 bg-surface-50/90 dark:bg-surface-900/90 border border-surface rounded shadow-sm flex flex-wrap justify-center gap-1"
           >
             <span>
               &copy;
@@ -499,7 +481,7 @@
       <!-- Action Toolbar: Dedicated container below canvas on mobile, floating inside map on desktop -->
       @if (!readOnly() && entityType() !== 'row') {
         <div
-          class="map-action-toolbar relative z-10 w-full p-1 sm:p-1.5 flex flex-wrap items-center gap-1 sm:gap-1.5 bg-surface-0 dark:bg-surface-900 border-t border-surface overflow-x-auto pointer-events-auto shrink-0 rounded-b-lg lg:absolute lg:top-2 lg:left-2 lg:z-20 lg:w-auto lg:max-w-[calc(100%-6rem)] lg:rounded-lg lg:border lg:border-surface lg:shadow-xs"
+          class="map-action-toolbar relative z-10 w-full p-1 sm:p-1.5 flex flex-wrap items-center gap-1 sm:gap-1.5 bg-surface-0 dark:bg-surface-900 border-t border-surface overflow-x-auto pointer-events-auto shrink-0 rounded-b-lg lg:absolute lg:top-2 lg:left-2 lg:z-20 lg:w-auto lg:max-w-[calc(100%-9.5rem)] lg:rounded-lg lg:border lg:border-surface lg:shadow-xs"
           role="toolbar"
           [attr.aria-label]="'Map toolbar' | translate"
         >
@@ -662,8 +644,8 @@
       [class.max-w-full]="!isPanelCollapsed()"
       [class.min-h-64]="!isPanelCollapsed()"
       [class.max-h-screen]="!isPanelCollapsed()"
-      [class.lg:w-80]="isPanelOpen()"
-      [class.lg:max-w-96]="isPanelOpen()"
+      [class.lg:w-[420px]]="isPanelOpen()"
+      [class.lg:max-w-[480px]]="isPanelOpen()"
       [class.lg:min-h-0]="isPanelOpen()"
       [class.lg:h-full]="isPanelOpen()"
       [class.lg:max-h-none]="isPanelOpen()"
@@ -685,7 +667,7 @@
       (transitionend)="onPanelTransitionEnd($event)"
     >
       <div
-        class="panel-top-bar flex items-center justify-between px-3 py-1.5 border-b border-surface bg-surface-50 dark:bg-surface-900 text-xs font-semibold text-color shrink-0"
+        class="panel-top-bar flex items-center justify-between px-3.5 py-2.5 border-b border-surface bg-surface-50 dark:bg-surface-900 text-base font-semibold text-color shrink-0"
       >
         <span class="truncate">{{
           (entityType() === 'zone' ? 'Zone Details' : 'Boundary Coordinates') | translate
@@ -770,26 +752,26 @@
                   <p-message severity="error" size="small" role="alert" class="w-full">
                     <div class="flex flex-col gap-1">
                       @for (err of buf.errors; track err) {
-                        <span>{{ err }}</span>
+                        <span>{{ err | formatGeometryError }}</span>
                       }
                     </div>
                   </p-message>
                 }
 
                 <div
-                  class="overflow-x-auto max-h-48 overflow-y-auto border border-surface rounded bg-surface-0 dark:bg-surface-900"
+                  class="overflow-x-auto min-h-[180px] max-h-[380px] overflow-y-auto border border-surface rounded bg-surface-0 dark:bg-surface-900"
                 >
                   <table class="w-full text-xs">
                     <thead>
                       <tr class="bg-surface-50 dark:bg-surface-900 sticky top-0 text-muted-color">
-                        <th scope="col" class="text-center p-1 w-6">#</th>
-                        <th scope="col" class="p-1 w-28">
+                        <th scope="col" class="text-center p-1.5 w-8">#</th>
+                        <th scope="col" class="p-1.5 min-w-[125px]">
                           {{ 'Longitude' | translate }}
                         </th>
-                        <th scope="col" class="p-1 w-28">
+                        <th scope="col" class="p-1.5 min-w-[125px]">
                           {{ 'Latitude' | translate }}
                         </th>
-                        <th scope="col" class="text-center p-1">
+                        <th scope="col" class="text-center p-1.5 w-14">
                           {{ 'Actions' | translate }}
                         </th>
                       </tr>
@@ -800,24 +782,24 @@
                           <td class="text-center font-mono p-1 text-muted-color">
                             {{ $index + 1 }}
                           </td>
-                          <td class="p-1 w-28">
+                          <td class="p-1 min-w-[125px]">
                             <input
                               type="number"
                               step="0.000001"
                               pInputText
-                              class="w-full font-mono text-xs p-1"
+                              class="w-full font-mono text-xs px-2 py-1"
                               [value]="vertex[0]"
                               [disabled]="readOnly()"
                               (change)="updateBufferVertexCoordinate($index, 0, $event)"
                               [attr.aria-label]="('Longitude' | translate) + ' ' + ($index + 1)"
                             />
                           </td>
-                          <td class="p-1 w-28">
+                          <td class="p-1 min-w-[125px]">
                             <input
                               type="number"
                               step="0.000001"
                               pInputText
-                              class="w-full font-mono text-xs p-1"
+                              class="w-full font-mono text-xs px-2 py-1"
                               [value]="vertex[1]"
                               [disabled]="readOnly()"
                               (change)="updateBufferVertexCoordinate($index, 1, $event)"
@@ -832,7 +814,7 @@
                               [text]="true"
                               [rounded]="true"
                               size="small"
-                              class="min-w-14 min-h-14 !p-0 inline-flex items-center justify-center"
+                              class="min-w-10 min-h-10 !p-0 inline-flex items-center justify-center"
                               icon="pi pi-times"
                               [disabled]="readOnly()"
                               (click)="removeBufferVertex($index)"
@@ -847,24 +829,44 @@
               </div>
             } @else {
               <!-- Standard Ring Manager & Vertices View -->
-              <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-                <div class="flex items-center gap-2">
-                  <label for="ringSelect" class="text-xs font-semibold text-muted-color">
+              <div class="flex flex-col gap-2.5 mb-3">
+                <div class="flex flex-col gap-1.5">
+                  <label
+                    for="ringSelect"
+                    class="text-xs font-semibold text-muted-color whitespace-nowrap"
+                  >
                     {{ 'Select ring' | translate }}:
                   </label>
-                  <p-select
-                    id="ringSelect"
-                    [options]="ringOptions()"
-                    optionLabel="label"
-                    optionValue="index"
-                    [ngModel]="selectedRingIndex()"
-                    (ngModelChange)="onRingSelectChange($event)"
-                    [attr.aria-label]="'Select ring' | translate"
-                  ></p-select>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <p-select
+                      inputId="ringSelect"
+                      [options]="ringOptions()"
+                      optionLabel="label"
+                      optionValue="index"
+                      [ngModel]="selectedRingIndex()"
+                      (ngModelChange)="onRingSelectChange($event)"
+                      class="flex-1 min-w-[160px]"
+                      [attr.aria-label]="'Select ring' | translate"
+                    ></p-select>
+
+                    @if (!readOnly() && selectedRingIndex() > 0) {
+                      <button
+                        pButton
+                        type="button"
+                        severity="danger"
+                        size="small"
+                        icon="pi pi-trash"
+                        [label]="'Delete Hole' | translate"
+                        (click)="deleteSelectedHole()"
+                        class="shrink-0"
+                        [attr.aria-label]="'Delete Hole' | translate"
+                      ></button>
+                    }
+                  </div>
                 </div>
 
                 @if (!readOnly()) {
-                  <div class="flex flex-wrap items-center gap-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
                     @if (ringCount() === 0) {
                       <button
                         pButton
@@ -877,6 +879,18 @@
                         [attr.aria-label]="'Add Exterior Ring (Keyboard)' | translate"
                       ></button>
                     } @else {
+                      <button
+                        pButton
+                        type="button"
+                        severity="secondary"
+                        size="small"
+                        icon="pi pi-plus"
+                        [label]="'Add Vertex' | translate"
+                        [disabled]="readOnly()"
+                        (click)="addVertexToSelectedRing()"
+                        [attr.aria-label]="'Add Vertex' | translate"
+                      ></button>
+
                       <button
                         pButton
                         type="button"
@@ -898,65 +912,42 @@
                         (click)="startKeyboardRing(-1, true)"
                         [attr.aria-label]="'Add Hole (Keyboard)' | translate"
                       ></button>
-
-                      @if (selectedRingIndex() > 0) {
-                        <button
-                          pButton
-                          type="button"
-                          severity="danger"
-                          size="small"
-                          icon="pi pi-trash"
-                          [label]="'Delete Hole' | translate"
-                          (click)="deleteSelectedHole()"
-                          [attr.aria-label]="'Delete Hole' | translate"
-                        ></button>
-                      }
-
-                      <button
-                        pButton
-                        type="button"
-                        severity="secondary"
-                        size="small"
-                        icon="pi pi-plus"
-                        [label]="'Add Vertex' | translate"
-                        [disabled]="readOnly()"
-                        (click)="addVertexToSelectedRing()"
-                        [attr.aria-label]="'Add Vertex' | translate"
-                      ></button>
                     }
                   </div>
                 }
               </div>
 
               <!-- Vertices Table -->
-              @if (currentRingVertices().length > 0) {
-                <div class="overflow-x-auto max-h-48 overflow-y-auto border border-surface rounded">
+              @if (displayRingVertices().length > 0) {
+                <div
+                  class="overflow-x-auto min-h-[200px] max-h-[380px] overflow-y-auto border border-surface rounded bg-surface-0 dark:bg-surface-900"
+                >
                   <table class="w-full text-xs">
                     <thead>
                       <tr class="bg-surface-50 dark:bg-surface-900 sticky top-0 text-muted-color">
-                        <th scope="col" class="text-center p-1 w-6">#</th>
-                        <th scope="col" class="p-1 w-28">
+                        <th scope="col" class="text-center p-1.5 w-8">#</th>
+                        <th scope="col" class="p-1.5 min-w-[125px]">
                           {{ 'Longitude' | translate }}
                         </th>
-                        <th scope="col" class="p-1 w-28">
+                        <th scope="col" class="p-1.5 min-w-[125px]">
                           {{ 'Latitude' | translate }}
                         </th>
                         @if (!readOnly()) {
-                          <th scope="col" class="text-center p-1">
+                          <th scope="col" class="text-center p-1.5 w-14">
                             {{ 'Actions' | translate }}
                           </th>
                         }
                       </tr>
                     </thead>
                     <tbody>
-                      @for (vertex of currentRingVertices(); track $index) {
+                      @for (vertex of displayRingVertices(); track $index) {
                         <tr class="border-t border-surface">
                           <td class="text-center font-mono p-1 text-muted-color">
                             {{ $index + 1 }}
                           </td>
-                          <td class="p-1 w-28">
+                          <td class="p-1 min-w-[125px]">
                             @if (readOnly()) {
-                              <span class="font-mono text-color">
+                              <span class="font-mono text-color px-2 py-1 block">
                                 {{ formatCoord(vertex ? vertex[0] : null) }}
                               </span>
                             } @else {
@@ -964,16 +955,16 @@
                                 type="number"
                                 step="0.000001"
                                 pInputText
-                                class="w-full font-mono text-xs p-1"
+                                class="w-full font-mono text-xs px-2 py-1"
                                 [value]="vertex ? vertex[0] : ''"
                                 (change)="updateVertexCoordinate($index, 0, $event)"
                                 [attr.aria-label]="('Longitude' | translate) + ' ' + ($index + 1)"
                               />
                             }
                           </td>
-                          <td class="p-1 w-28">
+                          <td class="p-1 min-w-[125px]">
                             @if (readOnly()) {
-                              <span class="font-mono text-color">
+                              <span class="font-mono text-color px-2 py-1 block">
                                 {{ formatCoord(vertex ? vertex[1] : null) }}
                               </span>
                             } @else {
@@ -981,7 +972,7 @@
                                 type="number"
                                 step="0.000001"
                                 pInputText
-                                class="w-full font-mono text-xs p-1"
+                                class="w-full font-mono text-xs px-2 py-1"
                                 [value]="vertex ? vertex[1] : ''"
                                 (change)="updateVertexCoordinate($index, 1, $event)"
                                 [attr.aria-label]="('Latitude' | translate) + ' ' + ($index + 1)"
@@ -1000,7 +991,7 @@
                                 class="min-w-14 min-h-14 !p-0 inline-flex items-center justify-center"
                                 icon="pi pi-times"
                                 (click)="removeVertex($index)"
-                                [disabled]="currentRingVertices().length <= 3"
+                                [disabled]="displayRingVertices().length <= 3"
                                 [attr.aria-label]="
                                   ('Delete Vertex' | translate) + ' ' + ($index + 1)
                                 "

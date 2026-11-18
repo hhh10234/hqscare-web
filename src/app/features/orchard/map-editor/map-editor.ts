@@ -21,6 +21,7 @@ import { ButtonDirective } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
+import { MultiSelect } from 'primeng/multiselect';
 import { Select } from 'primeng/select';
 import { Tag } from 'primeng/tag';
 import { Tooltip } from 'primeng/tooltip';
@@ -67,6 +68,7 @@ import {
   validateLinearRing,
   validatePolygonCoordinates,
 } from '../utils/orchard-geo.util';
+import { GeometryErrorFormatPipe } from '../workspace/geometry-error-format.pipe';
 import { PlantingRowLineController } from './planting-row-line.controller';
 
 /**
@@ -447,16 +449,21 @@ export function deduplicateChangedCoincidentRing(
     ButtonDirective,
     InputText,
     Message,
+    MultiSelect,
     Select,
     Tag,
     FormsModule,
     Tooltip,
     Dialog,
+    GeometryErrorFormatPipe,
   ],
   templateUrl: './map-editor.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    class: 'w-full flex-1 min-h-0 h-full flex flex-col lg:min-h-[650px]',
+    class: 'w-full flex-1 flex flex-col lg:min-h-[650px] lg:h-full',
+    '[class.min-h-0]': '!isLegendOpen()',
+    '[class.h-full]': '!isLegendOpen()',
+    '[class.h-auto]': 'isLegendOpen()',
   },
 })
 export class MapEditorComponent implements AfterViewInit, OnDestroy {
@@ -516,6 +523,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly boundaryLayerToggle = output<void>();
   readonly zonesLayerToggle = output<void>();
   readonly rowsLayerToggle = output<void>();
+  readonly boundarySelect = output<void>();
 
   // Planting Row Line Controller
   readonly rowLineController = new PlantingRowLineController();
@@ -633,6 +641,26 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   });
 
   /**
+   * Computed display vertices for the currently selected ring in the table.
+   * If the ring is a closed polygon linear ring [A, B, C, A], hides the duplicate closing position [A]
+   * from the display table while preserving full closure in the underlying model and payload.
+   */
+  readonly displayRingVertices = computed<Position2D[]>(() => {
+    const rawRing = this.currentRingVertices();
+    if (
+      Array.isArray(rawRing) &&
+      rawRing.length >= 4 &&
+      rawRing[0] &&
+      rawRing[rawRing.length - 1] &&
+      rawRing[0][0] === rawRing[rawRing.length - 1][0] &&
+      rawRing[0][1] === rawRing[rawRing.length - 1][1]
+    ) {
+      return rawRing.slice(0, rawRing.length - 1);
+    }
+    return rawRing;
+  });
+
+  /**
    * Safely formats numerical coordinate values without throwing TypeError on raw null/undefined.
    *
    * @param val - Coordinate value of unknown type.
@@ -645,12 +673,22 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     return '';
   }
 
+  public static readonly HOLE_EDGE_TOLERANCE_PX = 4;
+
   // OpenLayers instance references
   private mapInstance: Map | null = null;
   private vectorSource: VectorSource | null = null;
   private vectorLayer: VectorLayer<VectorSource> | null = null;
   private highlightSource: VectorSource | null = null;
   private highlightLayer: VectorLayer<VectorSource> | null = null;
+  private hoverHighlightSource: VectorSource | null = null;
+  private hoverHighlightLayer: VectorLayer<VectorSource> | null = null;
+  private currentHoverFeature: Feature | null = null;
+  private currentHoverWinner: {
+    type: 'row' | 'zone' | 'boundary';
+    id?: string;
+    feature: Feature;
+  } | null = null;
   private backgroundBoundarySource: VectorSource | null = null;
   private backgroundBoundaryLayer: VectorLayer<VectorSource> | null = null;
   private backgroundZoneSource: VectorSource | null = null;
@@ -670,15 +708,18 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   private userHasInteracted = false;
   private resizeObserver: ResizeObserver | null = null;
   private moveStartKey: EventsKey | null = null;
+  private pointerMoveKey: EventsKey | null = null;
   private pointerDragKey: EventsKey | null = null;
   private viewportWheelHandler: ((event: WheelEvent) => void) | null = null;
   private viewportPointerDownHandler: ((event: PointerEvent) => void) | null = null;
+  private viewportPointerLeaveHandler: (() => void) | null = null;
   private viewportKeyDownHandler: ((event: KeyboardEvent) => void) | null = null;
   private singleClickKey: EventsKey | null = null;
   private preEditDraft: PolygonCoordinates = [];
   private preEditProjected: number[][][] = [];
   private polygonInteractionGeneration = 0;
   private previousEntity: 'boundary' | 'zone' | 'row' | null = null;
+  private previousZoneId: string | null | undefined = undefined;
 
   constructor() {
     this.rowLineController.setOnRowSelect((rowId) => {
@@ -714,6 +755,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         this.rowLineController.resetContext();
 
         this.updateHighlightFeature(null);
+        this.clearHighlight();
         if (this.completeZonesSource) {
           this.completeZonesSource.clear();
         }
@@ -740,9 +782,15 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.updateHighlightFeature(ringIdx);
     });
 
-    // Attempt authoritative fit when data becomes ready
+    // Attempt authoritative fit when data becomes ready or geometry arrives for the active epoch
     effect(() => {
-      if (this.isDataReady()) {
+      const ready = this.isDataReady();
+      this.initialFitCoordinates();
+      this.coordinates();
+      this.backgroundCoordinates();
+      this.backgroundZoneCoordinates();
+      this.rowLineCoordinates();
+      if (ready) {
         untracked(() => {
           this.tryAuthoritativeFit();
         });
@@ -757,7 +805,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       });
     });
 
-    // React to coordinates input changes and update map feature
+    // React to coordinates input changes, clamp ring index, and update map feature
     effect(() => {
       if (this.entityType() === 'row') {
         return;
@@ -766,11 +814,14 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       const val = this.validationResult();
       this.validationChange.emit(val);
 
-      if (!this.isInternalMapUpdate) {
-        untracked(() => {
+      untracked(() => {
+        if (this.selectedRingIndex() > 0 && this.selectedRingIndex() >= coords.length) {
+          this.selectedRingIndex.set(0);
+        }
+        if (!this.isInternalMapUpdate) {
           this.renderPolygonFeature(coords);
-        });
-      }
+        }
+      });
     });
 
     // React to backgroundCoordinates / backgroundZoneCoordinates input changes and update read-only reference features
@@ -786,9 +837,17 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.renderCompleteZones();
     });
 
-    // React to selectedZoneId input changes and update completeZones layer styling
+    // React to selectedZoneId input changes, reset selectedRingIndex on zone change, and update completeZones layer styling
     effect(() => {
-      this.selectedZoneId();
+      const currentZoneId = this.selectedZoneId();
+      if (this.previousZoneId === undefined) {
+        this.previousZoneId = currentZoneId;
+      } else if (this.previousZoneId !== currentZoneId) {
+        this.previousZoneId = currentZoneId;
+        untracked(() => {
+          this.selectedRingIndex.set(0);
+        });
+      }
       if (this.completeZonesLayer) {
         this.completeZonesLayer.changed();
       }
@@ -837,7 +896,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
           this.rowLineController.setInteractionMode(effectiveRowMode);
         } else {
           this.rowLineController.setActive(false);
-          this.rowLineController.clearTransientSources();
+          this.rowLineController.clearDraftSources();
 
           if (isEntitySwitch) {
             this.clearInteractions();
@@ -865,16 +924,14 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       });
     });
 
-    // React to row inputs when entityType is 'row'
+    // React to row inputs - keep page rows updated for passive reference rendering across all modes
     effect(() => {
       const rows = this.pageRows();
       const selId = this.selectedRowId();
-      const entity = this.entityType();
-      if (entity === 'row') {
-        untracked(() => {
-          this.rowLineController.updatePageRows(rows, selId);
-        });
-      }
+      untracked(() => {
+        this.clearHighlight();
+        this.rowLineController.updatePageRows(rows, selId);
+      });
     });
 
     effect(() => {
@@ -902,6 +959,10 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     effect(() => {
       const open = this.isPanelOpen();
       if (open) {
+        if (untracked(() => this.isLegendOpen())) {
+          this.isLegendOpen.set(false);
+          this.restoreLegendFocusIfInside();
+        }
         this.isPanelCollapsed.set(false);
       } else if (this.prefersReducedMotion()) {
         this.isPanelCollapsed.set(true);
@@ -915,6 +976,8 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       const effPolygon = this.effectivePolygonVisibility();
       const effRows = this.effectiveRowsVisibility();
       const ringIdx = this.selectedRingIndex();
+
+      this.clearHighlight();
 
       if (this.backgroundBoundaryLayer) {
         this.backgroundBoundaryLayer.setVisible(showBoundary);
@@ -1001,6 +1064,66 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     if (forceRestore || (panelEl && active && panelEl.contains(active))) {
       this.panelToggleBtn()?.nativeElement?.focus();
     }
+  }
+
+  /**
+   * Options available in the MultiSelect layer visibility control.
+   */
+  public readonly layerOptions = computed(() => [
+    {
+      label: this.translate.instant('Boundary'),
+      value: 'boundary',
+      disabled: this.isBoundaryToggleDisabled(),
+    },
+    {
+      label: this.translate.instant('Zones'),
+      value: 'zones',
+      disabled: this.isZoneToggleDisabled(),
+    },
+    {
+      label: this.translate.instant('Planting Rows'),
+      value: 'rows',
+      disabled: this.isRowToggleDisabled(),
+    },
+  ]);
+
+  /**
+   * Currently active selected layer values for the MultiSelect control.
+   */
+  public readonly selectedLayers = computed(() => {
+    const list: string[] = [];
+    if (this.showBoundaryLayer()) {
+      list.push('boundary');
+    }
+    if (this.showZonesLayer()) {
+      list.push('zones');
+    }
+    if (this.showRowsLayer()) {
+      list.push('rows');
+    }
+    return list;
+  });
+
+  /**
+   * Handles layer selection changes from the MultiSelect component.
+   *
+   * @param {string[]} values - Array of selected layer values.
+   */
+  public onSelectedLayersChange(values: string[]): void {
+    const nextBoundary = values.includes('boundary') || this.isBoundaryToggleDisabled();
+    const nextZones = values.includes('zones') || this.isZoneToggleDisabled();
+    const nextRows = values.includes('rows') || this.isRowToggleDisabled();
+
+    if (this.showBoundaryLayer() !== nextBoundary) {
+      this.boundaryLayerToggle.emit();
+    }
+    if (this.showZonesLayer() !== nextZones) {
+      this.zonesLayerToggle.emit();
+    }
+    if (this.showRowsLayer() !== nextRows) {
+      this.rowsLayerToggle.emit();
+    }
+    this.clearHighlight();
   }
 
   /**
@@ -1134,6 +1257,12 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
 
     if (!this.isDataReady()) {
+      return;
+    }
+
+    this.mapInstance.updateSize();
+    const size = this.mapInstance.getSize();
+    if (!size || size[0] <= 0 || size[1] <= 0) {
       return;
     }
 
@@ -1538,9 +1667,15 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
     const valResult = validateLinearRing(buf.vertices, buf.isHole);
     if (!valResult.isValid) {
+      const holeNumber = buf.ringIndex > 0 ? buf.ringIndex : Math.max(1, this.coordinates().length);
+      const formattedErrors = buf.isHole
+        ? valResult.errors.map((err) =>
+            /^Hole\s*#\d+:/i.test(err) ? err : `Hole #${holeNumber}: ${err}`,
+          )
+        : valResult.errors;
       this.keyboardBuffer.set({
         ...buf,
-        errors: valResult.errors,
+        errors: formattedErrors,
       });
       return;
     }
@@ -1634,6 +1769,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     this.backgroundBoundaryLayer = new VectorLayer({
       source: this.backgroundBoundarySource,
       style: (feature) => {
+        const isHovered = this.currentHoverWinner?.type === 'boundary';
         const geom = feature.getGeometry();
         if (geom instanceof Polygon) {
           const rings = geom.getLinearRings();
@@ -1646,14 +1782,18 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
                 color: 'rgba(21, 128, 61, 0.05)',
               }),
             }),
-            new Style({
-              geometry: new LineString(rings[0].getCoordinates()),
-              stroke: new Stroke({
-                color: '#15803d',
-                width: 2,
-              }),
-            }),
           ];
+          if (!isHovered) {
+            styles.push(
+              new Style({
+                geometry: new LineString(rings[0].getCoordinates()),
+                stroke: new Stroke({
+                  color: '#15803d',
+                  width: 2,
+                }),
+              }),
+            );
+          }
           for (let i = 1; i < rings.length; i++) {
             styles.push(
               new Style({
@@ -1662,17 +1802,26 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
                   color: 'rgba(255, 255, 255, 0.55)',
                 }),
               }),
-              new Style({
-                geometry: new LineString(rings[i].getCoordinates()),
-                stroke: new Stroke({
-                  color: '#15803d',
-                  width: 2,
-                  lineDash: [4, 4],
-                }),
-              }),
             );
+            if (!isHovered) {
+              styles.push(
+                new Style({
+                  geometry: new LineString(rings[i].getCoordinates()),
+                  stroke: new Stroke({
+                    color: '#15803d',
+                    width: 2,
+                    lineDash: [4, 4],
+                  }),
+                }),
+              );
+            }
           }
           return styles;
+        }
+        if (isHovered) {
+          return new Style({
+            fill: new Fill({ color: 'rgba(21, 128, 61, 0.05)' }),
+          });
         }
         return new Style({
           fill: new Fill({ color: 'rgba(21, 128, 61, 0.05)' }),
@@ -1701,8 +1850,71 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       source: this.completeZonesSource,
       style: (feature) => {
         const id = feature.getId() ?? feature.get('id');
+        const isHovered =
+          this.currentHoverWinner?.type === 'zone' &&
+          (id === this.currentHoverWinner.id || feature === this.currentHoverWinner.feature);
         const isSelected = Boolean(this.selectedZoneId() && id === this.selectedZoneId());
+
+        const geom = feature.getGeometry();
+        if (geom instanceof Polygon) {
+          const rings = geom.getLinearRings();
+          if (rings.length > 1) {
+            const styles: Style[] = [];
+            const fillColor = isSelected ? 'rgba(245, 158, 11, 0.2)' : 'rgba(22, 163, 74, 0.12)';
+            styles.push(new Style({ fill: new Fill({ color: fillColor }) }));
+            if (!isHovered) {
+              if (isSelected) {
+                styles.push(
+                  new Style({
+                    geometry: new LineString(rings[0].getCoordinates()),
+                    stroke: new Stroke({ color: '#ffffff', width: 5.5 }),
+                  }),
+                  new Style({
+                    geometry: new LineString(rings[0].getCoordinates()),
+                    stroke: new Stroke({ color: '#f59e0b', width: 3.5 }),
+                  }),
+                );
+              } else {
+                styles.push(
+                  new Style({
+                    geometry: new LineString(rings[0].getCoordinates()),
+                    stroke: new Stroke({ color: '#16a34a', width: 2 }),
+                  }),
+                );
+              }
+            }
+            for (let i = 1; i < rings.length; i++) {
+              styles.push(
+                new Style({
+                  geometry: new Polygon([rings[i].getCoordinates()]),
+                  fill: new Fill({ color: 'rgba(255, 255, 255, 0.55)' }),
+                }),
+              );
+              if (!isHovered) {
+                styles.push(
+                  new Style({
+                    geometry: new LineString(rings[i].getCoordinates()),
+                    stroke: new Stroke({
+                      color: isSelected ? '#f59e0b' : '#16a34a',
+                      width: 2,
+                      lineDash: [4, 4],
+                    }),
+                  }),
+                );
+              }
+            }
+            return styles;
+          }
+        }
+
         if (isSelected) {
+          if (isHovered) {
+            return new Style({
+              fill: new Fill({
+                color: 'rgba(245, 158, 11, 0.2)',
+              }),
+            });
+          }
           return [
             new Style({
               stroke: new Stroke({
@@ -1720,6 +1932,13 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
               }),
             }),
           ];
+        }
+        if (isHovered) {
+          return new Style({
+            fill: new Fill({
+              color: 'rgba(22, 163, 74, 0.12)',
+            }),
+          });
         }
         return new Style({
           fill: new Fill({
@@ -1751,63 +1970,74 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         const styles: Style[] = [];
 
         if (isZone) {
-          // Canonical Selected Zone: amber stroke 3.5px with white 5.5px secondary outline and amber fill
+          const isHovered =
+            this.currentHoverWinner?.type === 'zone' &&
+            (this.selectedZoneId() === this.currentHoverWinner.id ||
+              feature === this.currentHoverWinner.feature);
           styles.push(
             new Style({
               fill: new Fill({
                 color: 'rgba(245, 158, 11, 0.2)',
               }),
             }),
-            new Style({
-              geometry: new LineString(rings[0].getCoordinates()),
-              stroke: new Stroke({
-                color: '#ffffff',
-                width: 5.5,
-              }),
-            }),
-            new Style({
-              geometry: new LineString(rings[0].getCoordinates()),
-              stroke: new Stroke({
-                color: '#f59e0b',
-                width: 3.5,
-              }),
-            }),
           );
-          for (let i = 1; i < rings.length; i++) {
+          if (!isHovered) {
             styles.push(
               new Style({
-                geometry: new LineString(rings[i].getCoordinates()),
+                geometry: new LineString(rings[0].getCoordinates()),
+                stroke: new Stroke({
+                  color: '#ffffff',
+                  width: 5.5,
+                }),
+              }),
+              new Style({
+                geometry: new LineString(rings[0].getCoordinates()),
                 stroke: new Stroke({
                   color: '#f59e0b',
-                  width: 2,
-                  lineDash: [4, 4],
+                  width: 3.5,
                 }),
               }),
             );
+            for (let i = 1; i < rings.length; i++) {
+              styles.push(
+                new Style({
+                  geometry: new LineString(rings[i].getCoordinates()),
+                  stroke: new Stroke({
+                    color: '#f59e0b',
+                    width: 2,
+                    lineDash: [4, 4],
+                  }),
+                }),
+              );
+            }
           }
         } else {
-          // Canonical Boundary: solid green 3px outer with contrast edge + holes dashed green 2px [4, 4] with interior cue
+          const isHovered = this.currentHoverWinner?.type === 'boundary';
           styles.push(
             new Style({
               fill: new Fill({
                 color: 'rgba(21, 128, 61, 0.15)',
               }),
             }),
-            new Style({
-              geometry: new LineString(rings[0].getCoordinates()),
-              stroke: new Stroke({
-                color: '#ffffff',
-                width: 5,
-              }),
-            }),
-            new Style({
-              geometry: new LineString(rings[0].getCoordinates()),
-              stroke: new Stroke({
-                color: '#15803d',
-                width: 3,
-              }),
-            }),
           );
+          if (!isHovered) {
+            styles.push(
+              new Style({
+                geometry: new LineString(rings[0].getCoordinates()),
+                stroke: new Stroke({
+                  color: '#ffffff',
+                  width: 5,
+                }),
+              }),
+              new Style({
+                geometry: new LineString(rings[0].getCoordinates()),
+                stroke: new Stroke({
+                  color: '#15803d',
+                  width: 3,
+                }),
+              }),
+            );
+          }
           for (let i = 1; i < rings.length; i++) {
             styles.push(
               new Style({
@@ -1816,23 +2046,27 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
                   color: 'rgba(255, 255, 255, 0.55)',
                 }),
               }),
-              new Style({
-                geometry: new LineString(rings[i].getCoordinates()),
-                stroke: new Stroke({
-                  color: 'rgba(255, 255, 255, 0.8)',
-                  width: 3,
-                  lineDash: [4, 4],
-                }),
-              }),
-              new Style({
-                geometry: new LineString(rings[i].getCoordinates()),
-                stroke: new Stroke({
-                  color: '#15803d',
-                  width: 2,
-                  lineDash: [4, 4],
-                }),
-              }),
             );
+            if (!isHovered) {
+              styles.push(
+                new Style({
+                  geometry: new LineString(rings[i].getCoordinates()),
+                  stroke: new Stroke({
+                    color: 'rgba(255, 255, 255, 0.8)',
+                    width: 3,
+                    lineDash: [4, 4],
+                  }),
+                }),
+                new Style({
+                  geometry: new LineString(rings[i].getCoordinates()),
+                  stroke: new Stroke({
+                    color: '#15803d',
+                    width: 2,
+                    lineDash: [4, 4],
+                  }),
+                }),
+              );
+            }
           }
         }
 
@@ -1871,12 +2105,25 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       }),
     });
 
+    this.hoverHighlightSource = new VectorSource();
+    this.hoverHighlightLayer = new VectorLayer({
+      source: this.hoverHighlightSource,
+      style: new Style({
+        stroke: new Stroke({
+          color: '#f97316', // Tailwind orange-500
+          width: 3.5,
+        }),
+      }),
+      zIndex: 100,
+    });
+
     const layers = [];
     layers.push(this.backgroundBoundaryLayer);
     layers.push(this.backgroundZoneLayer);
     layers.push(this.completeZonesLayer);
     layers.push(this.vectorLayer);
     layers.push(this.highlightLayer);
+    layers.push(this.hoverHighlightLayer);
 
     this.mapInstance = new Map({
       target: container,
@@ -1900,6 +2147,17 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.userHasInteracted = true;
     });
 
+    this.moveStartKey = this.mapInstance.on('movestart', () => {
+      if (this.mapInstance?.getView().getInteracting() === true) {
+        this.userHasInteracted = true;
+      }
+      this.clearHighlight();
+    });
+
+    this.pointerMoveKey = this.mapInstance.on('pointermove', (evt) => {
+      this.handleMapPointerMove(evt);
+    });
+
     const viewport = this.mapInstance.getViewport();
     if (viewport) {
       this.viewportWheelHandler = () => {
@@ -1908,21 +2166,23 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.viewportPointerDownHandler = () => {
         this.userHasInteracted = true;
       };
+      this.viewportPointerLeaveHandler = () => {
+        this.clearHighlight();
+      };
       this.viewportKeyDownHandler = () => {
         this.userHasInteracted = true;
       };
       viewport.addEventListener('wheel', this.viewportWheelHandler, { passive: true });
       viewport.addEventListener('pointerdown', this.viewportPointerDownHandler, { passive: true });
+      viewport.addEventListener('pointerleave', this.viewportPointerLeaveHandler);
       viewport.addEventListener('keydown', this.viewportKeyDownHandler, { passive: true });
     }
 
     this.singleClickKey = this.mapInstance.on('singleclick', (evt) => {
-      if (this.entityType() === 'row') {
-        this.rowLineController.handleMapClick(evt);
-        return;
-      }
-      const currentMode = this.mode();
-      if (currentMode !== 'view') {
+      if (this.mode() !== 'view' || (this.entityType() === 'row' && this.rowMode() !== 'view')) {
+        if (this.entityType() === 'row') {
+          this.rowLineController.handleMapClick(evt);
+        }
         return;
       }
       if (this.keyboardBuffer() !== null) {
@@ -1944,11 +2204,12 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
       // Active draft / rings in vectorLayer take priority when coordinates are present, vectorLayer is visible, and not readOnly
       if (
+        this.entityType() === 'boundary' &&
         !this.readOnly() &&
         this.vectorLayer &&
         this.vectorLayer.getVisible() &&
         currentCoords &&
-        currentCoords.length > 0
+        currentCoords.length > 1
       ) {
         this.mapInstance.forEachFeatureAtPixel(
           pixel,
@@ -1991,32 +2252,19 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         }
       }
 
-      // In zone entity, check completeZonesLayer for read-only zone selection when visible
-      if (
-        this.entityType() === 'zone' &&
-        this.completeZonesLayer &&
-        this.completeZonesLayer.getVisible()
-      ) {
-        let hitZoneId: string | null = null;
-        this.mapInstance.forEachFeatureAtPixel(
-          pixel,
-          (feature, layer) => {
-            if (layer === this.completeZonesLayer && !hitZoneId) {
-              const id = feature.getId() ?? feature.get('id');
-              if (typeof id === 'string') {
-                hitZoneId = id;
-              }
-            }
-            return undefined;
-          },
-          {
-            layerFilter: (l) => l === this.completeZonesLayer,
-            hitTolerance: 6,
-          },
-        );
-
-        if (hitZoneId) {
-          this.zoneSelect.emit(hitZoneId);
+      // Unified Multi-Layer Map Selection Hit-Test
+      const hit = this.findTopFeatureAtPixel(pixel);
+      if (hit) {
+        if (hit.type === 'row' && hit.id) {
+          this.rowSelect.emit(hit.id);
+          return;
+        }
+        if (hit.type === 'zone' && hit.id) {
+          this.zoneSelect.emit(hit.id);
+          return;
+        }
+        if (hit.type === 'boundary') {
+          this.boundarySelect.emit();
           return;
         }
       }
@@ -2062,6 +2310,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   private renderBackgroundFeatures(): void {
+    this.clearHighlight();
     if (this.backgroundBoundarySource) {
       this.backgroundBoundarySource.clear();
       const bgCoords = this.backgroundCoordinates();
@@ -2109,6 +2358,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    * @returns {void}
    */
   private renderCompleteZones(): void {
+    this.clearHighlight();
     if (!this.completeZonesSource) {
       return;
     }
@@ -2149,6 +2399,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   private renderPolygonFeature(coordinates: PolygonCoordinates): void {
+    this.clearHighlight();
     if (!this.vectorSource) {
       return;
     }
@@ -2175,9 +2426,17 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     this.preEditDraft = deepCloneCoordinates(coordinates);
 
     const polyGeom = new Polygon(olCoords);
-    const feature = new Feature({
+    const featureProps: Record<string, unknown> = {
       geometry: polyGeom,
-    });
+    };
+    const zoneId = this.entityType() === 'zone' ? (this.selectedZoneId() ?? undefined) : undefined;
+    if (zoneId) {
+      featureProps['id'] = zoneId;
+    }
+    const feature = new Feature(featureProps);
+    if (zoneId) {
+      feature.setId(zoneId);
+    }
 
     this.vectorSource.addFeature(feature);
     untracked(() => {
@@ -2250,6 +2509,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
     // Clear existing interactions
     this.clearInteractions();
+    this.clearHighlight();
 
     if (this.readOnly() || this.entityType() === 'row' || currentMode === 'view') {
       return;
@@ -2815,6 +3075,10 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       unByKey(this.moveStartKey);
       this.moveStartKey = null;
     }
+    if (this.pointerMoveKey) {
+      unByKey(this.pointerMoveKey);
+      this.pointerMoveKey = null;
+    }
     if (this.pointerDragKey) {
       unByKey(this.pointerDragKey);
       this.pointerDragKey = null;
@@ -2834,6 +3098,10 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         if (this.viewportPointerDownHandler) {
           viewport.removeEventListener('pointerdown', this.viewportPointerDownHandler);
           this.viewportPointerDownHandler = null;
+        }
+        if (this.viewportPointerLeaveHandler) {
+          viewport.removeEventListener('pointerleave', this.viewportPointerLeaveHandler);
+          this.viewportPointerLeaveHandler = null;
         }
         if (this.viewportKeyDownHandler) {
           viewport.removeEventListener('keydown', this.viewportKeyDownHandler);
@@ -2859,6 +3127,12 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.highlightSource = null;
     }
     this.highlightLayer = null;
+    if (this.hoverHighlightSource) {
+      this.hoverHighlightSource.clear();
+      this.hoverHighlightSource = null;
+    }
+    this.hoverHighlightLayer = null;
+    this.currentHoverFeature = null;
     if (this.completeZonesSource) {
       this.completeZonesSource.clear();
       this.completeZonesSource = null;
@@ -2911,5 +3185,321 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    */
   public getVectorLayer(): VectorLayer<VectorSource> | null {
     return this.vectorLayer;
+  }
+
+  /**
+   * Returns the vector layer displaying hover highlight features.
+   *
+   * @returns {VectorLayer<VectorSource> | null} Hover highlight vector layer or null if unmounted.
+   */
+  public getHoverHighlightLayer(): VectorLayer<VectorSource> | null {
+    return this.hoverHighlightLayer;
+  }
+
+  /**
+   * Returns the vector source holding hover highlight features.
+   *
+   * @returns {VectorSource | null} Hover highlight vector source or null.
+   */
+  public getHoverHighlightSource(): VectorSource | null {
+    return this.hoverHighlightSource;
+  }
+
+  /**
+   * Clears the active hover highlight feature from the hoverHighlightSource.
+   *
+   * @returns {void}
+   */
+  public clearHighlight(): void {
+    if (this.hoverHighlightSource) {
+      this.hoverHighlightSource.clear();
+    }
+    const prevWinner = this.currentHoverWinner;
+    this.currentHoverWinner = null;
+    this.currentHoverFeature = null;
+
+    if (prevWinner) {
+      if (prevWinner.type === 'row') {
+        this.rowLineController.setHoveredRowId(null);
+      } else if (prevWinner.type === 'zone') {
+        if (this.completeZonesLayer) {
+          this.completeZonesLayer.changed();
+        }
+        if (this.vectorLayer && this.entityType() === 'zone') {
+          this.vectorLayer.changed();
+        }
+      } else if (prevWinner.type === 'boundary') {
+        if (this.backgroundBoundaryLayer) {
+          this.backgroundBoundaryLayer.changed();
+        }
+        if (this.vectorLayer && this.entityType() === 'boundary') {
+          this.vectorLayer.changed();
+        }
+      }
+    }
+  }
+
+  /**
+   * Evaluates feature hit-testing at the given pixel across multi-layer hierarchy
+   * following strict priority: Row (8px tolerance) > Zone (Polygon interior with
+   * hole-edge tolerance) > Boundary (Polygon fall-through).
+   *
+   * Tie-break rules:
+   * - LineString (rows): smaller CSS pixel distance, then alphanumeric ID.
+   * - Polygon (zones/boundary): smaller area, then alphanumeric ID.
+   *
+   * @param {number[]} pixel - Coordinates [x, y] in CSS pixels.
+   * @returns {{ type: 'row' | 'zone' | 'boundary'; id?: string; feature: Feature } | null} Hit target or null.
+   */
+  public findTopFeatureAtPixel(pixel: number[]): {
+    type: 'row' | 'zone' | 'boundary';
+    id?: string;
+    feature: Feature;
+  } | null {
+    if (!this.mapInstance) {
+      return null;
+    }
+
+    // 1. Planting Row (Priority 1: Row > Zone > Boundary)
+    if (this.effectiveRowsVisibility()) {
+      const rowFeature = this.rowLineController.findHitRowFeature({ pixel });
+      if (rowFeature) {
+        const rawId = rowFeature.get('id') ?? rowFeature.getId();
+        return {
+          type: 'row',
+          id: rawId !== undefined && rawId !== null ? String(rawId) : undefined,
+          feature: rowFeature,
+        };
+      }
+    }
+
+    const mapCoord = this.mapInstance.getCoordinateFromPixel(pixel);
+
+    // 2. Zone Polygons (Priority 2: Zone > Boundary)
+    const zonesVisible =
+      this.showZonesLayer() || (this.entityType() === 'zone' && this.isEditingPolygon());
+    if (zonesVisible) {
+      const candidateZoneFeatures: Feature[] = [];
+      const seenZoneIds = new Set<string>();
+
+      // Collect from completeZonesSource (reference source)
+      if (this.completeZonesSource) {
+        for (const feat of this.completeZonesSource.getFeatures()) {
+          const rawId = String(feat.get('id') ?? feat.getId() ?? '');
+          if (rawId && !seenZoneIds.has(rawId)) {
+            seenZoneIds.add(rawId);
+            candidateZoneFeatures.push(feat);
+          } else if (!rawId) {
+            candidateZoneFeatures.push(feat);
+          }
+        }
+      }
+
+      // Collect from vectorSource if entityType is zone (active draft/selected)
+      if (this.entityType() === 'zone' && this.vectorSource) {
+        for (const feat of this.vectorSource.getFeatures()) {
+          const rawId = String(feat.get('id') ?? feat.getId() ?? this.selectedZoneId() ?? '');
+          if (rawId && !seenZoneIds.has(rawId)) {
+            seenZoneIds.add(rawId);
+            candidateZoneFeatures.push(feat);
+          } else if (!rawId && !candidateZoneFeatures.includes(feat)) {
+            candidateZoneFeatures.push(feat);
+          }
+        }
+      }
+
+      const matchingZones: { feature: Feature; area: number; id: string }[] = [];
+
+      for (const feat of candidateZoneFeatures) {
+        const geom = feat.getGeometry();
+        if (geom instanceof Polygon && mapCoord) {
+          const isHit = this.isCoordinateHittingPolygon(geom, mapCoord, pixel);
+          if (isHit) {
+            const area = geom.getArea();
+            const rawId = String(
+              feat.get('id') ??
+                feat.getId() ??
+                (this.entityType() === 'zone' ? (this.selectedZoneId() ?? '') : ''),
+            );
+            matchingZones.push({ feature: feat, area, id: rawId });
+          }
+        }
+      }
+
+      if (matchingZones.length > 0) {
+        matchingZones.sort((a, b) => {
+          const diff = a.area - b.area;
+          if (Math.abs(diff) >= 0.001) {
+            return diff;
+          }
+          if (a.id && !b.id) {
+            return -1;
+          }
+          if (!a.id && b.id) {
+            return 1;
+          }
+          return a.id.localeCompare(b.id);
+        });
+
+        const winner = matchingZones[0];
+        return {
+          type: 'zone',
+          id: winner.id || undefined,
+          feature: winner.feature,
+        };
+      }
+    }
+
+    // 3. Boundary Polygon (Priority 3: Fall-through when no row or zone is hit)
+    const boundaryVisible =
+      this.showBoundaryLayer() || (this.entityType() === 'boundary' && this.isEditingPolygon());
+    if (boundaryVisible) {
+      let boundaryFeature: Feature | null = null;
+
+      if (this.entityType() === 'boundary' && this.vectorSource) {
+        const features = this.vectorSource.getFeatures();
+        if (features.length > 0) {
+          boundaryFeature = features[0];
+        }
+      } else if (this.backgroundBoundarySource) {
+        const features = this.backgroundBoundarySource.getFeatures();
+        if (features.length > 0) {
+          boundaryFeature = features[0];
+        }
+      }
+
+      if (boundaryFeature && mapCoord) {
+        const geom = boundaryFeature.getGeometry();
+        if (geom instanceof Polygon) {
+          const isHit = this.isCoordinateHittingPolygon(geom, mapCoord, pixel);
+          if (isHit) {
+            return {
+              type: 'boundary',
+              feature: boundaryFeature,
+            };
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Determines if a map coordinate hits a polygon, accounting for interior holes
+   * and HOLE_EDGE_TOLERANCE_PX (4 CSS pixels). Points inside hole interiors (> 4px)
+   * return false to allow fall-through to underlying layers.
+   *
+   * @param {Polygon} geom - OpenLayers polygon geometry.
+   * @param {number[]} mapCoord - Coordinate in map projection.
+   * @param {number[]} clickPixel - Screen coordinate in CSS pixels.
+   * @returns {boolean} True if coordinate hits the polygon; false otherwise.
+   */
+  private isCoordinateHittingPolygon(
+    geom: Polygon,
+    mapCoord: number[],
+    clickPixel: number[],
+  ): boolean {
+    if (geom.intersectsCoordinate(mapCoord)) {
+      return true;
+    }
+
+    const linearRings = geom.getLinearRings();
+    if (linearRings.length <= 1) {
+      return false;
+    }
+
+    // Check if coordinate is inside the exterior ring
+    const exteriorPoly = new Polygon([linearRings[0].getCoordinates()]);
+    if (!exteriorPoly.intersectsCoordinate(mapCoord)) {
+      return false;
+    }
+
+    // Inside exterior ring, but intersectsCoordinate returned false -> point is in a hole
+    for (let i = 1; i < linearRings.length; i++) {
+      const holeRing = linearRings[i];
+      const holePoly = new Polygon([holeRing.getCoordinates()]);
+      if (holePoly.intersectsCoordinate(mapCoord)) {
+        if (!this.mapInstance) {
+          return false;
+        }
+        const closestPoint = holeRing.getClosestPoint(mapCoord);
+        const closestPixel = this.mapInstance.getPixelFromCoordinate(closestPoint);
+        if (closestPixel) {
+          const distPx = Math.hypot(
+            clickPixel[0] - closestPixel[0],
+            clickPixel[1] - closestPixel[1],
+          );
+          if (distPx <= MapEditorComponent.HOLE_EDGE_TOLERANCE_PX) {
+            return true;
+          }
+        }
+        return false;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Handles map pointermove events to render a single winning orange stroke hover highlight
+   * across layers (Row > Zone > Boundary) while preserving polygon fill color and opacity 100%.
+   *
+   * @param {{ pixel: number[] }} evt - Map event containing pixel coordinates.
+   * @returns {void}
+   */
+  public handleMapPointerMove(evt: { pixel: number[] }): void {
+    if (!this.mapInstance) {
+      return;
+    }
+    if (this.mode() !== 'view' || (this.entityType() === 'row' && this.rowMode() !== 'view')) {
+      this.clearHighlight();
+      return;
+    }
+
+    const hit = this.findTopFeatureAtPixel(evt.pixel);
+    if (!hit) {
+      this.clearHighlight();
+      return;
+    }
+
+    if (
+      this.currentHoverWinner &&
+      this.currentHoverWinner.type === hit.type &&
+      this.currentHoverWinner.id === hit.id &&
+      this.currentHoverWinner.feature === hit.feature
+    ) {
+      return;
+    }
+
+    this.clearHighlight();
+    this.currentHoverWinner = hit;
+    this.currentHoverFeature = hit.feature;
+
+    if (hit.type === 'row' && hit.id) {
+      this.rowLineController.setHoveredRowId(hit.id);
+    } else if (hit.type === 'zone') {
+      if (this.completeZonesLayer) {
+        this.completeZonesLayer.changed();
+      }
+      if (this.vectorLayer && this.entityType() === 'zone') {
+        this.vectorLayer.changed();
+      }
+    } else if (hit.type === 'boundary') {
+      if (this.backgroundBoundaryLayer) {
+        this.backgroundBoundaryLayer.changed();
+      }
+      if (this.vectorLayer && this.entityType() === 'boundary') {
+        this.vectorLayer.changed();
+      }
+    }
+
+    const geom = hit.feature.getGeometry();
+    if (geom && this.hoverHighlightSource) {
+      const highlightClone = new Feature({
+        geometry: geom.clone(),
+      });
+      this.hoverHighlightSource.addFeature(highlightClone);
+    }
   }
 }

@@ -2,7 +2,17 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach, afterEach, beforeAll, vi } from 'vitest';
 import { signal } from '@angular/core';
-import { ActivatedRoute, provideRouter, Router, withRouterConfig } from '@angular/router';
+import {
+  NavigationCancel,
+  NavigationCancellationCode,
+  NavigationEnd,
+  NavigationStart,
+  provideRouter,
+  Router,
+  withRouterConfig,
+} from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { filter, firstValueFrom } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
@@ -17,10 +27,17 @@ import { OrchardZoneCoordinator } from './orchard-zone.coordinator';
 import { OrchardRowCoordinator } from './orchard-row.coordinator';
 import { OrchardContextService } from '../services/orchard-context.service';
 import { AuthService } from '@core/auth/auth.service';
-import { WorkspaceTransitionGate } from './workspace-transition.gate';
+import {
+  WorkspaceTransitionGate,
+  workspaceCanDeactivateGuard,
+  workspaceQueryTransitionGuard,
+} from './workspace-transition.gate';
 import { PlantingRowDto } from '@api/models/planting-row-dto';
 import { BoundaryDto } from '@api/models/boundary-dto';
 import { PolygonCoordinates } from '../models/orchard-geo.model';
+import Polygon from 'ol/geom/Polygon';
+import OlMap from 'ol/Map';
+import MapBrowserEvent from 'ol/MapBrowserEvent';
 
 describe('OrchardMapWorkspaceComponent', () => {
   let fixture: ComponentFixture<OrchardMapWorkspaceComponent>;
@@ -29,6 +46,10 @@ describe('OrchardMapWorkspaceComponent', () => {
   let parentGate: WorkspaceTransitionGate;
   let router: Router;
   let translateService: TranslateService;
+  let expectExactNavigation: <T extends NavigationEnd | NavigationCancel>(
+    eventType: (new (...args: never[]) => T) | (abstract new (...args: never[]) => T),
+    expectedUrl: string,
+  ) => Promise<T>;
 
   class MockResizeObserver {
     observe(): void {
@@ -81,14 +102,6 @@ describe('OrchardMapWorkspaceComponent', () => {
     isOwner: vi.fn(() => true),
   };
 
-  const mockActivatedRoute = {
-    snapshot: {
-      queryParamMap: {
-        get: vi.fn().mockReturnValue(null),
-      },
-    },
-  };
-
   const mockRow1: PlantingRowDto = {
     id: 'row-1',
     zoneId: 'zone-1',
@@ -127,7 +140,7 @@ describe('OrchardMapWorkspaceComponent', () => {
     }
   }
 
-  async function flushBootstrapSequence(orchardId = 'orchard-1'): Promise<void> {
+  async function flushColdBootstrapSequence(orchardId = 'orchard-1'): Promise<void> {
     await drainMicrotasks();
     const boundaryReq = httpTesting.expectOne(`/api/orchards/${orchardId}/boundary`);
     expect(boundaryReq.request.method).toBe('GET');
@@ -163,8 +176,50 @@ describe('OrchardMapWorkspaceComponent', () => {
 
     await drainMicrotasks();
 
-    const rowsReq = httpTesting.expectOne((r) =>
-      r.url.includes(`/api/orchards/${orchardId}/zones/zone-1/rows`),
+    // In cold bootstrap (no explicit parent selected): strictly assert no child row requests
+    httpTesting.expectNone((r) => r.url.includes('/rows'));
+    await drainMicrotasks();
+  }
+
+  async function selectParentZoneAndEstablishRows(
+    orchardId = 'orchard-1',
+    zoneId = 'zone-1',
+  ): Promise<void> {
+    const selectPromise = component.zoneCoordinator.selectZone(zoneId);
+    await drainMicrotasks();
+
+    const zoneReq = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/${zoneId}`);
+    expect(zoneReq.request.method).toBe('GET');
+    zoneReq.flush({
+      id: zoneId,
+      orchardId,
+      zoneCode: 'Z-01',
+      zoneName: 'Zone One',
+      zonePolygon: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [106.0, 10.0],
+            [106.05, 10.0],
+            [106.05, 10.05],
+            [106.0, 10.05],
+            [106.0, 10.0],
+          ],
+        ],
+      },
+      rowVersion: 'AAAAAAAACCC=',
+    });
+    await selectPromise;
+    await drainMicrotasks();
+
+    expect(component.zoneCoordinator.selectedZoneId()).toBe(zoneId);
+    expect(component.zoneCoordinator.allZones().some((z) => z.id === zoneId)).toBe(true);
+
+    const contextPromise = component.rowCoordinator.setContext(orchardId, zoneId);
+    await drainMicrotasks();
+
+    const rowsReq = httpTesting.expectOne(
+      `/api/orchards/${orchardId}/zones/${zoneId}/rows?pageNumber=1&pageSize=20`,
     );
     expect(rowsReq.request.method).toBe('GET');
     rowsReq.flush({
@@ -178,12 +233,30 @@ describe('OrchardMapWorkspaceComponent', () => {
         hasNextPage: false,
       },
     });
-
+    await contextPromise;
     await drainMicrotasks();
+
+    expect(component.rowCoordinator.selectedZoneId()).toBe(zoneId);
+    expect(component.rowCoordinator.isContextValid()).toBe(true);
   }
 
   beforeEach(async () => {
     TestBed.resetTestingModule();
+
+    vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn().mockReturnValue(true),
+      })),
+    );
 
     mockOrchardId.set('orchard-1');
     mockIsLoading.set(false);
@@ -199,27 +272,80 @@ describe('OrchardMapWorkspaceComponent', () => {
         provideTranslateService(),
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([], withRouterConfig({ canceledNavigationResolution: 'computed' })),
+        provideRouter(
+          [
+            {
+              path: 'orchard/map',
+              component: OrchardMapWorkspaceComponent,
+            },
+          ],
+          withRouterConfig({ canceledNavigationResolution: 'computed' }),
+        ),
         WorkspaceTransitionGate,
         { provide: OrchardContextService, useValue: mockContextService },
         { provide: AuthService, useValue: mockAuthService },
-        { provide: ActivatedRoute, useValue: mockActivatedRoute },
       ],
     }).compileComponents();
 
     httpTesting = TestBed.inject(HttpTestingController);
     parentGate = TestBed.inject(WorkspaceTransitionGate);
     router = TestBed.inject(Router);
+    expectExactNavigation = <T extends NavigationEnd | NavigationCancel>(
+      eventType: (new (...args: never[]) => T) | (abstract new (...args: never[]) => T),
+      expectedUrl: string,
+    ): Promise<T> => {
+      return new Promise<T>((resolve, reject) => {
+        let activeNavId: number | null = null;
+        const sub = router.events.subscribe({
+          next: (event) => {
+            if (event instanceof NavigationStart) {
+              const canonical = router.serializeUrl(router.parseUrl(event.url));
+              if (canonical === expectedUrl || event.url === expectedUrl) {
+                activeNavId = event.id;
+              }
+            } else if (event instanceof eventType) {
+              const canonical = router.serializeUrl(router.parseUrl(event.url));
+              if (
+                activeNavId !== null &&
+                event.id === activeNavId &&
+                (canonical === expectedUrl || event.url === expectedUrl)
+              ) {
+                sub.unsubscribe();
+                resolve(event);
+              }
+            } else if (
+              activeNavId !== null &&
+              (event instanceof NavigationEnd || event instanceof NavigationCancel) &&
+              event.id === activeNavId
+            ) {
+              sub.unsubscribe();
+              reject(
+                new Error(
+                  `Expected navigation ${expectedUrl} to terminate with ${eventType.name}, but received ${event.constructor.name}`,
+                ),
+              );
+            }
+          },
+          error: (err: unknown) => {
+            sub.unsubscribe();
+            reject(err);
+          },
+        });
+      });
+    };
     translateService = TestBed.inject(TranslateService);
     translateService.setTranslation('vi', {
       Boundary: 'Ranh giới',
+      'Garden Boundary': 'Ranh giới vườn',
       Zones: 'Phân vùng',
       'Planting Rows': 'Luống cây',
       'Failed to load zones': 'Tải dữ liệu phân vùng thất bại',
       'Retry Loading Zones': 'Thử lại tải phân vùng',
       'Loading...': 'Đang xử lý...',
     });
-    translateService.setTranslation('en', {});
+    translateService.setTranslation('en', {
+      'Garden Boundary': 'Garden Boundary',
+    });
     translateService.use('vi');
 
     fixture = TestBed.createComponent(OrchardMapWorkspaceComponent);
@@ -227,20 +353,24 @@ describe('OrchardMapWorkspaceComponent', () => {
   });
 
   afterEach(() => {
-    httpTesting.verify();
-    TestBed.resetTestingModule();
+    try {
+      httpTesting.verify();
+    } finally {
+      TestBed.resetTestingModule();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('should create the workspace component shell', async () => {
     fixture.detectChanges();
-    await flushBootstrapSequence();
+    await flushColdBootstrapSequence();
     expect(component).toBeTruthy();
   });
 
   describe('Parent Gate Integration', () => {
     it('should register transition callbacks on the parent gate and delegate transitions', async () => {
       fixture.detectChanges();
-      await flushBootstrapSequence();
+      await flushColdBootstrapSequence();
 
       vi.spyOn(component.zoneCoordinator, 'isAllZonesComplete').mockReturnValue(true);
 
@@ -251,7 +381,7 @@ describe('OrchardMapWorkspaceComponent', () => {
 
     it('should unregister callbacks on destroy without leaving stale callbacks', async () => {
       fixture.detectChanges();
-      await flushBootstrapSequence();
+      await flushColdBootstrapSequence();
       expect(parentGate.hasUnsavedChanges()).toBe(false);
 
       fixture.destroy();
@@ -359,7 +489,7 @@ describe('OrchardMapWorkspaceComponent', () => {
   describe('Transition Intent & Resolver Exclusivity', () => {
     beforeEach(async () => {
       fixture.detectChanges();
-      await flushBootstrapSequence();
+      await flushColdBootstrapSequence();
     });
 
     it('rejects clean navigation while zones are incomplete', async () => {
@@ -665,7 +795,8 @@ describe('OrchardMapWorkspaceComponent', () => {
   describe('Row Deletion Confirmation Dialog with Stamped Context', () => {
     beforeEach(async () => {
       fixture.detectChanges();
-      await flushBootstrapSequence();
+      await flushColdBootstrapSequence();
+      await selectParentZoneAndEstablishRows();
     });
 
     it('should open delete confirmation dialog on onDeleteRow capturing owner stamp', () => {
@@ -732,7 +863,8 @@ describe('OrchardMapWorkspaceComponent', () => {
   describe('Row Reconcile vs Conflict Reloading without Auto-Accept', () => {
     beforeEach(async () => {
       fixture.detectChanges();
-      await flushBootstrapSequence();
+      await flushColdBootstrapSequence();
+      await selectParentZoneAndEstablishRows();
     });
 
     it('should reconcile observation on UNKNOWN_OUTCOME_LOCKED reload without auto-accepting', async () => {
@@ -792,7 +924,8 @@ describe('OrchardMapWorkspaceComponent', () => {
   describe('Synchronous Privacy-Safe Error Facade', () => {
     beforeEach(async () => {
       fixture.detectChanges();
-      await flushBootstrapSequence();
+      await flushColdBootstrapSequence();
+      await selectParentZoneAndEstablishRows();
     });
 
     it('masks row errors synchronously when session is unauthenticated', () => {
@@ -832,7 +965,8 @@ describe('OrchardMapWorkspaceComponent', () => {
   describe('Table Selection Verification', () => {
     beforeEach(async () => {
       fixture.detectChanges();
-      await flushBootstrapSequence();
+      await flushColdBootstrapSequence();
+      await selectParentZoneAndEstablishRows();
       vi.spyOn(component.zoneCoordinator, 'isAllZonesComplete').mockReturnValue(true);
     });
 
@@ -864,7 +998,7 @@ describe('OrchardMapWorkspaceComponent', () => {
   describe('Post-Await Owner Invariance Across Async Transitions', () => {
     beforeEach(async () => {
       fixture.detectChanges();
-      await flushBootstrapSequence();
+      await flushColdBootstrapSequence();
       vi.spyOn(component.zoneCoordinator, 'isAllZonesComplete').mockReturnValue(true);
     });
 
@@ -943,7 +1077,7 @@ describe('OrchardMapWorkspaceComponent', () => {
   describe('Planting Row Recovery Controls and Seams', () => {
     beforeEach(async () => {
       fixture.detectChanges();
-      await flushBootstrapSequence();
+      await flushColdBootstrapSequence();
     });
 
     it('wires onConfirmConflictDraftRow and onAcceptConflictObservedStateRow with observationId', () => {
@@ -1031,6 +1165,7 @@ describe('OrchardMapWorkspaceComponent', () => {
     });
 
     it('handles DELETE conflict when entity is absent on server: suppresses keep-draft, displays Accept Row Deletion, and settles safely without mutation replay', async () => {
+      await selectParentZoneAndEstablishRows();
       component.activeTab.set('rows');
       fixture.detectChanges();
 
@@ -1108,6 +1243,7 @@ describe('OrchardMapWorkspaceComponent', () => {
     });
 
     it('handles UPDATE conflict when entity is present on server: enables keep-draft and adopts server row version without mutation replay', async () => {
+      await selectParentZoneAndEstablishRows();
       component.activeTab.set('rows');
       fixture.detectChanges();
 
@@ -1187,7 +1323,7 @@ describe('OrchardMapWorkspaceComponent', () => {
   describe('Checkpoint J1: Routing, Navigation Events, and History Preservation', () => {
     beforeEach(async () => {
       fixture.detectChanges();
-      await flushBootstrapSequence();
+      await flushColdBootstrapSequence();
     });
 
     it('onTabChangeRequest should only request Router navigation and not mutate activeTab synchronously', () => {
@@ -1374,13 +1510,11 @@ describe('OrchardMapWorkspaceComponent', () => {
   describe('Step J2: Controlled Layer Visibility Pipeline, Active Edit Lock & Legend', () => {
     beforeEach(async () => {
       fixture.detectChanges();
-      await flushBootstrapSequence();
+      await flushColdBootstrapSequence();
     });
 
     it('should initialize layer preferences to true and allow toggling when not editing', () => {
-      expect(component.userShowBoundary()).toBe(true);
-      expect(component.userShowZones()).toBe(true);
-      expect(component.userShowRows()).toBe(true);
+      expect(component.selectedLayers()).toEqual(['boundary', 'zones', 'rows']);
       expect(component.effectiveShowBoundary()).toBe(true);
       expect(component.effectiveShowZones()).toBe(true);
       expect(component.effectiveShowRows()).toBe(true);
@@ -1390,32 +1524,33 @@ describe('OrchardMapWorkspaceComponent', () => {
 
       // Toggle boundary
       component.onBoundaryToggle();
-      expect(component.userShowBoundary()).toBe(false);
+      expect(component.selectedLayers().includes('boundary')).toBe(false);
       expect(component.effectiveShowBoundary()).toBe(false);
 
       // Toggle zones
       component.onZonesToggle();
-      expect(component.userShowZones()).toBe(false);
+      expect(component.selectedLayers().includes('zones')).toBe(false);
       expect(component.effectiveShowZones()).toBe(false);
 
       // Toggle rows
       component.onRowsToggle();
-      expect(component.userShowRows()).toBe(false);
+      expect(component.selectedLayers().includes('rows')).toBe(false);
       expect(component.effectiveShowRows()).toBe(false);
 
       // Toggle back
       component.onBoundaryToggle();
       component.onZonesToggle();
       component.onRowsToggle();
-      expect(component.userShowBoundary()).toBe(true);
-      expect(component.userShowZones()).toBe(true);
-      expect(component.userShowRows()).toBe(true);
+      expect(component.selectedLayers()).toEqual(['boundary', 'zones', 'rows']);
+      expect(component.effectiveShowBoundary()).toBe(true);
+      expect(component.effectiveShowZones()).toBe(true);
+      expect(component.effectiveShowRows()).toBe(true);
     });
 
     it('should enforce active edit invariant: hidden-before-edit -> start edit forces effective visibility and locks toggle -> cancel restores preference', () => {
       // 1. User hides boundary layer prior to editing
-      component.userShowBoundary.set(false);
-      expect(component.userShowBoundary()).toBe(false);
+      component.onSelectedLayersChange(['zones', 'rows']);
+      expect(component.selectedLayers().includes('boundary')).toBe(false);
       expect(component.effectiveShowBoundary()).toBe(false);
       expect(component.isBoundaryToggleDisabled()).toBe(false);
 
@@ -1430,7 +1565,7 @@ describe('OrchardMapWorkspaceComponent', () => {
 
       // 4. Invoking toggle while disabled must NOT change user preference
       component.onBoundaryToggle();
-      expect(component.userShowBoundary()).toBe(false);
+      expect(component.selectedLayers().includes('boundary')).toBe(false);
       expect(component.effectiveShowBoundary()).toBe(true);
 
       // 5. Cancel editing restores user preference
@@ -1438,11 +1573,11 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(component.boundaryCoordinator.isEditing()).toBe(false);
       expect(component.isBoundaryToggleDisabled()).toBe(false);
       expect(component.effectiveShowBoundary()).toBe(false);
-      expect(component.userShowBoundary()).toBe(false);
+      expect(component.selectedLayers().includes('boundary')).toBe(false);
     });
 
     it('should lock zone toggle when zone coordinator is editing or dirty', () => {
-      component.userShowZones.set(false);
+      component.onSelectedLayersChange(['boundary', 'rows']);
       expect(component.effectiveShowZones()).toBe(false);
 
       // Start create zone
@@ -1455,7 +1590,7 @@ describe('OrchardMapWorkspaceComponent', () => {
 
       // Toggle attempted while editing is ignored
       component.onZonesToggle();
-      expect(component.userShowZones()).toBe(false);
+      expect(component.selectedLayers().includes('zones')).toBe(false);
 
       // Cancel zone edit
       component.onCancelZone();
@@ -1464,8 +1599,10 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(component.effectiveShowZones()).toBe(false);
     });
 
-    it('should lock row toggle when row coordinator is editing or dirty', () => {
-      component.userShowRows.set(false);
+    it('should lock row toggle when row coordinator is editing or dirty', async () => {
+      await selectParentZoneAndEstablishRows('orchard-1', 'zone-1');
+
+      component.onSelectedLayersChange(['boundary', 'zones']);
       expect(component.effectiveShowRows()).toBe(false);
 
       // Start create row
@@ -1478,7 +1615,7 @@ describe('OrchardMapWorkspaceComponent', () => {
 
       // Toggle attempted while editing is ignored
       component.onRowsToggle();
-      expect(component.userShowRows()).toBe(false);
+      expect(component.selectedLayers().includes('rows')).toBe(false);
 
       // Cancel row edit
       component.onCancelRow();
@@ -1504,9 +1641,7 @@ describe('OrchardMapWorkspaceComponent', () => {
       // Selections preserved
       expect(component.zoneCoordinator.selectedZoneId()).toBe(initialZoneId);
       expect(component.rowCoordinator.selectedRowId()).toBe(initialRowId);
-      expect(component.userShowBoundary()).toBe(false);
-      expect(component.userShowZones()).toBe(false);
-      expect(component.userShowRows()).toBe(false);
+      expect(component.selectedLayers()).toEqual([]);
       expect(component.isLegendOpen()).toBe(true);
     });
 
@@ -1628,35 +1763,189 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(legendBtn.getAttribute('aria-expanded')).toBe('false');
     });
 
-    it('should disable layer toggle buttons in rendered DOM during active edit and ignore clicks', () => {
+    it('should disable zone layer option in rendered MultiSelect DOM during active edit and ignore clicks', async () => {
       component.activeTab.set('zones');
       component.onStartCreateZone();
       fixture.detectChanges();
 
       expect(component.isZoneToggleDisabled()).toBe(true);
 
-      const zoneToggleBtn = fixture.nativeElement.querySelector(
-        'button[aria-label*="zones layer" i]',
+      const multiSelectEl = fixture.nativeElement.querySelector(
+        '[data-testid="map-layer-multiselect"]',
       );
-      expect(zoneToggleBtn).toBeTruthy();
-      expect(zoneToggleBtn.disabled).toBe(true);
+      expect(multiSelectEl).toBeTruthy();
+      if (!multiSelectEl) {
+        throw new Error('Expected map-layer-multiselect element in DOM');
+      }
+      expect(multiSelectEl.classList.contains('min-h-[49px]')).toBe(true);
+      expect(multiSelectEl.classList.contains('min-w-[49px]')).toBe(true);
 
-      // Clicking disabled button in DOM must not toggle preference
-      zoneToggleBtn.click();
+      const mapEditorDebugEl = fixture.debugElement.query(By.directive(MapEditorComponent));
+      expect(mapEditorDebugEl).toBeTruthy();
+      if (
+        !mapEditorDebugEl ||
+        !(mapEditorDebugEl.componentInstance instanceof MapEditorComponent)
+      ) {
+        throw new Error('Expected MapEditorComponent instance');
+      }
+      const mapEditor = mapEditorDebugEl.componentInstance;
+      expect(mapEditor).toBeTruthy();
+      const zoneOption = mapEditor.layerOptions().find((opt) => opt.value === 'zones');
+      expect(zoneOption?.disabled).toBe(true);
+
+      // Trigger click to open multiselect overlay panel
+      const trigger =
+        multiSelectEl.querySelector('.p-multiselect-label') ||
+        multiSelectEl.querySelector('.p-multiselect') ||
+        multiSelectEl;
+      expect(trigger).toBeInstanceOf(HTMLElement);
+      if (!(trigger instanceof HTMLElement)) {
+        throw new Error('Expected HTMLElement trigger');
+      }
+      trigger.click();
       fixture.detectChanges();
 
-      expect(component.userShowZones()).toBe(true);
-      expect(component.effectiveShowZones()).toBe(true);
+      // Find overlay panel and option in DOM - non-null assertions required
+      const overlay =
+        document.querySelector('.p-multiselect-overlay') ||
+        document.querySelector('.p-multiselect-panel') ||
+        fixture.nativeElement.querySelector('.p-multiselect-overlay') ||
+        fixture.nativeElement.querySelector('.p-multiselect-panel');
+      expect(overlay).toBeTruthy();
+      if (!overlay) {
+        throw new Error('Expected MultiSelect overlay panel in DOM');
+      }
 
+      const zoneItem = overlay.querySelector(
+        'li[aria-label="Phân vùng"], .p-multiselect-option[aria-label="Phân vùng"]',
+      );
+      expect(zoneItem).toBeTruthy();
+      if (!zoneItem) {
+        throw new Error('Expected Phân vùng option item in MultiSelect overlay');
+      }
+
+      // PrimeNG MultiSelect binds data-p-disabled on li and applies p-disabled class
+      expect(zoneItem).toBeInstanceOf(HTMLElement);
+      if (!(zoneItem instanceof HTMLElement)) {
+        throw new Error('Expected HTMLElement zoneItem');
+      }
+      expect(zoneItem.getAttribute('data-p-disabled')).toBe('true');
+      expect(zoneItem.classList.contains('p-disabled')).toBe(true);
+      zoneItem.click();
+      fixture.detectChanges();
+
+      // Layer selection must remain unchanged and no HTTP requests fired
+      expect(component.selectedLayers().includes('zones')).toBe(true);
+      expect(component.effectiveShowZones()).toBe(true);
+      httpTesting.verify();
+
+      // Cancel zone edit restores preference and unlocks option
       component.onCancelZone();
       fixture.detectChanges();
       expect(component.isZoneToggleDisabled()).toBe(false);
-      expect(zoneToggleBtn.disabled).toBe(false);
+      const unlockedZoneOpt = mapEditor.layerOptions().find((opt) => opt.value === 'zones');
+      expect(unlockedZoneOpt?.disabled).toBe(false);
+
+      // Re-query live option from overlay (handle potential recreate or updated DOM)
+      const currentOverlay =
+        document.querySelector('.p-multiselect-overlay') ||
+        document.querySelector('.p-multiselect-panel') ||
+        fixture.nativeElement.querySelector('.p-multiselect-overlay') ||
+        fixture.nativeElement.querySelector('.p-multiselect-panel');
+      const liveZoneItem = currentOverlay?.querySelector(
+        'li[aria-label="Phân vùng"], .p-multiselect-option[aria-label="Phân vùng"]',
+      );
+      expect(liveZoneItem).toBeTruthy();
+      if (!liveZoneItem) {
+        throw new Error('Expected Phân vùng option item in MultiSelect overlay after unlock');
+      }
+
+      expect(liveZoneItem.getAttribute('data-p-disabled')).toBe('false');
+      expect(liveZoneItem.hasAttribute('data-p-disabled')).toBe(true);
+      expect(liveZoneItem.classList.contains('p-disabled')).toBe(false);
+
+      // Click live unlocked option toggles layer visibility without triggering draft or HTTP
+      expect(liveZoneItem).toBeInstanceOf(HTMLElement);
+      if (!(liveZoneItem instanceof HTMLElement)) {
+        throw new Error('Expected HTMLElement liveZoneItem');
+      }
+      liveZoneItem.click();
+      fixture.detectChanges();
+      expect(component.selectedLayers().includes('zones')).toBe(false);
+      expect(component.effectiveShowZones()).toBe(false);
+      httpTesting.verify();
+
+      // Re-query live option after toggle (element might be recreated by PrimeNG virtual list/template)
+      const updatedOverlay =
+        document.querySelector('.p-multiselect-overlay') ||
+        document.querySelector('.p-multiselect-panel') ||
+        fixture.nativeElement.querySelector('.p-multiselect-overlay') ||
+        fixture.nativeElement.querySelector('.p-multiselect-panel');
+      const toggleBackItem = updatedOverlay?.querySelector(
+        'li[aria-label="Phân vùng"], .p-multiselect-option[aria-label="Phân vùng"]',
+      );
+      expect(toggleBackItem).toBeTruthy();
+      if (!toggleBackItem) {
+        throw new Error('Expected Phân vùng option item in MultiSelect overlay for toggle back');
+      }
+      expect(toggleBackItem.isConnected).toBe(true);
+
+      // Toggle back on
+      expect(toggleBackItem).toBeInstanceOf(HTMLElement);
+      if (!(toggleBackItem instanceof HTMLElement)) {
+        throw new Error('Expected HTMLElement toggleBackItem');
+      }
+      toggleBackItem.click();
+      fixture.detectChanges();
+      expect(component.selectedLayers().includes('zones')).toBe(true);
+      expect(component.effectiveShowZones()).toBe(true);
+      httpTesting.verify();
+
+      // Close overlay cleanly via real DOM event (Escape on active focus input per installed onKeyDown handler)
+      const focusInput = multiSelectEl.querySelector('input[role="combobox"]');
+      expect(focusInput).toBeTruthy();
+      expect(focusInput).toBeInstanceOf(HTMLInputElement);
+      if (!(focusInput instanceof HTMLInputElement)) {
+        throw new Error('Expected focus input with role="combobox" in MultiSelect DOM');
+      }
+      expect(focusInput.getAttribute('aria-expanded')).toBe('true');
+      const associatedListId = focusInput.getAttribute('aria-controls');
+      expect(associatedListId).toBeTruthy();
+
+      focusInput.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Escape',
+          code: 'Escape',
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      // Assert public DOM contract: aria-expanded is false after close event
+      expect(focusInput.getAttribute('aria-expanded')).toBe('false');
+
+      // Re-query overlay associated with component / aria-controls
+      const associatedListEl = associatedListId ? document.getElementById(associatedListId) : null;
+      const associatedOverlayEl = associatedListEl
+        ? associatedListEl.closest('.p-multiselect-overlay, .p-multiselect-panel')
+        : null;
+
+      if (associatedOverlayEl) {
+        expect(
+          !associatedOverlayEl.isConnected ||
+            window.getComputedStyle(associatedOverlayEl).display === 'none',
+        ).toBe(true);
+      } else {
+        expect(associatedListEl).toBeNull();
+      }
     });
 
     it('should retain effective layer visibility during active edit 400 error and restore hidden preference on cancel', async () => {
       // 1. Hide boundary layer initially
-      component.userShowBoundary.set(false);
+      component.onSelectedLayersChange(['zones', 'rows']);
       expect(component.effectiveShowBoundary()).toBe(false);
 
       // 2. Start boundary editing -> active edit invariant forces effectiveShowBoundary to true
@@ -1678,7 +1967,7 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(component.boundaryCoordinator.canSave()).toBe(true);
       expect(component.boundaryCoordinator.draftCoordinates()).toEqual(dirtyCoords);
       expect(component.effectiveShowBoundary()).toBe(true);
-      expect(component.userShowBoundary()).toBe(false);
+      expect(component.selectedLayers().includes('boundary')).toBe(false);
 
       // 3. Known validation error path (400 Bad Request): coordinator remains editing and unlocked
       const savePromise = component.onSaveBoundary();
@@ -1710,14 +1999,14 @@ describe('OrchardMapWorkspaceComponent', () => {
 
       expect(component.boundaryCoordinator.isEditing()).toBe(false);
       expect(component.effectiveShowBoundary()).toBe(false);
-      expect(component.userShowBoundary()).toBe(false);
+      expect(component.selectedLayers().includes('boundary')).toBe(false);
 
       httpTesting.expectNone(() => true);
     });
 
     it('should lock boundary mutation on 500 UNKNOWN error, keep cancel locked, and restore hidden preference only after reconcile without replay mutation', async () => {
       // 1. Hide boundary layer initially
-      component.userShowBoundary.set(false);
+      component.onSelectedLayersChange(['zones', 'rows']);
       expect(component.effectiveShowBoundary()).toBe(false);
 
       // 2. Start boundary editing with dirty valid draft
@@ -1804,7 +2093,7 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(component.boundaryCoordinator.canonicalCoordinates()).toEqual(reconcileCoords);
       expect(component.boundaryCoordinator.rowVersion()).toBe('TOKEN_RECONCILED=');
       expect(component.effectiveShowBoundary()).toBe(false);
-      expect(component.userShowBoundary()).toBe(false);
+      expect(component.selectedLayers().includes('boundary')).toBe(false);
 
       // Verify no blind replay mutation request was made
       httpTesting.expectNone(() => true);
@@ -1812,7 +2101,7 @@ describe('OrchardMapWorkspaceComponent', () => {
 
     it('should restore hidden layer preference after successful boundary save safeend without extra HTTP calls', async () => {
       // 1. Hide boundary layer initially
-      component.userShowBoundary.set(false);
+      component.onSelectedLayersChange(['zones', 'rows']);
       expect(component.effectiveShowBoundary()).toBe(false);
 
       // 2. Start boundary editing with dirty valid draft
@@ -1861,56 +2150,45 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(component.boundaryCoordinator.canonicalCoordinates()).toEqual(dirtyCoords);
       expect(component.boundaryCoordinator.rowVersion()).toBe('AAAAAAAADDD=');
       expect(component.effectiveShowBoundary()).toBe(false);
-      expect(component.userShowBoundary()).toBe(false);
+      expect(component.selectedLayers().includes('boundary')).toBe(false);
 
       // No unexpected HTTP calls occurred
       httpTesting.expectNone(() => true);
     });
   });
 
-  describe('Mode Dock Template and Viewport Sizing Chain', () => {
+  describe('Workspace Layout and Viewport Sizing Chain', () => {
     beforeEach(async () => {
       fixture.detectChanges();
-      await flushBootstrapSequence();
+      await flushColdBootstrapSequence();
     });
 
-    it('should render mode dock items using item template with translations in Vietnamese and English', async () => {
-      translateService.use('vi');
+    it('should not render local workspace header row, avoiding duplicate topbar title', async () => {
       fixture.detectChanges();
 
-      const boundaryTab = fixture.nativeElement.querySelector(
-        '[data-testid="workspace-tab-boundary"]',
+      const navEl = fixture.nativeElement.querySelector('[data-testid="workspace-entity-nav"]');
+      const boundaryBtn = fixture.nativeElement.querySelector(
+        '[data-testid="workspace-boundary-btn"]',
       );
-      const zonesTab = fixture.nativeElement.querySelector('[data-testid="workspace-tab-zones"]');
-      const rowsTab = fixture.nativeElement.querySelector('[data-testid="workspace-tab-rows"]');
+      const zoneSelector = fixture.nativeElement.querySelector(
+        '[data-testid="workspace-zone-selector"]',
+      );
+      const headerEl = fixture.nativeElement.querySelector('.workspace-header');
 
-      expect(boundaryTab).toBeTruthy();
-      expect(zonesTab).toBeTruthy();
-      expect(rowsTab).toBeTruthy();
-
-      expect(boundaryTab.textContent.trim()).toBe('Ranh giới');
-      expect(zonesTab.textContent.trim()).toBe('Phân vùng');
-      expect(rowsTab.textContent.trim()).toBe('Luống cây');
-
-      // Switch language to English reactively
-      translateService.use('en');
-      fixture.detectChanges();
-
-      expect(boundaryTab.textContent.trim()).toBe('Boundary');
-      expect(zonesTab.textContent.trim()).toBe('Zones');
-      expect(rowsTab.textContent.trim()).toBe('Planting Rows');
+      expect(navEl).toBeNull();
+      expect(boundaryBtn).toBeNull();
+      expect(zoneSelector).toBeNull();
+      expect(headerEl).toBeNull();
     });
 
-    it('should disable mode dock selector when zone coordinator is not complete (bootstrap incomplete)', () => {
+    it('should reactively lock admission when zone coordinator is not complete (bootstrap incomplete)', () => {
       vi.spyOn(component.zoneCoordinator, 'isAllZonesComplete').mockReturnValue(false);
       fixture.detectChanges();
 
-      const modeDock = fixture.debugElement.query(By.css('[data-testid="workspace-mode-dock"]'));
-      expect(modeDock).toBeTruthy();
-      expect(modeDock.componentInstance.disabled()).toBe(true);
+      expect(component.isActionAdmissionLocked()).toBe(true);
     });
 
-    it('should reactively transition mode dock PassThrough and disabled state through locked -> ready -> locked lifecycle', async () => {
+    it('should reactively transition PassThrough and admission lock through locked -> ready -> locked lifecycle', async () => {
       // 1. Initial State: Zones incomplete (locked) via public coordinator context reset
       component.zoneCoordinator.resetContext();
       fixture.detectChanges();
@@ -1926,41 +2204,6 @@ describe('OrchardMapWorkspaceComponent', () => {
           },
         },
       });
-
-      // Verify DOM: SelectButton disabled and child toggle buttons have aria-disabled="true" and tabindex="-1"
-      const modeDockDebug = fixture.debugElement.query(
-        By.css('[data-testid="workspace-mode-dock"]'),
-      );
-      expect(modeDockDebug).toBeTruthy();
-      expect(modeDockDebug.componentInstance.disabled()).toBe(true);
-
-      const toggleBtns = fixture.nativeElement.querySelectorAll(
-        '[data-testid="workspace-mode-dock"] .p-togglebutton',
-      );
-      expect(toggleBtns.length).toBeGreaterThan(0);
-      toggleBtns.forEach((btn: Element) => {
-        expect(btn.getAttribute('aria-disabled')).toBe('true');
-        expect(btn.getAttribute('tabindex')).toBe('-1');
-        expect(btn.classList.contains('min-h-[49px]')).toBe(true);
-        expect(btn.classList.contains('min-w-[49px]')).toBe(true);
-        btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-        btn.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
-        if (btn instanceof HTMLElement) {
-          btn.click();
-        }
-      });
-      fixture.detectChanges();
-      expect(component.activeTab()).toBe('boundary');
-      httpTesting.expectNone((r) => r.url.includes('/api/orchards/orchard-1/zones/all'));
-
-      // Verify Click interaction when locked does not change mode
-      const zonesTabSpan = fixture.nativeElement.querySelector(
-        '[data-testid="workspace-tab-zones"]',
-      );
-      expect(zonesTabSpan).toBeTruthy();
-      zonesTabSpan.click();
-      fixture.detectChanges();
-      expect(component.activeTab()).toBe('boundary');
 
       // 2. Transition to Ready: Set context via public API and flush authoritative HTTP response
       const setContextPromise = component.zoneCoordinator.setContext('orchard-1');
@@ -1997,28 +2240,6 @@ describe('OrchardMapWorkspaceComponent', () => {
 
       expect(component.zoneCoordinator.isAllZonesComplete()).toBe(true);
       expect(component.isActionAdmissionLocked()).toBe(false);
-      expect(component.modeDockPt()).toEqual({
-        pcToggleButton: {
-          root: {
-            'aria-disabled': 'false',
-            tabindex: 0,
-            class: 'min-h-[49px] min-w-[49px] flex items-center justify-center px-4',
-          },
-        },
-      });
-
-      // Verify DOM in ready state
-      expect(modeDockDebug.componentInstance.disabled()).toBe(false);
-      const toggleBtnsReady = fixture.nativeElement.querySelectorAll(
-        '[data-testid="workspace-mode-dock"] .p-togglebutton',
-      );
-      expect(toggleBtnsReady.length).toBeGreaterThan(0);
-      toggleBtnsReady.forEach((btn: Element) => {
-        expect(btn.getAttribute('aria-disabled')).toBe('false');
-        expect(btn.getAttribute('tabindex')).toBe('0');
-        expect(btn.classList.contains('min-h-[49px]')).toBe(true);
-        expect(btn.classList.contains('min-w-[49px]')).toBe(true);
-      });
 
       // 3. Transition Back to Locked: Reset coordinator context
       component.zoneCoordinator.resetContext();
@@ -2026,35 +2247,6 @@ describe('OrchardMapWorkspaceComponent', () => {
 
       expect(component.zoneCoordinator.isAllZonesComplete()).toBe(false);
       expect(component.isActionAdmissionLocked()).toBe(true);
-      expect(component.modeDockPt()).toEqual({
-        pcToggleButton: {
-          root: {
-            'aria-disabled': 'true',
-            tabindex: -1,
-            class: 'min-h-[49px] min-w-[49px] flex items-center justify-center px-4',
-          },
-        },
-      });
-
-      expect(modeDockDebug.componentInstance.disabled()).toBe(true);
-      const toggleBtnsLocked = fixture.nativeElement.querySelectorAll(
-        '[data-testid="workspace-mode-dock"] .p-togglebutton',
-      );
-      expect(toggleBtnsLocked.length).toBeGreaterThan(0);
-      toggleBtnsLocked.forEach((btn: Element) => {
-        expect(btn.getAttribute('aria-disabled')).toBe('true');
-        expect(btn.getAttribute('tabindex')).toBe('-1');
-        expect(btn.classList.contains('min-h-[49px]')).toBe(true);
-        expect(btn.classList.contains('min-w-[49px]')).toBe(true);
-        btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-        btn.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
-        if (btn instanceof HTMLElement) {
-          btn.click();
-        }
-      });
-      fixture.detectChanges();
-      expect(component.activeTab()).toBe('boundary');
-      httpTesting.expectNone((r) => r.url.includes('/api/orchards/orchard-1/zones/all'));
     });
 
     it('should wire isAdmissionLocked to boundary, zone, and row presenters through locked -> ready -> locked lifecycle', async () => {
@@ -2201,12 +2393,28 @@ describe('OrchardMapWorkspaceComponent', () => {
       await setZonesPromise;
       await drainMicrotasks();
 
-      const accepted = await component.rowCoordinator.setContext('orchard-1', 'zone-1');
+      const setRowContextPromise = component.rowCoordinator.setContext('orchard-1', 'zone-1');
+      await drainMicrotasks();
+      const rowsReq2 = httpTesting.expectOne((r) =>
+        r.url.includes('/api/orchards/orchard-1/zones/zone-1/rows'),
+      );
+      expect(rowsReq2.request.method).toBe('GET');
+      rowsReq2.flush({
+        items: [mockRow1],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 20,
+          totalCount: 1,
+          totalPages: 1,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+      const accepted = await setRowContextPromise;
       expect(accepted).toBe(true);
       expect(component.rowCoordinator.currentOrchardId()).toBe('orchard-1');
       expect(component.rowCoordinator.selectedZoneId()).toBe('zone-1');
       expect(component.rowCoordinator.rows().length).toBeGreaterThan(0);
-      httpTesting.expectNone((r) => r.url.includes('/api/orchards/orchard-1/zones/zone-1/rows'));
       await drainMicrotasks();
       fixture.detectChanges();
 
@@ -2627,7 +2835,7 @@ describe('OrchardMapWorkspaceComponent', () => {
 
     it('should preserve in-progress boundary editing draft and map component/DOM identity when zones error occurs and is retried', async () => {
       fixture.detectChanges();
-      await flushBootstrapSequence();
+      await flushColdBootstrapSequence();
 
       expect(component.activeTab()).toBe('boundary');
       component.onStartEditBoundary();
@@ -2744,14 +2952,13 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(mapEditorDebugAtSuccess.nativeElement.getAttribute('aria-hidden')).toBeNull();
     });
 
-    it('R21 UI cleanup regression: should not render Orchard ID in header and should never display duplicate incomplete zones banner across ready, error, and pending states', async () => {
+    it('R21 UI cleanup regression: should not render local header or duplicate incomplete zones banner across ready, error, and pending states', async () => {
       fixture.detectChanges();
       await drainMicrotasks();
 
-      const headerEl = fixture.nativeElement.querySelector('.workspace-header');
-      expect(headerEl).toBeTruthy();
-      expect(headerEl.textContent).not.toContain('Orchard ID');
-      expect(headerEl.textContent).not.toContain('orchard-1');
+      expect(fixture.nativeElement.querySelector('.workspace-header')).toBeNull();
+      expect(fixture.nativeElement.textContent).not.toContain('Orchard ID');
+      expect(fixture.nativeElement.textContent).not.toContain('orchard-1');
       expect(
         fixture.nativeElement.querySelector('[data-testid="workspace-retry-zones-btn"]'),
       ).toBeNull();
@@ -2763,8 +2970,9 @@ describe('OrchardMapWorkspaceComponent', () => {
       fixture.detectChanges();
 
       // Pending zones state:
-      expect(headerEl.textContent).not.toContain('Orchard ID');
-      expect(headerEl.textContent).not.toContain('orchard-1');
+      expect(fixture.nativeElement.querySelector('.workspace-header')).toBeNull();
+      expect(fixture.nativeElement.textContent).not.toContain('Orchard ID');
+      expect(fixture.nativeElement.textContent).not.toContain('orchard-1');
       expect(
         fixture.nativeElement.querySelector('[data-testid="workspace-retry-zones-btn"]'),
       ).toBeNull();
@@ -2775,8 +2983,9 @@ describe('OrchardMapWorkspaceComponent', () => {
       await drainMicrotasks();
       fixture.detectChanges();
 
-      expect(headerEl.textContent).not.toContain('Orchard ID');
-      expect(headerEl.textContent).not.toContain('orchard-1');
+      expect(fixture.nativeElement.querySelector('.workspace-header')).toBeNull();
+      expect(fixture.nativeElement.textContent).not.toContain('Orchard ID');
+      expect(fixture.nativeElement.textContent).not.toContain('orchard-1');
       expect(
         fixture.nativeElement.querySelector('[data-testid="workspace-retry-zones-btn"]'),
       ).toBeNull();
@@ -2796,8 +3005,9 @@ describe('OrchardMapWorkspaceComponent', () => {
       await drainMicrotasks();
       fixture.detectChanges();
 
-      expect(headerEl.textContent).not.toContain('Orchard ID');
-      expect(headerEl.textContent).not.toContain('orchard-1');
+      expect(fixture.nativeElement.querySelector('.workspace-header')).toBeNull();
+      expect(fixture.nativeElement.textContent).not.toContain('Orchard ID');
+      expect(fixture.nativeElement.textContent).not.toContain('orchard-1');
       expect(
         fixture.nativeElement.querySelector('[data-testid="workspace-retry-zones-btn"]'),
       ).toBeNull();
@@ -2811,8 +3021,9 @@ describe('OrchardMapWorkspaceComponent', () => {
       await drainMicrotasks();
       fixture.detectChanges();
 
-      expect(headerEl.textContent).not.toContain('Orchard ID');
-      expect(headerEl.textContent).not.toContain('orchard-1');
+      expect(fixture.nativeElement.querySelector('.workspace-header')).toBeNull();
+      expect(fixture.nativeElement.textContent).not.toContain('Orchard ID');
+      expect(fixture.nativeElement.textContent).not.toContain('orchard-1');
       expect(
         fixture.nativeElement.querySelector('[data-testid="workspace-retry-zones-btn"]'),
       ).toBeNull();
@@ -2833,19 +3044,15 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(ptLocked.pcToggleButton.root['aria-disabled']).toBe('true');
       expect(ptLocked.pcToggleButton.root.tabindex).toBe(-1);
 
-      const toggleBtnsLockedAtInit = fixture.nativeElement.querySelectorAll(
-        '[data-testid="workspace-mode-dock"] .p-togglebutton',
-      );
-      expect(toggleBtnsLockedAtInit.length).toBeGreaterThan(0);
-      toggleBtnsLockedAtInit.forEach((btn: Element) => {
-        expect(btn.classList.contains('min-h-[49px]')).toBe(true);
-        expect(btn.classList.contains('min-w-[49px]')).toBe(true);
-        expect(btn.getAttribute('aria-disabled')).toBe('true');
-        expect(btn.getAttribute('tabindex')).toBe('-1');
-      });
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="workspace-boundary-btn"]'),
+      ).toBeNull();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="workspace-zone-selector"]'),
+      ).toBeNull();
 
       // Complete bootstrap sequence
-      await flushBootstrapSequence();
+      await flushColdBootstrapSequence();
       fixture.detectChanges();
 
       // Unlocked State after bootstrap: mode dock is unlocked
@@ -2854,17 +3061,6 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(ptUnlocked.pcToggleButton.root.class).toContain('min-w-[49px]');
       expect(ptUnlocked.pcToggleButton.root['aria-disabled']).toBe('false');
       expect(ptUnlocked.pcToggleButton.root.tabindex).toBe(0);
-
-      const toggleBtnsUnlockedAtBootstrap = fixture.nativeElement.querySelectorAll(
-        '[data-testid="workspace-mode-dock"] .p-togglebutton',
-      );
-      expect(toggleBtnsUnlockedAtBootstrap.length).toBeGreaterThan(0);
-      toggleBtnsUnlockedAtBootstrap.forEach((btn: Element) => {
-        expect(btn.classList.contains('min-h-[49px]')).toBe(true);
-        expect(btn.classList.contains('min-w-[49px]')).toBe(true);
-        expect(btn.getAttribute('aria-disabled')).toBe('false');
-        expect(btn.getAttribute('tabindex')).toBe('0');
-      });
 
       // 2. Discard confirmation dialog touch target buttons
       component.isDiscardDialogOpen.set(true);
@@ -2898,6 +3094,1665 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(deleteRowConfirmBtn).toBeTruthy();
       expect(deleteRowConfirmBtn.classList.contains('min-h-[49px]')).toBe(true);
       expect(deleteRowConfirmBtn.classList.contains('min-w-[49px]')).toBe(true);
+    });
+
+    describe('Delta UX: Route-Owned Intent, Guarded Router Harness & Authoritative Child Creation', () => {
+      let harness: RouterTestingHarness;
+
+      beforeEach(async () => {
+        if (fixture) {
+          fixture.destroy();
+        }
+        TestBed.resetTestingModule();
+
+        mockOrchardId.set('orchard-1');
+        mockIsLoading.set(false);
+        mockIsError.set(false);
+        mockIsReady.set(true);
+        mockSessionState.set('authenticated');
+        mockCurrentRole.set('OrchardOwner');
+        mockSessionEpoch.set(1);
+
+        await TestBed.configureTestingModule({
+          imports: [OrchardMapWorkspaceComponent],
+          providers: [
+            provideTranslateService(),
+            provideHttpClient(),
+            provideHttpClientTesting(),
+            provideRouter(
+              [
+                {
+                  path: 'orchard/map',
+                  component: OrchardMapWorkspaceComponent,
+                  canActivate: [workspaceQueryTransitionGuard],
+                  canDeactivate: [workspaceCanDeactivateGuard],
+                  runGuardsAndResolvers: 'always',
+                },
+              ],
+              withRouterConfig({ canceledNavigationResolution: 'computed' }),
+            ),
+            WorkspaceTransitionGate,
+            { provide: OrchardContextService, useValue: mockContextService },
+            { provide: AuthService, useValue: mockAuthService },
+          ],
+        }).compileComponents();
+
+        httpTesting = TestBed.inject(HttpTestingController);
+        parentGate = TestBed.inject(WorkspaceTransitionGate);
+        router = TestBed.inject(Router);
+        translateService = TestBed.inject(TranslateService);
+        translateService.setTranslation('vi', {
+          Boundary: 'Ranh giới',
+          Zones: 'Phân vùng',
+          'Planting Rows': 'Luống cây',
+          'Failed to load zones': 'Tải dữ liệu phân vùng thất bại',
+          'Retry Loading Zones': 'Thử lại tải phân vùng',
+          'Loading...': 'Đang xử lý...',
+        });
+        translateService.use('vi');
+
+        harness = await RouterTestingHarness.create();
+        component = await harness.navigateByUrl(
+          '/orchard/map?mode=boundary',
+          OrchardMapWorkspaceComponent,
+        );
+        await flushColdBootstrapSequence();
+      });
+
+      it('should manage MultiSelect layer visibility and enforce invisible edit protection', () => {
+        // Default state: boundary, zones, rows selected
+        expect(component.selectedLayers()).toEqual(['boundary', 'zones', 'rows']);
+        expect(component.effectiveShowBoundary()).toBe(true);
+        expect(component.effectiveShowZones()).toBe(true);
+        expect(component.effectiveShowRows()).toBe(true);
+
+        // Deselect boundary
+        component.onSelectedLayersChange(['zones', 'rows']);
+        harness.detectChanges();
+        expect(component.selectedLayers()).toEqual(['zones', 'rows']);
+        expect(component.effectiveShowBoundary()).toBe(false);
+
+        // Invisible edit protection: when editing boundary, effectiveShowBoundary is true even if deselected
+        component.activeTab.set('boundary');
+        component.onStartEditBoundary();
+        harness.detectChanges();
+        expect(component.boundaryCoordinator.isEditing()).toBe(true);
+        expect(component.effectiveShowBoundary()).toBe(true);
+
+        // Cancelling edit restores false
+        component.onCancelBoundary();
+        harness.detectChanges();
+        expect(component.boundaryCoordinator.isEditing()).toBe(false);
+        expect(component.effectiveShowBoundary()).toBe(false);
+      });
+
+      it('should handle map click selections strictly in read-only mode without triggering edit or mutation', async () => {
+        const boundarySpy = vi.spyOn(component.boundaryCoordinator, 'startEditing');
+        const zoneEditSpy = vi.spyOn(component.zoneCoordinator, 'startEditing');
+        const zoneCreateSpy = vi.spyOn(component.zoneCoordinator, 'startCreate');
+        const rowEditSpy = vi.spyOn(component.rowCoordinator, 'startEditing');
+
+        // Click Boundary from canvas
+        component.onMapBoundarySelect();
+        await drainMicrotasks();
+        harness.detectChanges();
+        expect(boundarySpy).not.toHaveBeenCalled();
+
+        // Click Zone from canvas
+        const navEndZonePromise = expectExactNavigation(NavigationEnd, '/orchard/map?mode=zones');
+        component.onMapZoneSelect('zone-1');
+        await navEndZonePromise;
+        await drainMicrotasks();
+
+        const zoneDetailReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/zone-1');
+        expect(zoneDetailReq.request.method).toBe('GET');
+        zoneDetailReq.flush({
+          id: 'zone-1',
+          orchardId: 'orchard-1',
+          zoneCode: 'Z-01',
+          zoneName: 'Zone One',
+          zonePolygon: { type: 'Polygon', coordinates: [] },
+          rowVersion: 'AAAA',
+        });
+        await drainMicrotasks();
+
+        const rowsReq = httpTesting.expectOne(
+          '/api/orchards/orchard-1/zones/zone-1/rows?pageNumber=1&pageSize=20',
+        );
+        expect(rowsReq.request.method).toBe('GET');
+        rowsReq.flush({
+          items: [],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 20,
+            totalCount: 0,
+            totalPages: 0,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        });
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(component.zoneCoordinator.selectedZoneId()).toBe('zone-1');
+        expect(zoneEditSpy).not.toHaveBeenCalled();
+        expect(zoneCreateSpy).not.toHaveBeenCalled();
+
+        // Click Row from canvas
+        component.onMapRowSelect('row-1');
+        await drainMicrotasks();
+        harness.detectChanges();
+        expect(rowEditSpy).not.toHaveBeenCalled();
+      });
+
+      it('R39: should open read-only contextual panel upon map-origin selection via rendered MapEditor output binding across Boundary, Zone, and Row modes, and re-open when clicking already selected entity with panel closed', async () => {
+        // Start in boundary mode via router with side panel closed
+        await router.navigate(['/orchard/map'], { queryParams: { mode: 'boundary' } });
+        await drainMicrotasks();
+        component.isPanelOpen.set(false);
+        harness.detectChanges();
+
+        const workspaceDe = harness.fixture.debugElement.query(
+          By.directive(OrchardMapWorkspaceComponent),
+        );
+        expect(workspaceDe).toBeTruthy();
+        expect(workspaceDe.componentInstance).toBe(component);
+
+        const mapEditorDebugEl = harness.fixture.debugElement.query(
+          By.directive(MapEditorComponent),
+        );
+        expect(mapEditorDebugEl).toBeTruthy();
+        if (
+          !mapEditorDebugEl ||
+          !(mapEditorDebugEl.componentInstance instanceof MapEditorComponent)
+        ) {
+          throw new Error('Expected MapEditorComponent instance in routed tree');
+        }
+        const mapEditor = mapEditorDebugEl.componentInstance;
+        expect(mapEditor.isPanelOpen()).toBe(false);
+        expect(component.isPanelOpen()).toBe(false);
+
+        const panelColumn = harness.fixture.nativeElement.querySelector('.panel-column');
+        expect(panelColumn).toBeTruthy();
+        expect(panelColumn?.classList.contains('panel-closed')).toBe(true);
+
+        // 1. Cross-mode map selection: from boundary mode, click Zone on map via MapEditor output binding
+        const navEndZonePromise = expectExactNavigation(NavigationEnd, '/orchard/map?mode=zones');
+        mapEditor.zoneSelect.emit('zone-1');
+        await navEndZonePromise;
+        await drainMicrotasks();
+
+        // While zone detail is in-flight, panel must remain closed
+        expect(component.isPanelOpen()).toBe(false);
+        expect(mapEditor.isPanelOpen()).toBe(false);
+
+        const mockZone1Coordinates: PolygonCoordinates = [
+          [
+            [106.0, 10.0],
+            [106.05, 10.0],
+            [106.05, 10.05],
+            [106.0, 10.05],
+            [106.0, 10.0],
+          ],
+        ];
+
+        const zoneDetailReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/zone-1');
+        expect(zoneDetailReq.request.method).toBe('GET');
+        zoneDetailReq.flush({
+          id: 'zone-1',
+          orchardId: 'orchard-1',
+          zoneCode: 'Z-01',
+          zoneName: 'Zone One',
+          zonePolygon: { type: 'Polygon', coordinates: mockZone1Coordinates },
+          rowVersion: 'AAAA',
+        });
+        await drainMicrotasks();
+
+        // While rows metadata is in-flight, panel must still remain closed
+        expect(component.isPanelOpen()).toBe(false);
+
+        const mockRow1: PlantingRowDto = {
+          id: 'row-1',
+          zoneId: 'zone-1',
+          rowCode: 'R-01',
+          rowName: 'Row One',
+          rowVersion: 'AAAA',
+          rowLineGeometry: {
+            type: 'LineString',
+            coordinates: [
+              [106.68, 10.77],
+              [106.69, 10.78],
+            ],
+          },
+        };
+
+        const rowsReq = httpTesting.expectOne((r) =>
+          r.url.includes('/api/orchards/orchard-1/zones/zone-1/rows'),
+        );
+        expect(rowsReq.request.method).toBe('GET');
+        rowsReq.flush({
+          items: [mockRow1],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 20,
+            totalCount: 1,
+            totalPages: 1,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        });
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        // Assert: Mode is zones, zone-1 is selected, read-only view mode, panel is open, zone presenter rendered
+        expect(component.activeTab()).toBe('zones');
+        expect(component.zoneCoordinator.selectedZoneId()).toBe('zone-1');
+        expect(component.zoneCoordinator.isEditing()).toBe(false);
+        expect(component.zoneCoordinator.mode()).toBe('VIEW');
+        expect(component.isPanelOpen()).toBe(true);
+        expect(mapEditor.isPanelOpen()).toBe(true);
+        expect(panelColumn?.classList.contains('panel-open')).toBe(true);
+        expect(panelColumn?.getAttribute('inert')).toBeNull();
+        expect(harness.fixture.nativeElement.querySelector('app-zone-panel')).not.toBeNull();
+
+        // 2. Same-mode re-selection via actual OpenLayers singleclick event on the selected zone
+        component.isPanelOpen.set(false);
+        harness.detectChanges();
+        expect(component.isPanelOpen()).toBe(false);
+        expect(mapEditor.isPanelOpen()).toBe(false);
+        expect(panelColumn?.classList.contains('panel-closed')).toBe(true);
+
+        const map = Reflect.get(mapEditor, 'mapInstance');
+        expect(map).toBeInstanceOf(OlMap);
+        if (!(map instanceof OlMap)) {
+          throw new Error('Expected OpenLayers Map instance');
+        }
+        map.setSize([800, 600]);
+
+        // Prove production-created duplicate features exist with identical geometry and area before click
+        const vectorSource = mapEditor.getVectorLayer()?.getSource();
+        expect(vectorSource).toBeTruthy();
+        const vectorFeatures = vectorSource?.getFeatures() ?? [];
+        expect(vectorFeatures.length).toBeGreaterThan(0);
+        const vectorGeom = vectorFeatures[0].getGeometry();
+        expect(vectorGeom).toBeInstanceOf(Polygon);
+        if (!(vectorGeom instanceof Polygon)) {
+          throw new Error('Expected Polygon in vectorSource');
+        }
+
+        const completeSource = mapEditor.getCompleteZonesSource();
+        expect(completeSource).toBeTruthy();
+        const zoneFeature = completeSource?.getFeatureById('zone-1');
+        expect(zoneFeature).toBeTruthy();
+        const zoneGeom = zoneFeature?.getGeometry();
+        expect(zoneGeom).toBeInstanceOf(Polygon);
+        if (!(zoneGeom instanceof Polygon)) {
+          throw new Error('Expected Polygon geometry for complete zone-1');
+        }
+
+        // Both features are present and share the exact same area
+        expect(Math.abs(vectorGeom.getArea() - zoneGeom.getArea())).toBeLessThan(0.001);
+
+        map.getView().fit(zoneGeom.getExtent(), { size: [800, 600] });
+        map.renderSync();
+
+        const interiorCoord = zoneGeom.getInteriorPoint().getCoordinates();
+        const clickPixel = map.getPixelFromCoordinate(interiorCoord);
+        expect(clickPixel).toBeTruthy();
+
+        // Verify production hit-detection resolves expected non-empty ID 'zone-1' despite duplicate canonical coordinates in vectorSource
+        const findHit = Reflect.get(mapEditor, 'findTopFeatureAtPixel');
+        if (typeof findHit === 'function') {
+          const hit = findHit.call(mapEditor, clickPixel);
+          expect(hit).toBeTruthy();
+          if (hit && typeof hit === 'object' && 'type' in hit && 'id' in hit) {
+            expect(hit.type).toBe('zone');
+            expect(hit.id).toBe('zone-1');
+          }
+        }
+
+        // Dispatch actual singleclick event through OpenLayers map listener
+        const singleClickEvent = new MapBrowserEvent(
+          'singleclick',
+          map,
+          new PointerEvent('pointerdown'),
+        );
+        singleClickEvent.coordinate = interiorCoord;
+        singleClickEvent.pixel = clickPixel;
+        map.dispatchEvent(singleClickEvent);
+
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        // Panel must re-open in read-only mode for the already-selected entity via the real map click path
+        expect(component.zoneCoordinator.selectedZoneId()).toBe('zone-1');
+        expect(component.zoneCoordinator.isEditing()).toBe(false);
+        expect(component.isPanelOpen()).toBe(true);
+        expect(mapEditor.isPanelOpen()).toBe(true);
+        expect(panelColumn?.classList.contains('panel-open')).toBe(true);
+        expect(panelColumn?.getAttribute('inert')).toBeNull();
+
+        // 3. Cross-mode map selection: from zones mode, click Row on map via MapEditor output binding
+        component.isPanelOpen.set(false);
+        harness.detectChanges();
+        expect(component.isPanelOpen()).toBe(false);
+
+        const navEndRowPromise = expectExactNavigation(NavigationEnd, '/orchard/map?mode=rows');
+        mapEditor.rowSelect.emit('row-1');
+        await navEndRowPromise;
+        await drainMicrotasks();
+
+        // While row detail is in-flight, panel must remain closed
+        expect(component.isPanelOpen()).toBe(false);
+
+        const rowDetailReq = httpTesting.expectOne(
+          '/api/orchards/orchard-1/zones/zone-1/rows/row-1',
+        );
+        expect(rowDetailReq.request.method).toBe('GET');
+        rowDetailReq.flush(mockRow1);
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        // Assert: Mode is rows, row-1 is selected, read-only, row presenter rendered in external workspace panel
+        expect(component.activeTab()).toBe('rows');
+        expect(component.rowCoordinator.selectedRowId()).toBe('row-1');
+        expect(component.rowCoordinator.isEditing()).toBe(false);
+        expect(component.isPanelOpen()).toBe(true);
+        expect(mapEditor.isPanelOpen()).toBe(true);
+
+        const rowPanelAside = harness.fixture.nativeElement.querySelector('.workspace-row-panel');
+        expect(rowPanelAside).not.toBeNull();
+        const rowPresenter = rowPanelAside?.querySelector('app-row-panel');
+        expect(rowPresenter).not.toBeNull();
+        expect(rowPresenter?.textContent).toContain('Row One');
+        expect(rowPresenter?.textContent).not.toContain('R-01');
+
+        // And verify no internal side panel is opened inside app-map-editor in row mode
+        expect(
+          harness.fixture.nativeElement.querySelector('app-map-editor .panel-column'),
+        ).toBeNull();
+
+        // 4. Same-mode re-selection: close panel while row-1 is selected in rows mode, then click row-1 again on map
+        component.isPanelOpen.set(false);
+        harness.detectChanges();
+        expect(component.isPanelOpen()).toBe(false);
+
+        mapEditor.rowSelect.emit('row-1');
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(component.activeTab()).toBe('rows');
+        expect(component.rowCoordinator.selectedRowId()).toBe('row-1');
+        expect(component.rowCoordinator.isEditing()).toBe(false);
+        expect(component.isPanelOpen()).toBe(true);
+        expect(rowPanelAside?.querySelector('app-row-panel')).not.toBeNull();
+        expect(
+          harness.fixture.nativeElement.querySelector('app-map-editor .panel-column'),
+        ).toBeNull();
+
+        // 5. Cross-mode map selection: from rows mode, click Boundary on map via MapEditor output binding
+        component.isPanelOpen.set(false);
+        harness.detectChanges();
+        expect(component.isPanelOpen()).toBe(false);
+
+        const navEndBoundaryPromise = expectExactNavigation(
+          NavigationEnd,
+          '/orchard/map?mode=boundary',
+        );
+        mapEditor.boundarySelect.emit();
+        await navEndBoundaryPromise;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        // Assert: Mode is boundary, boundary presenter rendered, read-only, panel is open
+        expect(component.activeTab()).toBe('boundary');
+        expect(component.boundaryCoordinator.isEditing()).toBe(false);
+        expect(component.isPanelOpen()).toBe(true);
+        expect(mapEditor.isPanelOpen()).toBe(true);
+        const boundaryPanelColumn = harness.fixture.nativeElement.querySelector(
+          'app-map-editor .panel-column',
+        );
+        expect(boundaryPanelColumn).not.toBeNull();
+        expect(boundaryPanelColumn?.classList.contains('panel-open')).toBe(true);
+        expect(harness.fixture.nativeElement.querySelector('app-boundary-panel')).not.toBeNull();
+        expect(harness.fixture.nativeElement.querySelector('.workspace-row-panel')).toBeNull();
+
+        // 6. Same-mode re-selection: close panel while in boundary mode, then click boundary again on map
+        component.isPanelOpen.set(false);
+        harness.detectChanges();
+        expect(component.isPanelOpen()).toBe(false);
+
+        mapEditor.boundarySelect.emit();
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(component.activeTab()).toBe('boundary');
+        expect(component.boundaryCoordinator.isEditing()).toBe(false);
+        expect(component.isPanelOpen()).toBe(true);
+        expect(mapEditor.isPanelOpen()).toBe(true);
+        expect(boundaryPanelColumn?.classList.contains('panel-open')).toBe(true);
+      });
+
+      it('R39: should NOT open side panel on actual hover, layer visibility toggle, or header quick-selection', async () => {
+        // Start in zones mode via router with panel closed
+        await router.navigate(['/orchard/map'], { queryParams: { mode: 'zones' } });
+        await drainMicrotasks();
+        component.isPanelOpen.set(false);
+        harness.detectChanges();
+        expect(component.activeTab()).toBe('zones');
+        expect(component.isPanelOpen()).toBe(false);
+
+        const mapEditorDebugEl = harness.fixture.debugElement.query(
+          By.directive(MapEditorComponent),
+        );
+        expect(mapEditorDebugEl).toBeTruthy();
+        if (
+          !mapEditorDebugEl ||
+          !(mapEditorDebugEl.componentInstance instanceof MapEditorComponent)
+        ) {
+          throw new Error('Expected MapEditorComponent instance in routed tree');
+        }
+        const mapEditor = mapEditorDebugEl.componentInstance;
+        expect(mapEditor.isPanelOpen()).toBe(false);
+
+        // 1. Actual hover path on rendered completeZones geometry: prove hit winner without opening panel or changing selection
+        const initialSelectedZoneId = component.zoneCoordinator.selectedZoneId();
+        const completeLayer = mapEditor.getCompleteZonesLayer();
+        expect(completeLayer).toBeDefined();
+        const completeFeature = mapEditor.getCompleteZonesSource()?.getFeatureById('zone-1');
+        expect(completeFeature).toBeTruthy();
+        const geom = completeFeature?.getGeometry();
+        expect(geom).toBeInstanceOf(Polygon);
+        if (!(geom instanceof Polygon)) {
+          throw new Error('Expected Polygon geometry for complete zone-1');
+        }
+
+        const map = Reflect.get(mapEditor, 'mapInstance');
+        expect(map).toBeInstanceOf(OlMap);
+        if (!(map instanceof OlMap)) {
+          throw new Error('Expected OpenLayers Map instance');
+        }
+        map.setSize([800, 600]);
+        map.getView().fit(geom.getExtent(), { size: [800, 600] });
+        map.renderSync();
+
+        const interiorCoord = geom.getInteriorPoint().getCoordinates();
+        const hoverPixel = map.getPixelFromCoordinate(interiorCoord);
+        expect(hoverPixel).toBeTruthy();
+
+        mapEditor.handleMapPointerMove({ pixel: hoverPixel });
+        harness.detectChanges();
+
+        const hoverWinner = Reflect.get(mapEditor, 'currentHoverWinner');
+        expect(hoverWinner).toBeTruthy();
+        if (
+          hoverWinner &&
+          typeof hoverWinner === 'object' &&
+          'type' in hoverWinner &&
+          'id' in hoverWinner
+        ) {
+          expect(hoverWinner.type).toBe('zone');
+          expect(hoverWinner.id).toBe('zone-1');
+        } else {
+          throw new Error('Expected valid currentHoverWinner record');
+        }
+
+        expect(component.isPanelOpen()).toBe(false);
+        expect(mapEditor.isPanelOpen()).toBe(false);
+        expect(component.zoneCoordinator.selectedZoneId()).toBe(initialSelectedZoneId);
+
+        // 2. Layer visibility toggle must NOT open panel
+        component.onSelectedLayersChange(['boundary']);
+        harness.detectChanges();
+        expect(component.isPanelOpen()).toBe(false);
+        expect(mapEditor.isPanelOpen()).toBe(false);
+
+        component.onSelectedLayersChange(['boundary', 'zones', 'rows']);
+        harness.detectChanges();
+        expect(component.isPanelOpen()).toBe(false);
+        expect(mapEditor.isPanelOpen()).toBe(false);
+
+        // 3. Header quick-selection for boundary must NOT open panel
+        const navEndHeaderBoundary = expectExactNavigation(
+          NavigationEnd,
+          '/orchard/map?mode=boundary',
+        );
+        component.onSelectBoundaryFromHeader();
+        await navEndHeaderBoundary;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(component.activeTab()).toBe('boundary');
+        expect(component.isPanelOpen()).toBe(false);
+        expect(mapEditor.isPanelOpen()).toBe(false);
+
+        // 4. Header quick-selection for zone must NOT open panel
+        const navEndHeaderZone = expectExactNavigation(NavigationEnd, '/orchard/map?mode=zones');
+        component.onSelectZoneFromHeader('zone-1');
+        await navEndHeaderZone;
+        await drainMicrotasks();
+
+        const zoneDetailReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/zone-1');
+        expect(zoneDetailReq.request.method).toBe('GET');
+        zoneDetailReq.flush({
+          id: 'zone-1',
+          orchardId: 'orchard-1',
+          zoneCode: 'Z-01',
+          zoneName: 'Zone One',
+          zonePolygon: { type: 'Polygon', coordinates: [] },
+          rowVersion: 'AAAA',
+        });
+        await drainMicrotasks();
+
+        const rowsReq = httpTesting.expectOne((r) =>
+          r.url.includes('/api/orchards/orchard-1/zones/zone-1/rows'),
+        );
+        expect(rowsReq.request.method).toBe('GET');
+        rowsReq.flush({
+          items: [],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 20,
+            totalCount: 0,
+            totalPages: 0,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        });
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(component.activeTab()).toBe('zones');
+        expect(component.zoneCoordinator.selectedZoneId()).toBe('zone-1');
+        expect(component.isPanelOpen()).toBe(false);
+        expect(mapEditor.isPanelOpen()).toBe(false);
+      });
+
+      it('R39: should NOT open side panel when map-origin zone selection encounters HTTP failure', async () => {
+        // Start in boundary mode via router with side panel closed
+        await router.navigate(['/orchard/map'], { queryParams: { mode: 'boundary' } });
+        await drainMicrotasks();
+        component.isPanelOpen.set(false);
+        harness.detectChanges();
+
+        const mapEditorDebugEl = harness.fixture.debugElement.query(
+          By.directive(MapEditorComponent),
+        );
+        if (
+          !mapEditorDebugEl ||
+          !(mapEditorDebugEl.componentInstance instanceof MapEditorComponent)
+        ) {
+          throw new Error('Expected MapEditorComponent instance in routed tree');
+        }
+        const mapEditor = mapEditorDebugEl.componentInstance;
+        expect(mapEditor.isPanelOpen()).toBe(false);
+
+        const navEndFailPromise = expectExactNavigation(NavigationEnd, '/orchard/map?mode=zones');
+        mapEditor.zoneSelect.emit('zone-1');
+        await navEndFailPromise;
+        await drainMicrotasks();
+
+        // While pending before flush: panel must remain closed
+        expect(component.isPanelOpen()).toBe(false);
+        expect(mapEditor.isPanelOpen()).toBe(false);
+
+        const failReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/zone-1');
+        expect(failReq.request.method).toBe('GET');
+        failReq.flush(
+          { title: 'Not Found', status: 404 },
+          { status: 404, statusText: 'Not Found' },
+        );
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(component.zoneCoordinator.detailError()).not.toBeNull();
+        expect(component.isPanelOpen()).toBe(false);
+        expect(mapEditor.isPanelOpen()).toBe(false);
+
+        // Teardown: reset zone coordinator error
+        await component.zoneCoordinator.selectZone(null);
+        await drainMicrotasks();
+      });
+
+      it('R37: should NOT open side panel when map-origin selection becomes stale due to session epoch drift', async () => {
+        // Start in boundary mode via router with side panel closed
+        await router.navigate(['/orchard/map'], { queryParams: { mode: 'boundary' } });
+        await drainMicrotasks();
+        component.isPanelOpen.set(false);
+        harness.detectChanges();
+
+        const mapEditorDebugEl = harness.fixture.debugElement.query(
+          By.directive(MapEditorComponent),
+        );
+        if (
+          !mapEditorDebugEl ||
+          !(mapEditorDebugEl.componentInstance instanceof MapEditorComponent)
+        ) {
+          throw new Error('Expected MapEditorComponent instance in routed tree');
+        }
+        const mapEditor = mapEditorDebugEl.componentInstance;
+
+        const navEndDriftPromise = expectExactNavigation(NavigationEnd, '/orchard/map?mode=zones');
+        mapEditor.zoneSelect.emit('zone-1');
+        await navEndDriftPromise;
+
+        // Simulate session epoch drift while HTTP request is pending
+        mockSessionEpoch.set(999);
+        harness.detectChanges();
+
+        // Epoch change triggers reactive bootstrap reload for epoch 999
+        const driftBoundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+        driftBoundaryReq.flush(mockBoundary1);
+        await drainMicrotasks();
+
+        const driftAllZonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+        driftAllZonesReq.flush({ items: [] });
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        // While pending before flush: panel must remain closed
+        expect(component.isPanelOpen()).toBe(false);
+        expect(mapEditor.isPanelOpen()).toBe(false);
+
+        const driftZoneReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/zone-1');
+        driftZoneReq.flush({
+          id: 'zone-1',
+          zoneCode: 'Z-01',
+          zoneName: 'Zone One',
+          zonePolygon: { type: 'Polygon', coordinates: [] },
+          rowVersion: 'AAAA',
+        });
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        // Epoch drift invalidated intent ownership: panel must NOT open
+        expect(component.isPanelOpen()).toBe(false);
+        expect(mapEditor.isPanelOpen()).toBe(false);
+
+        // Teardown: clear selection without generating a new bootstrap reload sequence
+        await component.zoneCoordinator.selectZone(null);
+        await drainMicrotasks();
+      });
+
+      it('R37: should NOT open side panel when map-origin selection is blocked by active dirty draft', async () => {
+        // Start in boundary mode via router
+        await router.navigate(['/orchard/map'], { queryParams: { mode: 'boundary' } });
+        await drainMicrotasks();
+
+        component.onStartEditBoundary();
+        component.onMapCoordinatesChange([
+          [
+            [106.0, 10.0],
+            [106.2, 10.0],
+            [106.2, 10.2],
+            [106.0, 10.2],
+            [106.0, 10.0],
+          ],
+        ]);
+        component.isPanelOpen.set(false);
+        harness.detectChanges();
+
+        expect(component.boundaryCoordinator.isEditing()).toBe(true);
+        expect(component.boundaryCoordinator.isDirty()).toBe(true);
+
+        const mapEditorDebugEl = harness.fixture.debugElement.query(
+          By.directive(MapEditorComponent),
+        );
+        if (
+          !mapEditorDebugEl ||
+          !(mapEditorDebugEl.componentInstance instanceof MapEditorComponent)
+        ) {
+          throw new Error('Expected MapEditorComponent instance in routed tree');
+        }
+        const mapEditor = mapEditorDebugEl.componentInstance;
+
+        let resolveDialogOpened: (() => void) | null = null;
+        let rejectDialogOpened: ((err: Error) => void) | null = null;
+        const originalCanTransition = component.canTransition.bind(component);
+        const canTransitionSpy = vi
+          .spyOn(component, 'canTransition')
+          .mockImplementation((...args) => {
+            const transitionPromise = originalCanTransition(...args);
+            if (resolveDialogOpened) {
+              resolveDialogOpened();
+            }
+            return transitionPromise;
+          });
+
+        const dialogOpenedPromise = new Promise<void>((resolve, reject) => {
+          resolveDialogOpened = resolve;
+          rejectDialogOpened = reject;
+        });
+
+        const timer = setTimeout(() => {
+          rejectDialogOpened?.(new Error('Timed out waiting for discard dialog in 2000ms'));
+        }, 2000);
+
+        try {
+          // Click zone on map while dirty: transition guard opens discard dialog
+          const cancelPromise = expectExactNavigation(NavigationCancel, '/orchard/map?mode=zones');
+          mapEditor.zoneSelect.emit('zone-1');
+          await dialogOpenedPromise;
+          clearTimeout(timer);
+          harness.detectChanges();
+
+          expect(component.isDiscardDialogOpen()).toBe(true);
+          expect(component.isPanelOpen()).toBe(false);
+          expect(mapEditor.isPanelOpen()).toBe(false);
+
+          // Teardown: cancel discard dialog via public method and cancel boundary editing
+          component.onCancelDiscard();
+          await cancelPromise;
+          await drainMicrotasks();
+          harness.detectChanges();
+        } finally {
+          clearTimeout(timer);
+          canTransitionSpy.mockRestore();
+          component.onCancelBoundary();
+          await drainMicrotasks();
+          harness.detectChanges();
+        }
+
+        expect(component.boundaryCoordinator.isEditing()).toBe(false);
+        expect(component.isDiscardDialogOpen()).toBe(false);
+        expect(component.isPanelOpen()).toBe(false);
+      });
+
+      it('should bind route-owned intent with ephemeral marker identity (NavigationExtras.info)', async () => {
+        const navigateSpy = vi.spyOn(router, 'navigate');
+
+        // Request zone selection from boundary mode
+        component.activeTab.set('boundary');
+        component.onMapZoneSelect('zone-1');
+        await drainMicrotasks();
+
+        expect(navigateSpy).toHaveBeenCalledWith(['/orchard/map'], {
+          queryParams: { mode: 'zones' },
+          info: expect.objectContaining({
+            targetMode: 'zones',
+            targetIntentToken: expect.any(Symbol),
+          }),
+        });
+      });
+
+      it('should commit mode on history/deep-link navigation without pending target intent', async () => {
+        // Simulate navigation into rows mode without marker (history back/forward)
+        await router.navigate(['/orchard/map'], { queryParams: { mode: 'rows' } });
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(component.activeTab()).toBe('rows');
+      });
+
+      it('should clean up pending intent immediately when discard dialog is cancelled and permit next intent', async () => {
+        // Create dirty state in boundary with geometry different from canonical
+        component.activeTab.set('boundary');
+        component.onStartEditBoundary();
+        component.onMapCoordinatesChange([
+          [
+            [106.0, 10.0],
+            [106.2, 10.0],
+            [106.2, 10.2],
+            [106.0, 10.2],
+            [106.0, 10.0],
+          ],
+        ]);
+        harness.detectChanges();
+        expect(component.boundaryCoordinator.isEditing()).toBe(true);
+        expect(component.boundaryCoordinator.isDirty()).toBe(true);
+
+        // Attempt transition to zone: canTransition opens discard dialog
+        let resolveDialogOpened: (() => void) | null = null;
+        const originalCanTransition = component.canTransition.bind(component);
+        vi.spyOn(component, 'canTransition').mockImplementation((...args) => {
+          const transitionPromise = originalCanTransition(...args);
+          // Notify dialog was synchronously opened while the transition promise remains pending
+          if (resolveDialogOpened) {
+            resolveDialogOpened();
+          }
+          return transitionPromise;
+        });
+
+        let dialogOpenedPromise = new Promise<void>((resolve) => {
+          resolveDialogOpened = resolve;
+        });
+
+        const cancelPromise1 = expectExactNavigation(NavigationCancel, '/orchard/map?mode=zones');
+
+        component.onMapZoneSelect('zone-1');
+        await dialogOpenedPromise;
+        harness.detectChanges();
+
+        expect(component.isDiscardDialogOpen()).toBe(true);
+
+        // Cancel discard: dialog closes, cancellation settles, admission lock released
+        component.onCancelDiscard();
+        await cancelPromise1;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(component.isDiscardDialogOpen()).toBe(false);
+        expect(component.isActionAdmissionLocked()).toBe(false);
+        expect(component.boundaryCoordinator.isEditing()).toBe(true);
+        expect(component.boundaryCoordinator.isDirty()).toBe(true);
+
+        // Subsequent transition to another zone can proceed cleanly and open dialog again
+        dialogOpenedPromise = new Promise<void>((resolve) => {
+          resolveDialogOpened = resolve;
+        });
+
+        const cancelPromise2 = expectExactNavigation(NavigationCancel, '/orchard/map?mode=zones');
+
+        component.onMapZoneSelect('zone-1');
+        await dialogOpenedPromise;
+        harness.detectChanges();
+        expect(component.isDiscardDialogOpen()).toBe(true);
+
+        component.onCancelDiscard();
+        await cancelPromise2;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(component.isDiscardDialogOpen()).toBe(false);
+        expect(component.isActionAdmissionLocked()).toBe(false);
+        expect(component.boundaryCoordinator.isEditing()).toBe(true);
+      });
+
+      it('should hold continuation reservation token across action awaits and reject concurrent transitions', async () => {
+        // Computed ready before token held
+        expect(component.isActionAdmissionLocked()).toBe(false);
+
+        let resolveSelectZone: () => void = () => {
+          /* noop placeholder */
+        };
+        let selectZoneCalled = false;
+        vi.spyOn(component.zoneCoordinator, 'selectZone').mockImplementation(() => {
+          selectZoneCalled = true;
+          return new Promise<void>((resolve) => {
+            resolveSelectZone = resolve;
+          });
+        });
+
+        // Navigate to zone
+        const navEndPromise = expectExactNavigation(NavigationEnd, '/orchard/map?mode=zones');
+        component.activeTab.set('boundary');
+        component.onMapZoneSelect('zone-1');
+        await navEndPromise;
+        await drainMicrotasks();
+
+        expect(selectZoneCalled).toBe(true);
+
+        // While continuation is suspended in flight without coordinator loading, admission is reactively locked
+        expect(component.isActionAdmissionLocked()).toBe(true);
+
+        // Direct predicate safety proof: direct canTransition invocation rejects when admission is locked
+        const externalSameMode = await component.canTransition('zones');
+        expect(externalSameMode).toBe(false);
+
+        // (a) Observation of router canonicalization redirect:
+        // Non-canonical query (external=true) causes workspaceQueryTransitionGuard to return RedirectCommand
+        // before gate.canTransition is reached.
+        const currentUrl = router.url;
+        expect(currentUrl).toBe('/orchard/map?mode=zones');
+
+        const exactRedirectUrl = '/orchard/map?mode=zones&external=true';
+        let redirectNavId: number | null = null;
+        const redirectStartPromise = firstValueFrom(
+          router.events.pipe(
+            filter(
+              (event): event is NavigationStart =>
+                event instanceof NavigationStart && event.url === exactRedirectUrl,
+            ),
+          ),
+        ).then((startEvent) => {
+          redirectNavId = startEvent.id;
+          return startEvent;
+        });
+
+        const cancelPromise = firstValueFrom(
+          router.events.pipe(
+            filter(
+              (event): event is NavigationCancel =>
+                event instanceof NavigationCancel &&
+                event.url === exactRedirectUrl &&
+                (redirectNavId === null || event.id === redirectNavId),
+            ),
+          ),
+        );
+
+        const gateSpy = vi.spyOn(parentGate, 'canTransition');
+
+        const nonCanonicalNav = await router.navigate(['/orchard/map'], {
+          queryParams: { mode: 'zones', external: 'true' },
+        });
+        const observedStartEvent = await redirectStartPromise;
+        const observedCancelEvent = await cancelPromise;
+
+        expect(nonCanonicalNav).toBe(false);
+        expect(router.url).toBe(currentUrl);
+        expect(component.isActionAdmissionLocked()).toBe(true);
+        // Gate was not reached because guard returned RedirectCommand before calling gate.canTransition
+        expect(gateSpy).not.toHaveBeenCalled();
+        expect(observedStartEvent.id).toBeDefined();
+        expect(observedStartEvent.url).toBe(exactRedirectUrl);
+        expect(observedCancelEvent.id).toBe(observedStartEvent.id);
+        expect(observedCancelEvent.url).toBe(exactRedirectUrl);
+        expect(observedCancelEvent.code).toBe(NavigationCancellationCode.Redirect);
+
+        // (b) Routed reservation rejection proof:
+        // Canonical router navigation to a different mode (?mode=rows) passes canonical check and genuinely invokes gate.canTransition.
+        // Gate delegates to component.canTransition, which rejects because continuation reservation is active.
+        const exactCanonicalUrl = '/orchard/map?mode=rows';
+        let canonicalNavId: number | null = null;
+        const canonicalStartPromise = firstValueFrom(
+          router.events.pipe(
+            filter(
+              (event): event is NavigationStart =>
+                event instanceof NavigationStart && event.url === exactCanonicalUrl,
+            ),
+          ),
+        ).then((startEvent) => {
+          canonicalNavId = startEvent.id;
+          return startEvent;
+        });
+
+        const canonicalCancelPromise = firstValueFrom(
+          router.events.pipe(
+            filter(
+              (event): event is NavigationCancel =>
+                event instanceof NavigationCancel &&
+                event.url === exactCanonicalUrl &&
+                (canonicalNavId === null || event.id === canonicalNavId),
+            ),
+          ),
+        );
+
+        const canonicalNavToRows = await router.navigate(['/orchard/map'], {
+          queryParams: { mode: 'rows' },
+        });
+        const observedCanonicalStart = await canonicalStartPromise;
+        const observedCanonicalCancel = await canonicalCancelPromise;
+
+        expect(canonicalNavToRows).toBe(false);
+        expect(gateSpy).toHaveBeenCalledWith({
+          targetMode: 'rows',
+          navigationId: observedCanonicalStart.id,
+          navigation: expect.objectContaining({ id: observedCanonicalStart.id }),
+        });
+        expect(observedCanonicalCancel.id).toBe(observedCanonicalStart.id);
+        expect(observedCanonicalCancel.url).toBe(exactCanonicalUrl);
+        expect(observedCanonicalCancel.code).toBe(NavigationCancellationCode.GuardRejected);
+        expect(router.url).toBe(currentUrl);
+        expect(component.isActionAdmissionLocked()).toBe(true);
+        expect(component.rowCoordinator.isEditing()).toBe(false);
+        gateSpy.mockRestore();
+
+        // Concurrent business action target must be rejected
+        let concurrentRan = false;
+        const concurrentAccepted = component.requestTransitionWithSafety(() => {
+          concurrentRan = true;
+        });
+        expect(concurrentAccepted).toBe(false);
+        expect(concurrentRan).toBe(false);
+
+        // Resolve selectZone
+        resolveSelectZone();
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        // Lock released back to ready
+        expect(component.isActionAdmissionLocked()).toBe(false);
+      });
+
+      it('should abort target business action if context drifts during async awaits', async () => {
+        let resolveSelectZone!: () => void;
+        let selectZoneCaptured = false;
+        vi.spyOn(component.zoneCoordinator, 'selectZone').mockImplementation(
+          () =>
+            new Promise<void>((resolve) => {
+              selectZoneCaptured = true;
+              resolveSelectZone = resolve;
+            }),
+        );
+        const rowContextSpy = vi.spyOn(component.rowCoordinator, 'setContext');
+
+        const navEndPromise = expectExactNavigation(NavigationEnd, '/orchard/map?mode=zones');
+        component.activeTab.set('boundary');
+        component.onMapZoneSelect('zone-1');
+        await navEndPromise;
+        await drainMicrotasks();
+
+        // Assert selectZone action entered and token held before drift
+        expect(selectZoneCaptured).toBe(true);
+        expect(component.isActionAdmissionLocked()).toBe(true);
+
+        // Simulate context drift during flight (sessionEpoch changed via signal)
+        mockSessionEpoch.set(999);
+        harness.detectChanges();
+
+        // Flush boundary and allZones bootstrap for new epoch 999
+        const driftBoundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+        expect(driftBoundaryReq.request.method).toBe('GET');
+        driftBoundaryReq.flush(mockBoundary1);
+        await drainMicrotasks();
+
+        const driftAllZonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+        expect(driftAllZonesReq.request.method).toBe('GET');
+        driftAllZonesReq.flush({ items: [] });
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        // Release stale continuation and wait for settlement
+        resolveSelectZone();
+        await drainMicrotasks();
+
+        // Assert downstream setContext was not called due to epoch drift abort
+        expect(rowContextSpy).not.toHaveBeenCalled();
+        httpTesting.verify();
+      });
+
+      it('should support authoritative parent loaded-empty child creation (Boundary -> Zone, Zone -> Row) via real HTTP', async () => {
+        // 1. Boundary -> Zone creation
+        component.activeTab.set('boundary');
+        // Load empty zones via HTTP
+        const reloadPromise = component.onRetryLoadZones();
+        await drainMicrotasks();
+        const emptyZonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+        emptyZonesReq.flush({ items: [] });
+        await reloadPromise;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(component.zoneCoordinator.allZones()).toEqual([]);
+        expect(component.zoneCoordinator.isAllZonesComplete()).toBe(true);
+
+        const navEndZonePromise = expectExactNavigation(NavigationEnd, '/orchard/map?mode=zones');
+        component.onCreateZoneFromBoundary();
+        await navEndZonePromise;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(component.activeTab()).toBe('zones');
+        expect(component.zoneCoordinator.isEditing()).toBe(true);
+
+        // 2. Zone -> Row creation
+        // Restore zone-1
+        component.onCancelZone();
+        harness.detectChanges();
+        const reloadZonesPromise = component.onRetryLoadZones();
+        await drainMicrotasks();
+        const zonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+        zonesReq.flush({
+          items: [
+            {
+              id: 'zone-1',
+              orchardId: 'orchard-1',
+              zoneCode: 'Z-01',
+              zoneName: 'Zone One',
+              zonePolygon: { type: 'Polygon', coordinates: [] },
+              rowVersion: 'AAAA',
+            },
+          ],
+        });
+        await reloadZonesPromise;
+        await drainMicrotasks();
+
+        // Track targetAction execution via call-through spy on public requestTransitionWithSafety
+        let targetActionSettledPromise!: Promise<void>;
+        const origRequestTransition = component.requestTransitionWithSafety.bind(component);
+        const transitionSpy = vi
+          .spyOn(component, 'requestTransitionWithSafety')
+          .mockImplementation((targetAction, onReject, onOpenDialog, existingToken) => {
+            let resolveAction!: () => void;
+            targetActionSettledPromise = new Promise<void>((res) => {
+              resolveAction = res;
+            });
+            const trackedAction = async () => {
+              try {
+                await targetAction();
+              } finally {
+                resolveAction();
+              }
+            };
+            return origRequestTransition(trackedAction, onReject, onOpenDialog, existingToken);
+          });
+
+        // Select zone-1 and establish authoritative empty rows via HTTP (same-mode business action, no router navigation)
+        component.onMapZoneSelect('zone-1');
+        await drainMicrotasks();
+
+        const zoneDetailReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/zone-1');
+        expect(zoneDetailReq.request.method).toBe('GET');
+        zoneDetailReq.flush({
+          id: 'zone-1',
+          orchardId: 'orchard-1',
+          zoneCode: 'Z-01',
+          zoneName: 'Zone One',
+          zonePolygon: { type: 'Polygon', coordinates: [] },
+          rowVersion: 'AAAA',
+        });
+        await drainMicrotasks();
+
+        const emptyRowsReq = httpTesting.expectOne(
+          '/api/orchards/orchard-1/zones/zone-1/rows?pageNumber=1&pageSize=20',
+        );
+        expect(emptyRowsReq.request.method).toBe('GET');
+        emptyRowsReq.flush({
+          items: [],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 20,
+            totalCount: 0,
+            totalPages: 0,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        });
+        await drainMicrotasks();
+
+        // Await targetAction completion and eventual public admission condition
+        await targetActionSettledPromise;
+        await vi.waitFor(() => {
+          expect(component.isActionAdmissionLocked()).toBe(false);
+          expect(component.zoneCoordinator.isLoadingAllZones()).toBe(false);
+          expect(component.zoneCoordinator.detailLoading()).toBe(false);
+          expect(component.rowCoordinator.isLoadingRows()).toBe(false);
+          expect(component.rowCoordinator.isLoadingDetail()).toBe(false);
+        });
+        harness.detectChanges();
+        transitionSpy.mockRestore();
+
+        expect(component.isActionAdmissionLocked()).toBe(false);
+        expect(component.zoneCoordinator.isLoadingAllZones()).toBe(false);
+        expect(component.zoneCoordinator.detailLoading()).toBe(false);
+        expect(component.rowCoordinator.isLoadingRows()).toBe(false);
+        expect(component.rowCoordinator.isLoadingDetail()).toBe(false);
+        expect(component.zoneCoordinator.selectedZoneId()).toBe('zone-1');
+        expect(component.rowCoordinator.isContextValid()).toBe(true);
+        expect(component.rowCoordinator.isPageAuthoritative()).toBe(true);
+        expect(component.rowCoordinator.totalCount()).toBe(0);
+        expect(component.rowCoordinator.rows()).toEqual([]);
+
+        // Create row from zone
+        const navEndRowPromise = expectExactNavigation(NavigationEnd, '/orchard/map?mode=rows');
+        component.onCreateRowFromZone();
+        await navEndRowPromise;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(component.activeTab()).toBe('rows');
+        expect(component.rowCoordinator.isEditing()).toBe(true);
+      });
+
+      it('should unblock Zone selection when Row context is not yet valid and establish Row context for first child creation', async () => {
+        // Initially after cold bootstrap, Row context is not valid
+        expect(component.rowCoordinator.isContextValid()).toBe(false);
+
+        // Select zone on map
+        component.activeTab.set('zones');
+        component.onMapZoneSelect('zone-1');
+        await drainMicrotasks();
+
+        const zoneDetailReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/zone-1');
+        expect(zoneDetailReq.request.method).toBe('GET');
+        zoneDetailReq.flush({
+          id: 'zone-1',
+          orchardId: 'orchard-1',
+          zoneCode: 'Z-01',
+          zoneName: 'Zone One',
+          zonePolygon: { type: 'Polygon', coordinates: [] },
+          rowVersion: 'AAAA',
+        });
+        await drainMicrotasks();
+
+        const rowsReq = httpTesting.expectOne((r) =>
+          r.url.includes('/api/orchards/orchard-1/zones/zone-1/rows'),
+        );
+        expect(rowsReq.request.method).toBe('GET');
+        rowsReq.flush({
+          items: [],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 20,
+            totalCount: 0,
+            totalPages: 0,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        });
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        // Row context is established via real HTTP
+        expect(component.rowCoordinator.isContextValid()).toBe(true);
+        expect(component.rowCoordinator.isPageAuthoritative()).toBe(true);
+        expect(component.rowCoordinator.selectedZoneId()).toBe('zone-1');
+      });
+
+      it('should abort postAction creation if owner or context drifts across setContext await', async () => {
+        // 1. Establish zone selection in zoneCoordinator first
+        const zoneSelectPromise = component.zoneCoordinator.selectZone('zone-1');
+        await drainMicrotasks();
+        const zoneDetailReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/zone-1');
+        zoneDetailReq.flush({
+          id: 'zone-1',
+          orchardId: 'orchard-1',
+          zoneCode: 'Z-01',
+          zoneName: 'Zone One',
+          zonePolygon: { type: 'Polygon', coordinates: [] },
+          rowVersion: 'AAAA',
+        });
+        await zoneSelectPromise;
+        await drainMicrotasks();
+
+        expect(component.zoneCoordinator.selectedZoneId()).toBe('zone-1');
+        expect(component.rowCoordinator.selectedZoneId()).toBeNull();
+
+        // 2. Trigger onCreateRowFromZone with real postAction call-through and verified entry
+        let resolveOldPostActionEntered!: () => void;
+        const oldPostActionEnteredPromise = new Promise<void>((res) => {
+          resolveOldPostActionEntered = res;
+        });
+
+        let resolveOldPostActionSettled!: () => void;
+        const oldPostActionSettledPromise = new Promise<void>((res) => {
+          resolveOldPostActionSettled = res;
+        });
+
+        const origRequestEntitySelection = component.requestEntitySelection.bind(component);
+        const oldSelectionSpy = vi
+          .spyOn(component, 'requestEntitySelection')
+          .mockImplementation(async (request) => {
+            const origPostAction = request.postAction;
+            const trackedRequest = {
+              ...request,
+              postAction: origPostAction
+                ? async (intent: Parameters<NonNullable<typeof origPostAction>>[0]) => {
+                    resolveOldPostActionEntered();
+                    try {
+                      await origPostAction(intent);
+                    } finally {
+                      resolveOldPostActionSettled();
+                    }
+                  }
+                : undefined,
+            };
+            return await origRequestEntitySelection(trackedRequest);
+          });
+
+        const navEndRowPromise = expectExactNavigation(NavigationEnd, '/orchard/map?mode=rows');
+        component.activeTab.set('zones');
+        component.onCreateRowFromZone();
+        await navEndRowPromise;
+
+        // Await proven entry into postAction callback before inducing epoch drift
+        await oldPostActionEnteredPromise;
+
+        // Intercept real setContext HTTP request in flight while action admission is locked
+        const pendingRowsReq = httpTesting.expectOne(
+          '/api/orchards/orchard-1/zones/zone-1/rows?pageNumber=1&pageSize=20',
+        );
+        expect(pendingRowsReq.request.method).toBe('GET');
+        expect(component.isActionAdmissionLocked()).toBe(true);
+
+        // Drift sessionEpoch via real signal while request is pending
+        mockSessionEpoch.set(888);
+
+        // Flush HTTP request: setContext completes, but postAction detects epoch drift across await and aborts draft creation
+        pendingRowsReq.flush({
+          items: [],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 20,
+            totalCount: 0,
+            totalPages: 0,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        });
+
+        // Trigger change detection for Angular effects to tick and launch new bootstrap requests
+        harness.detectChanges();
+
+        // Flush boundary and allZones bootstrap for new epoch 888
+        const boundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+        expect(boundaryReq.request.method).toBe('GET');
+        boundaryReq.flush(mockBoundary1);
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        const allZonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+        expect(allZonesReq.request.method).toBe('GET');
+        allZonesReq.flush({
+          items: [
+            {
+              id: 'zone-1',
+              orchardId: 'orchard-1',
+              zoneCode: 'Z-01',
+              zoneName: 'Zone One',
+              zonePolygon: { type: 'Polygon', coordinates: [] },
+              rowVersion: 'AAAA',
+            },
+          ],
+        });
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        // Await actual postAction settlement before asserting no draft
+        await oldPostActionSettledPromise;
+        harness.detectChanges();
+        oldSelectionSpy.mockRestore();
+
+        // Creation was aborted due to epoch drift across await in postAction
+        expect(component.rowCoordinator.isEditing()).toBe(false);
+
+        // Await public admission and coordinator ready state BEFORE launching successor reselection
+        await vi.waitFor(() => {
+          expect(component.isActionAdmissionLocked()).toBe(false);
+          expect(component.zoneCoordinator.isLoadingAllZones()).toBe(false);
+          expect(component.zoneCoordinator.detailLoading()).toBe(false);
+          expect(component.zoneCoordinator.isAllZonesComplete()).toBe(true);
+          expect(component.rowCoordinator.isLoadingRows()).toBe(false);
+          expect(component.rowCoordinator.isLoadingDetail()).toBe(false);
+        });
+        harness.detectChanges();
+
+        // Successor: establish stable context epoch, complete bootstrap, reselect zone, then create row cleanly
+        // Reselect zone-1 to establish authoritative parent context for successor (navigates from rows to zones)
+        const navEndZonesPromise = expectExactNavigation(NavigationEnd, '/orchard/map?mode=zones');
+        component.onMapZoneSelect('zone-1');
+        await navEndZonesPromise;
+        await drainMicrotasks();
+
+        const successorZoneDetailReq = httpTesting.expectOne(
+          '/api/orchards/orchard-1/zones/zone-1',
+        );
+        expect(successorZoneDetailReq.request.method).toBe('GET');
+        successorZoneDetailReq.flush({
+          id: 'zone-1',
+          orchardId: 'orchard-1',
+          zoneCode: 'Z-01',
+          zoneName: 'Zone One',
+          zonePolygon: { type: 'Polygon', coordinates: [] },
+          rowVersion: 'AAAA',
+        });
+        await drainMicrotasks();
+
+        const initialRowsReq = httpTesting.expectOne(
+          '/api/orchards/orchard-1/zones/zone-1/rows?pageNumber=1&pageSize=20',
+        );
+        expect(initialRowsReq.request.method).toBe('GET');
+        initialRowsReq.flush({
+          items: [],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 20,
+            totalCount: 0,
+            totalPages: 0,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        });
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        // Await authoritative parent context ready state for successor row creation
+        await vi.waitFor(() => {
+          expect(component.isActionAdmissionLocked()).toBe(false);
+          expect(component.zoneCoordinator.isLoadingAllZones()).toBe(false);
+          expect(component.zoneCoordinator.detailLoading()).toBe(false);
+          expect(component.rowCoordinator.isLoadingRows()).toBe(false);
+          expect(component.rowCoordinator.isLoadingDetail()).toBe(false);
+          expect(component.rowCoordinator.isContextValid()).toBe(true);
+        });
+
+        expect(component.zoneCoordinator.selectedZoneId()).toBe('zone-1');
+
+        // Track successor postAction entry and completion call-through
+        let resolveSuccessorEntered!: () => void;
+        const successorEnteredPromise = new Promise<void>((res) => {
+          resolveSuccessorEntered = res;
+        });
+
+        let resolveSuccessorSettled!: () => void;
+        const successorSettledPromise = new Promise<void>((res) => {
+          resolveSuccessorSettled = res;
+        });
+
+        const successorSelectionSpy = vi
+          .spyOn(component, 'requestEntitySelection')
+          .mockImplementation(async (request) => {
+            const origPostAction = request.postAction;
+            const trackedRequest = {
+              ...request,
+              postAction: origPostAction
+                ? async (intent: Parameters<NonNullable<typeof origPostAction>>[0]) => {
+                    resolveSuccessorEntered();
+                    try {
+                      await origPostAction(intent);
+                    } finally {
+                      resolveSuccessorSettled();
+                    }
+                  }
+                : undefined,
+            };
+            return await origRequestEntitySelection(trackedRequest);
+          });
+
+        // Successor creates row from authoritative parent zone
+        const navEndSuccessorPromise = expectExactNavigation(
+          NavigationEnd,
+          '/orchard/map?mode=rows',
+        );
+        component.onCreateRowFromZone();
+        await navEndSuccessorPromise;
+        await successorEnteredPromise;
+        await successorSettledPromise;
+        await drainMicrotasks();
+        harness.detectChanges();
+        successorSelectionSpy.mockRestore();
+
+        expect(component.activeTab()).toBe('rows');
+        expect(component.rowCoordinator.isEditing()).toBe(true);
+      });
+
+      it('should block concurrent entity selection intent while initial transition is in flight', async () => {
+        let resolveFirstNav!: (val: boolean) => void;
+        const firstNavPromise = new Promise<boolean>((resolve) => {
+          resolveFirstNav = resolve;
+        });
+
+        const realNavigate = router.navigate.bind(router);
+        let navigateCallCount = 0;
+        vi.spyOn(router, 'navigate').mockImplementation(async (commands, extras) => {
+          navigateCallCount++;
+          if (navigateCallCount === 1) {
+            return firstNavPromise;
+          }
+          return realNavigate(commands, extras);
+        });
+
+        // 1. Initiate first transition (boundary -> zones)
+        component.activeTab.set('boundary');
+        void component.onMapZoneSelect('zone-1');
+        await drainMicrotasks();
+
+        expect(component.isActionAdmissionLocked()).toBe(true);
+
+        // 2. While transition 1 is suspended in flight, attempt concurrent selection
+        void component.onMapZoneSelect('zone-2');
+        await drainMicrotasks();
+
+        // Concurrent selection must be rejected by admission check (navigate not called second time)
+        expect(navigateCallCount).toBe(1);
+
+        // Release first navigation
+        resolveFirstNav(true);
+        await drainMicrotasks();
+      });
+
+      it('should not clear successor intent if stale transition cancels or settles while successor is held', async () => {
+        // 1. Initiate old owner with an async continuation held in flight
+        let releaseOldContinuation!: () => void;
+        const oldContinuationHeld = new Promise<void>((resolve) => {
+          releaseOldContinuation = resolve;
+        });
+        let oldActionRan = false;
+        component.requestTransitionWithSafety(async () => {
+          oldActionRan = true;
+          await oldContinuationHeld;
+        });
+        await drainMicrotasks();
+
+        expect(oldActionRan).toBe(true);
+        expect(component.isActionAdmissionLocked()).toBe(true);
+
+        // 2. Invalidate old owner via real sessionEpoch drift
+        mockSessionEpoch.set(2);
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        // 3. Bootstrap ready context with authoritative parent zone and rows established for the new epoch
+        await flushColdBootstrapSequence('orchard-1');
+        await selectParentZoneAndEstablishRows('orchard-1', 'zone-1');
+        expect(component.isActionAdmissionLocked()).toBe(false);
+        expect(component.rowCoordinator.isContextValid()).toBe(true);
+        expect(component.rowCoordinator.selectedZoneId()).toBe('zone-1');
+
+        // 4. Create real successor transition (boundary -> rows for row-1) with real routed guard
+        const navEndSuccessorPromise = expectExactNavigation(
+          NavigationEnd,
+          '/orchard/map?mode=rows',
+        );
+        component.activeTab.set('boundary');
+        const successorPromise = component.requestEntitySelection({
+          targetMode: 'rows',
+          targetType: 'row',
+          targetId: 'row-1',
+          parentZoneId: 'zone-1',
+        });
+        await navEndSuccessorPromise;
+        await drainMicrotasks();
+
+        // Successor navigation proceeds through routed harness; while row detail HTTP is in flight, successor is held
+        expect(component.isActionAdmissionLocked()).toBe(true);
+        expect(router.url).toContain('mode=rows');
+
+        const rowDetailReq = httpTesting.expectOne(
+          '/api/orchards/orchard-1/zones/zone-1/rows/row-1',
+        );
+        expect(rowDetailReq.request.method).toBe('GET');
+
+        // 5. Release old stale continuation while successor is still held
+        releaseOldContinuation();
+        await drainMicrotasks();
+
+        // Stale completion must not clear successor token / reservation
+        expect(component.isActionAdmissionLocked()).toBe(true);
+        expect(router.url).toContain('mode=rows');
+
+        // 6. Successor HTTP resolves and successor completes cleanly with correct selection
+        rowDetailReq.flush({
+          ...mockRow1,
+          rowVersion: 'VER-SUCCESSOR-1',
+        });
+        await successorPromise;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        // Successor completed cleanly, reservation released, correct row selected
+        expect(component.isActionAdmissionLocked()).toBe(false);
+        expect(component.activeTab()).toBe('rows');
+        expect(component.rowCoordinator.selectedRowId()).toBe('row-1');
+      });
+
+      it('should support viewing rows and retrying rows from zone panel', async () => {
+        // Establish zone selection and rows context via public coordinator APIs
+        await selectParentZoneAndEstablishRows('orchard-1', 'zone-1');
+
+        expect(component.zoneCoordinator.selectedZoneId()).toBe('zone-1');
+
+        const navEndPromise = expectExactNavigation(NavigationEnd, '/orchard/map?mode=rows');
+        component.activeTab.set('zones');
+        component.onViewRowsFromZone('zone-1');
+        await navEndPromise;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(router.url).toContain('mode=rows');
+        expect(component.activeTab()).toBe('rows');
+        expect(component.rowCoordinator.rows().length).toBe(1);
+
+        // Retry rows
+        const retryPromise = component.onRetryRowsFromZone();
+        await drainMicrotasks();
+        const retryReq = httpTesting.expectOne(
+          '/api/orchards/orchard-1/zones/zone-1/rows?pageNumber=1&pageSize=20',
+        );
+        expect(retryReq.request.method).toBe('GET');
+        retryReq.flush({
+          items: [mockRow1],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 20,
+            totalCount: 1,
+            totalPages: 1,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        });
+        await retryPromise;
+        await drainMicrotasks();
+      });
+
+      it('should handle boolean failure when rowCoordinator.setContext returns false', async () => {
+        // Establish zone selection in zoneCoordinator first
+        const selectZonePromise = component.zoneCoordinator.selectZone('zone-1');
+        await drainMicrotasks();
+        const zoneDetailReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/zone-1');
+        zoneDetailReq.flush({
+          id: 'zone-1',
+          orchardId: 'orchard-1',
+          zoneCode: 'Z-01',
+          zoneName: 'Zone One',
+          zonePolygon: { type: 'Polygon', coordinates: [] },
+          rowVersion: 'AAAA',
+        });
+        await selectZonePromise;
+        await drainMicrotasks();
+
+        vi.spyOn(component.rowCoordinator, 'setContext').mockResolvedValue(false);
+        component.activeTab.set('zones');
+
+        component.onCreateRowFromZone();
+        await drainMicrotasks();
+
+        // startCreate should not be called if setContext returned false
+        expect(component.rowCoordinator.isEditing()).toBe(false);
+      });
+
+      it('should keep isMapDataReady false on boundary tab while boundaryCoordinator context is invalid', async () => {
+        component.activeTab.set('boundary');
+        component.boundaryCoordinator.resetContext();
+        harness.detectChanges();
+
+        expect(component.boundaryCoordinator.isContextValid()).toBe(false);
+        expect(component.boundaryCoordinator.isLoading()).toBe(false);
+        expect(component.boundaryCoordinator.loadError()).toBe(false);
+        expect(component.isMapDataReady()).toBe(false);
+
+        const ctxPromise = component.boundaryCoordinator.setContext('orchard-1');
+        await drainMicrotasks();
+        const boundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+        expect(boundaryReq.request.method).toBe('GET');
+        boundaryReq.flush(mockBoundary1);
+        await ctxPromise;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(component.boundaryCoordinator.isContextValid()).toBe(true);
+        expect(component.isMapDataReady()).toBe(true);
+      });
     });
   });
 });

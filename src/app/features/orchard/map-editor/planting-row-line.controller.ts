@@ -53,6 +53,11 @@ export class PlantingRowLineController {
   private onDraftChangeCallback?: (coords: LineStringCoordinates) => void;
   private onCanonicalUpdateCallback?: (vertices: CanonicalVertex[]) => void;
 
+  public static readonly LINE_HIT_TOLERANCE_PX = 8;
+
+  /** Currently hovered row identifier for single-outline hover coordination */
+  private hoveredRowId: string | null = null;
+
   /**
    * Initializes layers and default styles for rows, active draft, and far positions.
    */
@@ -231,7 +236,7 @@ export class PlantingRowLineController {
     if (!active) {
       this.removeInteractions();
       this.resetCursor();
-      this.clearTransientSources();
+      this.clearDraftSources();
     } else {
       if (this.mapInstance) {
         this.setInteractionMode(this.currentMode);
@@ -254,17 +259,42 @@ export class PlantingRowLineController {
   }
 
   /**
+   * Clears active draft geometry, far positions overlay, and transient baseline state in the controller,
+   * retaining passive page rows source for reference rendering across workspace modes.
+   *
+   * @returns {void}
+   */
+  public clearDraftSources(): void {
+    this.activeDraftSource.clear();
+    this.farPositionsOverlaySource.clear();
+    this.activeCanonicalBaseline = [];
+    this.activeProjectedBaseline = [];
+  }
+
+  /**
    * Clears all vector sources and transient baseline state in the controller.
    *
    * @returns {void}
    */
   public clearTransientSources(): void {
     this.pageRowsSource.clear();
-    this.activeDraftSource.clear();
-    this.farPositionsOverlaySource.clear();
-    this.activeCanonicalBaseline = [];
-    this.activeProjectedBaseline = [];
+    this.clearDraftSources();
     this.selectedRowId = null;
+    this.hoveredRowId = null;
+  }
+
+  /**
+   * Sets the currently hovered row identifier to suppress its base outline while the single orange
+   * hover highlight is rendered on hoverHighlightLayer.
+   *
+   * @param {string | null} id - Hovered row identifier, or null when hover ends.
+   */
+  public setHoveredRowId(id: string | null): void {
+    if (this.hoveredRowId === id) {
+      return;
+    }
+    this.hoveredRowId = id;
+    this.pageRowsLayer.changed();
   }
 
   /**
@@ -412,6 +442,70 @@ export class PlantingRowLineController {
   }
 
   /**
+   * Calculates pixel distance between a click pixel and a LineString geometry.
+   *
+   * @param {LineString} lineGeom - OpenLayers LineString geometry.
+   * @param {number[]} clickPixel - CSS pixel coordinates [x, y].
+   * @returns {number | null} Euclidean distance in CSS pixels, or null if map unavailable.
+   */
+  public computePixelDistanceToLine(lineGeom: LineString, clickPixel: number[]): number | null {
+    if (!this.mapInstance) {
+      return null;
+    }
+    const mapCoord = this.mapInstance.getCoordinateFromPixel(clickPixel);
+    if (!mapCoord) {
+      return null;
+    }
+    const closestCoord = lineGeom.getClosestPoint(mapCoord);
+    const closestPixel = this.mapInstance.getPixelFromCoordinate(closestCoord);
+    if (!closestPixel) {
+      return null;
+    }
+    return Math.hypot(clickPixel[0] - closestPixel[0], clickPixel[1] - closestPixel[1]);
+  }
+
+  /**
+   * Finds the best hit planting row feature under the click/pointer pixel using
+   * LINE_HIT_TOLERANCE_PX (8px) and tie-breaking (smaller pixel distance, then alphanumeric ID).
+   *
+   * @param {{ pixel: number[] }} evt - Map event containing pixel coordinates.
+   * @returns {Feature | null} Winning feature or null.
+   */
+  public findHitRowFeature(evt: { pixel: number[] }): Feature | null {
+    if (!this.mapInstance || !this.pageRowsLayer.getVisible()) {
+      return null;
+    }
+
+    const clickPixel = evt.pixel;
+    const features = this.pageRowsSource.getFeatures();
+    const candidates: { feature: Feature; distancePx: number; id: string }[] = [];
+
+    for (const feat of features) {
+      const geom = feat.getGeometry();
+      if (geom instanceof LineString) {
+        const distPx = this.computePixelDistanceToLine(geom, clickPixel);
+        if (distPx !== null && distPx <= PlantingRowLineController.LINE_HIT_TOLERANCE_PX) {
+          const rawId = feat.get('id') ?? feat.getId() ?? '';
+          candidates.push({ feature: feat, distancePx: distPx, id: String(rawId) });
+        }
+      }
+    }
+
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => {
+        const diff = a.distancePx - b.distancePx;
+        if (Math.abs(diff) >= 0.5) {
+          return diff;
+        }
+        return a.id.localeCompare(b.id);
+      });
+      return candidates[0].feature;
+    }
+
+    return null;
+  }
+
+  /**
    * Handles map singleclick events to select row features on the pageRowsLayer.
    *
    * @param {{ pixel: number[] }} evt - Map event object containing pixel coordinates.
@@ -427,28 +521,15 @@ export class PlantingRowLineController {
       return false;
     }
 
-    let hitRowId: string | null = null;
-
-    this.mapInstance.forEachFeatureAtPixel(
-      evt.pixel,
-      (feature, layer) => {
-        if (layer === this.pageRowsLayer) {
-          const id = feature.get('id');
-          if (typeof id === 'string' && !hitRowId) {
-            hitRowId = id;
-          }
+    const hitFeature = this.findHitRowFeature(evt);
+    if (hitFeature) {
+      const id = hitFeature.get('id') ?? hitFeature.getId();
+      if (typeof id === 'string' && id.length > 0) {
+        if (this.onRowSelectCallback) {
+          this.onRowSelectCallback(id);
         }
-      },
-      {
-        hitTolerance: 6,
-      },
-    );
-
-    if (hitRowId) {
-      if (this.onRowSelectCallback) {
-        this.onRowSelectCallback(hitRowId);
+        return true;
       }
-      return true;
     }
 
     return false;
@@ -559,8 +640,25 @@ export class PlantingRowLineController {
    * @returns {Style[]} Array of OpenLayers styles for the row feature.
    */
   private stylePageRowFeature(feature: FeatureLike): Style[] {
-    const isSelected = feature.get('id') === this.selectedRowId;
+    const rowId = feature.get('id');
+    const isSelected = rowId === this.selectedRowId;
+    const isHovered = rowId === this.hoveredRowId;
     const rowCode = feature.get('rowCode') || '';
+
+    if (isHovered) {
+      // Suppress line stroke on pageRowsLayer because hoverHighlightLayer renders single orange stroke
+      return [
+        new Style({
+          text: new Text({
+            text: String(rowCode),
+            font: 'bold 12px sans-serif',
+            fill: new Fill({ color: isSelected ? '#92400e' : '#334155' }),
+            stroke: new Stroke({ color: '#ffffff', width: 2 }),
+            offsetY: -10,
+          }),
+        }),
+      ];
+    }
 
     const strokeColor = isSelected ? '#f59e0b' : '#64748b';
     const strokeWidth = isSelected ? 4 : 2;

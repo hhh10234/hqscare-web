@@ -2675,15 +2675,16 @@ describe('OrchardZonesComponent', () => {
           component.dialogZoneCode.set('ZONE-DEL-VTX');
           component.dialogZoneName.set('Delete Vertex Zone');
 
-          const validTriangleCoords: PolygonCoordinates = [
+          const validQuadCoords: PolygonCoordinates = [
             [
               [106.68, 10.77],
               [106.69, 10.77],
               [106.69, 10.78],
+              [106.68, 10.78],
               [106.68, 10.77],
             ],
           ];
-          component.dialogCoordinates.set(validTriangleCoords);
+          component.dialogCoordinates.set(validQuadCoords);
           fixture.detectChanges();
           await fixture.whenStable();
 
@@ -2698,20 +2699,39 @@ describe('OrchardZonesComponent', () => {
           const createSpy = vi.spyOn(zoneService, 'createZone');
 
           // 1. Native Delete Vertex button click in DOM vertex table
-          // Ring has 4 positions [p0, p1, p2, p0]. Clicking Delete Vertex on index 2 deletes vertex 2
-          // reducing coordinates to closed 3-position loop [p0, p1, p0]
-          const deleteVertexButtons = Array.from(
-            fixture.nativeElement.querySelectorAll('button'),
-          ).filter(
-            (el): el is HTMLButtonElement =>
-              el instanceof HTMLButtonElement &&
-              (el.getAttribute('aria-label')?.includes('Delete Vertex') ||
-                el.getAttribute('aria-label')?.includes('Xóa đỉnh') ||
-                el.getAttribute('aria-label')?.includes('Xóa') ||
-                el.querySelector('.pi-times') !== null),
-          );
-          expect(deleteVertexButtons.length).toBeGreaterThan(0);
+          // Ring has 5 positions [p0, p1, p2, p3, p0] (4 display vertices).
+          // Clicking Delete Vertex on index 1 reduces coordinates to 4 positions [p0, p2, p3, p0]
+          // and disables the remaining 3 DOM Delete Vertex buttons (displayRingVertices().length <= 3).
+          /**
+           * Queries rendered vertex delete buttons in the MapEditor table.
+           *
+           * @returns {HTMLButtonElement[]} Rendered delete-vertex buttons.
+           */
+          const getDeleteVertexButtons = (): HTMLButtonElement[] =>
+            Array.from(fixture.nativeElement.querySelectorAll('button')).filter(
+              (el): el is HTMLButtonElement =>
+                el instanceof HTMLButtonElement &&
+                (Boolean(el.getAttribute('aria-label')?.includes('Delete Vertex')) ||
+                  Boolean(el.getAttribute('aria-label')?.includes('Xóa đỉnh'))),
+            );
+          const deleteVertexButtons = getDeleteVertexButtons();
+          expect(deleteVertexButtons.length).toBe(4);
+          expect(
+            deleteVertexButtons[1]?.disabled || deleteVertexButtons[1]?.hasAttribute('disabled'),
+          ).toBe(false);
           deleteVertexButtons[1]?.click();
+          fixture.detectChanges();
+          await fixture.whenStable();
+
+          expect(component.dialogCoordinates()[0].length).toBe(4);
+          const remainingDeleteButtons = getDeleteVertexButtons();
+          expect(remainingDeleteButtons.length).toBe(3);
+          for (const btn of remainingDeleteButtons) {
+            expect(btn.disabled || btn.hasAttribute('disabled')).toBe(true);
+          }
+
+          // Call mapEditor.removeVertex(2) to enter the closed 3-position invalid loop [p0, p2, p0]
+          mapEditor.removeVertex(2);
           fixture.detectChanges();
           await fixture.whenStable();
 

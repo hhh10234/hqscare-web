@@ -15,6 +15,7 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { TagModule } from 'primeng/tag';
 import { MessageModule } from 'primeng/message';
+import { Tooltip } from 'primeng/tooltip';
 import { PlantingRowDto } from '@api/models/planting-row-dto';
 import {
   CanonicalVertex,
@@ -41,6 +42,7 @@ import {
     InputTextModule,
     TagModule,
     MessageModule,
+    Tooltip,
   ],
   templateUrl: './row-panel.presenter.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

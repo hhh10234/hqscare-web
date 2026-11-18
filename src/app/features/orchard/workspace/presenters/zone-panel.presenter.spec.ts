@@ -1,8 +1,22 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { describe, it, expect, beforeEach } from 'vitest';
-import { provideTranslateService } from '@ngx-translate/core';
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { ZonePanelPresenter } from './zone-panel.presenter';
 import { ZoneDto } from '@api/models/zone-dto';
+
+function isStringRecord(val: unknown): val is Record<string, string> {
+  if (typeof val !== 'object' || val === null || Array.isArray(val)) {
+    return false;
+  }
+  for (const [k, v] of Object.entries(val)) {
+    if (typeof k !== 'string' || typeof v !== 'string') {
+      return false;
+    }
+  }
+  return true;
+}
+
+let viCatalog: Record<string, string> = {};
 
 describe('ZonePanelPresenter', () => {
   let component: ZonePanelPresenter;
@@ -28,11 +42,33 @@ describe('ZonePanelPresenter', () => {
     },
   };
 
+  beforeAll(async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch('/i18n/vi.json', { signal: controller.signal });
+      if (!res.ok) {
+        throw new Error(`Failed to load /i18n/vi.json: status ${res.status}`);
+      }
+      const data: unknown = await res.json();
+      if (!isStringRecord(data)) {
+        throw new Error('Parsed /i18n/vi.json is not a valid Record<string, string>');
+      }
+      viCatalog = data;
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [ZonePanelPresenter],
       providers: [provideTranslateService()],
     }).compileComponents();
+
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', viCatalog, true);
+    translate.use('vi');
 
     fixture = TestBed.createComponent(ZonePanelPresenter);
     component = fixture.componentInstance;
@@ -282,6 +318,22 @@ describe('ZonePanelPresenter', () => {
     expect(deleteCount).toBe(1);
   });
 
+  it('R41: should format parameterized geometry validation error into friendly Vietnamese message in DOM', () => {
+    fixture.componentRef.setInput('isEditing', true);
+    fixture.componentRef.setInput('validation', {
+      isValid: false,
+      errors: ['Hole #2: Hole ring must be closed (first and last coordinates must be equal).'],
+      warnings: [],
+    });
+    fixture.detectChanges();
+
+    const errorEl = fixture.nativeElement.querySelector('[data-testid="zone-validation-error"]');
+    expect(errorEl).toBeTruthy();
+    expect(errorEl?.textContent?.trim()).toBe(
+      'Vùng loại trừ #2 phải khép kín (tọa độ đầu và cuối phải trùng nhau).',
+    );
+  });
+
   it('AC-W07 touch target regression: should apply min-h-[49px] min-w-[49px] to all presenter interactive buttons across view, edit, and recovery states', () => {
     // 1. View mode: create button
     fixture.componentRef.setInput('isEditing', false);
@@ -342,5 +394,96 @@ describe('ZonePanelPresenter', () => {
     expect(unknownReloadBtn).toBeTruthy();
     expect(unknownReloadBtn.classList.contains('min-h-[49px]')).toBe(true);
     expect(unknownReloadBtn.classList.contains('min-w-[49px]')).toBe(true);
+  });
+
+  it('should display Create Row button when hasNoRows is true and emit createRow', () => {
+    let createRowEmitted = false;
+    component.createRow.subscribe(() => {
+      createRowEmitted = true;
+    });
+
+    fixture.componentRef.setInput('isEditing', false);
+    fixture.componentRef.setInput('selectedZone', mockZone);
+    fixture.componentRef.setInput('hasNoRows', true);
+    fixture.componentRef.setInput('isAdmissionLocked', false);
+    fixture.componentRef.setInput('isSaveLocked', false);
+    fixture.detectChanges();
+
+    const createBtn = fixture.nativeElement.querySelector('[data-testid="zone-create-row-btn"]');
+    expect(createBtn).toBeTruthy();
+    expect(createBtn.classList.contains('min-h-[49px]')).toBe(true);
+    expect(createBtn.classList.contains('min-w-[49px]')).toBe(true);
+
+    component.onCreateRow();
+    expect(createRowEmitted).toBe(true);
+  });
+
+  it('should display Add Row button when hasNoRows is false and totalRowsCount > 0', () => {
+    let createRowEmitted = false;
+    component.createRow.subscribe(() => {
+      createRowEmitted = true;
+    });
+
+    fixture.componentRef.setInput('isEditing', false);
+    fixture.componentRef.setInput('selectedZone', mockZone);
+    fixture.componentRef.setInput('hasNoRows', false);
+    fixture.componentRef.setInput('totalRowsCount', 4);
+    fixture.componentRef.setInput('isAdmissionLocked', false);
+    fixture.componentRef.setInput('isSaveLocked', false);
+    fixture.detectChanges();
+
+    const addBtn = fixture.nativeElement.querySelector('[data-testid="zone-add-row-btn"]');
+    expect(addBtn).toBeTruthy();
+    expect(addBtn.classList.contains('min-h-[49px]')).toBe(true);
+    expect(addBtn.classList.contains('min-w-[49px]')).toBe(true);
+
+    component.onCreateRow();
+    expect(createRowEmitted).toBe(true);
+  });
+
+  it('should display View Planting Rows button and emit viewRows', () => {
+    let viewRowsEmitted = false;
+    component.viewRows.subscribe(() => {
+      viewRowsEmitted = true;
+    });
+
+    fixture.componentRef.setInput('isEditing', false);
+    fixture.componentRef.setInput('selectedZone', mockZone);
+    fixture.componentRef.setInput('isAdmissionLocked', false);
+    fixture.componentRef.setInput('isSaveLocked', false);
+    fixture.detectChanges();
+
+    const viewBtn = fixture.nativeElement.querySelector('[data-testid="zone-view-rows-btn"]');
+    expect(viewBtn).toBeTruthy();
+    expect(viewBtn.classList.contains('min-h-[49px]')).toBe(true);
+    expect(viewBtn.classList.contains('min-w-[49px]')).toBe(true);
+
+    component.onViewRows();
+    expect(viewRowsEmitted).toBe(true);
+
+    // Verify title attribute when admission is locked
+    fixture.componentRef.setInput('isAdmissionLocked', true);
+    fixture.detectChanges();
+    expect(viewBtn.getAttribute('title')).toBeTruthy();
+  });
+
+  it('should display retry button on rowsError and emit retryRows', () => {
+    let retryEmitted = false;
+    component.retryRows.subscribe(() => {
+      retryEmitted = true;
+    });
+
+    fixture.componentRef.setInput('isEditing', false);
+    fixture.componentRef.setInput('selectedZone', mockZone);
+    fixture.componentRef.setInput('rowsError', 'Network error');
+    fixture.detectChanges();
+
+    const retryBtn = fixture.nativeElement.querySelector('[data-testid="zone-retry-rows-btn"]');
+    expect(retryBtn).toBeTruthy();
+    expect(retryBtn.classList.contains('min-h-[49px]')).toBe(true);
+    expect(retryBtn.classList.contains('min-w-[49px]')).toBe(true);
+
+    component.onRetryRows();
+    expect(retryEmitted).toBe(true);
   });
 });

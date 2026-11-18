@@ -25,7 +25,6 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { SelectButtonModule } from 'primeng/selectbutton';
 import { ButtonModule } from 'primeng/button';
 import { ToastModule } from 'primeng/toast';
 import { DialogModule } from 'primeng/dialog';
@@ -65,6 +64,7 @@ import {
   RowMapInteractionMode,
 } from '../models/orchard-geo.model';
 import { validatePolygonCoordinates } from '../utils/orchard-geo.util';
+import { isRecord } from '@shared/utils/type-guards.util';
 
 export type WorkspaceTabMode = 'boundary' | 'zones' | 'rows';
 
@@ -106,6 +106,23 @@ export interface CapturedDeleteRowContext {
   readonly rowCode: string;
   readonly rowName: string;
   readonly rowVersion: string;
+}
+
+/**
+ * Route-owned target intent transaction bound to navigation with ephemeral marker identity.
+ */
+export interface PendingTargetIntent {
+  readonly token: symbol;
+  readonly targetMode: WorkspaceTabMode;
+  readonly targetId?: string;
+  readonly targetType: 'boundary' | 'zone' | 'row';
+  readonly parentZoneId?: string;
+  readonly contextGen: number;
+  readonly epoch: number;
+  readonly orchardId: string;
+  readonly role: string;
+  readonly postAction?: (intent: PendingTargetIntent) => void | Promise<void>;
+  readonly isMapOrigin?: boolean;
 }
 
 /**
@@ -158,7 +175,6 @@ export function mapPlantingRowDtoToRowItemModel(dto: PlantingRowDto): RowItemMod
     CommonModule,
     FormsModule,
     TranslatePipe,
-    SelectButtonModule,
     ButtonModule,
     ToastModule,
     DialogModule,
@@ -208,7 +224,24 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   public readonly mapEditor = viewChild(MapEditorComponent);
 
   // Serialized Transition Guard State
-  private activeTransitionToken: symbol | null = null;
+  public contextGeneration = 1;
+  private readonly _pendingTargetIntent = signal<PendingTargetIntent | null>(null);
+  private readonly _activeTransitionToken = signal<symbol | null>(null);
+
+  private get pendingTargetIntent(): PendingTargetIntent | null {
+    return this._pendingTargetIntent();
+  }
+  private set pendingTargetIntent(value: PendingTargetIntent | null) {
+    this._pendingTargetIntent.set(value);
+  }
+
+  private get activeTransitionToken(): symbol | null {
+    return this._activeTransitionToken();
+  }
+  private set activeTransitionToken(value: symbol | null) {
+    this._activeTransitionToken.set(value);
+  }
+
   private activeDiscardToken: symbol | null = null;
   private activeNavigationId: number | null = null;
   private activeNavigation: Navigation | null = null;
@@ -280,6 +313,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
 
           // Advance bootstrap revision so activeContextEpoch monotonically increments
           this.bootstrapRevision.update((r) => r + 1);
+          this.contextGeneration++;
 
           // Invalidate active in-flight navigation, dialogs, and settle pending transitions
           if (this.activeNavigation !== null) {
@@ -291,6 +325,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
             this.activeNavigation = null;
           }
           this.activeNavigationContext = null;
+          this.pendingTargetIntent = null;
           this.settleActiveIntent(this.activeTransitionToken, false);
           this.isDeleteRowDialogOpen.set(false);
           this.pendingDeleteRow.set(null);
@@ -343,10 +378,46 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
             const rawMode = parsed.queryParams['mode'];
             const targetMode: WorkspaceTabMode = isWorkspaceTabMode(rawMode) ? rawMode : 'boundary';
             this.applyCommittedMode(targetMode);
+
+            const currentNav = this.router.getCurrentNavigation() ?? this.activeNavigation;
+            const extrasInfo = currentNav?.extras?.info;
+            const info = isRecord(extrasInfo) ? extrasInfo : null;
+            const infoToken =
+              typeof info?.['targetIntentToken'] === 'symbol' ? info['targetIntentToken'] : null;
+            const infoMode = isWorkspaceTabMode(info?.['targetMode']) ? info['targetMode'] : null;
+
+            if (
+              infoToken !== null &&
+              infoToken === this.activeTransitionToken &&
+              this.pendingTargetIntent !== null &&
+              this.pendingTargetIntent.token === this.activeTransitionToken &&
+              infoMode === this.pendingTargetIntent.targetMode &&
+              targetMode === this.pendingTargetIntent.targetMode
+            ) {
+              const intent = this.pendingTargetIntent;
+              void (async () => {
+                try {
+                  await this.executeTargetBusinessAction(intent);
+                } finally {
+                  if (this.activeTransitionToken === intent.token) {
+                    this.activeTransitionToken = null;
+                    this.pendingTargetIntent = null;
+                    this.activeNavigationId = null;
+                    this.activeNavigation = null;
+                    this.activeNavigationContext = null;
+                    this.activeDiscardToken = null;
+                    this.capturedContext = null;
+                    this.pendingTransitionResolve = null;
+                  }
+                }
+              })();
+              return;
+            }
           }
           // Mode committed: release active transition reservation ONLY IF this navigation owned it!
           if (isOwned) {
             this.activeTransitionToken = null;
+            this.pendingTargetIntent = null;
             this.activeDiscardToken = null;
             this.activeNavigationId = null;
             this.activeNavigation = null;
@@ -359,6 +430,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
           if (this.activeNavigationId !== null && this.activeNavigationId === event.id) {
             this.settleActiveIntent(this.activeTransitionToken, false);
             this.activeTransitionToken = null;
+            this.pendingTargetIntent = null;
             this.activeDiscardToken = null;
             this.activeNavigationId = null;
             this.activeNavigation = null;
@@ -509,18 +581,32 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   public readonly userShowZones = signal<boolean>(true);
   public readonly userShowRows = signal<boolean>(true);
   public readonly isLegendOpen = signal<boolean>(false);
+  /**
+   * Active open state for the contextual side panel (model binding with map-editor).
+   */
+  public readonly isPanelOpen = signal<boolean>(false);
+  public readonly selectedLayers = signal<string[]>(['boundary', 'zones', 'rows']);
 
-  // Single Effective Visibility Pipeline: Active edit forces layer visible
+  /**
+   * Synchronizes selected map layers from p-multiSelect layer controls dock.
+   *
+   * @param {string[]} layers - Selected layer keys.
+   */
+  public onSelectedLayersChange(layers: string[]): void {
+    this.selectedLayers.set(layers);
+  }
+
+  // Single Effective Visibility Pipeline: Active edit forces layer visible (invisible edit protection)
   public readonly effectiveShowBoundary = computed<boolean>(() => {
-    return this.isBoundaryEditing() || this.userShowBoundary();
+    return this.isBoundaryEditing() || this.selectedLayers().includes('boundary');
   });
 
   public readonly effectiveShowZones = computed<boolean>(() => {
-    return this.isZoneEditing() || this.userShowZones();
+    return this.isZoneEditing() || this.selectedLayers().includes('zones');
   });
 
   public readonly effectiveShowRows = computed<boolean>(() => {
-    return this.isRowEditing() || this.userShowRows();
+    return this.isRowEditing() || this.selectedLayers().includes('rows');
   });
 
   // Lock status (cannot hide active editing layer)
@@ -533,6 +619,70 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   public readonly zoneLockDescriptionId = signal<string>('workspace-zone-lock-desc');
   public readonly rowLockDescriptionId = signal<string>('workspace-row-lock-desc');
 
+  // Authoritative Loaded-Empty Child Creation & Navigation Computed Properties
+  public readonly totalZonesCount = computed<number>(() => this.zoneCoordinator.allZones().length);
+  public readonly hasNoZones = computed<boolean>(
+    () =>
+      this.zoneCoordinator.isAllZonesComplete() &&
+      this.zoneCoordinator.allZonesError() === null &&
+      this.totalZonesCount() === 0,
+  );
+
+  public readonly isRowsLoadingForSelectedZone = computed<boolean>(() => {
+    const selectedZoneId = this.zoneCoordinator.selectedZoneId();
+    if (!selectedZoneId) {
+      return false;
+    }
+    if (this.rowCoordinator.selectedZoneId() !== selectedZoneId) {
+      return true;
+    }
+    return this.rowCoordinator.isLoadingRows();
+  });
+
+  public readonly rowsErrorForSelectedZone = computed<string | null>(() => {
+    const selectedZoneId = this.zoneCoordinator.selectedZoneId();
+    if (!selectedZoneId || this.rowCoordinator.selectedZoneId() !== selectedZoneId) {
+      return null;
+    }
+    return this.rowCoordinator.rowsError();
+  });
+
+  public readonly totalRowsCountForSelectedZone = computed<number>(() => {
+    const selectedZoneId = this.zoneCoordinator.selectedZoneId();
+    const currentOrchardId = this.contextService.orchardId();
+    if (
+      !selectedZoneId ||
+      !currentOrchardId ||
+      this.rowCoordinator.currentOrchardId() !== currentOrchardId ||
+      this.rowCoordinator.selectedZoneId() !== selectedZoneId ||
+      !this.rowCoordinator.isContextValid() ||
+      !this.rowCoordinator.isPageAuthoritative()
+    ) {
+      return 0;
+    }
+    return this.rowCoordinator.totalCount();
+  });
+
+  public readonly hasNoRows = computed<boolean>(() => {
+    const selectedZoneId = this.zoneCoordinator.selectedZoneId();
+    const currentOrchardId = this.contextService.orchardId();
+    if (
+      !selectedZoneId ||
+      !currentOrchardId ||
+      this.rowCoordinator.currentOrchardId() !== currentOrchardId ||
+      this.rowCoordinator.selectedZoneId() !== selectedZoneId ||
+      !this.rowCoordinator.isContextValid() ||
+      !this.rowCoordinator.isPageAuthoritative()
+    ) {
+      return false;
+    }
+    return (
+      !this.rowCoordinator.isLoadingRows() &&
+      this.rowCoordinator.rowsError() === null &&
+      this.rowCoordinator.totalCount() === 0
+    );
+  });
+
   /**
    * Toggles boundary layer visibility preference if not locked by active editing.
    *
@@ -542,7 +692,12 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     if (this.isBoundaryToggleDisabled()) {
       return;
     }
-    this.userShowBoundary.update((v) => !v);
+    const current = this.selectedLayers();
+    if (current.includes('boundary')) {
+      this.selectedLayers.set(current.filter((l) => l !== 'boundary'));
+    } else {
+      this.selectedLayers.set([...current, 'boundary']);
+    }
   }
 
   /**
@@ -554,7 +709,12 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     if (this.isZoneToggleDisabled()) {
       return;
     }
-    this.userShowZones.update((v) => !v);
+    const current = this.selectedLayers();
+    if (current.includes('zones')) {
+      this.selectedLayers.set(current.filter((l) => l !== 'zones'));
+    } else {
+      this.selectedLayers.set([...current, 'zones']);
+    }
   }
 
   /**
@@ -566,7 +726,12 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     if (this.isRowToggleDisabled()) {
       return;
     }
-    this.userShowRows.update((v) => !v);
+    const current = this.selectedLayers();
+    if (current.includes('rows')) {
+      this.selectedLayers.set(current.filter((l) => l !== 'rows'));
+    } else {
+      this.selectedLayers.set([...current, 'rows']);
+    }
   }
 
   /**
@@ -596,7 +761,11 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     }
     const tab = this.activeTab();
     if (tab === 'boundary') {
-      return !this.boundaryCoordinator.isLoading() && !this.boundaryCoordinator.loadError();
+      return (
+        this.boundaryCoordinator.isContextValid() &&
+        !this.boundaryCoordinator.isLoading() &&
+        !this.boundaryCoordinator.loadError()
+      );
     }
     if (tab === 'zones') {
       return (
@@ -935,10 +1104,10 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (this.zoneCoordinator.isAllZonesComplete()) {
-      const firstZone = this.zoneCoordinator.allZones()[0];
-      if (firstZone?.id) {
-        await this.rowCoordinator.setContext(orchardId, firstZone.id);
+    const activeSelectedZoneId = this.zoneCoordinator.selectedZoneId();
+    if (this.zoneCoordinator.isAllZonesComplete() && activeSelectedZoneId) {
+      if (this.zoneCoordinator.allZones().some((z) => z.id === activeSelectedZoneId)) {
+        await this.rowCoordinator.setContext(orchardId, activeSelectedZoneId);
       }
     }
   }
@@ -991,7 +1160,10 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     if (!this.zoneCoordinator.isAllZonesComplete()) {
       return false;
     }
-    if (checkActiveToken && this.activeTransitionToken !== null) {
+    if (
+      checkActiveToken &&
+      (this.activeTransitionToken !== null || this.pendingTargetIntent !== null)
+    ) {
       return false;
     }
     if (this.isDiscardDialogOpen() || this.isDeleteRowDialogOpen()) {
@@ -1189,21 +1361,61 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
         : (navigationId ?? currentNav?.id);
     const navHandle = currentNav ?? null;
 
+    const extrasInfo = currentNav?.extras?.info;
+    const info = isRecord(extrasInfo) ? extrasInfo : null;
+    const markerToken =
+      typeof info?.['targetIntentToken'] === 'symbol' ? info['targetIntentToken'] : null;
+    const markerMode = isWorkspaceTabMode(info?.['targetMode']) ? info['targetMode'] : null;
+    const isPendingMatch =
+      markerToken !== null &&
+      this.pendingTargetIntent !== null &&
+      this.pendingTargetIntent.token === markerToken &&
+      this.pendingTargetIntent.targetMode === markerMode;
+
     if (targetMode && targetMode === this.activeTab()) {
-      return this.isWorkspaceSafeForAdmission(true);
+      if (isPendingMatch) {
+        if (!this.isWorkspaceSafeForAdmission(false)) {
+          return false;
+        }
+        return true;
+      }
+      if (
+        this.activeTransitionToken !== null ||
+        this.pendingTargetIntent !== null ||
+        this.isDiscardDialogOpen() ||
+        !this.isWorkspaceSafeForAdmission(true)
+      ) {
+        return false;
+      }
+      return true;
     }
-    if (!this.isWorkspaceSafeForAdmission(true)) {
-      return false;
+
+    if (isPendingMatch) {
+      if (this.isDiscardDialogOpen()) {
+        return false;
+      }
+      if (!this.isWorkspaceSafeForAdmission(false)) {
+        return false;
+      }
+    } else {
+      if (
+        this.activeTransitionToken !== null ||
+        this.pendingTargetIntent !== null ||
+        this.isDiscardDialogOpen()
+      ) {
+        return false;
+      }
+      if (!this.isWorkspaceSafeForAdmission(true)) {
+        return false;
+      }
     }
-    if (this.activeTransitionToken !== null || this.isDiscardDialogOpen()) {
-      return false;
-    }
+
     if (!this.hasUnsavedChanges()) {
       if (!this.cancelCurrentDraft()) {
         return false;
       }
       // Clean fast-path holds reservation token until NavigationEnd or Cancel/Error
-      const token = Symbol('CleanTransitionToken');
+      const token = isPendingMatch ? markerToken : Symbol('CleanTransitionToken');
       this.activeTransitionToken = token;
       this.activeNavigationId = navId ?? null;
       this.activeNavigation = navHandle;
@@ -1216,7 +1428,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
       return true;
     }
 
-    const token = Symbol('WorkspaceTransitionToken');
+    const token = isPendingMatch ? markerToken : Symbol('WorkspaceTransitionToken');
     this.activeTransitionToken = token;
     this.activeDiscardToken = token;
     this.activeNavigationId = navId ?? null;
@@ -1256,10 +1468,38 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     targetAction: () => void | Promise<void>,
     onReject?: () => void,
     onOpenDialog?: () => void,
+    existingToken?: symbol,
   ): boolean {
-    if (!this.isWorkspaceSafeForAdmission(true)) {
-      onReject?.();
-      return false;
+    const isPendingMatch =
+      existingToken !== undefined &&
+      this.pendingTargetIntent !== null &&
+      this.pendingTargetIntent.token === existingToken;
+
+    if (isPendingMatch) {
+      if (
+        (this.activeTransitionToken !== null && this.activeTransitionToken !== existingToken) ||
+        this.isDiscardDialogOpen()
+      ) {
+        onReject?.();
+        return false;
+      }
+      if (!this.isWorkspaceSafeForAdmission(false)) {
+        onReject?.();
+        return false;
+      }
+    } else {
+      if (
+        this.activeTransitionToken !== null ||
+        this.pendingTargetIntent !== null ||
+        this.isDiscardDialogOpen()
+      ) {
+        onReject?.();
+        return false;
+      }
+      if (!this.isWorkspaceSafeForAdmission(true)) {
+        onReject?.();
+        return false;
+      }
     }
 
     // Clean Fast-Path: if no unsaved changes, execute immediately holding token
@@ -1268,7 +1508,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
         onReject?.();
         return false;
       }
-      const token = Symbol('CleanTransitionToken');
+      const token = existingToken ?? Symbol('CleanTransitionToken');
       this.activeTransitionToken = token;
       this.activeNavigationId = null;
       this.activeNavigation = null;
@@ -1284,6 +1524,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
         } finally {
           if (this.activeTransitionToken === token) {
             this.activeTransitionToken = null;
+            this.pendingTargetIntent = null;
             this.activeNavigationId = null;
             this.activeNavigation = null;
             this.activeNavigationContext = null;
@@ -1294,7 +1535,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     }
 
     // Dirty Draft: open discard confirmation modal dialog
-    const token = Symbol('WorkspaceTransitionToken');
+    const token = existingToken ?? Symbol('WorkspaceTransitionToken');
     this.activeTransitionToken = token;
     this.activeDiscardToken = token;
     this.activeNavigationId = null;
@@ -1324,6 +1565,10 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
    * @param {boolean} outcome - The resolution outcome (true = proceed, false = cancel/unsafe).
    */
   private settleActiveIntent(token: symbol | null, outcome: boolean): void {
+    if (!token || this.activeTransitionToken !== token) {
+      return;
+    }
+
     if (this.activeNavigation !== null) {
       try {
         this.activeNavigation.abort();
@@ -1334,10 +1579,6 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     }
     this.activeNavigationContext = null;
 
-    if (!token || this.activeTransitionToken !== token) {
-      return;
-    }
-
     if (this.activeDiscardToken === token) {
       this.activeDiscardToken = null;
       this.isDiscardDialogOpen.set(false);
@@ -1347,6 +1588,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     this.pendingTransitionAction = null;
     this.pendingTransitionResolve = null;
     this.capturedContext = null;
+    this.pendingTargetIntent = null;
     this.activeTransitionToken = null;
     this.activeNavigationId = null;
 
@@ -1469,6 +1711,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     this.localBoundaryMapMode.set(null);
     this.localZoneMapMode.set(null);
     this.localRowMapMode.set(null);
+    this.isPanelOpen.set(false);
     this.activeTab.set(targetMode);
   }
 
@@ -1530,30 +1773,454 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Handles zone selection on the map.
+   * Executes authoritative business action associated with an intent upon route commitment.
    *
-   * @param {string} zoneId - The clicked zone UUID.
+   * @param {PendingTargetIntent} intent - The target intent to execute.
+   * @returns {Promise<void>}
    */
-  public onMapZoneSelect(zoneId: string): void {
-    if (this.activeTab() === 'zones') {
-      this.requestTransitionWithSafety(async () => {
-        this.incrementRevision();
-        await this.zoneCoordinator.selectZone(zoneId);
-      });
+  /**
+   * Helper verifying that the intent's context stamp and active transition token
+   * strictly match the workspace's authoritative session epoch, orchard, role, and safety.
+   *
+   * @param {PendingTargetIntent} intent - The intent to check.
+   * @returns {boolean} True if intent owner is valid.
+   */
+  private isIntentOwnerValid(intent: PendingTargetIntent): boolean {
+    if (this.isDestroyed) {
+      return false;
+    }
+    if (this.activeTransitionToken !== intent.token) {
+      return false;
+    }
+    if (!this.isWorkspaceSafeForIntentContinuation(intent.token, false)) {
+      return false;
+    }
+    const currentOrchard = this.contextService.orchardId();
+    const currentEpoch = this.authService.sessionEpoch();
+    const currentRole = this.authService.currentRole();
+    const currentState = this.authService.sessionState();
+    if (
+      intent.contextGen !== this.contextGeneration ||
+      intent.epoch !== currentEpoch ||
+      intent.orchardId !== currentOrchard ||
+      intent.role !== currentRole ||
+      currentState !== 'authenticated'
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Executes authoritative business action associated with an intent upon route commitment.
+   *
+   * @param {PendingTargetIntent} intent - The target intent to execute.
+   * @returns {Promise<void>}
+   */
+  private async executeTargetBusinessAction(intent: PendingTargetIntent): Promise<void> {
+    if (!this.isIntentOwnerValid(intent)) {
+      return;
+    }
+
+    if (intent.targetType === 'boundary') {
+      // Clear UI selections via public methods while retaining row parent context
+      await this.zoneCoordinator.selectZone(null);
+      if (!this.isIntentOwnerValid(intent)) {
+        return;
+      }
+      if (this.rowCoordinator.isContextValid()) {
+        const rowOk = await this.rowCoordinator.selectRow(null);
+        if (!rowOk || !this.isIntentOwnerValid(intent)) {
+          return;
+        }
+      }
+    } else if (intent.targetType === 'zone' && intent.targetId) {
+      await this.zoneCoordinator.selectZone(intent.targetId);
+      if (!this.isIntentOwnerValid(intent)) {
+        return;
+      }
+      if (
+        this.zoneCoordinator.selectedZoneId() !== intent.targetId ||
+        this.zoneCoordinator.selectedZone() === null ||
+        this.zoneCoordinator.detailError() !== null ||
+        this.zoneCoordinator.detailLoading()
+      ) {
+        return;
+      }
+      if (this.rowCoordinator.isContextValid()) {
+        const rowOk = await this.rowCoordinator.selectRow(null);
+        if (!rowOk || !this.isIntentOwnerValid(intent)) {
+          return;
+        }
+      }
+      const currentOrchard = this.contextService.orchardId();
+      if (!currentOrchard) {
+        return;
+      }
+      const contextOk = await this.rowCoordinator.setContext(currentOrchard, intent.targetId);
+      if (!contextOk || !this.isIntentOwnerValid(intent)) {
+        return;
+      }
+    } else if (intent.targetType === 'row' && intent.targetId) {
+      const targetZoneId = intent.parentZoneId ?? this.rowCoordinator.selectedZoneId();
+      if (!targetZoneId) {
+        return;
+      }
+      if (this.zoneCoordinator.selectedZoneId() !== targetZoneId) {
+        await this.zoneCoordinator.selectZone(targetZoneId);
+        if (!this.isIntentOwnerValid(intent)) {
+          return;
+        }
+        if (
+          this.zoneCoordinator.selectedZoneId() !== targetZoneId ||
+          this.zoneCoordinator.selectedZone() === null ||
+          this.zoneCoordinator.detailError() !== null ||
+          this.zoneCoordinator.detailLoading()
+        ) {
+          return;
+        }
+      }
+      const currentOrchard = this.contextService.orchardId();
+      if (!currentOrchard) {
+        return;
+      }
+      if (this.rowCoordinator.selectedZoneId() !== targetZoneId) {
+        const contextOk = await this.rowCoordinator.setContext(currentOrchard, targetZoneId);
+        if (!contextOk || !this.isIntentOwnerValid(intent)) {
+          return;
+        }
+      }
+      const selectOk = await this.rowCoordinator.selectRow(intent.targetId);
+      if (!selectOk || !this.isIntentOwnerValid(intent)) {
+        return;
+      }
+      if (
+        this.rowCoordinator.selectedRowId() !== intent.targetId ||
+        this.rowCoordinator.selectedRowDetail() === null ||
+        this.rowCoordinator.detailError() !== null ||
+        this.rowCoordinator.isLoadingDetail() ||
+        !this.rowCoordinator.isPageAuthoritative()
+      ) {
+        return;
+      }
+    }
+
+    if (!this.isIntentOwnerValid(intent)) {
+      return;
+    }
+
+    if (intent.postAction) {
+      await intent.postAction(intent);
+    }
+
+    if (!this.isIntentOwnerValid(intent)) {
+      return;
+    }
+
+    if (intent.isMapOrigin) {
+      this.isPanelOpen.set(true);
     }
   }
 
   /**
-   * Handles row selection on the map.
+   * Requests selection of an entity (boundary, zone, row) and coordinates cross-mode or intra-mode routing.
+   *
+   * @param {Object} options - Selection options.
+   * @param {WorkspaceTabMode} options.targetMode - The destination workspace tab mode.
+   * @param {string} [options.targetId] - Target entity identifier (zoneId, rowId).
+   * @param {'boundary' | 'zone' | 'row'} options.targetType - Target entity type.
+   * @param {string} [options.parentZoneId] - Captured parent zone identifier for row selection.
+   * @param {(intent: PendingTargetIntent) => void | Promise<void>} [options.postAction] - Optional post-selection action (e.g. create child).
+   * @param {boolean} [options.isMapOrigin] - Whether selection originated from direct map interaction.
+   * @returns {Promise<void>}
+   */
+  public async requestEntitySelection(options: {
+    readonly targetMode: WorkspaceTabMode;
+    readonly targetId?: string;
+    readonly targetType: 'boundary' | 'zone' | 'row';
+    readonly parentZoneId?: string;
+    readonly postAction?: (intent: PendingTargetIntent) => void | Promise<void>;
+    readonly isMapOrigin?: boolean;
+  }): Promise<void> {
+    if (
+      this.activeTransitionToken !== null ||
+      this.isDiscardDialogOpen() ||
+      this.pendingTargetIntent !== null ||
+      !this.isWorkspaceSafeForAdmission(true)
+    ) {
+      return;
+    }
+
+    const currentOrchard = this.contextService.orchardId();
+    const currentRole = this.authService.currentRole();
+    if (!currentOrchard || !currentRole) {
+      return;
+    }
+
+    const currentTab = this.activeTab();
+    const token = Symbol('EntitySelectionToken');
+    const intent: PendingTargetIntent = {
+      token,
+      targetMode: options.targetMode,
+      targetId: options.targetId,
+      targetType: options.targetType,
+      parentZoneId: options.parentZoneId,
+      contextGen: this.contextGeneration,
+      epoch: this.authService.sessionEpoch(),
+      orchardId: currentOrchard,
+      role: currentRole,
+      postAction: options.postAction,
+      isMapOrigin: options.isMapOrigin,
+    };
+
+    if (currentTab === options.targetMode) {
+      this.pendingTargetIntent = intent;
+      const accepted = this.requestTransitionWithSafety(
+        async () => {
+          await this.executeTargetBusinessAction(intent);
+        },
+        () => {
+          if (this.pendingTargetIntent === intent) {
+            this.pendingTargetIntent = null;
+          }
+        },
+        undefined,
+        token,
+      );
+      if (!accepted && this.pendingTargetIntent === intent) {
+        this.pendingTargetIntent = null;
+      }
+      return;
+    }
+
+    this.pendingTargetIntent = intent;
+    try {
+      const success = await this.router.navigate(['/orchard/map'], {
+        queryParams: { mode: options.targetMode },
+        info: {
+          targetIntentToken: token,
+          targetMode: options.targetMode,
+        },
+      });
+      if (!success) {
+        if (this.pendingTargetIntent?.token === token) {
+          this.pendingTargetIntent = null;
+        }
+        if (this.activeTransitionToken === token) {
+          this.activeTransitionToken = null;
+        }
+      }
+    } catch {
+      if (this.pendingTargetIntent?.token === token) {
+        this.pendingTargetIntent = null;
+      }
+      if (this.activeTransitionToken === token) {
+        this.activeTransitionToken = null;
+      }
+    }
+  }
+
+  /**
+   * Handles selection of Garden Boundary from workspace entity navigation bar.
+   *
+   * @returns {void}
+   */
+  public onSelectBoundaryFromHeader(): void {
+    void this.requestEntitySelection({
+      targetMode: 'boundary',
+      targetType: 'boundary',
+    });
+  }
+
+  /**
+   * Handles selection of a zone from the workspace entity navigation bar quick-selector dropdown.
+   *
+   * @param {string | null} zoneId - Selected zone identifier.
+   * @returns {void}
+   */
+  public onSelectZoneFromHeader(zoneId: string | null): void {
+    if (!zoneId) {
+      return;
+    }
+    void this.requestEntitySelection({
+      targetMode: 'zones',
+      targetId: zoneId,
+      targetType: 'zone',
+    });
+  }
+
+  /**
+   * Handles boundary selection click on the map.
+   *
+   * @returns {void}
+   */
+  public onMapBoundarySelect(): void {
+    void this.requestEntitySelection({
+      targetMode: 'boundary',
+      targetType: 'boundary',
+      isMapOrigin: true,
+    });
+  }
+
+  /**
+   * Handles zone selection click on the map.
+   *
+   * @param {string} zoneId - The clicked zone UUID.
+   * @returns {void}
+   */
+  public onMapZoneSelect(zoneId: string): void {
+    if (!zoneId) {
+      return;
+    }
+    void this.requestEntitySelection({
+      targetMode: 'zones',
+      targetId: zoneId,
+      targetType: 'zone',
+      isMapOrigin: true,
+    });
+  }
+
+  /**
+   * Handles row selection click on the map.
    *
    * @param {string} rowId - The clicked row UUID.
+   * @returns {void}
    */
   public onMapRowSelect(rowId: string): void {
-    if (this.activeTab() === 'rows') {
-      this.requestTransitionWithSafety(async () => {
-        this.incrementRevision();
-        await this.rowCoordinator.selectRow(rowId);
-      });
+    if (!rowId) {
+      return;
+    }
+    const candidateRow = this.rowCoordinator.rows().find((r) => r.id === rowId);
+    const parentZoneId = candidateRow?.zoneId ?? this.rowCoordinator.selectedZoneId() ?? undefined;
+    if (parentZoneId && !this.zoneCoordinator.allZones().some((z) => z.id === parentZoneId)) {
+      return;
+    }
+    void this.requestEntitySelection({
+      targetMode: 'rows',
+      targetId: rowId,
+      targetType: 'row',
+      parentZoneId,
+      isMapOrigin: true,
+    });
+  }
+
+  /**
+   * Navigates to zones mode and initiates creation of a zone from boundary panel.
+   *
+   * @returns {void}
+   */
+  public onCreateZoneFromBoundary(): void {
+    void this.requestEntitySelection({
+      targetMode: 'zones',
+      targetType: 'zone',
+      postAction: (intent) => {
+        if (!this.isIntentOwnerValid(intent)) {
+          return;
+        }
+        if (!this.zoneCoordinator.isEditing() && !this.zoneCoordinator.isSaveLocked()) {
+          this.zoneCoordinator.startCreate();
+        }
+      },
+    });
+  }
+
+  /**
+   * Navigates to rows mode and initiates creation of a planting row from zone panel.
+   *
+   * @returns {void}
+   */
+  public onCreateRowFromZone(): void {
+    const selectedZoneId = this.zoneCoordinator.selectedZoneId();
+    if (!selectedZoneId) {
+      return;
+    }
+    void this.requestEntitySelection({
+      targetMode: 'rows',
+      targetType: 'row',
+      parentZoneId: selectedZoneId,
+      postAction: async (intent) => {
+        if (!this.isIntentOwnerValid(intent)) {
+          return;
+        }
+        const orchardId = this.contextService.orchardId();
+        if (!orchardId || orchardId !== intent.orchardId) {
+          return;
+        }
+        if (this.rowCoordinator.selectedZoneId() !== selectedZoneId) {
+          const ok = await this.rowCoordinator.setContext(orchardId, selectedZoneId);
+          if (!ok || !this.isIntentOwnerValid(intent)) {
+            return;
+          }
+        }
+        if (this.rowCoordinator.selectedZoneId() !== selectedZoneId) {
+          return;
+        }
+        if (!this.isIntentOwnerValid(intent)) {
+          return;
+        }
+        if (!this.rowCoordinator.isEditing() && !this.rowCoordinator.isSaveLocked()) {
+          this.localRowMapMode.set(null);
+          this.latestMapValidation.set(null);
+          this.rowCoordinator.startCreate();
+        }
+      },
+    });
+  }
+
+  /**
+   * Navigates to rows mode to view rows for the selected zone from zone panel.
+   *
+   * @param {string} [zoneId] - Optional zone identifier to view rows for.
+   * @returns {void}
+   */
+  public onViewRowsFromZone(zoneId?: string): void {
+    const selectedZoneId = zoneId ?? this.zoneCoordinator.selectedZoneId();
+    if (!selectedZoneId) {
+      return;
+    }
+    void this.requestEntitySelection({
+      targetMode: 'rows',
+      targetType: 'row',
+      parentZoneId: selectedZoneId,
+      postAction: async (intent) => {
+        if (!this.isIntentOwnerValid(intent)) {
+          return;
+        }
+        const orchardId = this.contextService.orchardId();
+        if (!orchardId || orchardId !== intent.orchardId) {
+          return;
+        }
+        if (this.rowCoordinator.selectedZoneId() !== selectedZoneId) {
+          const ok = await this.rowCoordinator.setContext(orchardId, selectedZoneId);
+          if (!ok || !this.isIntentOwnerValid(intent)) {
+            return;
+          }
+        }
+        if (this.rowCoordinator.selectedZoneId() !== selectedZoneId) {
+          return;
+        }
+      },
+    });
+  }
+
+  /**
+   * Retries loading rows for the selected zone from zone panel.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onRetryRowsFromZone(): Promise<void> {
+    if (!this.isWorkspaceSafeForAdmission(true)) {
+      return;
+    }
+    const selectedZoneId = this.zoneCoordinator.selectedZoneId();
+    const orchardId = this.contextService.orchardId();
+    if (!selectedZoneId || !orchardId) {
+      return;
+    }
+    if (this.rowCoordinator.selectedZoneId() !== selectedZoneId) {
+      await this.rowCoordinator.setContext(orchardId, selectedZoneId);
+    } else {
+      await this.rowCoordinator.retryLoadRows();
     }
   }
 

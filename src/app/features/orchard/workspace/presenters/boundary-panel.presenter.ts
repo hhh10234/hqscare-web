@@ -5,6 +5,7 @@ import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
 import { MessageModule } from 'primeng/message';
 import { GeometryValidationResult } from '../workspace-transition.gate';
+import { GeometryErrorFormatPipe } from '../geometry-error-format.pipe';
 
 /**
  * Presenter component for the boundary details, configuration metrics,
@@ -15,7 +16,14 @@ import { GeometryValidationResult } from '../workspace-transition.gate';
 @Component({
   selector: 'app-boundary-panel',
   standalone: true,
-  imports: [CommonModule, TranslatePipe, ButtonModule, TagModule, MessageModule],
+  imports: [
+    CommonModule,
+    TranslatePipe,
+    ButtonModule,
+    TagModule,
+    MessageModule,
+    GeometryErrorFormatPipe,
+  ],
   templateUrl: './boundary-panel.presenter.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -34,12 +42,24 @@ export class BoundaryPanelPresenter {
   public readonly vertexCount = input<number>(0);
   public readonly holeCount = input<number>(0);
   public readonly isAdmissionLocked = input<boolean>(false);
+  public readonly hasNoZones = input<boolean>(false);
+  public readonly totalZonesCount = input<number>(0);
 
   // Outputs
   public readonly save = output<void>();
   public readonly cancelEdit = output<void>();
   public readonly startEdit = output<void>();
   public readonly reload = output<void>();
+  public readonly createZone = output<void>();
+
+  /**
+   * Emits the createZone event to initiate creating a new zone.
+   */
+  public onCreateZone(): void {
+    if (!this.isSaveLocked() && !this.isAdmissionLocked()) {
+      this.createZone.emit();
+    }
+  }
 
   /**
    * Emits the save event when the user confirms boundary changes.

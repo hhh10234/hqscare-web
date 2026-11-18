@@ -1,9 +1,9 @@
 import Feature from 'ol/Feature';
 import LineString from 'ol/geom/LineString';
 import Point from 'ol/geom/Point';
-import SimpleGeometry from 'ol/geom/SimpleGeometry';
 import Draw, { DrawEvent } from 'ol/interaction/Draw';
 import Map from 'ol/Map';
+import { fromLonLat, toLonLat } from 'ol/proj';
 import View from 'ol/View';
 import {
   CanonicalVertex,
@@ -143,31 +143,32 @@ describe('PlantingRowLineController', () => {
       selectedId = id;
     });
 
+    const origin = fromLonLat([106.0, 10.0]);
+    vi.spyOn(map, 'getCoordinateFromPixel').mockImplementation((px: number[]) => [
+      origin[0] + px[0],
+      origin[1] + px[1],
+    ]);
+    vi.spyOn(map, 'getPixelFromCoordinate').mockImplementation((coord: number[]) => [
+      coord[0] - origin[0],
+      coord[1] - origin[1],
+    ]);
+
+    const toPt = (x: number, y: number): [number, number] => {
+      const coord = toLonLat([origin[0] + x, origin[1] + y]);
+      return [coord[0] ?? 0, coord[1] ?? 0];
+    };
+
     const sampleRows: RowItemModel[] = [
       {
         id: 'row-target',
         zoneId: 'zone-1',
         rowCode: 'R-01',
         rowName: 'Target Row',
-        coordinates: [
-          [0, 0],
-          [1, 1],
-        ],
+        coordinates: [toPt(90, 100), toPt(110, 100)],
         rowVersion: 'v1',
       },
     ];
     controller.updatePageRows(sampleRows, null);
-
-    // Mock forEachFeatureAtPixel to simulate hitting row-target
-    vi.spyOn(map, 'forEachFeatureAtPixel').mockImplementation((pixel, callback) => {
-      const pageRowsLayer = controller.getPageRowsLayer();
-      const geom = new Point([0, 0]);
-      const feature = new Feature({ id: 'row-target', geometry: geom });
-      if (typeof callback === 'function') {
-        return callback(feature, pageRowsLayer, geom);
-      }
-      return feature;
-    });
 
     const mockEvt = {
       pixel: [100, 100],
@@ -627,17 +628,8 @@ describe('PlantingRowLineController', () => {
     ];
     controller.updatePageRows(sampleRows, null);
 
-    // Mock forEachFeatureAtPixel to simulate hitting the row feature
-    const feature = controller.getPageRowsLayer().getSource()?.getFeatureById('row-hidden-test');
-    vi.spyOn(map, 'forEachFeatureAtPixel').mockImplementation((_pixel, callback) => {
-      if (feature && typeof callback === 'function') {
-        const geom = feature.getGeometry();
-        if (geom instanceof SimpleGeometry) {
-          return callback(feature, controller.getPageRowsLayer(), geom);
-        }
-      }
-      return undefined;
-    });
+    // Mock computePixelDistanceToLine to simulate hitting the row feature within 8px tolerance
+    vi.spyOn(controller, 'computePixelDistanceToLine').mockReturnValue(3);
 
     // When rows layer is hidden
     controller.setRowsVisibility(false);
@@ -688,5 +680,71 @@ describe('PlantingRowLineController', () => {
     const handleStyle = styleArr[1];
     const circle = handleStyle?.getImage();
     expect(circle).toBeDefined();
+  });
+
+  it('should define LINE_HIT_TOLERANCE_PX as exactly 8 CSS pixels', () => {
+    expect(PlantingRowLineController.LINE_HIT_TOLERANCE_PX).toBe(8);
+  });
+
+  it('should find closest hit row within 8px tolerance and apply stable tie-break', () => {
+    map.setSize([800, 600]);
+
+    const origin = fromLonLat([106.0, 10.0]);
+    vi.spyOn(map, 'getCoordinateFromPixel').mockImplementation((px: number[]) => [
+      origin[0] + px[0],
+      origin[1] + px[1],
+    ]);
+    vi.spyOn(map, 'getPixelFromCoordinate').mockImplementation((coord: number[]) => [
+      coord[0] - origin[0],
+      coord[1] - origin[1],
+    ]);
+
+    const toPt = (x: number, y: number): [number, number] => {
+      const coord = toLonLat([origin[0] + x, origin[1] + y]);
+      return [coord[0] ?? 0, coord[1] ?? 0];
+    };
+
+    // Add two parallel rows:
+    // row-b at y = 100
+    // row-a at y = 110
+    const sampleRows: RowItemModel[] = [
+      {
+        id: 'row-b',
+        zoneId: 'zone-1',
+        rowCode: 'ROW-B',
+        rowName: 'Row B',
+        coordinates: [toPt(100, 100), toPt(200, 100)],
+        rowVersion: 'v1',
+      },
+      {
+        id: 'row-a',
+        zoneId: 'zone-1',
+        rowCode: 'ROW-A',
+        rowName: 'Row A',
+        coordinates: [toPt(100, 110), toPt(200, 110)],
+        rowVersion: 'v1',
+      },
+    ];
+    controller.updatePageRows(sampleRows, null);
+
+    // Case 1: row-b is closer (3px) than row-a (7px), both <= 8px -> row-b wins
+    let hit = controller.findHitRowFeature({ pixel: [150, 103] });
+    expect(hit?.get('id')).toBe('row-b');
+
+    // Case 2: row-a is closer (3px) than row-b (7px), both <= 8px -> row-a wins
+    hit = controller.findHitRowFeature({ pixel: [150, 107] });
+    expect(hit?.get('id')).toBe('row-a');
+
+    // Case 3: Tied distance (|diff| = 0 < 0.5px) at y = 105 (5px to both) -> alphanumeric ID wins ('row-a' before 'row-b')
+    hit = controller.findHitRowFeature({ pixel: [150, 105] });
+    expect(hit?.get('id')).toBe('row-a');
+
+    // Case 4: 8px tolerance inclusive test: click at [150, 118] (dist to row-a = 8px <= 8px, dist to row-b = 18px > 8px) -> row-a wins
+    hit = controller.findHitRowFeature({ pixel: [150, 118] });
+    expect(hit?.get('id')).toBe('row-a');
+
+    // Case 5: Distance > 8px (outside tolerance): click at [150, 119] (dist to row-a = 9px > 8px, dist to row-b = 19px > 8px) -> returns null
+    hit = controller.findHitRowFeature({ pixel: [150, 119] });
+    expect(hit).toBeNull();
   });
 });
