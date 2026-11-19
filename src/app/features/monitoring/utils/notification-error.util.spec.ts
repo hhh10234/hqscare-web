@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { SessionDiscardedError, WaiterTimeoutError } from '@core/auth/utils/auth-errors.util';
 import { HandledHttpError, ValidationErrors } from '@core/http/utils/http-error.util';
 import { normalizeNotificationError } from './notification-error.util';
@@ -145,6 +146,103 @@ describe('normalizeNotificationError', () => {
         errorCode: 'TOP_CODE',
         traceId: 'top-trace',
       });
+    });
+  });
+
+  describe('HttpErrorResponse', () => {
+    it('retains transport status 500 when conflicting problem body has 400', () => {
+      const error = new HttpErrorResponse({
+        status: 500,
+        error: { status: 400, errorCode: 'BODY_ERR', traceId: 'body-trace' },
+      });
+
+      const result = normalizeNotificationError(error);
+
+      expect(result).toEqual({
+        kind: 'http',
+        status: 500,
+        errorCode: 'BODY_ERR',
+        traceId: 'body-trace',
+      });
+    });
+
+    it('handles status 0 and parses string problem payload safely', () => {
+      const errorWithJsonString = new HttpErrorResponse({
+        status: 404,
+        error: JSON.stringify({ errorCode: 'NOT_FOUND', traceId: 'trace-404' }),
+      });
+      expect(normalizeNotificationError(errorWithJsonString)).toEqual({
+        kind: 'http',
+        status: 404,
+        errorCode: 'NOT_FOUND',
+        traceId: 'trace-404',
+      });
+
+      const errorWithBrokenJson = new HttpErrorResponse({
+        status: 0,
+        error: '{broken-json',
+      });
+      expect(normalizeNotificationError(errorWithBrokenJson)).toEqual({
+        kind: 'http',
+        status: 0,
+        errorCode: null,
+        traceId: null,
+      });
+    });
+
+    it('normalizes out-of-bounds transport status to null', () => {
+      const error = new HttpErrorResponse({
+        status: 600,
+        error: { errorCode: 'ERR_600' },
+      });
+      expect(normalizeNotificationError(error)).toEqual({
+        kind: 'http',
+        status: null,
+        errorCode: 'ERR_600',
+        traceId: null,
+      });
+    });
+  });
+
+  describe('Standalone ProblemDetails', () => {
+    it('extracts valid status boundaries 100 and 599 and metadata', () => {
+      expect(
+        normalizeNotificationError({
+          status: 100,
+          errorCode: 'CONTINUE',
+          traceId: 'trace-100',
+        }),
+      ).toEqual({
+        kind: 'http',
+        status: 100,
+        errorCode: 'CONTINUE',
+        traceId: 'trace-100',
+      });
+
+      expect(
+        normalizeNotificationError({
+          status: 599,
+          detail: 'Gateway timeout',
+        }),
+      ).toEqual({
+        kind: 'http',
+        status: 599,
+        errorCode: null,
+        traceId: null,
+      });
+    });
+
+    it('normalizes missing, non-integer, zero, or out-of-bounds status to null without inventing 400', () => {
+      const invalidStatuses = [undefined, null, 0, -1, 400.5, 600, '400', NaN, Infinity];
+      for (const status of invalidStatuses) {
+        const payload = { status, detail: 'Problem detail', errorCode: 'SAMPLE' };
+        expect(normalizeNotificationError(payload)).toEqual({
+          kind: 'http',
+          status: null,
+          errorCode: 'SAMPLE',
+          traceId: null,
+        });
+      }
     });
   });
 
