@@ -10,6 +10,7 @@ import type { NotificationStateSnapshot } from '../models/notification-state.mod
 import { resolveNotificationQueryIntent } from '../utils/notification-intent.util';
 import {
   createIdleNotificationSnapshot,
+  transitionToError,
   transitionToLoading,
   transitionToSuccess,
 } from '../utils/notification-state.util';
@@ -39,8 +40,16 @@ export type BeginLoadOutcome =
 export type { SettleOutcome };
 
 /**
- * Reactive load store managing notification queries, pagination, and loading states
- * for the primary successful list lifecycle of the monitoring notifications feature.
+ * Detailed outcome of settling a load request with an error.
+ */
+export type SettleRawErrorOutcome =
+  | { readonly kind: 'error'; readonly error: NotificationError }
+  | { readonly kind: 'discarded' }
+  | { readonly kind: 'unauthorized' };
+
+/**
+ * Reactive load store managing notification queries, pagination, loading, and error states
+ * for the notifications feature.
  */
 @Injectable()
 export class NotificationsLoadStore implements OnDestroy {
@@ -68,6 +77,9 @@ export class NotificationsLoadStore implements OnDestroy {
   );
   readonly loading: Signal<boolean> = computed(() =>
     this.isAuthorized() ? this._snapshot().loading : false,
+  );
+  readonly error: Signal<NotificationError | null> = computed(() =>
+    this.isAuthorized() ? this._snapshot().error : null,
   );
   readonly filter: Signal<NotificationFilter> = computed(() => this._snapshot().filter);
   readonly pageNumber: Signal<number> = computed(() => this._snapshot().pageNumber);
@@ -126,6 +138,45 @@ export class NotificationsLoadStore implements OnDestroy {
     }
     this._snapshot.set(transitionToSuccess(this._snapshot(), page));
     return 'accepted';
+  }
+
+  /**
+   * Settles a pending load request with an error after running guarded normalization.
+   *
+   * @param ticket - The immutable load ticket created during beginLoad.
+   * @param rawError - The unknown raw error payload from the transport layer.
+   * @param normalize - Pure synchronous callback normalizing the raw error into a domain error.
+   * @returns Detailed outcome of error settlement with normalized error or discarded/unauthorized kind.
+   */
+  settleRawError(
+    ticket: LoadRequestTicket,
+    rawError: unknown,
+    normalize: (raw: unknown) => NotificationError,
+  ): SettleRawErrorOutcome {
+    if (
+      this._isDestroyed ||
+      this._snapshot().contextToken !== ticket.contextToken ||
+      this._requestGeneration !== ticket.generation
+    ) {
+      return { kind: 'discarded' };
+    }
+    if (!this.isAuthorized()) {
+      return { kind: 'unauthorized' };
+    }
+
+    const error = normalize(rawError);
+    if (error.kind === 'discarded') {
+      this._snapshot.set({
+        ...this._snapshot(),
+        loading: false,
+        notificationsPage: null,
+        error: null,
+      });
+      return { kind: 'discarded' };
+    }
+
+    this._snapshot.set(transitionToError(this._snapshot(), error));
+    return { kind: 'error', error };
   }
 
   /**

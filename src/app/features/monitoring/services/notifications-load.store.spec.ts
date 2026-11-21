@@ -1,8 +1,9 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PaginatedListOfNotificationDto } from '@api/models/paginated-list-of-notification-dto';
 import { AuthService } from '@core/auth/auth.service';
+import type { NotificationError } from '../models/notification-error.model';
 import { type BeginLoadOutcome, NotificationsLoadStore } from './notifications-load.store';
 
 const samplePage: PaginatedListOfNotificationDto = {
@@ -207,6 +208,246 @@ describe('NotificationsLoadStore (Primary Lifecycle 3A)', () => {
       const { ticket } = requireProceed(store.beginLoad());
       store.ngOnDestroy();
       expect(store.settleSuccess(ticket, samplePage)).toBe('discarded');
+    });
+  });
+
+  describe('error settlement (3B Lifecycle)', () => {
+    const dummyHttpError: NotificationError = {
+      kind: 'http',
+      status: 500,
+      errorCode: 'INTERNAL_ERROR',
+      traceId: 'trace-123',
+    };
+    const dummyDiscardedError: NotificationError = {
+      kind: 'discarded',
+    };
+
+    it('settles error and updates error signal while resetting loading and page', () => {
+      const { ticket } = requireProceed(
+        store.beginLoad({ kind: 'load', filter: 'Read', pageNumber: 3, pageSize: 15 }),
+      );
+      expect(store.loading()).toBe(true);
+      expect(store.filter()).toBe('Read');
+      expect(store.pageNumber()).toBe(3);
+      expect(store.pageSize()).toBe(15);
+
+      const normalize = vi
+        .fn<(raw: unknown) => NotificationError>()
+        .mockReturnValue(dummyHttpError);
+      const rawErr = new Error('Transport failure');
+
+      const outcome = store.settleRawError(ticket, rawErr, normalize);
+      expect(outcome).toEqual({ kind: 'error', error: dummyHttpError });
+      if (outcome.kind === 'error') {
+        expect(outcome.error).toBe(dummyHttpError);
+      }
+      expect(normalize).toHaveBeenCalledTimes(1);
+      expect(normalize).toHaveBeenCalledWith(rawErr);
+
+      expect(store.loading()).toBe(false);
+      expect(store.notificationsPage()).toBeNull();
+      expect(store.error()).toBe(dummyHttpError);
+      expect(store.filter()).toBe('Read');
+      expect(store.pageNumber()).toBe(3);
+      expect(store.pageSize()).toBe(15);
+    });
+
+    it('settles discarded error by resetting loading, page, and error while returning discarded', () => {
+      const { ticket } = requireProceed(store.beginLoad());
+      expect(store.loading()).toBe(true);
+
+      const normalize = vi
+        .fn<(raw: unknown) => NotificationError>()
+        .mockReturnValue(dummyDiscardedError);
+      const rawErr = new Error('Session discarded');
+
+      const outcome = store.settleRawError(ticket, rawErr, normalize);
+      expect(outcome).toEqual({ kind: 'discarded' });
+      expect(normalize).toHaveBeenCalledTimes(1);
+      expect(normalize).toHaveBeenCalledWith(rawErr);
+
+      expect(store.loading()).toBe(false);
+      expect(store.notificationsPage()).toBeNull();
+      expect(store.error()).toBeNull();
+    });
+
+    it('discards stale error from older generation while newer request is pending or accepted', () => {
+      const { ticket: ticket1 } = requireProceed(store.beginLoad());
+      const { ticket: ticket2 } = requireProceed(store.beginLoad());
+
+      const normalize = vi
+        .fn<(raw: unknown) => NotificationError>()
+        .mockReturnValue(dummyHttpError);
+      const rawErr = {
+        get message(): string {
+          throw new Error('Raw error property should not be accessed on stale ticket');
+        },
+      };
+
+      // Older ticket1 arrives while ticket2 is pending
+      expect(store.settleRawError(ticket1, rawErr, normalize)).toEqual({ kind: 'discarded' });
+      expect(normalize).not.toHaveBeenCalled();
+      expect(store.loading()).toBe(true);
+      expect(store.error()).toBeNull();
+
+      // Settle newer ticket2 with success
+      expect(store.settleSuccess(ticket2, samplePage)).toBe('accepted');
+      expect(store.notificationsPage()).toBe(samplePage);
+      expect(store.loading()).toBe(false);
+      expect(store.error()).toBeNull();
+
+      // Late ticket1 arrives after ticket2 has already settled with success
+      expect(store.settleRawError(ticket1, rawErr, normalize)).toEqual({ kind: 'discarded' });
+      expect(normalize).not.toHaveBeenCalled();
+      expect(store.notificationsPage()).toBe(samplePage);
+      expect(store.error()).toBeNull();
+    });
+
+    describe('auth transitions and error state invalidation', () => {
+      const ERROR_TRANSITIONS = [
+        {
+          name: 'intermediate checking',
+          s1: () => sessionState.set('checking'),
+          s2: () => sessionState.set('authenticated'),
+        },
+        {
+          name: 'role A -> B -> A',
+          s1: () => role.set('OrchardOwner'),
+          s2: () => role.set('CooperativeRepresentative'),
+        },
+        {
+          name: 'epoch advance',
+          s1: () => sessionEpoch.set(2),
+          s2: () => sessionEpoch.set(2),
+        },
+      ] as const;
+
+      it.each(ERROR_TRANSITIONS)(
+        'resets active error and discards in-flight error ticket on $name',
+        ({ s1, s2 }) => {
+          const { ticket } = requireProceed(store.beginLoad());
+          const normalize = vi
+            .fn<(raw: unknown) => NotificationError>()
+            .mockReturnValue(dummyHttpError);
+          expect(store.settleRawError(ticket, new Error('err'), normalize)).toEqual({
+            kind: 'error',
+            error: dummyHttpError,
+          });
+          expect(store.error()).toBe(dummyHttpError);
+
+          s1();
+          expect(store.error()).toBeNull();
+          expect(store.loading()).toBe(false);
+
+          s2();
+          expect(store.error()).toBeNull();
+          expect(store.loading()).toBe(false);
+
+          const lateNormalize = vi
+            .fn<(raw: unknown) => NotificationError>()
+            .mockReturnValue(dummyHttpError);
+          expect(store.settleRawError(ticket, new Error('late'), lateNormalize)).toEqual({
+            kind: 'discarded',
+          });
+          expect(lateNormalize).not.toHaveBeenCalled();
+          expect(store.error()).toBeNull();
+        },
+      );
+    });
+
+    it('discards old error ticket on anonymous session without invoking normalize', () => {
+      const { ticket } = requireProceed(store.beginLoad());
+      sessionState.set('anonymous');
+
+      const normalize = vi
+        .fn<(raw: unknown) => NotificationError>()
+        .mockReturnValue(dummyHttpError);
+      expect(store.settleRawError(ticket, new Error('fail'), normalize)).toEqual({
+        kind: 'discarded',
+      });
+      expect(normalize).not.toHaveBeenCalled();
+      expect(store.error()).toBeNull();
+    });
+
+    it('discards in-flight error ticket after ngOnDestroy without invoking normalize', () => {
+      const { ticket } = requireProceed(store.beginLoad());
+      store.ngOnDestroy();
+
+      const normalize = vi
+        .fn<(raw: unknown) => NotificationError>()
+        .mockReturnValue(dummyHttpError);
+      expect(store.settleRawError(ticket, new Error('destroy'), normalize)).toEqual({
+        kind: 'discarded',
+      });
+      expect(normalize).not.toHaveBeenCalled();
+    });
+
+    it('preserves pending load ticket and active error across invalid query intents', () => {
+      const { ticket } = requireProceed(store.beginLoad({ kind: 'set-filter', filter: 'Unread' }));
+      expect(store.loading()).toBe(true);
+
+      // Invalid query intent (pageNumber 0 is invalid)
+      const invalid = store.beginLoad({ kind: 'set-page', pageNumber: 0 });
+      expect(invalid.kind).toBe('invalid');
+      expect(store.loading()).toBe(true);
+      expect(store.filter()).toBe('Unread');
+
+      // Original in-flight ticket can still settle error
+      const normalize = vi
+        .fn<(raw: unknown) => NotificationError>()
+        .mockReturnValue(dummyHttpError);
+      expect(store.settleRawError(ticket, new Error('transport fail'), normalize)).toEqual({
+        kind: 'error',
+        error: dummyHttpError,
+      });
+      expect(store.error()).toBe(dummyHttpError);
+      expect(store.loading()).toBe(false);
+
+      // Subsequent invalid intent preserves populated error
+      const invalid2 = store.beginLoad({ kind: 'set-page', pageNumber: -1 });
+      expect(invalid2.kind).toBe('invalid');
+      expect(store.error()).toBe(dummyHttpError);
+      expect(store.loading()).toBe(false);
+
+      // Genuine beginLoad clears error and enters loading
+      const proceed = requireProceed(store.beginLoad({ kind: 'load' }));
+      expect(store.error()).toBeNull();
+      expect(store.loading()).toBe(true);
+      expect(store.settleSuccess(proceed.ticket, samplePage)).toBe('accepted');
+    });
+
+    it('clear resets error state while preserving query parameters and invalidating ticket', () => {
+      const { ticket } = requireProceed(store.beginLoad({ kind: 'set-filter', filter: 'Read' }));
+      const normalize = vi
+        .fn<(raw: unknown) => NotificationError>()
+        .mockReturnValue(dummyHttpError);
+      expect(store.settleRawError(ticket, new Error('fail'), normalize)).toEqual({
+        kind: 'error',
+        error: dummyHttpError,
+      });
+      expect(store.error()).toBe(dummyHttpError);
+      expect(store.filter()).toBe('Read');
+
+      store.clear();
+      expect(store.error()).toBeNull();
+      expect(store.filter()).toBe('Read');
+      expect(store.loading()).toBe(false);
+
+      expect(store.settleRawError(ticket, new Error('late'), normalize)).toEqual({
+        kind: 'discarded',
+      });
+    });
+
+    it('propagates exception when normalize callback throws without writing erroneous state', () => {
+      const { ticket } = requireProceed(store.beginLoad());
+      const normalizeErr = new Error('Normalizer unexpected crash');
+      const normalize = vi.fn<(raw: unknown) => NotificationError>().mockImplementation(() => {
+        throw normalizeErr;
+      });
+
+      expect(() => store.settleRawError(ticket, 'raw', normalize)).toThrow(normalizeErr);
+      expect(store.loading()).toBe(true);
+      expect(store.error()).toBeNull();
     });
   });
 });
