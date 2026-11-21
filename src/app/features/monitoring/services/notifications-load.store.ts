@@ -14,6 +14,7 @@ import {
   transitionToLoading,
   transitionToSuccess,
 } from '../utils/notification-state.util';
+import { NotificationReadBarrier } from './notification-read-barrier';
 import type { SettleOutcome } from './notifications-refresh-cycle.executor';
 
 /**
@@ -22,6 +23,7 @@ import type { SettleOutcome } from './notifications-refresh-cycle.executor';
 export interface LoadRequestTicket {
   readonly contextToken: object;
   readonly generation: number;
+  readonly dispatchRevision: number;
 }
 
 /**
@@ -48,12 +50,13 @@ export type SettleRawErrorOutcome =
   | { readonly kind: 'unauthorized' };
 
 /**
- * Reactive load store managing notification queries, pagination, loading, and error states
+ * Reactive load store managing notification queries, pagination, loading, error, and read confirmation barrier states
  * for the notifications feature.
  */
 @Injectable()
 export class NotificationsLoadStore implements OnDestroy {
   private readonly _auth = inject(AuthService);
+  private readonly _readBarrier = new NotificationReadBarrier();
 
   private readonly _authTuple = computed(() => ({
     state: this._auth.sessionState(),
@@ -66,7 +69,10 @@ export class NotificationsLoadStore implements OnDestroy {
     NotificationStateSnapshot
   >({
     source: () => this._authTuple(),
-    computation: () => createIdleNotificationSnapshot(),
+    computation: () => {
+      this._readBarrier.reset();
+      return createIdleNotificationSnapshot();
+    },
   });
 
   private _requestGeneration = 0;
@@ -105,7 +111,10 @@ export class NotificationsLoadStore implements OnDestroy {
     }
     const generation = ++this._requestGeneration;
     const contextToken = this._snapshot().contextToken;
-    const ticket: LoadRequestTicket = { contextToken, generation };
+    const dispatchRevision = this._readBarrier.confirmationRevision;
+    const ticket: LoadRequestTicket = { contextToken, generation, dispatchRevision };
+
+    this._readBarrier.beginDispatch(dispatchRevision);
 
     this._snapshot.set(
       transitionToLoading(
@@ -119,7 +128,7 @@ export class NotificationsLoadStore implements OnDestroy {
   }
 
   /**
-   * Settles a pending load request with successful paginated notification data.
+   * Settles a pending load request with successful paginated notification data, applying confirmed reads overlay.
    *
    * @param ticket - The immutable load ticket created during beginLoad.
    * @param page - The paginated notification list DTO received from the backend.
@@ -136,7 +145,11 @@ export class NotificationsLoadStore implements OnDestroy {
     if (!this.isAuthorized()) {
       return 'unauthorized';
     }
-    this._snapshot.set(transitionToSuccess(this._snapshot(), page));
+
+    const overlayedPage = this._readBarrier.applyOverlay(page, ticket.dispatchRevision);
+    this._readBarrier.clearActiveDispatch(ticket.dispatchRevision);
+
+    this._snapshot.set(transitionToSuccess(this._snapshot(), overlayedPage));
     return 'accepted';
   }
 
@@ -164,6 +177,8 @@ export class NotificationsLoadStore implements OnDestroy {
       return { kind: 'unauthorized' };
     }
 
+    this._readBarrier.clearActiveDispatch(ticket.dispatchRevision);
+
     const error = normalize(rawError);
     if (error.kind === 'discarded') {
       this._snapshot.set({
@@ -180,12 +195,54 @@ export class NotificationsLoadStore implements OnDestroy {
   }
 
   /**
-   * Resets active loading and page state while preserving query parameters and context.
+   * Confirms a read acknowledgement for a specific notification ID, immutably updating snapshot items if present.
+   *
+   * @param notificationId - Unique identifier of the confirmed notification.
+   * @param isRead - Read status confirmed by the server response.
+   */
+  confirmItemRead(notificationId: string, isRead: boolean): void {
+    if (this._isDestroyed || !this.isAuthorized()) {
+      return;
+    }
+
+    const currentSnapshot = this._snapshot();
+    this._readBarrier.recordConfirmation(notificationId, isRead);
+
+    const currentPage = currentSnapshot.notificationsPage;
+    if (!currentPage || !currentPage.items || currentPage.items.length === 0) {
+      this._readBarrier.prune();
+      return;
+    }
+
+    const itemIndex = currentPage.items.findIndex((item) => item.id === notificationId);
+    if (itemIndex === -1 || currentPage.items[itemIndex].isRead === isRead) {
+      this._readBarrier.prune();
+      return;
+    }
+
+    const updatedItems = [...currentPage.items];
+    updatedItems[itemIndex] = { ...updatedItems[itemIndex], isRead };
+    const updatedPage: PaginatedListOfNotificationDto = {
+      ...currentPage,
+      items: updatedItems,
+    };
+
+    this._snapshot.set({
+      ...currentSnapshot,
+      notificationsPage: updatedPage,
+    });
+
+    this._readBarrier.prune();
+  }
+
+  /**
+   * Resets active loading, page, and error state while preserving query parameters and context.
    */
   clear(): void {
     if (this._isDestroyed) {
       return;
     }
+    this._readBarrier.reset();
     this._requestGeneration++;
     this._snapshot.set({
       ...this._snapshot(),
@@ -202,6 +259,7 @@ export class NotificationsLoadStore implements OnDestroy {
     if (this._isDestroyed) {
       return;
     }
+    this._readBarrier.reset();
     this._isDestroyed = true;
     this._requestGeneration++;
   }

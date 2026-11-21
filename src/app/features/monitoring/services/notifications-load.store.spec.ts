@@ -1,9 +1,10 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PaginatedListOfNotificationDto } from '@api/models/paginated-list-of-notification-dto';
 import { AuthService } from '@core/auth/auth.service';
 import type { NotificationError } from '../models/notification-error.model';
+import { NotificationReadBarrier } from './notification-read-barrier';
 import { type BeginLoadOutcome, NotificationsLoadStore } from './notifications-load.store';
 
 const samplePage: PaginatedListOfNotificationDto = {
@@ -448,6 +449,286 @@ describe('NotificationsLoadStore (Primary Lifecycle 3A)', () => {
       expect(() => store.settleRawError(ticket, 'raw', normalize)).toThrow(normalizeErr);
       expect(store.loading()).toBe(true);
       expect(store.error()).toBeNull();
+    });
+  });
+
+  describe('read confirmation barrier (3C Lifecycle)', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    function createSamplePageWithItems(
+      items: { id: string; isRead: boolean }[],
+    ): PaginatedListOfNotificationDto {
+      return {
+        items: items.map((item) => ({
+          id: item.id,
+          isRead: item.isRead,
+          content: 'Test content ' + item.id,
+          createdAt: '2026-11-14T00:00:00Z',
+          eventType: 'System',
+          referenceRecordId: null,
+          referenceRecordType: null,
+        })),
+        metadata: {
+          pageNumber: 1,
+          pageSize: 20,
+          totalCount: items.length,
+          totalPages: 1,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      };
+    }
+
+    describe('auth transitions and read barrier reset', () => {
+      it.each([
+        {
+          name: 'intermediate checking',
+          transition: () => sessionState.set('checking'),
+        },
+        {
+          name: 'role A -> B -> A',
+          transition: () => {
+            role.set('OrchardOwner');
+            store.filter();
+            role.set('CooperativeRepresentative');
+          },
+        },
+        {
+          name: 'epoch advance',
+          transition: () => sessionEpoch.set(2),
+        },
+      ] as const)(
+        'resets read barrier on $name while preserving monotonic revision sequence',
+        ({ transition }) => {
+          const resetSpy = vi.spyOn(NotificationReadBarrier.prototype, 'reset');
+          store.filter();
+          resetSpy.mockClear();
+
+          store.confirmItemRead('notif-1', true);
+
+          transition();
+          expect(store.filter()).toBe('All');
+          expect(store.notificationsPage()).toBeNull();
+          expect(resetSpy).toHaveBeenCalled();
+        },
+      );
+
+      it('retains fresh confirmation when confirmItemRead is called immediately after auth change before selector reads', () => {
+        store.confirmItemRead('notif-0', true);
+        const initialRev = requireProceed(store.beginLoad()).ticket.dispatchRevision;
+        expect(initialRev).toBeGreaterThanOrEqual(1);
+
+        sessionEpoch.set(2);
+        store.confirmItemRead('notif-1', true);
+
+        const { ticket } = requireProceed(store.beginLoad());
+        expect(ticket.dispatchRevision).toBeGreaterThan(initialRev);
+
+        const rawPage = createSamplePageWithItems([{ id: 'notif-1', isRead: false }]);
+        expect(store.settleSuccess(ticket, rawPage)).toBe('accepted');
+        expect(store.notificationsPage()?.items[0].isRead).toBe(false);
+      });
+    });
+
+    it.each([
+      { state: 'anonymous', role: null },
+      { state: 'checking', role: 'CooperativeRepresentative' },
+      { state: 'authenticated', role: 'SystemAdmin' },
+    ] as const)('ignores confirmItemRead when state=$state role=$role', ({ state, role: r }) => {
+      const recordSpy = vi.spyOn(NotificationReadBarrier.prototype, 'recordConfirmation');
+      sessionState.set(state);
+      role.set(r);
+
+      store.confirmItemRead('notif-1', true);
+      expect(recordSpy).not.toHaveBeenCalled();
+      expect(store.notificationsPage()).toBeNull();
+    });
+
+    it('ignores confirmItemRead after ngOnDestroy', () => {
+      const recordSpy = vi.spyOn(NotificationReadBarrier.prototype, 'recordConfirmation');
+      store.ngOnDestroy();
+
+      store.confirmItemRead('notif-1', true);
+      expect(recordSpy).not.toHaveBeenCalled();
+    });
+
+    it('overlays confirmed read on in-flight load request when confirmation occurred after dispatch', () => {
+      const { ticket } = requireProceed(store.beginLoad());
+      expect(ticket.dispatchRevision).toBe(0);
+
+      store.confirmItemRead('notif-1', true);
+
+      const rawPage = createSamplePageWithItems([{ id: 'notif-1', isRead: false }]);
+      expect(store.settleSuccess(ticket, rawPage)).toBe('accepted');
+      expect(store.notificationsPage()?.items[0].isRead).toBe(true);
+      expect(rawPage.items[0].isRead).toBe(false);
+    });
+
+    it('treats load request dispatched after confirmation as server-authoritative without overlay', () => {
+      store.confirmItemRead('notif-1', true);
+
+      const { ticket } = requireProceed(store.beginLoad());
+      expect(ticket.dispatchRevision).toBe(1);
+
+      const rawPage = createSamplePageWithItems([{ id: 'notif-1', isRead: false }]);
+      expect(store.settleSuccess(ticket, rawPage)).toBe('accepted');
+      expect(store.notificationsPage()?.items[0].isRead).toBe(false);
+    });
+
+    it('discards older success without clearing newer active dispatch or corrupting newer overlay', () => {
+      const { ticket: ticket1 } = requireProceed(store.beginLoad());
+      const { ticket: ticket2 } = requireProceed(store.beginLoad());
+
+      store.confirmItemRead('notif-1', true);
+
+      const page1 = createSamplePageWithItems([{ id: 'notif-old', isRead: false }]);
+      expect(store.settleSuccess(ticket1, page1)).toBe('discarded');
+      expect(store.loading()).toBe(true);
+
+      const page2 = createSamplePageWithItems([{ id: 'notif-1', isRead: false }]);
+      expect(store.settleSuccess(ticket2, page2)).toBe('accepted');
+      expect(store.notificationsPage()?.items[0].isRead).toBe(true);
+      expect(store.loading()).toBe(false);
+    });
+
+    it('discards stale error from older dispatch without clearing active dispatch or pruning confirmation overlay', () => {
+      const { ticket: ticket1 } = requireProceed(store.beginLoad());
+      const { ticket: ticket2 } = requireProceed(store.beginLoad());
+
+      store.confirmItemRead('notif-1', true);
+
+      const normalize = vi
+        .fn<(raw: unknown) => NotificationError>()
+        .mockReturnValue({ kind: 'http', status: 500, errorCode: null, traceId: null });
+
+      const outcome = store.settleRawError(ticket1, new Error('old error'), normalize);
+      expect(outcome).toEqual({ kind: 'discarded' });
+      expect(normalize).not.toHaveBeenCalled();
+      expect(store.loading()).toBe(true);
+
+      const rawPage = createSamplePageWithItems([{ id: 'notif-1', isRead: false }]);
+      expect(store.settleSuccess(ticket2, rawPage)).toBe('accepted');
+      expect(store.notificationsPage()?.items[0].isRead).toBe(true);
+      expect(rawPage.items[0].isRead).toBe(false);
+      expect(store.loading()).toBe(false);
+    });
+
+    it('resets read barrier on clear and ngOnDestroy with fresh GET being server-authoritative', () => {
+      const resetSpy = vi.spyOn(NotificationReadBarrier.prototype, 'reset');
+      store.filter();
+      resetSpy.mockClear();
+
+      store.confirmItemRead('notif-1', true);
+
+      store.clear();
+      expect(resetSpy).toHaveBeenCalled();
+
+      const { ticket } = requireProceed(store.beginLoad());
+      const rawPage = createSamplePageWithItems([{ id: 'notif-1', isRead: false }]);
+      expect(store.settleSuccess(ticket, rawPage)).toBe('accepted');
+      expect(store.notificationsPage()?.items[0].isRead).toBe(false);
+
+      resetSpy.mockClear();
+      store.ngOnDestroy();
+      expect(resetSpy).toHaveBeenCalled();
+    });
+
+    it('immutably updates page items on confirmItemRead preserving unaffected item and metadata references', () => {
+      const { ticket } = requireProceed(store.beginLoad());
+      const rawPage = createSamplePageWithItems([
+        { id: 'notif-1', isRead: false },
+        { id: 'notif-2', isRead: false },
+      ]);
+      expect(store.settleSuccess(ticket, rawPage)).toBe('accepted');
+
+      const beforePage = store.notificationsPage();
+      expect(beforePage).toBe(rawPage);
+      if (beforePage === null) {
+        throw new Error('Expected notificationsPage to be populated');
+      }
+      const beforeItem2 = beforePage.items[1];
+      const beforeMetadata = beforePage.metadata;
+
+      store.confirmItemRead('notif-1', true);
+
+      const afterPage = store.notificationsPage();
+      expect(afterPage).not.toBeNull();
+      if (afterPage === null) {
+        throw new Error('Expected notificationsPage to remain populated');
+      }
+      expect(afterPage).not.toBe(beforePage);
+      expect(afterPage.items).not.toBe(beforePage.items);
+      expect(afterPage.items[0]).not.toBe(rawPage.items[0]);
+      expect(afterPage.items[0].isRead).toBe(true);
+      expect(afterPage.items[1]).toBe(beforeItem2);
+      expect(afterPage.metadata).toBe(beforeMetadata);
+      expect(rawPage.items[0].isRead).toBe(false);
+
+      // No-op confirmation preserves BOTH page and items references
+      store.confirmItemRead('notif-1', true);
+      expect(store.notificationsPage()).toBe(afterPage);
+      expect(store.notificationsPage()?.items).toBe(afterPage.items);
+
+      // Non-matching ID preserves BOTH page and items references
+      store.confirmItemRead('non-matching-id', true);
+      expect(store.notificationsPage()).toBe(afterPage);
+      expect(store.notificationsPage()?.items).toBe(afterPage.items);
+    });
+
+    it('preserves active GET dispatch and confirmation overlay across invalid query intent', () => {
+      const { ticket } = requireProceed(store.beginLoad());
+      store.confirmItemRead('notif-1', true);
+
+      const invalid = store.beginLoad({ kind: 'set-page', pageNumber: 0 });
+      expect(invalid.kind).toBe('invalid');
+      expect(store.loading()).toBe(true);
+
+      const rawPage = createSamplePageWithItems([{ id: 'notif-1', isRead: false }]);
+      expect(store.settleSuccess(ticket, rawPage)).toBe('accepted');
+      expect(store.notificationsPage()?.items[0].isRead).toBe(true);
+      expect(store.loading()).toBe(false);
+    });
+
+    it('clears active dispatch on current error or discarded settlement but not on stale error', () => {
+      const clearSpy = vi.spyOn(NotificationReadBarrier.prototype, 'clearActiveDispatch');
+
+      // 1. Current error clears active dispatch
+      const { ticket: ticket1 } = requireProceed(store.beginLoad());
+      const normalize1 = vi
+        .fn<(raw: unknown) => NotificationError>()
+        .mockReturnValue({ kind: 'http', status: 500, errorCode: null, traceId: null });
+      expect(store.settleRawError(ticket1, new Error('fail'), normalize1)).toEqual({
+        kind: 'error',
+        error: { kind: 'http', status: 500, errorCode: null, traceId: null },
+      });
+      expect(clearSpy).toHaveBeenCalledWith(ticket1.dispatchRevision);
+
+      // 2. Current discarded clears active dispatch
+      clearSpy.mockClear();
+      const { ticket: ticket2 } = requireProceed(store.beginLoad());
+      const normalize2 = vi
+        .fn<(raw: unknown) => NotificationError>()
+        .mockReturnValue({ kind: 'discarded' });
+      expect(store.settleRawError(ticket2, new Error('discard'), normalize2)).toEqual({
+        kind: 'discarded',
+      });
+      expect(clearSpy).toHaveBeenCalledWith(ticket2.dispatchRevision);
+
+      // 3. Stale error does NOT clear active dispatch
+      clearSpy.mockClear();
+      const { ticket: ticketStale } = requireProceed(store.beginLoad());
+      const { ticket: ticketActive } = requireProceed(store.beginLoad());
+      expect(store.settleRawError(ticketStale, new Error('stale'), normalize1)).toEqual({
+        kind: 'discarded',
+      });
+      expect(clearSpy).not.toHaveBeenCalled();
+      expect(store.loading()).toBe(true);
+
+      // Settle active ticket
+      expect(store.settleSuccess(ticketActive, samplePage)).toBe('accepted');
+      expect(clearSpy).toHaveBeenCalledWith(ticketActive.dispatchRevision);
     });
   });
 });
