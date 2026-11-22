@@ -5,7 +5,11 @@ import type { PaginatedListOfNotificationDto } from '@api/models/paginated-list-
 import { AuthService } from '@core/auth/auth.service';
 import type { NotificationError } from '../models/notification-error.model';
 import { NotificationReadBarrier } from './notification-read-barrier';
-import { type BeginLoadOutcome, NotificationsLoadStore } from './notifications-load.store';
+import {
+  type BeginLoadOutcome,
+  type BeginRefreshOutcome,
+  NotificationsLoadStore,
+} from './notifications-load.store';
 
 const samplePage: PaginatedListOfNotificationDto = {
   items: [],
@@ -729,6 +733,275 @@ describe('NotificationsLoadStore (Primary Lifecycle 3A)', () => {
       // Settle active ticket
       expect(store.settleSuccess(ticketActive, samplePage)).toBe('accepted');
       expect(clearSpy).toHaveBeenCalledWith(ticketActive.dispatchRevision);
+    });
+  });
+
+  describe('refresh success lifecycle and contract (3D1 Lifecycle)', () => {
+    /**
+     * Asserts that beginInternalRefresh returned a proceed outcome and narrows type.
+     *
+     * @param outcome - The begin refresh outcome.
+     * @returns The narrowed proceed outcome.
+     */
+    function requireRefreshProceed(
+      outcome: BeginRefreshOutcome,
+    ): Extract<BeginRefreshOutcome, { kind: 'proceed' }> {
+      expect(outcome.kind).toBe('proceed');
+      if (outcome.kind !== 'proceed') {
+        throw new Error(`Expected proceed outcome but received ${outcome.kind}`);
+      }
+      return outcome;
+    }
+
+    /**
+     * Creates a single-item PaginatedListOfNotificationDto test fixture.
+     *
+     * @param id - Item ID.
+     * @param isRead - Read state.
+     * @returns Test page fixture.
+     */
+    function createSamplePageWithItem(id: string, isRead: boolean): PaginatedListOfNotificationDto {
+      return {
+        items: [
+          {
+            id,
+            isRead,
+            content: 'Refresh item ' + id,
+            createdAt: '2026-11-15T00:00:00Z',
+            eventType: 'System',
+            referenceRecordId: null,
+            referenceRecordType: null,
+          },
+        ],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 20,
+          totalCount: 1,
+          totalPages: 1,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      };
+    }
+
+    describe('beginInternalRefresh parameter generation, targetPage validation, and query preservation', () => {
+      it('proceeds with valid query params and ticket omitting isRead when filter is All', () => {
+        const begin = requireRefreshProceed(store.beginInternalRefresh(1, 10));
+        expect(begin.params).toEqual({ pageNumber: 1, pageSize: 20 });
+        expect(Object.prototype.hasOwnProperty.call(begin.params, 'isRead')).toBe(false);
+        expect(begin.ticket.generation).toBe(1);
+        expect(begin.ticket.userQueryEpoch).toBe(1);
+        expect(begin.ticket.cycleId).toBe(10);
+        expect(begin.ticket.targetPage).toBe(1);
+        expect(store.refreshLoading()).toBe(true);
+      });
+
+      it('builds params with isRead false when current filter is Unread and true when filter is Read', () => {
+        const loadOutcomeUnread = store.beginLoad({ kind: 'set-filter', filter: 'Unread' });
+        const { ticket: ticketUnread } = requireProceed(loadOutcomeUnread);
+        expect(store.settleSuccess(ticketUnread, samplePage)).toBe('accepted');
+
+        const beginUnread = requireRefreshProceed(store.beginInternalRefresh(1, 11));
+        expect(beginUnread.params.isRead).toBe(false);
+
+        const loadOutcomeRead = store.beginLoad({ kind: 'set-filter', filter: 'Read' });
+        const { ticket: ticketRead } = requireProceed(loadOutcomeRead);
+        expect(store.settleSuccess(ticketRead, samplePage)).toBe('accepted');
+
+        const beginRead = requireRefreshProceed(store.beginInternalRefresh(1, 12));
+        expect(beginRead.params.isRead).toBe(true);
+      });
+
+      it.each([0, -1, NaN, Infinity])(
+        'discards beginInternalRefresh with invalid targetPage=%s before generation bump or barrier dispatch',
+        (invalidPage) => {
+          expect(store.refreshLoading()).toBe(false);
+          expect(store.beginInternalRefresh(1, 14, invalidPage).kind).toBe('discarded');
+          expect(store.refreshLoading()).toBe(false);
+
+          const validBegin = requireRefreshProceed(store.beginInternalRefresh(1, 15));
+          expect(store.refreshLoading()).toBe(true);
+          const currentGen = validBegin.ticket.generation;
+
+          expect(store.beginInternalRefresh(1, 16, invalidPage).kind).toBe('discarded');
+          expect(store.refreshLoading()).toBe(true);
+
+          // Valid in-flight ticket can still settle successfully
+          const refreshPage = createSamplePageWithItem('notif-valid', false);
+          expect(store.settleRefreshSuccess(validBegin.ticket, refreshPage, 1, 15)).toBe(
+            'accepted',
+          );
+          expect(validBegin.ticket.generation).toBe(currentGen);
+        },
+      );
+
+      it('carries corrective targetPage in ticket and params without mutating displayed pageNumber prematurely', () => {
+        const loadOutcome = store.beginLoad({ kind: 'load', pageNumber: 3, pageSize: 15 });
+        const { ticket: loadTicket } = requireProceed(loadOutcome);
+        expect(store.settleSuccess(loadTicket, samplePage)).toBe('accepted');
+        expect(store.pageNumber()).toBe(3);
+
+        const begin = requireRefreshProceed(store.beginInternalRefresh(1, 12, 1));
+        expect(begin.params.pageNumber).toBe(1);
+        expect(begin.ticket.targetPage).toBe(1);
+        expect(store.pageNumber()).toBe(3);
+        expect(store.refreshLoading()).toBe(true);
+      });
+    });
+
+    describe('settleRefreshSuccess and 5-point guards', () => {
+      it('settles success, commits targetPage, applies overlay, and resets refreshLoading', () => {
+        const loadOutcome = store.beginLoad({ kind: 'load', pageNumber: 3, pageSize: 15 });
+        const { ticket: loadTicket } = requireProceed(loadOutcome);
+        expect(store.settleSuccess(loadTicket, samplePage)).toBe('accepted');
+        expect(store.pageNumber()).toBe(3);
+
+        const begin = requireRefreshProceed(store.beginInternalRefresh(1, 20, 1));
+        expect(store.pageNumber()).toBe(3);
+        expect(store.refreshLoading()).toBe(true);
+
+        store.confirmItemRead('notif-ref-1', true);
+
+        const refreshPage = createSamplePageWithItem('notif-ref-1', false);
+        const outcome = store.settleRefreshSuccess(begin.ticket, refreshPage, 1, 20);
+        expect(outcome).toBe('accepted');
+        expect(store.pageNumber()).toBe(1);
+        expect(store.notificationsPage()?.items[0].isRead).toBe(true);
+        expect(store.refreshLoading()).toBe(false);
+      });
+
+      it.each([
+        { name: 'userQueryEpoch mismatch', epoch: 2, cycleId: 20 },
+        { name: 'cycleId mismatch', epoch: 1, cycleId: 21 },
+        { name: 'activeCycleId null', epoch: 1, cycleId: null },
+      ] as const)('discards settleRefreshSuccess on $name', ({ epoch, cycleId }) => {
+        const begin = requireRefreshProceed(store.beginInternalRefresh(1, 20));
+        const refreshPage = createSamplePageWithItem('notif-ref-1', false);
+        expect(store.settleRefreshSuccess(begin.ticket, refreshPage, epoch, cycleId)).toBe(
+          'discarded',
+        );
+      });
+
+      it('discards settleRefreshSuccess on stale generation after genuine user load', () => {
+        const begin = requireRefreshProceed(store.beginInternalRefresh(1, 25));
+        requireProceed(store.beginLoad({ kind: 'load' }));
+
+        const refreshPage = createSamplePageWithItem('notif-ref-stale', false);
+        expect(store.settleRefreshSuccess(begin.ticket, refreshPage, 1, 25)).toBe('discarded');
+      });
+
+      it('discards settleRefreshSuccess when context altered, destroyed, or unauthenticated', () => {
+        const begin1 = requireRefreshProceed(store.beginInternalRefresh(1, 30));
+        sessionEpoch.set(2);
+        const refreshPage = createSamplePageWithItem('notif-ref-1', false);
+        expect(store.settleRefreshSuccess(begin1.ticket, refreshPage, 1, 30)).toBe('discarded');
+
+        sessionEpoch.set(1);
+        const begin2 = requireRefreshProceed(store.beginInternalRefresh(1, 31));
+        sessionState.set('anonymous');
+        expect(store.settleRefreshSuccess(begin2.ticket, refreshPage, 1, 31)).toBe('discarded');
+
+        sessionState.set('authenticated');
+        const begin3 = requireRefreshProceed(store.beginInternalRefresh(1, 32));
+        store.ngOnDestroy();
+        expect(store.settleRefreshSuccess(begin3.ticket, refreshPage, 1, 32)).toBe('discarded');
+      });
+    });
+
+    describe('cross-lifecycle read barrier overlay and dispatch ownership', () => {
+      it('applies confirmed read overlay on in-flight refresh request without mutating raw DTO', () => {
+        const begin = requireRefreshProceed(store.beginInternalRefresh(1, 35));
+        store.confirmItemRead('notif-ref-1', true);
+
+        const rawPage = createSamplePageWithItem('notif-ref-1', false);
+        expect(store.settleRefreshSuccess(begin.ticket, rawPage, 1, 35)).toBe('accepted');
+        expect(store.notificationsPage()?.items[0].isRead).toBe(true);
+        expect(rawPage.items[0].isRead).toBe(false);
+      });
+
+      it('discards older refresh success without clearing active dispatch of newer in-flight GET', () => {
+        const refreshBegin = requireRefreshProceed(store.beginInternalRefresh(1, 46));
+        const { ticket: getTicket } = requireProceed(store.beginLoad());
+
+        store.confirmItemRead('notif-1', true);
+
+        const refreshPage = createSamplePageWithItem('notif-old-ref', false);
+        expect(store.settleRefreshSuccess(refreshBegin.ticket, refreshPage, 1, 46)).toBe(
+          'discarded',
+        );
+
+        const rawPage = createSamplePageWithItem('notif-1', false);
+        expect(store.settleSuccess(getTicket, rawPage)).toBe('accepted');
+        expect(store.notificationsPage()?.items[0].isRead).toBe(true);
+      });
+    });
+
+    describe('user load isolation, invalid query preservation, and auth masking on populated states', () => {
+      it('resets in-flight refreshLoading upon genuine beginLoad', () => {
+        requireRefreshProceed(store.beginInternalRefresh(1, 50));
+        expect(store.refreshLoading()).toBe(true);
+
+        const proceed = requireProceed(store.beginLoad({ kind: 'load' }));
+        expect(store.refreshLoading()).toBe(false);
+        expect(store.settleSuccess(proceed.ticket, samplePage)).toBe('accepted');
+      });
+
+      it('preserves pending refreshLoading and allows in-flight refresh ticket to settle across invalid query intent', () => {
+        const begin = requireRefreshProceed(store.beginInternalRefresh(1, 51));
+        expect(store.refreshLoading()).toBe(true);
+
+        const invalid = store.beginLoad({ kind: 'set-page', pageNumber: 0 });
+        expect(invalid.kind).toBe('invalid');
+        expect(store.refreshLoading()).toBe(true);
+
+        const refreshPage = createSamplePageWithItem('notif-ref-1', false);
+        expect(store.settleRefreshSuccess(begin.ticket, refreshPage, 1, 51)).toBe('accepted');
+        expect(store.refreshLoading()).toBe(false);
+      });
+
+      it.each([
+        { state: 'anonymous', role: null },
+        { state: 'checking', role: 'CooperativeRepresentative' },
+        { state: 'authenticated', role: 'SystemAdmin' },
+      ] as const)(
+        'masks populated refreshLoading when state=$state role=$role and linked-resets on return',
+        ({ state, role: r }) => {
+          requireRefreshProceed(store.beginInternalRefresh(1, 60));
+          expect(store.refreshLoading()).toBe(true);
+
+          // Transition to unauthorized state: masks selectors
+          sessionState.set(state);
+          role.set(r);
+          expect(store.refreshLoading()).toBe(false);
+          expect(store.beginInternalRefresh(1, 61).kind).toBe('unauthorized');
+
+          // Return to authorized state: linkedSignal computation resets state to idle
+          sessionState.set('authenticated');
+          role.set('CooperativeRepresentative');
+          store.filter(); // trigger linked computation
+          expect(store.refreshLoading()).toBe(false);
+        },
+      );
+
+      it('clear and ngOnDestroy reset populated refreshLoading and invalidate in-flight tickets', () => {
+        const begin1 = requireRefreshProceed(store.beginInternalRefresh(1, 70));
+        expect(store.refreshLoading()).toBe(true);
+
+        store.clear();
+        expect(store.refreshLoading()).toBe(false);
+
+        const refreshPage = createSamplePageWithItem('notif-ref-1', false);
+        expect(store.settleRefreshSuccess(begin1.ticket, refreshPage, 1, 70)).toBe('discarded');
+
+        const begin2 = requireRefreshProceed(store.beginInternalRefresh(1, 71));
+        expect(store.refreshLoading()).toBe(true);
+
+        store.ngOnDestroy();
+        expect(store.refreshLoading()).toBe(false);
+
+        expect(store.settleRefreshSuccess(begin2.ticket, refreshPage, 1, 71)).toBe('discarded');
+        expect(store.beginInternalRefresh(1, 72).kind).toBe('discarded');
+      });
     });
   });
 });
