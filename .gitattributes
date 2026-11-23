@@ -6,3 +6,5 @@ src/app/core/http/api-error-codes.ts text eol=lf
 
 # Raw evidence logs must remain unchanged byte-for-byte across platforms
 .sdd/evidence/** -text
+Dockerfile text eol=lf
+.dockerignore text eol=lf
