@@ -132,3 +132,19 @@ Dự án cung cấp bộ lệnh hoàn chỉnh phục vụ kiểm tra chất lư�
   - `.rules/routing.md`: Quy tắc Registry route tập trung, menu, breadcrumb, guard.
   - `.rules/http-auth.md`: Quy tắc xử lý xác thực, token trong bộ nhớ, Web Locks, interceptor.
   - `.rules/testing.md`: Quy tắc kiểm thử zoneless, mutation RED-GREEN, lưu trữ bằng chứng thật.
+
+---
+
+## 8. Build image Docker (deploy)
+
+`Dockerfile` ở gốc repo build bản production rồi đóng vào image Caddy 2 alpine, nội dung web nằm tại `/srv`:
+
+```bash
+docker build -t hqscare-web:local .
+```
+
+- Stage build dùng Node `24.20.0` và npm `12.0.2`, cùng version với CI. Image nền được ghim cả tag lẫn digest.
+- Image **không** chứa Caddyfile. Khi deploy, `docker-compose.yml` của backend mount Caddyfile vào: `/api/*` chuyển
+  sang API, các đường dẫn còn lại trả file tĩnh, có fallback `index.html`. Bản production gọi `/api` trên cùng origin
+  (`apiBaseUrl: ''`).
+- Hướng dẫn deploy (VPS, `.env`, khởi động, backup) xem `code_be/docs/deploy-docker.md`. Repo này không chép lại.

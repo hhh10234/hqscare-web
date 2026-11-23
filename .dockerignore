@@ -1,0 +1,21 @@
+# Keep the build context small and free of local state, records and secrets.
+node_modules
+dist
+.angular
+coverage
+.git
+.github
+.sdd
+.claude
+.agent
+.vscode
+.idea
+.env*
+*.env
+*.pem
+*.key
+*.cert
+*.pfx
+*.p12
+*.log
+npm-debug.log*
