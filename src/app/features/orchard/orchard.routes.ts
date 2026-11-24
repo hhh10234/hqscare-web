@@ -5,7 +5,7 @@ import { routeFor } from '@core/routing/route-for';
 
 /**
  * Lazy routes for Orchard Boundary (UC-033), Zone Management (UC-034), Planting Rows (UC-035), Orchard
- * Inventory (UC-068), Labor Costs (UC-074), Operational Expenses (UC-075), Operational Cost Summary (UC-076) and Material Consumption (UC-077). Protected by authGuard for OrchardOwner; boundary, zones and rows also use dirtyNavigationGuard.
+ * Inventory (UC-068), Labor Costs (UC-074), Operational Expenses (UC-075), Operational Cost Summary (UC-076), Material Consumption (UC-077) and Harvest Grades (UC-078). Protected by authGuard for OrchardOwner; boundary, zones and rows also use dirtyNavigationGuard.
  */
 export const ORCHARD_ROUTES: Routes = [
   routeFor(ROUTES_REGISTRY.orchardBoundary, {
@@ -40,5 +40,9 @@ export const ORCHARD_ROUTES: Routes = [
   routeFor(ROUTES_REGISTRY.orchardMaterialConsumption, {
     loadComponent: () =>
       import('./material-consumption/material-consumption').then((m) => m.MaterialConsumption),
+  }),
+  routeFor(ROUTES_REGISTRY.orchardHarvestGrades, {
+    loadComponent: () =>
+      import('./harvest-grade-list/harvest-grade-list').then((m) => m.HarvestGradeList),
   }),
 ];

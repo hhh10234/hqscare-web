@@ -64,6 +64,8 @@ export type { CreateCropSeasonResponseDto } from './models/create-crop-season-re
 export type { CreateFruitTypeCommand } from './models/create-fruit-type-command';
 export type { CreateFruitTypeResponseDto } from './models/create-fruit-type-response-dto';
 export type { CreateHandoverInput } from './models/create-handover-input';
+export type { CreateHarvestGradeRequest } from './models/create-harvest-grade-request';
+export type { CreateHarvestGradeResponseDto } from './models/create-harvest-grade-response-dto';
 export type { CreateInputProductCommand } from './models/create-input-product-command';
 export type { CreateInputProductResponseDto } from './models/create-input-product-response-dto';
 export type { CreateInventoryItemRequest } from './models/create-inventory-item-request';
@@ -107,6 +109,8 @@ export type { GeoJsonPointDto } from './models/geo-json-point-dto';
 export type { GeoJsonPolygonDto } from './models/geo-json-polygon-dto';
 export type { HandoverLineInput } from './models/handover-line-input';
 export type { HandoverStatus } from './models/handover-status';
+export type { HarvestGradeDto } from './models/harvest-grade-dto';
+export type { HarvestGradeStatus } from './models/harvest-grade-status';
 export type { InputCampaignMode } from './models/input-campaign-mode';
 export type { InputCampaignStatus } from './models/input-campaign-status';
 export type { InputDemandDto } from './models/input-demand-dto';
@@ -230,6 +234,7 @@ export type { RescheduleCareTaskResponseDto } from './models/reschedule-care-tas
 export type { ResetOrchardOwnerAccessRequest } from './models/reset-orchard-owner-access-request';
 export type { ResetOrchardOwnerAccessResponseDto } from './models/reset-orchard-owner-access-response-dto';
 export type { ResourceDto } from './models/resource-dto';
+export type { RetireHarvestGradeRequest } from './models/retire-harvest-grade-request';
 export type { SafeCampaignItemDetailDto } from './models/safe-campaign-item-detail-dto';
 export type { SafeCareTaskDetailDto } from './models/safe-care-task-detail-dto';
 export type { SafeCropSeasonDetailDto } from './models/safe-crop-season-detail-dto';
@@ -268,6 +273,7 @@ export type { UpdateCareTaskNotesResponseDto } from './models/update-care-task-n
 export type { UpdateDemandInput } from './models/update-demand-input';
 export type { UpdateFruitTypeRequest } from './models/update-fruit-type-request';
 export type { UpdateFruitTypeStatusRequest } from './models/update-fruit-type-status-request';
+export type { UpdateHarvestGradeRequest } from './models/update-harvest-grade-request';
 export type { UpdateInputProductRequest } from './models/update-input-product-request';
 export type { UpdateInputProductStatusRequest } from './models/update-input-product-status-request';
 export type { UpdateInventoryItemRequest } from './models/update-inventory-item-request';

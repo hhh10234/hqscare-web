@@ -1,0 +1,158 @@
+<p-dialog
+  [(visible)]="visible"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  styleClass="w-full max-w-lg"
+  [header]="
+    (isEdit() ? 'Edit grade · {{variety}}' : 'Add grade · {{variety}}')
+      | translate: { variety: varietyName() }
+  "
+  appendTo="body"
+>
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-4 py-2">
+    <!-- Banner for error summary -->
+    <div
+      #errorSummary
+      id="errorSummary"
+      role="alert"
+      tabindex="-1"
+      [class.hidden]="formErrors().length === 0"
+    >
+      @if (formErrors().length > 0) {
+        <p-message severity="error" class="w-full">
+          <div class="flex flex-col gap-1">
+            @for (err of formErrors(); track $index) {
+              <span>{{ err | translate }}</span>
+            }
+            @if (traceId(); as tid) {
+              <span class="text-xs">{{ traceIdKey | translate: { traceId: tid } }}</span>
+            }
+          </div>
+        </p-message>
+      }
+    </div>
+
+    <!-- Retired grade note -->
+    @if (isRetired()) {
+      <p-message severity="secondary" class="w-full">
+        <span>{{
+          'This grade is retired. Saving changes does not reactivate it.' | translate
+        }}</span>
+      </p-message>
+    }
+
+    <!-- Grade Name -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="harvest-grade-name" [required]="true">
+        {{ 'Grade name' | translate }}
+      </app-form-label>
+      <input
+        pInputText
+        id="harvest-grade-name"
+        formControlName="gradeName"
+        class="w-full"
+        [placeholder]="'e.g. Grade 1' | translate"
+        [invalid]="hasError('gradeName')"
+        [attr.aria-invalid]="hasError('gradeName') ? 'true' : null"
+        [attr.aria-describedby]="getDescribedBy('gradeName')"
+        (input)="clearFieldError('gradeName')"
+      />
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('gradeName')) {
+          <p-message severity="error" size="small" variant="simple" id="gradeName-error">
+            {{ getFieldError('gradeName') | translate }}
+          </p-message>
+        } @else {
+          <span></span>
+        }
+        <span class="text-xs text-muted-color whitespace-nowrap">
+          {{ nameLength() }}/{{ nameMax }}
+        </span>
+      </div>
+    </div>
+
+    <!-- Grade Order -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="harvest-grade-order" [required]="true">
+        {{ 'Grade order' | translate }}
+      </app-form-label>
+      <p-inputnumber
+        inputId="harvest-grade-order"
+        formControlName="gradeOrder"
+        [useGrouping]="false"
+        [maxFractionDigits]="0"
+        [min]="1"
+        [max]="1000"
+        [showButtons]="true"
+        [fluid]="true"
+        [invalid]="hasError('gradeOrder')"
+        [ariaDescribedBy]="getDescribedBy('gradeOrder') ?? undefined"
+        (onInput)="clearFieldError('gradeOrder')"
+      />
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('gradeOrder')) {
+          <p-message severity="error" size="small" variant="simple" id="gradeOrder-error">
+            {{ getFieldError('gradeOrder') | translate }}
+          </p-message>
+        } @else {
+          <small class="text-xs text-muted-color" id="gradeOrder-help">
+            {{ 'Smaller numbers are shown first; duplicates are allowed. 1–1000.' | translate }}
+          </small>
+        }
+      </div>
+    </div>
+
+    <!-- Description -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="harvest-grade-description">
+        {{ 'Description' | translate }}
+      </app-form-label>
+      <textarea
+        pTextarea
+        id="harvest-grade-description"
+        rows="3"
+        formControlName="description"
+        class="w-full"
+        [fluid]="true"
+        [placeholder]="'Grading criteria (weight, skin colour…)' | translate"
+        [invalid]="hasError('description')"
+        [attr.aria-invalid]="hasError('description') ? 'true' : null"
+        [attr.aria-describedby]="getDescribedBy('description')"
+        (input)="clearFieldError('description')"
+      ></textarea>
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('description')) {
+          <p-message severity="error" size="small" variant="simple" id="description-error">
+            {{ getFieldError('description') | translate }}
+          </p-message>
+        } @else {
+          <span></span>
+        }
+        <span class="text-xs text-muted-color whitespace-nowrap">
+          {{ descriptionLength() }}/{{ descriptionMax }}
+        </span>
+      </div>
+    </div>
+  </form>
+
+  <ng-template #footer>
+    <div class="flex items-center justify-end gap-2 w-full">
+      <p-button
+        type="button"
+        [label]="'Cancel' | translate"
+        severity="secondary"
+        [outlined]="true"
+        (onClick)="cancel()"
+      />
+      <p-button
+        type="button"
+        [label]="'Save' | translate"
+        icon="pi pi-check"
+        [disabled]="!canSave()"
+        [loading]="service.saving()"
+        (onClick)="submit()"
+      />
+    </div>
+  </ng-template>
+</p-dialog>

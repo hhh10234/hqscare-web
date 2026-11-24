@@ -18,6 +18,7 @@ import { LaborCostList } from './labor-cost-list/labor-cost-list';
 import { OperationalExpenseList } from './operational-expense-list/operational-expense-list';
 import { CostSummary } from './cost-summary/cost-summary';
 import { MaterialConsumption } from './material-consumption/material-consumption';
+import { HarvestGradeList } from './harvest-grade-list/harvest-grade-list';
 import { PolygonCoordinates } from './models/orchard-geo.model';
 import { ORCHARD_ROUTES } from './orchard.routes';
 import { InventoryItemService } from './services/inventory-item.service';
@@ -54,8 +55,8 @@ describe('ORCHARD_ROUTES', () => {
     globalThis.ResizeObserver = MockResizeObserver;
   });
 
-  it('should define exactly 8 routes for boundary, zones, rows, inventory, labor costs, operational expenses, cost summary and material consumption', () => {
-    expect(ORCHARD_ROUTES).toHaveLength(8);
+  it('should define exactly 9 routes for boundary, zones, rows, inventory, labor costs, operational expenses, cost summary, material consumption and harvest grades', () => {
+    expect(ORCHARD_ROUTES).toHaveLength(9);
   });
 
   it('configures the protected inventory leaf from the registry without canDeactivate', () => {
@@ -149,6 +150,7 @@ describe('ORCHARD_ROUTES', () => {
       '/orchard/material-consumption',
       'Material Consumption',
     ],
+    ['orchardHarvestGrades', 'orchard/harvest-grades', '/orchard/harvest-grades', 'Harvest Grades'],
   ] as const)(
     'configures the protected %s leaf from the registry for OrchardOwner only',
     (key, routePath, router, title) => {
@@ -177,6 +179,17 @@ describe('ORCHARD_ROUTES', () => {
     };
     expect(await load('orchard/cost-summary')).toBe(CostSummary);
     expect(await load('orchard/material-consumption')).toBe(MaterialConsumption);
+  });
+
+  it('lazy loads HarvestGradeList', async () => {
+    const loadComponent = ORCHARD_ROUTES.find(
+      (route) => route.path === 'orchard/harvest-grades',
+    )?.loadComponent;
+    expect(loadComponent).toBeTypeOf('function');
+    if (typeof loadComponent !== 'function') {
+      throw new Error('Harvest grades route must define a lazy component loader.');
+    }
+    expect(await loadComponent()).toBe(HarvestGradeList);
   });
 
   describe('inventory real Router role navigation', () => {
