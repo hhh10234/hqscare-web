@@ -2655,6 +2655,18 @@ export const API_ERROR_CODES = {
    */
   MemberOrchard_OrchardName_TooLong: 'MemberOrchard.OrchardName.TooLong',
   /**
+   * The selected owner already has an orchard.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Registering an orchard for an owner already linked to an active or inactive orchard.
+   */
+  MemberOrchard_OwnerAlreadyAssigned: 'MemberOrchard.OwnerAlreadyAssigned',
+  /**
+   * The selected orchard owner account is inactive.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Registering an orchard for an inactive owner account.
+   */
+  MemberOrchard_OwnerInactive: 'MemberOrchard.OwnerInactive',
+  /**
    * A reason is required when deactivating an orchard.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: IsActive is false and reason is missing, null, empty, or whitespace.
@@ -2690,6 +2702,12 @@ export const API_ERROR_CODES = {
    * Conditions: The supplied status is not Active or Inactive.
    */
   MemberOrchard_Status_InvalidValue: 'MemberOrchard.Status.InvalidValue',
+  /**
+   * Target orchard owner identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Target owner ID is missing or an empty GUID when registering an orchard.
+   */
+  MemberOrchard_TargetOwnerId_Required: 'MemberOrchard.TargetOwnerId.Required',
   /**
    * The corrected orchard boundary does not cover all existing zones.
    * HTTP 400 | Default location hint: errorCode
@@ -5302,6 +5320,8 @@ export const ROOT_ERROR_CODES = {
   MemberOrchard_NotFound: 'MemberOrchard.NotFound',
   MemberOrchard_NotFoundForOwner: 'MemberOrchard.NotFoundForOwner',
   MemberOrchard_OrchardInactive: 'MemberOrchard.OrchardInactive',
+  MemberOrchard_OwnerAlreadyAssigned: 'MemberOrchard.OwnerAlreadyAssigned',
+  MemberOrchard_OwnerInactive: 'MemberOrchard.OwnerInactive',
   MemberOrchard_ReasonRequired: 'MemberOrchard.ReasonRequired',
   MemberOrchard_ZonesOutsideCorrectedBoundary: 'MemberOrchard.ZonesOutsideCorrectedBoundary',
   Notification_NotFound: 'Notification.NotFound',
@@ -5760,6 +5780,7 @@ export const VALIDATION_ERROR_CODES = {
   MemberOrchard_RowVersion_InvalidFormat: 'MemberOrchard.RowVersion.InvalidFormat',
   MemberOrchard_RowVersion_Required: 'MemberOrchard.RowVersion.Required',
   MemberOrchard_Status_InvalidValue: 'MemberOrchard.Status.InvalidValue',
+  MemberOrchard_TargetOwnerId_Required: 'MemberOrchard.TargetOwnerId.Required',
   Notification_Id_Required: 'Notification.Id.Required',
   OperationalCostSummary_FromDate_OutOfRange: 'OperationalCostSummary.FromDate.OutOfRange',
   OperationalCostSummary_FromDate_Required: 'OperationalCostSummary.FromDate.Required',
