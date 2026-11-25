@@ -3,6 +3,9 @@ import { routeFor } from '@core/routing/route-for';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 
 export const MEMBER_ORCHARDS_ROUTES: Routes = [
+  routeFor(ROUTES_REGISTRY.ownerAccounts, {
+    loadComponent: () => import('./owner-accounts/owner-accounts').then((m) => m.OwnerAccounts),
+  }),
   routeFor(ROUTES_REGISTRY.orchards, {
     loadComponent: () => import('./orchard-entry/orchard-entry').then((m) => m.OrchardEntry),
   }),
