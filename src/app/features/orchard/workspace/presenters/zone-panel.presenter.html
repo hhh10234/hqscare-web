@@ -1,9 +1,9 @@
 <div class="flex flex-col gap-3 p-3 text-sm">
-  <!-- Status & Header Bar -->
+  <!-- Status Indicator -->
   @if (isEditing()) {
-    <div class="flex items-center justify-between gap-2 pb-2 border-b border-surface">
-      <span class="font-semibold text-color text-base">
-        {{ (isCreateMode() ? 'Create Zone' : 'Edit Zone') | translate }}
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-xs font-medium text-muted-color">
+        {{ 'Status' | translate }}
       </span>
       <p-tag
         severity="info"
@@ -12,9 +12,9 @@
       ></p-tag>
     </div>
   } @else if (!selectedZone()) {
-    <div class="flex items-center justify-between gap-2 pb-2 border-b border-surface">
-      <span class="font-semibold text-color text-base">
-        {{ 'Zones Overview' | translate }}
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-xs font-medium text-muted-color">
+        {{ 'Zones' | translate }}
       </span>
       <span class="text-xs text-muted-color"
         >{{ allZones().length }} {{ 'Zones' | translate }}</span
@@ -232,8 +232,8 @@
     </div>
   }
 
-  <!-- Footer Action Controls -->
-  <div class="flex items-center justify-end flex-wrap gap-2 pt-2 border-t border-surface mt-auto">
+  <!-- Footer Action Controls Template -->
+  <ng-template #actionsTemplate>
     @if (isEditing()) {
       <button
         pButton
@@ -346,5 +346,5 @@
         <span>{{ 'Create Zone' | translate }}</span>
       </button>
     }
-  </div>
+  </ng-template>
 </div>

@@ -22,7 +22,6 @@ import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { MultiSelect } from 'primeng/multiselect';
-import { Select } from 'primeng/select';
 import { Tag } from 'primeng/tag';
 import { Tooltip } from 'primeng/tooltip';
 import type { EventsKey } from 'ol/events.js';
@@ -45,6 +44,8 @@ import { Circle as CircleStyle, Fill, Stroke, Style } from 'ol/style';
 import TileState from 'ol/TileState';
 import View from 'ol/View';
 import { ZoneDto } from '@api/models/zone-dto';
+import { MapConfigState } from '@core/config/map-config.model';
+import { MapConfigService } from '@core/config/map-config.service';
 import {
   CanonicalVertex,
   FarPlantPosition,
@@ -69,7 +70,27 @@ import {
   validatePolygonCoordinates,
 } from '../utils/orchard-geo.util';
 import { GeometryErrorFormatPipe } from '../workspace/geometry-error-format.pipe';
+import {
+  MapTilerTileSize,
+  SafeAttributionSegment,
+  ValidatedTileJsonMetadata,
+} from './models/maptiler-satellite.model';
 import { PlantingRowLineController } from './planting-row-line.controller';
+import {
+  MAPTILER_COPYRIGHT_URL,
+  MAPTILER_LOGO_ASSET_PATH,
+  MAPTILER_METADATA_MAX_CHARS,
+  MAPTILER_PRIVACY_POLICY_URL,
+  MAPTILER_SITE_URL,
+  buildMapTilerMetadataUrl,
+  buildProbeTileUrl,
+  isValidMapTilerMetadataUrl,
+  isValidMapTilerTileUrl,
+  parseSafeAttributionSegments,
+  validateTileJsonMetadata,
+} from './utils/maptiler-satellite.util';
+
+const MAPTILER_METADATA_TIMEOUT_MS = 5000;
 
 /**
  * Interface representing a selectable ring in the polygon (exterior or hole).
@@ -450,7 +471,6 @@ export function deduplicateChangedCoincidentRing(
     InputText,
     Message,
     MultiSelect,
-    Select,
     Tag,
     FormsModule,
     Tooltip,
@@ -469,10 +489,12 @@ export function deduplicateChangedCoincidentRing(
 export class MapEditorComponent implements AfterViewInit, OnDestroy {
   private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('mapElement');
   readonly panelToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('panelToggleBtn');
+  readonly tileToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('tileToggleBtn');
   readonly legendToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('legendToggleBtn');
   readonly legendPanel = viewChild<ElementRef<HTMLDivElement>>('legendPanel');
   readonly panelColumn = viewChild<ElementRef<HTMLDivElement>>('panelColumn');
   private readonly translate = inject(TranslateService);
+  private readonly mapConfigService = inject(MapConfigService);
 
   // Inputs & Model
   readonly coordinates = input<PolygonCoordinates>([]);
@@ -532,9 +554,29 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly selectedRingIndex = signal<number>(0);
   readonly isTilesEnabled = signal<boolean>(false);
   readonly showTilePrivacyNotice = signal<boolean>(false);
-  readonly hasConsentedTilePrivacy = signal<boolean>(false);
+  readonly hasConsentedMaptilerSatellite = signal<boolean>(false);
   readonly tileError = signal<boolean>(false);
+  readonly showTileConfigBanner = signal<boolean>(false);
+  readonly verifiedSatelliteAttribution = signal<SafeAttributionSegment[]>([]);
   readonly keyboardBuffer = signal<KeyboardRingBuffer | null>(null);
+
+  readonly mapConfigState = this.mapConfigService.configState;
+  readonly isMapKeyConfigured = this.mapConfigService.isKeyConfigured;
+  readonly tileConfigBannerMessageKey = computed<string>(() => {
+    const state = this.mapConfigState();
+    if (state === 'invalid') {
+      return 'Local map configuration file is invalid. Check public/config/map-config.json against public/config/map-config.json.example; vector editing remains fully functional.';
+    }
+    if (state === 'error') {
+      return 'Unable to load local map configuration. Retry configuration or continue editing geometry without the satellite base map.';
+    }
+    return 'MapTiler API key is not configured locally. Add your localhost-restricted key in public/config/map-config.json to enable the satellite base map; vector drawing and editing remain fully functional.';
+  });
+
+  protected readonly mapTilerLogoSrc = MAPTILER_LOGO_ASSET_PATH;
+  protected readonly mapTilerSiteUrl = MAPTILER_SITE_URL;
+  protected readonly mapTilerPrivacyUrl = MAPTILER_PRIVACY_POLICY_URL;
+  protected readonly mapTilerCopyrightUrl = MAPTILER_COPYRIGHT_URL;
 
   // Active Edit Predicates & Effective Visibility Pipeline
   readonly isEditingPolygon = computed<boolean>(() => {
@@ -699,6 +741,13 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   private tileGeneration = 0;
   private readonly activeTileLoads = new Set<ActiveTileLoad>();
   private tileSourceErrorKey: EventsKey | null = null;
+  private isDestroyed = false;
+  private activeMetadataController: AbortController | null = null;
+  private activeProbeImage: HTMLImageElement | null = null;
+  private activeProbeObjectUrl: string | null = null;
+  private activeProbeLoadListener: (() => void) | null = null;
+  private activeProbeErrorListener: (() => void) | null = null;
+  private lastObservedConfigEpoch: number | null = null;
   private activeDrawInteraction: Draw | null = null;
   private activeModifyInteraction: Modify | null = null;
   private activeSnapInteraction: Snap | null = null;
@@ -1001,10 +1050,36 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       }
       this.rowLineController.setRowsVisibility(effRows);
     });
+
+    // Revoke satellite consent and clean up active tile resources whenever effective MapConfig changes
+    effect(() => {
+      const currentEpoch = this.mapConfigService.configEpoch();
+      const currentState = this.mapConfigService.configState();
+
+      untracked(() => {
+        if (this.isDestroyed) {
+          return;
+        }
+        if (currentState === 'loaded' && this.showTileConfigBanner()) {
+          this.showTileConfigBanner.set(false);
+        }
+        if (this.lastObservedConfigEpoch === null) {
+          this.lastObservedConfigEpoch = currentEpoch;
+          return;
+        }
+        if (currentEpoch !== this.lastObservedConfigEpoch) {
+          this.lastObservedConfigEpoch = currentEpoch;
+          this.revokeSatelliteConsentAndCleanup();
+        }
+      });
+    });
   }
 
   ngAfterViewInit(): void {
     this.initMap();
+    if (!this.isDestroyed) {
+      void this.mapConfigService.ensureLoaded();
+    }
   }
 
   ngOnDestroy(): void {
@@ -1225,12 +1300,25 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Handles Escape key press to close the side panel and restore focus to toggle button.
+   * Handles Escape key press with deterministic overlay priority:
+   * legend -> privacy notice dialog -> side panel.
    *
    * @param {Event} event - Keyboard event.
    */
   @HostListener('keydown.escape', ['$event'])
   handleEscapeKey(event: Event): void {
+    if (this.isLegendOpen()) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.onLegendToggleClick();
+      return;
+    }
+    if (this.showTilePrivacyNotice()) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.cancelTilePrivacy();
+      return;
+    }
     if (this.isPanelOpen()) {
       event.preventDefault();
       event.stopPropagation();
@@ -1354,48 +1442,150 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Toggles the OpenTopoMap raster base tile layer.
-   * If the user has not yet consented to the privacy disclosure, opens the privacy notice dialog.
+   * Toggles the MapTiler Satellite raster base tile layer.
+   * Ensures local runtime configuration is settled; when key configuration is absent/invalid/error,
+   * displays the non-blocking configuration banner with Retry while keeping tiles OFF and vector tools active.
+   * When configured without prior session consent, opens the privacy notice dialog.
    *
-   * @returns {void}
+   * @returns {Promise<void> | void} Promise if waiting on initial config settlement, otherwise void.
    */
-  toggleTiles(): void {
+  toggleTiles(): Promise<void> | void {
+    if (this.isDestroyed) {
+      return;
+    }
     if (this.isTilesEnabled()) {
       this.isTilesEnabled.set(false);
+      this.verifiedSatelliteAttribution.set([]);
       this.updateTileLayer(false);
+      return;
+    }
+    const state = this.mapConfigService.configState();
+    if (state === 'idle' || state === 'loading') {
+      return this.completeToggleAfterConfigLoad();
+    }
+    this.applyEnableTileBranch(state);
+  }
+
+  /**
+   * Awaits single-flight runtime config loading before evaluating consent or configuration error UX.
+   *
+   * @returns {Promise<void>} Resolves once the toggle branch has settled.
+   */
+  private async completeToggleAfterConfigLoad(): Promise<void> {
+    const snapshot = await this.mapConfigService.ensureLoaded();
+    if (this.isDestroyed || this.isTilesEnabled()) {
+      return;
+    }
+    this.applyEnableTileBranch(snapshot.state);
+  }
+
+  /**
+   * Evaluates whether satellite basemap activation may proceed to consent/tiles or show config status.
+   *
+   * @param {MapConfigState} state - Resolved MapConfigService state.
+   */
+  private applyEnableTileBranch(state: MapConfigState): void {
+    if (state !== 'loaded' || !this.mapConfigService.isKeyConfigured()) {
+      this.showTilePrivacyNotice.set(false);
+      this.isTilesEnabled.set(false);
+      this.showTileConfigBanner.set(true);
+      return;
+    }
+    this.showTileConfigBanner.set(false);
+    if (this.hasConsentedMaptilerSatellite()) {
+      this.isTilesEnabled.set(true);
+      this.updateTileLayer(true);
     } else {
-      if (this.hasConsentedTilePrivacy()) {
-        this.isTilesEnabled.set(true);
-        this.updateTileLayer(true);
-      } else {
-        this.showTilePrivacyNotice.set(true);
-      }
+      this.showTilePrivacyNotice.set(true);
     }
   }
 
   /**
-   * Confirms the base map privacy notice, records session consent, and enables the tile layer.
+   * Reloads local runtime map configuration explicitly on user retry without auto-enabling tiles.
    *
-   * @returns {void}
+   * @returns {Promise<void>} Resolves once reload completes or component is destroyed.
+   */
+  async retryMapConfig(): Promise<void> {
+    if (this.isDestroyed) {
+      return;
+    }
+    const snapshot = await this.mapConfigService.reload();
+    if (this.isDestroyed) {
+      return;
+    }
+    this.showTileConfigBanner.set(snapshot.state !== 'loaded');
+  }
+
+  /**
+   * Confirms the base map privacy notice, records maptiler-satellite-v1 session consent,
+   * and enables the satellite tile layer when a valid API key is loaded.
    */
   confirmTilePrivacy(): void {
-    this.hasConsentedTilePrivacy.set(true);
+    if (this.isDestroyed || !this.mapConfigService.isKeyConfigured()) {
+      this.hasConsentedMaptilerSatellite.set(false);
+      this.showTilePrivacyNotice.set(false);
+      this.isTilesEnabled.set(false);
+      this.showTileConfigBanner.set(true);
+      this.tileToggleBtn()?.nativeElement?.focus();
+      return;
+    }
+    this.showTileConfigBanner.set(false);
+    this.tileError.set(false);
+    this.hasConsentedMaptilerSatellite.set(true);
     this.showTilePrivacyNotice.set(false);
     this.isTilesEnabled.set(true);
     this.updateTileLayer(true);
+    this.tileToggleBtn()?.nativeElement?.focus();
+  }
+
+  /**
+   * Handles visibility changes from the base map privacy notice dialog (e.g. Escape or close icon).
+   *
+   * @param {boolean} visible - Whether the dialog is visible.
+   */
+  onTilePrivacyVisibleChange(visible: boolean): void {
+    if (!visible) {
+      this.cancelTilePrivacy();
+    } else if (!this.isDestroyed) {
+      this.showTilePrivacyNotice.set(true);
+    }
+  }
+
+  /**
+   * Handles PrimeNG dialog onHide idempotently without stealing focus if already dismissed or revoked.
+   */
+  onTilePrivacyDialogHide(): void {
+    if (!this.showTilePrivacyNotice()) {
+      return;
+    }
+    this.cancelTilePrivacy();
   }
 
   /**
    * Cancels or dismisses the base map privacy notice without enabling tiles.
-   *
-   * @returns {void}
+   * Restores keyboard focus to the base map trigger button.
    */
   cancelTilePrivacy(): void {
     this.showTilePrivacyNotice.set(false);
-    if (!this.hasConsentedTilePrivacy()) {
+    if (!this.hasConsentedMaptilerSatellite()) {
       this.isTilesEnabled.set(false);
+      this.verifiedSatelliteAttribution.set([]);
       this.updateTileLayer(false);
     }
+    this.tileToggleBtn()?.nativeElement?.focus();
+  }
+
+  /**
+   * Revokes MapTiler satellite session consent, closes any open privacy dialog, disables tiles,
+   * clears attribution, and cancels all pending metadata, probe, and tile requests.
+   */
+  private revokeSatelliteConsentAndCleanup(): void {
+    this.hasConsentedMaptilerSatellite.set(false);
+    this.showTilePrivacyNotice.set(false);
+    this.isTilesEnabled.set(false);
+    this.tileError.set(false);
+    this.verifiedSatelliteAttribution.set([]);
+    this.cleanupTileResources();
   }
 
   /**
@@ -2179,16 +2369,22 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
 
     this.singleClickKey = this.mapInstance.on('singleclick', (evt) => {
-      if (this.mode() !== 'view' || (this.entityType() === 'row' && this.rowMode() !== 'view')) {
-        if (this.entityType() === 'row') {
-          this.rowLineController.handleMapClick(evt);
-        }
-        return;
-      }
       if (this.keyboardBuffer() !== null) {
         return;
       }
+      if (this.activeDrawInteraction) {
+        return;
+      }
       if (!this.mapInstance) {
+        return;
+      }
+
+      if (this.entityType() === 'row' && this.rowMode() !== 'view') {
+        this.rowLineController.handleMapClick(evt);
+        return;
+      }
+
+      if (this.mode() !== 'view' && this.mode() !== 'modify') {
         return;
       }
 
@@ -2198,52 +2394,89 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         return;
       }
 
+      // Priority 1: In view mode, Planting Row always wins over all other features and rings
+      const topHit = this.mode() === 'view' ? this.findTopFeatureAtPixel(pixel) : null;
+      if (topHit?.type === 'row' && topHit.id) {
+        this.rowSelect.emit(topHit.id);
+        return;
+      }
+
       let nearestRingIndex: number | null = null;
-      let minDistance = Infinity;
       const currentCoords = this.coordinates();
 
-      // Active draft / rings in vectorLayer take priority when coordinates are present, vectorLayer is visible, and not readOnly
+      // Multi-ring polygon inspection and selection (supports both view and modify modes)
       if (
-        this.entityType() === 'boundary' &&
-        !this.readOnly() &&
+        (this.entityType() === 'boundary' || this.entityType() === 'zone') &&
         this.vectorLayer &&
         this.vectorLayer.getVisible() &&
         currentCoords &&
         currentCoords.length > 1
       ) {
-        this.mapInstance.forEachFeatureAtPixel(
-          pixel,
-          (feature, layer) => {
-            if (layer !== this.vectorLayer) {
-              return undefined;
+        const features = this.vectorSource?.getFeatures();
+        if (features && features.length > 0) {
+          const geom = features[0].getGeometry();
+          if (geom instanceof Polygon) {
+            const linearRings = geom.getLinearRings();
+            const view = this.mapInstance?.getView();
+            const resolution = view?.getResolution() ?? 1;
+
+            // 1. Hole-first check (index 1..n): interior containment or edge proximity within 14px
+            let minHoleDistance = Infinity;
+            for (let i = 1; i < linearRings.length; i++) {
+              const ring = linearRings[i];
+              const holePoly = new Polygon([ring.getCoordinates()]);
+              if (holePoly.intersectsCoordinate(coord)) {
+                nearestRingIndex = i;
+                break;
+              }
+              const closestPoint = ring.getClosestPoint(coord);
+              const distProj = Math.hypot(coord[0] - closestPoint[0], coord[1] - closestPoint[1]);
+              const distPx = distProj / resolution;
+
+              if (distPx <= 14 && distPx < minHoleDistance) {
+                minHoleDistance = distPx;
+                nearestRingIndex = i;
+              }
             }
-            const geom = feature.getGeometry();
-            if (geom instanceof Polygon) {
-              const linearRings = geom.getLinearRings();
-              const view = this.mapInstance?.getView();
-              const resolution = view?.getResolution() ?? 1;
 
-              for (let i = 0; i < linearRings.length; i++) {
-                const ring = linearRings[i];
-                const closestPoint = ring.getClosestPoint(coord);
-                const dx = coord[0] - closestPoint[0];
-                const dy = coord[1] - closestPoint[1];
-                const distProj = Math.hypot(dx, dy);
-                const distPx = distProj / resolution;
+            // If a hole was not hit, check if click in view mode hit a foreign zone (Priority 2)
+            if (
+              nearestRingIndex === null &&
+              this.mode() === 'view' &&
+              topHit?.type === 'zone' &&
+              topHit.id &&
+              (this.entityType() !== 'zone' || topHit.id !== this.selectedZoneId())
+            ) {
+              this.zoneSelect.emit(topHit.id);
+              return;
+            }
 
-                if (distPx <= 14 && distPx < minDistance) {
-                  minDistance = distPx;
-                  nearestRingIndex = i;
+            // 2. Exterior ring check (index 0): edge proximity or containment if no higher-priority feature hit
+            if (nearestRingIndex === null && linearRings.length > 0) {
+              const extRing = linearRings[0];
+              const closestPoint = extRing.getClosestPoint(coord);
+              const distProj = Math.hypot(coord[0] - closestPoint[0], coord[1] - closestPoint[1]);
+              const distPx = distProj / resolution;
+
+              if (distPx <= 14) {
+                nearestRingIndex = 0;
+              } else {
+                const extPoly = new Polygon([extRing.getCoordinates()]);
+                if (extPoly.intersectsCoordinate(coord)) {
+                  if (
+                    !topHit ||
+                    topHit.type === 'boundary' ||
+                    (topHit.type === 'zone' &&
+                      this.entityType() === 'zone' &&
+                      topHit.id === this.selectedZoneId())
+                  ) {
+                    nearestRingIndex = 0;
+                  }
                 }
               }
             }
-            return undefined;
-          },
-          {
-            layerFilter: (l) => l === this.vectorLayer,
-            hitTolerance: 14,
-          },
-        );
+          }
+        }
 
         if (nearestRingIndex !== null) {
           this.selectedRingIndex.set(nearestRingIndex);
@@ -2252,18 +2485,13 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         }
       }
 
-      // Unified Multi-Layer Map Selection Hit-Test
-      const hit = this.findTopFeatureAtPixel(pixel);
-      if (hit) {
-        if (hit.type === 'row' && hit.id) {
-          this.rowSelect.emit(hit.id);
+      // Unified Multi-Layer Map Selection Fall-Through (view mode only, preserving modify-mode context)
+      if (this.mode() === 'view' && topHit) {
+        if (topHit.type === 'zone' && topHit.id) {
+          this.zoneSelect.emit(topHit.id);
           return;
         }
-        if (hit.type === 'zone' && hit.id) {
-          this.zoneSelect.emit(hit.id);
-          return;
-        }
-        if (hit.type === 'boundary') {
+        if (topHit.type === 'boundary') {
           this.boundarySelect.emit();
           return;
         }
@@ -2281,7 +2509,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     });
     this.resizeObserver.observe(container);
 
-    if (this.isTilesEnabled()) {
+    if (this.isTilesEnabled() && this.hasConsentedMaptilerSatellite()) {
       this.updateTileLayer(true);
     }
 
@@ -2725,9 +2953,14 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    *
    * @param {ActiveTileLoad} load - The active tile load record to settle.
    * @param {boolean} markError - True to transition tile to ERROR state; false to transition to EMPTY state.
+   * @param {boolean} [forceErrorState=false] - Force ERROR even if OpenLayers marked LOADED before dimension rejection.
    * @returns {void}
    */
-  private settleAndDisposeTileLoad(load: ActiveTileLoad, markError: boolean): void {
+  private settleAndDisposeTileLoad(
+    load: ActiveTileLoad,
+    markError: boolean,
+    forceErrorState = false,
+  ): void {
     try {
       load.controller.abort();
     } catch {
@@ -2735,7 +2968,10 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
 
     if (markError) {
-      if (load.tile.getState() !== TileState.LOADED && load.tile.getState() !== TileState.ERROR) {
+      if (
+        forceErrorState ||
+        (load.tile.getState() !== TileState.LOADED && load.tile.getState() !== TileState.ERROR)
+      ) {
         load.tile.setState(TileState.ERROR);
       }
     } else {
@@ -2781,14 +3017,49 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Cleans up all tile loaders, settles pending tiles to EMPTY via OpenLayers public API,
+   * Aborts and clears any active TileJSON tileSize probe image, listeners, and Object URL.
+   */
+  private cleanupActiveProbe(): void {
+    if (this.activeProbeImage) {
+      if (this.activeProbeLoadListener) {
+        this.activeProbeImage.removeEventListener('load', this.activeProbeLoadListener);
+        this.activeProbeLoadListener = null;
+      }
+      if (this.activeProbeErrorListener) {
+        this.activeProbeImage.removeEventListener('error', this.activeProbeErrorListener);
+        this.activeProbeErrorListener = null;
+      }
+      this.activeProbeImage.src = '';
+      this.activeProbeImage = null;
+    }
+
+    if (this.activeProbeObjectUrl) {
+      try {
+        URL.revokeObjectURL(this.activeProbeObjectUrl);
+      } catch {
+        // Ignore revocation errors
+      }
+      this.activeProbeObjectUrl = null;
+    }
+  }
+
+  /**
+   * Cleans up all tile metadata/probe/tile loaders, settles pending tiles to EMPTY via OpenLayers public API,
    * revokes active object URLs, detaches image event listeners, unlistens source error events,
    * and detaches the tile layer by exact reference without disturbing vector layers.
-   *
-   * @returns {void}
    */
   private cleanupTileResources(): void {
     this.tileGeneration++;
+
+    if (this.activeMetadataController) {
+      try {
+        this.activeMetadataController.abort();
+      } catch {
+        // Ignore abort errors
+      }
+      this.activeMetadataController = null;
+    }
+    this.cleanupActiveProbe();
 
     if (this.tileSourceErrorKey) {
       unByKey(this.tileSourceErrorKey);
@@ -2819,119 +3090,320 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Validates that a tile request URL strictly matches the approved OpenTopoMap HTTPS endpoint.
-   * Ensures protocol is https:, hostname is strictly a.tile.opentopomap.org, standard port (empty or 443),
-   * no credentials/username/password, and pathname strictly follows the numeric /{z}/{x}/{y}.png pattern.
+   * Returns true when the given tile generation remains active, un-destroyed, consented, and bound to apiKey.
    *
-   * @param {string} src - The URL string to validate.
-   * @returns {boolean} True if the URL is valid and approved; false otherwise.
+   * @param {number} generation - Captured tile generation counter.
+   * @param {string} apiKey - Captured MapTiler API key.
+   * @returns {boolean} True when async tile work belongs to the live layer generation.
    */
-  private isValidOpenTopoMapUrl(src: string): boolean {
-    try {
-      const parsed = new URL(src);
-      if (parsed.protocol !== 'https:') {
-        return false;
+  private isActiveTileGeneration(generation: number, apiKey: string): boolean {
+    return (
+      !this.isDestroyed &&
+      this.tileGeneration === generation &&
+      this.isTilesEnabled() &&
+      this.hasConsentedMaptilerSatellite() &&
+      this.mapConfigService.configState() === 'loaded' &&
+      this.mapConfigService.apiKey() === apiKey
+    );
+  }
+
+  /**
+   * Checks whether an unknown error represents an intentional AbortError cancellation.
+   *
+   * @param {unknown} err - Caught rejection value.
+   * @returns {boolean} True when err is an AbortError.
+   */
+  private isAbortError(err: unknown): boolean {
+    return (
+      (err instanceof DOMException && err.name === 'AbortError') ||
+      (err instanceof Error && err.name === 'AbortError')
+    );
+  }
+
+  /**
+   * Disposes and transitions a non-started OpenLayers tile safely to EMPTY without throwing.
+   *
+   * @param {unknown} tile - Candidate OpenLayers tile instance.
+   */
+  private disposeUnloadedTileToEmpty(tile: unknown): void {
+    if (
+      tile instanceof ImageTile &&
+      tile.getState() !== TileState.LOADED &&
+      tile.getState() !== TileState.ERROR
+    ) {
+      if (typeof tile.dispose === 'function') {
+        try {
+          tile.dispose();
+        } catch {
+          // Ignore dispose errors
+        }
       }
-      if (parsed.hostname !== 'a.tile.opentopomap.org') {
-        return false;
+      if (tile.getState() !== TileState.EMPTY) {
+        tile.setState(TileState.EMPTY);
       }
-      if (parsed.port !== '' && parsed.port !== '443') {
-        return false;
-      }
-      if (parsed.username !== '' || parsed.password !== '') {
-        return false;
-      }
-      const pathPattern = /^\/\d+\/\d+\/\d+\.png$/;
-      return pathPattern.test(parsed.pathname);
-    } catch {
-      return false;
     }
   }
 
   /**
-   * Updates the tile layer state on the map instance.
-   * When enabled, creates an OpenTopoMap XYZ raster layer with fetch-based AbortController support
-   * and inserts it at index 0 (underneath vector layers).
-   * When disabled, cleanly detaches and disposes the layer.
+   * Probes exactly one root tile (z=minzoom, x=0, y=0) when TileJSON omits tileSize,
+   * decoding the image safely to verify natural square dimensions (256x256 or 512x512).
    *
-   * @param {boolean} enabled - Whether base map tiles should be active.
-   * @returns {void}
+   * @param {ValidatedTileJsonMetadata} metadata - Validated TileJSON metadata.
+   * @param {string} apiKey - Configured MapTiler API key.
+   * @param {number} currentGeneration - Active tile generation counter.
+   * @param {AbortController} controller - Shared cancellable metadata controller.
+   * @returns {Promise<MapTilerTileSize | null | 'aborted'>} Verified tile size, null on fail-closed error, or 'aborted'.
    */
-  private updateTileLayer(enabled: boolean): void {
-    if (!this.mapInstance) {
-      return;
+  private async probeTileDimensions(
+    metadata: ValidatedTileJsonMetadata,
+    apiKey: string,
+    currentGeneration: number,
+    controller: AbortController,
+  ): Promise<MapTilerTileSize | null | 'aborted'> {
+    const probeUrl = buildProbeTileUrl(metadata.tileUrlTemplate, metadata.minzoom);
+    if (
+      !isValidMapTilerTileUrl(
+        probeUrl,
+        apiKey,
+        metadata.minzoom,
+        metadata.maxzoom,
+        metadata.extension,
+      )
+    ) {
+      return null;
     }
 
-    if (!enabled) {
-      this.cleanupTileResources();
-      return;
-    }
-
-    // Prevent duplicate layer attachments
-    if (this.tileLayer && this.mapInstance.getLayers().getArray().includes(this.tileLayer)) {
-      return;
-    }
-
-    // Clean up any existing resources before creating a new generation
-    this.cleanupTileResources();
-
-    const currentGeneration = this.tileGeneration;
-    const opentopoSource = new XYZ({
-      url: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',
-      maxZoom: 17,
-      crossOrigin: 'anonymous',
+    const response = await window.fetch(probeUrl, {
+      method: 'GET',
+      signal: controller.signal,
+      credentials: 'omit',
+      mode: 'cors',
+      redirect: 'error',
       referrerPolicy: 'origin',
-      attributions: [
-        'Map data: &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors, <a href="https://viewfinderpanoramas.org/" target="_blank" rel="noopener noreferrer">SRTM</a>',
-        'Map style: &copy; <a href="https://opentopomap.org" target="_blank" rel="noopener noreferrer">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC-BY-SA</a>)',
-      ],
     });
 
-    this.tileSourceErrorKey = opentopoSource.on('tileloaderror', () => {
-      if (this.tileGeneration === currentGeneration && this.isTilesEnabled()) {
+    if (controller.signal.aborted || !this.isActiveTileGeneration(currentGeneration, apiKey)) {
+      return 'aborted';
+    }
+    if (!response.ok) {
+      return null;
+    }
+
+    const blob = await response.blob();
+    if (controller.signal.aborted || !this.isActiveTileGeneration(currentGeneration, apiKey)) {
+      return 'aborted';
+    }
+
+    const objectUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    this.cleanupActiveProbe();
+    this.activeProbeObjectUrl = objectUrl;
+    this.activeProbeImage = img;
+
+    return new Promise<MapTilerTileSize | null | 'aborted'>((resolve) => {
+      let settled = false;
+      const finish = (result: MapTilerTileSize | null | 'aborted'): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        controller.signal.removeEventListener('abort', onAbort);
+        this.cleanupActiveProbe();
+        resolve(result);
+      };
+
+      const onAbort = (): void => {
+        finish('aborted');
+      };
+
+      const onLoad = (): void => {
+        const w = img.naturalWidth;
+        const h = img.naturalHeight;
+        if (w === h && (w === 256 || w === 512)) {
+          finish(w);
+        } else {
+          finish(null);
+        }
+      };
+
+      const onError = (): void => {
+        finish(null);
+      };
+
+      this.activeProbeLoadListener = onLoad;
+      this.activeProbeErrorListener = onError;
+      controller.signal.addEventListener('abort', onAbort, { once: true });
+      img.addEventListener('load', onLoad, { once: true });
+      img.addEventListener('error', onError, { once: true });
+      img.crossOrigin = 'anonymous';
+      img.referrerPolicy = 'origin';
+      img.src = objectUrl;
+    });
+  }
+
+  /**
+   * Fetches and strictly validates MapTiler Satellite-v4 TileJSON metadata and tileSize post-consent,
+   * attaching the XYZ layer only when every check succeeds (fail-closed otherwise).
+   *
+   * @param {number} currentGeneration - Active tile generation counter.
+   * @param {string} apiKey - Validated MapTiler API key.
+   * @returns {Promise<void>} Resolves once metadata verification and attachment settle.
+   */
+  private async loadSatelliteMetadataAndAttachLayer(
+    currentGeneration: number,
+    apiKey: string,
+  ): Promise<void> {
+    const metadataUrl = buildMapTilerMetadataUrl(apiKey);
+    if (!isValidMapTilerMetadataUrl(metadataUrl, apiKey)) {
+      if (this.isActiveTileGeneration(currentGeneration, apiKey)) {
+        this.tileError.set(true);
+      }
+      return;
+    }
+
+    const controller = new AbortController();
+    this.activeMetadataController = controller;
+    const timeoutId = setTimeout(() => {
+      controller.abort();
+    }, MAPTILER_METADATA_TIMEOUT_MS);
+
+    try {
+      const response = await window.fetch(metadataUrl, {
+        method: 'GET',
+        signal: controller.signal,
+        credentials: 'omit',
+        mode: 'cors',
+        redirect: 'error',
+        referrerPolicy: 'origin',
+      });
+
+      if (!this.isActiveTileGeneration(currentGeneration, apiKey)) {
+        return;
+      }
+
+      if (!response.ok) {
+        this.tileError.set(true);
+        return;
+      }
+
+      const rawContentLength = response.headers.get('Content-Length');
+      if (rawContentLength !== null && rawContentLength.trim().length > 0) {
+        const trimmedLen = rawContentLength.trim();
+        if (!/^\d+$/.test(trimmedLen) || Number(trimmedLen) > MAPTILER_METADATA_MAX_CHARS) {
+          this.tileError.set(true);
+          return;
+        }
+      }
+
+      const rawText = await response.text();
+      if (!this.isActiveTileGeneration(currentGeneration, apiKey)) {
+        return;
+      }
+
+      if (rawText.length > MAPTILER_METADATA_MAX_CHARS) {
+        this.tileError.set(true);
+        return;
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        this.tileError.set(true);
+        return;
+      }
+
+      const metadata = validateTileJsonMetadata(parsedJson, apiKey);
+      if (!metadata) {
+        this.tileError.set(true);
+        return;
+      }
+
+      let verifiedTileSize: MapTilerTileSize | null = metadata.tileSize;
+      if (verifiedTileSize === null) {
+        const probed = await this.probeTileDimensions(
+          metadata,
+          apiKey,
+          currentGeneration,
+          controller,
+        );
+        if (!this.isActiveTileGeneration(currentGeneration, apiKey) || probed === 'aborted') {
+          return;
+        }
+        if (probed === null) {
+          this.tileError.set(true);
+          return;
+        }
+        verifiedTileSize = probed;
+      }
+
+      this.attachVerifiedSatelliteLayer(metadata, verifiedTileSize, apiKey, currentGeneration);
+    } catch (err: unknown) {
+      if (
+        !this.isActiveTileGeneration(currentGeneration, apiKey) ||
+        controller.signal.aborted ||
+        this.isAbortError(err)
+      ) {
+        return;
+      }
+      this.tileError.set(true);
+    } finally {
+      clearTimeout(timeoutId);
+      if (this.activeMetadataController === controller) {
+        this.activeMetadataController = null;
+      }
+    }
+  }
+
+  /**
+   * Attaches the verified MapTiler Satellite-v4 XYZ layer at index 0 underneath vector layers
+   * with strict per-tile URL validation, AbortController cancellation, and runtime dimension checks.
+   *
+   * @param {ValidatedTileJsonMetadata} metadata - Validated TileJSON metadata.
+   * @param {MapTilerTileSize} verifiedTileSize - Verified square tile dimension (256 or 512).
+   * @param {string} apiKey - Validated MapTiler API key.
+   * @param {number} currentGeneration - Active tile generation counter.
+   */
+  private attachVerifiedSatelliteLayer(
+    metadata: ValidatedTileJsonMetadata,
+    verifiedTileSize: MapTilerTileSize,
+    apiKey: string,
+    currentGeneration: number,
+  ): void {
+    if (!this.mapInstance || !this.isActiveTileGeneration(currentGeneration, apiKey)) {
+      return;
+    }
+
+    const safeSegments = parseSafeAttributionSegments(metadata.attributionHtml);
+    this.verifiedSatelliteAttribution.set(safeSegments);
+
+    // Fetch sets the Origin header automatically for CORS requests; referrerPolicy: 'origin'
+    // limits the Referer header to the app origin (e.g. http://localhost:4200/) without leaking paths.
+    const satelliteSource = new XYZ({
+      url: metadata.tileUrlTemplate,
+      minZoom: metadata.minzoom,
+      maxZoom: metadata.maxzoom,
+      tileSize: verifiedTileSize,
+      crossOrigin: 'anonymous',
+      referrerPolicy: 'origin',
+    });
+
+    this.tileSourceErrorKey = satelliteSource.on('tileloaderror', () => {
+      if (this.isActiveTileGeneration(currentGeneration, apiKey)) {
         this.tileError.set(true);
       }
     });
 
-    // Custom loader utilizing fetch with AbortController for cancelable network requests
-    opentopoSource.setTileLoadFunction((tile, src) => {
-      if (this.tileGeneration !== currentGeneration || !this.isTilesEnabled()) {
-        if (
-          tile instanceof ImageTile &&
-          tile.getState() !== TileState.LOADED &&
-          tile.getState() !== TileState.ERROR
-        ) {
-          if (typeof tile.dispose === 'function') {
-            try {
-              tile.dispose();
-            } catch {
-              // Ignore dispose errors
-            }
-          }
-          if (tile.getState() !== TileState.EMPTY) {
-            tile.setState(TileState.EMPTY);
-          }
-        }
+    satelliteSource.setTileLoadFunction((tile, src) => {
+      if (!this.isActiveTileGeneration(currentGeneration, apiKey)) {
+        this.disposeUnloadedTileToEmpty(tile);
         return;
       }
 
-      if (!this.isValidOpenTopoMapUrl(src)) {
-        if (
-          tile instanceof ImageTile &&
-          tile.getState() !== TileState.LOADED &&
-          tile.getState() !== TileState.ERROR
-        ) {
-          if (typeof tile.dispose === 'function') {
-            try {
-              tile.dispose();
-            } catch {
-              // Ignore dispose errors
-            }
-          }
-          if (tile.getState() !== TileState.EMPTY) {
-            tile.setState(TileState.EMPTY);
-          }
-        }
+      if (
+        !isValidMapTilerTileUrl(src, apiKey, metadata.minzoom, metadata.maxzoom, metadata.extension)
+      ) {
+        this.disposeUnloadedTileToEmpty(tile);
         return;
       }
 
@@ -2940,18 +3412,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       }
       const img = tile.getImage();
       if (!(img instanceof HTMLImageElement)) {
-        if (tile.getState() !== TileState.LOADED && tile.getState() !== TileState.ERROR) {
-          if (typeof tile.dispose === 'function') {
-            try {
-              tile.dispose();
-            } catch {
-              // Ignore dispose errors
-            }
-          }
-          if (tile.getState() !== TileState.EMPTY) {
-            tile.setState(TileState.EMPTY);
-          }
-        }
+        this.disposeUnloadedTileToEmpty(tile);
         return;
       }
 
@@ -2967,12 +3428,14 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       };
       this.activeTileLoads.add(loadRecord);
 
-      fetch(src, {
-        signal: controller.signal,
-        credentials: 'omit',
-        referrerPolicy: 'origin',
-        mode: 'cors',
-      })
+      window
+        .fetch(src, {
+          signal: controller.signal,
+          credentials: 'omit',
+          referrerPolicy: 'origin',
+          mode: 'cors',
+          redirect: 'error',
+        })
         .then(async (response) => {
           if (!response.ok) {
             throw new Error(`Tile HTTP error ${response.status}`);
@@ -2980,7 +3443,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
           return response.blob();
         })
         .then((blob) => {
-          if (this.tileGeneration !== currentGeneration || !this.isTilesEnabled()) {
+          if (!this.isActiveTileGeneration(currentGeneration, apiKey)) {
             this.activeTileLoads.delete(loadRecord);
             this.settleAndDisposeTileLoad(loadRecord, false);
             return;
@@ -2989,7 +3452,19 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
           loadRecord.objectUrl = objectUrl;
 
           const onLoad = () => {
+            const isCurrent = this.isActiveTileGeneration(currentGeneration, apiKey);
+            const isDimensionValid =
+              img.naturalWidth === verifiedTileSize && img.naturalHeight === verifiedTileSize;
             this.activeTileLoads.delete(loadRecord);
+
+            if (!isDimensionValid) {
+              this.settleAndDisposeTileLoad(loadRecord, isCurrent, true);
+              if (isCurrent) {
+                this.tileError.set(true);
+              }
+              return;
+            }
+
             if (loadRecord.imgLoadListener && loadRecord.img) {
               loadRecord.img.removeEventListener('load', loadRecord.imgLoadListener);
             }
@@ -3006,7 +3481,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
           const onError = () => {
             this.activeTileLoads.delete(loadRecord);
-            const isCurrent = this.tileGeneration === currentGeneration && this.isTilesEnabled();
+            const isCurrent = this.isActiveTileGeneration(currentGeneration, apiKey);
             this.settleAndDisposeTileLoad(loadRecord, isCurrent);
             if (isCurrent) {
               this.tileError.set(true);
@@ -3024,11 +3499,8 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         })
         .catch((err: unknown) => {
           this.activeTileLoads.delete(loadRecord);
-          const isAborted =
-            controller.signal.aborted ||
-            (err instanceof DOMException && err.name === 'AbortError') ||
-            (err instanceof Error && err.name === 'AbortError');
-          const isCurrent = this.tileGeneration === currentGeneration && this.isTilesEnabled();
+          const isAborted = controller.signal.aborted || this.isAbortError(err);
+          const isCurrent = this.isActiveTileGeneration(currentGeneration, apiKey);
 
           if (isAborted || !isCurrent) {
             this.settleAndDisposeTileLoad(loadRecord, false);
@@ -3041,11 +3513,53 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     });
 
     this.tileLayer = new TileLayer({
-      source: opentopoSource,
+      source: satelliteSource,
     });
 
     // Insert tile layer beneath background and vector layers (at index 0)
     this.mapInstance.getLayers().insertAt(0, this.tileLayer);
+  }
+
+  /**
+   * Updates the satellite tile layer state on the map instance.
+   * Enforces consent and loaded API key before initiating metadata verification.
+   *
+   * @param {boolean} enabled - Whether base map tiles should be active.
+   */
+  private updateTileLayer(enabled: boolean): void {
+    if (!this.mapInstance || this.isDestroyed) {
+      return;
+    }
+
+    if (!enabled) {
+      this.verifiedSatelliteAttribution.set([]);
+      this.cleanupTileResources();
+      return;
+    }
+
+    const apiKey = this.mapConfigService.apiKey();
+    if (
+      !this.hasConsentedMaptilerSatellite() ||
+      this.mapConfigService.configState() !== 'loaded' ||
+      apiKey.length === 0
+    ) {
+      this.isTilesEnabled.set(false);
+      this.verifiedSatelliteAttribution.set([]);
+      this.cleanupTileResources();
+      return;
+    }
+
+    // Prevent duplicate layer attachments
+    if (this.tileLayer && this.mapInstance.getLayers().getArray().includes(this.tileLayer)) {
+      return;
+    }
+
+    // Clean up any existing resources before creating a new generation
+    this.cleanupTileResources();
+    this.verifiedSatelliteAttribution.set([]);
+
+    const currentGeneration = this.tileGeneration;
+    void this.loadSatelliteMetadataAndAttachLayer(currentGeneration, apiKey);
   }
 
   /**
@@ -3063,6 +3577,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    * @returns {void}
    */
   private disposeMap(): void {
+    this.isDestroyed = true;
     this.clearInteractions();
     this.cleanupTileResources();
     this.rowLineController.dispose();

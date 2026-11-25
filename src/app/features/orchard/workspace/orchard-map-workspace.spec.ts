@@ -1,7 +1,14 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { describe, it, expect, beforeEach, afterEach, beforeAll, vi } from 'vitest';
-import { signal } from '@angular/core';
+import { page } from 'vitest/browser';
+import { Component, signal } from '@angular/core';
+
+@Component({
+  standalone: true,
+  template: '<div data-testid="target-route-content">Target Destination Content</div>',
+})
+class DummyTargetComponent {}
 import {
   NavigationCancel,
   NavigationCancellationCode,
@@ -34,7 +41,8 @@ import {
 } from './workspace-transition.gate';
 import { PlantingRowDto } from '@api/models/planting-row-dto';
 import { BoundaryDto } from '@api/models/boundary-dto';
-import { PolygonCoordinates } from '../models/orchard-geo.model';
+import { ZoneDto } from '@api/models/zone-dto';
+import { GeometryValidationResult, PolygonCoordinates } from '../models/orchard-geo.model';
 import Polygon from 'ol/geom/Polygon';
 import OlMap from 'ol/Map';
 import MapBrowserEvent from 'ol/MapBrowserEvent';
@@ -63,8 +71,37 @@ describe('OrchardMapWorkspaceComponent', () => {
     }
   }
 
-  beforeAll(() => {
+  function isStringRecord(val: unknown): val is Record<string, string> {
+    if (typeof val !== 'object' || val === null || Array.isArray(val)) {
+      return false;
+    }
+    for (const [k, v] of Object.entries(val)) {
+      if (typeof k !== 'string' || typeof v !== 'string') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  let viCatalog: Record<string, string> = {};
+
+  beforeAll(async () => {
     vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch('/i18n/vi.json', { signal: controller.signal });
+      if (!res.ok) {
+        throw new Error(`Failed to load /i18n/vi.json: status ${res.status}`);
+      }
+      const data: unknown = await res.json();
+      if (!isStringRecord(data)) {
+        throw new Error('Parsed /i18n/vi.json is not a valid Record<string, string>');
+      }
+      viCatalog = data;
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   // Mock Context & Auth signals
@@ -72,6 +109,9 @@ describe('OrchardMapWorkspaceComponent', () => {
   const mockIsLoading = signal<boolean>(false);
   const mockIsError = signal<boolean>(false);
   const mockIsReady = signal<boolean>(true);
+  const mockIsNoOrchard = signal<boolean>(false);
+  const mockHasBoundary = signal<boolean>(true);
+  const mockState = signal<string>('READY');
 
   const mockSessionState = signal<'authenticated' | 'unauthenticated'>('authenticated');
   const mockCurrentRole = signal<string>('OrchardOwner');
@@ -82,8 +122,11 @@ describe('OrchardMapWorkspaceComponent', () => {
     isLoading: mockIsLoading,
     isError: mockIsError,
     isReady: mockIsReady,
+    isNoOrchard: mockIsNoOrchard,
+    hasBoundary: mockHasBoundary,
+    state: mockState,
     ensureInitialized: vi.fn().mockImplementation(async () => {
-      if (mockIsError()) {
+      if (mockIsError() || mockIsNoOrchard()) {
         return null;
       }
       return { orchardId: mockOrchardId() };
@@ -91,6 +134,7 @@ describe('OrchardMapWorkspaceComponent', () => {
     reset: vi.fn().mockImplementation(() => {
       mockIsError.set(false);
       mockIsLoading.set(false);
+      mockIsNoOrchard.set(false);
     }),
     setOrchardId: vi.fn((id: string | null) => mockOrchardId.set(id)),
   };
@@ -134,17 +178,26 @@ describe('OrchardMapWorkspaceComponent', () => {
     rowVersion: 'AAAAAAAABBB=',
   };
 
+  const mockBoundaryUnconfigured: BoundaryDto = {
+    orchardId: 'orchard-1',
+    boundary: null,
+    rowVersion: 'AAAAAAAABBB=',
+  };
+
   async function drainMicrotasks(count = 5): Promise<void> {
     for (let i = 0; i < count; i++) {
       await Promise.resolve();
     }
   }
 
-  async function flushColdBootstrapSequence(orchardId = 'orchard-1'): Promise<void> {
+  async function flushColdBootstrapSequence(
+    orchardId = 'orchard-1',
+    boundaryDto: BoundaryDto = mockBoundary1,
+  ): Promise<void> {
     await drainMicrotasks();
     const boundaryReq = httpTesting.expectOne(`/api/orchards/${orchardId}/boundary`);
     expect(boundaryReq.request.method).toBe('GET');
-    boundaryReq.flush(mockBoundary1);
+    boundaryReq.flush(boundaryDto);
 
     await drainMicrotasks();
 
@@ -262,6 +315,9 @@ describe('OrchardMapWorkspaceComponent', () => {
     mockIsLoading.set(false);
     mockIsError.set(false);
     mockIsReady.set(true);
+    mockIsNoOrchard.set(false);
+    mockHasBoundary.set(true);
+    mockState.set('READY');
     mockSessionState.set('authenticated');
     mockCurrentRole.set('OrchardOwner');
     mockSessionEpoch.set(1);
@@ -337,14 +393,26 @@ describe('OrchardMapWorkspaceComponent', () => {
     translateService.setTranslation('vi', {
       Boundary: 'Ranh giới',
       'Garden Boundary': 'Ranh giới vườn',
+      'Create Boundary': 'Tạo ranh giới',
+      'Edit Boundary': 'Chỉnh sửa ranh giới',
       Zones: 'Phân vùng',
       'Planting Rows': 'Luống cây',
       'Failed to load zones': 'Tải dữ liệu phân vùng thất bại',
       'Retry Loading Zones': 'Thử lại tải phân vùng',
       'Loading...': 'Đang xử lý...',
+      'You have not been assigned an orchard yet. Please contact your Cooperative to register and assign an orchard.':
+        'Bạn chưa được gán vườn. Vui lòng liên hệ Hợp tác xã để đăng ký và gán vườn.',
+      'Loading orchard map context...': 'Đang tải bối cảnh bản đồ vườn...',
+      'Failed to load orchard map context.': 'Tải bối cảnh bản đồ vườn thất bại.',
+      Retry: 'Thử lại',
     });
     translateService.setTranslation('en', {
       'Garden Boundary': 'Garden Boundary',
+      'You have not been assigned an orchard yet. Please contact your Cooperative to register and assign an orchard.':
+        'You have not been assigned an orchard yet. Please contact your Cooperative to register and assign an orchard.',
+      'Loading orchard map context...': 'Loading orchard map context...',
+      'Failed to load orchard map context.': 'Failed to load orchard map context.',
+      Retry: 'Retry',
     });
     translateService.use('vi');
 
@@ -410,6 +478,243 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(mockContextService.reset).toHaveBeenCalled();
       expect(mockContextService.ensureInitialized).toHaveBeenCalled();
       expect(bootstrapSpy).toHaveBeenCalledWith('orchard-1', 2, 1, 'OrchardOwner');
+    });
+  });
+
+  describe('NO_ORCHARD State & Context Discrimination', () => {
+    it('should unmount MapEditor, panels, and row table and display friendly Cooperative contact message in NO_ORCHARD state across boundary, zones, and rows modes', async () => {
+      mockIsNoOrchard.set(true);
+      mockIsReady.set(false);
+      mockOrchardId.set(null);
+      fixture.detectChanges();
+      await drainMicrotasks();
+
+      const modes: ('boundary' | 'zones' | 'rows')[] = ['boundary', 'zones', 'rows'];
+      for (const mode of modes) {
+        component.activeTab.set(mode);
+        fixture.detectChanges();
+        await drainMicrotasks();
+
+        // 1. Assert friendly empty state container and translated message
+        const noOrchardEl = fixture.nativeElement.querySelector(
+          '[data-testid="workspace-no-orchard-state"]',
+        );
+        expect(noOrchardEl).toBeTruthy();
+        expect(noOrchardEl?.textContent).toContain(
+          'Bạn chưa được gán vườn. Vui lòng liên hệ Hợp tác xã để đăng ký và gán vườn.',
+        );
+
+        // 2. Assert complete structural DOM unmounting (not just invisible or hidden)
+        expect(fixture.nativeElement.querySelector('app-map-editor')).toBeNull();
+        expect(fixture.nativeElement.querySelector('.workspace-map-section')).toBeNull();
+        expect(fixture.nativeElement.querySelector('.ol-viewport')).toBeNull();
+        expect(fixture.nativeElement.querySelector('.workspace-map-viewport')).toBeNull();
+        expect(fixture.nativeElement.querySelector('app-boundary-panel')).toBeNull();
+        expect(fixture.nativeElement.querySelector('app-zone-panel')).toBeNull();
+        expect(fixture.nativeElement.querySelector('app-row-panel')).toBeNull();
+        expect(fixture.nativeElement.querySelector('.workspace-row-panel')).toBeNull();
+        expect(fixture.nativeElement.querySelector('app-row-table')).toBeNull();
+        expect(fixture.nativeElement.querySelector('.workspace-row-table')).toBeNull();
+        expect(fixture.nativeElement.querySelector('.p-multiselect')).toBeNull();
+      }
+
+      // No map data HTTP requests should be fired when no orchard context exists
+      httpTesting.expectNone((r) => r.url.includes('/api/orchards'));
+    });
+
+    it('should continue to render MapEditor and boundary configuration entry in READY state when hasBoundary is false', async () => {
+      mockIsNoOrchard.set(false);
+      mockIsReady.set(true);
+      mockHasBoundary.set(false);
+      mockOrchardId.set('orchard-1');
+
+      fixture.detectChanges();
+      await flushColdBootstrapSequence('orchard-1', mockBoundaryUnconfigured);
+
+      component.activeTab.set('boundary');
+      fixture.detectChanges();
+
+      // Assert NO_ORCHARD state is NOT rendered
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="workspace-no-orchard-state"]'),
+      ).toBeNull();
+
+      // Assert MapEditor and boundary panel ARE mounted and rendered in DOM
+      const mapEditor = fixture.nativeElement.querySelector('app-map-editor');
+      expect(mapEditor).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('.workspace-map-section')).toBeTruthy();
+
+      const boundaryPanel = fixture.nativeElement.querySelector('app-boundary-panel');
+      expect(boundaryPanel).toBeTruthy();
+
+      // Verify boundary coordinator reflects unconfigured status
+      expect(component.boundaryCoordinator.isConfigured()).toBe(false);
+      expect(component.boundaryCoordinator.canonicalCoordinates()).toEqual([]);
+
+      // Verify boundary configuration entry button is present and enabled
+      const startEditBtn = fixture.nativeElement.querySelector(
+        '[data-testid="boundary-create-boundary-btn"]',
+      );
+      expect(startEditBtn).toBeTruthy();
+      expect(startEditBtn instanceof HTMLButtonElement).toBe(true);
+      if (startEditBtn instanceof HTMLButtonElement) {
+        expect(startEditBtn.disabled).toBe(false);
+        expect(startEditBtn.hasAttribute('disabled')).toBe(false);
+
+        // Verify unconfigured pristine state does NOT display red validation error box or invalid geometry tag
+        expect(
+          fixture.nativeElement.querySelector('[data-testid="boundary-validation-error"]'),
+        ).toBeNull();
+        expect(
+          fixture.nativeElement.querySelector('.map-title-bar p-tag[severity="danger"]'),
+        ).toBeNull();
+
+        // Verify clicking entry button activates boundary editing mode
+        startEditBtn.click();
+        fixture.detectChanges();
+      }
+      expect(component.boundaryCoordinator.isEditing()).toBe(true);
+
+      // In active edit mode with empty coordinates, validation error box and invalid geometry tag are displayed
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="boundary-validation-error"]'),
+      ).toBeTruthy();
+      expect(
+        fixture.nativeElement.querySelector('.map-title-bar p-tag[severity="danger"]'),
+      ).toBeTruthy();
+
+      // In active edit mode with invalid geometry, Save button is disabled
+      const saveBtn = fixture.nativeElement.querySelector('[data-testid="boundary-save-btn"]');
+      expect(saveBtn).toBeTruthy();
+      if (saveBtn instanceof HTMLButtonElement) {
+        expect(saveBtn.disabled).toBe(true);
+      }
+
+      // Cancel edit restores pristine state and suppresses error box and invalid tag
+      const cancelBtn = fixture.nativeElement.querySelector('[data-testid="boundary-cancel-btn"]');
+      expect(cancelBtn).toBeTruthy();
+      if (cancelBtn instanceof HTMLButtonElement) {
+        cancelBtn.click();
+        fixture.detectChanges();
+      }
+      expect(component.boundaryCoordinator.isEditing()).toBe(false);
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="boundary-validation-error"]'),
+      ).toBeNull();
+      expect(
+        fixture.nativeElement.querySelector('.map-title-bar p-tag[severity="danger"]'),
+      ).toBeNull();
+    });
+
+    it('should strictly discriminate LOADING and generic ERROR states without displaying NO_ORCHARD message', async () => {
+      // 1. In-flight loading state
+      mockIsLoading.set(true);
+      mockIsReady.set(false);
+      mockIsNoOrchard.set(false);
+      mockIsError.set(false);
+      mockOrchardId.set(null);
+      fixture.detectChanges();
+
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="workspace-no-orchard-state"]'),
+      ).toBeNull();
+      expect(fixture.nativeElement.textContent).toContain('Đang tải bối cảnh bản đồ vườn...');
+
+      // 2. Generic error state (e.g., 500, network error, non-owner 404)
+      mockIsLoading.set(false);
+      mockIsError.set(true);
+      mockIsNoOrchard.set(false);
+      mockOrchardId.set(null);
+      fixture.detectChanges();
+
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="workspace-no-orchard-state"]'),
+      ).toBeNull();
+      const retryBtn = fixture.nativeElement.querySelector(
+        '[data-testid="workspace-retry-context-btn"]',
+      );
+      expect(retryBtn).toBeTruthy();
+      expect(fixture.nativeElement.textContent).toContain('Tải bối cảnh bản đồ vườn thất bại.');
+    });
+
+    it('should cleanly unmount map and panels on READY -> NO_ORCHARD transition, and remount freshly without stale geometries or drafts on NO_ORCHARD -> READY transition', async () => {
+      // Step 1: Start in READY state with configured boundary and establish a dirty edit draft
+      mockIsReady.set(true);
+      mockIsNoOrchard.set(false);
+      mockOrchardId.set('orchard-1');
+      mockState.set('READY');
+
+      fixture.detectChanges();
+      await flushColdBootstrapSequence();
+
+      component.activeTab.set('boundary');
+      fixture.detectChanges();
+
+      const oldMapEditor = fixture.nativeElement.querySelector('app-map-editor');
+      expect(oldMapEditor).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('app-boundary-panel')).toBeTruthy();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="workspace-no-orchard-state"]'),
+      ).toBeNull();
+
+      // User starts editing boundary and modifies coordinates (dirty draft)
+      component.onStartEditBoundary();
+      fixture.detectChanges();
+      expect(component.boundaryCoordinator.isEditing()).toBe(true);
+
+      const modifiedCoordinates: PolygonCoordinates = [
+        [
+          [106.0, 10.0],
+          [106.2, 10.0],
+          [106.2, 10.2],
+          [106.0, 10.2],
+          [106.0, 10.0],
+        ],
+      ];
+      component.onMapCoordinatesChange(modifiedCoordinates);
+      fixture.detectChanges();
+      expect(component.boundaryCoordinator.isDirty()).toBe(true);
+      expect(component.isCurrentDraftActive()).toBe(true);
+      expect(component.boundaryCoordinator.draftCoordinates()).toEqual(modifiedCoordinates);
+
+      // Step 2: Transition READY -> NO_ORCHARD (e.g. context switched or revoked)
+      mockIsReady.set(false);
+      mockIsNoOrchard.set(true);
+      mockOrchardId.set(null);
+      mockState.set('NO_ORCHARD');
+      fixture.detectChanges();
+      await drainMicrotasks();
+
+      // Map editor, canvases, and panels must be completely destroyed from DOM
+      expect(fixture.nativeElement.querySelector('app-map-editor')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.workspace-map-section')).toBeNull();
+      expect(fixture.nativeElement.querySelector('app-boundary-panel')).toBeNull();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="workspace-no-orchard-state"]'),
+      ).toBeTruthy();
+
+      // Step 3: Transition NO_ORCHARD -> READY (orchard assigned to owner)
+      mockIsNoOrchard.set(false);
+      mockIsReady.set(true);
+      mockOrchardId.set('orchard-1');
+      mockState.set('READY');
+      fixture.detectChanges();
+      await flushColdBootstrapSequence();
+
+      // Map editor and boundary panel must be remounted freshly
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="workspace-no-orchard-state"]'),
+      ).toBeNull();
+      const remountedMapEditor = fixture.nativeElement.querySelector('app-map-editor');
+      expect(remountedMapEditor).toBeTruthy();
+      expect(remountedMapEditor).not.toBe(oldMapEditor);
+      expect(fixture.nativeElement.querySelector('app-boundary-panel')).toBeTruthy();
+      expect(component.boundaryCoordinator.isEditing()).toBe(false);
+      expect(component.boundaryCoordinator.isDirty()).toBe(false);
+      expect(component.isCurrentDraftActive()).toBe(false);
+      expect(component.boundaryCoordinator.draftCoordinates()).toEqual(
+        mockBoundary1.boundary ? mockBoundary1.boundary.coordinates : [],
+      );
     });
   });
 
@@ -3109,6 +3414,9 @@ describe('OrchardMapWorkspaceComponent', () => {
         mockIsLoading.set(false);
         mockIsError.set(false);
         mockIsReady.set(true);
+        mockIsNoOrchard.set(false);
+        mockHasBoundary.set(true);
+        mockState.set('READY');
         mockSessionState.set('authenticated');
         mockCurrentRole.set('OrchardOwner');
         mockSessionEpoch.set(1);
@@ -3128,6 +3436,10 @@ describe('OrchardMapWorkspaceComponent', () => {
                   canDeactivate: [workspaceCanDeactivateGuard],
                   runGuardsAndResolvers: 'always',
                 },
+                {
+                  path: 'demo',
+                  component: DummyTargetComponent,
+                },
               ],
               withRouterConfig({ canceledNavigationResolution: 'computed' }),
             ),
@@ -3143,11 +3455,25 @@ describe('OrchardMapWorkspaceComponent', () => {
         translateService = TestBed.inject(TranslateService);
         translateService.setTranslation('vi', {
           Boundary: 'Ranh giới',
+          'Create Boundary': 'Tạo ranh giới',
+          'Edit Boundary': 'Chỉnh sửa ranh giới',
           Zones: 'Phân vùng',
           'Planting Rows': 'Luống cây',
           'Failed to load zones': 'Tải dữ liệu phân vùng thất bại',
           'Retry Loading Zones': 'Thử lại tải phân vùng',
           'Loading...': 'Đang xử lý...',
+          'You have not been assigned an orchard yet. Please contact your Cooperative to register and assign an orchard.':
+            'Bạn chưa được gán vườn. Vui lòng liên hệ Hợp tác xã để đăng ký và gán vườn.',
+          'Loading orchard map context...': 'Đang tải bối cảnh bản đồ vườn...',
+          'Failed to load orchard map context.': 'Tải bối cảnh bản đồ vườn thất bại.',
+          Retry: 'Thử lại',
+        });
+        translateService.setTranslation('en', {
+          'You have not been assigned an orchard yet. Please contact your Cooperative to register and assign an orchard.':
+            'You have not been assigned an orchard yet. Please contact your Cooperative to register and assign an orchard.',
+          'Loading orchard map context...': 'Loading orchard map context...',
+          'Failed to load orchard map context.': 'Failed to load orchard map context.',
+          Retry: 'Retry',
         });
         translateService.use('vi');
 
@@ -4753,6 +5079,1628 @@ describe('OrchardMapWorkspaceComponent', () => {
         expect(component.boundaryCoordinator.isContextValid()).toBe(true);
         expect(component.isMapDataReady()).toBe(true);
       });
+
+      it('should unmount map editor and display NO_ORCHARD state in routed harness when owner has no assigned orchard', async () => {
+        mockIsNoOrchard.set(true);
+        mockIsReady.set(false);
+        mockOrchardId.set(null);
+        harness.detectChanges();
+        await drainMicrotasks();
+
+        const noOrchardEl = harness.fixture.nativeElement.querySelector(
+          '[data-testid="workspace-no-orchard-state"]',
+        );
+        expect(noOrchardEl).toBeTruthy();
+        expect(noOrchardEl.textContent).toContain(
+          'Bạn chưa được gán vườn. Vui lòng liên hệ Hợp tác xã để đăng ký và gán vườn.',
+        );
+        expect(harness.fixture.nativeElement.querySelector('app-map-editor')).toBeNull();
+        expect(harness.fixture.nativeElement.querySelector('.workspace-map-section')).toBeNull();
+        expect(harness.fixture.nativeElement.querySelector('.workspace-row-table')).toBeNull();
+      });
+
+      it('Issue #55 routing integration: should allow clean exit from NO_ORCHARD state to destination route across boundary, zones, and rows modes', async () => {
+        mockIsNoOrchard.set(true);
+        mockIsReady.set(false);
+        mockOrchardId.set(null);
+        harness.detectChanges();
+        await drainMicrotasks();
+
+        // 1. Clean exit from boundary mode
+        component.activeTab.set('boundary');
+        expect(component.hasUnsavedChanges()).toBe(false);
+        expect(component.isWorkspaceSafeForExit()).toBe(true);
+
+        const navEndPromiseBoundary = expectExactNavigation(NavigationEnd, '/demo');
+        const boundaryExitNav = await router.navigateByUrl('/demo');
+        await navEndPromiseBoundary;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(boundaryExitNav).toBe(true);
+        expect(router.url).toBe('/demo');
+        expect(
+          harness.fixture.nativeElement.querySelector('[data-testid="target-route-content"]'),
+        ).toBeTruthy();
+
+        // Reset back to workspace on zones mode in NO_ORCHARD state
+        router.resetConfig([
+          {
+            path: 'orchard/map',
+            component: OrchardMapWorkspaceComponent,
+            canActivate: [workspaceQueryTransitionGuard],
+            canDeactivate: [workspaceCanDeactivateGuard],
+            runGuardsAndResolvers: 'always',
+          },
+          {
+            path: 'demo',
+            component: DummyTargetComponent,
+          },
+        ]);
+        component = await harness.navigateByUrl(
+          '/orchard/map?mode=boundary',
+          OrchardMapWorkspaceComponent,
+        );
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        // 2. Clean exit from zones mode
+        component.applyCommittedMode('zones');
+        expect(component.activeTab()).toBe('zones');
+        expect(component.hasUnsavedChanges()).toBe(false);
+        expect(component.isWorkspaceSafeForExit()).toBe(true);
+
+        const navEndPromiseZones = expectExactNavigation(NavigationEnd, '/demo');
+        const zonesExitNav = await router.navigateByUrl('/demo');
+        await navEndPromiseZones;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(zonesExitNav).toBe(true);
+        expect(router.url).toBe('/demo');
+        expect(
+          harness.fixture.nativeElement.querySelector('[data-testid="target-route-content"]'),
+        ).toBeTruthy();
+
+        // 3. Clean exit from rows mode
+        component = await harness.navigateByUrl(
+          '/orchard/map?mode=boundary',
+          OrchardMapWorkspaceComponent,
+        );
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        component.applyCommittedMode('rows');
+        expect(component.activeTab()).toBe('rows');
+        expect(component.hasUnsavedChanges()).toBe(false);
+        expect(component.isWorkspaceSafeForExit()).toBe(true);
+
+        const navEndPromiseRows = expectExactNavigation(NavigationEnd, '/demo');
+        const rowsExitNav = await router.navigateByUrl('/demo');
+        await navEndPromiseRows;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(rowsExitNav).toBe(true);
+        expect(router.url).toBe('/demo');
+        expect(
+          harness.fixture.nativeElement.querySelector('[data-testid="target-route-content"]'),
+        ).toBeTruthy();
+      });
+
+      it('Issue #55 safety: should reject intra-workspace mode transitions and action admission in NO_ORCHARD state', async () => {
+        mockIsNoOrchard.set(true);
+        mockIsReady.set(false);
+        mockOrchardId.set(null);
+        harness.detectChanges();
+        await drainMicrotasks();
+
+        // Workspace action admission is strictly blocked when NO_ORCHARD
+        expect(component.isWorkspaceSafeForAdmission()).toBe(false);
+
+        // Intra-workspace mode transitions must be rejected (only external exit is permitted)
+        const canTransitionZones = await component.canTransition('zones');
+        expect(canTransitionZones).toBe(false);
+
+        const canTransitionRows = await component.canTransition('rows');
+        expect(canTransitionRows).toBe(false);
+
+        const canTransitionRequest = await component.canTransition({ targetMode: 'zones' });
+        expect(canTransitionRequest).toBe(false);
+
+        // Router navigation between modes inside the workspace is rejected by canActivate/admission guard
+        const intraNavSuccess = await router.navigateByUrl('/orchard/map?mode=zones');
+        expect(intraNavSuccess).toBe(false);
+      });
+
+      it('Issue #55 negative safety: should reject exit from NO_ORCHARD when coordinators have active save locks, pending operations, loading states, open dialogs, or held tokens', async () => {
+        mockIsNoOrchard.set(true);
+        mockIsReady.set(false);
+        mockOrchardId.set(null);
+        harness.detectChanges();
+        await drainMicrotasks();
+
+        // Baseline: clean NO_ORCHARD is safe for exit
+        expect(component.isWorkspaceSafeForExit()).toBe(true);
+
+        // Case A: Context is loading
+        mockIsLoading.set(true);
+        expect(component.isWorkspaceSafeForExit()).toBe(false);
+        expect(await component.canTransition()).toBe(false);
+        mockIsLoading.set(false);
+
+        // Case B: Boundary coordinator is save locked
+        const boundaryLockSpy = vi
+          .spyOn(component.boundaryCoordinator, 'isSaveLocked')
+          .mockReturnValue(true);
+        expect(component.isWorkspaceSafeForExit()).toBe(false);
+        expect(await component.canTransition()).toBe(false);
+        boundaryLockSpy.mockRestore();
+
+        // Case C: Zone coordinator has pending operation
+        const zoneOpSpy = vi
+          .spyOn(component.zoneCoordinator, 'isOperationPending')
+          .mockReturnValue(true);
+        expect(component.isWorkspaceSafeForExit()).toBe(false);
+        expect(await component.canTransition()).toBe(false);
+        zoneOpSpy.mockRestore();
+
+        // Case D: Zone coordinator is loading all zones
+        const zoneLoadSpy = vi
+          .spyOn(component.zoneCoordinator, 'isLoadingAllZones')
+          .mockReturnValue(true);
+        expect(component.isWorkspaceSafeForExit()).toBe(false);
+        expect(await component.canTransition()).toBe(false);
+        zoneLoadSpy.mockRestore();
+
+        // Case E: Row coordinator is save locked
+        const rowLockSpy = vi.spyOn(component.rowCoordinator, 'isSaveLocked').mockReturnValue(true);
+        expect(component.isWorkspaceSafeForExit()).toBe(false);
+        expect(await component.canTransition()).toBe(false);
+        rowLockSpy.mockRestore();
+
+        // Case F: Row coordinator saveState is UNKNOWN_OUTCOME_LOCKED
+        const rowStateSpy = vi
+          .spyOn(component.rowCoordinator, 'saveState')
+          .mockReturnValue('UNKNOWN_OUTCOME_LOCKED');
+        expect(component.isWorkspaceSafeForExit()).toBe(false);
+        expect(await component.canTransition()).toBe(false);
+        rowStateSpy.mockRestore();
+
+        // Case G: Discard dialog is open
+        component.isDiscardDialogOpen.set(true);
+        expect(component.isWorkspaceSafeForExit()).toBe(false);
+        component.isDiscardDialogOpen.set(false);
+
+        // Case H: Delete row dialog is open
+        component.isDeleteRowDialogOpen.set(true);
+        expect(component.isWorkspaceSafeForExit()).toBe(false);
+        expect(await component.canTransition()).toBe(false);
+        component.isDeleteRowDialogOpen.set(false);
+
+        // Case I: Authentication / Role invalid
+        mockSessionState.set('unauthenticated');
+        expect(component.isWorkspaceSafeForExit()).toBe(false);
+        expect(await component.canTransition()).toBe(false);
+        mockSessionState.set('authenticated');
+
+        mockCurrentRole.set('Worker');
+        expect(component.isWorkspaceSafeForExit()).toBe(false);
+        expect(await component.canTransition()).toBe(false);
+        mockCurrentRole.set('OrchardOwner');
+
+        // Restored back to safe exit
+        expect(component.isWorkspaceSafeForExit()).toBe(true);
+      });
+
+      it('Issue #55 dirty draft deactivation: should block exit to destination route when dirty, cancel keeps draft & URL, confirm navigates to destination', async () => {
+        // In READY state with valid orchard from beforeEach
+        expect(component.activeTab()).toBe('boundary');
+        expect(router.url).toBe('/orchard/map?mode=boundary');
+
+        // Create dirty draft in boundary coordinator
+        component.boundaryCoordinator.startEditing();
+        component.onMapCoordinatesChange([
+          [
+            [106.0, 10.0],
+            [106.2, 10.0],
+            [106.2, 10.2],
+            [106.0, 10.2],
+            [106.0, 10.0],
+          ],
+        ]);
+        harness.detectChanges();
+        expect(component.hasUnsavedChanges()).toBe(true);
+        expect(component.isWorkspaceSafeForExit(true)).toBe(true);
+
+        // Spy on canTransition to catch when discard dialog is synchronously opened while transition promise is pending
+        let resolveDialogOpened: (() => void) | null = null;
+        const originalCanTransition = component.canTransition.bind(component);
+        const canTransitionSpy = vi
+          .spyOn(component, 'canTransition')
+          .mockImplementation((...args) => {
+            const transitionPromise = originalCanTransition(...args);
+            if (resolveDialogOpened) {
+              resolveDialogOpened();
+            }
+            return transitionPromise;
+          });
+
+        let dialogOpenedPromise = new Promise<void>((resolve) => {
+          resolveDialogOpened = resolve;
+        });
+
+        // 1. First exit attempt to /demo: deactivation is blocked and discard confirmation dialog is triggered
+        const cancelPromise = expectExactNavigation(NavigationCancel, '/demo');
+        const exitAttempt = router.navigateByUrl('/demo');
+        await dialogOpenedPromise;
+        harness.detectChanges();
+
+        expect(component.isDiscardDialogOpen()).toBe(true);
+        expect(component.hasUnsavedChanges()).toBe(true);
+
+        // Cancel discard: settles guard as false, emits NavigationCancel, draft is kept, URL stays on workspace
+        component.onCancelDiscard();
+        await cancelPromise;
+        const exitResult = await exitAttempt;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(exitResult).toBe(false);
+        expect(router.url).toBe('/orchard/map?mode=boundary');
+        expect(component.isDiscardDialogOpen()).toBe(false);
+        expect(component.hasUnsavedChanges()).toBe(true);
+        expect(component.boundaryCoordinator.isEditing()).toBe(true);
+        expect(router.url).toBe('/orchard/map?mode=boundary');
+
+        // 2. Second exit attempt: this time user confirms discard
+        dialogOpenedPromise = new Promise<void>((resolve) => {
+          resolveDialogOpened = resolve;
+        });
+        const navEndPromise = expectExactNavigation(NavigationEnd, '/demo');
+        const exitAttempt2 = router.navigateByUrl('/demo');
+        await dialogOpenedPromise;
+        harness.detectChanges();
+
+        expect(component.isDiscardDialogOpen()).toBe(true);
+
+        // Confirm discard: draft is cleaned and navigation completes to /demo
+        await component.onConfirmDiscard();
+        await navEndPromise;
+        const exitResult2 = await exitAttempt2;
+        await drainMicrotasks();
+        harness.detectChanges();
+
+        expect(exitResult2).toBe(true);
+        expect(router.url).toBe('/demo');
+        expect(component.hasUnsavedChanges()).toBe(false);
+        expect(
+          harness.fixture.nativeElement.querySelector('[data-testid="target-route-content"]'),
+        ).toBeTruthy();
+        canTransitionSpy.mockRestore();
+        harness.detectChanges();
+
+        expect(exitResult2).toBe(true);
+        expect(router.url).toBe('/demo');
+        expect(component.hasUnsavedChanges()).toBe(false);
+        expect(
+          harness.fixture.nativeElement.querySelector('[data-testid="target-route-content"]'),
+        ).toBeTruthy();
+      });
+    });
+  });
+
+  describe('Issue #59: Map Privacy Overlay, Panel Actions Area Projection & Boundary Setup Lifecycle', () => {
+    it('should NOT auto-expand side panel while boundary loading is still deferred/in-flight', async () => {
+      fixture.detectChanges();
+      await drainMicrotasks();
+
+      // Boundary HTTP request is pending
+      const boundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+      expect(boundaryReq.request.method).toBe('GET');
+      expect(component.boundaryCoordinator.isLoading()).toBe(true);
+
+      // Panel must remain closed while loading is deferred
+      expect(component.isPanelOpen()).toBe(false);
+
+      // Clean up in-flight requests
+      boundaryReq.flush(mockBoundary1);
+      await drainMicrotasks();
+      const zonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+      zonesReq.flush({ items: [] });
+      await drainMicrotasks();
+    });
+
+    it('should NOT auto-expand side panel when boundary loading rejects with HTTP error', async () => {
+      fixture.detectChanges();
+      await drainMicrotasks();
+
+      const boundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+      expect(boundaryReq.request.method).toBe('GET');
+      boundaryReq.flush(
+        { title: 'Server Error', status: 500 },
+        { status: 500, statusText: 'Internal Server Error' },
+      );
+      await drainMicrotasks();
+
+      const zonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+      zonesReq.flush({ items: [] });
+      await drainMicrotasks();
+      fixture.detectChanges();
+
+      expect(component.boundaryCoordinator.isLoading()).toBe(false);
+      expect(component.boundaryCoordinator.loadError()).toBe(true);
+      expect(component.boundaryCoordinator.isConfigured()).toBe(false);
+
+      // Panel must NOT auto-expand on load failure
+      expect(component.isPanelOpen()).toBe(false);
+    });
+
+    it('should auto-expand side panel when orchard is READY and boundary load settled with empty/unconfigured boundary', async () => {
+      fixture.detectChanges();
+      await drainMicrotasks();
+
+      const boundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+      expect(boundaryReq.request.method).toBe('GET');
+      boundaryReq.flush(mockBoundaryUnconfigured);
+      await drainMicrotasks();
+
+      const zonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+      zonesReq.flush({ items: [] });
+      await drainMicrotasks();
+      fixture.detectChanges();
+
+      expect(component.contextService.isReady()).toBe(true);
+      expect(component.boundaryCoordinator.isLoading()).toBe(false);
+      expect(component.boundaryCoordinator.loadError()).toBe(false);
+      expect(component.boundaryCoordinator.isConfigured()).toBe(false);
+
+      // Auto-expand panel on settled empty boundary
+      expect(component.isPanelOpen()).toBe(true);
+    });
+
+    it('should NOT auto-expand side panel when boundary already exists and is configured', async () => {
+      fixture.detectChanges();
+      await drainMicrotasks();
+
+      const boundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+      expect(boundaryReq.request.method).toBe('GET');
+      boundaryReq.flush(mockBoundary1);
+      await drainMicrotasks();
+
+      const zonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+      zonesReq.flush({ items: [] });
+      await drainMicrotasks();
+      fixture.detectChanges();
+
+      expect(component.boundaryCoordinator.isConfigured()).toBe(true);
+      expect(component.isPanelOpen()).toBe(false);
+    });
+
+    it('should NOT auto-expand side panel when bootstrap is invalidated by stale sessionEpoch drift', async () => {
+      fixture.detectChanges();
+      await drainMicrotasks();
+
+      const boundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+      expect(boundaryReq.request.method).toBe('GET');
+
+      // Induce epoch drift while boundary request is pending
+      mockSessionEpoch.set(777);
+      fixture.detectChanges();
+
+      // Flush original request
+      boundaryReq.flush(mockBoundaryUnconfigured);
+      await drainMicrotasks();
+
+      // Stale execution must return early and not open panel
+      expect(component.isPanelOpen()).toBe(false);
+
+      // Flush new bootstrap triggered by epoch 777
+      const newBoundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+      newBoundaryReq.flush(mockBoundary1);
+      await drainMicrotasks();
+      const newZonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+      newZonesReq.flush({ items: [] });
+      await drainMicrotasks();
+      fixture.detectChanges();
+    });
+
+    it('should preserve manual collapse across subsequent same-context re-bootstrap cycles', async () => {
+      fixture.detectChanges();
+      await drainMicrotasks();
+
+      // Cold bootstrap with unconfigured boundary triggers auto-expand
+      const boundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+      boundaryReq.flush(mockBoundaryUnconfigured);
+      await drainMicrotasks();
+      const zonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+      zonesReq.flush({ items: [] });
+      await drainMicrotasks();
+      fixture.detectChanges();
+
+      expect(component.isPanelOpen()).toBe(true);
+
+      // User manually collapses the panel
+      component.isPanelOpen.set(false);
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(false);
+
+      // Trigger same-context re-bootstrap for orchard-1
+      const bootstrapPromise = Reflect.get(component, 'bootstrapOrchard').call(
+        component,
+        'orchard-1',
+        component['bootstrapRevision'](),
+        mockSessionEpoch(),
+        mockCurrentRole(),
+      );
+      await drainMicrotasks();
+
+      const reBoundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+      reBoundaryReq.flush(mockBoundaryUnconfigured);
+      await bootstrapPromise;
+      await drainMicrotasks();
+      fixture.detectChanges();
+
+      // Manual collapse MUST persist; lastAutoExpandedOrchardId guard prevents reopening
+      expect(component.isPanelOpen()).toBe(false);
+    });
+
+    it('should project boundary actions into editor-footer in boundary tab and isolate zone actions', async () => {
+      fixture.detectChanges();
+      await drainMicrotasks();
+
+      const boundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+      boundaryReq.flush(mockBoundaryUnconfigured);
+      await drainMicrotasks();
+      const zonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+      zonesReq.flush({ items: [] });
+      await drainMicrotasks();
+      fixture.detectChanges();
+
+      component.activeTab.set('boundary');
+      component.isPanelOpen.set(true);
+      fixture.detectChanges();
+
+      const editorFooter = fixture.nativeElement.querySelector('[editor-footer]');
+      expect(editorFooter).toBeTruthy();
+
+      // Boundary is unconfigured: editor-footer contains ONLY Create Boundary button
+      const createBoundaryBtn = editorFooter.querySelector(
+        '[data-testid="boundary-create-boundary-btn"]',
+      );
+      expect(createBoundaryBtn).toBeTruthy();
+      expect(createBoundaryBtn.classList.contains('min-h-[49px]')).toBe(true);
+      expect(createBoundaryBtn.classList.contains('min-w-[49px]')).toBe(true);
+
+      // Zone actions are NOT in editor-footer
+      expect(editorFooter.querySelector('[data-testid="zone-start-create-btn"]')).toBeNull();
+      expect(editorFooter.querySelector('[data-testid="zone-edit-btn"]')).toBeNull();
+
+      // Body contains BoundaryPanelPresenter
+      const editorBody = fixture.nativeElement.querySelector('[editor-body]');
+      expect(editorBody.querySelector('app-boundary-panel')).toBeTruthy();
+      expect(editorBody.querySelector('app-zone-panel')).toBeNull();
+    });
+
+    it('should dynamically switch projected actions in editor-footer when changing tabs between boundary, zones, and rows', async () => {
+      fixture.detectChanges();
+      await drainMicrotasks();
+
+      const boundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+      boundaryReq.flush(mockBoundary1);
+      await drainMicrotasks();
+      const zonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+      zonesReq.flush({ items: [] });
+      await drainMicrotasks();
+      fixture.detectChanges();
+
+      component.isPanelOpen.set(true);
+
+      // 1. Boundary tab: editor-footer has boundary actions (Edit Boundary)
+      component.activeTab.set('boundary');
+      fixture.detectChanges();
+
+      const editorFooter = fixture.nativeElement.querySelector('[editor-footer]');
+      expect(editorFooter.querySelector('[data-testid="boundary-start-edit-btn"]')).toBeTruthy();
+      expect(editorFooter.querySelector('[data-testid="zone-start-create-btn"]')).toBeNull();
+
+      // 2. Switch to zones tab: editor-footer has zone actions (Create Zone)
+      component.activeTab.set('zones');
+      fixture.detectChanges();
+
+      expect(editorFooter.querySelector('[data-testid="boundary-start-edit-btn"]')).toBeNull();
+      expect(editorFooter.querySelector('[data-testid="zone-start-create-btn"]')).toBeTruthy();
+
+      // 3. Switch to rows tab: editor-footer has neither boundary nor zone actions
+      component.activeTab.set('rows');
+      fixture.detectChanges();
+
+      expect(editorFooter.querySelector('[data-testid="boundary-start-edit-btn"]')).toBeNull();
+      expect(editorFooter.querySelector('[data-testid="zone-start-create-btn"]')).toBeNull();
+    });
+
+    it('should render long coordinate lists with independent scroll in .panel-body and keep editor-footer reachable and non-overflowing across desktop (1920x897) and mobile (390x844)', async () => {
+      // 1. Build a boundary and a zone with multiple rings and coordinates to guarantee vertical overflow in .panel-body
+      const exteriorRing: [number, number][] = Array.from({ length: 35 }, (_, i) => [
+        i < 25 ? 200.0 + i : 106.0 + i * 0.001,
+        10.0 + (i % 2 === 0 ? 0.001 : 0),
+      ]);
+      exteriorRing.push([exteriorRing[0][0], exteriorRing[0][1]]); // Close polygon
+
+      const holes: [number, number][][] = Array.from({ length: 50 }, (_, hIdx) => {
+        const offset = 0.002 * (hIdx + 1);
+        return [
+          [106.0 + offset, 10.0002],
+          [106.0 + offset + 0.001, 10.0002],
+          [106.0 + offset + 0.001, 10.0008],
+          [106.0 + offset, 10.0008],
+          [106.0 + offset, 10.0002],
+        ];
+      });
+
+      const multiRingCoordinates = [exteriorRing, ...holes];
+
+      const mockLongBoundary: BoundaryDto = {
+        orchardId: 'orchard-1',
+        boundary: {
+          type: 'Polygon',
+          coordinates: multiRingCoordinates,
+        },
+        rowVersion: 'AAAAAAAABBB=',
+      };
+      const mockLongZone: ZoneDto = {
+        id: 'zone-long-1',
+        orchardId: 'orchard-1',
+        zoneCode: 'Z-LONG',
+        zoneName: 'Long Coordinate Zone',
+        rowVersion: 'AAAAAAAABBB=',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: multiRingCoordinates,
+        },
+      };
+
+      try {
+        translateService.setTranslation('vi', viCatalog, true);
+        translateService.use('vi');
+
+        // Initial setup at Desktop Viewport (1920x897)
+        await page.viewport(1920, 897);
+
+        fixture.detectChanges();
+        await drainMicrotasks();
+
+        const boundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+        boundaryReq.flush(mockLongBoundary);
+        await drainMicrotasks();
+        const zonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+        zonesReq.flush({ items: [mockLongZone] });
+        await drainMicrotasks();
+        fixture.detectChanges();
+
+        component.isPanelOpen.set(true);
+        const mockValidationErrors: GeometryValidationResult = {
+          isValid: false,
+          errors: [
+            'POLYGON_SELF_INTERSECTION',
+            'DUPLICATE_VERTICES',
+            'RING_NOT_CLOSED',
+            'EXTERIOR_RING_CLOCKWISE',
+            'HOLE_OUTSIDE_EXTERIOR',
+            'HOLE_INTERSECTS_HOLE',
+            'INSUFFICIENT_VERTICES',
+            'EXCESSIVE_VERTICES',
+          ],
+          warnings: ['VERTEX_TOO_CLOSE'],
+        };
+        component.latestMapValidation.set(mockValidationErrors);
+        fixture.detectChanges();
+        await new Promise((r) => setTimeout(r, 350));
+        fixture.detectChanges();
+
+        const hostEl: HTMLElement = fixture.nativeElement;
+        hostEl.style.cssText =
+          'position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; display: flex; flex-direction: column; overflow: hidden;';
+        fixture.detectChanges();
+
+        const assertFooterContainmentAndScroll = (
+          viewportWidth: number,
+          viewportHeight: number,
+          label: string,
+        ): void => {
+          const panelColumn: HTMLElement | null = hostEl.querySelector('.panel-column');
+          expect(panelColumn).toBeTruthy();
+          const panelBody: HTMLElement | null = panelColumn?.querySelector('.panel-body') ?? null;
+          expect(panelBody).toBeTruthy();
+          if (!panelBody || !panelColumn) {
+            throw new Error(`panel-body or panel-column not found for ${label}`);
+          }
+          const editorFooter: HTMLElement | null = hostEl.querySelector('[editor-footer]');
+          expect(editorFooter).toBeTruthy();
+          if (!editorFooter) {
+            throw new Error(`editor-footer not found for ${label}`);
+          }
+
+          // Assert independent vertical scrolling in body
+          expect(panelBody.scrollHeight).toBeGreaterThan(panelBody.clientHeight);
+
+          // Before scroll: reset to top
+          panelBody.scrollTop = 0;
+          fixture.detectChanges();
+          expect(panelBody.scrollTop).toBe(0);
+
+          let footerRect = editorFooter.getBoundingClientRect();
+          let panelRect = panelColumn.getBoundingClientRect();
+          const buttons = Array.from(editorFooter.querySelectorAll<HTMLButtonElement>('button'));
+
+          // Assert actual window dimensions match requested viewport
+          expect(window.innerWidth, label + ': actual width').toBe(viewportWidth);
+          expect(window.innerHeight, label + ': actual height').toBe(viewportHeight);
+
+          // Panel is contained in viewport
+          expect(panelRect.left).toBeGreaterThanOrEqual(-1);
+          expect(panelRect.right).toBeLessThanOrEqual(viewportWidth + 1);
+
+          // Footer is visible, positive dimensions, contained in panel and viewport, no horizontal overflow
+          expect(footerRect.width).toBeGreaterThan(0);
+          expect(footerRect.height).toBeGreaterThan(0);
+          expect(footerRect.bottom).toBeLessThanOrEqual(panelRect.bottom + 1);
+          expect(footerRect.top).toBeGreaterThanOrEqual(panelRect.top - 1);
+          expect(footerRect.top).toBeGreaterThanOrEqual(-1);
+          expect(footerRect.left).toBeGreaterThanOrEqual(panelRect.left - 1);
+          expect(footerRect.left).toBeGreaterThanOrEqual(-1);
+          expect(footerRect.right).toBeLessThanOrEqual(panelRect.right + 1);
+          expect(footerRect.right).toBeLessThanOrEqual(viewportWidth + 1);
+          expect(footerRect.bottom).toBeLessThanOrEqual(viewportHeight + 1);
+          expect(editorFooter.scrollWidth).toBeLessThanOrEqual(editorFooter.clientWidth);
+
+          // Assert every visible button is contained within footer, panel, and viewport across all 4 edges
+          for (const btn of buttons) {
+            const bRect = btn.getBoundingClientRect();
+            if (bRect.width > 0 && bRect.height > 0) {
+              expect(bRect.left).toBeGreaterThanOrEqual(
+                Math.max(footerRect.left, panelRect.left, 0) - 1,
+              );
+              expect(bRect.right).toBeLessThanOrEqual(
+                Math.min(footerRect.right, panelRect.right, viewportWidth) + 1,
+              );
+              expect(bRect.top).toBeGreaterThanOrEqual(
+                Math.max(footerRect.top, panelRect.top, 0) - 1,
+              );
+              expect(bRect.bottom).toBeLessThanOrEqual(
+                Math.min(footerRect.bottom, panelRect.bottom, viewportHeight) + 1,
+              );
+            }
+          }
+
+          // Perform scroll in panelBody from top to bottom
+          panelBody.scrollTop = panelBody.scrollHeight - panelBody.clientHeight;
+          fixture.detectChanges();
+          expect(panelBody.scrollTop).toBeGreaterThan(0);
+
+          // After scroll: footer remains fixed in place, contained in panel and viewport
+          footerRect = editorFooter.getBoundingClientRect();
+          panelRect = panelColumn.getBoundingClientRect();
+
+          // Panel is contained in viewport
+          expect(panelRect.left).toBeGreaterThanOrEqual(-1);
+          expect(panelRect.right).toBeLessThanOrEqual(viewportWidth + 1);
+
+          expect(footerRect.width).toBeGreaterThan(0);
+          expect(footerRect.height).toBeGreaterThan(0);
+          expect(footerRect.bottom).toBeLessThanOrEqual(panelRect.bottom + 1);
+          expect(footerRect.top).toBeGreaterThanOrEqual(panelRect.top - 1);
+          expect(footerRect.top).toBeGreaterThanOrEqual(-1);
+          expect(footerRect.left).toBeGreaterThanOrEqual(panelRect.left - 1);
+          expect(footerRect.left).toBeGreaterThanOrEqual(-1);
+          expect(footerRect.right).toBeLessThanOrEqual(panelRect.right + 1);
+          expect(footerRect.right).toBeLessThanOrEqual(viewportWidth + 1);
+          expect(footerRect.bottom).toBeLessThanOrEqual(viewportHeight + 1);
+          expect(editorFooter.scrollWidth).toBeLessThanOrEqual(editorFooter.clientWidth);
+
+          for (const btn of buttons) {
+            const bRect = btn.getBoundingClientRect();
+            if (bRect.width > 0 && bRect.height > 0) {
+              expect(bRect.left).toBeGreaterThanOrEqual(
+                Math.max(footerRect.left, panelRect.left, 0) - 1,
+              );
+              expect(bRect.right).toBeLessThanOrEqual(
+                Math.min(footerRect.right, panelRect.right, viewportWidth) + 1,
+              );
+              expect(bRect.top).toBeGreaterThanOrEqual(
+                Math.max(footerRect.top, panelRect.top, 0) - 1,
+              );
+              expect(bRect.bottom).toBeLessThanOrEqual(
+                Math.min(footerRect.bottom, panelRect.bottom, viewportHeight) + 1,
+              );
+            }
+          }
+        };
+
+        // 2. Desktop Viewport (1920x897) - Boundary long-scroll & footer bounds
+        component.activeTab.set('boundary');
+        fixture.detectChanges();
+        assertFooterContainmentAndScroll(1920, 897, 'desktop-boundary');
+
+        // 3. Desktop Viewport (1920x897) - Selected Zone long-scroll & footer bounds
+        component.activeTab.set('zones');
+        fixture.detectChanges();
+        const pSelectZone = component.zoneCoordinator.selectZone(mockLongZone.id ?? null);
+        const zoneDetailReq = httpTesting.expectOne(
+          `/api/orchards/orchard-1/zones/${mockLongZone.id}`,
+        );
+        zoneDetailReq.flush(mockLongZone);
+        await pSelectZone;
+        await drainMicrotasks();
+        fixture.detectChanges();
+        assertFooterContainmentAndScroll(1920, 897, 'desktop-zone');
+
+        // 4. Mobile Viewport (390x844) - Selected Zone long-scroll & footer bounds
+        await page.viewport(390, 844);
+        fixture.detectChanges();
+        await new Promise((r) => setTimeout(r, 400));
+        await drainMicrotasks();
+        fixture.detectChanges();
+        assertFooterContainmentAndScroll(390, 844, 'mobile-zone');
+
+        // 5. Mobile Viewport (390x844) - Boundary long-scroll & footer bounds
+        component.activeTab.set('boundary');
+        fixture.detectChanges();
+        await drainMicrotasks();
+        assertFooterContainmentAndScroll(390, 844, 'mobile-boundary');
+      } finally {
+        fixture.nativeElement.style.cssText = '';
+        // Always restore default desktop viewport to prevent test pollution
+        await page.viewport(1920, 897);
+      }
+    });
+
+    it('should render body metrics and table in .panel-body without duplicate presenter or actions when switching between boundary and zones tabs', async () => {
+      const mockZoneWithCoords: ZoneDto = {
+        id: 'zone-1',
+        orchardId: 'orchard-1',
+        zoneCode: 'Z-01',
+        zoneName: 'Block North',
+        rowVersion: 'AAAAAAAABBB=',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [106.0, 10.0],
+              [106.1, 10.0],
+              [106.1, 10.1],
+              [106.0, 10.1],
+              [106.0, 10.0],
+            ],
+          ],
+        },
+      };
+
+      fixture.detectChanges();
+      await drainMicrotasks();
+
+      const boundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+      boundaryReq.flush(mockBoundary1);
+      await drainMicrotasks();
+      const zonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+      zonesReq.flush({ items: [mockZoneWithCoords] });
+      await drainMicrotasks();
+      fixture.detectChanges();
+
+      component.isPanelOpen.set(true);
+
+      // 1. In Boundary Tab: .panel-body renders app-boundary-panel with metrics and coordinate table
+      component.activeTab.set('boundary');
+      fixture.detectChanges();
+
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const editorBody: HTMLElement | null = hostEl.querySelector('[editor-body]');
+      const editorFooter: HTMLElement | null = hostEl.querySelector('[editor-footer]');
+      const panelBody: HTMLElement | null = hostEl.querySelector('.panel-body');
+      expect(editorBody).toBeTruthy();
+      expect(editorFooter).toBeTruthy();
+      expect(panelBody).toBeTruthy();
+      if (!editorBody || !editorFooter || !panelBody) {
+        throw new Error('editorBody, editorFooter or panelBody not found');
+      }
+
+      const boundaryPresenters = editorBody.querySelectorAll('app-boundary-panel');
+      expect(boundaryPresenters.length).toBe(1);
+      expect(editorBody.querySelector('app-zone-panel')).toBeNull();
+
+      // Body contains boundary metrics and coordinate table in .panel-body
+      expect(editorBody.querySelector('[data-testid="boundary-vertex-count"]')).toBeTruthy();
+      expect(panelBody.querySelector('table')).toBeTruthy();
+
+      // Footer has exactly one set of boundary actions
+      expect(editorFooter.querySelector('[data-testid="boundary-start-edit-btn"]')).toBeTruthy();
+      expect(editorFooter.querySelector('[data-testid="zone-start-create-btn"]')).toBeNull();
+      expect(editorFooter.querySelector('[data-testid="zone-create-row-btn"]')).toBeNull();
+
+      // 2. Switch to Zones Tab and select zone: .panel-body renders selected zone metrics and coordinate table
+      component.activeTab.set('zones');
+      fixture.detectChanges();
+
+      const pSelectZone = component.zoneCoordinator.selectZone(mockZoneWithCoords.id ?? null);
+      const zoneDetailReq = httpTesting.expectOne(
+        `/api/orchards/orchard-1/zones/${mockZoneWithCoords.id}`,
+      );
+      zoneDetailReq.flush(mockZoneWithCoords);
+      await pSelectZone;
+      await drainMicrotasks();
+      fixture.detectChanges();
+
+      const zonePresenters = editorBody.querySelectorAll('app-zone-panel');
+      expect(zonePresenters.length).toBe(1);
+      expect(editorBody.querySelector('app-boundary-panel')).toBeNull();
+
+      // Selected zone metrics and coordinate table in .panel-body
+      const zoneDetailName = editorBody.querySelector('[data-testid="zone-detail-name"]');
+      expect(zoneDetailName).toBeTruthy();
+      expect(zoneDetailName?.textContent?.trim()).toBe('Block North');
+      expect(panelBody.querySelector('table')).toBeTruthy();
+
+      // Footer has exactly one set of zone actions for selected zone, boundary actions are removed
+      expect(editorFooter.querySelector('[data-testid="boundary-start-edit-btn"]')).toBeNull();
+      expect(editorFooter.querySelector('[data-testid="boundary-create-boundary-btn"]')).toBeNull();
+      expect(editorFooter.querySelector('[data-testid="zone-edit-btn"]')).toBeTruthy();
+
+      // 3. Switch back to Boundary Tab: no duplicate presenter or actions remain
+      component.activeTab.set('boundary');
+      fixture.detectChanges();
+
+      expect(editorBody.querySelectorAll('app-boundary-panel').length).toBe(1);
+      expect(editorBody.querySelector('app-zone-panel')).toBeNull();
+      expect(editorBody.querySelector('[data-testid="boundary-vertex-count"]')).toBeTruthy();
+      expect(panelBody.querySelector('table')).toBeTruthy();
+
+      expect(editorFooter.querySelector('[data-testid="boundary-start-edit-btn"]')).toBeTruthy();
+      expect(editorFooter.querySelector('[data-testid="zone-start-create-btn"]')).toBeNull();
+      expect(editorFooter.querySelector('[data-testid="zone-edit-btn"]')).toBeNull();
+    });
+
+    it('should integrate full creation -> Cancel lifecycle flow: from unconfigured setup state through drawing mode to Cancel restoring neutral state', async () => {
+      fixture.detectChanges();
+      await drainMicrotasks();
+
+      const boundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+      boundaryReq.flush(mockBoundaryUnconfigured);
+      await drainMicrotasks();
+      const zonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+      zonesReq.flush({ items: [] });
+      await drainMicrotasks();
+      fixture.detectChanges();
+
+      component.activeTab.set('boundary');
+      component.isPanelOpen.set(true);
+      fixture.detectChanges();
+
+      const editorFooter: HTMLElement = fixture.nativeElement.querySelector('[editor-footer]');
+      expect(editorFooter).toBeTruthy();
+
+      // 1. Neutral unconfigured setup state: ONLY Create Boundary button is present
+      const createBtn: HTMLButtonElement | null = editorFooter.querySelector(
+        '[data-testid="boundary-create-boundary-btn"]',
+      );
+      expect(createBtn).toBeTruthy();
+      expect(editorFooter.querySelector('[data-testid="boundary-start-edit-btn"]')).toBeNull();
+      expect(editorFooter.querySelector('[data-testid="boundary-create-zone-btn"]')).toBeNull();
+      expect(editorFooter.querySelector('[data-testid="boundary-cancel-btn"]')).toBeNull();
+      expect(editorFooter.querySelector('[data-testid="boundary-save-btn"]')).toBeNull();
+
+      expect(component.activeMapMode()).toBe('view');
+      expect(component['boundaryCoordinator'].isEditing()).toBe(false);
+
+      // 2. Click Create Boundary -> enters drawing mode with Cancel & disabled Save actions
+      createBtn?.click();
+      fixture.detectChanges();
+
+      expect(component.activeMapMode()).toBe('draw-exterior');
+      expect(component['boundaryCoordinator'].isEditing()).toBe(true);
+
+      const cancelBtn: HTMLButtonElement | null = editorFooter.querySelector(
+        '[data-testid="boundary-cancel-btn"]',
+      );
+      const saveBtn: HTMLButtonElement | null = editorFooter.querySelector(
+        '[data-testid="boundary-save-btn"]',
+      );
+
+      expect(cancelBtn).toBeTruthy();
+      expect(saveBtn).toBeTruthy();
+      expect(saveBtn?.disabled).toBe(true); // Save disabled because geometry is pristine empty
+      expect(editorFooter.querySelector('[data-testid="boundary-create-boundary-btn"]')).toBeNull();
+
+      // 3. Click Cancel -> cancels drawing and cleanly restores neutral unconfigured setup state
+      cancelBtn?.click();
+      fixture.detectChanges();
+
+      expect(component.activeMapMode()).toBe('view');
+      expect(component['boundaryCoordinator'].isEditing()).toBe(false);
+
+      const restoredCreateBtn = editorFooter.querySelector(
+        '[data-testid="boundary-create-boundary-btn"]',
+      );
+      expect(restoredCreateBtn).toBeTruthy();
+      expect(editorFooter.querySelector('[data-testid="boundary-cancel-btn"]')).toBeNull();
+      expect(editorFooter.querySelector('[data-testid="boundary-save-btn"]')).toBeNull();
+    });
+
+    it('should verify responsive matrix geometry across 5 viewports, boundary/zone/row panel and legend states without layout inflation', async () => {
+      const exteriorRing: [number, number][] = [
+        ...Array.from({ length: 10 }, (_, i): [number, number] => [106.6 + i * 0.015, 10.7]),
+        ...Array.from({ length: 8 }, (_, i): [number, number] => [106.75, 10.7 + i * 0.0125]),
+        ...Array.from({ length: 10 }, (_, i): [number, number] => [106.75 - i * 0.015, 10.8]),
+        ...Array.from({ length: 7 }, (_, i): [number, number] => [106.6, 10.8 - i * 0.0125]),
+      ];
+      exteriorRing.push([exteriorRing[0][0], exteriorRing[0][1]]);
+
+      const holes: [number, number][][] = Array.from({ length: 50 }, (_, hIdx) => {
+        const col = hIdx % 10;
+        const row = Math.floor(hIdx / 10);
+        const baseLon = 106.61 + col * 0.012;
+        const baseLat = 10.71 + row * 0.015;
+        return [
+          [baseLon, baseLat],
+          [baseLon + 0.006, baseLat],
+          [baseLon + 0.006, baseLat + 0.008],
+          [baseLon, baseLat + 0.008],
+          [baseLon, baseLat],
+        ];
+      });
+
+      const multiRingCoordinates = [exteriorRing, ...holes];
+
+      const mockMatrixBoundary: BoundaryDto = {
+        orchardId: 'orchard-1',
+        boundary: {
+          type: 'Polygon',
+          coordinates: multiRingCoordinates,
+        },
+        rowVersion: 'AAAAAAAABBB=',
+      };
+      const mockMatrixZone: ZoneDto = {
+        id: 'zone-matrix-1',
+        orchardId: 'orchard-1',
+        zoneCode: 'Z-MAT',
+        zoneName: 'Matrix Zone 1',
+        rowVersion: 'AAAAAAAABBB=',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: multiRingCoordinates,
+        },
+      };
+
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const originalParent = hostEl.parentElement;
+      const originalNextSibling = hostEl.nextSibling;
+
+      const layoutMain = document.createElement('div');
+      layoutMain.className = 'layout-main';
+      layoutMain.style.cssText =
+        'position: fixed; inset: 0; width: 100vw; height: 100vh; display: flex; flex-direction: column; box-sizing: border-box;';
+
+      const layoutContent = document.createElement('main');
+      layoutContent.className = 'layout-content';
+      layoutContent.style.cssText =
+        'flex: 1 1 auto; min-height: 0; width: 100%; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; box-sizing: border-box;';
+
+      layoutMain.appendChild(layoutContent);
+      layoutContent.appendChild(hostEl);
+      document.body.appendChild(layoutMain);
+
+      try {
+        translateService.setTranslation('vi', viCatalog, true);
+        translateService.use('vi');
+
+        await page.viewport(1920, 897);
+        hostEl.style.cssText =
+          'width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column;';
+        fixture.detectChanges();
+        await drainMicrotasks();
+
+        const boundaryReq = httpTesting.expectOne('/api/orchards/orchard-1/boundary');
+        boundaryReq.flush(mockMatrixBoundary);
+        await drainMicrotasks();
+        const zonesReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/all');
+        zonesReq.flush({ items: [mockMatrixZone] });
+        await drainMicrotasks();
+        fixture.detectChanges();
+
+        // Pre-select zone so detail is cached for the matrix run
+        const pSelectZone = component.zoneCoordinator.selectZone(mockMatrixZone.id ?? null);
+        const zoneDetailReq = httpTesting.expectOne(
+          `/api/orchards/orchard-1/zones/${mockMatrixZone.id}`,
+        );
+        zoneDetailReq.flush(mockMatrixZone);
+        await pSelectZone;
+        await drainMicrotasks();
+        fixture.detectChanges();
+
+        interface MatrixViewport {
+          readonly w: number;
+          readonly h: number;
+        }
+
+        const matrixViewports: readonly MatrixViewport[] = [
+          { w: 1920, h: 897 },
+          { w: 1280, h: 600 },
+          { w: 390, h: 844 },
+          { w: 390, h: 600 },
+          { w: 320, h: 568 },
+        ];
+
+        /**
+         * Wait for the rendered endpoint, failing with geometry rather than silently timing out.
+         * @param el - Real panel element in the workspace fixture.
+         * @param shouldBeOpen - Expected visibility endpoint.
+         * @param isDesktop - Whether width is animated at this breakpoint.
+         * @returns {Promise<void>} Resolves after two matching animation frames.
+         */
+        const waitForPanelState = async (
+          el: Element,
+          shouldBeOpen: boolean,
+          isDesktop: boolean,
+        ): Promise<void> => {
+          const start = performance.now();
+          let stableFrames = 0;
+          while (performance.now() - start < 1500) {
+            const rect = el.getBoundingClientRect();
+            const opacity = Number(getComputedStyle(el).opacity);
+            const matches = shouldBeOpen
+              ? opacity >= 0.99 && rect.height > 0 && (!isDesktop || rect.width >= 418)
+              : getComputedStyle(el).display === 'none' && el.hasAttribute('inert');
+            stableFrames = matches ? stableFrames + 1 : 0;
+            if (stableFrames >= 2) return;
+            await new Promise((r) => requestAnimationFrame(r));
+          }
+          throw new Error(
+            `Panel endpoint timeout: open=${shouldBeOpen}, width=${el.getBoundingClientRect().width}, opacity=${getComputedStyle(el).opacity}, display=${getComputedStyle(el).display}`,
+          );
+        };
+
+        /**
+         * Require a real rendered node; missing geometry must never skip a matrix assertion.
+         * @param selector - Selector scoped to the real workspace host.
+         * @returns {HTMLElement} The matching element.
+         */
+        const requiredElement = (selector: string): HTMLElement => {
+          const el = hostEl.querySelector(selector);
+          if (!(el instanceof HTMLElement)) throw new Error(`Missing matrix element: ${selector}`);
+          return el;
+        };
+
+        /**
+         * Check all four edges and positive area in the relevant layout container.
+         * @param inner - Rendered child rectangle.
+         * @param outer - Relevant containing rectangle.
+         * @param label - State and element description for failures.
+         */
+        const assertContained = (inner: DOMRect, outer: DOMRect, label: string): void => {
+          expect(inner.width, `${label}: width`).toBeGreaterThan(0);
+          expect(inner.height, `${label}: height`).toBeGreaterThan(0);
+          expect(inner.left, `${label}: left`).toBeGreaterThanOrEqual(outer.left - 1);
+          expect(inner.right, `${label}: right`).toBeLessThanOrEqual(outer.right + 1);
+          expect(inner.top, `${label}: top`).toBeGreaterThanOrEqual(outer.top - 1);
+          expect(inner.bottom, `${label}: bottom`).toBeLessThanOrEqual(outer.bottom + 1);
+        };
+
+        /**
+         * Check that two bounding rectangles do not overlap along any axis.
+         * @param a - First rectangle.
+         * @param b - Second rectangle.
+         * @returns {boolean} True when rectangles are 4-edge disjoint.
+         */
+        const isDisjoint = (a: DOMRect, b: DOMRect): boolean => {
+          return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+        };
+
+        /**
+         * Scroll a control into view and assert its center point is hit-testable in the viewport.
+         * @param el - Target interactive control element.
+         * @param label - State and control description for failures.
+         */
+        const assertCenterHitTarget = (el: HTMLElement, label: string): void => {
+          el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+          const rect = el.getBoundingClientRect();
+          expect(rect.width, `${label}: width`).toBeGreaterThan(0);
+          expect(rect.height, `${label}: height`).toBeGreaterThan(0);
+          const centerX = rect.left + rect.width / 2;
+          const centerY = rect.top + rect.height / 2;
+          expect(centerX, `${label}: viewport X`).toBeGreaterThanOrEqual(0);
+          expect(centerX, `${label}: viewport max X`).toBeLessThan(window.innerWidth);
+          expect(centerY, `${label}: viewport Y`).toBeGreaterThanOrEqual(0);
+          expect(centerY, `${label}: viewport max Y`).toBeLessThan(window.innerHeight);
+          const hit = document.elementFromPoint(centerX, centerY);
+          expect(
+            hit === el || (hit !== null && el.contains(hit)),
+            `${label}: center hit target, hit=${hit?.tagName}.${hit?.className}`,
+          ).toBe(true);
+        };
+
+        /**
+         * Measure the controls, hit-tests, attribution non-intersection, and internal legend scroll in every matrix state.
+         * @param legendOpen - Whether the legend should be rendered.
+         * @param label - Viewport and entity state description.
+         */
+        const assertMapGeometry = (legendOpen: boolean, label: string): void => {
+          const map = requiredElement('.map-column');
+          map.scrollIntoView({ block: 'start', behavior: 'instant' });
+          const canvas = requiredElement('.map-canvas-container');
+          const rail = requiredElement('.map-right-controls-rail');
+          const top = requiredElement('.map-viewport-controls');
+          const toggle = requiredElement('[data-testid="map-legend-toggle-btn"]');
+          expect(
+            parseFloat(getComputedStyle(document.documentElement).fontSize),
+            `${label}: root font size`,
+          ).toBe(14);
+          assertContained(
+            canvas.getBoundingClientRect(),
+            map.getBoundingClientRect(),
+            `${label}: canvas`,
+          );
+          assertContained(
+            rail.getBoundingClientRect(),
+            canvas.getBoundingClientRect(),
+            `${label}: rail`,
+          );
+          assertContained(
+            top.getBoundingClientRect(),
+            rail.getBoundingClientRect(),
+            `${label}: top controls`,
+          );
+          assertContained(
+            toggle.getBoundingClientRect(),
+            rail.getBoundingClientRect(),
+            `${label}: toggle`,
+          );
+          expect(getComputedStyle(requiredElement('.map-legend-dock')).pointerEvents).toBe('none');
+
+          const attribution = hostEl.querySelector('.map-attribution');
+          if (attribution instanceof HTMLElement) {
+            const attrRect = attribution.getBoundingClientRect();
+            assertContained(attrRect, map.getBoundingClientRect(), `${label}: attribution`);
+            expect(
+              isDisjoint(attrRect, canvas.getBoundingClientRect()),
+              `${label}: attribution vs canvas`,
+            ).toBe(true);
+          }
+
+          if (!legendOpen) {
+            expect(hostEl.querySelector('.map-legend-panel'), label).toBeNull();
+            assertCenterHitTarget(toggle, `${label}: legend toggle`);
+            return;
+          }
+          const legend = requiredElement('.map-legend-panel');
+          const close = requiredElement('[data-testid="map-legend-close-btn"]');
+          const header = close.parentElement;
+          if (!header) throw new Error(`Missing legend header: ${label}`);
+          const list = requiredElement('.map-legend-items-list');
+          const legendRect = legend.getBoundingClientRect();
+          assertContained(legendRect, rail.getBoundingClientRect(), `${label}: legend`);
+          assertContained(header.getBoundingClientRect(), legendRect, `${label}: header`);
+          assertContained(
+            close.getBoundingClientRect(),
+            header.getBoundingClientRect(),
+            `${label}: close`,
+          );
+          assertContained(list.getBoundingClientRect(), legendRect, `${label}: list`);
+          expect(
+            legendRect.top - top.getBoundingClientRect().bottom,
+            `${label}: separation`,
+          ).toBeGreaterThanOrEqual(3.5);
+          const gap = toggle.getBoundingClientRect().top - legendRect.bottom;
+          expect(gap, `${label}: toggle gap minimum`).toBeGreaterThanOrEqual(0);
+          expect(gap, `${label}: toggle gap maximum`).toBeLessThanOrEqual(12);
+          if (attribution instanceof HTMLElement) {
+            expect(
+              isDisjoint(attribution.getBoundingClientRect(), legendRect),
+              `${label}: attribution vs legend`,
+            ).toBe(true);
+          }
+          expect(list.scrollHeight, `${label}: actual list overflow`).toBeGreaterThan(
+            list.clientHeight,
+          );
+          list.scrollTop = list.scrollHeight;
+          expect(list.scrollTop, `${label}: list scroll`).toBeGreaterThan(0);
+          assertContained(
+            header.getBoundingClientRect(),
+            legendRect,
+            `${label}: header after scroll`,
+          );
+          list.scrollTop = 0;
+          assertCenterHitTarget(close, `${label}: legend close`);
+          assertCenterHitTarget(toggle, `${label}: legend toggle`);
+        };
+
+        /**
+         * Scroll the long body and reveal every footer action through the real scroll ancestors.
+         * @param label - Viewport and entity state description.
+         */
+        const assertFooterReachability = (label: string): void => {
+          const body = requiredElement('.panel-body');
+          const footer = requiredElement('[editor-footer]');
+          const panel = requiredElement('.panel-column');
+          expect(body.contains(footer), `${label}: footer outside scrolling body`).toBe(false);
+          expect(body.scrollHeight, `${label}: body overflow`).toBeGreaterThan(body.clientHeight);
+          body.scrollTop = 0;
+          const footerTop = footer.getBoundingClientRect().top;
+          body.scrollTop = body.scrollHeight;
+          expect(body.scrollTop, `${label}: body scroll`).toBeGreaterThan(0);
+          expect(
+            Math.abs(footer.getBoundingClientRect().top - footerTop),
+            `${label}: fixed footer`,
+          ).toBeLessThanOrEqual(1);
+          const buttons = Array.from(footer.querySelectorAll<HTMLButtonElement>('button'));
+          expect(buttons.length, `${label}: footer actions`).toBeGreaterThan(0);
+          for (const button of buttons) {
+            button.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+            const rect = button.getBoundingClientRect();
+            assertContained(rect, footer.getBoundingClientRect(), `${label}: footer action`);
+            assertContained(rect, panel.getBoundingClientRect(), `${label}: panel action`);
+            expect(rect.left, `${label}: action viewport left`).toBeGreaterThanOrEqual(-1);
+            expect(rect.right, `${label}: action viewport right`).toBeLessThanOrEqual(
+              window.innerWidth + 1,
+            );
+            expect(rect.top, `${label}: action viewport top`).toBeGreaterThanOrEqual(-1);
+            expect(rect.bottom, `${label}: action viewport bottom`).toBeLessThanOrEqual(
+              window.innerHeight + 1,
+            );
+            if (button.disabled) {
+              expect(
+                button.matches(':disabled'),
+                `${label}: disabled action remains disabled`,
+              ).toBe(true);
+              continue;
+            }
+            const hit = document.elementFromPoint(
+              rect.left + rect.width / 2,
+              rect.top + rect.height / 2,
+            );
+            expect(
+              hit === button || (hit !== null && button.contains(hit)),
+              `${label}: action hit target, text=${button.textContent}, disabled=${button.disabled}, hit=${hit?.tagName}.${hit?.className}`,
+            ).toBe(true);
+          }
+          body.scrollTop = 0;
+          requiredElement('.map-column').scrollIntoView({ block: 'start', behavior: 'instant' });
+        };
+
+        await document.fonts.ready;
+        expect(viCatalog['Map Legend']).toBe('Chú giải bản đồ');
+        expect(component.mapEditor()?.hasExtremeCoordinates()).toBe(false);
+
+        for (const vp of matrixViewports) {
+          await page.viewport(vp.w, vp.h);
+          hostEl.style.cssText =
+            vp.w >= 1024
+              ? 'width: 100%; height: 100%; min-height: 0; display: flex; flex-direction: column;'
+              : 'width: 100%; height: auto; flex: 0 0 auto; display: flex; flex-direction: column;';
+          expect(window.innerWidth).toBe(vp.w);
+          expect(window.innerHeight).toBe(vp.h);
+          fixture.detectChanges();
+          await drainMicrotasks();
+
+          const mapCol: HTMLElement | null = hostEl.querySelector('.map-column');
+          expect(mapCol, `map-column exists at ${vp.w}x${vp.h}`).toBeTruthy();
+          if (!mapCol) throw new Error(`Missing map column at ${vp.w}x${vp.h}`);
+
+          // 1. Boundary Mode (panel open/closed x legend open/closed)
+          component.activeTab.set('boundary');
+          fixture.detectChanges();
+
+          // 1a. Panel Open x Legend Closed
+          component.isPanelOpen.set(true);
+          component.isLegendOpen.set(false);
+          fixture.detectChanges();
+          const panelColOpen = hostEl.querySelector('.panel-column');
+          expect(panelColOpen, `boundary panel-column open at ${vp.w}x${vp.h}`).toBeTruthy();
+          if (panelColOpen) {
+            await waitForPanelState(panelColOpen, true, vp.w >= 1024);
+          }
+          fixture.detectChanges();
+
+          assertMapGeometry(false, `boundary open/closed ${vp.w}x${vp.h}`);
+          assertFooterReachability(`boundary open/closed ${vp.w}x${vp.h}`);
+          const baseMapH = mapCol.getBoundingClientRect().height;
+          const baseContainerH =
+            requiredElement('.map-editor-container').getBoundingClientRect().height;
+          expect(baseMapH).toBeGreaterThan(0);
+          if (vp.w < 1024) {
+            expect(
+              Math.abs(baseMapH - 350),
+              `boundary mobile panel-open closed-legend baseline at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+          }
+
+          // 1b. Panel Open x Legend Open
+          component.isLegendOpen.set(true);
+          fixture.detectChanges();
+          await fixture.whenStable();
+
+          const mapHWithLegend = mapCol.getBoundingClientRect().height;
+          expect(
+            Math.abs(mapHWithLegend - baseMapH),
+            `boundary legend open does not inflate map when panel open at ${vp.w}x${vp.h}`,
+          ).toBeLessThanOrEqual(2);
+
+          assertMapGeometry(true, `boundary open/open ${vp.w}x${vp.h}`);
+          assertFooterReachability(`boundary open/open ${vp.w}x${vp.h}`);
+          expect(requiredElement('.map-legend-panel').textContent).toContain('Chú giải bản đồ');
+          if (vp.w >= 1024) {
+            expect(
+              Math.abs(
+                requiredElement('.map-editor-container').getBoundingClientRect().height -
+                  baseContainerH,
+              ),
+              `boundary legend open does not inflate desktop container at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+          }
+
+          // 1c. Panel Closed x Legend Open
+          component.isPanelOpen.set(false);
+          fixture.detectChanges();
+          const panelColClosed = hostEl.querySelector('.panel-column');
+          if (panelColClosed) {
+            await waitForPanelState(panelColClosed, false, vp.w >= 1024);
+          }
+          fixture.detectChanges();
+
+          if (panelColClosed) {
+            if (vp.w >= 1024) {
+              const panelWidth = panelColClosed.getBoundingClientRect().width;
+              expect(panelWidth).toBeLessThanOrEqual(2);
+            } else {
+              expect(panelColClosed.getAttribute('inert')).not.toBeNull();
+              expect(panelColClosed.getAttribute('aria-hidden')).toBe('true');
+            }
+          }
+
+          assertMapGeometry(true, `boundary closed/open ${vp.w}x${vp.h}`);
+          const closedBoundaryMapH = mapCol.getBoundingClientRect().height;
+          const closedBoundaryContainerH =
+            requiredElement('.map-editor-container').getBoundingClientRect().height;
+          if (vp.w < 1024) {
+            expect(
+              Math.abs(closedBoundaryMapH - 520),
+              `boundary mobile open legend 520px baseline at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+          }
+
+          // 1d. Panel Closed x Legend Closed
+          component.isLegendOpen.set(false);
+          fixture.detectChanges();
+          assertMapGeometry(false, `boundary closed/closed ${vp.w}x${vp.h}`);
+          const closedLegendClosedPanelMapH = mapCol.getBoundingClientRect().height;
+          if (vp.w >= 1024) {
+            expect(
+              Math.abs(closedLegendClosedPanelMapH - closedBoundaryMapH),
+              `boundary desktop closed legend keeps map height at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+            expect(
+              Math.abs(
+                requiredElement('.map-editor-container').getBoundingClientRect().height -
+                  closedBoundaryContainerH,
+              ),
+              `boundary desktop closed legend keeps container height at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+          } else {
+            expect(
+              Math.abs(closedLegendClosedPanelMapH - 400),
+              `boundary mobile closed legend 400px baseline at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+          }
+
+          // 2. Zone Mode (panel open/closed x legend open/closed)
+          component.activeTab.set('zones');
+          fixture.detectChanges();
+          const selectMatrixZone = component.zoneCoordinator.selectZone(mockMatrixZone.id ?? null);
+          await drainMicrotasks();
+          for (const request of httpTesting.match(
+            `/api/orchards/orchard-1/zones/${mockMatrixZone.id}`,
+          )) {
+            request.flush(mockMatrixZone);
+          }
+          await selectMatrixZone;
+          await drainMicrotasks();
+          fixture.detectChanges();
+          expect(component.zoneCoordinator.selectedZone()?.id).toBe(mockMatrixZone.id);
+          const rowsContext = component.rowCoordinator.setContext(
+            'orchard-1',
+            mockMatrixZone.id ?? null,
+          );
+          await drainMicrotasks();
+          for (const request of httpTesting.match((r) => r.url.endsWith('/rows'))) {
+            request.flush({
+              items: [],
+              metadata: {
+                pageNumber: 1,
+                pageSize: 20,
+                totalCount: 0,
+                totalPages: 0,
+                hasPreviousPage: false,
+                hasNextPage: false,
+              },
+            });
+          }
+          await rowsContext;
+          await drainMicrotasks();
+          fixture.detectChanges();
+
+          // 2a. Zone Panel Open x Legend Closed
+          component.isPanelOpen.set(true);
+          component.isLegendOpen.set(false);
+          fixture.detectChanges();
+          const zonePanelColOpen = hostEl.querySelector('.panel-column');
+          if (zonePanelColOpen) {
+            await waitForPanelState(zonePanelColOpen, true, vp.w >= 1024);
+          }
+          fixture.detectChanges();
+
+          assertMapGeometry(false, `zone open/closed ${vp.w}x${vp.h}`);
+          assertFooterReachability(`zone open/closed ${vp.w}x${vp.h}`);
+          const baseZoneMapH = mapCol.getBoundingClientRect().height;
+          const baseZoneContainerH =
+            requiredElement('.map-editor-container').getBoundingClientRect().height;
+          if (vp.w < 1024) {
+            expect(
+              Math.abs(baseZoneMapH - 350),
+              `zone mobile panel-open closed-legend baseline at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+          }
+
+          // 2b. Zone Panel Open x Legend Open
+          component.isLegendOpen.set(true);
+          fixture.detectChanges();
+          await fixture.whenStable();
+
+          const zoneMapHWithLegend = mapCol.getBoundingClientRect().height;
+          expect(
+            Math.abs(zoneMapHWithLegend - baseZoneMapH),
+            `zone legend open does not inflate map when panel open at ${vp.w}x${vp.h}`,
+          ).toBeLessThanOrEqual(2);
+          assertMapGeometry(true, `zone open/open ${vp.w}x${vp.h}`);
+          assertFooterReachability(`zone open/open ${vp.w}x${vp.h}`);
+          if (vp.w >= 1024) {
+            expect(
+              Math.abs(
+                requiredElement('.map-editor-container').getBoundingClientRect().height -
+                  baseZoneContainerH,
+              ),
+              `zone legend open does not inflate desktop container at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+          }
+
+          // 2c. Zone Panel Closed x Legend Open
+          component.isPanelOpen.set(false);
+          fixture.detectChanges();
+          const zonePanelColClosed = hostEl.querySelector('.panel-column');
+          if (zonePanelColClosed) {
+            await waitForPanelState(zonePanelColClosed, false, vp.w >= 1024);
+          }
+          fixture.detectChanges();
+
+          if (zonePanelColClosed) {
+            if (vp.w >= 1024) {
+              const panelWidth = zonePanelColClosed.getBoundingClientRect().width;
+              expect(panelWidth).toBeLessThanOrEqual(2);
+            } else {
+              expect(zonePanelColClosed.getAttribute('inert')).not.toBeNull();
+              expect(zonePanelColClosed.getAttribute('aria-hidden')).toBe('true');
+            }
+          }
+
+          assertMapGeometry(true, `zone closed/open ${vp.w}x${vp.h}`);
+          const closedZoneMapH = mapCol.getBoundingClientRect().height;
+          const closedZoneContainerH =
+            requiredElement('.map-editor-container').getBoundingClientRect().height;
+          if (vp.w < 1024) {
+            expect(
+              Math.abs(closedZoneMapH - 520),
+              `zone mobile open legend 520px baseline at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+          }
+
+          // 2d. Zone Panel Closed x Legend Closed
+          component.isLegendOpen.set(false);
+          fixture.detectChanges();
+          assertMapGeometry(false, `zone closed/closed ${vp.w}x${vp.h}`);
+          const closedZoneLegendClosedMapH = mapCol.getBoundingClientRect().height;
+          if (vp.w >= 1024) {
+            expect(
+              Math.abs(closedZoneLegendClosedMapH - closedZoneMapH),
+              `zone desktop closed legend keeps map height at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+            expect(
+              Math.abs(
+                requiredElement('.map-editor-container').getBoundingClientRect().height -
+                  closedZoneContainerH,
+              ),
+              `zone desktop closed legend keeps container height at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+          } else {
+            expect(
+              Math.abs(closedZoneLegendClosedMapH - 400),
+              `zone mobile closed legend 400px baseline at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+          }
+
+          // 3. Row Mode (panel N/A x legend open/closed)
+          component.activeTab.set('rows');
+          fixture.detectChanges();
+
+          // Side panel is completely absent in row mode
+          expect(hostEl.querySelector('.panel-column')).toBeNull();
+          expect(hostEl.querySelector('.map-panel-toggle')).toBeNull();
+
+          // Legend toggle button is present and functional
+          const legendToggle = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+          expect(legendToggle, `legend toggle in row mode at ${vp.w}x${vp.h}`).toBeTruthy();
+
+          const rowMapH = mapCol.getBoundingClientRect().height;
+          const rowContainerH =
+            requiredElement('.map-editor-container').getBoundingClientRect().height;
+          if (vp.w < 1024) {
+            expect(
+              Math.abs(rowMapH - 400),
+              `row mobile closed legend baseline at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+          }
+          assertMapGeometry(false, `row N/A/closed initial ${vp.w}x${vp.h}`);
+
+          component.isLegendOpen.set(true);
+          fixture.detectChanges();
+          assertMapGeometry(true, `row N/A/open ${vp.w}x${vp.h}`);
+          const rowMapHWithLegend = mapCol.getBoundingClientRect().height;
+          if (vp.w >= 1024) {
+            expect(
+              Math.abs(rowMapHWithLegend - rowMapH),
+              `row desktop open legend keeps map height at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+            expect(
+              Math.abs(
+                requiredElement('.map-editor-container').getBoundingClientRect().height -
+                  rowContainerH,
+              ),
+              `row desktop open legend keeps container height at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+          } else {
+            expect(
+              Math.abs(rowMapHWithLegend - 520),
+              `row mobile open legend 520px baseline at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+          }
+
+          component.isLegendOpen.set(false);
+          fixture.detectChanges();
+          assertMapGeometry(false, `row N/A/closed ${vp.w}x${vp.h}`);
+          const rowMapHAfterClose = mapCol.getBoundingClientRect().height;
+          expect(
+            Math.abs(rowMapHAfterClose - rowMapH),
+            `row closed legend restores baseline map height at ${vp.w}x${vp.h}`,
+          ).toBeLessThanOrEqual(2);
+          if (vp.w >= 1024) {
+            expect(
+              Math.abs(
+                requiredElement('.map-editor-container').getBoundingClientRect().height -
+                  rowContainerH,
+              ),
+              `row desktop closed legend restores container height at ${vp.w}x${vp.h}`,
+            ).toBeLessThanOrEqual(2);
+          }
+        }
+      } finally {
+        layoutMain.remove();
+        if (originalParent) {
+          if (originalNextSibling) {
+            originalParent.insertBefore(hostEl, originalNextSibling);
+          } else {
+            originalParent.appendChild(hostEl);
+          }
+        }
+        hostEl.style.cssText = '';
+        await page.viewport(1920, 897);
+        fixture.detectChanges();
+      }
     });
   });
 });

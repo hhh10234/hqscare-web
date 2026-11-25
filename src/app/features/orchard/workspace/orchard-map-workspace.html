@@ -3,7 +3,7 @@
 >
   <p-toast></p-toast>
 
-  <!-- Orchard Context Loading / Error / Notice Banners -->
+  <!-- Orchard Context Loading / Error Banners -->
   @if (contextService.isLoading()) {
     <div class="mb-4">
       <p-message severity="info" size="small" class="w-full">
@@ -30,280 +30,299 @@
         </div>
       </p-message>
     </div>
-  } @else if (!currentOrchardId()) {
-    <div class="mb-4">
-      <p-message severity="warn" size="small" class="w-full">
+  }
+
+  @if (contextService.isNoOrchard()) {
+    <div
+      class="workspace-no-orchard-state flex flex-col items-center justify-center p-8 text-center bg-surface-50 dark:bg-surface-900 border border-surface rounded-lg w-full flex-1"
+      data-testid="workspace-no-orchard-state"
+    >
+      <p-message severity="info" size="small" class="w-full max-w-xl">
         <span>{{
-          'An orchard context is required to view boundary and zones. Please select an orchard from the dashboard first.'
+          'You have not been assigned an orchard yet. Please contact your Cooperative to register and assign an orchard.'
             | translate
         }}</span>
       </p-message>
     </div>
-  }
-
-  <!-- Main Map and Side Panel Layout Section -->
-  <div
-    class="workspace-map-section flex flex-col w-full gap-4 flex-1 min-h-0 lg:flex-row lg:items-stretch lg:h-full"
-  >
-    <!-- Map Editor Viewport -->
+  } @else {
+    <!-- Main Map and Side Panel Layout Section -->
     <div
-      class="workspace-map-viewport relative flex flex-col flex-1 lg:min-h-[650px] lg:h-full min-w-0 w-full"
-      [class.min-h-[400px]]="!isLegendOpen()"
-      [class.md:min-h-[500px]]="!isLegendOpen()"
-      [class.h-full]="!isLegendOpen()"
-      [class.min-h-[520px]]="isLegendOpen()"
-      [class.h-auto]="isLegendOpen()"
+      class="workspace-map-section flex flex-col w-full gap-4 flex-1 min-h-0 lg:flex-row lg:items-stretch lg:h-full"
     >
-      @if (zoneCoordinator.allZonesError(); as errorMsg) {
-        <div
-          class="workspace-map-error-state absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-surface-50 dark:bg-surface-900 border border-surface rounded-lg"
-          data-testid="workspace-map-error-state"
-          role="alert"
-        >
-          <i class="pi pi-exclamation-circle text-4xl text-red-500 mb-3" aria-hidden="true"></i>
-          <h2
-            class="text-base font-semibold text-color m-0 mb-1"
-            data-testid="workspace-map-error-title"
-          >
-            {{ 'Failed to load zones' | translate }}
-          </h2>
-          <p class="text-sm text-muted-color m-0 mb-4 max-w-md">
-            {{ 'Failed to load zones' | translate }}
-          </p>
-          <button
-            pButton
-            type="button"
-            severity="danger"
-            size="small"
-            icon="pi pi-refresh"
-            (click)="onRetryLoadZones()"
-            [disabled]="zoneCoordinator.isLoadingAllZones()"
-            class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
-            data-testid="workspace-map-error-retry-btn"
-          >
-            <span>{{ 'Retry Loading Zones' | translate }}</span>
-          </button>
-        </div>
-      } @else if (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete()) {
-        <div
-          class="workspace-map-loading-state absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-surface-50 dark:bg-surface-900 border border-surface rounded-lg"
-          data-testid="workspace-map-loading-state"
-          role="status"
-          aria-live="polite"
-        >
-          <i class="pi pi-spin pi-spinner text-4xl text-primary mb-3" aria-hidden="true"></i>
-          <span class="text-sm font-medium text-color" data-testid="workspace-map-loading-text">
-            {{ 'Loading...' | translate }}
-          </span>
-        </div>
-      }
-
-      <app-map-editor
-        class="flex flex-col flex-1 w-full lg:h-full"
-        [class.invisible]="
-          !!zoneCoordinator.allZonesError() ||
-          (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete())
-        "
-        [attr.inert]="
-          zoneCoordinator.allZonesError() ||
-          (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete())
-            ? ''
-            : null
-        "
-        [attr.aria-hidden]="
-          zoneCoordinator.allZonesError() ||
-          (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete())
-            ? 'true'
-            : null
-        "
-        [entityType]="activeMapEntityType()"
-        [coordinates]="activePolygonCoordinates()"
-        [backgroundCoordinates]="boundaryCoordinator.canonicalCoordinates()"
-        [backgroundZoneCoordinates]="zoneCoordinator.canonicalCoordinates()"
-        [completeZones]="zoneCoordinator.allZones()"
-        [selectedZoneId]="activeSelectedZoneId()"
-        [pageRows]="rowItemModels()"
-        [selectedRowId]="rowCoordinator.selectedRowId()"
-        [rowLineCoordinates]="activeRowLineCoordinates()"
-        [canonicalVertices]="activeRowCanonicalVertices()"
-        [farPositions]="rowCoordinator.farPositions()"
-        [rowMode]="activeRowMapMode()"
-        [mode]="activeMapMode()"
-        (modeChange)="onMapModeChange($event)"
-        [readOnly]="!isCurrentModeEditing()"
-        [isConfigured]="boundaryCoordinator.isConfigured()"
-        [isDataReady]="isMapDataReady()"
-        [contextEpoch]="activeContextEpoch()"
-        [initialFitCoordinates]="activeFitCoordinates()"
-        [hasActiveDraft]="isCurrentDraftActive()"
-        [showBoundaryLayer]="effectiveShowBoundary()"
-        [showZonesLayer]="effectiveShowZones()"
-        [showRowsLayer]="effectiveShowRows()"
-        [showLayerControlsDock]="true"
-        [isBoundaryToggleDisabled]="isBoundaryToggleDisabled()"
-        [isZoneToggleDisabled]="isZoneToggleDisabled()"
-        [isRowToggleDisabled]="isRowToggleDisabled()"
-        [boundaryLockDescriptionId]="boundaryLockDescriptionId()"
-        [zoneLockDescriptionId]="zoneLockDescriptionId()"
-        [rowLockDescriptionId]="rowLockDescriptionId()"
-        [(isLegendOpen)]="isLegendOpen"
-        [(isPanelOpen)]="isPanelOpen"
-        (boundaryLayerToggle)="onBoundaryToggle()"
-        (zonesLayerToggle)="onZonesToggle()"
-        (rowsLayerToggle)="onRowsToggle()"
-        (coordinatesChange)="onMapCoordinatesChange($event)"
-        (validationChange)="onMapValidationChange($event)"
-        (boundarySelect)="onMapBoundarySelect()"
-        (zoneSelect)="onMapZoneSelect($event)"
-        (rowSelect)="onMapRowSelect($event)"
-        (rowDraftChange)="onMapRowDraftChange($event)"
-        (canonicalUpdate)="onMapCanonicalUpdate($event)"
+      <!-- Map Editor Viewport -->
+      <div
+        class="workspace-map-viewport relative flex flex-col flex-1 lg:min-h-[650px] lg:h-full min-w-0 w-full"
+        [class.min-h-[400px]]="!isLegendOpen()"
+        [class.md:min-h-[500px]]="!isLegendOpen()"
+        [class.h-full]="!isLegendOpen()"
+        [class.min-h-[520px]]="isLegendOpen()"
+        [class.h-auto]="isLegendOpen()"
       >
-        <!-- Boundary Presenter Projected into MapEditor Side Panel via direct attribute selector -->
-        @if (activeTab() === 'boundary') {
-          <app-boundary-panel
-            editor-body
-            [isConfigured]="boundaryCoordinator.isConfigured()"
-            [isEditing]="boundaryCoordinator.isEditing()"
-            [isDirty]="boundaryCoordinator.isDirty()"
-            [canSave]="boundaryCoordinator.canSave()"
-            [isSaving]="isBoundarySaving()"
-            [isSaveLocked]="boundaryCoordinator.isSaveLocked()"
-            [isAdmissionLocked]="isActionAdmissionLocked()"
-            [saveState]="boundaryCoordinator.saveState()"
-            [saveError]="boundaryCoordinator.saveError()"
-            [validation]="boundaryValidation()"
-            [fieldErrors]="boundaryCoordinator.fieldErrors()"
-            [vertexCount]="boundaryVertexCount()"
-            [holeCount]="boundaryHoleCount()"
-            [hasNoZones]="hasNoZones()"
-            [totalZonesCount]="totalZonesCount()"
-            (createZone)="onCreateZoneFromBoundary()"
-            (startEdit)="onStartEditBoundary()"
-            (save)="onSaveBoundary()"
-            (cancelEdit)="onCancelBoundary()"
-            (reload)="onReloadBoundary()"
-          />
+        @if (zoneCoordinator.allZonesError(); as errorMsg) {
+          <div
+            class="workspace-map-error-state absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-surface-50 dark:bg-surface-900 border border-surface rounded-lg"
+            data-testid="workspace-map-error-state"
+            role="alert"
+          >
+            <i class="pi pi-exclamation-circle text-4xl text-red-500 mb-3" aria-hidden="true"></i>
+            <h2
+              class="text-base font-semibold text-color m-0 mb-1"
+              data-testid="workspace-map-error-title"
+            >
+              {{ 'Failed to load zones' | translate }}
+            </h2>
+            <p class="text-sm text-muted-color m-0 mb-4 max-w-md">
+              {{ 'Failed to load zones' | translate }}
+            </p>
+            <button
+              pButton
+              type="button"
+              severity="danger"
+              size="small"
+              icon="pi pi-refresh"
+              (click)="onRetryLoadZones()"
+              [disabled]="zoneCoordinator.isLoadingAllZones()"
+              class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+              data-testid="workspace-map-error-retry-btn"
+            >
+              <span>{{ 'Retry Loading Zones' | translate }}</span>
+            </button>
+          </div>
+        } @else if (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete()) {
+          <div
+            class="workspace-map-loading-state absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-surface-50 dark:bg-surface-900 border border-surface rounded-lg"
+            data-testid="workspace-map-loading-state"
+            role="status"
+            aria-live="polite"
+          >
+            <i class="pi pi-spin pi-spinner text-4xl text-primary mb-3" aria-hidden="true"></i>
+            <span class="text-sm font-medium text-color" data-testid="workspace-map-loading-text">
+              {{ 'Loading...' | translate }}
+            </span>
+          </div>
         }
 
-        <!-- Zone Presenter Projected into MapEditor Side Panel via direct attribute selector -->
-        @if (activeTab() === 'zones') {
-          <app-zone-panel
-            editor-body
-            [allZones]="zoneCoordinator.allZones()"
-            [selectedZone]="zoneCoordinator.selectedZone()"
-            [isEditing]="zoneCoordinator.isEditing()"
-            [isCreateMode]="zoneCoordinator.mode() === 'CREATE'"
-            [draftZoneName]="zoneCoordinator.draftZoneName()"
-            [isDirty]="zoneCoordinator.isDirty()"
-            [canSave]="zoneCoordinator.canSave()"
-            [isSaving]="isZoneSaving()"
-            [isSaveLocked]="zoneCoordinator.isSaveLocked()"
-            [isAdmissionLocked]="isActionAdmissionLocked()"
-            [saveState]="zoneCoordinator.saveState()"
-            [saveError]="zoneCoordinator.saveError()"
-            [fieldErrors]="zoneCoordinator.fieldErrors()"
-            [validation]="zoneValidation()"
-            [vertexCount]="zoneVertexCount()"
-            [holeCount]="zoneHoleCount()"
-            [isDeleting]="isZoneDeleting()"
-            [hasNoRows]="hasNoRows()"
-            [isRowsLoading]="isRowsLoadingForSelectedZone()"
-            [rowsError]="rowsErrorForSelectedZone()"
-            [totalRowsCount]="totalRowsCountForSelectedZone()"
-            (zoneNameChange)="onZoneNameChange($event)"
-            (startCreate)="onStartCreateZone()"
-            (startEdit)="onStartEditZone()"
-            (save)="onSaveZone()"
-            (cancelEdit)="onCancelZone()"
-            (delete)="onDeleteZone()"
-            (reload)="onReloadZone()"
-            (createRow)="onCreateRowFromZone()"
-            (viewRows)="onViewRowsFromZone()"
-            (retryRows)="onRetryRowsFromZone()"
-          />
-        }
-      </app-map-editor>
-    </div>
-
-    <!-- Row Presenter Rendered in External Side Panel in Row Mode (Figma 98:26) -->
-    @if (activeTab() === 'rows') {
-      <aside
-        class="workspace-row-panel w-full box-border lg:w-[420px] lg:max-w-[480px] lg:shrink-0 bg-surface-0 dark:bg-surface-900 border border-surface rounded-lg shadow-sm"
-      >
-        <app-row-panel
-          [selectedRow]="rowCoordinator.selectedRowDetail()"
-          [isEditing]="rowCoordinator.isEditing()"
-          [isCreateMode]="rowCoordinator.mode() === 'CREATE'"
-          [draftRowCode]="rowCoordinator.formRowCode()"
-          [draftRowName]="rowCoordinator.formRowName()"
+        <app-map-editor
+          class="flex flex-col flex-1 w-full min-w-0 lg:h-full"
+          [class.invisible]="
+            !!zoneCoordinator.allZonesError() ||
+            (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete())
+          "
+          [attr.inert]="
+            zoneCoordinator.allZonesError() ||
+            (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete())
+              ? ''
+              : null
+          "
+          [attr.aria-hidden]="
+            zoneCoordinator.allZonesError() ||
+            (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete())
+              ? 'true'
+              : null
+          "
+          [entityType]="activeMapEntityType()"
+          [coordinates]="activePolygonCoordinates()"
+          [backgroundCoordinates]="boundaryCoordinator.canonicalCoordinates()"
+          [backgroundZoneCoordinates]="zoneCoordinator.canonicalCoordinates()"
+          [completeZones]="zoneCoordinator.allZones()"
+          [selectedZoneId]="activeSelectedZoneId()"
+          [pageRows]="rowItemModels()"
+          [selectedRowId]="rowCoordinator.selectedRowId()"
+          [rowLineCoordinates]="activeRowLineCoordinates()"
           [canonicalVertices]="activeRowCanonicalVertices()"
-          [selectedVertexIndex]="rowCoordinator.selectedVertexIndex()"
-          [lengthMeters]="rowCoordinator.lengthMeters()"
-          [canUndo]="rowCoordinator.canUndo()"
-          [canSave]="rowCoordinator.canSave()"
-          [isSaving]="isRowSaving()"
-          [isSaveLocked]="rowCoordinator.isSaveLocked()"
-          [isAdmissionLocked]="isActionAdmissionLocked()"
-          [saveState]="rowCoordinator.saveState()"
-          [saveError]="rowSaveError()"
-          [traceId]="rowTraceId()"
-          [unknownObservation]="rowUnknownObservation()"
-          [conflictObservation]="rowConflictObservation()"
-          [fieldErrors]="rowFieldErrors()"
-          [validation]="latestMapValidation()"
-          [hasFarPositions]="rowCoordinator.hasFarPositions()"
           [farPositions]="rowCoordinator.farPositions()"
-          [isDeleting]="isRowDeleting()"
-          (rowCodeChange)="onRowCodeChange($event)"
-          (rowNameChange)="onRowNameChange($event)"
-          (startCreate)="onStartCreateRow()"
-          (startEdit)="onStartEditRow()"
-          (save)="onSaveRow()"
-          (cancelEdit)="onCancelRow()"
-          (delete)="onDeleteRow()"
-          (undo)="onUndoRow()"
-          (selectVertex)="onSelectRowVertex($event)"
-          (reload)="onReloadRow()"
-          (acceptObservedState)="onAcceptObservedRowState($event)"
-          (discardObservedState)="onDiscardObservedRowState()"
-          (confirmConflictDraft)="onConfirmConflictDraftRow($event)"
-          (acceptConflictObservedState)="onAcceptConflictObservedStateRow($event)"
-          (finishDraw)="onFinishRowDraw()"
-          (applyManualCoordinate)="onApplyManualRowCoordinate($event)"
-          (deleteManualVertex)="onDeleteManualRowVertex($event)"
-        />
-      </aside>
-    }
-  </div>
+          [rowMode]="activeRowMapMode()"
+          [mode]="activeMapMode()"
+          (modeChange)="onMapModeChange($event)"
+          [readOnly]="!isCurrentModeEditing()"
+          [isConfigured]="boundaryCoordinator.isConfigured()"
+          [isDataReady]="isMapDataReady()"
+          [contextEpoch]="activeContextEpoch()"
+          [initialFitCoordinates]="activeFitCoordinates()"
+          [hasActiveDraft]="isCurrentDraftActive()"
+          [showBoundaryLayer]="effectiveShowBoundary()"
+          [showZonesLayer]="effectiveShowZones()"
+          [showRowsLayer]="effectiveShowRows()"
+          [showLayerControlsDock]="true"
+          [isBoundaryToggleDisabled]="isBoundaryToggleDisabled()"
+          [isZoneToggleDisabled]="isZoneToggleDisabled()"
+          [isRowToggleDisabled]="isRowToggleDisabled()"
+          [boundaryLockDescriptionId]="boundaryLockDescriptionId()"
+          [zoneLockDescriptionId]="zoneLockDescriptionId()"
+          [rowLockDescriptionId]="rowLockDescriptionId()"
+          [(isLegendOpen)]="isLegendOpen"
+          [(isPanelOpen)]="isPanelOpen"
+          (boundaryLayerToggle)="onBoundaryToggle()"
+          (zonesLayerToggle)="onZonesToggle()"
+          (rowsLayerToggle)="onRowsToggle()"
+          (coordinatesChange)="onMapCoordinatesChange($event)"
+          (validationChange)="onMapValidationChange($event)"
+          (boundarySelect)="onMapBoundarySelect()"
+          (zoneSelect)="onMapZoneSelect($event)"
+          (rowSelect)="onMapRowSelect($event)"
+          (rowDraftChange)="onMapRowDraftChange($event)"
+          (canonicalUpdate)="onMapCanonicalUpdate($event)"
+        >
+          <!-- 1. Dedicated Single-root Slot Wrapper cho editor-body -->
+          <div editor-body class="contents">
+            <!-- Boundary Presenter Projected into MapEditor Side Panel via editor-body wrapper -->
+            @if (activeTab() === 'boundary') {
+              <app-boundary-panel
+                [isConfigured]="boundaryCoordinator.isConfigured()"
+                [isEditing]="boundaryCoordinator.isEditing()"
+                [isDirty]="boundaryCoordinator.isDirty()"
+                [canSave]="boundaryCoordinator.canSave()"
+                [isSaving]="isBoundarySaving()"
+                [isSaveLocked]="boundaryCoordinator.isSaveLocked()"
+                [isAdmissionLocked]="isActionAdmissionLocked()"
+                [saveState]="boundaryCoordinator.saveState()"
+                [saveError]="boundaryCoordinator.saveError()"
+                [validation]="boundaryValidation()"
+                [fieldErrors]="boundaryCoordinator.fieldErrors()"
+                [vertexCount]="boundaryVertexCount()"
+                [holeCount]="boundaryHoleCount()"
+                [hasNoZones]="hasNoZones()"
+                [totalZonesCount]="totalZonesCount()"
+                (createZone)="onCreateZoneFromBoundary()"
+                (startEdit)="onStartEditBoundary()"
+                (save)="onSaveBoundary()"
+                (cancelEdit)="onCancelBoundary()"
+                (reload)="onReloadBoundary()"
+              />
+            }
 
-  <!-- Row Table Presenter Spanning Full Width Below Map and Panel (Figma 98:26) -->
-  @if (activeTab() === 'rows') {
-    <div class="workspace-row-table w-full box-border mt-4">
-      <app-row-table
-        [allZones]="zoneCoordinator.allZones()"
-        [selectedZoneId]="rowCoordinator.selectedZoneId()"
-        [rows]="rowCoordinator.rows()"
-        [selectedRowId]="rowCoordinator.selectedRowId()"
-        [totalCount]="rowCoordinator.totalCount()"
-        [pageIndex]="rowCoordinator.pageIndex()"
-        [pageSize]="rowCoordinator.pageSize()"
-        [isLoading]="rowCoordinator.isLoadingRows()"
-        [isAllZonesComplete]="zoneCoordinator.isAllZonesComplete()"
-        [disabled]="rowCoordinator.isEditing() || rowCoordinator.isSaveLocked()"
-        [rowsError]="rowCoordinator.rowsError()"
-        [detailError]="rowCoordinator.detailError()"
-        (selectZone)="onSelectRowZone($event)"
-        (selectRow)="onSelectRowFromTable($event)"
-        (pageChange)="onRowPageChange($event)"
-        (startCreate)="onStartCreateRow()"
-        (startEdit)="onStartEditRowFromTable($event)"
-        (deleteRow)="onDeleteRowFromTable($event)"
-        (retryLoadZones)="onRetryLoadZones()"
-        (retryLoadRows)="onRetryLoadRows()"
-        (retryLoadDetail)="onRetryLoadDetail()"
-      />
+            <!-- Zone Presenter Projected into MapEditor Side Panel via editor-body wrapper -->
+            @if (activeTab() === 'zones') {
+              <app-zone-panel
+                [allZones]="zoneCoordinator.allZones()"
+                [selectedZone]="zoneCoordinator.selectedZone()"
+                [isEditing]="zoneCoordinator.isEditing()"
+                [isCreateMode]="zoneCoordinator.mode() === 'CREATE'"
+                [draftZoneName]="zoneCoordinator.draftZoneName()"
+                [isDirty]="zoneCoordinator.isDirty()"
+                [canSave]="zoneCoordinator.canSave()"
+                [isSaving]="isZoneSaving()"
+                [isSaveLocked]="zoneCoordinator.isSaveLocked()"
+                [isAdmissionLocked]="isActionAdmissionLocked()"
+                [saveState]="zoneCoordinator.saveState()"
+                [saveError]="zoneCoordinator.saveError()"
+                [fieldErrors]="zoneCoordinator.fieldErrors()"
+                [validation]="zoneValidation()"
+                [vertexCount]="zoneVertexCount()"
+                [holeCount]="zoneHoleCount()"
+                [isDeleting]="isZoneDeleting()"
+                [hasNoRows]="hasNoRows()"
+                [isRowsLoading]="isRowsLoadingForSelectedZone()"
+                [rowsError]="rowsErrorForSelectedZone()"
+                [totalRowsCount]="totalRowsCountForSelectedZone()"
+                (zoneNameChange)="onZoneNameChange($event)"
+                (startCreate)="onStartCreateZone()"
+                (startEdit)="onStartEditZone()"
+                (save)="onSaveZone()"
+                (cancelEdit)="onCancelZone()"
+                (delete)="onDeleteZone()"
+                (reload)="onReloadZone()"
+                (createRow)="onCreateRowFromZone()"
+                (viewRows)="onViewRowsFromZone()"
+                (retryRows)="onRetryRowsFromZone()"
+              />
+            }
+          </div>
+
+          <!-- 2. Dedicated Single-root Slot Wrapper cho editor-footer -->
+          <div
+            editor-footer
+            class="w-full max-w-full box-border p-3 border-t border-surface bg-surface-0 dark:bg-surface-900 shrink-0 flex items-center justify-end flex-wrap gap-2"
+          >
+            @if (activeTab() === 'boundary' && boundaryPanel(); as bp) {
+              <ng-container *ngTemplateOutlet="bp.actionsTemplate()" />
+            }
+            @if (activeTab() === 'zones' && zonePanel(); as zp) {
+              <ng-container *ngTemplateOutlet="zp.actionsTemplate()" />
+            }
+          </div>
+        </app-map-editor>
+      </div>
+
+      <!-- Row Presenter Rendered in External Side Panel in Row Mode (Figma 98:26) -->
+      @if (activeTab() === 'rows') {
+        <aside
+          class="workspace-row-panel w-full box-border lg:w-[420px] lg:max-w-[480px] lg:shrink-0 bg-surface-0 dark:bg-surface-900 border border-surface rounded-lg shadow-sm"
+        >
+          <app-row-panel
+            [selectedRow]="rowCoordinator.selectedRowDetail()"
+            [isEditing]="rowCoordinator.isEditing()"
+            [isCreateMode]="rowCoordinator.mode() === 'CREATE'"
+            [draftRowCode]="rowCoordinator.formRowCode()"
+            [draftRowName]="rowCoordinator.formRowName()"
+            [canonicalVertices]="activeRowCanonicalVertices()"
+            [selectedVertexIndex]="rowCoordinator.selectedVertexIndex()"
+            [lengthMeters]="rowCoordinator.lengthMeters()"
+            [canUndo]="rowCoordinator.canUndo()"
+            [canSave]="rowCoordinator.canSave()"
+            [isSaving]="isRowSaving()"
+            [isSaveLocked]="rowCoordinator.isSaveLocked()"
+            [isAdmissionLocked]="isActionAdmissionLocked()"
+            [saveState]="rowCoordinator.saveState()"
+            [saveError]="rowSaveError()"
+            [traceId]="rowTraceId()"
+            [unknownObservation]="rowUnknownObservation()"
+            [conflictObservation]="rowConflictObservation()"
+            [fieldErrors]="rowFieldErrors()"
+            [validation]="latestMapValidation()"
+            [hasFarPositions]="rowCoordinator.hasFarPositions()"
+            [farPositions]="rowCoordinator.farPositions()"
+            [isDeleting]="isRowDeleting()"
+            (rowCodeChange)="onRowCodeChange($event)"
+            (rowNameChange)="onRowNameChange($event)"
+            (startCreate)="onStartCreateRow()"
+            (startEdit)="onStartEditRow()"
+            (save)="onSaveRow()"
+            (cancelEdit)="onCancelRow()"
+            (delete)="onDeleteRow()"
+            (undo)="onUndoRow()"
+            (selectVertex)="onSelectRowVertex($event)"
+            (reload)="onReloadRow()"
+            (acceptObservedState)="onAcceptObservedRowState($event)"
+            (discardObservedState)="onDiscardObservedRowState()"
+            (confirmConflictDraft)="onConfirmConflictDraftRow($event)"
+            (acceptConflictObservedState)="onAcceptConflictObservedStateRow($event)"
+            (finishDraw)="onFinishRowDraw()"
+            (applyManualCoordinate)="onApplyManualRowCoordinate($event)"
+            (deleteManualVertex)="onDeleteManualRowVertex($event)"
+          />
+        </aside>
+      }
     </div>
+
+    <!-- Row Table Presenter Spanning Full Width Below Map and Panel (Figma 98:26) -->
+    @if (activeTab() === 'rows') {
+      <div class="workspace-row-table w-full box-border mt-4">
+        <app-row-table
+          [allZones]="zoneCoordinator.allZones()"
+          [selectedZoneId]="rowCoordinator.selectedZoneId()"
+          [rows]="rowCoordinator.rows()"
+          [selectedRowId]="rowCoordinator.selectedRowId()"
+          [totalCount]="rowCoordinator.totalCount()"
+          [pageIndex]="rowCoordinator.pageIndex()"
+          [pageSize]="rowCoordinator.pageSize()"
+          [isLoading]="rowCoordinator.isLoadingRows()"
+          [isAllZonesComplete]="zoneCoordinator.isAllZonesComplete()"
+          [disabled]="rowCoordinator.isEditing() || rowCoordinator.isSaveLocked()"
+          [rowsError]="rowCoordinator.rowsError()"
+          [detailError]="rowCoordinator.detailError()"
+          (selectZone)="onSelectRowZone($event)"
+          (selectRow)="onSelectRowFromTable($event)"
+          (pageChange)="onRowPageChange($event)"
+          (startCreate)="onStartCreateRow()"
+          (startEdit)="onStartEditRowFromTable($event)"
+          (deleteRow)="onDeleteRowFromTable($event)"
+          (retryLoadZones)="onRetryLoadZones()"
+          (retryLoadRows)="onRetryLoadRows()"
+          (retryLoadDetail)="onRetryLoadDetail()"
+        />
+      </div>
+    }
   }
 
   <!-- Serialized Discard Confirmation Modal Dialog -->

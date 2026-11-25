@@ -1,8 +1,8 @@
 <div class="flex flex-col gap-3 p-3 text-sm">
-  <!-- Metrics & Status Header -->
-  <div class="flex items-center justify-between gap-2 pb-2 border-b border-surface">
-    <span class="font-semibold text-color text-base">
-      {{ 'Boundary Metrics' | translate }}
+  <!-- Status Indicator -->
+  <div class="flex items-center justify-between gap-2">
+    <span class="text-xs font-medium text-muted-color">
+      {{ 'Status' | translate }}
     </span>
     @if (isConfigured()) {
       <p-tag severity="success" size="small" [value]="'Configured' | translate"></p-tag>
@@ -96,7 +96,7 @@
   }
 
   <!-- Validation Error Display -->
-  @if (validation() && !validation()?.isValid) {
+  @if (shouldShowValidationError()) {
     <div
       class="p-2 rounded bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 text-xs"
       data-testid="boundary-validation-error"
@@ -116,48 +116,63 @@
     }
   }
 
-  <!-- Action Controls -->
-  <div class="flex items-center justify-end flex-wrap gap-2 pt-2 border-t border-surface mt-auto">
+  <!-- Action Controls Template -->
+  <ng-template #actionsTemplate>
     @if (!isEditing()) {
-      @if (hasNoZones()) {
+      @if (!isConfigured()) {
         <button
           pButton
           type="button"
-          severity="success"
+          severity="primary"
           icon="pi pi-plus"
           [disabled]="isSaveLocked() || isAdmissionLocked()"
-          (click)="onCreateZone()"
+          (click)="onStartEdit()"
           class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
-          data-testid="boundary-create-zone-btn"
+          data-testid="boundary-create-boundary-btn"
         >
-          <span>{{ 'Create Zone' | translate }}</span>
+          <span>{{ 'Create Boundary' | translate }}</span>
         </button>
-      } @else if (totalZonesCount() > 0) {
+      } @else {
+        @if (hasNoZones()) {
+          <button
+            pButton
+            type="button"
+            severity="success"
+            icon="pi pi-plus"
+            [disabled]="isSaveLocked() || isAdmissionLocked()"
+            (click)="onCreateZone()"
+            class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+            data-testid="boundary-create-zone-btn"
+          >
+            <span>{{ 'Create Zone' | translate }}</span>
+          </button>
+        } @else if (totalZonesCount() > 0) {
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            icon="pi pi-plus"
+            [disabled]="isSaveLocked() || isAdmissionLocked()"
+            (click)="onCreateZone()"
+            class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+            data-testid="boundary-add-zone-btn"
+          >
+            <span>{{ 'Add Zone' | translate }}</span>
+          </button>
+        }
         <button
           pButton
           type="button"
-          severity="secondary"
-          icon="pi pi-plus"
+          severity="primary"
+          icon="pi pi-pencil"
           [disabled]="isSaveLocked() || isAdmissionLocked()"
-          (click)="onCreateZone()"
+          (click)="onStartEdit()"
           class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
-          data-testid="boundary-add-zone-btn"
+          data-testid="boundary-start-edit-btn"
         >
-          <span>{{ 'Add Zone' | translate }}</span>
+          <span>{{ 'Edit Boundary' | translate }}</span>
         </button>
       }
-      <button
-        pButton
-        type="button"
-        severity="primary"
-        icon="pi pi-pencil"
-        [disabled]="isSaveLocked() || isAdmissionLocked()"
-        (click)="onStartEdit()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
-        data-testid="boundary-start-edit-btn"
-      >
-        <span>{{ 'Edit Boundary' | translate }}</span>
-      </button>
     } @else {
       <button
         pButton
@@ -185,5 +200,5 @@
         <span>{{ 'Save Boundary' | translate }}</span>
       </button>
     }
-  </div>
+  </ng-template>
 </div>

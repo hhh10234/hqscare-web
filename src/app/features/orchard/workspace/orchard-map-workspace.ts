@@ -223,6 +223,10 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   // ViewChild reference to MapEditorComponent for finish active draw seam
   public readonly mapEditor = viewChild(MapEditorComponent);
 
+  // ViewChild references for projected panel presenters
+  public readonly boundaryPanel = viewChild(BoundaryPanelPresenter);
+  public readonly zonePanel = viewChild(ZonePanelPresenter);
+
   // Serialized Transition Guard State
   public contextGeneration = 1;
   private readonly _pendingTargetIntent = signal<PendingTargetIntent | null>(null);
@@ -276,6 +280,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   private lastTrackedOrchardId: string | null = null;
   private lastTrackedRole: string | null = null;
   private lastTrackedState: string | null = null;
+  private lastAutoExpandedOrchardId: string | null = null;
 
   // Row Delete Confirmation Dialog State
   public readonly isDeleteRowDialogOpen = signal<boolean>(false);
@@ -310,6 +315,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
           this.lastTrackedOrchardId = orchardId;
           this.lastTrackedRole = role;
           this.lastTrackedState = state;
+          this.lastAutoExpandedOrchardId = null;
 
           // Advance bootstrap revision so activeContextEpoch monotonically increments
           this.bootstrapRevision.update((r) => r + 1);
@@ -1016,6 +1022,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     this.activeNavigationId = null;
     this.activeNavigation = null;
     this.activeNavigationContext = null;
+    this.lastAutoExpandedOrchardId = null;
   }
 
   /**
@@ -1091,6 +1098,17 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const isBoundaryLoadSettledAndEmpty =
+      this.contextService.isReady() &&
+      !this.boundaryCoordinator.isLoading() &&
+      !this.boundaryCoordinator.loadError() &&
+      !this.boundaryCoordinator.isConfigured();
+
+    if (this.lastAutoExpandedOrchardId !== orchardId && isBoundaryLoadSettledAndEmpty) {
+      this.lastAutoExpandedOrchardId = orchardId;
+      this.isPanelOpen.set(true);
+    }
+
     await this.zoneCoordinator.setContext(orchardId);
 
     if (
@@ -1130,45 +1148,12 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Admission safety and ownership predicate governing new transitions, navigation,
-   * and new-edit actions.
+   * Evaluates whether coordinator locks, saving states, or pending operations
+   * are active across boundary, zone, and row coordinators.
    *
-   * Verifies true lifetime, authentication, role, orchard readiness, complete zone collections,
-   * no open dialogs, and absence of loading/saving/operation/conflict locks across all coordinators.
-   *
-   * @param {boolean} [checkActiveToken=true] - Whether to require no active transition token.
-   * @returns {boolean} True if workspace is safe for action admission; false otherwise.
+   * @returns {boolean} True if all coordinators are free of save locks and pending operations; false otherwise.
    */
-  public isWorkspaceSafeForAdmission(checkActiveToken = true): boolean {
-    if (this.isDestroyed) {
-      return false;
-    }
-    if (
-      this.authService.sessionState() !== 'authenticated' ||
-      this.authService.currentRole() !== 'OrchardOwner'
-    ) {
-      return false;
-    }
-    if (
-      !this.contextService.isReady() ||
-      this.contextService.isLoading() ||
-      this.contextService.isError() ||
-      !this.contextService.orchardId()
-    ) {
-      return false;
-    }
-    if (!this.zoneCoordinator.isAllZonesComplete()) {
-      return false;
-    }
-    if (
-      checkActiveToken &&
-      (this.activeTransitionToken !== null || this.pendingTargetIntent !== null)
-    ) {
-      return false;
-    }
-    if (this.isDiscardDialogOpen() || this.isDeleteRowDialogOpen()) {
-      return false;
-    }
+  private areCoordinatorsFreeOfLocks(): boolean {
     if (
       this.boundaryCoordinator.isLoading() ||
       this.boundaryCoordinator.isSaveLocked() ||
@@ -1193,6 +1178,93 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
       this.rowCoordinator.saveState() === 'UNKNOWN_OUTCOME_LOCKED' ||
       this.rowCoordinator.saveState() === 'CONFLICT_409'
     ) {
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * Evaluates baseline coordinator locks, modal dialog states, active tokens,
+   * authentication, and component lifetime.
+   * Shared by action admission and external exit safety checks.
+   *
+   * @param {boolean} [checkActiveToken=true] - Whether to require no active transition token.
+   * @returns {boolean} True if baseline locks, dialogs, and lifetime invariants are safe; false otherwise.
+   */
+  private areCoordinatorsAndModalsSafe(checkActiveToken = true): boolean {
+    if (this.isDestroyed) {
+      return false;
+    }
+    if (
+      this.authService.sessionState() !== 'authenticated' ||
+      this.authService.currentRole() !== 'OrchardOwner'
+    ) {
+      return false;
+    }
+    if (
+      checkActiveToken &&
+      (this.activeTransitionToken !== null || this.pendingTargetIntent !== null)
+    ) {
+      return false;
+    }
+    if (this.isDiscardDialogOpen() || this.isDeleteRowDialogOpen()) {
+      return false;
+    }
+    return this.areCoordinatorsFreeOfLocks();
+  }
+
+  /**
+   * Admission safety and ownership predicate governing new transitions, navigation,
+   * and new-edit actions.
+   *
+   * Verifies true lifetime, authentication, role, orchard readiness, complete zone collections,
+   * no open dialogs, and absence of loading/saving/operation/conflict locks across all coordinators.
+   *
+   * @param {boolean} [checkActiveToken=true] - Whether to require no active transition token.
+   * @returns {boolean} True if workspace is safe for action admission; false otherwise.
+   */
+  public isWorkspaceSafeForAdmission(checkActiveToken = true): boolean {
+    if (!this.areCoordinatorsAndModalsSafe(checkActiveToken)) {
+      return false;
+    }
+    if (
+      !this.contextService.isReady() ||
+      this.contextService.isLoading() ||
+      this.contextService.isError() ||
+      !this.contextService.orchardId()
+    ) {
+      return false;
+    }
+    if (!this.zoneCoordinator.isAllZonesComplete()) {
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * External exit safety predicate governing route deactivation away from the workspace.
+   * Enforces component lifetime, authentication/role, coordinator save/operation/conflict locks,
+   * modal dialogs, and active token reservations, while allowing clean exit when context bootstrap
+   * resolved to NO_ORCHARD or READY without requiring intra-workspace action admission prerequisites
+   * (such as active orchardId or complete zone collection).
+   *
+   * @param {boolean} [checkActiveToken=true] - Whether to require no active transition token.
+   * @returns {boolean} True if safe to exit the workspace route; false otherwise.
+   */
+  public isWorkspaceSafeForExit(checkActiveToken = true): boolean {
+    if (!this.areCoordinatorsAndModalsSafe(checkActiveToken)) {
+      return false;
+    }
+    if (this.contextService.isLoading()) {
+      return false;
+    }
+    if (this.contextService.isNoOrchard()) {
+      return true;
+    }
+    if (!this.contextService.isReady()) {
+      return false;
+    }
+    if (!this.zoneCoordinator.isAllZonesComplete()) {
       return false;
     }
     return true;
@@ -1240,30 +1312,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     if (token !== null && this.activeTransitionToken !== token) {
       return false;
     }
-    if (
-      this.boundaryCoordinator.isLoading() ||
-      this.boundaryCoordinator.isSaveLocked() ||
-      this.boundaryCoordinator.saveState() === 'SAVING_LOCKED'
-    ) {
-      return false;
-    }
-    if (
-      this.zoneCoordinator.isLoadingAllZones() ||
-      this.zoneCoordinator.detailLoading() ||
-      this.zoneCoordinator.isOperationPending() ||
-      this.zoneCoordinator.isSaveLocked() ||
-      this.zoneCoordinator.saveState() === 'SAVING_LOCKED'
-    ) {
-      return false;
-    }
-    if (
-      this.rowCoordinator.isLoadingRows() ||
-      this.rowCoordinator.isOperationPending() ||
-      this.rowCoordinator.isSaveLocked() ||
-      this.rowCoordinator.saveState() === 'SAVING_LOCKED' ||
-      this.rowCoordinator.saveState() === 'UNKNOWN_OUTCOME_LOCKED' ||
-      this.rowCoordinator.saveState() === 'CONFLICT_409'
-    ) {
+    if (!this.areCoordinatorsFreeOfLocks()) {
       return false;
     }
     return true;
@@ -1390,11 +1439,16 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
       return true;
     }
 
+    const isExternalExit = targetMode === undefined;
+
     if (isPendingMatch) {
       if (this.isDiscardDialogOpen()) {
         return false;
       }
-      if (!this.isWorkspaceSafeForAdmission(false)) {
+      const isSafe = isExternalExit
+        ? this.isWorkspaceSafeForExit(false)
+        : this.isWorkspaceSafeForAdmission(false);
+      if (!isSafe) {
         return false;
       }
     } else {
@@ -1405,7 +1459,10 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
       ) {
         return false;
       }
-      if (!this.isWorkspaceSafeForAdmission(true)) {
+      const isSafe = isExternalExit
+        ? this.isWorkspaceSafeForExit(true)
+        : this.isWorkspaceSafeForAdmission(true);
+      if (!isSafe) {
         return false;
       }
     }

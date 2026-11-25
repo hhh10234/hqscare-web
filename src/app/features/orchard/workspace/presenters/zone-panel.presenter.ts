@@ -1,4 +1,11 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  input,
+  output,
+  TemplateRef,
+  viewChild,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -57,6 +64,11 @@ export class ZonePanelPresenter {
   public readonly isRowsLoading = input<boolean>(false);
   public readonly rowsError = input<string | null>(null);
   public readonly totalRowsCount = input<number>(0);
+
+  /**
+   * Reference to the actions template projected into the editor-footer slot.
+   */
+  public readonly actionsTemplate = viewChild.required<TemplateRef<unknown>>('actionsTemplate');
 
   // Outputs
   public readonly zoneNameChange = output<string>();

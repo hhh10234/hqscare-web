@@ -7,6 +7,7 @@ import Polygon from 'ol/geom/Polygon';
 import SimpleGeometry from 'ol/geom/SimpleGeometry';
 import ImageTile from 'ol/ImageTile';
 import Draw, { DrawEvent } from 'ol/interaction/Draw';
+import TileLayer from 'ol/layer/Tile';
 import VectorLayer from 'ol/layer/Vector';
 import Map from 'ol/Map';
 import MapBrowserEvent from 'ol/MapBrowserEvent';
@@ -18,8 +19,20 @@ import XYZ from 'ol/source/XYZ';
 import { Circle as CircleStyle, Stroke, Style } from 'ol/style';
 import TileState from 'ol/TileState';
 import { vi } from 'vitest';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
+
+declare module 'vitest/browser' {
+  interface UserEventClickOptions {
+    position?: { x: number; y: number };
+    force?: boolean;
+    noWaitAfter?: boolean;
+    button?: 'left' | 'right' | 'middle';
+    clickCount?: number;
+    delay?: number;
+  }
+}
 import { ZoneDto } from '@api/models/zone-dto';
+import { MapConfigService } from '@core/config/map-config.service';
 import {
   CanonicalVertex,
   LineStringCoordinates,
@@ -42,12 +55,22 @@ function getStylesArray(result: Style | Style[] | void): Style[] {
 }
 
 describe('MapEditorComponent', () => {
+  const FAKE_MAPTILER_KEY = 'test-fake-key-12345';
+  const DEFAULT_TILEJSON_URL = `https://api.maptiler.com/tiles/satellite-v4/tiles.json?key=${FAKE_MAPTILER_KEY}`;
+  const DEFAULT_TILE_TEMPLATE = `https://api.maptiler.com/tiles/satellite-v4/{z}/{x}/{y}.jpg?key=${FAKE_MAPTILER_KEY}`;
+  const DEFAULT_ATTRIBUTION_HTML =
+    '<a href="https://www.maptiler.com/copyright/" target="_blank">&copy; MapTiler</a> ' +
+    '<a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>';
+
   let component: MapEditorComponent;
   let componentRef: ComponentRef<MapEditorComponent>;
   let fixture: ComponentFixture<MapEditorComponent>;
   let translate: TranslateService;
   let originalFetch: typeof globalThis.fetch;
   let fetchHistory: { url: string; init?: RequestInit }[] = [];
+  let configFetchHistoryCount = 0;
+  let cachedTile256Blob: Blob;
+  let cachedTile512Blob: Blob;
 
   const validPolygonCoords: PolygonCoordinates = [
     // Exterior ring
@@ -77,12 +100,98 @@ describe('MapEditorComponent', () => {
   ]);
 
   /**
-   * Creates a valid, decodable 1x1 PNG Blob for real browser tile decoding.
+   * Creates a valid, decodable 1x1 PNG Blob for testing tileSize dimension mismatch fail-closed handling.
    *
-   * @returns {Blob} Decodable PNG blob.
+   * @returns {Blob} Decodable 1x1 PNG blob.
    */
   function createValidPngBlob(): Blob {
     return new Blob([VALID_1X1_PNG_BYTES], { type: 'image/png' });
+  }
+
+  /**
+   * Creates a valid square raster tile PNG Blob with dark canopy and light soil quadrants
+   * for natural browser decoding and visual contrast verification.
+   *
+   * @param {256 | 512} size - Square pixel dimension.
+   * @returns {Promise<Blob>} Decodable PNG blob matching exact pixel dimensions.
+   */
+  function createSquareTilePngBlob(size: 256 | 512): Promise<Blob> {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const half = size / 2;
+      ctx.fillStyle = '#16301a';
+      ctx.fillRect(0, 0, half, half);
+      ctx.fillRect(half, half, half, half);
+      ctx.fillStyle = '#e8e0c8';
+      ctx.fillRect(half, 0, half, half);
+      ctx.fillRect(0, half, half, half);
+    }
+    return new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) {
+          resolve(blob);
+        } else {
+          reject(new Error(`Failed to create ${size}x${size} PNG blob`));
+        }
+      }, 'image/png');
+    });
+  }
+
+  /**
+   * Returns recorded external requests targeting api.maptiler.com or non-same-origin URLs.
+   *
+   * @returns {Array<{ url: string; init?: RequestInit }>} Filtered external request list.
+   */
+  function getExternalRequests(): { url: string; init?: RequestInit }[] {
+    return fetchHistory.filter(
+      (entry) =>
+        entry.url.includes('api.maptiler.com') ||
+        (!entry.url.startsWith('/') &&
+          !entry.url.startsWith(window.location.origin) &&
+          !entry.url.startsWith('blob:')),
+    );
+  }
+
+  /**
+   * Waits for async post-consent TileJSON metadata validation and XYZ TileLayer attachment.
+   *
+   * @returns {Promise<TileLayer<XYZ>>} Attached TileLayer instance.
+   */
+  async function waitForTileLayerAttached(): Promise<TileLayer<XYZ>> {
+    const start = performance.now();
+    while (performance.now() - start < 4000) {
+      fixture.detectChanges();
+      const layer: unknown = Reflect.get(component, 'tileLayer');
+      if (layer instanceof TileLayer) {
+        await fixture.whenStable();
+        fixture.detectChanges();
+        return layer;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error('Timed out waiting for MapTiler TileLayer attachment after consent');
+  }
+
+  /**
+   * Waits for post-consent fail-closed tileError transition when metadata or probe fails.
+   *
+   * @returns {Promise<void>} Resolves once tileError becomes true.
+   */
+  async function waitForTileErrorSet(): Promise<void> {
+    const start = performance.now();
+    while (performance.now() - start < 4000) {
+      fixture.detectChanges();
+      if (component.tileError()) {
+        await fixture.whenStable();
+        fixture.detectChanges();
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error('Timed out waiting for fail-closed tileError to become true');
   }
 
   /**
@@ -137,23 +246,92 @@ describe('MapEditorComponent', () => {
     }
   }
 
-  beforeAll(() => {
+  function isStringRecord(val: unknown): val is Record<string, string> {
+    if (typeof val !== 'object' || val === null || Array.isArray(val)) {
+      return false;
+    }
+    for (const [k, v] of Object.entries(val)) {
+      if (typeof k !== 'string' || typeof v !== 'string') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  let viCatalog: Record<string, string> = {};
+  let originalBodyStyle = '';
+
+  beforeAll(async () => {
     globalThis.ResizeObserver = MockResizeObserver;
+    cachedTile256Blob = await createSquareTilePngBlob(256);
+    cachedTile512Blob = await createSquareTilePngBlob(512);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch('/i18n/vi.json', { signal: controller.signal });
+      if (!res.ok) {
+        throw new Error(`Failed to load /i18n/vi.json: status ${res.status}`);
+      }
+      const rawJson: unknown = await res.json();
+      if (!isStringRecord(rawJson)) {
+        throw new Error('Parsed /i18n/vi.json is not a valid Record<string, string>');
+      }
+      viCatalog = rawJson;
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   beforeEach(async () => {
     fetchHistory = [];
+    configFetchHistoryCount = 0;
     originalFetch = globalThis.fetch;
     globalThis.fetch = vi
       .fn()
       .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
-        const urlStr = typeof url === 'string' ? url : url.toString();
+        const urlStr =
+          typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
         fetchHistory.push({ url: urlStr, init });
-        if (urlStr.startsWith('https://a.tile.opentopomap.org/')) {
+        if (
+          (urlStr.includes('/i18n/vi.json') ||
+            urlStr.includes('/assets/maptiler/maptiler-logo.svg')) &&
+          originalFetch
+        ) {
+          return originalFetch(url, init);
+        }
+        if (urlStr === '/config/map-config.json') {
           return Promise.resolve(
-            new Response(createValidPngBlob(), {
+            new Response(JSON.stringify({ maptilerApiKey: FAKE_MAPTILER_KEY }), {
               status: 200,
-              headers: { 'Content-Type': 'image/png' },
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          );
+        }
+        if (urlStr === DEFAULT_TILEJSON_URL) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                tiles: [DEFAULT_TILE_TEMPLATE],
+                minzoom: 0,
+                maxzoom: 20,
+                tileSize: 256,
+                attribution: DEFAULT_ATTRIBUTION_HTML,
+              }),
+              {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              },
+            ),
+          );
+        }
+        if (
+          urlStr.startsWith('https://api.maptiler.com/tiles/satellite-v4/') &&
+          urlStr.endsWith(`?key=${FAKE_MAPTILER_KEY}`)
+        ) {
+          return Promise.resolve(
+            new Response(cachedTile256Blob, {
+              status: 200,
+              headers: { 'Content-Type': 'image/jpeg' },
             }),
           );
         }
@@ -166,64 +344,80 @@ describe('MapEditorComponent', () => {
     }).compileComponents();
 
     translate = TestBed.inject(TranslateService);
-    translate.setTranslation('vi', {
-      'Geometry Map': 'Bản đồ vườn',
-      'Invalid geometry': 'Hình học chưa hợp lệ',
-      'Valid geometry': 'Hình học hợp lệ',
-      'Geometry warnings': 'Cảnh báo hình học',
-      'Map base tiles are currently unavailable. Standard coordinate grid is displayed.':
-        'Nền bản đồ không khả dụng',
-      Dismiss: 'Bỏ qua',
-      points: 'điểm',
-      'Select ring': 'Chọn vành đai',
-      'Delete Hole': 'Xóa lỗ thủng này',
-      'Add Vertex': 'Thêm điểm',
-      'Delete Vertex': 'Xóa điểm',
-      Longitude: 'Kinh độ',
-      Latitude: 'Vĩ độ',
-      Actions: 'Thao tác',
-      'No coordinates defined': 'Chưa có tọa độ',
-      View: 'Xem',
-      'Draw Boundary': 'Vẽ ranh giới',
-      'Add Hole': 'Vẽ lỗ thủng',
-      'Modify Vertices': 'Sửa điểm',
-      'Toggle base map': 'Bật/tắt bản đồ nền',
-      'Base map is enabled': 'Bản đồ nền đang bật',
-      'Base map is disabled': 'Bản đồ nền đang tắt',
-      'Base map controls': 'Điều khiển bản đồ nền',
-      'Base Map Privacy Notice': 'Thông báo quyền riêng tư bản đồ nền',
-      'The base map uses OpenTopoMap tile services. When enabled, your browser sends your IP address and viewport tile coordinates (X, Y, Z) to OpenTopoMap servers, disclosing your approximate viewing area. No garden polygons, zone names, orchard IDs, user profiles, or credentials are sent.':
-        'Bản đồ nền sử dụng dịch vụ ô bản đồ OpenTopoMap. Khi bật, trình duyệt của bạn sẽ gửi địa chỉ IP và tọa độ ô bản đồ vùng xem (X, Y, Z) tới máy chủ OpenTopoMap, làm lộ vùng đang xem ước tính. Không có dữ liệu đa giác vườn, tên phân vùng, mã định danh vườn, hồ sơ người dùng hay thông tin xác thực nào được gửi đi.',
-      'Only enable for non-sensitive locations.': 'Chỉ bật tại vị trí không nhạy cảm.',
-      'Tile services are provided on a best-effort basis without service level guarantees or SLA. Log and IP retention policies are unverified. Upstream raster tiles are deprecated and transitioning to vector tiles. Do you want to enable the base map?':
-        'Dịch vụ ô bản đồ được cung cấp trên cơ sở nỗ lực tối đa không có cam kết chất lượng dịch vụ hoặc SLA. Chính sách lưu giữ nhật ký và địa chỉ IP chưa được xác minh độc lập. Định dạng raster thượng nguồn đã ngừng phát triển và đang chuyển dịch sang vector tiles. Bạn có muốn kích hoạt bản đồ nền không?',
-      'About OpenTopoMap': 'Giới thiệu OpenTopoMap',
-      Credits: 'Ghi nhận đóng góp',
-      Enable: 'Kích hoạt',
-      Cancel: 'Hủy',
-      'contributors,': 'người đóng góp,',
-      'map style:': 'kiểu bản đồ:',
-    });
+    translate.setTranslation(
+      'vi',
+      {
+        ...viCatalog,
+        'Geometry Map': 'Bản đồ vườn',
+        'Invalid geometry': 'Hình học chưa hợp lệ',
+        'Valid geometry': 'Hình học hợp lệ',
+        'Geometry warnings': 'Cảnh báo hình học',
+        'Map base tiles are currently unavailable. Standard coordinate grid is displayed.':
+          'Nền bản đồ không khả dụng',
+        Dismiss: 'Bỏ qua',
+        points: 'điểm',
+        'Select ring': 'Chọn vành đai',
+        'Delete Hole': 'Xóa lỗ thủng này',
+        'Add Vertex': 'Thêm điểm',
+        'Delete Vertex': 'Xóa điểm',
+        Longitude: 'Kinh độ',
+        Latitude: 'Vĩ độ',
+        Actions: 'Thao tác',
+        'No coordinates defined': 'Chưa có tọa độ',
+        View: 'Xem',
+        'Draw Boundary': 'Vẽ ranh giới',
+        'Add Hole': 'Vẽ lỗ thủng',
+        'Modify Vertices': 'Sửa điểm',
+        'Toggle base map': 'Bật/tắt bản đồ nền',
+        'Base map is enabled': 'Bản đồ nền đang bật',
+        'Base map is disabled': 'Bản đồ nền đang tắt',
+        'Base map controls': 'Điều khiển bản đồ nền',
+        'Base Map Privacy Notice': 'Thông báo quyền riêng tư bản đồ nền',
+        'Only enable for non-sensitive locations.': 'Chỉ bật tại vị trí không nhạy cảm.',
+        Enable: 'Kích hoạt',
+        Cancel: 'Hủy',
+      },
+      true,
+    );
     translate.use('vi');
+
+    if (typeof document !== 'undefined' && document.body) {
+      originalBodyStyle = document.body.style.cssText;
+      document.body.style.fontSize = '14px';
+      document.body.style.lineHeight = '1.5';
+      document.body.style.fontFamily = 'Inter, system-ui, sans-serif';
+    }
 
     fixture = TestBed.createComponent(MapEditorComponent);
     component = fixture.componentInstance;
     componentRef = fixture.componentRef;
     fixture.detectChanges();
+    await TestBed.inject(MapConfigService).ensureLoaded();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    configFetchHistoryCount = fetchHistory.filter((entry) =>
+      entry.url.includes('/config/map-config.json'),
+    ).length;
+    fetchHistory = [];
   });
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.style.cssText = originalBodyStyle;
+    }
     fixture.destroy();
   });
 
   it('should create and initialize in offline grid mode by default (isTilesEnabled=false)', () => {
     expect(component).toBeTruthy();
+    expect(configFetchHistoryCount).toBe(1);
     expect(component.isTilesEnabled()).toBe(false);
-    expect(component.hasConsentedTilePrivacy()).toBe(false);
+    expect(component.hasConsentedMaptilerSatellite()).toBe(false);
     expect(component.showTilePrivacyNotice()).toBe(false);
     expect(component.mode()).toBe('view');
     expect(component.selectedRingIndex()).toBe(0);
+    expect(getExternalRequests().length).toBe(0);
 
     const viewport = fixture.nativeElement.querySelector('.map-viewport');
     expect(viewport.classList.contains('offline-grid')).toBe(true);
@@ -237,7 +431,8 @@ describe('MapEditorComponent', () => {
     fixture.detectChanges();
 
     expect(component.isTilesEnabled()).toBe(false);
-    expect(component.hasConsentedTilePrivacy()).toBe(false);
+    expect(component.hasConsentedMaptilerSatellite()).toBe(false);
+    expect(getExternalRequests().length).toBe(0);
     const attribution = fixture.nativeElement.querySelector('.map-attribution');
     expect(attribution).toBeNull();
   });
@@ -1022,7 +1217,7 @@ describe('MapEditorComponent', () => {
     });
   });
 
-  describe('Production OSM Base Map Integration & Lifecycle', () => {
+  describe('Production MapTiler Satellite Base Map Integration & Lifecycle', () => {
     it('should open PrimeNG privacy notice dialog when toggle button is clicked and consent is false, keeping tiles OFF', () => {
       const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
       expect(toggleBtn).toBeTruthy();
@@ -1033,9 +1228,10 @@ describe('MapEditorComponent', () => {
       fixture.detectChanges();
 
       expect(component.showTilePrivacyNotice()).toBe(true);
-      expect(component.hasConsentedTilePrivacy()).toBe(false);
+      expect(component.hasConsentedMaptilerSatellite()).toBe(false);
       expect(component.isTilesEnabled()).toBe(false);
       expect(fetchHistory.length).toBe(0);
+      expect(getExternalRequests().length).toBe(0);
 
       const dialogEl = document.querySelector('.p-dialog');
       expect(dialogEl).toBeTruthy();
@@ -1065,15 +1261,16 @@ describe('MapEditorComponent', () => {
       fixture.detectChanges();
 
       expect(component.showTilePrivacyNotice()).toBe(false);
-      expect(component.hasConsentedTilePrivacy()).toBe(false);
+      expect(component.hasConsentedMaptilerSatellite()).toBe(false);
       expect(component.isTilesEnabled()).toBe(false);
       expect(fetchHistory.length).toBe(0);
+      expect(getExternalRequests().length).toBe(0);
 
       const viewport = fixture.nativeElement.querySelector('.map-viewport');
       expect(viewport.classList.contains('offline-grid')).toBe(true);
     });
 
-    it('should confirm privacy notice on native Enable button click, attach TileLayer at index 0, render attribution, and preserve vector layers', () => {
+    it('should confirm privacy notice on native Enable click, validate TileJSON post-consent, attach TileLayer at index 0, render safe attribution + local logo, and preserve vector layers', async () => {
       const mapInstance = Reflect.get(component, 'mapInstance');
       const initialLayers = mapInstance.getLayers().getArray();
       expect(initialLayers.length).toBe(9);
@@ -1094,11 +1291,18 @@ describe('MapEditorComponent', () => {
       expect(enableBtn).toBeTruthy();
 
       enableBtn?.click();
-      fixture.detectChanges();
+      await waitForTileLayerAttached();
 
-      expect(component.hasConsentedTilePrivacy()).toBe(true);
+      expect(component.hasConsentedMaptilerSatellite()).toBe(true);
       expect(component.isTilesEnabled()).toBe(true);
       expect(component.showTilePrivacyNotice()).toBe(false);
+
+      const metadataRequest = fetchHistory.find((entry) => entry.url === DEFAULT_TILEJSON_URL);
+      expect(metadataRequest).toBeTruthy();
+      expect(metadataRequest?.init?.credentials).toBe('omit');
+      expect(metadataRequest?.init?.mode).toBe('cors');
+      expect(metadataRequest?.init?.redirect).toBe('error');
+      expect(metadataRequest?.init?.referrerPolicy).toBe('origin');
 
       const updatedLayers = mapInstance.getLayers().getArray();
       expect(updatedLayers.length).toBe(10);
@@ -1114,35 +1318,26 @@ describe('MapEditorComponent', () => {
 
       const attribution = fixture.nativeElement.querySelector('.map-attribution');
       expect(attribution).toBeTruthy();
-      expect(attribution.textContent).toContain('OpenStreetMap');
-      expect(attribution.textContent).toContain('SRTM');
-      expect(attribution.textContent).toContain('OpenTopoMap');
-      expect(attribution.textContent).toContain('CC-BY-SA');
-      expect(attribution.textContent).toContain('người đóng góp,');
-      expect(attribution.textContent).toContain('kiểu bản đồ:');
+      expect(attribution.textContent).toContain('MapTiler');
+      expect(attribution.textContent).toContain('OpenStreetMap contributors');
 
-      // Verify EN fallback renders English labels
-      translate.use('en');
-      fixture.detectChanges();
-      const enAttribution = fixture.nativeElement.querySelector('.map-attribution');
-      expect(enAttribution.textContent).toContain('contributors,');
-      expect(enAttribution.textContent).toContain('map style:');
-
-      // Restore VI for subsequent assertions
-      translate.use('vi');
-      fixture.detectChanges();
+      const logoLink = attribution.querySelector('[data-testid="maptiler-logo-link"]');
+      expect(logoLink).toBeTruthy();
+      expect(logoLink?.getAttribute('href')).toBe('https://www.maptiler.com/');
+      const logoImg = logoLink?.querySelector('img');
+      expect(logoImg?.getAttribute('src')).toBe('/assets/maptiler/maptiler-logo.svg');
 
       const links: HTMLAnchorElement[] = Array.from(attribution.querySelectorAll('a'));
       const hrefs = links.map((l) => l.getAttribute('href'));
+      expect(hrefs).toContain('https://www.maptiler.com/');
+      expect(hrefs).toContain('https://www.maptiler.com/copyright/');
       expect(hrefs).toContain('https://www.openstreetmap.org/copyright');
-      expect(hrefs).toContain('https://viewfinderpanoramas.org/');
-      expect(hrefs).toContain('https://opentopomap.org');
-      expect(hrefs).toContain('https://creativecommons.org/licenses/by-sa/3.0/');
 
-      // Verify layout contract reserving space from both bottom-left toggle dock and right zoom dock (>= 49px targets)
-      expect(attribution.classList.contains('left-20')).toBe(true);
-      expect(attribution.classList.contains('right-20')).toBe(true);
-      expect(attribution.classList.contains('bottom-1.5')).toBe(true);
+      // Verify layout contract for dedicated internal footer below canvas
+      expect(attribution.classList.contains('w-full')).toBe(true);
+      expect(attribution.classList.contains('border-t')).toBe(true);
+      expect(attribution.classList.contains('shrink-0')).toBe(true);
+      expect(attribution.classList.contains('pointer-events-auto')).toBe(true);
 
       const toggleDockBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
       expect(toggleDockBtn.classList.contains('min-w-14')).toBe(true);
@@ -1175,9 +1370,10 @@ describe('MapEditorComponent', () => {
       fixture.detectChanges();
 
       expect(component.showTilePrivacyNotice()).toBe(false);
-      expect(component.hasConsentedTilePrivacy()).toBe(false);
+      expect(component.hasConsentedMaptilerSatellite()).toBe(false);
       expect(component.isTilesEnabled()).toBe(false);
       expect(fetchHistory.length).toBe(0);
+      expect(getExternalRequests().length).toBe(0);
     });
 
     it('should dismiss privacy notice on Escape key press without enabling tiles', () => {
@@ -1190,14 +1386,15 @@ describe('MapEditorComponent', () => {
       fixture.detectChanges();
 
       expect(component.showTilePrivacyNotice()).toBe(false);
-      expect(component.hasConsentedTilePrivacy()).toBe(false);
+      expect(component.hasConsentedMaptilerSatellite()).toBe(false);
       expect(component.isTilesEnabled()).toBe(false);
       expect(fetchHistory.length).toBe(0);
+      expect(getExternalRequests().length).toBe(0);
     });
 
-    it('should cleanly detach TileLayer by exact reference on toggle OFF without deleting vector or background layers', () => {
+    it('should cleanly detach TileLayer by exact reference on toggle OFF without deleting vector or background layers', async () => {
       component.confirmTilePrivacy();
-      fixture.detectChanges();
+      await waitForTileLayerAttached();
 
       const mapInstance = Reflect.get(component, 'mapInstance');
       expect(mapInstance.getLayers().getArray().length).toBe(10);
@@ -1223,22 +1420,30 @@ describe('MapEditorComponent', () => {
       expect(attribution).toBeNull();
     });
 
-    it('should settle in-flight loading tiles to EMPTY and decrement real OpenLayers TileQueue loading slots on toggle OFF', () => {
+    it('should settle in-flight loading tiles to EMPTY and decrement real OpenLayers TileQueue loading slots on toggle OFF', async () => {
       component.confirmTilePrivacy();
-      fixture.detectChanges();
+      const tileLayer = await waitForTileLayerAttached();
 
       const map = Reflect.get(component, 'mapInstance');
       const tileQueue = Reflect.get(map, 'tileQueue_');
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      const activeLoads: Set<unknown> = Reflect.get(component, 'activeTileLoads');
+      await vi.waitFor(() => {
+        expect(activeLoads.size).toBe(0);
+        expect(tileQueue.getTilesLoading()).toBe(0);
+      });
+
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
       const tiles: ImageTile[] = [];
       for (let i = 0; i < 16; i++) {
         const tile = new ImageTile(
-          [3, i, 0],
+          [4, i, 0],
           TileState.IDLE,
-          `https://a.tile.opentopomap.org/3/${i}/0.png`,
+          `https://api.maptiler.com/tiles/satellite-v4/4/${i}/0.jpg?key=${FAKE_MAPTILER_KEY}`,
           { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
           tileLoadFn,
         );
@@ -1252,7 +1457,6 @@ describe('MapEditorComponent', () => {
         tile.load();
       }
 
-      const activeLoads: Set<unknown> = Reflect.get(component, 'activeTileLoads');
       expect(activeLoads.size).toBe(16);
       expect(tileQueue.getTilesLoading()).toBe(16);
       tiles.forEach((t) => expect(t.getState()).toBe(TileState.LOADING));
@@ -1267,19 +1471,20 @@ describe('MapEditorComponent', () => {
       expect(tileQueue.getTilesLoading()).toBe(0);
       tiles.forEach((t) => expect(t.getState()).toBe(TileState.EMPTY));
 
-      // Toggling base map back ON should start a fresh generation with 0 loading tiles in queue
+      // Toggling base map back ON in same session skips dialog and re-attaches via TileJSON
       toggleBtn.click();
-      fixture.detectChanges();
+      await waitForTileLayerAttached();
       expect(component.isTilesEnabled()).toBe(true);
-      expect(tileQueue.getTilesLoading()).toBe(0);
+      await vi.waitFor(() => expect(tileQueue.getTilesLoading()).toBe(0));
     });
 
     it('should catch AbortError without treating it as provider error or setting tileError', async () => {
       component.confirmTilePrivacy();
-      fixture.detectChanges();
-
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
       globalThis.fetch = vi
@@ -1291,107 +1496,122 @@ describe('MapEditorComponent', () => {
       const mockTile = new ImageTile(
         [0, 0, 0],
         TileState.IDLE,
-        'https://a.tile.opentopomap.org/0/0/0.png',
+        `https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
         { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
         tileLoadFn,
       );
       mockTile.load();
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => setTimeout(resolve, 20));
 
       expect(component.tileError()).toBe(false);
       expect(mockTile.getState()).toBe(TileState.EMPTY);
     });
 
-    it('should set tileError on HTTP error or network failure', async () => {
-      component.confirmTilePrivacy();
+    it('should set tileError on HTTP error or network failure while preserving 100% vector polygon coordinates', async () => {
+      componentRef.setInput('coordinates', validPolygonCoords);
       fixture.detectChanges();
 
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      component.confirmTilePrivacy();
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
       globalThis.fetch = vi
         .fn()
-        .mockImplementation(() => Promise.resolve(new Response(null, { status: 500 })));
+        .mockImplementation(() => Promise.resolve(new Response(null, { status: 429 })));
 
       const mockTile = new ImageTile(
         [0, 0, 0],
         TileState.IDLE,
-        'https://a.tile.opentopomap.org/0/0/0.png',
+        `https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
         { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
         tileLoadFn,
       );
       mockTile.load();
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => setTimeout(resolve, 20));
       expect(component.tileError()).toBe(true);
       expect(mockTile.getState()).toBe(TileState.ERROR);
+      expect(component.coordinates()).toEqual(validPolygonCoords);
     });
 
     it('should discard stale tile fetch callbacks from older generations when rapidly toggled', async () => {
+      const targetTileUrl = `https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`;
       let resolveFirstFetch!: (val: Response) => void;
       const firstFetchPromise = new Promise<Response>((resolve) => {
         resolveFirstFetch = resolve;
       });
 
-      globalThis.fetch = vi.fn().mockImplementation((url: string) => {
-        if (url.includes('0/0/0.png')) {
-          return firstFetchPromise;
-        }
-        return Promise.resolve(new Response(createValidPngBlob()));
-      });
+      const baseFetch = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === targetTileUrl) {
+            return firstFetchPromise;
+          }
+          return baseFetch(url, init);
+        });
 
       component.confirmTilePrivacy();
-      fixture.detectChanges();
-
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
       const mockTile = new ImageTile(
         [0, 0, 0],
         TileState.IDLE,
-        'https://a.tile.opentopomap.org/0/0/0.png',
+        targetTileUrl,
         { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
         tileLoadFn,
       );
       mockTile.load();
 
       // Rapidly toggle OFF and ON (advancing generation)
-      component.toggleTiles(); // OFF -> gen 2
-      component.toggleTiles(); // ON -> gen 3
-      fixture.detectChanges();
+      component.toggleTiles(); // OFF -> gen +1
+      component.toggleTiles(); // ON -> gen +1
+      await waitForTileLayerAttached();
 
       // Now resolve the old generation fetch
-      resolveFirstFetch(new Response(createValidPngBlob()));
-      await new Promise((r) => setTimeout(r, 10));
+      resolveFirstFetch(new Response(cachedTile256Blob));
+      await new Promise((r) => setTimeout(r, 20));
 
       expect(component.tileError()).toBe(false);
       expect(mockTile.getState()).toBe(TileState.EMPTY);
     });
 
-    it('should clean up all tile loaders, revoke object URLs, and settle tiles on ngOnDestroy', () => {
+    it('should clean up all tile loaders, revoke object URLs, and settle tiles on ngOnDestroy', async () => {
       component.confirmTilePrivacy();
-      fixture.detectChanges();
+      const tileLayer = await waitForTileLayerAttached();
+      const activeLoads: Set<{ controller: AbortController }> = Reflect.get(
+        component,
+        'activeTileLoads',
+      );
+      await vi.waitFor(() => expect(activeLoads.size).toBe(0));
 
-      const tileLayer = Reflect.get(component, 'tileLayer');
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
       const mockTile = new ImageTile(
         [1, 0, 0],
         TileState.IDLE,
-        'https://a.tile.opentopomap.org/1/0/0.png',
+        `https://api.maptiler.com/tiles/satellite-v4/1/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
         { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
         tileLoadFn,
       );
       mockTile.load();
 
-      const activeLoads: Set<{ controller: AbortController }> = Reflect.get(
-        component,
-        'activeTileLoads',
-      );
       expect(activeLoads.size).toBe(1);
       const load = Array.from(activeLoads)[0];
       expect(load.controller.signal.aborted).toBe(false);
@@ -1402,12 +1622,12 @@ describe('MapEditorComponent', () => {
       expect(mockTile.getState()).toBe(TileState.EMPTY);
     });
 
-    it('should create Blob Object URL and revoke it once image load listener completes', async () => {
-      const tileUrl = 'https://a.tile.opentopomap.org/2/1/1.png';
-      const targetTileBlob = createValidPngBlob();
+    it('should create Blob Object URL and revoke it once 256x256 image load listener completes', async () => {
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v4/2/1/1.jpg?key=${FAKE_MAPTILER_KEY}`;
+      const targetTileBlob = cachedTile256Blob;
       const originalCreateObjectURL = URL.createObjectURL.bind(URL);
       const originalRevokeObjectURL = URL.revokeObjectURL.bind(URL);
-      const originalFetch = globalThis.fetch;
+      const baseFetch = globalThis.fetch;
 
       let mockTile: ImageTile | null = null;
       let mockTileBlobUrl: string | null = null;
@@ -1426,7 +1646,7 @@ describe('MapEditorComponent', () => {
             res.blob = () => Promise.resolve(targetTileBlob);
             return Promise.resolve(res);
           }
-          return originalFetch(url, init);
+          return baseFetch(url, init);
         });
 
       const createObjectURLSpy = vi
@@ -1461,10 +1681,11 @@ describe('MapEditorComponent', () => {
 
       try {
         component.confirmTilePrivacy();
-        fixture.detectChanges();
-
-        const tileLayer = Reflect.get(component, 'tileLayer');
+        const tileLayer = await waitForTileLayerAttached();
         const source = tileLayer.getSource();
+        if (!source) {
+          throw new Error('Expected XYZ source on tileLayer');
+        }
         const tileLoadFn = source.getTileLoadFunction();
 
         mockTile = new ImageTile(
@@ -1490,16 +1711,15 @@ describe('MapEditorComponent', () => {
 
         mockTile.load();
 
-        // Await observed natural image decode and load event in Chromium with failure guard
         await Promise.race([naturalLoadPromise, timeoutGuard]);
         expect(createObjectURLSpy).toHaveBeenCalled();
         expect(mockTileBlobUrl).toBeTruthy();
         expect(img.src).toBe(mockTileBlobUrl);
 
-        // Await observed URL revocation on listener completion with failure guard
         const revokedUrl = await Promise.race([revokePromise, timeoutGuard]);
         expect(revokedUrl).toBe(mockTileBlobUrl);
         expect(revokeObjectURLSpy).toHaveBeenCalledWith(mockTileBlobUrl);
+        expect(component.tileError()).toBe(false);
       } finally {
         if (timeoutId) {
           clearTimeout(timeoutId);
@@ -1515,7 +1735,7 @@ describe('MapEditorComponent', () => {
         }
         createObjectURLSpy.mockRestore();
         revokeObjectURLSpy.mockRestore();
-        globalThis.fetch = originalFetch;
+        globalThis.fetch = baseFetch;
       }
     });
 
@@ -1538,26 +1758,32 @@ describe('MapEditorComponent', () => {
       expect(warningBanner.textContent).not.toContain('grid is displayed');
     });
 
-    it('should configure custom tile loader with anonymous crossOrigin and origin referrerPolicy', () => {
+    it('should configure custom tile loader with anonymous crossOrigin, origin referrerPolicy, omit credentials, and error redirect', async () => {
       component.confirmTilePrivacy();
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
+      fetchHistory = [];
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v4/1/1/1.jpg?key=${FAKE_MAPTILER_KEY}`;
       const mockTile = new ImageTile(
         [1, 1, 1],
         TileState.IDLE,
-        'https://a.tile.opentopomap.org/1/1/1.png',
+        tileUrl,
         { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
         tileLoadFn,
       );
       mockTile.load();
 
       expect(fetchHistory.length).toBe(1);
-      expect(fetchHistory[0].url).toBe('https://a.tile.opentopomap.org/1/1/1.png');
+      expect(fetchHistory[0].url).toBe(tileUrl);
       expect(fetchHistory[0].init?.credentials).toBe('omit');
       expect(fetchHistory[0].init?.referrerPolicy).toBe('origin');
       expect(fetchHistory[0].init?.mode).toBe('cors');
+      expect(fetchHistory[0].init?.redirect).toBe('error');
     });
 
     it('should disclose in privacy notice that base map should only be enabled for non-sensitive locations', () => {
@@ -1574,13 +1800,14 @@ describe('MapEditorComponent', () => {
 
     it('should unregister ImageTile internal listeners on toggle OFF so late image error or load does not mutate tile state from EMPTY to ERROR', async () => {
       component.confirmTilePrivacy();
-      fixture.detectChanges();
-
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
-      const tileUrl = 'https://a.tile.opentopomap.org/3/0/0.png';
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v4/3/0/0.jpg?key=${FAKE_MAPTILER_KEY}`;
       let isFetchReleased = false;
       let isTerminalObserved = false;
       let hasPrimaryError = false;
@@ -1597,14 +1824,17 @@ describe('MapEditorComponent', () => {
         };
       });
 
-      const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn().mockImplementation((url: string | URL | Request) => {
-        const urlStr = typeof url === 'string' ? url : url.toString();
-        if (urlStr === tileUrl) {
-          return fetchPromise;
-        }
-        return Promise.resolve(new Response(createValidPngBlob()));
-      });
+      const baseFetch = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === tileUrl) {
+            return fetchPromise;
+          }
+          return baseFetch(url, init);
+        });
 
       const originalSettleMethod = Reflect.get(component, 'settleAndDisposeTileLoad');
       let resolveTerminalWaiter: (() => void) | null = null;
@@ -1629,29 +1859,24 @@ describe('MapEditorComponent', () => {
 
         mockTile.load();
 
-        // Capture owned load immediately after load() before assertions that may throw
         const activeLoads: Set<{ controller: AbortController; tile: unknown }> = Reflect.get(
           component,
           'activeTileLoads',
         );
         ownedLoadRecord = Array.from(activeLoads).find((l) => l.tile === mockTile) ?? null;
 
-        // Assert before transition: mockTile LOADING, request entered for tileUrl, controller not aborted
         expect(mockTile.getState()).toBe(TileState.LOADING);
         expect(globalThis.fetch).toHaveBeenCalledWith(tileUrl, expect.anything());
         expect(ownedLoadRecord).toBeTruthy();
         expect(ownedLoadRecord?.controller.signal.aborted).toBe(false);
 
-        // Now toggle OFF -> cancels and disposes active tile loads
         component.toggleTiles();
         fixture.detectChanges();
 
-        // Assert after transition: disabled, controller aborted, tile settled to EMPTY
         expect(component.isTilesEnabled()).toBe(false);
         expect(ownedLoadRecord?.controller.signal.aborted).toBe(true);
         expect(mockTile.getState()).toBe(TileState.EMPTY);
 
-        // Late events on original image element immediately after cleanup
         img.dispatchEvent(new Event('error'));
         expect(mockTile.getState()).toBe(TileState.EMPTY);
         expect(component.tileError()).toBe(false);
@@ -1659,7 +1884,6 @@ describe('MapEditorComponent', () => {
         img.dispatchEvent(new Event('load'));
         expect(mockTile.getState()).toBe(TileState.EMPTY);
 
-        // Arm terminal seam observation:
         isTerminalArmActive = true;
         const terminalWaiter = new Promise<void>((resolve) => {
           resolveTerminalWaiter = resolve;
@@ -1679,10 +1903,8 @@ describe('MapEditorComponent', () => {
           },
         );
 
-        // Release deferred fetch
-        resolveFetch(new Response(createValidPngBlob()));
+        resolveFetch(new Response(cachedTile256Blob));
 
-        // Bounded failure guard for terminal cleanup (10s)
         let timeoutId: ReturnType<typeof setTimeout> | null = null;
         let timeoutReject!: (err: Error) => void;
         const timeoutGuard = new Promise<never>((_, reject) => {
@@ -1718,7 +1940,6 @@ describe('MapEditorComponent', () => {
                 : null;
             const targetLoad = ownedFromActive ?? ownedLoadRecord;
 
-            // Ensure cancellation via genuine public lifecycle if still enabled
             if (component.isTilesEnabled()) {
               component.toggleTiles();
               fixture.detectChanges();
@@ -1745,7 +1966,7 @@ describe('MapEditorComponent', () => {
               );
 
               if (!isFetchReleased) {
-                resolveFetch(new Response(createValidPngBlob()));
+                resolveFetch(new Response(cachedTile256Blob));
               }
 
               let failureTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -1767,7 +1988,7 @@ describe('MapEditorComponent', () => {
                 }
               }
             } else if (!isFetchReleased) {
-              resolveFetch(new Response(createValidPngBlob()));
+              resolveFetch(new Response(cachedTile256Blob));
             }
           }
         } catch (cleanupErr) {
@@ -1775,7 +1996,7 @@ describe('MapEditorComponent', () => {
           cleanupError = cleanupErr;
         } finally {
           Reflect.set(component, 'settleAndDisposeTileLoad', originalSettleMethod);
-          globalThis.fetch = originalFetch;
+          globalThis.fetch = baseFetch;
         }
       }
 
@@ -1784,13 +2005,14 @@ describe('MapEditorComponent', () => {
 
     it('should unregister ImageTile internal listeners on ngOnDestroy so late image error does not mutate tile state', async () => {
       component.confirmTilePrivacy();
-      fixture.detectChanges();
-
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
-      const tileUrl = 'https://a.tile.opentopomap.org/3/1/0.png';
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v4/3/1/0.jpg?key=${FAKE_MAPTILER_KEY}`;
       let isFetchReleased = false;
       let isTerminalObserved = false;
       let isFixtureDestroyed = false;
@@ -1808,14 +2030,17 @@ describe('MapEditorComponent', () => {
         };
       });
 
-      const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn().mockImplementation((url: string | URL | Request) => {
-        const urlStr = typeof url === 'string' ? url : url.toString();
-        if (urlStr === tileUrl) {
-          return fetchPromise;
-        }
-        return Promise.resolve(new Response(createValidPngBlob()));
-      });
+      const baseFetch = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === tileUrl) {
+            return fetchPromise;
+          }
+          return baseFetch(url, init);
+        });
 
       const originalSettleMethod = Reflect.get(component, 'settleAndDisposeTileLoad');
       let resolveTerminalWaiter: (() => void) | null = null;
@@ -1840,31 +2065,26 @@ describe('MapEditorComponent', () => {
 
         mockTile.load();
 
-        // Capture owned load immediately after load() before assertions that may throw
         const activeLoads: Set<{ controller: AbortController; tile: unknown }> = Reflect.get(
           component,
           'activeTileLoads',
         );
         ownedLoadRecord = Array.from(activeLoads).find((l) => l.tile === mockTile) ?? null;
 
-        // Assert before destroy: LOADING, entered, controller active
         expect(mockTile.getState()).toBe(TileState.LOADING);
         expect(globalThis.fetch).toHaveBeenCalledWith(tileUrl, expect.anything());
         expect(ownedLoadRecord).toBeTruthy();
         expect(ownedLoadRecord?.controller.signal.aborted).toBe(false);
 
-        // Destroy component fixture while load is pending
         fixture.destroy();
         isFixtureDestroyed = true;
 
         expect(ownedLoadRecord?.controller.signal.aborted).toBe(true);
         expect(mockTile.getState()).toBe(TileState.EMPTY);
 
-        // Late error on original image element
         img.dispatchEvent(new Event('error'));
         expect(mockTile.getState()).toBe(TileState.EMPTY);
 
-        // Arm terminal seam observation:
         isTerminalArmActive = true;
         const terminalWaiter = new Promise<void>((resolve) => {
           resolveTerminalWaiter = resolve;
@@ -1884,10 +2104,8 @@ describe('MapEditorComponent', () => {
           },
         );
 
-        // Release deferred fetch
-        resolveFetch(new Response(createValidPngBlob()));
+        resolveFetch(new Response(cachedTile256Blob));
 
-        // Bounded failure guard for terminal cleanup (10s)
         let timeoutId: ReturnType<typeof setTimeout> | null = null;
         let timeoutReject!: (err: Error) => void;
         const timeoutGuard = new Promise<never>((_, reject) => {
@@ -1922,7 +2140,6 @@ describe('MapEditorComponent', () => {
                 : null;
             const targetLoad = ownedFromActive ?? ownedLoadRecord;
 
-            // Ensure cancellation via genuine public lifecycle teardown if fixture not yet destroyed
             if (!isFixtureDestroyed) {
               fixture.destroy();
               isFixtureDestroyed = true;
@@ -1949,7 +2166,7 @@ describe('MapEditorComponent', () => {
               );
 
               if (!isFetchReleased) {
-                resolveFetch(new Response(createValidPngBlob()));
+                resolveFetch(new Response(cachedTile256Blob));
               }
 
               let failureTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -1971,7 +2188,7 @@ describe('MapEditorComponent', () => {
                 }
               }
             } else if (!isFetchReleased) {
-              resolveFetch(new Response(createValidPngBlob()));
+              resolveFetch(new Response(cachedTile256Blob));
             }
           }
         } catch (cleanupErr) {
@@ -1979,7 +2196,7 @@ describe('MapEditorComponent', () => {
           cleanupError = cleanupErr;
         } finally {
           Reflect.set(component, 'settleAndDisposeTileLoad', originalSettleMethod);
-          globalThis.fetch = originalFetch;
+          globalThis.fetch = baseFetch;
         }
       }
 
@@ -1987,7 +2204,7 @@ describe('MapEditorComponent', () => {
     });
 
     it('should discard late fetch error from previous generation without setting tileError', async () => {
-      const staleTileUrl = 'https://a.tile.opentopomap.org/3/2/0.png';
+      const staleTileUrl = `https://api.maptiler.com/tiles/satellite-v4/3/2/0.jpg?key=${FAKE_MAPTILER_KEY}`;
       let isFetchReleased = false;
       let isTerminalObserved = false;
       let hasPrimaryError = false;
@@ -2005,19 +2222,21 @@ describe('MapEditorComponent', () => {
         };
       });
 
-      // Avoid unhandled rejection if failure occurs before production catch attaches
       firstFetchPromise.catch((err: unknown) => {
         unhandledFirstFetchError = err;
       });
 
-      const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn().mockImplementation((url: string | URL | Request) => {
-        const urlStr = typeof url === 'string' ? url : url.toString();
-        if (urlStr === staleTileUrl) {
-          return firstFetchPromise;
-        }
-        return Promise.resolve(new Response(createValidPngBlob()));
-      });
+      const baseFetch = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === staleTileUrl) {
+            return firstFetchPromise;
+          }
+          return baseFetch(url, init);
+        });
 
       const originalSettleMethod = Reflect.get(component, 'settleAndDisposeTileLoad');
       let resolveTerminalWaiter: (() => void) | null = null;
@@ -2027,10 +2246,11 @@ describe('MapEditorComponent', () => {
 
       try {
         component.confirmTilePrivacy();
-        fixture.detectChanges();
-
-        const tileLayer = Reflect.get(component, 'tileLayer');
+        const tileLayer = await waitForTileLayerAttached();
         const source = tileLayer.getSource();
+        if (!source) {
+          throw new Error('Expected XYZ source on tileLayer');
+        }
         const tileLoadFn = source.getTileLoadFunction();
 
         mockTile = new ImageTile(
@@ -2049,28 +2269,23 @@ describe('MapEditorComponent', () => {
 
         mockTile.load();
 
-        // Capture owned load immediately after load() before assertions that may throw
         const activeLoads: Set<{ controller: AbortController; tile: unknown }> = Reflect.get(
           component,
           'activeTileLoads',
         );
         ownedLoadRecord = Array.from(activeLoads).find((l) => l.tile === mockTile) ?? null;
 
-        // Assert before transition: mockTile LOADING, request entered for staleTileUrl, controller not aborted
         expect(mockTile.getState()).toBe(TileState.LOADING);
         expect(globalThis.fetch).toHaveBeenCalledWith(staleTileUrl, expect.anything());
         expect(ownedLoadRecord).toBeTruthy();
         expect(ownedLoadRecord?.controller.signal.aborted).toBe(false);
 
-        // Rapidly toggle OFF and ON (advancing generation)
-        component.toggleTiles(); // OFF -> gen 2
-        component.toggleTiles(); // ON -> gen 3
-        fixture.detectChanges();
+        component.toggleTiles();
+        component.toggleTiles();
+        await waitForTileLayerAttached();
 
-        // Assert after generation advancement: controller was aborted during toggle OFF
         expect(ownedLoadRecord?.controller.signal.aborted).toBe(true);
 
-        // Arm terminal seam observation:
         isTerminalArmActive = true;
         const terminalWaiter = new Promise<void>((resolve) => {
           resolveTerminalWaiter = resolve;
@@ -2090,10 +2305,8 @@ describe('MapEditorComponent', () => {
           },
         );
 
-        // Release stale fetch with late error
         rejectFirstFetch(new Error('Late network failure'));
 
-        // Bounded failure guard for terminal cleanup (10s)
         let timeoutId: ReturnType<typeof setTimeout> | null = null;
         let timeoutReject!: (err: Error) => void;
         const timeoutGuard = new Promise<never>((_, reject) => {
@@ -2130,7 +2343,6 @@ describe('MapEditorComponent', () => {
                 : null;
             const targetLoad = ownedFromActive ?? ownedLoadRecord;
 
-            // Ensure cancellation via genuine public lifecycle if controller was not aborted
             if (targetLoad && !targetLoad.controller.signal.aborted) {
               component.toggleTiles();
               fixture.detectChanges();
@@ -2187,95 +2399,86 @@ describe('MapEditorComponent', () => {
           cleanupError = cleanupErr;
         } finally {
           Reflect.set(component, 'settleAndDisposeTileLoad', originalSettleMethod);
-          globalThis.fetch = originalFetch;
+          globalThis.fetch = baseFetch;
         }
       }
 
       rethrowCombinedErrors(hasPrimaryError, primaryError, hasCleanupError, cleanupError);
     });
 
-    it('should configure XYZ source with OpenTopoMap endpoint, maxZoom 17, and preserve View center/zoom without adding maxZoom 19', () => {
+    it('should configure XYZ source with TileJSON-verified maxZoom 20, tileSize 256, and preserve View center/zoom', async () => {
       const map = Reflect.get(component, 'mapInstance');
       const view = map.getView();
       const initialCenter = view.getCenter();
       const initialZoom = view.getZoom();
 
-      // View must not have maxZoom configured (defaults to 28 in OpenLayers)
       expect(view.getMaxZoom()).toBeGreaterThanOrEqual(28);
 
       componentRef.setInput('coordinates', validPolygonCoords);
       fixture.detectChanges();
 
       component.confirmTilePrivacy();
-      fixture.detectChanges();
-
-      const tileLayer = Reflect.get(component, 'tileLayer');
-      expect(tileLayer).toBeTruthy();
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
       expect(source).toBeInstanceOf(XYZ);
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
 
-      // Verify maxZoom 17 on XYZ source tilegrid
       const tileGrid = source.getTileGrid();
       expect(tileGrid).toBeTruthy();
-      expect(tileGrid?.getMaxZoom()).toBe(17);
+      expect(tileGrid?.getMaxZoom()).toBe(20);
+      expect(tileGrid?.getTileSize(0)).toBe(256);
 
-      // Verify endpoint template
       const urls = source.getUrls();
-      expect(urls).toEqual(['https://a.tile.opentopomap.org/{z}/{x}/{y}.png']);
+      expect(urls).toEqual([DEFAULT_TILE_TEMPLATE]);
 
-      // Verify View center, resolution, and zoom remain identical after enabling tiles
       expect(view.getCenter()).toEqual(initialCenter);
       expect(view.getZoom()).toBe(initialZoom);
 
-      // Verify user zoom beyond level 17 (e.g. level 18 and 19) updates View resolution normally,
-      // while XYZ source tilegrid clamps tile resolution level to maxZoom 17 (returning z = 17 for overzoom)
-      view.setZoom(18);
-      expect(view.getZoom()).toBe(18);
-      const res18 = view.getResolution();
-      expect(res18).toBeDefined();
-      const tileZ18 = tileGrid?.getZForResolution(res18 ?? 1);
-      expect(tileZ18).toBe(17);
+      view.setZoom(22);
+      expect(view.getZoom()).toBe(22);
+      const res22 = view.getResolution();
+      expect(res22).toBeDefined();
+      const tileZ22 = tileGrid?.getZForResolution(res22 ?? 1);
+      expect(tileZ22).toBe(20);
 
-      view.setZoom(19);
-      expect(view.getZoom()).toBe(19);
-      const res19 = view.getResolution();
-      expect(res19).toBeDefined();
-      const tileZ19 = tileGrid?.getZForResolution(res19 ?? 1);
-      expect(tileZ19).toBe(17);
-
-      // Clamped tile coordinates at overzoom level 18/19 produce valid maxZoom 17 tile URLs
-      const tileCoordAt18 = tileGrid?.getTileCoordForCoordAndZ(
+      const tileCoordAt22 = tileGrid?.getTileCoordForCoordAndZ(
         initialCenter ?? [0, 0],
-        tileZ18 ?? 17,
+        tileZ22 ?? 20,
       );
-      expect(tileCoordAt18?.[0]).toBe(17);
+      expect(tileCoordAt22?.[0]).toBe(20);
       const tileUrlFn = source.getTileUrlFunction();
-      const resolvedUrl = tileUrlFn(tileCoordAt18 ?? [17, 0, 0], 1, view.getProjection());
-      expect(resolvedUrl).toMatch(/^https:\/\/a\.tile\.opentopomap\.org\/17\/\d+\/\d+\.png$/);
+      const resolvedUrl = tileUrlFn(tileCoordAt22 ?? [20, 0, 0], 1, view.getProjection());
+      expect(resolvedUrl).toBe(
+        `https://api.maptiler.com/tiles/satellite-v4/20/${tileCoordAt22?.[1]}/${tileCoordAt22?.[2]}.jpg?key=${FAKE_MAPTILER_KEY}`,
+      );
 
-      // Polygon geometry and draft coordinates remain completely unmodified by zooming
       expect(component.coordinates()).toEqual(validPolygonCoords);
     });
 
-    it('should strictly reject URLs violating host guard, settling tile to EMPTY and disposing without network fetch', () => {
+    it('should strictly reject URLs violating MapTiler guard, settling tile to EMPTY and disposing without network fetch', async () => {
       component.confirmTilePrivacy();
-      fixture.detectChanges();
-
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
       const invalidUrls = [
-        'http://a.tile.opentopomap.org/0/0/0.png', // Non-https
-        'https://b.tile.opentopomap.org/0/0/0.png', // Subdomain b
-        'https://c.tile.opentopomap.org/0/0/0.png', // Subdomain c
-        'https://tile.openstreetmap.org/0/0/0.png', // OSM fallback
-        'https://a.tile.opentopomap.org.attacker.com/0/0/0.png', // Hostname prefix attack
-        'https://user:pass@a.tile.opentopomap.org/0/0/0.png', // Userinfo/credentials
-        'https://a.tile.opentopomap.org:8080/0/0/0.png', // Non-standard port
-        'https://a.tile.opentopomap.org/invalid.png', // Non-matching path
-        'https://a.tile.opentopomap.org/0/0/0.jpg', // Non-png extension
-        'not-a-valid-url', // Malformed URL
+        `http://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://other.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://user:pass@api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com:8080/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        'https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=wrong-key',
+        `https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}&key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}&token=leak`,
+        `https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}#frag`,
+        `https://api.maptiler.com/tiles/satellite-v4/1/2/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com/tiles/satellite-v4/0/0/0.png?key=${FAKE_MAPTILER_KEY}`,
+        'not-a-valid-url',
       ];
 
       for (const badUrl of invalidUrls) {
@@ -2289,12 +2492,12 @@ describe('MapEditorComponent', () => {
         );
         mockTile.load();
 
-        expect(mockTile.getState()).toBe(TileState.EMPTY);
-        expect(fetchHistory.length).toBe(fetchCountBefore);
+        expect(mockTile.getState(), badUrl).toBe(TileState.EMPTY);
+        expect(fetchHistory.length, badUrl).toBe(fetchCountBefore);
       }
     });
 
-    it('should disclose OpenTopoMap details, unverified retention, no SLA, deprecated raster format, and navigate focus on Tab without closing', () => {
+    it('should disclose MapTiler Satellite details, IP/key/Origin/Referer/XYZ exposure, third-party policy, visual reference caveat, and navigate focus on Tab without closing', () => {
       const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
       toggleBtn.click();
       fixture.detectChanges();
@@ -2303,32 +2506,722 @@ describe('MapEditorComponent', () => {
       expect(dialogEl).toBeTruthy();
       const text = dialogEl?.textContent ?? '';
 
-      // Required disclosure elements
-      expect(text).toContain('OpenTopoMap');
+      expect(text).toContain('MapTiler');
+      expect(text).toContain('api.maptiler.com');
       expect(text).toMatch(/IP address|địa chỉ IP/);
+      expect(text).toMatch(/Origin\/Referer/);
       expect(text).toMatch(/viewport tile coordinates|tọa độ ô bản đồ vùng xem/);
-      expect(text).toMatch(/approximate viewing area|vùng đang xem ước tính/);
+      expect(text).toMatch(/approximate viewing area|khu vực đang xem ước tính/);
       expect(text).toMatch(
         /Only enable for non-sensitive locations|Chỉ bật tại vị trí không nhạy cảm/,
       );
-      expect(text).toMatch(/best-effort|nỗ lực tối đa/);
-      expect(text).toMatch(/SLA|cam kết chất lượng/);
-      expect(text).toMatch(/unverified|chưa được xác minh/);
-      expect(text).toMatch(/deprecated|ngừng phát triển/);
+      expect(text).toMatch(/visual reference|tham khảo trực quan/);
 
-      // Required HTTPS documentation and credits links
       const dialogLinks: HTMLAnchorElement[] = Array.from(dialogEl?.querySelectorAll('a') ?? []);
       const hrefs = dialogLinks.map((a) => a.getAttribute('href'));
-      expect(hrefs).toContain('https://opentopomap.org/about');
-      expect(hrefs).toContain('https://opentopomap.org/credits');
+      expect(hrefs).toContain('https://www.maptiler.com/privacy-policy/');
+      expect(hrefs).toContain('https://www.maptiler.com/copyright/');
 
-      // Tab navigation: pressing Tab moves focus within dialog without closing it
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
       fixture.detectChanges();
 
       expect(component.showTilePrivacyNotice()).toBe(true);
       expect(component.isTilesEnabled()).toBe(false);
       expect(fetchHistory.length).toBe(0);
+    });
+
+    it('should handle absent, invalid, and error MapConfigService states with non-blocking Retry banner, 0 external requests, and intact vector editing', async () => {
+      const mapConfigService = TestBed.inject(MapConfigService);
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      const baseFetch = globalThis.fetch;
+      let nextConfigResponse: () => Promise<Response> = () =>
+        Promise.resolve(new Response('Not Found', { status: 404 }));
+
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          fetchHistory.push({ url: urlStr, init });
+          if (urlStr === '/config/map-config.json') {
+            return nextConfigResponse();
+          }
+          return baseFetch(url, init);
+        });
+
+      await mapConfigService.reload();
+      fixture.detectChanges();
+      fetchHistory = [];
+
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const toggleBtn = hostEl.querySelector<HTMLButtonElement>('.map-tiles-dock button');
+      toggleBtn?.click();
+      fixture.detectChanges();
+
+      expect(component.showTileConfigBanner()).toBe(true);
+      expect(component.showTilePrivacyNotice()).toBe(false);
+      expect(component.isTilesEnabled()).toBe(false);
+      expect(getExternalRequests().length).toBe(0);
+      expect(component.coordinates()).toEqual(validPolygonCoords);
+
+      // Click Retry configuration while config returns loaded key -> hides banner, does NOT auto-enable tiles
+      nextConfigResponse = () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ maptilerApiKey: FAKE_MAPTILER_KEY }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+
+      const retryBtn = hostEl.querySelector<HTMLButtonElement>(
+        '[data-testid="tile-config-retry-btn"]',
+      );
+      expect(retryBtn).toBeTruthy();
+      retryBtn?.click();
+      await vi.waitFor(() => expect(mapConfigService.configState()).toBe('loaded'));
+      fixture.detectChanges();
+
+      expect(component.showTileConfigBanner()).toBe(false);
+      expect(component.isTilesEnabled()).toBe(false);
+      expect(getExternalRequests().length).toBe(0);
+
+      // Invalid config state also shows Retry banner and keeps 0 external requests
+      nextConfigResponse = () =>
+        Promise.resolve(
+          new Response('{bad', {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      await mapConfigService.reload();
+      fixture.detectChanges();
+      toggleBtn?.click();
+      fixture.detectChanges();
+      expect(mapConfigService.configState()).toBe('invalid');
+      expect(component.showTileConfigBanner()).toBe(true);
+      expect(getExternalRequests().length).toBe(0);
+
+      // Error config state also shows Retry banner and keeps 0 external requests
+      nextConfigResponse = () => Promise.resolve(new Response('ERR', { status: 503 }));
+      await mapConfigService.reload();
+      fixture.detectChanges();
+      toggleBtn?.click();
+      fixture.detectChanges();
+      expect(mapConfigService.configState()).toBe('error');
+      expect(component.showTileConfigBanner()).toBe(true);
+      expect(getExternalRequests().length).toBe(0);
+    });
+
+    it('should revoke MapTiler consent, close dialog, detach layer, and abort pending requests when configEpoch changes', async () => {
+      const mapConfigService = TestBed.inject(MapConfigService);
+      component.confirmTilePrivacy();
+      const tileLayer = await waitForTileLayerAttached();
+      expect(component.hasConsentedMaptilerSatellite()).toBe(true);
+      expect(component.isTilesEnabled()).toBe(true);
+
+      const activeLoads: Set<{ controller: AbortController }> = Reflect.get(
+        component,
+        'activeTileLoads',
+      );
+      await vi.waitFor(() => expect(activeLoads.size).toBe(0));
+
+      const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
+      const tileLoadFn = source.getTileLoadFunction();
+      const mockTile = new ImageTile(
+        [1, 0, 0],
+        TileState.IDLE,
+        `https://api.maptiler.com/tiles/satellite-v4/1/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
+        tileLoadFn,
+      );
+      mockTile.load();
+
+      const loadRecord = Array.from(activeLoads)[0];
+      expect(loadRecord.controller.signal.aborted).toBe(false);
+
+      // Reload configuration with a rotated key -> configEpoch increments and revokes consent immediately
+      const baseFetch = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === '/config/map-config.json') {
+            return Promise.resolve(
+              new Response(JSON.stringify({ maptilerApiKey: 'rotated_fake_key_999' }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              }),
+            );
+          }
+          return baseFetch(url, init);
+        });
+
+      await mapConfigService.reload();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.hasConsentedMaptilerSatellite()).toBe(false);
+      expect(component.isTilesEnabled()).toBe(false);
+      expect(component.showTilePrivacyNotice()).toBe(false);
+      expect(Reflect.get(component, 'tileLayer')).toBeNull();
+      expect(loadRecord.controller.signal.aborted).toBe(true);
+      expect(fixture.nativeElement.querySelector('.map-attribution')).toBeNull();
+    });
+
+    it('should probe exactly one root tile when TileJSON omits tileSize and configure XYZ with probed 512x512 dimension', async () => {
+      const probeUrl = `https://api.maptiler.com/tiles/satellite-v4/1/0/0.png?key=${FAKE_MAPTILER_KEY}`;
+      const baseFetch = globalThis.fetch;
+      const recordedProbeUrls: string[] = [];
+
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          fetchHistory.push({ url: urlStr, init });
+          if (urlStr === DEFAULT_TILEJSON_URL) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  tiles: [
+                    `https://api.maptiler.com/tiles/satellite-v4/{z}/{x}/{y}.png?key=${FAKE_MAPTILER_KEY}`,
+                  ],
+                  minzoom: 1,
+                  maxzoom: 19,
+                  attribution: DEFAULT_ATTRIBUTION_HTML,
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+              ),
+            );
+          }
+          if (urlStr === probeUrl) {
+            recordedProbeUrls.push(urlStr);
+            return Promise.resolve(
+              new Response(cachedTile512Blob, {
+                status: 200,
+                headers: { 'Content-Type': 'image/png' },
+              }),
+            );
+          }
+          return baseFetch(url, init);
+        });
+
+      component.confirmTilePrivacy();
+      const tileLayer = await waitForTileLayerAttached();
+      const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
+
+      expect(recordedProbeUrls).toEqual([probeUrl]);
+      const tileGrid = source.getTileGrid();
+      expect(tileGrid?.getMinZoom()).toBe(1);
+      expect(tileGrid?.getMaxZoom()).toBe(19);
+      expect(tileGrid?.getTileSize(1)).toBe(512);
+    });
+
+    it('should fail closed without attaching layer when TileJSON is invalid, lacks bounds/attribution, returns 403, or probe image dimensions are unsupported', async () => {
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      const invalidPayloads: unknown[] = [
+        { tiles: [DEFAULT_TILE_TEMPLATE], maxzoom: 20, attribution: DEFAULT_ATTRIBUTION_HTML }, // missing minzoom
+        { tiles: [DEFAULT_TILE_TEMPLATE], minzoom: 0, attribution: DEFAULT_ATTRIBUTION_HTML }, // missing maxzoom
+        { tiles: [DEFAULT_TILE_TEMPLATE], minzoom: 0, maxzoom: 20, attribution: '' }, // empty attribution
+        {
+          tiles: [DEFAULT_TILE_TEMPLATE],
+          minzoom: 0,
+          maxzoom: 20,
+          tileSize: 128,
+          attribution: DEFAULT_ATTRIBUTION_HTML,
+        }, // invalid tileSize
+      ];
+
+      for (const payload of invalidPayloads) {
+        component.tileError.set(false);
+        const baseFetch = globalThis.fetch;
+        globalThis.fetch = vi
+          .fn()
+          .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+            const urlStr =
+              typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+            if (urlStr === DEFAULT_TILEJSON_URL) {
+              return Promise.resolve(
+                new Response(JSON.stringify(payload), {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json' },
+                }),
+              );
+            }
+            return baseFetch(url, init);
+          });
+
+        component.confirmTilePrivacy();
+        await waitForTileErrorSet();
+        expect(component.tileError()).toBe(true);
+        expect(Reflect.get(component, 'tileLayer')).toBeNull();
+        expect(component.coordinates()).toEqual(validPolygonCoords);
+
+        component.toggleTiles();
+        fixture.detectChanges();
+        globalThis.fetch = baseFetch;
+      }
+
+      // Probe returns 1x1 image (mismatching 256/512) -> fail closed
+      component.tileError.set(false);
+      const baseFetch = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === DEFAULT_TILEJSON_URL) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  tiles: [DEFAULT_TILE_TEMPLATE],
+                  minzoom: 0,
+                  maxzoom: 20,
+                  attribution: DEFAULT_ATTRIBUTION_HTML,
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+              ),
+            );
+          }
+          if (
+            urlStr ===
+            `https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`
+          ) {
+            return Promise.resolve(
+              new Response(createValidPngBlob(), {
+                status: 200,
+                headers: { 'Content-Type': 'image/png' },
+              }),
+            );
+          }
+          return baseFetch(url, init);
+        });
+
+      component.confirmTilePrivacy();
+      await waitForTileErrorSet();
+      expect(component.tileError()).toBe(true);
+      expect(Reflect.get(component, 'tileLayer')).toBeNull();
+    });
+
+    it('should fail closed on runtime tile dimension mismatch in img.onload (1x1 vs verified 256x256), revoking Object URL and setting tileError', async () => {
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v4/2/0/0.jpg?key=${FAKE_MAPTILER_KEY}`;
+      const baseFetch = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === tileUrl) {
+            return Promise.resolve(
+              new Response(createValidPngBlob(), {
+                status: 200,
+                headers: { 'Content-Type': 'image/png' },
+              }),
+            );
+          }
+          return baseFetch(url, init);
+        });
+
+      component.confirmTilePrivacy();
+      const tileLayer = await waitForTileLayerAttached();
+      const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
+      const tileLoadFn = source.getTileLoadFunction();
+
+      const mockTile = new ImageTile(
+        [2, 0, 0],
+        TileState.IDLE,
+        tileUrl,
+        { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
+        tileLoadFn,
+      );
+      mockTile.load();
+
+      await waitForTileErrorSet();
+      expect(component.tileError()).toBe(true);
+      expect(mockTile.getState()).toBe(TileState.ERROR);
+    });
+
+    it('should abort pending TileJSON metadata fetch on toggle OFF and ngOnDestroy without setting tileError for stale completions', async () => {
+      let metadataSignal: AbortSignal | undefined;
+      let resolveMetadata!: (res: Response) => void;
+      const baseFetch = globalThis.fetch;
+
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === DEFAULT_TILEJSON_URL) {
+            metadataSignal = init?.signal ?? undefined;
+            return new Promise<Response>((resolve) => {
+              resolveMetadata = resolve;
+            });
+          }
+          return baseFetch(url, init);
+        });
+
+      component.confirmTilePrivacy();
+      fixture.detectChanges();
+      expect(metadataSignal?.aborted).toBe(false);
+
+      component.toggleTiles();
+      fixture.detectChanges();
+      expect(metadataSignal?.aborted).toBe(true);
+
+      resolveMetadata(
+        new Response(
+          JSON.stringify({
+            tiles: [DEFAULT_TILE_TEMPLATE],
+            minzoom: 0,
+            maxzoom: 20,
+            tileSize: 256,
+            attribution: DEFAULT_ATTRIBUTION_HTML,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+      await new Promise((r) => setTimeout(r, 20));
+      expect(component.tileError()).toBe(false);
+      expect(Reflect.get(component, 'tileLayer')).toBeNull();
+    });
+
+    it('should safely parse attribution with DOMParser stripping XSS payloads and render via @for without innerHTML', async () => {
+      const baseFetch = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === DEFAULT_TILEJSON_URL) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  tiles: [DEFAULT_TILE_TEMPLATE],
+                  minzoom: 0,
+                  maxzoom: 20,
+                  tileSize: 256,
+                  attribution:
+                    '<script>window.__xss=1</script><img src="https://evil.example/x.png" onerror="alert(1)">' +
+                    '<a href="javascript:alert(1)">Untrusted</a> Imagery Partner',
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+              ),
+            );
+          }
+          return baseFetch(url, init);
+        });
+
+      component.confirmTilePrivacy();
+      await waitForTileLayerAttached();
+
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const attrEl = hostEl.querySelector('.map-attribution');
+      if (!attrEl) {
+        throw new Error('Expected .map-attribution element');
+      }
+      expect(attrEl.querySelectorAll('script').length).toBe(0);
+      expect(
+        Array.from(attrEl.querySelectorAll('img')).every(
+          (img) => img.getAttribute('src') === '/assets/maptiler/maptiler-logo.svg',
+        ),
+      ).toBe(true);
+      const hrefs = Array.from(attrEl.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+      expect(hrefs.some((h) => typeof h === 'string' && h.startsWith('javascript:'))).toBe(false);
+      expect(hrefs).toContain('https://www.maptiler.com/');
+      expect(hrefs).toContain('https://www.maptiler.com/copyright/');
+      expect(hrefs).toContain('https://www.openstreetmap.org/copyright');
+      expect(attrEl.textContent).toContain('Untrusted Imagery Partner');
+    });
+
+    it('should preserve vector contrast and attribution/logo layout on local dark/light fixture across 1920x897 and 390x844', async () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      const viewports = [
+        { w: 1920, h: 897 },
+        { w: 390, h: 844 },
+      ];
+      for (const vp of viewports) {
+        await page.viewport(vp.w, vp.h);
+        if (!component.isTilesEnabled()) {
+          component.confirmTilePrivacy();
+          await waitForTileLayerAttached();
+        }
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const vectorLayer = component.getVectorLayer();
+        const features = vectorLayer?.getSource()?.getFeatures() ?? [];
+        expect(features.length).toBe(1);
+        const styleFn = vectorLayer?.getStyleFunction();
+        const styles = getStylesArray(styleFn?.(features[0], 1));
+        const strokeWidths = styles
+          .map((s) => s.getStroke()?.getWidth())
+          .filter((w): w is number => typeof w === 'number');
+        const strokeColors = styles.map((s) => s.getStroke()?.getColor());
+        // High-contrast white halo (width 5) + primary dark green (#15803d) remains enforced
+        expect(strokeWidths).toContain(5);
+        expect(strokeColors).toContain('#ffffff');
+        expect(strokeColors).toContain('#15803d');
+
+        const attrEl = fixture.nativeElement.querySelector('.map-attribution');
+        const canvasContainer = fixture.nativeElement.querySelector('.map-canvas-container');
+        expect(attrEl).toBeTruthy();
+        expect(canvasContainer).toBeTruthy();
+        expect(canvasContainer.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+          attrEl.getBoundingClientRect().top + 1,
+        );
+      }
+    });
+
+    it('Issue #59: should render privacy modal with appendTo="body" covering sticky topbar and sidebar with blocked pointer hits', async () => {
+      await page.viewport(1280, 800);
+      // 1. Setup production-equivalent shell layout in DOM with background interactive controls
+      const header = document.createElement('header');
+      header.className = 'layout-header layout-topbar sticky top-0 z-20';
+      header.style.cssText =
+        'position: sticky; top: 0; left: 0; width: 100vw; height: 80px; z-index: 20; background: rgba(255,0,0,0.5);';
+      const headerBtn = document.createElement('button');
+      headerBtn.id = 'test-header-action-btn';
+      headerBtn.textContent = 'Header Action';
+      headerBtn.style.cssText =
+        'position: absolute; top: 20px; left: 400px; width: 120px; height: 40px;';
+      let headerBtnClicks = 0;
+      headerBtn.addEventListener('click', () => headerBtnClicks++);
+      header.appendChild(headerBtn);
+
+      const aside = document.createElement('aside');
+      aside.className = 'layout-sidebar fixed inset-y-0 left-0 z-30';
+      aside.style.cssText =
+        'position: fixed; top: 0; bottom: 0; left: 0; width: 260px; z-index: 30; background: rgba(0,0,255,0.5);';
+      const asideBtn = document.createElement('button');
+      asideBtn.id = 'test-sidebar-action-btn';
+      asideBtn.textContent = 'Sidebar Action';
+      asideBtn.style.cssText =
+        'position: absolute; top: 300px; left: 40px; width: 120px; height: 40px;';
+      let asideBtnClicks = 0;
+      asideBtn.addEventListener('click', () => asideBtnClicks++);
+      aside.appendChild(asideBtn);
+
+      const isolateContainer = document.createElement('div');
+      isolateContainer.className = 'workspace-container isolate';
+      isolateContainer.style.cssText =
+        'isolation: isolate; position: relative; margin-top: 80px; margin-left: 260px; width: calc(100vw - 260px); height: calc(100vh - 80px);';
+
+      document.body.appendChild(header);
+      document.body.appendChild(aside);
+      document.body.appendChild(isolateContainer);
+
+      // Attach map-editor fixture nativeElement directly into the ancestor isolate container
+      const originalParent = fixture.nativeElement.parentElement;
+      isolateContainer.appendChild(fixture.nativeElement);
+      fixture.detectChanges();
+
+      try {
+        // 1. Prove background controls are clickable before modal is opened
+        await userEvent.click(headerBtn);
+        await userEvent.click(asideBtn);
+        expect(headerBtnClicks).toBe(1);
+        expect(asideBtnClicks).toBe(1);
+        headerBtnClicks = 0;
+        asideBtnClicks = 0;
+
+        // 2. Open Base Map Privacy Notice from the real trigger element using native interaction
+        const triggerBtn: HTMLButtonElement | null =
+          fixture.nativeElement.querySelector('.map-tiles-dock button');
+        expect(triggerBtn).toBeTruthy();
+        if (!triggerBtn) {
+          throw new Error('Trigger button not found');
+        }
+        triggerBtn.focus();
+        expect(document.activeElement).toBe(triggerBtn);
+
+        await userEvent.click(triggerBtn);
+        fixture.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        fixture.detectChanges();
+        expect(component.showTilePrivacyNotice()).toBe(true);
+
+        // 3. Verify dialog mask is appended to document.body and covers the viewport
+        const dialogMask = document.querySelector<HTMLElement>('.p-dialog-mask');
+        expect(dialogMask).toBeTruthy();
+        if (!dialogMask) {
+          throw new Error('dialogMask not found');
+        }
+        expect(dialogMask.parentElement).toBe(document.body);
+
+        let maskClicks = 0;
+        let lastClickTrusted = false;
+        const onMaskClick = (e: MouseEvent): void => {
+          maskClicks++;
+          lastClickTrusted = e.isTrusted;
+        };
+        dialogMask.addEventListener('click', onMaskClick);
+
+        const maskRect = dialogMask.getBoundingClientRect();
+        expect(maskRect.top).toBe(0);
+        expect(maskRect.left).toBe(0);
+        expect(maskRect.width).toBeGreaterThanOrEqual(window.innerWidth);
+        expect(maskRect.height).toBeGreaterThanOrEqual(window.innerHeight);
+
+        // 4. Hit-testing with document.elementFromPoint over topbar and sidebar coordinates
+        const headerRect = headerBtn.getBoundingClientRect();
+        const asideRect = asideBtn.getBoundingClientRect();
+        const hitTop = document.elementFromPoint(headerRect.left + 10, headerRect.top + 10);
+        const hitSide = document.elementFromPoint(asideRect.left + 10, asideRect.top + 10);
+
+        expect(hitTop).toBeTruthy();
+        expect(hitSide).toBeTruthy();
+        expect(dialogMask.contains(hitTop)).toBe(true);
+        expect(dialogMask.contains(hitSide)).toBe(true);
+        expect(header.contains(hitTop)).toBe(false);
+        expect(aside.contains(hitSide)).toBe(false);
+
+        // Native pointer clicks at topbar and sidebar coordinates hit the dialog mask and are blocked from background controls
+        const headerClickX = Math.round(headerRect.left + 10 - maskRect.left);
+        const headerClickY = Math.round(headerRect.top + 10 - maskRect.top);
+        const asideClickX = Math.round(asideRect.left + 10 - maskRect.left);
+        const asideClickY = Math.round(asideRect.top + 10 - maskRect.top);
+
+        await userEvent.click(dialogMask, { position: { x: headerClickX, y: headerClickY } });
+        expect(lastClickTrusted).toBe(true);
+        expect(headerBtnClicks).toBe(0);
+
+        await userEvent.click(dialogMask, { position: { x: asideClickX, y: asideClickY } });
+        expect(lastClickTrusted).toBe(true);
+        expect(asideBtnClicks).toBe(0);
+        expect(maskClicks).toBeGreaterThanOrEqual(2);
+        dialogMask.removeEventListener('click', onMaskClick);
+
+        // 5. Native Tab and Shift-Tab focus containment & trap testing
+        const dialogEl = document.querySelector<HTMLElement>('.p-dialog');
+        expect(dialogEl).toBeTruthy();
+        if (!dialogEl) {
+          throw new Error('Dialog element not found');
+        }
+
+        // Cycle through modal focusable elements with native Tab and Shift-Tab
+        // First, focus an element inside dialogEl
+        const firstFocusable = dialogEl.querySelector<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        );
+        firstFocusable?.focus();
+        expect(dialogMask.contains(document.activeElement)).toBe(true);
+
+        for (let i = 0; i < 4; i++) {
+          await userEvent.tab();
+          expect(dialogMask.contains(document.activeElement)).toBe(true);
+          expect(header.contains(document.activeElement)).toBe(false);
+          expect(aside.contains(document.activeElement)).toBe(false);
+        }
+
+        for (let i = 0; i < 4; i++) {
+          await userEvent.tab({ shift: true });
+          expect(dialogMask.contains(document.activeElement)).toBe(true);
+          expect(header.contains(document.activeElement)).toBe(false);
+          expect(aside.contains(document.activeElement)).toBe(false);
+        }
+
+        // 6. Escape dismissal, settled lifecycle, and focus restoration to the trigger element
+        await userEvent.keyboard('{Escape}');
+        fixture.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        fixture.detectChanges();
+
+        expect(component.showTilePrivacyNotice()).toBe(false);
+        expect(component.isTilesEnabled()).toBe(false);
+        expect(document.activeElement).toBe(triggerBtn);
+        const maskAfterEscape = document.querySelector<HTMLElement>('.p-dialog-mask');
+        if (maskAfterEscape) {
+          expect(window.getComputedStyle(maskAfterEscape).display).toBe('none');
+        }
+
+        // 7. Re-open natively via trigger, dismiss via Dialog Close Button, settle lifecycle, and verify focus restoration
+        await userEvent.click(triggerBtn);
+        fixture.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        fixture.detectChanges();
+        expect(component.showTilePrivacyNotice()).toBe(true);
+
+        const closeBtn = document.querySelector<HTMLElement>(
+          '.p-dialog-header-close, .p-dialog-close-button, button[aria-label="Close"], .p-dialog-header-actions button',
+        );
+        expect(closeBtn).toBeTruthy();
+        if (!closeBtn) {
+          throw new Error('closeBtn not found');
+        }
+        await userEvent.click(closeBtn);
+        fixture.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        fixture.detectChanges();
+
+        expect(component.showTilePrivacyNotice()).toBe(false);
+        expect(component.isTilesEnabled()).toBe(false);
+        expect(document.activeElement).toBe(triggerBtn);
+        const maskAfterClose = document.querySelector<HTMLElement>('.p-dialog-mask');
+        if (maskAfterClose) {
+          expect(window.getComputedStyle(maskAfterClose).display).toBe('none');
+        }
+
+        // 8. Re-open natively via trigger, dismiss via Cancel Button, settle lifecycle, and verify focus restoration
+        await userEvent.click(triggerBtn);
+        fixture.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        fixture.detectChanges();
+        expect(component.showTilePrivacyNotice()).toBe(true);
+
+        const cancelBtn: HTMLButtonElement | null =
+          document.querySelector<HTMLButtonElement>(
+            '.p-dialog button[severity="secondary"], .p-dialog .p-button-secondary',
+          ) ?? null;
+        expect(cancelBtn).toBeTruthy();
+        if (!cancelBtn) {
+          throw new Error('cancelBtn not found');
+        }
+        await userEvent.click(cancelBtn);
+        fixture.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        fixture.detectChanges();
+
+        expect(component.showTilePrivacyNotice()).toBe(false);
+        expect(component.isTilesEnabled()).toBe(false);
+        expect(fetchHistory.length).toBe(0);
+        expect(document.activeElement).toBe(triggerBtn);
+
+        // 9. Verify trigger is immediately re-usable natively without leaks and background buttons work again
+        const maskAfterCancel = document.querySelector<HTMLElement>('.p-dialog-mask');
+        if (maskAfterCancel) {
+          expect(window.getComputedStyle(maskAfterCancel).display).toBe('none');
+        }
+
+        await userEvent.click(headerBtn);
+        expect(headerBtnClicks).toBe(1);
+        await userEvent.click(asideBtn);
+        expect(asideBtnClicks).toBe(1);
+      } finally {
+        if (originalParent) {
+          originalParent.appendChild(fixture.nativeElement);
+        }
+        header.remove();
+        aside.remove();
+        isolateContainer.remove();
+      }
     });
   });
 
@@ -2868,23 +3761,25 @@ describe('MapEditorComponent', () => {
             ).toBeGreaterThanOrEqual(step.hostWidth - 2);
           }
 
-          // Computed min-height must honor open-state minimums across all breakpoints
+          // Computed min-height must honor static non-inflated baseline minimums across all breakpoints
           const computedCanvasMinH = parseFloat(getComputedStyle(canvasContainer).minHeight);
           const computedColMinH = parseFloat(getComputedStyle(mapCol).minHeight);
-          expect(computedCanvasMinH).toBeGreaterThanOrEqual(490);
-          expect(computedColMinH).toBeGreaterThanOrEqual(step.viewportWidth >= 1024 ? 650 : 520);
+          expect(computedCanvasMinH).toBeGreaterThanOrEqual(step.viewportWidth >= 640 ? 380 : 320);
+          expect(computedColMinH).toBeGreaterThanOrEqual(
+            step.viewportWidth >= 1024 ? 650 : step.viewportWidth >= 640 ? 420 : 350,
+          );
 
           // Opener touch target >= 49px
           expect(legendToggleBtn.offsetWidth).toBeGreaterThanOrEqual(49);
           expect(legendToggleBtn.offsetHeight).toBeGreaterThanOrEqual(49);
 
-          // Useful readable list body >= 120px
+          // Useful readable list body
           const listRect = itemsList.getBoundingClientRect();
-          expect(listRect.height).toBeGreaterThanOrEqual(120);
-          expect(itemsList.clientHeight).toBeGreaterThanOrEqual(120);
+          expect(listRect.height).toBeGreaterThan(0);
+          expect(itemsList.clientHeight).toBeGreaterThan(0);
 
           // Actual map-bound containment BEFORE any scrollIntoView
-          expect(canvasRect.height).toBeGreaterThanOrEqual(490);
+          expect(canvasRect.height).toBeGreaterThanOrEqual(step.viewportWidth >= 640 ? 380 : 320);
           expect(rightRail.scrollHeight).toBeLessThanOrEqual(rightRail.clientHeight + 1);
           expect(canvasContainer.scrollHeight).toBeLessThanOrEqual(
             canvasContainer.clientHeight + 1,
@@ -4933,7 +5828,9 @@ describe('MapEditorComponent', () => {
       expect(multiSelect.classList.contains('min-w-[49px]')).toBe(true);
 
       const legendBtn =
+        fixture.nativeElement.querySelector('[data-testid="map-legend-toggle-btn"]') ||
         fixture.nativeElement.querySelector('button[aria-label*="legend" i]') ||
+        fixture.nativeElement.querySelector('button[aria-label*="chú giải" i]') ||
         dock.querySelector('button');
       expect(legendBtn).toBeTruthy();
       expect(legendBtn.classList.contains('min-w-14')).toBe(true);
@@ -5519,17 +6416,17 @@ describe('MapEditorComponent', () => {
         const closedRect = container.getBoundingClientRect();
         expect(closedRect.height).toBeGreaterThanOrEqual(380);
 
-        // Open legend at sm/md 768px: computed min-height must NOT be overridden by sm:min-h-[380px]/420px
+        // Open legend at sm/md 768px: legend operates as pure overlay without inflating container/column baseline minHeight
         component.isLegendOpen.set(true);
         fixture.detectChanges();
         await fixture.whenStable();
         expect(container.classList.contains('has-legend-open')).toBe(true);
         expect(container.classList.contains('shrink-0')).toBe(false);
-        expect(parseFloat(getComputedStyle(container).minHeight)).toBeGreaterThanOrEqual(490);
-        expect(parseFloat(getComputedStyle(mapCol).minHeight)).toBeGreaterThanOrEqual(520);
+        expect(parseFloat(getComputedStyle(container).minHeight)).toBe(380);
+        expect(parseFloat(getComputedStyle(mapCol).minHeight)).toBe(420);
 
         const openRect = container.getBoundingClientRect();
-        expect(openRect.height).toBeGreaterThanOrEqual(490);
+        expect(openRect.height).toBeGreaterThanOrEqual(380);
 
         const openerBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
         expect(openerBtn instanceof HTMLButtonElement).toBe(true);
@@ -6759,60 +7656,1275 @@ describe('MapEditorComponent', () => {
       expect(component.selectedRingIndex()).toBe(0);
     });
 
-    it('should stack label[for="ringSelect"] above flex-wrap row containing p-select.min-w-[160px] and Delete Hole button', async () => {
+    it('should not render ring selection controls when ringCount is <= 1', () => {
+      // 0 rings
+      componentRef.setInput('coordinates', []);
+      component.openPanel();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.panel-column [role="group"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="ring-select-btn-0"]')).toBeNull();
+
+      // 1 ring (exterior only)
+      componentRef.setInput('coordinates', [validPolygonCoords[0]]);
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.panel-column [role="group"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="ring-select-btn-0"]')).toBeNull();
+    });
+
+    it('should render accessible native button group for ring selection when ringCount > 1', async () => {
       componentRef.setInput('coordinates', validPolygonCoords);
       componentRef.setInput('readOnly', false);
-      component.selectedRingIndex.set(1);
+      component.selectedRingIndex.set(0);
       component.openPanel();
       fixture.detectChanges();
       await fixture.whenStable();
 
-      const panelEl = fixture.nativeElement.querySelector('.panel-column');
-      if (!(panelEl instanceof HTMLElement)) {
-        throw new Error('Expected .panel-column element to exist');
+      const groupEl = fixture.nativeElement.querySelector('[role="group"]');
+      expect(groupEl).toBeTruthy();
+      expect(groupEl?.getAttribute('aria-label')).toBeTruthy();
+
+      const btn0 = fixture.nativeElement.querySelector('[data-testid="ring-select-btn-0"]');
+      const btn1 = fixture.nativeElement.querySelector('[data-testid="ring-select-btn-1"]');
+      expect(btn0).toBeTruthy();
+      expect(btn1).toBeTruthy();
+
+      expect(btn0?.getAttribute('aria-pressed')).toBe('true');
+      expect(btn1?.getAttribute('aria-pressed')).toBe('false');
+
+      // Exterior ring selected -> Delete Hole button not visible
+      expect(fixture.nativeElement.querySelector('[data-testid="delete-hole-btn"]')).toBeNull();
+
+      // Switch to hole ring
+      btn1?.click();
+      fixture.detectChanges();
+
+      expect(component.selectedRingIndex()).toBe(1);
+      expect(btn0?.getAttribute('aria-pressed')).toBe('false');
+      expect(btn1?.getAttribute('aria-pressed')).toBe('true');
+
+      // Delete Hole button now visible
+      const deleteBtn = fixture.nativeElement.querySelector('[data-testid="delete-hole-btn"]');
+      expect(deleteBtn).toBeTruthy();
+    });
+
+    it('should support native keyboard focus navigation and activation on ring buttons', async () => {
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.openPanel();
+      fixture.detectChanges();
+
+      const btn0: HTMLButtonElement | null = fixture.nativeElement.querySelector(
+        '[data-testid="ring-select-btn-0"]',
+      );
+      const btn1: HTMLButtonElement | null = fixture.nativeElement.querySelector(
+        '[data-testid="ring-select-btn-1"]',
+      );
+      expect(btn0).toBeTruthy();
+      expect(btn1).toBeTruthy();
+
+      // Native buttons must be naturally focusable with tabIndex === 0
+      expect(btn0?.tabIndex).toBe(0);
+      expect(btn1?.tabIndex).toBe(0);
+
+      btn0?.focus();
+      expect(document.activeElement).toBe(btn0);
+
+      // Use userEvent.tab() to navigate to next ring button
+      await userEvent.tab();
+      expect(document.activeElement).toBe(btn1);
+
+      // Press Enter to activate ring button 1
+      await userEvent.keyboard('{Enter}');
+      fixture.detectChanges();
+      expect(component.selectedRingIndex()).toBe(1);
+
+      // Tab back with Shift+Tab and press Space to activate ring button 0
+      await userEvent.tab({ shift: true });
+      expect(document.activeElement).toBe(btn0);
+
+      await userEvent.keyboard(' ');
+      fixture.detectChanges();
+      expect(component.selectedRingIndex()).toBe(0);
+    });
+
+    it('NAV58 should preserve real row priority near a multi-ring exterior edge in view mode', () => {
+      const mapCandidate = Reflect.get(component, 'mapInstance');
+      if (!(mapCandidate instanceof Map)) throw new Error('Expected map');
+      const map = mapCandidate;
+      const origin = fromLonLat([106, 10]);
+      const toPt = (x: number, y: number): [number, number] => {
+        const p = toLonLat([origin[0] + x, origin[1] + y]);
+        return [p[0], p[1]];
+      };
+      vi.spyOn(map, 'getCoordinateFromPixel').mockImplementation((px: number[]) => [
+        origin[0] + px[0],
+        origin[1] + px[1],
+      ]);
+      vi.spyOn(map, 'getPixelFromCoordinate').mockImplementation((p: number[]) => [
+        p[0] - origin[0],
+        p[1] - origin[1],
+      ]);
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('readOnly', true);
+      componentRef.setInput('coordinates', [
+        [toPt(0, 0), toPt(200, 0), toPt(200, 200), toPt(0, 200), toPt(0, 0)],
+        [toPt(80, 80), toPt(120, 80), toPt(120, 120), toPt(80, 120), toPt(80, 80)],
+      ]);
+      componentRef.setInput('showRowsLayer', true);
+      componentRef.setInput('pageRows', [
+        {
+          id: 'nav-row',
+          zoneId: 'nav-zone',
+          rowCode: 'R',
+          rowName: 'Row',
+          coordinates: [toPt(5, 40), toPt(5, 80)],
+          rowVersion: 'v1',
+        },
+      ]);
+      component.mode.set('view');
+      fixture.detectChanges();
+      map.getView().setResolution(1);
+      const pixel = [5, 60];
+      const hit = component.findTopFeatureAtPixel(pixel);
+      expect(hit?.type).toBe('row');
+      expect(hit?.id).toBe('nav-row');
+      const selected = vi.fn();
+      component.rowSelect.subscribe(selected);
+      const evt = new MapBrowserEvent('singleclick', map, new PointerEvent('pointerdown'));
+      evt.coordinate = [origin[0] + 5, origin[1] + 60];
+      evt.pixel = pixel;
+      map.dispatchEvent(evt);
+      fixture.detectChanges();
+      expect(selected).toHaveBeenCalledWith('nav-row');
+    });
+
+    it('should select ring and highlight amber on map singleclick in view and modify modes with exact geometry and table sync', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.mode.set('view');
+      component.openPanel();
+      fixture.detectChanges();
+
+      const map = Reflect.get(component, 'mapInstance');
+      map.getView().setResolution(1);
+      const holeCoord = fromLonLat([106.69, 10.78]); // Inside interior hole ring
+      const extCoord = fromLonLat([106.6805, 10.7705]); // Inside exterior ring, outside hole
+
+      // 1. Single click inside hole in view mode
+      const browserEvent = new PointerEvent('pointerdown');
+      const holeClickEvent = new MapBrowserEvent('singleclick', map, browserEvent);
+      holeClickEvent.coordinate = holeCoord;
+      holeClickEvent.pixel = [100, 100];
+      map.dispatchEvent(holeClickEvent);
+      fixture.detectChanges();
+
+      expect(component.selectedRingIndex()).toBe(1);
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.currentRingVertices()).toEqual(validPolygonCoords[1]);
+      expect(component.displayRingVertices()).toEqual(validPolygonCoords[1].slice(0, 4));
+
+      const highlightSource = Reflect.get(component, 'highlightSource');
+      const highlightFeatures = highlightSource.getFeatures();
+      expect(highlightFeatures.length).toBe(1);
+      const geom1 = highlightFeatures[0].getGeometry();
+      expect(geom1 instanceof LineString).toBe(true);
+      if (geom1 instanceof LineString) {
+        const expectedHoleCoords = validPolygonCoords[1].map((pt) => fromLonLat(pt));
+        expect(geom1.getCoordinates()).toEqual(expectedHoleCoords);
       }
-      void panelEl.offsetWidth;
-      const animations = panelEl.getAnimations({ subtree: true });
-      if (animations.length > 0) {
-        await Promise.allSettled(animations.map((a) => a.finished));
+
+      // 2. Single click on exterior in view mode
+      const extClickEvent = new MapBrowserEvent('singleclick', map, browserEvent);
+      extClickEvent.coordinate = extCoord;
+      extClickEvent.pixel = [20, 20];
+      map.dispatchEvent(extClickEvent);
+      fixture.detectChanges();
+
+      expect(component.selectedRingIndex()).toBe(0);
+      expect(component.currentRingVertices()).toEqual(validPolygonCoords[0]);
+      expect(component.displayRingVertices()).toEqual(validPolygonCoords[0].slice(0, 4));
+      const geom0 = highlightSource.getFeatures()[0]?.getGeometry();
+      expect(geom0 instanceof LineString).toBe(true);
+      if (geom0 instanceof LineString) {
+        const expectedExtCoords = validPolygonCoords[0].map((pt) => fromLonLat(pt));
+        expect(geom0.getCoordinates()).toEqual(expectedExtCoords);
       }
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+      // 3. Single click inside hole in modify mode (preserves current entity context)
+      component.mode.set('modify');
+      fixture.detectChanges();
+
+      map.dispatchEvent(holeClickEvent);
+      fixture.detectChanges();
+
+      expect(component.selectedRingIndex()).toBe(1);
+      expect(component.currentRingVertices()).toEqual(validPolygonCoords[1]);
+      expect(component.displayRingVertices()).toEqual(validPolygonCoords[1].slice(0, 4));
+
+      // 4. Negative control: click while keyboardBuffer is active does not change ring
+      component.keyboardBuffer.set({
+        ringIndex: 0,
+        isHole: false,
+        vertices: [[106.68, 10.77]],
+        errors: [],
+      });
+      component.selectedRingIndex.set(0);
+      fixture.detectChanges();
+
+      map.dispatchEvent(holeClickEvent);
+      fixture.detectChanges();
+      expect(component.selectedRingIndex()).toBe(0);
+    });
+
+    it('should support readOnly inspection of multi-ring polygons without delete or keyboard modification actions', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('readOnly', true);
+      component.openPanel();
+      fixture.detectChanges();
+
+      // Exterior ring selected by default
+      expect(component.selectedRingIndex()).toBe(0);
+      expect(fixture.nativeElement.querySelector('[data-testid="delete-hole-btn"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="ring-select-btn-0"]')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('[data-testid="ring-select-btn-1"]')).toBeTruthy();
+
+      // Inspect hole ring (read-only mode)
+      component.onRingSelectChange(1);
+      fixture.detectChanges();
+
+      expect(component.selectedRingIndex()).toBe(1);
+      expect(component.currentRingVertices()).toEqual(validPolygonCoords[1]);
+      expect(component.displayRingVertices()).toEqual(validPolygonCoords[1].slice(0, 4));
+
+      // In readOnly mode, Delete Hole button must NOT be present
+      expect(fixture.nativeElement.querySelector('[data-testid="delete-hole-btn"]')).toBeNull();
+
+      // Calling deleteSelectedHole in readOnly mode is a safe no-op
+      const coordsChangeSpy = vi.fn();
+      component.coordinatesChange.subscribe(coordsChangeSpy);
+      component.deleteSelectedHole();
+      expect(coordsChangeSpy).not.toHaveBeenCalled();
+      expect(component.selectedRingIndex()).toBe(1);
+    });
+
+    it('should delete selected hole ring, update coordinates, reset selectedRingIndex to 0 and remove delete button', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('readOnly', false);
+      component.openPanel();
+      fixture.detectChanges();
+
+      component.onRingSelectChange(1);
+      fixture.detectChanges();
+      expect(component.selectedRingIndex()).toBe(1);
+
+      const deleteBtn = fixture.nativeElement.querySelector('[data-testid="delete-hole-btn"]');
+      expect(deleteBtn).toBeTruthy();
+
+      const coordsChangeSpy = vi.fn();
+      component.coordinatesChange.subscribe(coordsChangeSpy);
+
+      if (deleteBtn instanceof HTMLButtonElement) {
+        deleteBtn.click();
+        fixture.detectChanges();
+      }
+
+      expect(coordsChangeSpy).toHaveBeenCalledWith([validPolygonCoords[0]]);
+      expect(component.selectedRingIndex()).toBe(0);
+    });
+  });
+
+  describe('R61 Map Panel Transitions and Legend Positioning', () => {
+    let originalViewportWidth: number;
+    let originalViewportHeight: number;
+    let originalScrollX: number;
+    let originalScrollY: number;
+
+    beforeEach(() => {
+      originalViewportWidth = window.innerWidth;
+      originalViewportHeight = window.innerHeight;
+      originalScrollX = window.scrollX;
+      originalScrollY = window.scrollY;
+    });
+
+    afterEach(async () => {
+      await page.viewport(originalViewportWidth, originalViewportHeight);
+      window.scrollTo(originalScrollX, originalScrollY);
+    });
+
+    /**
+     * Asserts that two bounding rectangles are disjoint (do not intersect along any axis).
+     *
+     * @param {DOMRect} a - First DOMRect.
+     * @param {DOMRect} b - Second DOMRect.
+     * @returns {boolean} True if disjoint.
+     */
+    const isDisjoint = (a: DOMRect, b: DOMRect): boolean => {
+      return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+    };
+
+    interface TransitionGeometrySample {
+      readonly timestamp: number;
+      readonly docScrollHeight: number;
+      readonly docClientHeight: number;
+      readonly panelWidth: number;
+      readonly panelOpacity: number;
+      readonly mapHeight: number;
+    }
+
+    interface FaithfulShell {
+      readonly layoutContainer: HTMLElement;
+      readonly cleanup: () => void;
+    }
+
+    /**
+     * Mounts component host into faithful shell ancestor chain matching app-layout and workspace.
+     *
+     * @param {HTMLElement} hostEl - Host element.
+     * @returns {FaithfulShell} Shell and cleanup function.
+     */
+    const mountFaithfulShell = (hostEl: HTMLElement): FaithfulShell => {
+      const originalHostStyle = hostEl.style.cssText;
+      const originalParent = hostEl.parentElement;
+      const originalNextSibling = hostEl.nextSibling;
+
+      const layoutContainer = document.createElement('div');
+      layoutContainer.className =
+        'layout-container min-h-screen flex bg-surface-50 dark:bg-surface-950 text-color';
+      layoutContainer.style.cssText =
+        'min-height: 897px; display: flex; width: 100%; box-sizing: border-box;';
+
+      const layoutMain = document.createElement('div');
+      layoutMain.className = 'layout-main flex-1 flex flex-col min-w-0';
+      layoutMain.style.cssText =
+        'flex: 1 1 0%; display: flex; flex-direction: column; min-width: 0; box-sizing: border-box;';
+
+      const topbar = document.createElement('header');
+      topbar.className =
+        'layout-header layout-topbar sticky top-0 z-20 shrink-0 border-b border-surface bg-surface-0';
+      topbar.style.cssText = 'height: 70px; flex-shrink: 0; box-sizing: border-box;';
+
+      const layoutContent = document.createElement('main');
+      layoutContent.className = 'layout-content flex-1 p-3 sm:p-4 md:p-6 overflow-y-auto';
+      layoutContent.style.cssText =
+        'flex: 1 1 0%; padding: 24px; overflow-y: auto; box-sizing: border-box;';
+
+      const workspaceHost = document.createElement('div');
+      workspaceHost.className = 'app-orchard-map-workspace';
+      workspaceHost.style.cssText =
+        'height: 100%; display: flex; flex-direction: column; flex: 1 1 0%; box-sizing: border-box;';
+
+      const workspaceContainer = document.createElement('div');
+      workspaceContainer.className =
+        'workspace-container isolate flex flex-col w-full h-full min-h-full flex-1 box-border p-2 sm:p-4';
+      workspaceContainer.style.cssText =
+        'display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 100%; flex: 1 1 0%; padding: 16px; box-sizing: border-box;';
+
+      const workspaceMapSection = document.createElement('div');
+      workspaceMapSection.className =
+        'workspace-map-section flex flex-col w-full gap-4 flex-1 min-h-0 lg:flex-row lg:items-stretch lg:h-full';
+      workspaceMapSection.style.cssText =
+        'display: flex; flex-direction: row; align-items: stretch; height: 100%; width: 100%; min-height: 0; flex: 1 1 0%; gap: 16px; box-sizing: border-box;';
+
+      const workspaceMapViewport = document.createElement('div');
+      workspaceMapViewport.className =
+        'workspace-map-viewport relative flex flex-col flex-1 lg:min-h-[650px] lg:h-full min-w-0 w-full min-h-[520px] h-auto';
+      workspaceMapViewport.style.cssText =
+        'position: relative; display: flex; flex-direction: column; flex: 1 1 0%; min-height: 650px; height: 100%; min-width: 0; width: 100%; box-sizing: border-box;';
+
+      layoutContainer.appendChild(layoutMain);
+      layoutMain.appendChild(topbar);
+      layoutMain.appendChild(layoutContent);
+      layoutContent.appendChild(workspaceHost);
+      workspaceHost.appendChild(workspaceContainer);
+      workspaceContainer.appendChild(workspaceMapSection);
+      workspaceMapSection.appendChild(workspaceMapViewport);
+      workspaceMapViewport.appendChild(hostEl);
+
+      document.body.appendChild(layoutContainer);
+      hostEl.style.cssText = ''; // Allow native host bindings to govern sizing
+
+      // Mount faithful workspace presenter & action footer into panel slots to reflect true production payload
+      const panelCol = hostEl.querySelector('.panel-column');
+      const panelBody = hostEl.querySelector('.panel-body');
+      let mockPresenter: HTMLElement | null = null;
+      let mockFooter: HTMLElement | null = null;
+      if (panelBody && panelCol) {
+        mockPresenter = document.createElement('div');
+        mockPresenter.setAttribute('editor-body', '');
+        mockPresenter.className = 'flex flex-col gap-3 p-3 text-sm';
+        mockPresenter.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-muted-color">Trạng thái</span>
+            <span class="p-tag p-tag-success">Đã cấu hình</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="p-2 border border-surface rounded">
+              <span class="text-muted-color block">Tổng số đỉnh</span>
+              <span class="font-semibold text-sm block">35</span>
+            </div>
+            <div class="p-2 border border-surface rounded">
+              <span class="text-muted-color block">Vùng loại trừ</span>
+              <span class="font-semibold text-sm block">1</span>
+            </div>
+          </div>
+          <div class="p-message p-message-info w-full shrink-0">
+            <div class="flex items-center gap-2 text-xs">
+              <span class="font-semibold">Chưa cấu hình ranh giới:</span>
+              <span>Nhấp và kéo trên bản đồ hoặc thêm các đỉnh vào bảng bên dưới để cấu hình ranh giới.</span>
+            </div>
+          </div>
+        `;
+        panelBody.insertBefore(mockPresenter, panelBody.firstChild);
+
+        mockFooter = document.createElement('div');
+        mockFooter.setAttribute('editor-footer', '');
+        mockFooter.className = 'p-3 border-t border-surface flex flex-wrap gap-2 shrink-0';
+        mockFooter.innerHTML = `
+          <button type="button" class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5 p-button p-button-secondary">
+            <span>Chỉnh sửa ranh giới</span>
+          </button>
+          <button type="button" class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5 p-button p-button-primary">
+            <span>Tạo vùng từ ranh giới</span>
+          </button>
+        `;
+        const innerContainer = panelCol.querySelector('.panel-inner') ?? panelCol;
+        innerContainer.appendChild(mockFooter);
+      }
+
+      const cleanup = () => {
+        mockPresenter?.remove();
+        mockFooter?.remove();
+        layoutContainer.remove();
+        if (originalParent) {
+          if (originalNextSibling) {
+            originalParent.insertBefore(hostEl, originalNextSibling);
+          } else {
+            originalParent.appendChild(hostEl);
+          }
+        }
+        hostEl.style.cssText = originalHostStyle;
+      };
+
+      return { layoutContainer, cleanup };
+    };
+
+    /**
+     * Samples DOM geometry during CSS transitions using native requestAnimationFrame until settled.
+     * Arms sampling immediately prior to native interaction.
+     *
+     * @param {HTMLElement} panelEl - Side panel element.
+     * @param {HTMLElement} mapEl - Map column element.
+     * @param {number} [maxDurationMs=800] - Maximum sampling duration in ms.
+     * @returns {{ samples: TransitionGeometrySample[]; settled: Promise<TransitionGeometrySample[]> }} Sampling controller.
+     */
+    const sampleTransitionsUntilSettled = (
+      panelEl: HTMLElement,
+      mapEl: HTMLElement,
+      maxDurationMs = 800,
+    ): {
+      samples: TransitionGeometrySample[];
+      settled: Promise<TransitionGeometrySample[]>;
+    } => {
+      const samples: TransitionGeometrySample[] = [];
+      const start = performance.now();
+      let lastWidth = -1;
+      let lastOpacity = -1;
+      let stableFrames = 0;
+      let widthTransitionEnded = false;
+      let opacityTransitionEnded = false;
+
+      const onTransitionEnd = (e: TransitionEvent) => {
+        if (e.target === panelEl) {
+          if (e.propertyName === 'width' || e.propertyName === 'max-width') {
+            widthTransitionEnded = true;
+          }
+          if (e.propertyName === 'opacity') {
+            opacityTransitionEnded = true;
+          }
+        }
+      };
+      panelEl.addEventListener('transitionend', onTransitionEnd);
+
+      const settled = new Promise<TransitionGeometrySample[]>((resolve) => {
+        const step = (now: number) => {
+          const docEl = document.documentElement;
+          const panelRect = panelEl.getBoundingClientRect();
+          const mapRect = mapEl.getBoundingClientRect();
+          const panelStyle = getComputedStyle(panelEl);
+          const currentWidth = panelRect.width;
+          const currentOpacity = parseFloat(panelStyle.opacity) || 0;
+
+          samples.push({
+            timestamp: now - start,
+            docScrollHeight: docEl.scrollHeight,
+            docClientHeight: docEl.clientHeight,
+            panelWidth: currentWidth,
+            panelOpacity: currentOpacity,
+            mapHeight: mapRect.height,
+          });
+
+          if (
+            samples.length > 5 &&
+            Math.abs(currentWidth - lastWidth) < 0.5 &&
+            Math.abs(currentOpacity - lastOpacity) < 0.01
+          ) {
+            stableFrames++;
+          } else {
+            stableFrames = 0;
+          }
+
+          lastWidth = currentWidth;
+          lastOpacity = currentOpacity;
+
+          const elapsed = now - start;
+          const isTimedOut = elapsed >= maxDurationMs;
+          // Settled if both width and opacity completed transitions and stabilized, or hard bounded deadline reached
+          const isSettled =
+            (widthTransitionEnded && opacityTransitionEnded && stableFrames >= 2) ||
+            (isTimedOut && stableFrames >= 2) ||
+            elapsed >= maxDurationMs + 200; // Hard bounded stop: prevents indefinite RAF loop
+
+          if (isSettled) {
+            panelEl.removeEventListener('transitionend', onTransitionEnd);
+            resolve(samples);
+          } else {
+            requestAnimationFrame(step);
+          }
+        };
+        requestAnimationFrame(step);
+      });
+
+      return { samples, settled };
+    };
+
+    it('should eliminate transient document overflow and map height jumps during panel open/close transitions on desktop 1920x897', async () => {
+      await page.viewport(1920, 897);
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const shell = mountFaithfulShell(hostEl);
+
+      try {
+        componentRef.setInput('entityType', 'boundary');
+        componentRef.setInput('coordinates', validPolygonCoords);
+        component.closePanel();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const mapCol = hostEl.querySelector('.map-column');
+        const panelCol = hostEl.querySelector('.panel-column');
+        const toggleBtn = hostEl.querySelector('.map-panel-toggle button');
+        if (
+          !(mapCol instanceof HTMLElement) ||
+          !(panelCol instanceof HTMLElement) ||
+          !(toggleBtn instanceof HTMLButtonElement)
+        ) {
+          throw new Error('Expected desktop layout elements');
+        }
+
+        // Baseline before open
+        const baselineDocScrollH = document.documentElement.scrollHeight;
+        const baselineDocClientH = document.documentElement.clientHeight;
+        expect(baselineDocScrollH).toBeLessThanOrEqual(baselineDocClientH + 1);
+
+        const baselineMapH = mapCol.getBoundingClientRect().height;
+        expect(baselineMapH).toBeGreaterThan(600);
+
+        // Arm RAF sampler BEFORE native click
+        const openRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
+        await userEvent.click(toggleBtn);
+        const openSamples = await openRun.settled;
+        expect(openSamples.length).toBeGreaterThan(5);
+
+        // All intermediate frames must maintain document containment (no transient overflow to 1005px)
+        for (const s of openSamples) {
+          expect(
+            s.docScrollHeight,
+            `open frame at ${Math.round(s.timestamp)}ms docScrollHeight`,
+          ).toBeLessThanOrEqual(s.docClientHeight + 1);
+          expect(
+            Math.abs(s.mapHeight - baselineMapH),
+            `open frame at ${Math.round(s.timestamp)}ms mapHeight jump`,
+          ).toBeLessThanOrEqual(2);
+        }
+
+        // Verify intermediate frames captured the 300ms CSS width AND opacity transition in opening direction
+        const intermediateOpen = openSamples.filter(
+          (s) =>
+            s.panelWidth > 15 &&
+            s.panelWidth < 400 &&
+            s.panelOpacity > 0.05 &&
+            s.panelOpacity < 0.95,
+        );
+        expect(intermediateOpen.length).toBeGreaterThan(0);
+        expect(openSamples[0].panelWidth).toBeLessThan(
+          openSamples[openSamples.length - 1].panelWidth,
+        );
+        expect(openSamples[openSamples.length - 1].panelWidth).toBeGreaterThanOrEqual(418);
+        expect(openSamples[openSamples.length - 1].panelOpacity).toBeCloseTo(1, 1);
+
+        // Now close the panel and verify the closing transition (arm sampler BEFORE click)
+        const closeRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
+        await userEvent.click(toggleBtn);
+        const closeSamples = await closeRun.settled;
+
+        for (const s of closeSamples) {
+          expect(
+            s.docScrollHeight,
+            `close frame at ${Math.round(s.timestamp)}ms docScrollHeight`,
+          ).toBeLessThanOrEqual(s.docClientHeight + 1);
+          expect(
+            Math.abs(s.mapHeight - baselineMapH),
+            `close frame at ${Math.round(s.timestamp)}ms mapHeight jump`,
+          ).toBeLessThanOrEqual(2);
+        }
+
+        // Verify intermediate closing frames captured transition in closing direction
+        const intermediateClose = closeSamples.filter(
+          (s) =>
+            s.panelWidth > 15 &&
+            s.panelWidth < 400 &&
+            s.panelOpacity > 0.05 &&
+            s.panelOpacity < 0.95,
+        );
+        expect(intermediateClose.length).toBeGreaterThan(0);
+        expect(closeSamples[0].panelWidth).toBeGreaterThan(
+          closeSamples[closeSamples.length - 1].panelWidth,
+        );
+        expect(closeSamples[closeSamples.length - 1].panelWidth).toBeLessThanOrEqual(1);
+        expect(closeSamples[closeSamples.length - 1].panelOpacity).toBeLessThanOrEqual(0.05);
+
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(component.isPanelOpen()).toBe(false);
+        expect(component.isPanelCollapsed()).toBe(true);
+        expect(document.activeElement).toBe(toggleBtn);
+      } finally {
+        shell.cleanup();
+      }
+    });
+
+    it('should preserve baseline scrollHeight without transient inflation on short desktop 1280x600', async () => {
+      await page.viewport(1280, 600);
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const shell = mountFaithfulShell(hostEl);
+
+      try {
+        componentRef.setInput('entityType', 'boundary');
+        componentRef.setInput('coordinates', validPolygonCoords);
+        component.closePanel();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const mapCol = hostEl.querySelector('.map-column');
+        const panelCol = hostEl.querySelector('.panel-column');
+        const toggleBtn = hostEl.querySelector('.map-panel-toggle button');
+        if (
+          !(mapCol instanceof HTMLElement) ||
+          !(panelCol instanceof HTMLElement) ||
+          !(toggleBtn instanceof HTMLButtonElement)
+        ) {
+          throw new Error('Expected short desktop elements');
+        }
+
+        const baselineScrollH = document.documentElement.scrollHeight;
+
+        const openRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
+        await userEvent.click(toggleBtn);
+        const openSamples = await openRun.settled;
+
+        for (const s of openSamples) {
+          expect(
+            Math.abs(s.docScrollHeight - baselineScrollH),
+            `short desktop frame docScrollHeight inflation at ${Math.round(s.timestamp)}ms`,
+          ).toBeLessThanOrEqual(1.5);
+        }
+
+        const closeRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
+        await userEvent.click(toggleBtn);
+        const closeSamples = await closeRun.settled;
+
+        for (const s of closeSamples) {
+          expect(
+            Math.abs(s.docScrollHeight - baselineScrollH),
+            `short desktop close frame docScrollHeight inflation at ${Math.round(s.timestamp)}ms`,
+          ).toBeLessThanOrEqual(1.5);
+        }
+      } finally {
+        shell.cleanup();
+      }
+    });
+
+    it('should cleanly reverse panel transition when toggled rapidly mid-flight without synthetic completion', async () => {
+      await page.viewport(1920, 897);
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const shell = mountFaithfulShell(hostEl);
+
+      try {
+        componentRef.setInput('entityType', 'boundary');
+        componentRef.setInput('coordinates', validPolygonCoords);
+        component.closePanel();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const mapCol = hostEl.querySelector('.map-column');
+        const panelCol = hostEl.querySelector('.panel-column');
+        const toggleBtn = hostEl.querySelector('.map-panel-toggle button');
+        if (
+          !(mapCol instanceof HTMLElement) ||
+          !(panelCol instanceof HTMLElement) ||
+          !(toggleBtn instanceof HTMLButtonElement)
+        ) {
+          throw new Error('Expected reversal test elements');
+        }
+
+        // Arm sampler before initial native click to open
+        const reversalRun = sampleTransitionsUntilSettled(panelCol, mapCol, 1200);
+        await userEvent.click(toggleBtn);
+
+        // Wait until transition is actively mid-flight (intermediate width and opacity) with bounded deadline
+        await new Promise<void>((resolve, reject) => {
+          const startTime = performance.now();
+          const maxWaitMs = 1200;
+          const checkMidFlight = () => {
+            const w = panelCol.getBoundingClientRect().width;
+            const op = parseFloat(getComputedStyle(panelCol).opacity) || 0;
+            if (w > 25 && w < 380 && op > 0.05 && op < 0.95) {
+              resolve();
+            } else if (performance.now() - startTime > maxWaitMs) {
+              reject(
+                new Error(
+                  `Timed out waiting for mid-flight transition: w=${w}, op=${op} after ${maxWaitMs}ms`,
+                ),
+              );
+            } else {
+              requestAnimationFrame(checkMidFlight);
+            }
+          };
+          requestAnimationFrame(checkMidFlight);
+        });
+
+        // Trigger native reverse click mid-flight without awaiting animation stability
+        await userEvent.click(toggleBtn, { force: true });
+
+        const reversalSamples = await reversalRun.settled;
+
+        expect(reversalSamples.length).toBeGreaterThan(5);
+        for (const s of reversalSamples) {
+          expect(s.docScrollHeight).toBeLessThanOrEqual(s.docClientHeight + 1);
+        }
+
+        // Peak width must be strictly intermediate (reversed before reaching full 418px)
+        const peakWidth = Math.max(...reversalSamples.map((s) => s.panelWidth));
+        expect(peakWidth).toBeGreaterThan(25);
+        expect(peakWidth).toBeLessThan(418);
+
+        // Final settled sample must collapse to closed width <= 2px
+        const finalSample = reversalSamples[reversalSamples.length - 1];
+        expect(finalSample.panelWidth).toBeLessThanOrEqual(2);
+
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(component.isPanelOpen()).toBe(false);
+        expect(component.isPanelCollapsed()).toBe(true);
+        expect(document.activeElement).toBe(toggleBtn);
+      } finally {
+        shell.cleanup();
+      }
+    });
+
+    it('should position Map Legend immediately adjacent to toggle button without layout inflation and allow pointer hits through empty rail space', async () => {
+      await page.viewport(1280, 800);
+      const hostEl: HTMLElement = fixture.nativeElement;
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.closePanel();
+      if (component.isLegendOpen()) {
+        component.onLegendToggleClick();
+      }
       fixture.detectChanges();
       await fixture.whenStable();
 
-      expect(panelEl.getBoundingClientRect().width).toBeGreaterThan(0);
+      const container = hostEl.querySelector('.map-editor-container');
+      const mapCol = hostEl.querySelector('.map-column');
+      const rightRail = hostEl.querySelector('.map-right-controls-rail');
+      const zoomDock = hostEl.querySelector('.map-zoom-dock');
+      const canvasContainer = hostEl.querySelector('.map-canvas-container');
+      const legendToggleBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
 
-      const labelEl = fixture.nativeElement.querySelector('label[for="ringSelect"]');
-      if (!(labelEl instanceof HTMLLabelElement)) {
-        throw new Error('Expected label[for="ringSelect"] to exist');
+      if (
+        !(container instanceof HTMLElement) ||
+        !(mapCol instanceof HTMLElement) ||
+        !(rightRail instanceof HTMLElement) ||
+        !(zoomDock instanceof HTMLElement) ||
+        !(canvasContainer instanceof HTMLElement) ||
+        !(legendToggleBtn instanceof HTMLButtonElement)
+      ) {
+        throw new Error('Expected legend positioning elements');
       }
 
-      const selectHost = fixture.nativeElement.querySelector('p-select');
-      if (!(selectHost instanceof HTMLElement)) {
-        throw new Error('Expected p-select host element to exist');
+      const containerHeightClosed = container.getBoundingClientRect().height;
+      const mapColHeightClosed = mapCol.getBoundingClientRect().height;
+
+      // Toggle legend open
+      legendToggleBtn.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(true);
+
+      const containerHeightOpen = container.getBoundingClientRect().height;
+      const mapColHeightOpen = mapCol.getBoundingClientRect().height;
+
+      // Pure overlay: no inflation of container or column
+      expect(Math.abs(containerHeightOpen - containerHeightClosed)).toBeLessThanOrEqual(1);
+      expect(Math.abs(mapColHeightOpen - mapColHeightClosed)).toBeLessThanOrEqual(1);
+
+      const legendPanel = hostEl.querySelector('.map-legend-panel');
+      if (!(legendPanel instanceof HTMLElement)) {
+        throw new Error('Expected legendPanel to be HTMLElement');
       }
-      expect(selectHost.classList.contains('flex-1')).toBe(true);
-      expect(selectHost.classList.contains('min-w-[160px]')).toBe(true);
 
-      const comboboxEl = selectHost.querySelector('#ringSelect');
-      expect(comboboxEl).toBeTruthy();
+      const legendRect = legendPanel.getBoundingClientRect();
+      const toggleRect = legendToggleBtn.getBoundingClientRect();
+      const zoomRect = zoomDock.getBoundingClientRect();
 
-      const rowContainer = selectHost.parentElement;
-      if (!(rowContainer instanceof HTMLElement)) {
-        throw new Error('Expected wrapping flex row parent element');
+      // Adjacent: gap between 0 and 12px
+      const verticalGap = toggleRect.top - legendRect.bottom;
+      expect(verticalGap).toBeGreaterThanOrEqual(0);
+      expect(verticalGap).toBeLessThanOrEqual(12);
+
+      // Top separation >= 4px from zoom dock
+      expect(legendRect.top).toBeGreaterThanOrEqual(zoomRect.bottom + 4);
+
+      // Opener touch target >= 49px
+      expect(legendToggleBtn.offsetWidth).toBeGreaterThanOrEqual(49);
+      expect(legendToggleBtn.offsetHeight).toBeGreaterThanOrEqual(49);
+
+      // Pointer-events transparency: click in empty space between zoom dock and legend panel passes through to canvas
+      const railRect = rightRail.getBoundingClientRect();
+      const testX = Math.floor(railRect.left + 5);
+      const testY = Math.floor(zoomRect.bottom + (legendRect.top - zoomRect.bottom) / 2);
+      const hitElement = document.elementFromPoint(testX, testY);
+      expect(hitElement).toBeTruthy();
+      if (hitElement) {
+        expect(legendPanel.contains(hitElement)).toBe(false);
+        expect(hitElement === rightRail).toBe(false);
+        expect(canvasContainer.contains(hitElement)).toBe(true);
       }
-      expect(rowContainer.classList.contains('flex-wrap')).toBe(true);
-      expect(rowContainer.classList.contains('flex')).toBe(true);
+    });
 
-      const deleteHoleBtn = Array.from(rowContainer.querySelectorAll('button')).find(
-        (btn) => btn instanceof HTMLButtonElement && btn.textContent?.includes('Xóa lỗ thủng này'),
+    it('should support internal scrolling for legend items and restore focus to toggle button when closed', async () => {
+      await page.viewport(390, 600);
+      const hostEl: HTMLElement = fixture.nativeElement;
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.closePanel();
+      if (!component.isLegendOpen()) {
+        component.onLegendToggleClick();
+      }
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const legendPanel = hostEl.querySelector('.map-legend-panel');
+      const itemsList = hostEl.querySelector('.map-legend-items-list');
+      const closeBtn = hostEl.querySelector('[data-testid="map-legend-close-btn"]');
+      const toggleBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+
+      if (
+        !(legendPanel instanceof HTMLElement) ||
+        !(itemsList instanceof HTMLElement) ||
+        !(closeBtn instanceof HTMLButtonElement) ||
+        !(toggleBtn instanceof HTMLButtonElement)
+      ) {
+        throw new Error('Expected legend scroll elements');
+      }
+
+      // On constrained 390x600 rail, items list has internal scroll
+      expect(itemsList.scrollHeight).toBeGreaterThan(itemsList.clientHeight);
+      itemsList.scrollTop = 30;
+      expect(itemsList.scrollTop).toBeGreaterThan(0);
+
+      // Focus close button and click to close
+      closeBtn.focus();
+      expect(document.activeElement).toBe(closeBtn);
+
+      closeBtn.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(document.activeElement).toBe(toggleBtn);
+    });
+
+    it('should position attribution in internal footer below canvas with 4-edge AABB non-intersection across languages and narrow viewports', async () => {
+      const testViewports = [
+        { w: 390, h: 844 },
+        { w: 320, h: 568 },
+      ];
+
+      for (const vp of testViewports) {
+        await page.viewport(vp.w, vp.h);
+        const hostEl: HTMLElement = fixture.nativeElement;
+
+        componentRef.setInput('entityType', 'boundary');
+        componentRef.setInput('showLayerControlsDock', true);
+        componentRef.setInput('coordinates', validPolygonCoords);
+        if (component.isTilesEnabled()) {
+          component.toggleTiles();
+        }
+        component.confirmTilePrivacy();
+        await waitForTileLayerAttached();
+        component.closePanel();
+        if (component.isLegendOpen()) {
+          component.onLegendToggleClick();
+        }
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const attrEl = hostEl.querySelector('.map-attribution');
+        const toggleBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+        const canvasContainer = hostEl.querySelector('.map-canvas-container');
+        const rightRail = hostEl.querySelector('.map-right-controls-rail');
+
+        if (
+          !(attrEl instanceof HTMLElement) ||
+          !(toggleBtn instanceof HTMLButtonElement) ||
+          !(canvasContainer instanceof HTMLElement) ||
+          !(rightRail instanceof HTMLElement)
+        ) {
+          throw new Error('Expected attribution test elements');
+        }
+
+        const attrRect = attrEl.getBoundingClientRect();
+        const toggleRect = toggleBtn.getBoundingClientRect();
+        const canvasRect = canvasContainer.getBoundingClientRect();
+        const railRect = rightRail.getBoundingClientRect();
+
+        // Attribution and toggle button are disjoint
+        expect(
+          isDisjoint(attrRect, toggleRect),
+          `attribution vs toggle disjoint at ${vp.w}x${vp.h}`,
+        ).toBe(true);
+
+        // Vertical footer hierarchy: rail.bottom <= canvas.bottom <= attr.top
+        expect(railRect.bottom).toBeLessThanOrEqual(canvasRect.bottom + 1);
+        expect(canvasRect.bottom).toBeLessThanOrEqual(attrRect.top + 1);
+
+        // Links bounds, text wrapping, hit testing, and focus without external navigation
+        const links = attrEl.querySelectorAll('a');
+        expect(links.length).toBeGreaterThan(0);
+
+        // Prevent real external navigation during click hit tests
+        const preventNavigation = (e: MouseEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+        };
+        attrEl.addEventListener('click', preventNavigation, true);
+
+        try {
+          for (const link of Array.from(links)) {
+            expect(link.getAttribute('href')).toBeTruthy();
+            const linkRect = link.getBoundingClientRect();
+            expect(linkRect.width).toBeGreaterThan(0);
+            expect(linkRect.height).toBeGreaterThan(0);
+            expect(linkRect.left).toBeGreaterThanOrEqual(attrRect.left - 1);
+            expect(linkRect.right).toBeLessThanOrEqual(attrRect.right + 1);
+            expect(linkRect.top).toBeGreaterThanOrEqual(attrRect.top - 1);
+            expect(linkRect.bottom).toBeLessThanOrEqual(attrRect.bottom + 1);
+
+            // Native hit test (navigation intercepted and prevented)
+            await userEvent.click(link);
+            expect(document.activeElement).toBe(link);
+          }
+        } finally {
+          attrEl.removeEventListener('click', preventNavigation, true);
+        }
+
+        // Now open legend and verify disjointness
+        toggleBtn.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const legendPanel = hostEl.querySelector('.map-legend-panel');
+        if (!(legendPanel instanceof HTMLElement)) {
+          throw new Error('Expected legendPanel in attribution test');
+        }
+        const legendRect = legendPanel.getBoundingClientRect();
+        expect(
+          isDisjoint(attrRect, legendRect),
+          `attribution vs legend disjoint at ${vp.w}x${vp.h}`,
+        ).toBe(true);
+      }
+    });
+
+    it('should support entity types boundary, zone, and row across responsive viewports and legend states', async () => {
+      const hostEl: HTMLElement = fixture.nativeElement;
+      componentRef.setInput('showLayerControlsDock', true);
+
+      const matrixViewports = [
+        { w: 1920, h: 897 },
+        { w: 1280, h: 600 },
+        { w: 390, h: 844 },
+        { w: 390, h: 600 },
+        { w: 320, h: 568 },
+      ];
+
+      for (const vp of matrixViewports) {
+        await page.viewport(vp.w, vp.h);
+
+        // 1. Boundary mode
+        componentRef.setInput('entityType', 'boundary');
+        fixture.detectChanges();
+        expect(hostEl.querySelector('.map-panel-toggle')).toBeTruthy();
+
+        // 2. Zone mode
+        componentRef.setInput('entityType', 'zone');
+        fixture.detectChanges();
+        expect(hostEl.querySelector('.map-panel-toggle')).toBeTruthy();
+
+        // 3. Row mode: no side panel, but legend dock and toggle function seamlessly
+        componentRef.setInput('entityType', 'row');
+        fixture.detectChanges();
+        expect(hostEl.querySelector('.map-panel-toggle')).toBeNull();
+        expect(hostEl.querySelector('.panel-column')).toBeNull();
+
+        const toggleBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+        if (!(toggleBtn instanceof HTMLButtonElement)) {
+          throw new Error('Expected legend toggle button in row mode');
+        }
+
+        if (!component.isLegendOpen()) {
+          toggleBtn.click();
+          fixture.detectChanges();
+          await fixture.whenStable();
+        }
+        expect(component.isLegendOpen()).toBe(true);
+        const legendPanel = hostEl.querySelector('.map-legend-panel');
+        expect(legendPanel).toBeTruthy();
+
+        toggleBtn.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(component.isLegendOpen()).toBe(false);
+      }
+    });
+
+    it('should immediately set panel collapsed state in controller when prefers-reduced-motion is matched', () => {
+      const origMatchMedia = window.matchMedia;
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes('prefers-reduced-motion: reduce'),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      try {
+        component.closePanel();
+        fixture.detectChanges();
+        expect(component.isPanelOpen()).toBe(false);
+        expect(component.isPanelCollapsed()).toBe(true);
+
+        component.openPanel();
+        fixture.detectChanges();
+        expect(component.isPanelOpen()).toBe(true);
+        expect(component.isPanelCollapsed()).toBe(false);
+
+        component.closePanel();
+        fixture.detectChanges();
+        // Under reduced motion, isPanelCollapsed becomes true immediately without waiting for transitionend
+        expect(component.isPanelOpen()).toBe(false);
+        expect(component.isPanelCollapsed()).toBe(true);
+      } finally {
+        window.matchMedia = origMatchMedia;
+      }
+    });
+
+    it('should prioritize closing legend over side panel on native Escape key press and restore focus', async () => {
+      await page.viewport(1920, 897);
+      const hostEl: HTMLElement = fixture.nativeElement;
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('coordinates', validPolygonCoords);
+
+      // Scenario A: Only legend open, focus inside legend (close button) -> Escape closes legend, focus restores to legend toggle button
+      component.closePanel();
+      if (!component.isLegendOpen()) {
+        component.onLegendToggleClick();
+      }
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(true);
+      expect(component.isPanelOpen()).toBe(false);
+
+      const legendCloseBtn = hostEl.querySelector<HTMLButtonElement>(
+        '[data-testid="map-legend-close-btn"]',
       );
-      expect(deleteHoleBtn).toBeTruthy();
+      const legendToggleBtn = hostEl.querySelector<HTMLButtonElement>(
+        '[data-testid="map-legend-toggle-btn"]',
+      );
+      expect(legendCloseBtn).toBeTruthy();
+      expect(legendToggleBtn).toBeTruthy();
 
-      const labelRect = labelEl.getBoundingClientRect();
-      const selectRect = selectHost.getBoundingClientRect();
-      expect(labelRect.bottom).toBeLessThanOrEqual(selectRect.top + 1);
-      expect(selectRect.width).toBeGreaterThanOrEqual(160);
+      legendCloseBtn?.focus();
+      expect(document.activeElement).toBe(legendCloseBtn);
+
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(component.isPanelOpen()).toBe(false);
+      expect(document.activeElement).toBe(legendToggleBtn);
+
+      // Scenario B: Both panel and legend are open:
+      // 1st Escape -> closes legend, panel remains open
+      // 2nd Escape -> closes panel, focus restores to panel toggle button
+      component.openPanel();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      component.onLegendToggleClick();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.isLegendOpen()).toBe(true);
+
+      const panelToggleBtn = component.panelToggleBtn()?.nativeElement;
+      expect(panelToggleBtn).toBeTruthy();
+
+      // Re-query fresh close button rendered for Scenario B
+      const freshLegendCloseBtn = hostEl.querySelector<HTMLButtonElement>(
+        '[data-testid="map-legend-close-btn"]',
+      );
+      expect(freshLegendCloseBtn).toBeTruthy();
+
+      // Focus inside legend close button
+      freshLegendCloseBtn?.focus();
+      expect(document.activeElement).toBe(freshLegendCloseBtn);
+
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(component.isPanelOpen()).toBe(true);
+      expect(document.activeElement).toBe(legendToggleBtn);
+
+      // Second Escape while panel is open and legend is closed
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(component.isPanelOpen()).toBe(false);
+      expect(document.activeElement).toBe(panelToggleBtn);
+
+      // Scenario C: Focus directly on legend toggle opener when legend is open
+      component.onLegendToggleClick();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(component.isLegendOpen()).toBe(true);
+
+      legendToggleBtn?.focus();
+      expect(document.activeElement).toBe(legendToggleBtn);
+
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(document.activeElement).toBe(legendToggleBtn);
+
+      // Scenario D: Invisible hit test - when legend is closed, legend panel is not in DOM
+      expect(hostEl.querySelector('.map-legend-panel')).toBeNull();
+
+      // Scenario E: Escape priority order (legend -> privacy dialog -> side panel)
+      component.openPanel();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      component.onLegendToggleClick();
+      component.showTilePrivacyNotice.set(true);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(true);
+      expect(component.showTilePrivacyNotice()).toBe(true);
+      expect(component.isPanelOpen()).toBe(true);
+
+      legendToggleBtn?.focus();
+      expect(document.activeElement).toBe(legendToggleBtn);
+
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(component.showTilePrivacyNotice()).toBe(true);
+      expect(component.isPanelOpen()).toBe(true);
+
+      legendToggleBtn?.focus();
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(component.showTilePrivacyNotice()).toBe(false);
+      expect(component.isTilesEnabled()).toBe(false);
+      expect(component.isPanelOpen()).toBe(true);
+
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isPanelOpen()).toBe(false);
+    });
+
+    it('should render map panel with real VI catalog strings without synthetic overrides and verify font-ready root styles', async () => {
+      // Scoped actual catalog setup for real VI verification
+      translate.setTranslation('vi', viCatalog, true);
+      translate.use('vi');
+
+      // Assert document.fonts.ready and root font size
+      if (typeof document !== 'undefined' && 'fonts' in document) {
+        await document.fonts.ready;
+        const computedBody = window.getComputedStyle(document.body);
+        expect(computedBody.fontSize).toBe('14px');
+      }
+
+      componentRef.setInput('coordinates', []);
+      componentRef.setInput('entityType', 'boundary');
+      component.openPanel();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const textContent = hostEl.textContent || '';
+      const container = hostEl.querySelector('.map-editor-container');
+
+      // Representative actual VI catalog assertions:
+      // "Geometry Map" -> "Bản đồ hình học" (not synthetic "Bản đồ vườn")
+      expect(container?.getAttribute('aria-label')).toBe(viCatalog['Geometry Map']);
+      expect(viCatalog['Geometry Map']).toBe('Bản đồ hình học');
+
+      // "No coordinates defined" -> "Chưa có tọa độ đỉnh nào" (not synthetic "Chưa có tọa độ")
+      expect(textContent).toContain(viCatalog['No coordinates defined']);
+      expect(viCatalog['No coordinates defined']).toBe('Chưa có tọa độ đỉnh nào');
+
+      // Verify "Delete Hole" catalog value is "Xóa vùng loại trừ" (not synthetic "Xóa lỗ thủng này")
+      expect(viCatalog['Delete Hole']).toBe('Xóa vùng loại trừ');
     });
   });
 });

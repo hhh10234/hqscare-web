@@ -1,7 +1,10 @@
+import { ChangeDetectionStrategy, Component, signal, viewChild } from '@angular/core';
+import { CommonModule } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { BoundaryPanelPresenter } from './boundary-panel.presenter';
+import { GeometryValidationResult } from '../workspace-transition.gate';
 
 function isStringRecord(val: unknown): val is Record<string, string> {
   if (typeof val !== 'object' || val === null || Array.isArray(val)) {
@@ -17,9 +20,69 @@ function isStringRecord(val: unknown): val is Record<string, string> {
 
 let viCatalog: Record<string, string> = {};
 
-describe('BoundaryPanelPresenter', () => {
+@Component({
+  standalone: true,
+  imports: [CommonModule, BoundaryPanelPresenter],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <app-boundary-panel
+      #panel
+      [isConfigured]="isConfigured()"
+      [isEditing]="isEditing()"
+      [isDirty]="isDirty()"
+      [canSave]="canSave()"
+      [isSaving]="isSaving()"
+      [isSaveLocked]="isSaveLocked()"
+      [isAdmissionLocked]="isAdmissionLocked()"
+      [saveState]="saveState()"
+      [saveError]="saveError()"
+      [validation]="validation()"
+      [fieldErrors]="fieldErrors()"
+      [vertexCount]="vertexCount()"
+      [holeCount]="holeCount()"
+      [hasNoZones]="hasNoZones()"
+      [totalZonesCount]="totalZonesCount()"
+      (createZone)="createZoneEmitted = true"
+      (startEdit)="startEditEmitted = true"
+      (save)="saveEmitted = true"
+      (cancelEdit)="cancelEditEmitted = true"
+      (reload)="reloadEmitted = true"
+    />
+    <div class="actions-slot" data-testid="actions-slot">
+      <ng-container *ngTemplateOutlet="panel.actionsTemplate()" />
+    </div>
+  `,
+})
+class TestHostComponent {
+  public readonly isConfigured = signal<boolean>(false);
+  public readonly isEditing = signal<boolean>(false);
+  public readonly isDirty = signal<boolean>(false);
+  public readonly canSave = signal<boolean>(false);
+  public readonly isSaving = signal<boolean>(false);
+  public readonly isSaveLocked = signal<boolean>(false);
+  public readonly isAdmissionLocked = signal<boolean>(false);
+  public readonly saveState = signal<string>('IDLE');
+  public readonly saveError = signal<string | null>(null);
+  public readonly validation = signal<GeometryValidationResult | null>(null);
+  public readonly fieldErrors = signal<Record<string, string[]>>({});
+  public readonly vertexCount = signal<number>(0);
+  public readonly holeCount = signal<number>(0);
+  public readonly hasNoZones = signal<boolean>(false);
+  public readonly totalZonesCount = signal<number>(0);
+
+  public createZoneEmitted = false;
+  public startEditEmitted = false;
+  public saveEmitted = false;
+  public cancelEditEmitted = false;
+  public reloadEmitted = false;
+
+  public readonly panel = viewChild.required(BoundaryPanelPresenter);
+}
+
+describe('BoundaryPanelPresenter with Projected Actions', () => {
+  let hostFixture: ComponentFixture<TestHostComponent>;
+  let hostComponent: TestHostComponent;
   let component: BoundaryPanelPresenter;
-  let fixture: ComponentFixture<BoundaryPanelPresenter>;
 
   beforeAll(async () => {
     const controller = new AbortController();
@@ -41,7 +104,7 @@ describe('BoundaryPanelPresenter', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [BoundaryPanelPresenter],
+      imports: [TestHostComponent, BoundaryPanelPresenter],
       providers: [provideTranslateService()],
     }).compileComponents();
 
@@ -49,173 +112,235 @@ describe('BoundaryPanelPresenter', () => {
     translate.setTranslation('vi', viCatalog, true);
     translate.use('vi');
 
-    fixture = TestBed.createComponent(BoundaryPanelPresenter);
-    component = fixture.componentInstance;
-    fixture.detectChanges();
+    hostFixture = TestBed.createComponent(TestHostComponent);
+    hostComponent = hostFixture.componentInstance;
+    hostFixture.detectChanges();
+    component = hostComponent.panel();
   });
 
-  it('should create the presenter', () => {
+  it('should create the presenter and expose actionsTemplate', () => {
     expect(component).toBeTruthy();
+    expect(component.actionsTemplate()).toBeTruthy();
   });
 
   it('should display vertex and hole metrics', () => {
-    fixture.componentRef.setInput('vertexCount', 12);
-    fixture.componentRef.setInput('holeCount', 2);
-    fixture.detectChanges();
+    hostComponent.vertexCount.set(12);
+    hostComponent.holeCount.set(2);
+    hostFixture.detectChanges();
 
-    const vertexEl = fixture.nativeElement.querySelector('[data-testid="boundary-vertex-count"]');
-    const holeEl = fixture.nativeElement.querySelector('[data-testid="boundary-hole-count"]');
+    const vertexEl = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-vertex-count"]',
+    );
+    const holeEl = hostFixture.nativeElement.querySelector('[data-testid="boundary-hole-count"]');
 
     expect(vertexEl?.textContent?.trim()).toBe('12');
     expect(holeEl?.textContent?.trim()).toBe('2');
   });
 
-  it('should emit startEdit when Edit button is clicked in view mode', () => {
-    let startEditCalled = false;
-    component.startEdit.subscribe(() => {
-      startEditCalled = true;
-    });
+  it('should show ONLY Create Boundary button when not configured and not editing (Ready setup state)', () => {
+    hostComponent.isConfigured.set(false);
+    hostComponent.isEditing.set(false);
+    hostComponent.isSaveLocked.set(false);
+    hostComponent.isAdmissionLocked.set(false);
+    hostFixture.detectChanges();
 
-    fixture.componentRef.setInput('isEditing', false);
-    fixture.componentRef.setInput('isSaveLocked', false);
-    fixture.detectChanges();
+    const createBoundaryBtn = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-create-boundary-btn"]',
+    );
+    const editBtn = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-start-edit-btn"]',
+    );
+    const createZoneBtn = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-create-zone-btn"]',
+    );
+    const addZoneBtn = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-add-zone-btn"]',
+    );
 
-    const editBtn = fixture.nativeElement.querySelector('[data-testid="boundary-start-edit-btn"]');
+    expect(createBoundaryBtn).toBeTruthy();
+    expect(createBoundaryBtn.classList.contains('min-h-[49px]')).toBe(true);
+    expect(createBoundaryBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(createBoundaryBtn.textContent?.trim()).toContain('Tạo ranh giới');
+
+    expect(editBtn).toBeNull();
+    expect(createZoneBtn).toBeNull();
+    expect(addZoneBtn).toBeNull();
+
+    createBoundaryBtn.click();
+    hostFixture.detectChanges();
+    expect(hostComponent.startEditEmitted).toBe(true);
+  });
+
+  it('should show Edit Boundary button (and hide Create Boundary) when configured in view mode', () => {
+    hostComponent.isConfigured.set(true);
+    hostComponent.isEditing.set(false);
+    hostComponent.isSaveLocked.set(false);
+    hostComponent.isAdmissionLocked.set(false);
+    hostFixture.detectChanges();
+
+    const createBoundaryBtn = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-create-boundary-btn"]',
+    );
+    const editBtn = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-start-edit-btn"]',
+    );
+
+    expect(createBoundaryBtn).toBeNull();
     expect(editBtn).toBeTruthy();
+    expect(editBtn.classList.contains('min-h-[49px]')).toBe(true);
+    expect(editBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(editBtn.textContent?.trim()).toContain('Chỉnh sửa ranh giới');
 
-    component.onStartEdit();
-    expect(startEditCalled).toBe(true);
+    editBtn.click();
+    hostFixture.detectChanges();
+    expect(hostComponent.startEditEmitted).toBe(true);
   });
 
   it('should emit cancel when Cancel button is clicked in edit mode', () => {
-    let cancelCalled = false;
-    component.cancelEdit.subscribe(() => {
-      cancelCalled = true;
-    });
+    hostComponent.isEditing.set(true);
+    hostComponent.isSaving.set(false);
+    hostFixture.detectChanges();
 
-    fixture.componentRef.setInput('isEditing', true);
-    fixture.componentRef.setInput('isSaving', false);
-    fixture.detectChanges();
+    const cancelBtn = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-cancel-btn"]',
+    );
+    expect(cancelBtn).toBeTruthy();
 
-    component.onCancel();
-    expect(cancelCalled).toBe(true);
+    cancelBtn.click();
+    hostFixture.detectChanges();
+    expect(hostComponent.cancelEditEmitted).toBe(true);
   });
 
   it('should emit save when Save button is clicked and canSave is true', () => {
-    let saveCalled = false;
-    component.save.subscribe(() => {
-      saveCalled = true;
-    });
+    hostComponent.isEditing.set(true);
+    hostComponent.canSave.set(true);
+    hostComponent.isSaving.set(false);
+    hostComponent.isSaveLocked.set(false);
+    hostFixture.detectChanges();
 
-    fixture.componentRef.setInput('isEditing', true);
-    fixture.componentRef.setInput('canSave', true);
-    fixture.detectChanges();
+    const saveBtn = hostFixture.nativeElement.querySelector('[data-testid="boundary-save-btn"]');
+    expect(saveBtn).toBeTruthy();
+    expect(saveBtn.disabled).toBe(false);
 
-    component.onSave();
-    expect(saveCalled).toBe(true);
+    saveBtn.click();
+    hostFixture.detectChanges();
+    expect(hostComponent.saveEmitted).toBe(true);
   });
 
   it('should not emit save when canSave is false or isSaveLocked is true', () => {
-    let saveCalled = false;
-    component.save.subscribe(() => {
-      saveCalled = true;
-    });
+    hostComponent.isEditing.set(true);
+    hostComponent.canSave.set(false);
+    hostComponent.isSaving.set(false);
+    hostComponent.isSaveLocked.set(false);
+    hostFixture.detectChanges();
 
-    fixture.componentRef.setInput('isEditing', true);
-    fixture.componentRef.setInput('canSave', false);
-    fixture.detectChanges();
-
-    component.onSave();
-    expect(saveCalled).toBe(false);
-
-    fixture.componentRef.setInput('canSave', true);
-    fixture.componentRef.setInput('isSaveLocked', true);
-    fixture.detectChanges();
+    const saveBtn = hostFixture.nativeElement.querySelector('[data-testid="boundary-save-btn"]');
+    expect(saveBtn.disabled).toBe(true);
 
     component.onSave();
-    expect(saveCalled).toBe(false);
+    expect(hostComponent.saveEmitted).toBe(false);
+
+    hostComponent.canSave.set(true);
+    hostComponent.isSaveLocked.set(true);
+    hostFixture.detectChanges();
+
+    expect(saveBtn.disabled).toBe(true);
+    component.onSave();
+    expect(hostComponent.saveEmitted).toBe(false);
   });
 
   it('should display conflict notice and emit reload when reload button is clicked', () => {
-    let reloadCalled = false;
-    component.reload.subscribe(() => {
-      reloadCalled = true;
-    });
+    hostComponent.saveState.set('CONFLICT_409');
+    hostFixture.detectChanges();
 
-    fixture.componentRef.setInput('saveState', 'CONFLICT_409');
-    fixture.detectChanges();
+    const reloadBtn = hostFixture.nativeElement.querySelector('p-message[severity="warn"] button');
+    expect(reloadBtn).toBeTruthy();
 
-    component.onReload();
-    expect(reloadCalled).toBe(true);
+    reloadBtn.click();
+    hostFixture.detectChanges();
+    expect(hostComponent.reloadEmitted).toBe(true);
+  });
+
+  it('should reactively transition create boundary button disabled state across locked -> ready -> locked', () => {
+    hostComponent.isConfigured.set(false);
+    hostComponent.isEditing.set(false);
+    hostComponent.isAdmissionLocked.set(true);
+    hostFixture.detectChanges();
+
+    const createBtn = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-create-boundary-btn"]',
+    );
+    expect(createBtn instanceof HTMLButtonElement).toBe(true);
+    if (createBtn instanceof HTMLButtonElement) {
+      expect(createBtn.disabled).toBe(true);
+      createBtn.click();
+      hostFixture.detectChanges();
+    }
+    expect(hostComponent.startEditEmitted).toBe(false);
+
+    hostComponent.isAdmissionLocked.set(false);
+    hostFixture.detectChanges();
+    expect(createBtn.disabled).toBe(false);
+
+    createBtn.click();
+    hostFixture.detectChanges();
+    expect(hostComponent.startEditEmitted).toBe(true);
+
+    hostComponent.startEditEmitted = false;
+    hostComponent.isAdmissionLocked.set(true);
+    hostFixture.detectChanges();
+    expect(createBtn.disabled).toBe(true);
+    component.onStartEdit();
+    expect(hostComponent.startEditEmitted).toBe(false);
   });
 
   it('should reactively transition edit button disabled state and guard onStartEdit across locked -> ready -> locked', () => {
-    let startEditCount = 0;
-    component.startEdit.subscribe(() => {
-      startEditCount++;
-    });
+    hostComponent.isConfigured.set(true);
+    hostComponent.isEditing.set(false);
+    hostComponent.isSaveLocked.set(false);
+    hostComponent.isAdmissionLocked.set(true);
+    hostFixture.detectChanges();
 
-    // 1. Initial State: locked (isAdmissionLocked = true)
-    fixture.componentRef.setInput('isEditing', false);
-    fixture.componentRef.setInput('isSaveLocked', false);
-    fixture.componentRef.setInput('isAdmissionLocked', true);
-    fixture.detectChanges();
-
-    const editBtn = fixture.nativeElement.querySelector('[data-testid="boundary-start-edit-btn"]');
+    const editBtn = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-start-edit-btn"]',
+    );
     expect(editBtn instanceof HTMLButtonElement).toBe(true);
     if (editBtn instanceof HTMLButtonElement) {
       expect(editBtn.disabled).toBe(true);
       editBtn.click();
-      fixture.detectChanges();
+      hostFixture.detectChanges();
     }
+    expect(hostComponent.startEditEmitted).toBe(false);
 
+    hostComponent.isAdmissionLocked.set(false);
+    hostFixture.detectChanges();
+
+    expect(editBtn.disabled).toBe(false);
+    editBtn.click();
+    hostFixture.detectChanges();
+    expect(hostComponent.startEditEmitted).toBe(true);
+
+    hostComponent.startEditEmitted = false;
+    hostComponent.isAdmissionLocked.set(true);
+    hostFixture.detectChanges();
+
+    expect(editBtn.disabled).toBe(true);
     component.onStartEdit();
-    expect(startEditCount).toBe(0);
-
-    // 2. Transition to Ready: (isAdmissionLocked = false)
-    fixture.componentRef.setInput('isAdmissionLocked', false);
-    fixture.detectChanges();
-
-    const editBtnReady = fixture.nativeElement.querySelector(
-      '[data-testid="boundary-start-edit-btn"]',
-    );
-    expect(editBtnReady instanceof HTMLButtonElement).toBe(true);
-    if (editBtnReady instanceof HTMLButtonElement) {
-      expect(editBtnReady.disabled).toBe(false);
-      editBtnReady.click();
-      fixture.detectChanges();
-    }
-    expect(startEditCount).toBe(1);
-
-    // 3. Transition Back to Locked: (isAdmissionLocked = true)
-    fixture.componentRef.setInput('isAdmissionLocked', true);
-    fixture.detectChanges();
-
-    const editBtnLocked = fixture.nativeElement.querySelector(
-      '[data-testid="boundary-start-edit-btn"]',
-    );
-    expect(editBtnLocked instanceof HTMLButtonElement).toBe(true);
-    if (editBtnLocked instanceof HTMLButtonElement) {
-      expect(editBtnLocked.disabled).toBe(true);
-      editBtnLocked.click();
-      fixture.detectChanges();
-    }
-    component.onStartEdit();
-    expect(startEditCount).toBe(1);
+    expect(hostComponent.startEditEmitted).toBe(false);
   });
 
   it('R41: should format parameterized geometry validation error into friendly Vietnamese message in DOM', () => {
-    fixture.componentRef.setInput('isEditing', true);
-    fixture.componentRef.setInput('validation', {
+    hostComponent.isEditing.set(true);
+    hostComponent.validation.set({
       isValid: false,
       errors: [
         'Hole #1: Hole ring must contain at least 4 positions (at least 3 distinct vertices plus closing vertex).',
       ],
       warnings: [],
     });
-    fixture.detectChanges();
+    hostFixture.detectChanges();
 
-    const errorEl = fixture.nativeElement.querySelector(
+    const errorEl = hostFixture.nativeElement.querySelector(
       '[data-testid="boundary-validation-error"]',
     );
     expect(errorEl).toBeTruthy();
@@ -225,24 +350,39 @@ describe('BoundaryPanelPresenter', () => {
   });
 
   it('AC-W07 touch target regression: should apply min-h-[49px] min-w-[49px] to all presenter interactive buttons across view, edit, and recovery states', () => {
-    // 1. View mode: edit button
-    fixture.componentRef.setInput('isEditing', false);
-    fixture.componentRef.setInput('isSaveLocked', false);
-    fixture.componentRef.setInput('isAdmissionLocked', false);
-    fixture.detectChanges();
+    // 1. View mode - unconfigured: create boundary button
+    hostComponent.isConfigured.set(false);
+    hostComponent.isEditing.set(false);
+    hostFixture.detectChanges();
 
-    const editBtn = fixture.nativeElement.querySelector('[data-testid="boundary-start-edit-btn"]');
+    const createBoundaryBtn = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-create-boundary-btn"]',
+    );
+    expect(createBoundaryBtn).toBeTruthy();
+    expect(createBoundaryBtn.classList.contains('min-h-[49px]')).toBe(true);
+    expect(createBoundaryBtn.classList.contains('min-w-[49px]')).toBe(true);
+
+    // 2. View mode - configured: edit button
+    hostComponent.isConfigured.set(true);
+    hostComponent.isEditing.set(false);
+    hostFixture.detectChanges();
+
+    const editBtn = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-start-edit-btn"]',
+    );
     expect(editBtn).toBeTruthy();
     expect(editBtn.classList.contains('min-h-[49px]')).toBe(true);
     expect(editBtn.classList.contains('min-w-[49px]')).toBe(true);
 
-    // 2. Edit mode: cancel and save buttons
-    fixture.componentRef.setInput('isEditing', true);
-    fixture.componentRef.setInput('canSave', true);
-    fixture.detectChanges();
+    // 3. Edit mode: cancel and save buttons
+    hostComponent.isEditing.set(true);
+    hostComponent.canSave.set(true);
+    hostFixture.detectChanges();
 
-    const cancelBtn = fixture.nativeElement.querySelector('[data-testid="boundary-cancel-btn"]');
-    const saveBtn = fixture.nativeElement.querySelector('[data-testid="boundary-save-btn"]');
+    const cancelBtn = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-cancel-btn"]',
+    );
+    const saveBtn = hostFixture.nativeElement.querySelector('[data-testid="boundary-save-btn"]');
     expect(cancelBtn).toBeTruthy();
     expect(cancelBtn.classList.contains('min-h-[49px]')).toBe(true);
     expect(cancelBtn.classList.contains('min-w-[49px]')).toBe(true);
@@ -250,22 +390,22 @@ describe('BoundaryPanelPresenter', () => {
     expect(saveBtn.classList.contains('min-h-[49px]')).toBe(true);
     expect(saveBtn.classList.contains('min-w-[49px]')).toBe(true);
 
-    // 3. Conflict state reload button
-    fixture.componentRef.setInput('saveState', 'CONFLICT_409');
-    fixture.detectChanges();
+    // 4. Conflict state reload button
+    hostComponent.saveState.set('CONFLICT_409');
+    hostFixture.detectChanges();
 
-    const conflictReloadBtn = fixture.nativeElement.querySelector(
+    const conflictReloadBtn = hostFixture.nativeElement.querySelector(
       'p-message[severity="warn"] button',
     );
     expect(conflictReloadBtn).toBeTruthy();
     expect(conflictReloadBtn.classList.contains('min-h-[49px]')).toBe(true);
     expect(conflictReloadBtn.classList.contains('min-w-[49px]')).toBe(true);
 
-    // 4. Unknown outcome state reload button
-    fixture.componentRef.setInput('saveState', 'UNKNOWN_OUTCOME_LOCKED');
-    fixture.detectChanges();
+    // 5. Unknown outcome state reload button
+    hostComponent.saveState.set('UNKNOWN_OUTCOME_LOCKED');
+    hostFixture.detectChanges();
 
-    const unknownReloadBtn = fixture.nativeElement.querySelector(
+    const unknownReloadBtn = hostFixture.nativeElement.querySelector(
       'p-message[severity="error"] button',
     );
     expect(unknownReloadBtn).toBeTruthy();
@@ -273,48 +413,122 @@ describe('BoundaryPanelPresenter', () => {
     expect(unknownReloadBtn.classList.contains('min-w-[49px]')).toBe(true);
   });
 
-  it('should display Create Zone button when hasNoZones is true and emit createZone', () => {
-    let createZoneEmitted = false;
-    component.createZone.subscribe(() => {
-      createZoneEmitted = true;
-    });
+  it('should display Create Zone button when configured, hasNoZones is true, and emit createZone', () => {
+    hostComponent.isConfigured.set(true);
+    hostComponent.isEditing.set(false);
+    hostComponent.hasNoZones.set(true);
+    hostComponent.isAdmissionLocked.set(false);
+    hostComponent.isSaveLocked.set(false);
+    hostFixture.detectChanges();
 
-    fixture.componentRef.setInput('isEditing', false);
-    fixture.componentRef.setInput('hasNoZones', true);
-    fixture.componentRef.setInput('isAdmissionLocked', false);
-    fixture.componentRef.setInput('isSaveLocked', false);
-    fixture.detectChanges();
-
-    const createBtn = fixture.nativeElement.querySelector(
+    const createBtn = hostFixture.nativeElement.querySelector(
       '[data-testid="boundary-create-zone-btn"]',
     );
     expect(createBtn).toBeTruthy();
     expect(createBtn.classList.contains('min-h-[49px]')).toBe(true);
     expect(createBtn.classList.contains('min-w-[49px]')).toBe(true);
 
-    component.onCreateZone();
-    expect(createZoneEmitted).toBe(true);
+    createBtn.click();
+    hostFixture.detectChanges();
+    expect(hostComponent.createZoneEmitted).toBe(true);
   });
 
-  it('should display Add Zone button when hasNoZones is false and totalZonesCount > 0', () => {
-    let createZoneEmitted = false;
-    component.createZone.subscribe(() => {
-      createZoneEmitted = true;
-    });
+  it('should display Add Zone button when configured, hasNoZones is false, totalZonesCount > 0', () => {
+    hostComponent.isConfigured.set(true);
+    hostComponent.isEditing.set(false);
+    hostComponent.hasNoZones.set(false);
+    hostComponent.totalZonesCount.set(3);
+    hostComponent.isAdmissionLocked.set(false);
+    hostComponent.isSaveLocked.set(false);
+    hostFixture.detectChanges();
 
-    fixture.componentRef.setInput('isEditing', false);
-    fixture.componentRef.setInput('hasNoZones', false);
-    fixture.componentRef.setInput('totalZonesCount', 3);
-    fixture.componentRef.setInput('isAdmissionLocked', false);
-    fixture.componentRef.setInput('isSaveLocked', false);
-    fixture.detectChanges();
-
-    const addBtn = fixture.nativeElement.querySelector('[data-testid="boundary-add-zone-btn"]');
+    const addBtn = hostFixture.nativeElement.querySelector('[data-testid="boundary-add-zone-btn"]');
     expect(addBtn).toBeTruthy();
     expect(addBtn.classList.contains('min-h-[49px]')).toBe(true);
     expect(addBtn.classList.contains('min-w-[49px]')).toBe(true);
 
-    component.onCreateZone();
-    expect(createZoneEmitted).toBe(true);
+    addBtn.click();
+    hostFixture.detectChanges();
+    expect(hostComponent.createZoneEmitted).toBe(true);
+  });
+
+  it('should not render repeated Boundary Metrics title header in presenter body', () => {
+    hostComponent.isConfigured.set(false);
+    hostFixture.detectChanges();
+
+    const titleEl = hostFixture.nativeElement.querySelector('.text-base.font-semibold');
+    expect(titleEl).toBeNull();
+  });
+
+  it('should suppress premature geometry validation error box on pristine unconfigured orchard', () => {
+    hostComponent.isConfigured.set(false);
+    hostComponent.isEditing.set(false);
+    hostComponent.isDirty.set(false);
+    hostComponent.validation.set({
+      isValid: false,
+      errors: ['Polygon coordinates must contain at least one exterior linear ring.'],
+      warnings: [],
+    });
+    hostFixture.detectChanges();
+
+    const errorEl = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-validation-error"]',
+    );
+    expect(errorEl).toBeNull();
+
+    const noticeEl = hostFixture.nativeElement.querySelector('p-message[severity="info"]');
+    expect(noticeEl).toBeTruthy();
+  });
+
+  it('should display geometry validation error box during active editing with invalid geometry', () => {
+    hostComponent.isConfigured.set(false);
+    hostComponent.isEditing.set(true);
+    hostComponent.isDirty.set(false);
+    hostComponent.validation.set({
+      isValid: false,
+      errors: ['Polygon coordinates must contain at least one exterior linear ring.'],
+      warnings: [],
+    });
+    hostFixture.detectChanges();
+
+    const errorEl = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-validation-error"]',
+    );
+    expect(errorEl).toBeTruthy();
+    expect(errorEl?.textContent?.trim()).toContain('ít nhất một vòng biên ngoài');
+  });
+
+  it('should display geometry validation error box when draft is dirty with invalid geometry', () => {
+    hostComponent.isConfigured.set(false);
+    hostComponent.isEditing.set(false);
+    hostComponent.isDirty.set(true);
+    hostComponent.validation.set({
+      isValid: false,
+      errors: ['Polygon coordinates must contain at least one exterior linear ring.'],
+      warnings: [],
+    });
+    hostFixture.detectChanges();
+
+    const errorEl = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-validation-error"]',
+    );
+    expect(errorEl).toBeTruthy();
+  });
+
+  it('should display geometry validation error box when boundary is configured with invalid geometry', () => {
+    hostComponent.isConfigured.set(true);
+    hostComponent.isEditing.set(false);
+    hostComponent.isDirty.set(false);
+    hostComponent.validation.set({
+      isValid: false,
+      errors: ['Polygon coordinates must contain at least one exterior linear ring.'],
+      warnings: [],
+    });
+    hostFixture.detectChanges();
+
+    const errorEl = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-validation-error"]',
+    );
+    expect(errorEl).toBeTruthy();
   });
 });

@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  output,
+  TemplateRef,
+  viewChild,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TranslatePipe } from '@ngx-translate/core';
 import { ButtonModule } from 'primeng/button';
@@ -44,6 +52,22 @@ export class BoundaryPanelPresenter {
   public readonly isAdmissionLocked = input<boolean>(false);
   public readonly hasNoZones = input<boolean>(false);
   public readonly totalZonesCount = input<number>(0);
+
+  /**
+   * Reference to the actions template projected into the editor-footer slot.
+   */
+  public readonly actionsTemplate = viewChild.required<TemplateRef<unknown>>('actionsTemplate');
+
+  /**
+   * Evaluates whether geometry validation errors should be displayed in the panel.
+   * Suppresses premature error feedback on pristine unconfigured orchards.
+   */
+  public readonly shouldShowValidationError = computed<boolean>(() => {
+    if (!this.isConfigured() && !this.isEditing() && !this.isDirty()) {
+      return false;
+    }
+    return Boolean(this.validation() && !this.validation()?.isValid);
+  });
 
   // Outputs
   public readonly save = output<void>();
