@@ -1686,5 +1686,9 @@
   "Set up an owner and orchard": "Thiết lập chủ vườn và vườn",
   "Create the account first. An orchard is not required at this step.": "Tạo tài khoản trước. Bạn chưa cần có vườn ở bước này.",
   "Select the newly created owner account when registering the orchard.": "Chọn tài khoản chủ vườn vừa tạo khi đăng ký vườn.",
-  "The owner must change the initial password at first login.": "Chủ vườn phải đổi mật khẩu ban đầu khi đăng nhập lần đầu."
+  "The owner must change the initial password at first login.": "Chủ vườn phải đổi mật khẩu ban đầu khi đăng nhập lần đầu.",
+  "DEV-ONLY SAMPLE MODE": "CHẾ ĐỘ MẪU (CHỈ DÀNH CHO DEV)",
+  "Displaying synthetic preview data. Live API calls and publication mutations are suspended.": "Đang hiển thị dữ liệu xem trước mô phỏng. Các lệnh gọi API trực tiếp và thao tác công bố đều được tạm dừng.",
+  "Exit Sample Mode": "Thoát chế độ mẫu",
+  "Preview Sample Data (DEV)": "Xem thử dữ liệu mẫu (DEV)"
 }
