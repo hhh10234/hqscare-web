@@ -5,6 +5,7 @@ export interface CooperativeContractSummaryDto {
   buyerName: string;
   contractDate: string;
   contractNumber: string;
+  deliveryDeadline: string;
   id: string;
   status: string;
   totalAcceptedQuantity: number;
