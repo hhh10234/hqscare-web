@@ -23,6 +23,15 @@ import {
 } from '../models/orchard-geo.model';
 import { parseOrchardError, resolveValidationErrorText } from '../utils/orchard-error.util';
 
+export interface RowMutationOptions {
+  /**
+   * Refresh policy following a successful mutation:
+   * - 'paged' (default): Automatically reloads the paged rows list via `loadRows` (preserves 100% legacy consumer semantics).
+   * - 'none': Bypasses paged reload, delegating list refresh to the workspace coordinator.
+   */
+  refreshPolicy?: 'paged' | 'none';
+}
+
 /**
  * Service managing Planting Row CRUD operations, pagination, independent Zone options loader,
  * FarPositions runtime guards, and concurrency conflict resolution (UC-035).
@@ -822,6 +831,7 @@ export class OrchardRowService implements OnDestroy {
    * @param {string} zoneId - Target zone UUID.
    * @param {object} draft - New row data including code, name, and LineString coordinates.
    * @param {number} [expectedEpoch] - Optional caller session epoch guard.
+   * @param {RowMutationOptions} [options] - Mutation refresh options.
    * @returns {Promise<PlantingRowDto>} Created PlantingRowDto.
    */
   async createRow(
@@ -829,6 +839,7 @@ export class OrchardRowService implements OnDestroy {
     zoneId: string,
     draft: { rowCode: string; rowName: string; coordinates: LineStringCoordinates },
     expectedEpoch?: number,
+    options?: RowMutationOptions,
   ): Promise<PlantingRowDto> {
     const requestEpoch = this.ensureMutationSessionValid(orchardId, expectedEpoch);
     if (this._saveState() === 'SAVING_LOCKED' || this._saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
@@ -897,7 +908,9 @@ export class OrchardRowService implements OnDestroy {
     }
 
     // Refresh row list to include newly created row on page 0
+    const policy = options?.refreshPolicy ?? 'paged';
     if (
+      policy === 'paged' &&
       contextGen === this.contextGeneration &&
       this._currentOrchardId() === orchardId &&
       this._selectedZoneId() === zoneId &&
@@ -940,6 +953,7 @@ export class OrchardRowService implements OnDestroy {
    * @param {string} rowId - Target row UUID.
    * @param {object} draft - Updated row data with name, coordinates, and rowVersion.
    * @param {number} [expectedEpoch] - Optional caller session epoch guard.
+   * @param {RowMutationOptions} [options] - Mutation refresh options.
    * @returns {Promise<UpdatePlantingRowResponseDto>} Updated response DTO.
    */
   async updateRow(
@@ -948,6 +962,7 @@ export class OrchardRowService implements OnDestroy {
     rowId: string,
     draft: { rowName: string; coordinates: LineStringCoordinates; rowVersion: string },
     expectedEpoch?: number,
+    options?: RowMutationOptions,
   ): Promise<UpdatePlantingRowResponseDto> {
     const requestEpoch = this.ensureMutationSessionValid(orchardId, expectedEpoch);
     if (
@@ -1088,7 +1103,9 @@ export class OrchardRowService implements OnDestroy {
     }
 
     // Refresh row list to update displayed table row
+    const policy = options?.refreshPolicy ?? 'paged';
     if (
+      policy === 'paged' &&
       contextGen === this.contextGeneration &&
       this._currentOrchardId() === orchardId &&
       this._selectedZoneId() === zoneId &&
@@ -1152,6 +1169,7 @@ export class OrchardRowService implements OnDestroy {
     rowId: string,
     rowVersion?: string,
     expectedEpoch?: number,
+    options?: RowMutationOptions,
   ): Promise<void> {
     const requestEpoch = this.ensureMutationSessionValid(orchardId, expectedEpoch);
     if (this._saveState() === 'SAVING_LOCKED' || this._saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
@@ -1217,7 +1235,9 @@ export class OrchardRowService implements OnDestroy {
     }
 
     // Reconcile pagination if active orchard & zone match
+    const policy = options?.refreshPolicy ?? 'paged';
     if (
+      policy === 'paged' &&
       contextGen === this.contextGeneration &&
       this._currentOrchardId() === orchardId &&
       this._selectedZoneId() === zoneId &&

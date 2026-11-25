@@ -278,23 +278,27 @@ function convertTreeToMenuItems(
 }
 
 /**
- * Builds the contextual "Orchard Management" navigation group.
- * Strictly checks that userRole is 'OrchardOwner'; returns undefined for other roles or anonymous users.
- * Renders static links to Orchard Boundary, Zone Management, Planting Rows, Orchard Inventory, Labor Costs (UC-074), Operational Expenses (UC-075), Operational Cost Summary (UC-076) and Material Consumption (UC-077) from the route registry.
- *
- * @param {ContextualOrchardMenuOptions} options - Options configuring the contextual menu.
- * @returns {AppNavMenuItem | undefined} The orchard group menu item, or undefined if not OrchardOwner.
+ * Static descriptors for the OrchardOwner contextual navigation group.
  */
 export const ORCHARD_CHILD_DESCRIPTORS = [
-  ['orchardBoundary', 'map-marker'],
-  ['orchardZones', 'th-large'],
-  ['orchardRows', 'bars'],
+  ['orchardMap', 'map'],
   ['orchardInventoryItems', 'warehouse'],
   ['orchardLaborCosts', 'wallet'],
   ['orchardOperationalExpenses', 'receipt'],
   ['orchardCostSummary', 'chart-bar'],
   ['orchardMaterialConsumption', 'chart-pie'],
 ] as const;
+
+/**
+ * Builds the contextual "Orchard Management" navigation group.
+ * Strictly checks that userRole is 'OrchardOwner'; returns undefined for other roles or anonymous users.
+ * Renders static links to Orchard Map Workspace (UC-033/034/035), Orchard Inventory (UC-068),
+ * Labor Costs (UC-074), Operational Expenses (UC-075), Operational Cost Summary (UC-076),
+ * and Material Consumption (UC-077) from the route registry.
+ *
+ * @param {ContextualOrchardMenuOptions} options - Options configuring the contextual menu.
+ * @returns {AppNavMenuItem | undefined} The orchard group menu item, or undefined if not OrchardOwner.
+ */
 
 export function buildContextualOrchardMenuItems(
   options: ContextualOrchardMenuOptions,

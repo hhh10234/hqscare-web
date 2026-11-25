@@ -452,22 +452,22 @@
                 </p-message>
               }
 
-              <!-- Zone Code Input -->
+              <!-- Zone Code -->
               <div>
-                <app-form-label for="zoneCodeInput" [required]="panelMode() === 'create'">
+                <app-form-label for="zoneCodeInput" [required]="false">
                   {{ 'Zone Code' | translate }}
                 </app-form-label>
-                <app-input-text
-                  inputId="zoneCodeInput"
-                  [ngModel]="dialogZoneCode()"
-                  (ngModelChange)="dialogZoneCode.set($event)"
-                  [maxlength]="50"
-                  [disabled]="panelMode() !== 'create' || isSaveLocked()"
-                  [readonly]="panelMode() !== 'create'"
-                  [placeholder]="'ZONE-A1'"
-                  [required]="panelMode() === 'create'"
-                ></app-input-text>
-                @if (panelMode() === 'edit') {
+                @if (panelMode() === 'create') {
+                  <p class="text-xs text-muted-color mt-1">
+                    {{ 'Zone code will be automatically generated upon creation.' | translate }}
+                  </p>
+                } @else {
+                  <app-input-text
+                    inputId="zoneCodeInput"
+                    [ngModel]="dialogZoneCode()"
+                    [disabled]="true"
+                    [readonly]="true"
+                  ></app-input-text>
                   <p class="text-xs text-muted-color mt-1">
                     {{ 'Zone code is immutable and cannot be changed after creation.' | translate }}
                   </p>

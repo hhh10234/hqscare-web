@@ -195,6 +195,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   'User.PhoneNumber.TooLong': 'Phone number is too long.',
   'User.PhoneNumber.InvalidFormat': 'Invalid phone number format.',
   'Common.ConcurrencyConflict': 'Concurrency conflict. Please try again.',
+  [API_ERROR_CODES.Zone_ZoneCodeAllocationFailed]:
+    'Failed to allocate a unique zone code. Please try saving again.',
   'Common.UnexpectedError': 'An unexpected system error occurred.',
   'Common.TooManyRequests': 'System is busy due to too many requests. Please try again later.',
   'Common.EndpointNotFound': 'API endpoint not found.',

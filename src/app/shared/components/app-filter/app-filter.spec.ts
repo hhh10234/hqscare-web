@@ -5,6 +5,7 @@ import {
   MissingTranslationHandlerParams,
   provideTranslateService,
 } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
 import { AppFilterComponent } from './app-filter';
 
 class SharedTestMissingTranslationHandler implements MissingTranslationHandler {
@@ -1052,7 +1053,11 @@ describe('AppFilterComponent', () => {
       expect(sortBtn).not.toBeNull();
 
       sortBtn?.focus();
+      const popoverShow = filterComp.sortPopover
+        ? firstValueFrom(filterComp.sortPopover.onShow)
+        : null;
       sortBtn?.click();
+      await popoverShow;
       await fixture.whenStable();
       expect(filterComp.sortPopover?.overlayVisible).toBe(true);
 
@@ -1064,6 +1069,9 @@ describe('AppFilterComponent', () => {
       expect(document.activeElement).toBe(sortFieldCombobox);
 
       // Press Escape while Sort Popover is open and no nested Select is open
+      const popoverHide = filterComp.sortPopover
+        ? firstValueFrom(filterComp.sortPopover.onHide)
+        : null;
       sortFieldCombobox?.dispatchEvent(
         new KeyboardEvent('keydown', {
           key: 'Escape',
@@ -1072,6 +1080,7 @@ describe('AppFilterComponent', () => {
           cancelable: true,
         }),
       );
+      await popoverHide;
       await fixture.whenStable();
 
       expect(filterComp.sortPopover?.overlayVisible).toBe(false);
@@ -1086,7 +1095,11 @@ describe('AppFilterComponent', () => {
       expect(sortBtn).not.toBeNull();
 
       sortBtn?.focus();
+      const popoverShow = filterComp.sortPopover
+        ? firstValueFrom(filterComp.sortPopover.onShow)
+        : null;
       sortBtn?.click();
+      await popoverShow;
       await fixture.whenStable();
       expect(filterComp.sortPopover?.overlayVisible).toBe(true);
 
@@ -1096,6 +1109,9 @@ describe('AppFilterComponent', () => {
       sortFieldCombobox?.focus();
 
       // Open nested sortFieldSelect via ArrowDown
+      const fieldShow = filterComp.sortFieldSelect
+        ? firstValueFrom(filterComp.sortFieldSelect.onShow)
+        : null;
       sortFieldCombobox?.dispatchEvent(
         new KeyboardEvent('keydown', {
           key: 'ArrowDown',
@@ -1104,11 +1120,14 @@ describe('AppFilterComponent', () => {
           cancelable: true,
         }),
       );
+      await fieldShow;
       await fixture.whenStable();
-      await new Promise((resolve) => setTimeout(resolve, 50));
       expect(filterComp.sortFieldSelect?.overlayVisible).toBe(true);
 
       // First Escape closes only sortFieldSelect; sortPopover stays open
+      const fieldHide = filterComp.sortFieldSelect
+        ? firstValueFrom(filterComp.sortFieldSelect.onHide)
+        : null;
       sortFieldCombobox?.dispatchEvent(
         new KeyboardEvent('keydown', {
           key: 'Escape',
@@ -1117,15 +1136,14 @@ describe('AppFilterComponent', () => {
           cancelable: true,
         }),
       );
+      await fieldHide;
       await fixture.whenStable();
-      await new Promise((resolve) => setTimeout(resolve, 50));
       expect(filterComp.sortFieldSelect?.overlayVisible).toBe(false);
       expect(filterComp.sortPopover?.overlayVisible).toBe(true);
 
       // Select a sort field so sortDirectionSelect becomes enabled, then open sortDirectionSelect
       filterComp.onSortFieldChange('keyword');
       await fixture.whenStable();
-      await new Promise((resolve) => setTimeout(resolve, 50));
       expect(filterComp.sortFieldSelect?.overlayVisible).toBe(false);
 
       const sortDirCombobox = document.body.querySelector<HTMLElement>(
@@ -1133,6 +1151,9 @@ describe('AppFilterComponent', () => {
       );
       expect(sortDirCombobox).not.toBeNull();
       sortDirCombobox?.focus();
+      const dirShow = filterComp.sortDirectionSelect
+        ? firstValueFrom(filterComp.sortDirectionSelect.onShow)
+        : null;
       sortDirCombobox?.dispatchEvent(
         new KeyboardEvent('keydown', {
           key: 'ArrowDown',
@@ -1141,11 +1162,14 @@ describe('AppFilterComponent', () => {
           cancelable: true,
         }),
       );
+      await dirShow;
       await fixture.whenStable();
-      await new Promise((resolve) => setTimeout(resolve, 50));
       expect(filterComp.sortDirectionSelect?.overlayVisible).toBe(true);
 
       // Escape while sortDirectionSelect is open closes only sortDirectionSelect; sortPopover stays open
+      const dirHide = filterComp.sortDirectionSelect
+        ? firstValueFrom(filterComp.sortDirectionSelect.onHide)
+        : null;
       sortDirCombobox?.dispatchEvent(
         new KeyboardEvent('keydown', {
           key: 'Escape',
@@ -1154,8 +1178,8 @@ describe('AppFilterComponent', () => {
           cancelable: true,
         }),
       );
+      await dirHide;
       await fixture.whenStable();
-      await new Promise((resolve) => setTimeout(resolve, 50));
       expect(filterComp.sortDirectionSelect?.overlayVisible).toBe(false);
       expect(filterComp.sortPopover?.overlayVisible).toBe(true);
       expect(filterComp.sortFieldSelect?.overlayVisible).toBe(false);
@@ -1166,6 +1190,9 @@ describe('AppFilterComponent', () => {
         sortFieldCombobox;
       expect(currentSortFieldCombobox).not.toBeNull();
       currentSortFieldCombobox?.focus();
+      const popoverHide = filterComp.sortPopover
+        ? firstValueFrom(filterComp.sortPopover.onHide)
+        : null;
       currentSortFieldCombobox?.dispatchEvent(
         new KeyboardEvent('keydown', {
           key: 'Escape',
@@ -1174,8 +1201,8 @@ describe('AppFilterComponent', () => {
           cancelable: true,
         }),
       );
+      await popoverHide;
       await fixture.whenStable();
-      await new Promise((resolve) => setTimeout(resolve, 50));
       expect(filterComp.sortPopover?.overlayVisible).toBe(false);
       expect(document.activeElement).toBe(sortBtn);
     }, 15000);
@@ -1189,7 +1216,11 @@ describe('AppFilterComponent', () => {
       expect(sortBtn).not.toBeNull();
       expect(textInput).not.toBeNull();
 
+      const popoverShow = filterComp.sortPopover
+        ? firstValueFrom(filterComp.sortPopover.onShow)
+        : null;
       sortBtn?.click();
+      await popoverShow;
       await fixture.whenStable();
       expect(filterComp.sortPopover?.overlayVisible).toBe(true);
 
@@ -1198,6 +1229,9 @@ describe('AppFilterComponent', () => {
         `#${filterComp.getSortFieldId()}`,
       );
       sortFieldCombobox?.focus();
+      const fieldShow = filterComp.sortFieldSelect
+        ? firstValueFrom(filterComp.sortFieldSelect.onShow)
+        : null;
       sortFieldCombobox?.dispatchEvent(
         new KeyboardEvent('keydown', {
           key: 'ArrowDown',
@@ -1206,9 +1240,13 @@ describe('AppFilterComponent', () => {
           cancelable: true,
         }),
       );
+      await fieldShow;
       await fixture.whenStable();
       expect(filterComp.sortFieldSelect?.overlayVisible).toBe(true);
 
+      const fieldHide = filterComp.sortFieldSelect
+        ? firstValueFrom(filterComp.sortFieldSelect.onHide)
+        : null;
       sortFieldCombobox?.dispatchEvent(
         new KeyboardEvent('keydown', {
           key: 'Escape',
@@ -1217,13 +1255,18 @@ describe('AppFilterComponent', () => {
           cancelable: true,
         }),
       );
+      await fieldHide;
       await fixture.whenStable();
       expect(filterComp.sortFieldSelect?.overlayVisible).toBe(false);
       expect(filterComp.sortPopover?.overlayVisible).toBe(true);
 
       // User clicks and focuses outside on textInput
+      const popoverHide = filterComp.sortPopover
+        ? firstValueFrom(filterComp.sortPopover.onHide)
+        : null;
       textInput?.focus();
       textInput?.click();
+      await popoverHide;
       await fixture.whenStable();
 
       expect(filterComp.sortPopover?.overlayVisible).toBe(false);
@@ -1253,13 +1296,16 @@ describe('AppFilterComponent', () => {
 
       // Open instance 2 Sort Popover and close with Escape -> focus returns to sortBtn2
       sortBtn2?.focus();
+      const popover2Show = comp2.sortPopover ? firstValueFrom(comp2.sortPopover.onShow) : null;
       sortBtn2?.click();
+      await popover2Show;
       await dualFixture.whenStable();
       expect(comp2.sortPopover?.overlayVisible).toBe(true);
       expect(comp1.sortPopover?.overlayVisible).toBe(false);
 
       const fieldCombo2 = document.body.querySelector<HTMLElement>(`#${comp2.getSortFieldId()}`);
       fieldCombo2?.focus();
+      const popover2Hide = comp2.sortPopover ? firstValueFrom(comp2.sortPopover.onHide) : null;
       fieldCombo2?.dispatchEvent(
         new KeyboardEvent('keydown', {
           key: 'Escape',
@@ -1268,6 +1314,7 @@ describe('AppFilterComponent', () => {
           cancelable: true,
         }),
       );
+      await popover2Hide;
       await dualFixture.whenStable();
 
       expect(comp2.sortPopover?.overlayVisible).toBe(false);

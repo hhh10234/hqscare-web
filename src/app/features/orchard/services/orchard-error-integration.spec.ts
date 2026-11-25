@@ -16,6 +16,7 @@ import { ZoneDto } from '@api/models/zone-dto';
 import { AuthService } from '@core/auth/auth.service';
 import { TokenStorageService } from '@core/auth/token-storage.service';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
+import { LanguageService } from '@core/i18n/language.service';
 import { environment } from '@env/environment';
 import { errorInterceptor } from '@core/http/error.interceptor';
 import { HandledHttpError, ValidationErrors } from '@core/http/utils/http-error.util';
@@ -28,6 +29,7 @@ import { OrchardContextService } from './orchard-context.service';
 import { OrchardZoneService } from './orchard-zone.service';
 
 @Component({
+  selector: 'app-test-toast-boundary-host',
   template: `
     <p-toast />
     <app-orchard-boundary />
@@ -36,6 +38,18 @@ import { OrchardZoneService } from './orchard-zone.service';
 })
 class TestToastBoundaryHostComponent {
   @ViewChild(OrchardBoundaryComponent) boundaryComponent!: OrchardBoundaryComponent;
+}
+
+@Component({
+  selector: 'app-test-toast-zones-host',
+  template: `
+    <p-toast />
+    <app-orchard-zones />
+  `,
+  imports: [Toast, OrchardZonesComponent],
+})
+class TestToastZonesHostComponent {
+  @ViewChild(OrchardZonesComponent) zonesComponent!: OrchardZonesComponent;
 }
 
 interface FsModule {
@@ -311,7 +325,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
 
     it('should intercept 409 Zone.OverlapsWithExistingZone on create and transition to BUSINESS_ERROR_409', async () => {
       const createPromise = zoneService.createZone(orchardId, {
-        zoneCode: 'ZONE-Z9',
         zoneName: 'Overlapping',
         coordinates: mockCoords,
       });
@@ -333,9 +346,34 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       expect(zoneService.saveError()).toBe('Zone.OverlapsWithExistingZone');
     });
 
+    it('should intercept 409 Zone.ZoneCodeAllocationFailed on create, retain draft, and handle via interceptor without double toast', async () => {
+      const createPromise = zoneService.createZone(orchardId, {
+        zoneName: 'Allocation Fail Zone',
+        coordinates: mockCoords,
+      });
+
+      const req = httpTesting.expectOne(
+        `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`,
+      );
+      req.flush(
+        {
+          errorCode: 'Zone.ZoneCodeAllocationFailed',
+          title: 'Zone code allocation failed',
+          status: 409,
+          traceId: 'TRACE-ALLOC-409',
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      await expect(createPromise).rejects.toBeInstanceOf(HandledHttpError);
+      expect(zoneService.saveState()).toBe('BUSINESS_ERROR_409');
+      expect(zoneService.traceId()).toBe('TRACE-ALLOC-409');
+      // Single request dispatched, no client-side retry loop
+      httpTesting.expectNone(`${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`);
+    });
+
     it('should intercept 400 validation error, wrap as ValidationErrors, and extract field messages', async () => {
       const createPromise = zoneService.createZone(orchardId, {
-        zoneCode: '',
         zoneName: 'No Code',
         coordinates: mockCoords,
       });
@@ -349,7 +387,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
           title: 'One or more validation errors occurred.',
           status: 400,
           errors: {
-            ZoneCode: ['The ZoneCode field is required.'],
+            ZoneName: ['The ZoneName field is required.'],
           },
         },
         { status: 400, statusText: 'Bad Request' },
@@ -357,12 +395,11 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
 
       await expect(createPromise).rejects.toBeInstanceOf(ValidationErrors);
       expect(zoneService.saveState()).toBe('EDITING_DIRTY');
-      expect(zoneService.saveError()).toBe('The ZoneCode field is required.');
+      expect(zoneService.saveError()).toBe('The ZoneName field is required.');
     });
 
     it('should intercept 400 validation error with detail, mapped, unmapped, indexed, and empty fields', async () => {
       const createPromise = zoneService.createZone(orchardId, {
-        zoneCode: 'ZONE-A1',
         zoneName: 'Khu A1',
         coordinates: mockCoords,
       });
@@ -1178,6 +1215,166 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
 
       // Legacy message-only error is preserved
       expect(text).toContain('Legacy message when code is absent');
+    });
+
+    it('R3-C: should render translated Zone.ZoneCodeAllocationFailed toast in actual p-toast DOM in Vietnamese, retain component draft, and prevent retry', async () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', viCatalog, true);
+
+      const languageService = TestBed.inject(LanguageService);
+      languageService.setLanguage('vi');
+      expect(languageService.lastSettlement()?.status).toBe('target-success');
+      expect(languageService.lastSettlement()?.lang).toBe('vi');
+
+      const messageService = TestBed.inject(MessageService);
+      const addSpy = vi.spyOn(messageService, 'add');
+
+      const fixture = TestBed.createComponent(TestToastZonesHostComponent);
+      fixture.detectChanges();
+      await flushInit(fixture);
+
+      const component = fixture.componentInstance.zonesComponent;
+      component.orchardId.set(orchardId);
+      component.openCreateDialog();
+      component.dialogZoneName.set('Phân khu Trái cây 01');
+      component.dialogCoordinates.set(mockCoords);
+      component.dialogIsGeometryValid.set(true);
+      fixture.detectChanges();
+
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.panelMode()).toBe('create');
+      expect(component.isDialogFormValid()).toBe(true);
+
+      const savePromise = component.saveZoneFromDialog();
+
+      const req = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones` &&
+          r.method === 'POST',
+      );
+      expect(req.request.method).toBe('POST');
+      expect(Object.prototype.hasOwnProperty.call(req.request.body, 'zoneCode')).toBe(false);
+
+      req.flush(
+        {
+          errorCode: 'Zone.ZoneCodeAllocationFailed',
+          title: 'Zone code allocation failed',
+          detail: 'RAW_BACKEND_SENTINEL_NEVER_LEAK',
+          status: 409,
+          traceId: 'TRACE-ALLOC-DOM-VI',
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      await savePromise;
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      // Exactly ONE toast was added (no double toast from component + interceptor)
+      expect(addSpy).toHaveBeenCalledTimes(1);
+
+      const toastDetail = fixture.nativeElement.querySelector('.p-toast-detail');
+      expect(toastDetail).toBeTruthy();
+      const text = toastDetail.textContent;
+      expect(text).toContain('Không thể cấp phát mã phân vùng duy nhất. Vui lòng thử lưu lại.');
+      expect(text).toContain('TRACE-ALLOC-DOM-VI');
+      expect(text).not.toContain('Zone.ZoneCodeAllocationFailed');
+      expect(text).not.toContain('RAW_BACKEND_SENTINEL_NEVER_LEAK');
+
+      // Verify traceId appears EXACTLY ONCE
+      const matches = text.match(/TRACE-ALLOC-DOM-VI/g);
+      expect(matches?.length).toBe(1);
+
+      // Verify draft and panel are retained
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.panelMode()).toBe('create');
+      expect(component.dialogZoneName()).toBe('Phân khu Trái cây 01');
+      expect(component.dialogCoordinates()).toEqual(mockCoords);
+      expect(component.isDialogFormValid()).toBe(true);
+      expect(component.saveState()).toBe('BUSINESS_ERROR_409');
+
+      // Assert no client-side POST retry was triggered
+      httpTesting.expectNone(`${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`);
+    });
+
+    it('R3-C: should render translated Zone.ZoneCodeAllocationFailed toast in actual p-toast DOM in English, retain component draft, and prevent retry', async () => {
+      const translate = TestBed.inject(TranslateService);
+      translate.setTranslation('en', enCatalog, true);
+
+      const languageService = TestBed.inject(LanguageService);
+      languageService.setLanguage('en');
+      expect(languageService.lastSettlement()?.status).toBe('target-success');
+      expect(languageService.lastSettlement()?.lang).toBe('en');
+
+      const messageService = TestBed.inject(MessageService);
+      const addSpy = vi.spyOn(messageService, 'add');
+
+      const fixture = TestBed.createComponent(TestToastZonesHostComponent);
+      fixture.detectChanges();
+      await flushInit(fixture);
+
+      const component = fixture.componentInstance.zonesComponent;
+      component.orchardId.set(orchardId);
+      component.openCreateDialog();
+      component.dialogZoneName.set('Fruit Zone English 01');
+      component.dialogCoordinates.set(mockCoords);
+      component.dialogIsGeometryValid.set(true);
+      fixture.detectChanges();
+
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.panelMode()).toBe('create');
+      expect(component.isDialogFormValid()).toBe(true);
+
+      const savePromise = component.saveZoneFromDialog();
+
+      const req = httpTesting.expectOne(
+        (r) =>
+          r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones` &&
+          r.method === 'POST',
+      );
+      expect(req.request.method).toBe('POST');
+      expect(Object.prototype.hasOwnProperty.call(req.request.body, 'zoneCode')).toBe(false);
+
+      req.flush(
+        {
+          errorCode: 'Zone.ZoneCodeAllocationFailed',
+          title: 'Zone code allocation failed',
+          detail: 'RAW_BACKEND_SENTINEL_NEVER_LEAK',
+          status: 409,
+          traceId: 'TRACE-ALLOC-DOM-EN',
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      await savePromise;
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      // Exactly ONE toast was added (no double toast from component + interceptor)
+      expect(addSpy).toHaveBeenCalledTimes(1);
+
+      const toastDetail = fixture.nativeElement.querySelector('.p-toast-detail');
+      expect(toastDetail).toBeTruthy();
+      const text = toastDetail.textContent;
+      expect(text).toContain('Failed to allocate a unique zone code. Please try saving again.');
+      expect(text).toContain('TRACE-ALLOC-DOM-EN');
+      expect(text).not.toContain('Zone.ZoneCodeAllocationFailed');
+      expect(text).not.toContain('RAW_BACKEND_SENTINEL_NEVER_LEAK');
+
+      // Verify traceId appears EXACTLY ONCE
+      const matches = text.match(/TRACE-ALLOC-DOM-EN/g);
+      expect(matches?.length).toBe(1);
+
+      // Verify draft and panel are retained
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.panelMode()).toBe('create');
+      expect(component.dialogZoneName()).toBe('Fruit Zone English 01');
+      expect(component.dialogCoordinates()).toEqual(mockCoords);
+      expect(component.isDialogFormValid()).toBe(true);
+      expect(component.saveState()).toBe('BUSINESS_ERROR_409');
+
+      // Assert no client-side POST retry was triggered
+      httpTesting.expectNone(`${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`);
     });
   });
 

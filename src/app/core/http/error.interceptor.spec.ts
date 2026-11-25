@@ -30,6 +30,7 @@ import { bearerInterceptor } from './bearer.interceptor';
 import { errorInterceptor } from './error.interceptor';
 import { HandledHttpError, isProblemDetails, ValidationErrors } from './utils/http-error.util';
 import { refreshInterceptor } from './refresh.interceptor';
+import { API_ERROR_CODES } from './api-error-codes';
 
 interface FsModule {
   readFileSync: (path: string, encoding: string) => string;
@@ -1545,6 +1546,257 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
           }),
         );
       });
+    });
+  });
+
+  describe('Selective 404 suppression for expected owner orchard lookup (Issue #57)', () => {
+    it('should suppress generic error toast and rethrow HandledHttpError on GET /api/orchardmap with 404 MemberOrchard.NotFoundForOwner', () => {
+      const orchardMapUrl = `${environment.apiBaseUrl}/api/orchardmap?Layers=Boundary`;
+      let errorReceived: unknown = null;
+
+      http.get(orchardMapUrl).subscribe({
+        error: (err: unknown) => {
+          errorReceived = err;
+        },
+      });
+
+      const req = httpTesting.expectOne(orchardMapUrl);
+      expect(req.request.method).toBe('GET');
+      req.flush(
+        {
+          type: 'https://tools.ietf.org/html/rfc9110#section-15.5.5',
+          title: 'Not Found',
+          status: 404,
+          errorCode: API_ERROR_CODES.MemberOrchard_NotFoundForOwner,
+          detail: 'No member orchard is assigned to the current owner.',
+          traceId: 'trc-no-orchard-positive',
+        },
+        { status: 404, statusText: 'Not Found' },
+      );
+
+      // Toast must NOT be scheduled or added
+      expect(messageServiceMock.add).not.toHaveBeenCalled();
+
+      // HandledHttpError rethrown with complete RFC 9457 metadata
+      expect(errorReceived).toBeInstanceOf(HandledHttpError);
+      if (errorReceived instanceof HandledHttpError) {
+        expect(errorReceived.status).toBe(404);
+        expect(errorReceived.errorCode).toBe(API_ERROR_CODES.MemberOrchard_NotFoundForOwner);
+        expect(errorReceived.traceId).toBe('trc-no-orchard-positive');
+      }
+    });
+
+    it('should not emit toast even after delayed language settlement on suppressed 404 MemberOrchard.NotFoundForOwner', () => {
+      const settlementSubject = new Subject<SettlementState>();
+      mockLanguageService.waitForSettlement.mockReturnValue(settlementSubject);
+
+      const orchardMapUrl = `${environment.apiBaseUrl}/api/orchardmap?Layers=Boundary`;
+      let errorReceived: unknown = null;
+
+      http.get(orchardMapUrl).subscribe({
+        error: (err: unknown) => {
+          errorReceived = err;
+        },
+      });
+
+      const req = httpTesting.expectOne(orchardMapUrl);
+      req.flush(
+        {
+          status: 404,
+          errorCode: API_ERROR_CODES.MemberOrchard_NotFoundForOwner,
+          traceId: 'trc-delayed-settle',
+        },
+        { status: 404, statusText: 'Not Found' },
+      );
+
+      expect(errorReceived).toBeInstanceOf(HandledHttpError);
+      expect(messageServiceMock.add).not.toHaveBeenCalled();
+
+      // Trigger delayed language settlement
+      settlementSubject.next({ status: 'target-success', lang: 'vi', requestId: 99 });
+      settlementSubject.complete();
+
+      // Assert toast is still NOT called because scheduleToast was never invoked
+      expect(messageServiceMock.add).not.toHaveBeenCalled();
+    });
+
+    it('should NOT suppress toast when 404 on GET /api/orchardmap has a different errorCode (negative control)', () => {
+      const orchardMapUrl = `${environment.apiBaseUrl}/api/orchardmap?Layers=Boundary`;
+      let errorReceived: unknown = null;
+
+      http.get(orchardMapUrl).subscribe({
+        error: (err: unknown) => {
+          errorReceived = err;
+        },
+      });
+
+      const req = httpTesting.expectOne(orchardMapUrl);
+      req.flush(
+        {
+          status: 404,
+          errorCode: 'Common.NotFound',
+          detail: 'Resource not found.',
+          traceId: 'trc-diff-code',
+        },
+        { status: 404, statusText: 'Not Found' },
+      );
+
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'Lỗi không xác định',
+        }),
+      );
+      expect(errorReceived).toBeInstanceOf(HandledHttpError);
+    });
+
+    it('should NOT suppress toast when 404 on GET /api/orchardmap has missing errorCode (negative control)', () => {
+      const orchardMapUrl = `${environment.apiBaseUrl}/api/orchardmap`;
+      let errorReceived: unknown = null;
+
+      http.get(orchardMapUrl).subscribe({
+        error: (err: unknown) => {
+          errorReceived = err;
+        },
+      });
+
+      const req = httpTesting.expectOne(orchardMapUrl);
+      req.flush(
+        {
+          status: 404,
+          title: 'Not Found',
+          traceId: 'trc-no-code',
+        },
+        { status: 404, statusText: 'Not Found' },
+      );
+
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'Lỗi không xác định',
+        }),
+      );
+      expect(errorReceived).toBeInstanceOf(HandledHttpError);
+    });
+
+    it('should NOT suppress toast when errorCode is MemberOrchard.NotFoundForOwner but status is 500 (negative control)', () => {
+      const orchardMapUrl = `${environment.apiBaseUrl}/api/orchardmap`;
+      let errorReceived: unknown = null;
+
+      http.get(orchardMapUrl).subscribe({
+        error: (err: unknown) => {
+          errorReceived = err;
+        },
+      });
+
+      const req = httpTesting.expectOne(orchardMapUrl);
+      req.flush(
+        {
+          status: 500,
+          errorCode: API_ERROR_CODES.MemberOrchard_NotFoundForOwner,
+          detail: 'Database connection failed',
+          traceId: 'trc-500-wrong-status',
+        },
+        { status: 500, statusText: 'Internal Server Error' },
+      );
+
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'Lỗi máy chủ',
+        }),
+      );
+      expect(errorReceived).toBeInstanceOf(HandledHttpError);
+      if (errorReceived instanceof HandledHttpError) {
+        expect(errorReceived.status).toBe(500);
+      }
+    });
+
+    it('should NOT suppress toast when method is POST even with 404 and MemberOrchard.NotFoundForOwner (negative control)', () => {
+      const orchardMapUrl = `${environment.apiBaseUrl}/api/orchardmap`;
+      let errorReceived: unknown = null;
+
+      http.post(orchardMapUrl, {}).subscribe({
+        error: (err: unknown) => {
+          errorReceived = err;
+        },
+      });
+
+      const req = httpTesting.expectOne(orchardMapUrl);
+      req.flush(
+        {
+          status: 404,
+          errorCode: API_ERROR_CODES.MemberOrchard_NotFoundForOwner,
+          traceId: 'trc-post-404',
+        },
+        { status: 404, statusText: 'Not Found' },
+      );
+
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'Lỗi không xác định',
+        }),
+      );
+      expect(errorReceived).toBeInstanceOf(HandledHttpError);
+    });
+
+    it('should NOT suppress toast when endpoint is different (e.g. /api/units/test) with 404 MemberOrchard.NotFoundForOwner (negative control)', () => {
+      const otherUrl = `${environment.apiBaseUrl}/api/units/test`;
+      let errorReceived: unknown = null;
+
+      http.get(otherUrl).subscribe({
+        error: (err: unknown) => {
+          errorReceived = err;
+        },
+      });
+
+      const req = httpTesting.expectOne(otherUrl);
+      req.flush(
+        {
+          status: 404,
+          errorCode: API_ERROR_CODES.MemberOrchard_NotFoundForOwner,
+          traceId: 'trc-other-endpoint',
+        },
+        { status: 404, statusText: 'Not Found' },
+      );
+
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'Lỗi không xác định',
+        }),
+      );
+      expect(errorReceived).toBeInstanceOf(HandledHttpError);
+    });
+
+    it('should NOT suppress toast when pathname is a sub-resource like /api/orchardmap/zones with 404 MemberOrchard.NotFoundForOwner (negative control)', () => {
+      const subUrl = `${environment.apiBaseUrl}/api/orchardmap/zones`;
+      let errorReceived: unknown = null;
+
+      http.get(subUrl).subscribe({
+        error: (err: unknown) => {
+          errorReceived = err;
+        },
+      });
+
+      const req = httpTesting.expectOne(subUrl);
+      req.flush(
+        {
+          status: 404,
+          errorCode: API_ERROR_CODES.MemberOrchard_NotFoundForOwner,
+          traceId: 'trc-sub-resource',
+        },
+        { status: 404, statusText: 'Not Found' },
+      );
+
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          summary: 'Lỗi không xác định',
+        }),
+      );
+      expect(errorReceived).toBeInstanceOf(HandledHttpError);
     });
   });
 });

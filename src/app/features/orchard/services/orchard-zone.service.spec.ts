@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Api } from '@api/api';
 import { PaginatedListOfZoneDto } from '@api/models/paginated-list-of-zone-dto';
@@ -12,6 +12,9 @@ import { OrchardZoneService } from './orchard-zone.service';
 describe('OrchardZoneService', () => {
   let service: OrchardZoneService;
   let httpTesting: HttpTestingController;
+  let authSessionState: WritableSignal<'authenticated' | 'unauthenticated' | 'expired'>;
+  let authSessionEpoch: WritableSignal<number>;
+  let authCurrentRole: WritableSignal<'OrchardOwner' | 'Worker' | null>;
 
   const orchardId = '11111111-1111-1111-1111-111111111111';
   const zoneId = '22222222-2222-2222-2222-222222222222';
@@ -51,6 +54,10 @@ describe('OrchardZoneService', () => {
   };
 
   beforeEach(() => {
+    authSessionState = signal<'authenticated' | 'unauthenticated' | 'expired'>('authenticated');
+    authSessionEpoch = signal<number>(1);
+    authCurrentRole = signal<'OrchardOwner' | 'Worker' | null>('OrchardOwner');
+
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -60,9 +67,9 @@ describe('OrchardZoneService', () => {
         {
           provide: AuthService,
           useValue: {
-            sessionState: signal('authenticated'),
-            sessionEpoch: signal(1),
-            currentRole: signal('OrchardOwner'),
+            sessionState: authSessionState,
+            sessionEpoch: authSessionEpoch,
+            currentRole: authCurrentRole,
           },
         },
       ],
@@ -73,8 +80,12 @@ describe('OrchardZoneService', () => {
   });
 
   afterEach(() => {
-    httpTesting.verify();
-    TestBed.resetTestingModule();
+    try {
+      httpTesting.verify();
+    } finally {
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+    }
   });
 
   describe('loadZones', () => {
@@ -127,6 +138,326 @@ describe('OrchardZoneService', () => {
     });
   });
 
+  describe('loadAllZones', () => {
+    it('should issue exact GET request to /api/orchards/{orchardId}/zones/all with no query params', async () => {
+      const promise = service.loadAllZones(orchardId);
+
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+      expect(req.request.method).toBe('GET');
+      expect(req.request.params.keys()).toHaveLength(0);
+      req.flush({ items: [mockZone] });
+
+      const result = await promise;
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0]).toEqual(mockZone);
+
+      // Verify no side-effect mutations on paged list or selection signals
+      expect(service.zones()).toHaveLength(0);
+      expect(service.selectedZone()).toBeNull();
+      expect(service.isLoading()).toBe(false);
+      expect(service.loadError()).toBeNull();
+    });
+
+    it('should preserve full polygon geometry with holes, closure, coordinates precision, and rowVersion without mutation', async () => {
+      const detailedCoords: PolygonCoordinates = [
+        [
+          [106.681234567, 10.771234567],
+          [106.691234567, 10.771234567],
+          [106.691234567, 10.781234567],
+          [106.681234567, 10.781234567],
+          [106.681234567, 10.771234567],
+        ],
+        [
+          [106.683, 10.773],
+          [106.687, 10.773],
+          [106.687, 10.777],
+          [106.683, 10.777],
+          [106.683, 10.773],
+        ],
+      ];
+
+      const detailedZone: ZoneDto = {
+        id: 'zone-detailed-id',
+        orchardId,
+        zoneCode: 'ZONE-DETAIL',
+        zoneName: 'Detailed Zone with Hole',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: detailedCoords,
+        },
+        rowVersion: 'ROW_VER_HIGH_PRECISION==',
+      };
+
+      const promise = service.loadAllZones(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+      req.flush({ items: [detailedZone] });
+
+      const result = await promise;
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0].zonePolygon?.coordinates).toEqual(detailedCoords);
+      expect(result.items[0].rowVersion).toBe('ROW_VER_HIGH_PRECISION==');
+      expect(result.items[0].zonePolygon?.coordinates?.[0]?.[0]?.[0]).toBe(106.681234567);
+    });
+
+    it('should resolve with empty items array on 200 OK empty response', async () => {
+      const promise = service.loadAllZones(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+      req.flush({ items: [] });
+
+      const result = await promise;
+      expect(result.items).toEqual([]);
+    });
+
+    it('should reject with 409 Zone.MapReadLimitExceeded without pagination fallback or retry', async () => {
+      const promise = service.loadAllZones(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+      req.flush(
+        { errorCode: 'Zone.MapReadLimitExceeded', title: 'Exceeded 250 zones limit' },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      await expect(promise).rejects.toMatchObject({
+        status: 409,
+        error: { errorCode: 'Zone.MapReadLimitExceeded' },
+      });
+
+      // Assert no secondary/retry or paginated requests were made
+      httpTesting.expectNone((r) => r.url.includes('/zones'));
+      expect(service.zones()).toHaveLength(0);
+    });
+
+    it('should reject on generic server error without altering service internal signals', async () => {
+      const promise = service.loadAllZones(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+      req.flush(
+        { title: 'Internal Server Error' },
+        { status: 500, statusText: 'Internal Server Error' },
+      );
+
+      await expect(promise).rejects.toBeTruthy();
+      expect(service.zones()).toHaveLength(0);
+      expect(service.loadError()).toBeNull();
+      expect(service.saveState()).toBe('IDLE_PRISTINE');
+    });
+
+    it('should cancel in-flight request when superseded by another loadAllZones call and drain cancellation promise', async () => {
+      const promise1 = service.loadAllZones(orchardId);
+      const req1 = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+
+      const nextOrchardId = '33333333-3333-3333-3333-333333333333';
+      const promise2 = service.loadAllZones(nextOrchardId);
+      const req2 = httpTesting.expectOne(`/api/orchards/${nextOrchardId}/zones/all`);
+
+      // Request 1 was canceled by unsubscription
+      expect(req1.cancelled).toBe(true);
+
+      // Cancellation promise is drained
+      await expect(promise1).rejects.toThrow('STALE_REQUEST');
+
+      // Request 2 completes successfully
+      req2.flush({ items: [mockZone] });
+      const result2 = await promise2;
+      expect(result2.items).toHaveLength(1);
+    });
+
+    it('should cancel in-flight loadAllZones when resetState is invoked and drain cancellation promise', async () => {
+      const promise = service.loadAllZones(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+
+      service.resetState('another-orchard');
+      expect(req.cancelled).toBe(true);
+
+      await expect(promise).rejects.toThrow('STALE_REQUEST');
+      expect(service.zones()).toHaveLength(0);
+    });
+
+    it('should reject immediately if auth state is unauthenticated or role is not OrchardOwner', async () => {
+      authSessionState.set('unauthenticated');
+      await expect(service.loadAllZones(orchardId)).rejects.toThrow('UNAUTHORIZED_ORCHARD_CONTEXT');
+
+      authSessionState.set('authenticated');
+      authCurrentRole.set('Worker');
+      await expect(service.loadAllZones(orchardId)).rejects.toThrow('UNAUTHORIZED_ORCHARD_CONTEXT');
+
+      httpTesting.expectNone(`/api/orchards/${orchardId}/zones/all`);
+    });
+
+    it('should cancel pending request when sessionEpoch changes and drain cancellation promise', async () => {
+      const promise = service.loadAllZones(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+
+      authSessionEpoch.set(2);
+      TestBed.flushEffects();
+
+      expect(req.cancelled).toBe(true);
+      await expect(promise).rejects.toThrow('STALE_REQUEST');
+    });
+
+    it('should not cancel or interfere with concurrent loadZones or loadZoneDetail', async () => {
+      const pPaged = service.loadZones(orchardId, 0, 12);
+      const pAll = service.loadAllZones(orchardId);
+      const pDetail = service.loadZoneDetail(orchardId, zoneId);
+
+      const reqPaged = httpTesting.expectOne(
+        (r) => r.url === `/api/orchards/${orchardId}/zones` && r.params.get('pageNumber') === '1',
+      );
+      const reqAll = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+      const reqDetail = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/${zoneId}`);
+
+      expect(reqPaged.cancelled).toBe(false);
+      expect(reqAll.cancelled).toBe(false);
+      expect(reqDetail.cancelled).toBe(false);
+
+      reqAll.flush({ items: [mockZone] });
+      reqPaged.flush(mockPaginatedZones);
+      reqDetail.flush(mockZone);
+
+      const resAll = await pAll;
+      const resPaged = await pPaged;
+      const resDetail = await pDetail;
+
+      expect(resAll.items).toHaveLength(1);
+      expect(resPaged.items).toHaveLength(1);
+      expect(resDetail.id).toBe(zoneId);
+      expect(service.zones()).toHaveLength(1);
+      expect(service.selectedZone()).toEqual(mockZone);
+    });
+
+    it('should cancel in-flight loadAllZones on ngOnDestroy', async () => {
+      const promise = service.loadAllZones(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+
+      service.ngOnDestroy();
+      expect(req.cancelled).toBe(true);
+      await expect(promise).rejects.toThrow('STALE_REQUEST');
+    });
+
+    it('should reject immediately if active orchard context is non-null and differs from target orchard', async () => {
+      service.resetState(orchardId);
+      expect(service.currentOrchardId()).toBe(orchardId);
+
+      const differentOrchardId = '99999999-9999-9999-9999-999999999999';
+      await expect(service.loadAllZones(differentOrchardId)).rejects.toThrow(
+        'ORCHARD_CONTEXT_MISMATCH',
+      );
+
+      httpTesting.expectNone(`/api/orchards/${differentOrchardId}/zones/all`);
+    });
+
+    it('should reject with STALE_REQUEST when active orchard changes via loadZoneDetail during pending load (null -> other)', async () => {
+      expect(service.currentOrchardId()).toBeNull();
+
+      const promise = service.loadAllZones(orchardId);
+      const reqAll = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+
+      const differentOrchardId = '99999999-9999-9999-9999-999999999999';
+      const detailPromise = service.loadZoneDetail(differentOrchardId, 'zone-other');
+      const reqDetail = httpTesting.expectOne(
+        `/api/orchards/${differentOrchardId}/zones/zone-other`,
+      );
+
+      expect(service.currentOrchardId()).toBe(differentOrchardId);
+
+      reqAll.flush({ items: [mockZone] });
+
+      await expect(promise).rejects.toThrow('STALE_REQUEST');
+
+      reqDetail.flush({ ...mockZone, id: 'zone-other', orchardId: differentOrchardId });
+      await detailPromise;
+    });
+
+    it('should reject with STALE_REQUEST when active orchard changes during pending load (A -> B)', async () => {
+      service.resetState(orchardId);
+      expect(service.currentOrchardId()).toBe(orchardId);
+
+      const promise = service.loadAllZones(orchardId);
+      const reqAll = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+
+      const differentOrchardId = '99999999-9999-9999-9999-999999999999';
+      const detailPromise = service.loadZoneDetail(differentOrchardId, 'zone-other');
+      const reqDetail = httpTesting.expectOne(
+        `/api/orchards/${differentOrchardId}/zones/zone-other`,
+      );
+
+      expect(service.currentOrchardId()).toBe(differentOrchardId);
+
+      reqAll.flush({ items: [mockZone] });
+
+      await expect(promise).rejects.toThrow('STALE_REQUEST');
+
+      reqDetail.flush({ ...mockZone, id: 'zone-other', orchardId: differentOrchardId });
+      await detailPromise;
+    });
+
+    it('should reject with STALE_REQUEST when sessionEpoch changes before effects run (HTTP success)', async () => {
+      const promise = service.loadAllZones(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+
+      authSessionEpoch.set(99);
+
+      req.flush({ items: [mockZone] });
+
+      await expect(promise).rejects.toThrow('STALE_REQUEST');
+      expect(service.zones()).toHaveLength(0);
+    });
+
+    it('should reject with STALE_REQUEST when sessionEpoch changes before effects run (HTTP 409 error)', async () => {
+      const promise = service.loadAllZones(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+
+      authSessionEpoch.set(99);
+
+      req.flush(
+        { errorCode: 'Zone.MapReadLimitExceeded', title: 'Limit exceeded' },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      await expect(promise).rejects.toThrow('STALE_REQUEST');
+    });
+
+    it('should reject with STALE_REQUEST when session state logs out before effects run', async () => {
+      const promise = service.loadAllZones(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+
+      authSessionState.set('unauthenticated');
+
+      req.flush({ items: [mockZone] });
+
+      await expect(promise).rejects.toThrow('STALE_REQUEST');
+      expect(service.zones()).toHaveLength(0);
+    });
+
+    it('should reject with STALE_REQUEST when user role changes before effects run', async () => {
+      const promise = service.loadAllZones(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+
+      authCurrentRole.set('Worker');
+
+      req.flush({ items: [mockZone] });
+
+      await expect(promise).rejects.toThrow('STALE_REQUEST');
+      expect(service.zones()).toHaveLength(0);
+    });
+
+    it('should preserve original response order for multiple zones without client-side reordering', async () => {
+      const zoneAlpha: ZoneDto = { ...mockZone, id: 'zone-alpha', zoneName: 'Zone Alpha' };
+      const zoneBeta: ZoneDto = { ...mockZone, id: 'zone-beta', zoneName: 'Zone Beta' };
+      const zoneGamma: ZoneDto = { ...mockZone, id: 'zone-gamma', zoneName: 'Zone Gamma' };
+
+      const wireItems = [zoneBeta, zoneGamma, zoneAlpha];
+
+      const promise = service.loadAllZones(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+      req.flush({ items: wireItems });
+
+      const result = await promise;
+      expect(result.items).toHaveLength(3);
+      expect(result.items[0].id).toBe('zone-beta');
+      expect(result.items[1].id).toBe('zone-gamma');
+      expect(result.items[2].id).toBe('zone-alpha');
+    });
+  });
+
   describe('loadZoneDetail', () => {
     it('should fetch single zone detail and update selectedZone signal', async () => {
       const detailPromise = service.loadZoneDetail(orchardId, zoneId);
@@ -142,9 +473,8 @@ describe('OrchardZoneService', () => {
   });
 
   describe('createZone', () => {
-    it('should POST CreateZoneRequest and reload list on page 0', async () => {
+    it('should POST CreateZoneRequest with zoneCode key completely omitted and reload list on page 0', async () => {
       const createPromise = service.createZone(orchardId, {
-        zoneCode: 'ZONE-B2',
         zoneName: 'Khu B2',
         coordinates: mockCoords,
       });
@@ -153,18 +483,20 @@ describe('OrchardZoneService', () => {
       const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones`);
       expect(req.request.method).toBe('POST');
       expect(req.request.body).toEqual({
-        zoneCode: 'ZONE-B2',
         zoneName: 'Khu B2',
         zonePolygon: {
           type: 'Polygon',
           coordinates: mockCoords,
         },
       });
+      expect(Object.prototype.hasOwnProperty.call(req.request.body, 'zoneCode')).toBe(false);
+      expect('zoneCode' in req.request.body).toBe(false);
 
+      const serverGeneratedCode = 'ZN-1234567890ABCDEF1234567890ABCDEF';
       const createdZone: ZoneDto = {
         id: 'new-zone-id',
         orchardId,
-        zoneCode: 'ZONE-B2',
+        zoneCode: serverGeneratedCode,
         zoneName: 'Khu B2',
         zonePolygon: { type: 'Polygon', coordinates: mockCoords },
         rowVersion: 'NEW_VER=',
@@ -190,12 +522,72 @@ describe('OrchardZoneService', () => {
 
       const result = await createPromise;
       expect(result).toEqual(createdZone);
+      expect(result.zoneCode).toBe(serverGeneratedCode);
       expect(service.saveState()).toBe('SAVE_SUCCESS');
+    });
+
+    it('should retain mutation success when background list reload fails after HTTP 201', async () => {
+      const createPromise = service.createZone(orchardId, {
+        zoneName: 'Khu B3',
+        coordinates: mockCoords,
+      });
+
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones`);
+      const createdZone: ZoneDto = {
+        id: 'zone-b3-id',
+        orchardId,
+        zoneCode: 'ZN-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        zoneName: 'Khu B3',
+        zonePolygon: { type: 'Polygon', coordinates: mockCoords },
+        rowVersion: 'VER_B3=',
+      };
+      req.flush(createdZone);
+      await Promise.resolve();
+
+      // Background list reload fails with 500
+      const listReq = httpTesting.expectOne(
+        (r) => r.url === `/api/orchards/${orchardId}/zones` && r.params.get('pageNumber') === '1',
+      );
+      listReq.flush(
+        { title: 'Server error' },
+        { status: 500, statusText: 'Internal Server Error' },
+      );
+
+      const result = await createPromise;
+      expect(result).toEqual(createdZone);
+      expect(service.saveState()).toBe('SAVE_SUCCESS');
+      // Verify no replay was dispatched
+      httpTesting.expectNone(`/api/orchards/${orchardId}/zones`);
+    });
+
+    it('should transition to BUSINESS_ERROR_409 and not retry on Zone.ZoneCodeAllocationFailed', async () => {
+      const createPromise = service.createZone(orchardId, {
+        zoneName: 'Allocation Fail Zone',
+        coordinates: mockCoords,
+      });
+
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones`);
+      req.flush(
+        {
+          errorCode: 'Zone.ZoneCodeAllocationFailed',
+          title: 'Zone code allocation failed',
+          traceId: 'TRACE-ALLOC-FAIL',
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      await expect(createPromise).rejects.toBeTruthy();
+      expect(service.saveState()).toBe('BUSINESS_ERROR_409');
+      expect(service.saveError()).toBe(
+        'Failed to allocate a unique zone code. Please try saving again.',
+      );
+      expect(service.traceId()).toBe('TRACE-ALLOC-FAIL');
+      // Assert no automatic retry is attempted
+      httpTesting.expectNone(`/api/orchards/${orchardId}/zones`);
     });
 
     it('should transition to BUSINESS_ERROR_409 on duplicate zone code error', async () => {
       const createPromise = service.createZone(orchardId, {
-        zoneCode: 'ZONE-EXISTING',
         zoneName: 'Duplicate',
         coordinates: mockCoords,
       });
@@ -379,7 +771,6 @@ describe('OrchardZoneService', () => {
 
       await expect(
         service.createZone(orchardId, {
-          zoneCode: 'Z1',
           zoneName: 'Z1',
           coordinates: mockCoords,
         }),
@@ -428,7 +819,6 @@ describe('OrchardZoneService', () => {
       Object.defineProperty(errorEvent, 'message', { value: 'Session discarded' });
 
       const createPromise = service.createZone(orchardId, {
-        zoneCode: 'ZONE-X',
         zoneName: 'Khu X',
         coordinates: mockCoords,
       });
@@ -723,6 +1113,248 @@ describe('OrchardZoneService', () => {
       // Must not change state to SAVE_SUCCESS or trigger reload
       expect(service.saveState()).toBe('IDLE_PRISTINE');
       httpTesting.expectNone(`/api/orchards/${orchardA}/zones`);
+    });
+  });
+
+  describe('ZoneMutationOptions & reconcileUnknownAll', () => {
+    it('createZone should suppress paged list reload when refreshPolicy is none', async () => {
+      const createPromise = service.createZone(
+        orchardId,
+        {
+          zoneName: 'Khu Workspace',
+          coordinates: mockCoords,
+        },
+        { refreshPolicy: 'none' },
+      );
+
+      expect(service.saveState()).toBe('SAVING_LOCKED');
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones`);
+      expect(req.request.method).toBe('POST');
+
+      const createdZone: ZoneDto = {
+        id: 'zone-ws-id',
+        orchardId,
+        zoneCode: 'ZN-WORKSPACE123',
+        zoneName: 'Khu Workspace',
+        zonePolygon: { type: 'Polygon', coordinates: mockCoords },
+        rowVersion: 'VER_WS=',
+      };
+      req.flush(createdZone);
+
+      const result = await createPromise;
+      expect(result).toEqual(createdZone);
+      expect(service.saveState()).toBe('SAVE_SUCCESS');
+      // Assert no paged list reload request was issued
+      httpTesting.expectNone((r) => r.url === `/api/orchards/${orchardId}/zones`);
+    });
+
+    it('updateZone should suppress paged list reload when refreshPolicy is none', async () => {
+      const updatePromise = service.updateZone(
+        orchardId,
+        zoneId,
+        {
+          zoneName: 'Khu Updated Workspace',
+          coordinates: mockCoords,
+          rowVersion: 'ZONE_VER_1=',
+        },
+        { refreshPolicy: 'none' },
+      );
+
+      expect(service.saveState()).toBe('SAVING_LOCKED');
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/${zoneId}`);
+      expect(req.request.method).toBe('PUT');
+
+      const updatedZone: ZoneDto = {
+        ...mockZone,
+        zoneName: 'Khu Updated Workspace',
+        rowVersion: 'ZONE_VER_2=',
+      };
+      req.flush(updatedZone);
+
+      const result = await updatePromise;
+      expect(result.zoneName).toBe('Khu Updated Workspace');
+      expect(service.saveState()).toBe('SAVE_SUCCESS');
+      // Assert no paged list reload request was issued
+      httpTesting.expectNone((r) => r.url === `/api/orchards/${orchardId}/zones`);
+    });
+
+    it('deleteZone should suppress paged list reload when refreshPolicy is none', async () => {
+      const deletePromise = service.deleteZone(orchardId, zoneId, 'ZONE_VER_1=', {
+        refreshPolicy: 'none',
+      });
+
+      expect(service.saveState()).toBe('SAVING_LOCKED');
+      const delReq = httpTesting.expectOne(
+        (r) =>
+          r.url === `/api/orchards/${orchardId}/zones/${zoneId}` &&
+          r.params.get('rowVersion') === 'ZONE_VER_1=',
+      );
+      expect(delReq.request.method).toBe('DELETE');
+      delReq.flush(null);
+
+      await deletePromise;
+      expect(service.saveState()).toBe('SAVE_SUCCESS');
+      // Assert no paged list reload request was issued
+      httpTesting.expectNone((r) => r.url === `/api/orchards/${orchardId}/zones`);
+    });
+
+    it('reconcileUnknownAll should throw when not in UNKNOWN_OUTCOME_LOCKED state', async () => {
+      service.setSaveState('IDLE_PRISTINE');
+      await expect(service.reconcileUnknownAll(orchardId)).rejects.toThrow(
+        'Zone mutation operation is not locked in unknown outcome.',
+      );
+      httpTesting.expectNone(`/api/orchards/${orchardId}/zones/all`);
+    });
+
+    it('reconcileUnknownAll should reject before HTTP and keep state locked when orchardId does not match current orchard', async () => {
+      const loadPromise = service.loadZones(orchardId, 0, 12);
+      httpTesting
+        .expectOne((r) => r.url === `/api/orchards/${orchardId}/zones`)
+        .flush(mockPaginatedZones);
+      await loadPromise;
+
+      service.setSaveState('UNKNOWN_OUTCOME_LOCKED');
+
+      const foreignOrchardId = '99999999-9999-9999-9999-999999999999';
+      await expect(service.reconcileUnknownAll(foreignOrchardId)).rejects.toThrow(
+        'Zone reconcile rejected: invalid owner or session context.',
+      );
+      expect(service.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+      expect(service.currentOrchardId()).toBe(orchardId);
+      httpTesting.expectNone((r) => r.url.includes('/zones'));
+    });
+
+    it('reconcileUnknownAll should reject before HTTP and keep state locked when activeEpoch does not match authSessionEpoch', async () => {
+      const loadPromise = service.loadZones(orchardId, 0, 12);
+      httpTesting
+        .expectOne((r) => r.url === `/api/orchards/${orchardId}/zones`)
+        .flush(mockPaginatedZones);
+      await loadPromise;
+
+      service.setSaveState('UNKNOWN_OUTCOME_LOCKED');
+      authSessionEpoch.set(99);
+
+      await expect(service.reconcileUnknownAll(orchardId)).rejects.toThrow(
+        'Zone reconcile rejected: invalid owner or session context.',
+      );
+      expect(service.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+      httpTesting.expectNone((r) => r.url.includes('/zones'));
+    });
+
+    it('reconcileUnknownAll should reject before HTTP and keep state locked when sessionState is not authenticated', async () => {
+      const loadPromise = service.loadZones(orchardId, 0, 12);
+      httpTesting
+        .expectOne((r) => r.url === `/api/orchards/${orchardId}/zones`)
+        .flush(mockPaginatedZones);
+      await loadPromise;
+
+      service.setSaveState('UNKNOWN_OUTCOME_LOCKED');
+      authSessionState.set('unauthenticated');
+
+      await expect(service.reconcileUnknownAll(orchardId)).rejects.toThrow(
+        'Zone reconcile rejected: invalid owner or session context.',
+      );
+      expect(service.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+      httpTesting.expectNone((r) => r.url.includes('/zones'));
+    });
+
+    it('reconcileUnknownAll should reject before HTTP and keep state locked when currentRole is not OrchardOwner', async () => {
+      const loadPromise = service.loadZones(orchardId, 0, 12);
+      httpTesting
+        .expectOne((r) => r.url === `/api/orchards/${orchardId}/zones`)
+        .flush(mockPaginatedZones);
+      await loadPromise;
+
+      service.setSaveState('UNKNOWN_OUTCOME_LOCKED');
+      authCurrentRole.set('Worker');
+
+      await expect(service.reconcileUnknownAll(orchardId)).rejects.toThrow(
+        'Zone reconcile rejected: invalid owner or session context.',
+      );
+      expect(service.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+      httpTesting.expectNone((r) => r.url.includes('/zones'));
+    });
+
+    it('reconcileUnknownAll should fetch all zones (1 complete GET all, 0 paged) and unlock to IDLE_PRISTINE on success', async () => {
+      const loadPromise = service.loadZones(orchardId, 0, 12);
+      httpTesting
+        .expectOne((r) => r.url === `/api/orchards/${orchardId}/zones`)
+        .flush(mockPaginatedZones);
+      await loadPromise;
+
+      service.setSaveState('UNKNOWN_OUTCOME_LOCKED');
+
+      const promise = service.reconcileUnknownAll(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+      expect(req.request.method).toBe('GET');
+
+      req.flush({ items: [mockZone] });
+
+      const res = await promise;
+      expect(res.items).toHaveLength(1);
+      expect(service.saveState()).toBe('IDLE_PRISTINE');
+      expect(service.saveError()).toBeNull();
+      expect(service.traceId()).toBeNull();
+      httpTesting.expectNone((r) => r.url === `/api/orchards/${orchardId}/zones`);
+    });
+
+    it('reconcileUnknownAll should keep state locked and rethrow when GET all zones fails', async () => {
+      const loadPromise = service.loadZones(orchardId, 0, 12);
+      httpTesting
+        .expectOne((r) => r.url === `/api/orchards/${orchardId}/zones`)
+        .flush(mockPaginatedZones);
+      await loadPromise;
+
+      service.setSaveState('UNKNOWN_OUTCOME_LOCKED');
+
+      const promise = service.reconcileUnknownAll(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+      req.flush(
+        { title: 'Server Error', status: 500 },
+        { status: 500, statusText: 'Internal Server Error' },
+      );
+
+      await expect(promise).rejects.toBeTruthy();
+      expect(service.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+    });
+
+    it('reconcileUnknownAll should reject with STALE_REQUEST if session epoch changes during request', async () => {
+      const loadPromise = service.loadZones(orchardId, 0, 12);
+      httpTesting
+        .expectOne((r) => r.url === `/api/orchards/${orchardId}/zones`)
+        .flush(mockPaginatedZones);
+      await loadPromise;
+
+      service.setSaveState('UNKNOWN_OUTCOME_LOCKED');
+
+      const promise = service.reconcileUnknownAll(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+
+      authSessionEpoch.set(99);
+      req.flush({ items: [mockZone] });
+
+      await expect(promise).rejects.toThrow('STALE_REQUEST');
+      expect(service.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+    });
+
+    it('reconcileUnknownAll should reject with STALE_REQUEST and not unlock state if context changes during request', async () => {
+      const loadPromise = service.loadZones(orchardId, 0, 12);
+      httpTesting
+        .expectOne((r) => r.url === `/api/orchards/${orchardId}/zones`)
+        .flush(mockPaginatedZones);
+      await loadPromise;
+
+      service.setSaveState('UNKNOWN_OUTCOME_LOCKED');
+
+      const promise = service.reconcileUnknownAll(orchardId);
+      const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones/all`);
+
+      service.resetState('other-orchard-id');
+      req.flush({ items: [mockZone] });
+
+      await expect(promise).rejects.toThrow('STALE_REQUEST');
+      expect(service.saveState()).toBe('IDLE_PRISTINE');
+      expect(service.currentOrchardId()).toBe('other-orchard-id');
     });
   });
 });
