@@ -2988,7 +2988,7 @@ describe('OrchardZonesComponent', () => {
 
         it('should preserve zone draft geometry, form validity, view, and vector features across base map toggle ON/OFF', async () => {
           const fakeApiKey = 'test-fake-key-12345';
-          const tileTemplate = `https://api.maptiler.com/tiles/satellite-v4/{z}/{x}/{y}.png?key=${fakeApiKey}`;
+          const tileTemplate = `https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.png?key=${fakeApiKey}`;
           const fetchSpy = vi
             .spyOn(globalThis, 'fetch')
             .mockImplementation((input: string | URL | Request) => {
@@ -3008,7 +3008,7 @@ describe('OrchardZonesComponent', () => {
               }
               if (
                 urlStr ===
-                `https://api.maptiler.com/tiles/satellite-v4/tiles.json?key=${fakeApiKey}`
+                `https://api.maptiler.com/tiles/satellite-v2/tiles.json?key=${fakeApiKey}`
               ) {
                 return Promise.resolve(
                   new Response(
@@ -3024,7 +3024,7 @@ describe('OrchardZonesComponent', () => {
                 );
               }
               if (
-                urlStr.startsWith('https://api.maptiler.com/tiles/satellite-v4/') &&
+                urlStr.startsWith('https://api.maptiler.com/tiles/satellite-v2/') &&
                 urlStr.endsWith(`.png?key=${fakeApiKey}`)
               ) {
                 return Promise.resolve(

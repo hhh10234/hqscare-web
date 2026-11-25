@@ -7,11 +7,11 @@ import {
 /** MapTiler API host allowed for satellite metadata and tile requests. */
 export const MAPTILER_HOST = 'api.maptiler.com';
 
-/** Official TileJSON metadata pathname for MapTiler Satellite-v4 tileset. */
-export const MAPTILER_SATELLITE_METADATA_PATH = '/tiles/satellite-v4/tiles.json';
+/** Official TileJSON metadata pathname for MapTiler Satellite-v2 tileset. */
+export const MAPTILER_SATELLITE_METADATA_PATH = '/tiles/satellite-v2/tiles.json';
 
-/** Official MapTiler Satellite-v4 tile root path. */
-export const MAPTILER_SATELLITE_BASE_PATH = '/tiles/satellite-v4/';
+/** Official MapTiler Satellite-v2 tile root path. */
+export const MAPTILER_SATELLITE_BASE_PATH = '/tiles/satellite-v2/';
 
 /** Maximum accepted response size (characters) for TileJSON metadata. */
 export const MAPTILER_METADATA_MAX_CHARS = 65536;
@@ -37,10 +37,12 @@ export const MAPTILER_PRIVACY_POLICY_URL = 'https://www.maptiler.com/privacy-pol
 /** Single local static asset path for the mandatory MapTiler Free-plan logo. */
 export const MAPTILER_LOGO_ASSET_PATH = '/assets/maptiler/maptiler-logo.svg';
 
-const TILE_TEMPLATE_PREFIX_PATTERN =
-  /^https:\/\/api\.maptiler\.com(?::443)?\/tiles\/satellite-v4\/\{z\}\/\{x\}\/\{y\}\.(jpg|jpeg|png|webp)$/;
+const ALLOWED_RASTER_FORMATS = new Set(['jpg', 'jpeg', 'png', 'webp']);
 
-const TILE_PATH_PATTERN = /^\/tiles\/satellite-v4\/(\d+)\/(\d+)\/(\d+)\.(jpg|jpeg|png|webp)$/;
+const TILE_TEMPLATE_PREFIX_PATTERN =
+  /^https:\/\/api\.maptiler\.com(?::443)?\/tiles\/satellite-v2\/\{z\}\/\{x\}\/\{y\}(?:\.(jpg|jpeg|png|webp))?$/;
+
+const TILE_PATH_PATTERN = /^\/tiles\/satellite-v2\/(\d+)\/(\d+)\/(\d+)(?:\.(jpg|jpeg|png|webp))?$/;
 
 const DISALLOWED_HTML_TAGS = new Set([
   'SCRIPT',
@@ -95,7 +97,7 @@ function hasStrictSingleApiKeyQuery(parsed: URL, expectedKey: string): boolean {
 }
 
 /**
- * Builds the TileJSON metadata endpoint URL for MapTiler Satellite-v4.
+ * Builds the TileJSON metadata endpoint URL for MapTiler Satellite-v2.
  *
  * @param {string} apiKey - Validated MapTiler API key.
  * @returns {string} HTTPS TileJSON metadata URL.
@@ -105,7 +107,7 @@ export function buildMapTilerMetadataUrl(apiKey: string): string {
 }
 
 /**
- * Validates that a metadata URL strictly targets the official MapTiler Satellite-v4 TileJSON endpoint
+ * Validates that a metadata URL strictly targets the official MapTiler Satellite-v2 TileJSON endpoint
  * without credentials, non-standard ports, fragments, extra query parameters, or duplicate keys.
  *
  * @param {string} rawUrl - Candidate metadata URL.
@@ -136,13 +138,14 @@ export function isValidMapTilerMetadataUrl(rawUrl: string, expectedKey: string):
 }
 
 /**
- * Validates a TileJSON tile URL template for MapTiler Satellite-v4 and extracts its raster file extension.
- * Enforces exact placeholder structure {z}/{x}/{y}, allowed image extension, HTTPS host/port,
- * no credentials/hash, and strictly the single matching key query parameter.
+ * Validates a TileJSON tile URL template for MapTiler Satellite-v2 and extracts its raster file extension.
+ * Enforces exact placeholder structure {z}/{x}/{y}, optional allowed raster image extension
+ * (empty string for extensionless templates), HTTPS host/port, no credentials/hash,
+ * and strictly the single matching key query parameter.
  *
  * @param {string} template - Candidate tile template returned by TileJSON.
  * @param {string} expectedKey - Expected configured API key.
- * @returns {string | null} Validated lowercase file extension or null when invalid.
+ * @returns {string | null} Validated lowercase file extension (or '' when extensionless), or null when invalid.
  */
 export function extractTileTemplateExtension(template: string, expectedKey: string): string | null {
   if (!expectedKey || typeof template !== 'string' || template.includes('#')) {
@@ -160,8 +163,9 @@ export function extractTileTemplateExtension(template: string, expectedKey: stri
     return null;
   }
 
-  const extension = prefixMatch[1];
-  const probeUrl = `https://${MAPTILER_HOST}${MAPTILER_SATELLITE_BASE_PATH}0/0/0.${extension}?${queryPart}`;
+  const extension = prefixMatch[1] ?? '';
+  const suffix = extension ? `.${extension}` : '';
+  const probeUrl = `https://${MAPTILER_HOST}${MAPTILER_SATELLITE_BASE_PATH}0/0/0${suffix}?${queryPart}`;
 
   let parsed: URL;
   try {
@@ -186,7 +190,7 @@ export function extractTileTemplateExtension(template: string, expectedKey: stri
 }
 
 /**
- * Validates that a tile URL template matches the strict MapTiler Satellite-v4 contract.
+ * Validates that a tile URL template matches the strict MapTiler Satellite-v2 contract.
  *
  * @param {string} template - Candidate tile URL template.
  * @param {string} expectedKey - Expected configured API key.
@@ -208,14 +212,14 @@ export function buildProbeTileUrl(validatedTemplate: string, minzoom: number): s
 }
 
 /**
- * Validates a concrete MapTiler Satellite-v4 tile request URL against host, query, zoom range,
+ * Validates a concrete MapTiler Satellite-v2 tile request URL against host, query, zoom range,
  * coordinate grid bounds (0 <= x,y < 2^z), and optional expected file extension.
  *
  * @param {string} src - Concrete tile request URL.
  * @param {string} expectedKey - Expected configured API key.
  * @param {number} minzoom - Validated integer minimum zoom level.
  * @param {number} maxzoom - Validated integer maximum zoom level.
- * @param {string} [expectedExtension] - Optional expected image extension from TileJSON.
+ * @param {string} [expectedExtension] - Optional expected image extension from TileJSON ('' for extensionless).
  * @returns {boolean} True when the tile URL passes every security and bounds check.
  */
 export function isValidMapTilerTileUrl(
@@ -260,7 +264,7 @@ export function isValidMapTilerTileUrl(
     return false;
   }
 
-  const extension = pathMatch[4];
+  const extension = pathMatch[4] ?? '';
   if (expectedExtension !== undefined && extension !== expectedExtension) {
     return false;
   }
@@ -502,7 +506,7 @@ export function parseSafeAttributionSegments(rawHtml: string): SafeAttributionSe
 
 /**
  * Validates raw parsed TileJSON metadata strictly in fail-closed mode.
- * Never invents missing zoom bounds, falls back on defaults, or accepts malformed templates/attributions.
+ * Never invents missing zoom bounds, falls back on defaults, or accepts malformed templates/attributions/formats.
  *
  * @param {unknown} rawJson - Parsed TileJSON payload.
  * @param {string} expectedKey - Expected configured API key.
@@ -527,6 +531,13 @@ export function validateTileJsonMetadata(
 
   const extension = extractTileTemplateExtension(firstTemplate, expectedKey);
   if (extension === null) {
+    return null;
+  }
+
+  const rawFormat: unknown = Reflect.get(rawJson, 'format');
+  const isValidRasterFormat =
+    typeof rawFormat === 'string' && ALLOWED_RASTER_FORMATS.has(rawFormat.toLowerCase());
+  if (extension === '' ? !isValidRasterFormat : rawFormat !== undefined && !isValidRasterFormat) {
     return null;
   }
 

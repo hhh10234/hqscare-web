@@ -56,8 +56,8 @@ function getStylesArray(result: Style | Style[] | void): Style[] {
 
 describe('MapEditorComponent', () => {
   const FAKE_MAPTILER_KEY = 'test-fake-key-12345';
-  const DEFAULT_TILEJSON_URL = `https://api.maptiler.com/tiles/satellite-v4/tiles.json?key=${FAKE_MAPTILER_KEY}`;
-  const DEFAULT_TILE_TEMPLATE = `https://api.maptiler.com/tiles/satellite-v4/{z}/{x}/{y}.jpg?key=${FAKE_MAPTILER_KEY}`;
+  const DEFAULT_TILEJSON_URL = `https://api.maptiler.com/tiles/satellite-v2/tiles.json?key=${FAKE_MAPTILER_KEY}`;
+  const DEFAULT_TILE_TEMPLATE = `https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=${FAKE_MAPTILER_KEY}`;
   const DEFAULT_ATTRIBUTION_HTML =
     '<a href="https://www.maptiler.com/copyright/" target="_blank">&copy; MapTiler</a> ' +
     '<a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>';
@@ -325,7 +325,7 @@ describe('MapEditorComponent', () => {
           );
         }
         if (
-          urlStr.startsWith('https://api.maptiler.com/tiles/satellite-v4/') &&
+          urlStr.startsWith('https://api.maptiler.com/tiles/satellite-v2/') &&
           urlStr.endsWith(`?key=${FAKE_MAPTILER_KEY}`)
         ) {
           return Promise.resolve(
@@ -1443,7 +1443,7 @@ describe('MapEditorComponent', () => {
         const tile = new ImageTile(
           [4, i, 0],
           TileState.IDLE,
-          `https://api.maptiler.com/tiles/satellite-v4/4/${i}/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+          `https://api.maptiler.com/tiles/satellite-v2/4/${i}/0.jpg?key=${FAKE_MAPTILER_KEY}`,
           { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
           tileLoadFn,
         );
@@ -1496,7 +1496,7 @@ describe('MapEditorComponent', () => {
       const mockTile = new ImageTile(
         [0, 0, 0],
         TileState.IDLE,
-        `https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
         { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
         tileLoadFn,
       );
@@ -1527,7 +1527,7 @@ describe('MapEditorComponent', () => {
       const mockTile = new ImageTile(
         [0, 0, 0],
         TileState.IDLE,
-        `https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
         { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
         tileLoadFn,
       );
@@ -1540,7 +1540,7 @@ describe('MapEditorComponent', () => {
     });
 
     it('should discard stale tile fetch callbacks from older generations when rapidly toggled', async () => {
-      const targetTileUrl = `https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`;
+      const targetTileUrl = `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`;
       let resolveFirstFetch!: (val: Response) => void;
       const firstFetchPromise = new Promise<Response>((resolve) => {
         resolveFirstFetch = resolve;
@@ -1606,7 +1606,7 @@ describe('MapEditorComponent', () => {
       const mockTile = new ImageTile(
         [1, 0, 0],
         TileState.IDLE,
-        `https://api.maptiler.com/tiles/satellite-v4/1/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com/tiles/satellite-v2/1/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
         { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
         tileLoadFn,
       );
@@ -1623,7 +1623,7 @@ describe('MapEditorComponent', () => {
     });
 
     it('should create Blob Object URL and revoke it once 256x256 image load listener completes', async () => {
-      const tileUrl = `https://api.maptiler.com/tiles/satellite-v4/2/1/1.jpg?key=${FAKE_MAPTILER_KEY}`;
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v2/2/1/1.jpg?key=${FAKE_MAPTILER_KEY}`;
       const targetTileBlob = cachedTile256Blob;
       const originalCreateObjectURL = URL.createObjectURL.bind(URL);
       const originalRevokeObjectURL = URL.revokeObjectURL.bind(URL);
@@ -1768,7 +1768,7 @@ describe('MapEditorComponent', () => {
       const tileLoadFn = source.getTileLoadFunction();
 
       fetchHistory = [];
-      const tileUrl = `https://api.maptiler.com/tiles/satellite-v4/1/1/1.jpg?key=${FAKE_MAPTILER_KEY}`;
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v2/1/1/1.jpg?key=${FAKE_MAPTILER_KEY}`;
       const mockTile = new ImageTile(
         [1, 1, 1],
         TileState.IDLE,
@@ -1807,7 +1807,7 @@ describe('MapEditorComponent', () => {
       }
       const tileLoadFn = source.getTileLoadFunction();
 
-      const tileUrl = `https://api.maptiler.com/tiles/satellite-v4/3/0/0.jpg?key=${FAKE_MAPTILER_KEY}`;
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v2/3/0/0.jpg?key=${FAKE_MAPTILER_KEY}`;
       let isFetchReleased = false;
       let isTerminalObserved = false;
       let hasPrimaryError = false;
@@ -2012,7 +2012,7 @@ describe('MapEditorComponent', () => {
       }
       const tileLoadFn = source.getTileLoadFunction();
 
-      const tileUrl = `https://api.maptiler.com/tiles/satellite-v4/3/1/0.jpg?key=${FAKE_MAPTILER_KEY}`;
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v2/3/1/0.jpg?key=${FAKE_MAPTILER_KEY}`;
       let isFetchReleased = false;
       let isTerminalObserved = false;
       let isFixtureDestroyed = false;
@@ -2204,7 +2204,7 @@ describe('MapEditorComponent', () => {
     });
 
     it('should discard late fetch error from previous generation without setting tileError', async () => {
-      const staleTileUrl = `https://api.maptiler.com/tiles/satellite-v4/3/2/0.jpg?key=${FAKE_MAPTILER_KEY}`;
+      const staleTileUrl = `https://api.maptiler.com/tiles/satellite-v2/3/2/0.jpg?key=${FAKE_MAPTILER_KEY}`;
       let isFetchReleased = false;
       let isTerminalObserved = false;
       let hasPrimaryError = false;
@@ -2451,7 +2451,7 @@ describe('MapEditorComponent', () => {
       const tileUrlFn = source.getTileUrlFunction();
       const resolvedUrl = tileUrlFn(tileCoordAt22 ?? [20, 0, 0], 1, view.getProjection());
       expect(resolvedUrl).toBe(
-        `https://api.maptiler.com/tiles/satellite-v4/20/${tileCoordAt22?.[1]}/${tileCoordAt22?.[2]}.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com/tiles/satellite-v2/20/${tileCoordAt22?.[1]}/${tileCoordAt22?.[2]}.jpg?key=${FAKE_MAPTILER_KEY}`,
       );
 
       expect(component.coordinates()).toEqual(validPolygonCoords);
@@ -2467,17 +2467,17 @@ describe('MapEditorComponent', () => {
       const tileLoadFn = source.getTileLoadFunction();
 
       const invalidUrls = [
-        `http://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
-        `https://other.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
-        `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
-        `https://user:pass@api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
-        `https://api.maptiler.com:8080/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
-        'https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=wrong-key',
-        `https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}&key=${FAKE_MAPTILER_KEY}`,
-        `https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}&token=leak`,
-        `https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}#frag`,
-        `https://api.maptiler.com/tiles/satellite-v4/1/2/0.jpg?key=${FAKE_MAPTILER_KEY}`,
-        `https://api.maptiler.com/tiles/satellite-v4/0/0/0.png?key=${FAKE_MAPTILER_KEY}`,
+        `http://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://other.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com/tiles/streets-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://user:pass@api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com:8080/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        'https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=wrong-key',
+        `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}&key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}&token=leak`,
+        `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}#frag`,
+        `https://api.maptiler.com/tiles/satellite-v2/1/2/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com/tiles/satellite-v2/0/0/0.png?key=${FAKE_MAPTILER_KEY}`,
         'not-a-valid-url',
       ];
 
@@ -2635,7 +2635,7 @@ describe('MapEditorComponent', () => {
       const mockTile = new ImageTile(
         [1, 0, 0],
         TileState.IDLE,
-        `https://api.maptiler.com/tiles/satellite-v4/1/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com/tiles/satellite-v2/1/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
         { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
         tileLoadFn,
       );
@@ -2675,7 +2675,7 @@ describe('MapEditorComponent', () => {
     });
 
     it('should probe exactly one root tile when TileJSON omits tileSize and configure XYZ with probed 512x512 dimension', async () => {
-      const probeUrl = `https://api.maptiler.com/tiles/satellite-v4/1/0/0.png?key=${FAKE_MAPTILER_KEY}`;
+      const probeUrl = `https://api.maptiler.com/tiles/satellite-v2/1/0/0.png?key=${FAKE_MAPTILER_KEY}`;
       const baseFetch = globalThis.fetch;
       const recordedProbeUrls: string[] = [];
 
@@ -2690,7 +2690,7 @@ describe('MapEditorComponent', () => {
               new Response(
                 JSON.stringify({
                   tiles: [
-                    `https://api.maptiler.com/tiles/satellite-v4/{z}/{x}/{y}.png?key=${FAKE_MAPTILER_KEY}`,
+                    `https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.png?key=${FAKE_MAPTILER_KEY}`,
                   ],
                   minzoom: 1,
                   maxzoom: 19,
@@ -2796,7 +2796,7 @@ describe('MapEditorComponent', () => {
           }
           if (
             urlStr ===
-            `https://api.maptiler.com/tiles/satellite-v4/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`
+            `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`
           ) {
             return Promise.resolve(
               new Response(createValidPngBlob(), {
@@ -2815,7 +2815,7 @@ describe('MapEditorComponent', () => {
     });
 
     it('should fail closed on runtime tile dimension mismatch in img.onload (1x1 vs verified 256x256), revoking Object URL and setting tileError', async () => {
-      const tileUrl = `https://api.maptiler.com/tiles/satellite-v4/2/0/0.jpg?key=${FAKE_MAPTILER_KEY}`;
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v2/2/0/0.jpg?key=${FAKE_MAPTILER_KEY}`;
       const baseFetch = globalThis.fetch;
       globalThis.fetch = vi
         .fn()
@@ -3222,6 +3222,132 @@ describe('MapEditorComponent', () => {
         aside.remove();
         isolateContainer.remove();
       }
+    });
+
+    it('should probe extensionless real MapTiler TileJSON payload (format=jpg, omitted tileSize), attach XYZ, load tile, and render attribution + logo', async () => {
+      const extensionlessTemplate = `https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}?key=${FAKE_MAPTILER_KEY}`;
+      const probeUrl = `https://api.maptiler.com/tiles/satellite-v2/0/0/0?key=${FAKE_MAPTILER_KEY}`;
+      const targetTileUrl = `https://api.maptiler.com/tiles/satellite-v2/2/1/1?key=${FAKE_MAPTILER_KEY}`;
+      const recordedProbeUrls: string[] = [];
+      const recordedTileUrls: string[] = [];
+      const baseFetch = globalThis.fetch;
+
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          fetchHistory.push({ url: urlStr, init });
+          if (urlStr === DEFAULT_TILEJSON_URL) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  tiles: [extensionlessTemplate],
+                  minzoom: 0,
+                  maxzoom: 22,
+                  format: 'jpg',
+                  attribution: DEFAULT_ATTRIBUTION_HTML,
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+              ),
+            );
+          }
+          if (urlStr === probeUrl) {
+            recordedProbeUrls.push(urlStr);
+            return Promise.resolve(
+              new Response(cachedTile256Blob, {
+                status: 200,
+                headers: { 'Content-Type': 'image/jpeg' },
+              }),
+            );
+          }
+          if (
+            urlStr.startsWith('https://api.maptiler.com/tiles/satellite-v2/') &&
+            urlStr.endsWith(`?key=${FAKE_MAPTILER_KEY}`)
+          ) {
+            recordedTileUrls.push(urlStr);
+            return Promise.resolve(
+              new Response(cachedTile256Blob, {
+                status: 200,
+                headers: { 'Content-Type': 'image/jpeg' },
+              }),
+            );
+          }
+          return baseFetch(url, init);
+        });
+
+      component.confirmTilePrivacy();
+      const tileLayer = await waitForTileLayerAttached();
+      const source = tileLayer.getSource();
+      expect(source).toBeInstanceOf(XYZ);
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
+
+      expect(recordedProbeUrls).toEqual([probeUrl]);
+      const tileGrid = source.getTileGrid();
+      expect(tileGrid?.getMinZoom()).toBe(0);
+      expect(tileGrid?.getMaxZoom()).toBe(22);
+      expect(tileGrid?.getTileSize(0)).toBe(256);
+      expect(source.getUrls()).toEqual([extensionlessTemplate]);
+
+      const activeLoads: Set<unknown> = Reflect.get(component, 'activeTileLoads');
+      await vi.waitFor(() => expect(activeLoads.size).toBe(0));
+
+      const tileLoadFn = source.getTileLoadFunction();
+      const mockTile = new ImageTile(
+        [2, 1, 1],
+        TileState.IDLE,
+        targetTileUrl,
+        { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
+        tileLoadFn,
+      );
+      const img = mockTile.getImage();
+      expect(img).toBeInstanceOf(HTMLImageElement);
+      if (!(img instanceof HTMLImageElement)) {
+        throw new Error('Expected mockTile image to be an instance of HTMLImageElement');
+      }
+
+      let loadHandler!: () => void;
+      let errorHandler!: () => void;
+      let timerId: ReturnType<typeof setTimeout> | null = null;
+      const decodedPromise = new Promise<void>((resolve, reject) => {
+        loadHandler = () => resolve();
+        errorHandler = () => reject(new Error('Extensionless tile image failed to decode'));
+        img.addEventListener('load', loadHandler, { once: true });
+        img.addEventListener('error', errorHandler, { once: true });
+        timerId = setTimeout(() => {
+          reject(new Error('Timed out waiting for extensionless tile decode'));
+        }, 10000);
+      });
+
+      try {
+        mockTile.load();
+        await decodedPromise;
+      } finally {
+        if (timerId !== null) {
+          clearTimeout(timerId);
+        }
+        img.removeEventListener('load', loadHandler);
+        img.removeEventListener('error', errorHandler);
+      }
+
+      expect(recordedTileUrls).toContain(targetTileUrl);
+      await vi.waitFor(() => expect(activeLoads.size).toBe(0));
+      expect(mockTile.getState()).toBe(TileState.LOADED);
+      expect(component.tileError()).toBe(false);
+
+      fixture.detectChanges();
+      const attrEl: HTMLElement | null = fixture.nativeElement.querySelector('.map-attribution');
+      expect(attrEl).toBeTruthy();
+      const hrefs = Array.from(attrEl?.querySelectorAll('a') ?? []).map((a) =>
+        a.getAttribute('href'),
+      );
+      expect(hrefs).toContain('https://www.maptiler.com/');
+      expect(hrefs).toContain('https://www.maptiler.com/copyright/');
+      expect(hrefs).toContain('https://www.openstreetmap.org/copyright');
+      const logoImg = attrEl?.querySelector('img');
+      expect(logoImg?.getAttribute('src')).toBe('/assets/maptiler/maptiler-logo.svg');
     });
   });
 

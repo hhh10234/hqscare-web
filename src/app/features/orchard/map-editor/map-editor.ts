@@ -3242,7 +3242,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Fetches and strictly validates MapTiler Satellite-v4 TileJSON metadata and tileSize post-consent,
+   * Fetches and strictly validates MapTiler Satellite-v2 TileJSON metadata and tileSize post-consent,
    * attaching the XYZ layer only when every check succeeds (fail-closed otherwise).
    *
    * @param {number} currentGeneration - Active tile generation counter.
@@ -3356,7 +3356,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Attaches the verified MapTiler Satellite-v4 XYZ layer at index 0 underneath vector layers
+   * Attaches the verified MapTiler Satellite-v2 XYZ layer at index 0 underneath vector layers
    * with strict per-tile URL validation, AbortController cancellation, and runtime dimension checks.
    *
    * @param {ValidatedTileJsonMetadata} metadata - Validated TileJSON metadata.
