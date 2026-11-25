@@ -59,6 +59,15 @@ export const ROUTES_REGISTRY = {
     protected: true,
     role: ['CooperativeRepresentative'],
   },
+  ownerAccounts: {
+    path: 'orchard-owners',
+    router: '/orchard-owners',
+    title: 'Orchard owner accounts',
+    displayInNav: true,
+    icon: 'pi pi-users',
+    protected: true,
+    role: ['CooperativeRepresentative'],
+  },
   orchardRegister: {
     path: 'member-orchards/register',
     router: '/member-orchards/register',

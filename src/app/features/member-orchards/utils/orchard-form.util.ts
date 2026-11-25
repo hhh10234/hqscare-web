@@ -63,13 +63,13 @@ export function orchardForm() {
 }
 
 /**
- * Builds an explicit generated registration command, preserving required nullable keys.
+ * Builds normalized orchard fields, preserving required nullable keys.
  * @param form - Orchard form to serialize.
- * @returns {RegisterMemberOrchardCommand} Normalized registration payload.
+ * @returns {Omit<RegisterMemberOrchardCommand, "targetOwnerId">} Normalized orchard fields.
  */
-export function registrationPayload(
-  form: ReturnType<typeof orchardForm>,
-): RegisterMemberOrchardCommand {
+function orchardPayload(
+  form: Pick<ReturnType<typeof orchardForm>, 'getRawValue'>,
+): Omit<RegisterMemberOrchardCommand, 'targetOwnerId'> {
   const raw = form.getRawValue();
   const area = parseArea(raw.approximateArea);
   if (area === undefined) throw new Error('Invalid area');
@@ -89,10 +89,10 @@ export function registrationPayload(
  * @returns {UpdateMemberOrchardInformationRequest} Allowed update fields only.
  */
 export function informationPayload(
-  form: ReturnType<typeof orchardForm>,
+  form: Pick<ReturnType<typeof orchardForm>, 'getRawValue'>,
   rowVersion: string,
 ): UpdateMemberOrchardInformationRequest {
-  const value = registrationPayload(form);
+  const value = orchardPayload(form);
   return {
     orchardName: value.orchardName,
     address: value.address,
@@ -100,4 +100,17 @@ export function informationPayload(
     contactInformation: value.contactInformation,
     rowVersion,
   };
+}
+
+/**
+ * Adds the selected recipient account ID to the generated registration command.
+ * @param form - Orchard draft to normalize.
+ * @param targetOwnerId - Account selected from the available-owner endpoint.
+ * @returns {RegisterMemberOrchardCommand} Explicit registration fields and recipient ID.
+ */
+export function registrationPayload(
+  form: Pick<ReturnType<typeof orchardForm>, 'getRawValue'>,
+  targetOwnerId: string,
+): RegisterMemberOrchardCommand {
+  return { ...orchardPayload(form), targetOwnerId };
 }
