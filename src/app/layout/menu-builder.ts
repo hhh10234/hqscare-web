@@ -281,6 +281,9 @@ function convertTreeToMenuItems(
  * Static descriptors for the OrchardOwner contextual navigation group.
  */
 export const ORCHARD_CHILD_DESCRIPTORS = [
+  ['monitoringOwner', 'chart-line'],
+  ['monitoringCompare', 'sliders-h'],
+  ['monitoringProductionSummary', 'file'],
   ['orchardMap', 'map'],
   ['orchardInventoryItems', 'warehouse'],
   ['orchardLaborCosts', 'wallet'],
@@ -292,7 +295,7 @@ export const ORCHARD_CHILD_DESCRIPTORS = [
 /**
  * Builds the contextual "Orchard Management" navigation group.
  * Strictly checks that userRole is 'OrchardOwner'; returns undefined for other roles or anonymous users.
- * Renders static links to Orchard Map Workspace (UC-033/034/035), Orchard Inventory (UC-068),
+ * Renders static links to Monitoring (UC-083/084/086), Orchard Map Workspace (UC-033/034/035), Orchard Inventory (UC-068),
  * Labor Costs (UC-074), Operational Expenses (UC-075), Operational Cost Summary (UC-076),
  * and Material Consumption (UC-077) from the route registry.
  *
@@ -373,7 +376,7 @@ export function buildMenuItems(
     'navLabels' | 'isRouteActive' | 'onItemSelect' | 'expandedItemIds' | 'onToggleExpand'
   >,
 ): AppNavMenuItem[] {
-  const tree = buildNavTree(registry, isAuthenticated, orchardOptions?.userRole);
+  const tree = buildNavTree(registry, isAuthenticated, orchardOptions?.userRole ?? null);
   const analysis = analyzeActiveRouteFromTree(tree, isRouteActive);
 
   const items = convertTreeToMenuItems(

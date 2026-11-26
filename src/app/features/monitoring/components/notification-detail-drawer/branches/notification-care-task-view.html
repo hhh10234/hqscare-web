@@ -1,0 +1,214 @@
+<div class="flex flex-col gap-2 text-sm min-w-0">
+  <div>
+    <span class="font-medium text-surface-500 dark:text-surface-400">
+      {{ 'Task Name' | translate }}:
+    </span>
+    <span class="ml-2 text-surface-900 dark:text-surface-0 break-words">
+      {{ branch().payload.taskName }}
+    </span>
+  </div>
+  <div>
+    <span class="font-medium text-surface-500 dark:text-surface-400">
+      {{ 'Priority' | translate }}:
+    </span>
+    <span class="ml-2 text-surface-900 dark:text-surface-0">
+      {{ branch().payload.priority ?? '—' | translate }}
+    </span>
+  </div>
+  <div>
+    <span class="font-medium text-surface-500 dark:text-surface-400">
+      {{ 'Execution Date' | translate }}:
+    </span>
+    <span class="ml-2 text-surface-900 dark:text-surface-0">
+      {{ formatDateOnly(branch().payload.executionDate) }}
+    </span>
+  </div>
+  <div>
+    <span class="font-medium text-surface-500 dark:text-surface-400">
+      {{ 'Target Scope' | translate }}:
+    </span>
+    <span class="ml-2 text-surface-900 dark:text-surface-0">
+      {{ branch().payload.targetScope }}
+    </span>
+  </div>
+  @if (branch().payload.targetZoneId) {
+    <div>
+      <span class="font-medium text-surface-500 dark:text-surface-400">
+        {{ 'Zone ID' | translate }}:
+      </span>
+      <span class="ml-2 text-surface-900 dark:text-surface-0">
+        {{ branch().payload.targetZoneId }}
+      </span>
+    </div>
+  }
+  @if (branch().payload.targetRowId) {
+    <div>
+      <span class="font-medium text-surface-500 dark:text-surface-400">
+        {{ 'Row ID' | translate }}:
+      </span>
+      <span class="ml-2 text-surface-900 dark:text-surface-0">
+        {{ branch().payload.targetRowId }}
+      </span>
+    </div>
+  }
+  @if (branch().payload.targetPlantId) {
+    <div>
+      <span class="font-medium text-surface-500 dark:text-surface-400">
+        {{ 'Plant ID' | translate }}:
+      </span>
+      <span class="ml-2 text-surface-900 dark:text-surface-0">
+        {{ branch().payload.targetPlantId }}
+      </span>
+    </div>
+  }
+  <div>
+    <span class="font-medium text-surface-500 dark:text-surface-400">
+      {{ 'Target Plants' | translate }}:
+    </span>
+    <span class="ml-2 text-surface-900 dark:text-surface-0">
+      {{ branch().payload.targetPlantsCount }}
+    </span>
+  </div>
+  @if (branch().payload.targetPlantsCount > branch().payload.targetPlantIds.length) {
+    <div
+      class="p-2 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-xs border border-amber-200 dark:border-amber-800 data-target-plants-bounded-notice"
+    >
+      {{ 'Displaying' | translate }} {{ branch().payload.targetPlantIds.length }} /
+      {{ branch().payload.targetPlantsCount }} {{ 'target plants' | translate }}
+    </div>
+  }
+  @if (branch().payload.targetPlantIds.length > 0) {
+    <div class="flex flex-wrap gap-1 mt-1 data-target-plant-ids">
+      @for (plantId of branch().payload.targetPlantIds; track plantId) {
+        <span
+          class="px-2 py-0.5 text-xs rounded bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-300 border border-surface-200 dark:border-surface-700 font-mono"
+        >
+          {{ plantId }}
+        </span>
+      }
+    </div>
+  }
+  <div>
+    <span class="font-medium text-surface-500 dark:text-surface-400">
+      {{ 'Materials Count' | translate }}:
+    </span>
+    <span class="ml-2 text-surface-900 dark:text-surface-0">
+      {{ branch().payload.materialsCount }}
+    </span>
+  </div>
+  <div>
+    <span class="font-medium text-surface-500 dark:text-surface-400">
+      {{ 'Labor Cost' | translate }}:
+    </span>
+    <span class="ml-2 text-surface-900 dark:text-surface-0">
+      {{ formatNumber(branch().payload.totalLaborCost) }}
+    </span>
+  </div>
+
+  @if (branch().payload.workInstructions) {
+    <div
+      class="mt-2 p-2.5 rounded bg-surface-50 dark:bg-surface-800/60 border border-surface-200 dark:border-surface-700 data-work-instructions"
+    >
+      <span class="text-xs font-semibold text-surface-500 uppercase tracking-wider block mb-1">
+        {{ 'Work Instructions' | translate }}
+      </span>
+      <p class="text-xs text-surface-800 dark:text-surface-200 m-0 whitespace-pre-wrap break-words">
+        {{ branch().payload.workInstructions }}
+      </p>
+    </div>
+  }
+
+  <!-- Materials Section -->
+  <div class="mt-2">
+    <div class="flex items-center justify-between mb-1.5">
+      <span class="text-xs font-semibold text-surface-500 uppercase tracking-wider">
+        {{ 'Materials' | translate }} ({{ branch().payload.materialsCount }})
+      </span>
+      @if (branch().payload.materialsCount > branch().payload.materials.length) {
+        <span
+          class="text-[11px] text-amber-600 dark:text-amber-400 font-medium data-materials-bounded-notice"
+        >
+          {{ 'Displaying' | translate }} {{ branch().payload.materials.length }} /
+          {{ branch().payload.materialsCount }}
+        </span>
+      }
+    </div>
+
+    @if (branch().payload.materials.length === 0) {
+      <div class="text-xs text-surface-400 italic py-1">
+        {{ 'No materials recorded for this task.' | translate }}
+      </div>
+    } @else {
+      <div class="overflow-x-auto border border-surface-200 dark:border-surface-700 rounded-lg">
+        <table class="w-full text-xs text-left border-collapse data-materials-table">
+          <thead
+            class="bg-surface-50 dark:bg-surface-800/60 border-b border-surface-200 dark:border-surface-700"
+          >
+            <tr>
+              <th class="p-2 font-medium text-surface-700 dark:text-surface-300">
+                {{ 'Item Name' | translate }}
+              </th>
+              <th class="p-2 font-medium text-surface-700 dark:text-surface-300 text-right">
+                {{ 'Planned' | translate }}
+              </th>
+              <th class="p-2 font-medium text-surface-700 dark:text-surface-300 text-right">
+                {{ 'Reserved' | translate }}
+              </th>
+              <th class="p-2 font-medium text-surface-700 dark:text-surface-300 text-right">
+                {{ 'Actual Used' | translate }}
+              </th>
+              <th class="p-2 font-medium text-surface-700 dark:text-surface-300 text-right">
+                {{ 'Returned' | translate }}
+              </th>
+              <th class="p-2 font-medium text-surface-700 dark:text-surface-300 text-right">
+                {{ 'Damaged' | translate }}
+              </th>
+              <th class="p-2 font-medium text-surface-700 dark:text-surface-300 text-right">
+                {{ 'Lost' | translate }}
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-surface-100 dark:divide-surface-800">
+            @for (mat of branch().payload.materials; track mat.id) {
+              <tr>
+                <td class="p-2 font-medium text-surface-900 dark:text-surface-0">
+                  {{ mat.itemName }}
+                </td>
+                <td class="p-2 text-right font-mono">{{ formatNumber(mat.plannedQuantity) }}</td>
+                <td class="p-2 text-right font-mono">{{ formatNumber(mat.reservedQuantity) }}</td>
+                <td class="p-2 text-right font-mono">
+                  @if (mat.actualQuantityUsed !== null && mat.actualQuantityUsed !== undefined) {
+                    <span>{{ formatNumber(mat.actualQuantityUsed) }}</span>
+                  } @else {
+                    <span class="text-surface-400 italic">{{ 'Pending' | translate }}</span>
+                  }
+                </td>
+                <td class="p-2 text-right font-mono">
+                  @if (mat.returnedQuantity !== null && mat.returnedQuantity !== undefined) {
+                    <span>{{ formatNumber(mat.returnedQuantity) }}</span>
+                  } @else {
+                    <span class="text-surface-400 italic">{{ 'Pending' | translate }}</span>
+                  }
+                </td>
+                <td class="p-2 text-right font-mono">
+                  @if (mat.damagedQuantity !== null && mat.damagedQuantity !== undefined) {
+                    <span>{{ formatNumber(mat.damagedQuantity) }}</span>
+                  } @else {
+                    <span class="text-surface-400 italic">{{ 'Pending' | translate }}</span>
+                  }
+                </td>
+                <td class="p-2 text-right font-mono">
+                  @if (mat.lostQuantity !== null && mat.lostQuantity !== undefined) {
+                    <span>{{ formatNumber(mat.lostQuantity) }}</span>
+                  } @else {
+                    <span class="text-surface-400 italic">{{ 'Pending' | translate }}</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </div>
+</div>

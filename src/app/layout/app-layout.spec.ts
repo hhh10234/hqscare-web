@@ -504,9 +504,11 @@ describe('AppLayout', () => {
       '/catalogs/units',
       '/input-products',
       '/input-campaigns',
+      '/monitoring/cooperative',
+      '/notifications',
     ]);
-    // All nine cooperative links appear once; logout remains in the account footer.
-    expect(menuItems).toHaveLength(9);
+    // All eleven cooperative links appear once; logout remains in the account footer.
+    expect(menuItems).toHaveLength(11);
     expect(menuItems[0]?.label).toBe('Trang chủ');
     expect(menuItems[1]?.label).toBe('Trang mẫu');
     expect(menuItems.filter((item) => item.routerLink === '/input-products')).toHaveLength(1);

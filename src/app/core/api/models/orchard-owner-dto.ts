@@ -5,6 +5,7 @@ export interface OrchardOwnerDto {
   createdAt: string;
   effectiveStatus: string;
   email: string;
+  emailVerified: boolean;
   fullName: string;
   id: string;
   isActive: boolean;

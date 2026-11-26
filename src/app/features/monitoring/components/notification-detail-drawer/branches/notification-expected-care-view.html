@@ -1,0 +1,26 @@
+<div class="flex flex-col gap-2 text-sm min-w-0">
+  <div>
+    <span class="font-medium text-surface-500 dark:text-surface-400">
+      {{ 'Care Type' | translate }}:
+    </span>
+    <span class="ml-2 text-surface-900 dark:text-surface-0">
+      {{ branch().payload.careType | translate }}
+    </span>
+  </div>
+  <div>
+    <span class="font-medium text-surface-500 dark:text-surface-400">
+      {{ 'Stage' | translate }}:
+    </span>
+    <span class="ml-2 text-surface-900 dark:text-surface-0 break-words">
+      {{ branch().payload.stageName ?? '—' }}
+    </span>
+  </div>
+  <div>
+    <span class="font-medium text-surface-500 dark:text-surface-400">
+      {{ 'Expected Date' | translate }}:
+    </span>
+    <span class="ml-2 text-surface-900 dark:text-surface-0">
+      {{ formatDateOnly(branch().payload.expectedDate) }}
+    </span>
+  </div>
+</div>
