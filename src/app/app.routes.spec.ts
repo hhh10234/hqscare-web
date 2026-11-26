@@ -1536,4 +1536,128 @@ describe('AppRoutes', () => {
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe(`/orchard/crop-seasons/${detailId}`);
   });
+
+  it('should redirect anonymous user navigating to /orchard/care-tasks/create to /auth/login and Admin to /403', async () => {
+    authServiceMock.sessionState.set('anonymous');
+    authServiceMock.role.set(null);
+
+    const harness = await RouterTestingHarness.create();
+    const loginCmp = await harness.navigateByUrl('/orchard/care-tasks/create', Login);
+    expect(loginCmp).toBeInstanceOf(Login);
+    expect(TestBed.inject(Router).url).toContain('/auth/login');
+
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('Admin');
+
+    const forbiddenCmp = await harness.navigateByUrl('/orchard/care-tasks/create', Forbidden);
+    expect(forbiddenCmp).toBeInstanceOf(Forbidden);
+    expect(TestBed.inject(Router).url).toBe('/403');
+  });
+
+  it('should allow OrchardOwner to navigate to /orchard/care-tasks, /create, and /:id inside AppLayout', async () => {
+    const orchardId = '11111111-1111-4111-8111-111111111111';
+    const detailId = '77777777-7777-4777-8777-777777777777';
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('OrchardOwner');
+
+    const harness = await RouterTestingHarness.create();
+    const layout = await harness.navigateByUrl('/orchard/care-tasks', AppLayout);
+    expect(layout).toBeInstanceOf(AppLayout);
+
+    const mapReq = httpTesting.expectOne({
+      method: 'GET',
+      url: '/api/orchardmap?Layers=Boundary',
+    });
+    mapReq.flush({
+      orchardId,
+      orchardCode: 'ORCH-01',
+      orchardName: 'Orchard Alpha',
+      hasBoundary: false,
+    });
+    await harness.fixture.whenStable();
+
+    for (const r of httpTesting.match((req) => req.url.endsWith('/api/care-tasks'))) {
+      r.flush({
+        items: [],
+        metadata: { totalCount: 0, pageNumber: 1, pageSize: 12, totalPages: 0 },
+      });
+    }
+    for (const r of httpTesting.match((req) => req.url.includes('/zones'))) {
+      r.flush([]);
+    }
+    for (const r of httpTesting.match((req) => req.url.endsWith('/api/crop-seasons'))) {
+      r.flush({
+        items: [],
+        metadata: { totalCount: 0, pageNumber: 1, pageSize: 100, totalPages: 0 },
+      });
+    }
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/orchard/care-tasks');
+
+    await harness.navigateByUrl('/orchard/care-tasks/create');
+    await harness.fixture.whenStable();
+    for (const r of httpTesting.match((req) => req.url.endsWith('/api/crop-seasons'))) {
+      r.flush({
+        items: [],
+        metadata: { totalCount: 0, pageNumber: 1, pageSize: 100, totalPages: 0 },
+      });
+    }
+    for (const r of httpTesting.match((req) => req.url.includes('/zones'))) {
+      r.flush([]);
+    }
+    for (const r of httpTesting.match((req) => req.url.includes('/inventory-items'))) {
+      r.flush({
+        items: [],
+        metadata: { totalCount: 0, pageNumber: 1, pageSize: 100, totalPages: 0 },
+      });
+    }
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/orchard/care-tasks/create');
+
+    await harness.navigateByUrl(`/orchard/care-tasks/${detailId}`);
+    await harness.fixture.whenStable();
+    for (const r of httpTesting.match(`/api/care-tasks/${detailId}`)) {
+      r.flush({
+        id: detailId,
+        memberOrchardId: orchardId,
+        taskType: 'RoutineCare',
+        status: 'Scheduled',
+        targetScope: 'Zone',
+        targetZoneId: '22222222-2222-4222-8222-222222222222',
+        targetRowId: null,
+        targetPlantId: null,
+        specificPlantIds: [],
+        executionDate: '2026-12-10',
+        executionMethod: 'Worker',
+        workInstructions: 'Check irrigation',
+        notes: null,
+        cropSeasonId: null,
+        cropSeasonStageId: null,
+        expectedCareId: null,
+        findingId: null,
+        chosenTreatment: null,
+        cycleIntervalDays: null,
+        isOverdue: false,
+        resources: [],
+        rowVersion: 'rv-1',
+      });
+    }
+    for (const r of httpTesting.match((req) => req.url.includes('/zones'))) {
+      r.flush([]);
+    }
+    for (const r of httpTesting.match((req) => req.url.endsWith('/api/crop-seasons'))) {
+      r.flush({
+        items: [],
+        metadata: { totalCount: 0, pageNumber: 1, pageSize: 100, totalPages: 0 },
+      });
+    }
+    for (const r of httpTesting.match((req) => req.url.includes('/inventory-items'))) {
+      r.flush({
+        items: [],
+        metadata: { totalCount: 0, pageNumber: 1, pageSize: 100, totalPages: 0 },
+      });
+    }
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe(`/orchard/care-tasks/${detailId}`);
+  });
 });

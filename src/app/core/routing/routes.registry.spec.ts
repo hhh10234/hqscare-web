@@ -382,3 +382,18 @@ describe('FE04-2 orchard crop seasons registry', () => {
     expect(item.role).toEqual(['OrchardOwner']);
   });
 });
+
+describe('FE04-3 orchard care tasks registry', () => {
+  it.each([
+    [ROUTES_REGISTRY.orchardCareTasks, '/orchard/care-tasks', 'Care Tasks'],
+    [ROUTES_REGISTRY.orchardCareTaskCreate, '/orchard/care-tasks/create', 'Create Care Task'],
+    [ROUTES_REGISTRY.orchardCareTaskDetail, '/orchard/care-tasks/:id', 'Care Task Details'],
+  ])('restricts %s to OrchardOwner under /orchard', (item, url, title) => {
+    expect(item.router).toBe(url);
+    expect(item.path).toBe(url.slice(1));
+    expect(item.title).toBe(title);
+    expect(item.protected).toBe(true);
+    expect(item.displayInNav).toBe(false);
+    expect(item.role).toEqual(['OrchardOwner']);
+  });
+});

@@ -100,4 +100,18 @@ export const ORCHARD_ROUTES: Routes = [
       import('./crop-season-detail/crop-season-detail').then((m) => m.CropSeasonDetail),
     canDeactivate: [dirtyNavigationGuard],
   }),
+  routeFor(ROUTES_REGISTRY.orchardCareTasks, {
+    loadComponent: () => import('./care-task-list/care-task-list').then((m) => m.CareTaskList),
+  }),
+  // Static 'create' route must precede dynamic ':id' so /orchard/care-tasks/create never binds :id='create'.
+  routeFor(ROUTES_REGISTRY.orchardCareTaskCreate, {
+    loadComponent: () =>
+      import('./care-task-create/care-task-create').then((m) => m.CareTaskCreate),
+    canDeactivate: [dirtyNavigationGuard],
+  }),
+  routeFor(ROUTES_REGISTRY.orchardCareTaskDetail, {
+    loadComponent: () =>
+      import('./care-task-detail/care-task-detail').then((m) => m.CareTaskDetail),
+    canDeactivate: [dirtyNavigationGuard],
+  }),
 ];

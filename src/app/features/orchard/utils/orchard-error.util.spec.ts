@@ -107,6 +107,36 @@ describe('OrchardErrorUtil', () => {
         'No harvest records exist for this crop season yet.',
       );
     });
+
+    it('should resolve CareTask domain validation, conflict, and transition codes', () => {
+      expect(resolveValidationErrorText({ code: 'CareTask.TargetZoneId.Required' })).toBe(
+        'Target zone is required.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.SpecificPlantIds.Required' })).toBe(
+        'Select at least one active plant.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.SpecificPlantIds.DuplicateItem' })).toBe(
+        'Specific plants cannot contain duplicate selections.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.PlannedResources.DuplicateItem' })).toBe(
+        'Each planned inventory item can only be added once.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.PastExecutionDateNotAllowed' })).toBe(
+        'Execution date cannot be earlier than today.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.DetailsLockedAfterStart' })).toBe(
+        'This care task is no longer scheduled, so details and schedule changes are locked.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.InvalidStatusTransition' })).toBe(
+        'This operation is not allowed in the current care task status.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.CancellationReason.Required' })).toBe(
+        'Cancellation reason is required.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.FromDate.GreaterThanToDate' })).toBe(
+        'The end date must be on or after the start date.',
+      );
+    });
   });
 
   describe('normalizeValidationErrors', () => {

@@ -31,12 +31,16 @@ import { VarietyLifecycleDetail } from './variety-lifecycle-detail/variety-lifec
 import { CropSeasonList } from './crop-season-list/crop-season-list';
 import { CropSeasonCreate } from './crop-season-create/crop-season-create';
 import { CropSeasonDetail } from './crop-season-detail/crop-season-detail';
+import { CareTaskList } from './care-task-list/care-task-list';
+import { CareTaskCreate } from './care-task-create/care-task-create';
+import { CareTaskDetail } from './care-task-detail/care-task-detail';
 import { ORCHARD_ROUTES } from './orchard.routes';
 import { InventoryItemService } from './services/inventory-item.service';
 import { LaborCostService } from './services/labor-cost.service';
 import { OperationalExpenseService } from './services/operational-expense.service';
 import { VarietyLifecycleService } from './services/variety-lifecycle.service';
 import { CropSeasonService } from './services/crop-season.service';
+import { CareTaskService } from './services/care-task.service';
 import {
   OrchardContextData,
   OrchardContextService,
@@ -69,8 +73,8 @@ describe('ORCHARD_ROUTES', () => {
     globalThis.ResizeObserver = MockResizeObserver;
   });
 
-  it('should define exactly 15 routes: 1 canonical workspace route, 3 compatibility redirects, and 11 orchard management lazy routes', () => {
-    expect(ORCHARD_ROUTES).toHaveLength(15);
+  it('should define exactly 18 routes: 1 canonical workspace route, 3 compatibility redirects, and 14 orchard management lazy routes', () => {
+    expect(ORCHARD_ROUTES).toHaveLength(18);
   });
 
   it('configures the protected inventory leaf from the registry without canDeactivate', () => {
@@ -644,6 +648,223 @@ describe('ORCHARD_ROUTES', () => {
 
         await expect(navPromise).resolves.toBe(false);
         expect(TestBed.inject(Router).url).toBe(`/orchard/crop-seasons/${cropSeasonDetailId}`);
+      });
+    });
+  });
+
+  describe('care tasks routes (UC-051..UC-055)', () => {
+    const careTaskDetailId = '77777777-7777-4777-8777-777777777777';
+
+    it('orders static create route strictly before dynamic :id route and wires guards from registry', () => {
+      const listIndex = ORCHARD_ROUTES.findIndex(
+        (r) => r.path === ROUTES_REGISTRY.orchardCareTasks.path,
+      );
+      const createIndex = ORCHARD_ROUTES.findIndex(
+        (r) => r.path === ROUTES_REGISTRY.orchardCareTaskCreate.path,
+      );
+      const detailIndex = ORCHARD_ROUTES.findIndex(
+        (r) => r.path === ROUTES_REGISTRY.orchardCareTaskDetail.path,
+      );
+
+      expect(listIndex).toBeGreaterThan(-1);
+      expect(createIndex).toBeGreaterThan(-1);
+      expect(detailIndex).toBeGreaterThan(createIndex);
+
+      const listRoute = ORCHARD_ROUTES[listIndex];
+      const createRoute = ORCHARD_ROUTES[createIndex];
+      const detailRoute = ORCHARD_ROUTES[detailIndex];
+
+      expect(listRoute?.canActivate).toEqual([authGuard]);
+      expect(listRoute?.canDeactivate).toBeUndefined();
+      expect(listRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+
+      expect(createRoute?.canActivate).toEqual([authGuard]);
+      expect(createRoute?.canDeactivate).toEqual([dirtyNavigationGuard]);
+      expect(createRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+
+      expect(detailRoute?.canActivate).toEqual([authGuard]);
+      expect(detailRoute?.canDeactivate).toEqual([dirtyNavigationGuard]);
+      expect(detailRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+    });
+
+    it('lazy loads CareTaskList, CareTaskCreate, and CareTaskDetail', async () => {
+      /**
+       * Resolves the lazy-loaded component for a matching care task route path.
+       *
+       * @param routePath - Target route path in ORCHARD_ROUTES.
+       * @returns {Promise<unknown>} Resolved standalone component class.
+       */
+      const load = async (routePath: string): Promise<unknown> => {
+        const route = ORCHARD_ROUTES.find((r) => r.path === routePath);
+        return route?.loadComponent ? await route.loadComponent() : undefined;
+      };
+
+      expect(await load('orchard/care-tasks')).toBe(CareTaskList);
+      expect(await load('orchard/care-tasks/create')).toBe(CareTaskCreate);
+      expect(await load('orchard/care-tasks/:id')).toBe(CareTaskDetail);
+    });
+
+    describe('real Router role navigation and dirtyNavigationGuard', () => {
+      const currentRole = signal<string | null>(null);
+
+      beforeEach(() => {
+        currentRole.set(null);
+        TestBed.configureTestingModule({
+          providers: [
+            provideHttpClient(),
+            provideHttpClientTesting(),
+            provideTranslateService(),
+            provideRouter([
+              ...ORCHARD_ROUTES,
+              { path: ROUTES_REGISTRY.forbidden.path, component: InventoryForbiddenStub },
+            ]),
+            Api,
+            MessageService,
+            {
+              provide: AuthService,
+              useValue: {
+                sessionState: signal('authenticated'),
+                sessionEpoch: signal(1),
+                currentRole,
+                role: currentRole,
+                bootstrap: vi.fn().mockResolvedValue(undefined),
+              },
+            },
+          ],
+        });
+        const ctService = TestBed.inject(CareTaskService);
+        vi.spyOn(ctService, 'init').mockResolvedValue(undefined);
+        vi.spyOn(ctService, 'ensureOrchardReady').mockResolvedValue(
+          '11111111-1111-4111-8111-111111111111',
+        );
+        vi.spyOn(ctService, 'ensureZones').mockResolvedValue(undefined);
+        vi.spyOn(ctService, 'ensureAllCropSeasons').mockResolvedValue(undefined);
+        vi.spyOn(ctService, 'ensureActiveCropSeasons').mockResolvedValue(undefined);
+        vi.spyOn(ctService, 'ensureInventoryItems').mockResolvedValue(undefined);
+        vi.spyOn(ctService, 'getById').mockResolvedValue({
+          ok: true,
+          value: {
+            id: careTaskDetailId,
+            memberOrchardId: '11111111-1111-4111-8111-111111111111',
+            taskType: 'RoutineCare',
+            status: 'Scheduled',
+            targetScope: 'Zone',
+            targetZoneId: '22222222-2222-4222-8222-222222222222',
+            targetRowId: null,
+            targetPlantId: null,
+            specificPlantIds: [],
+            executionDate: '2026-12-10',
+            executionMethod: 'Worker',
+            workInstructions: 'Water trees',
+            notes: null,
+            cropSeasonId: null,
+            cropSeasonStageId: null,
+            expectedCareId: null,
+            findingId: null,
+            chosenTreatment: null,
+            cycleIntervalDays: null,
+            isOverdue: false,
+            resources: [],
+            rowVersion: 'rv-1',
+          },
+        });
+      });
+
+      it('navigates /orchard/care-tasks/create directly to CareTaskCreate rather than :id', async () => {
+        currentRole.set('OrchardOwner');
+        const harness = await RouterTestingHarness.create();
+        const cmp = await harness.navigateByUrl('/orchard/care-tasks/create', CareTaskCreate);
+        expect(cmp).toBeInstanceOf(CareTaskCreate);
+        expect(TestBed.inject(Router).url).toBe('/orchard/care-tasks/create');
+      });
+
+      it.each(['Admin', 'Customer', 'CooperativeRepresentative', null] as const)(
+        'redirects role %s away from /orchard/care-tasks without loading service data',
+        async (role) => {
+          currentRole.set(role);
+          const harness = await RouterTestingHarness.create();
+          const comp = await harness.navigateByUrl('/orchard/care-tasks');
+          expect(comp).toBeInstanceOf(InventoryForbiddenStub);
+          expect(TestBed.inject(CareTaskService).init).not.toHaveBeenCalled();
+        },
+      );
+
+      it('blocks deactivation via dirtyNavigationGuard when CareTaskCreate has unsaved edits', async () => {
+        currentRole.set('OrchardOwner');
+        const harness = await RouterTestingHarness.create();
+        const createComp = await harness.navigateByUrl(
+          '/orchard/care-tasks/create',
+          CareTaskCreate,
+        );
+        await harness.fixture.whenStable();
+
+        createComp.onFieldEdited('notes');
+        expect(createComp.hasUnsavedChanges()).toBe(true);
+
+        const navPromise = TestBed.inject(Router).navigateByUrl('/orchard/care-tasks');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        harness.detectChanges();
+
+        const stayBtn = Array.from<HTMLButtonElement>(
+          harness.fixture.nativeElement.querySelectorAll('button'),
+        ).find((b) => b.textContent?.includes('Stay on page'));
+        expect(stayBtn).toBeTruthy();
+        stayBtn?.click();
+
+        await expect(navPromise).resolves.toBe(false);
+        expect(TestBed.inject(Router).url).toBe('/orchard/care-tasks/create');
+      });
+
+      it('blocks deactivation via dirtyNavigationGuard when CareTaskDetail inline notes form is dirty', async () => {
+        currentRole.set('OrchardOwner');
+        const harness = await RouterTestingHarness.create();
+        const detailComp = await harness.navigateByUrl(
+          `/orchard/care-tasks/${careTaskDetailId}`,
+          CareTaskDetail,
+        );
+        await harness.fixture.whenStable();
+
+        detailComp.detail.set({
+          id: careTaskDetailId,
+          memberOrchardId: '11111111-1111-4111-8111-111111111111',
+          taskType: 'RoutineCare',
+          status: 'Scheduled',
+          targetScope: 'Zone',
+          targetZoneId: '22222222-2222-4222-8222-222222222222',
+          targetRowId: null,
+          targetPlantId: null,
+          specificPlantIds: [],
+          executionDate: '2026-12-10',
+          executionMethod: 'Worker',
+          workInstructions: 'Water trees',
+          notes: null,
+          cropSeasonId: null,
+          cropSeasonStageId: null,
+          expectedCareId: null,
+          findingId: null,
+          chosenTreatment: null,
+          cycleIntervalDays: null,
+          isOverdue: false,
+          resources: [],
+          rowVersion: 'rv-1',
+        });
+        detailComp.openEditNotes();
+        detailComp.notesForm.controls.notes.setValue('Unsaved draft note');
+        detailComp.notesForm.controls.notes.markAsDirty();
+        expect(detailComp.hasUnsavedChanges()).toBe(true);
+
+        const navPromise = TestBed.inject(Router).navigateByUrl('/orchard/care-tasks');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        harness.detectChanges();
+
+        const stayBtn = Array.from<HTMLButtonElement>(
+          harness.fixture.nativeElement.querySelectorAll('button'),
+        ).find((b) => b.textContent?.includes('Stay on page'));
+        expect(stayBtn).toBeTruthy();
+        stayBtn?.click();
+
+        await expect(navPromise).resolves.toBe(false);
+        expect(TestBed.inject(Router).url).toBe(`/orchard/care-tasks/${careTaskDetailId}`);
       });
     });
   });
