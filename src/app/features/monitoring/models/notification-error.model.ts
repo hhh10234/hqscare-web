@@ -21,4 +21,10 @@ export type NotificationError =
       readonly errorCode: string | null;
       readonly traceId: string | null;
     }
+  | {
+      readonly kind: 'http';
+      readonly status: number | null;
+      readonly errorCode: string | null;
+      readonly traceId: string | null;
+    }
   | { readonly kind: 'unknown' };
