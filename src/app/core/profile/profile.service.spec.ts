@@ -37,7 +37,7 @@ describe('ProfileService', () => {
     username: 'testcoop',
     fullName: 'Test Cooperative',
     email: 'coop@example.com',
-    emailVerified: false,
+    emailVerified: true,
     role: 'CooperativeRepresentative',
     phoneNumber: '0123456789',
   };

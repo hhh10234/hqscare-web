@@ -1,0 +1,437 @@
+<div class="mx-auto flex max-w-6xl flex-col gap-5 w-full">
+  <a
+    pButton
+    severity="secondary"
+    [text]="true"
+    class="self-start"
+    [routerLink]="registry.orchardVarietyLifecycles.router"
+  >
+    <i class="pi pi-arrow-left" aria-hidden="true"></i>
+    {{ 'Back to variety lifecycles' | translate }}
+  </a>
+
+  @switch (viewState()) {
+    @case ('loading') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-3"
+      >
+        @for (row of skeletonRows; track $index) {
+          <p-skeleton width="100%" height="1.25rem" />
+        }
+      </section>
+    }
+    @case ('invalidId') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-exclamation-circle text-4xl text-muted-color" aria-hidden="true"></i>
+        <h1 class="text-xl font-bold text-color m-0">
+          {{ 'Invalid lifecycle template ID' | translate }}
+        </h1>
+        <p class="text-sm text-muted-color m-0">
+          {{ 'Enter a valid record ID.' | translate }}
+        </p>
+        <a pButton [routerLink]="registry.orchardVarietyLifecycles.router">
+          {{ 'Back to variety lifecycles' | translate }}
+        </a>
+      </section>
+    }
+    @case ('orchardNotFound') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <h1 class="text-xl font-bold text-color m-0">
+          {{ 'Orchard not found' | translate }}
+        </h1>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'The orchard does not exist or you do not manage it.' | translate }}
+        </p>
+      </section>
+    }
+    @case ('notFound') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-sitemap text-4xl text-muted-color" aria-hidden="true"></i>
+        <h1 class="text-xl font-bold text-color m-0">
+          {{ 'Variety lifecycle template was not found.' | translate }}
+        </h1>
+        @if (loadFailure()?.traceId; as tid) {
+          <p class="text-xs text-muted-color m-0">
+            {{ traceIdKey | translate: { traceId: tid } }}
+          </p>
+        }
+        <a pButton [routerLink]="registry.orchardVarietyLifecycles.router">
+          {{ 'Back to variety lifecycles' | translate }}
+        </a>
+      </section>
+    }
+    @case ('error') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <h1 class="text-xl font-bold text-color m-0">
+          {{ "Couldn't load lifecycle template details" | translate }}
+        </h1>
+        <p class="text-sm text-muted-color m-0">
+          {{ loadFailure()?.messageKey ?? 'Check your connection and try again.' | translate }}
+        </p>
+        @if (loadFailure()?.traceId; as tid) {
+          <p class="text-xs text-muted-color m-0">
+            {{ traceIdKey | translate: { traceId: tid } }}
+          </p>
+        }
+        <p-button
+          type="button"
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetryLoad()"
+        />
+      </section>
+    }
+    @case ('ready') {
+      @if (detail(); as current) {
+        <header class="flex flex-wrap items-start justify-between gap-4">
+          <div class="flex flex-col gap-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs uppercase text-muted-color font-semibold">
+                {{ current.fruitTypeName }}
+              </span>
+              <p-tag
+                [severity]="isCurrentVersion() ? 'success' : 'secondary'"
+                [value]="
+                  (isCurrentVersion() ? 'Current version' : 'Historical version') | translate
+                "
+              />
+              <p-tag severity="info" [value]="'v' + (current.version ?? 1)" />
+            </div>
+
+            <h1 class="text-2xl font-bold text-color m-0">
+              {{ current.varietyName ?? ('Variety Lifecycle Details' | translate) }}
+            </h1>
+
+            <p class="text-sm text-muted-color m-0">
+              {{ 'Effective date' | translate }}:
+              <strong class="text-color">{{ formatCalendarDate(current.effectiveDate) }}</strong>
+            </p>
+          </div>
+
+          @if (isCurrentVersion() && !editMode()) {
+            <p-button
+              type="button"
+              icon="pi pi-pencil"
+              [label]="'Edit template' | translate"
+              (onClick)="enterEdit()"
+            />
+          }
+        </header>
+
+        <!-- Strictly Read-Only Historical Version Notice -->
+        @if (!isCurrentVersion()) {
+          <p-message severity="warn" size="small" class="w-full">
+            <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+              <span>
+                {{
+                  'This is a historical lifecycle version and is strictly read-only.' | translate
+                }}
+              </span>
+              @if (currentVersionId(); as currentId) {
+                @if (versionUrl(currentId); as currentHref) {
+                  <a pButton severity="secondary" [outlined]="true" [routerLink]="currentHref">
+                    {{ 'Go to current version' | translate }}
+                  </a>
+                }
+              }
+            </div>
+          </p-message>
+        }
+
+        <!-- Failure / Concurrency Conflict Banner -->
+        @if (failure(); as err) {
+          <p-message severity="error" size="small" class="w-full">
+            <div class="flex flex-col gap-2 w-full">
+              @for (line of bannerErrors(); track $index) {
+                <span>{{ line | translate }}</span>
+              }
+              @if (err.traceId) {
+                <span class="text-xs">
+                  {{ traceIdKey | translate: { traceId: err.traceId } }}
+                </span>
+              }
+              @if (err.kind === 'conflict' && !conflictDismissed()) {
+                <div class="flex flex-wrap items-center gap-2 pt-1">
+                  <p-button
+                    type="button"
+                    severity="danger"
+                    icon="pi pi-refresh"
+                    [label]="'Reload latest version' | translate"
+                    (onClick)="reloadAfterConflict()"
+                  />
+                  <p-button
+                    type="button"
+                    severity="secondary"
+                    [outlined]="true"
+                    [label]="'Keep draft' | translate"
+                    (onClick)="keepDraftAfterConflict()"
+                  />
+                </div>
+              }
+            </div>
+          </p-message>
+        }
+
+        <div class="grid gap-6 lg:grid-cols-12 items-start">
+          <!-- Version Switcher Panel -->
+          <aside
+            class="lg:col-span-4 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-4 flex flex-col gap-3"
+          >
+            <div>
+              <h2 class="text-base font-semibold text-color m-0">
+                {{ 'Version history' | translate }}
+              </h2>
+              <p class="text-xs text-muted-color m-0 mt-1">
+                {{
+                  'Select any version to inspect its snapshot or edit the current active version.'
+                    | translate
+                }}
+              </p>
+            </div>
+
+            @if (versions().length === 0) {
+              <p class="text-sm text-muted-color m-0">
+                {{ 'No version history available.' | translate }}
+              </p>
+            } @else {
+              <ul class="list-none p-0 m-0 flex flex-col gap-2">
+                @for (ver of versions(); track ver.id ?? $index) {
+                  @let isViewed = ver.id === routeId();
+                  <li
+                    class="rounded-lg border p-3 transition-colors"
+                    [class.border-primary]="isViewed"
+                    [class.bg-highlight]="isViewed"
+                    [class.border-surface]="!isViewed"
+                  >
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-semibold text-sm text-color">
+                        v{{ ver.version ?? 1 }}
+                      </span>
+                      <p-tag
+                        [severity]="ver.isCurrent ? 'success' : 'secondary'"
+                        [value]="(ver.isCurrent ? 'Current' : 'Historical') | translate"
+                      />
+                    </div>
+
+                    <div class="text-xs text-muted-color mt-1">
+                      {{ 'Effective date' | translate }}:
+                      {{ formatCalendarDate(ver.effectiveDate) }}
+                    </div>
+
+                    @if (ver.createdAt) {
+                      <div class="text-xs text-muted-color mt-0.5">
+                        {{ 'Created at' | translate }}:
+                        {{ ver.createdAt | date: 'dd/MM/yyyy HH:mm' }}
+                      </div>
+                    }
+
+                    @if (!isViewed) {
+                      @if (versionUrl(ver.id); as verHref) {
+                        <div class="mt-2">
+                          <a
+                            pButton
+                            [text]="true"
+                            [routerLink]="verHref"
+                            [attr.data-version-id]="ver.id"
+                          >
+                            {{ 'Inspect version' | translate }}
+                          </a>
+                        </div>
+                      }
+                    } @else {
+                      <div class="text-xs font-medium text-primary mt-2" aria-current="true">
+                        {{ 'Viewing this version' | translate }}
+                      </div>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </aside>
+
+          <!-- Lifecycle Content (Strictly Read-only OR Active Edit Form) -->
+          <div class="lg:col-span-8 flex flex-col gap-5">
+            @if (isCurrentVersion() && editMode()) {
+              <form
+                [formGroup]="editForm"
+                (ngSubmit)="submitUpdate()"
+                novalidate
+                class="flex flex-col gap-5"
+              >
+                <section
+                  class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-4"
+                >
+                  <h2 class="text-lg font-semibold text-color m-0">
+                    {{ 'Update current lifecycle template' | translate }}
+                  </h2>
+
+                  <div class="grid gap-4 md:grid-cols-2">
+                    <div class="flex flex-col gap-1">
+                      <app-form-label for="edit-effectiveDate" [required]="true">
+                        {{ 'Effective date' | translate }}
+                      </app-form-label>
+                      <p-datepicker
+                        inputId="edit-effectiveDate"
+                        formControlName="effectiveDate"
+                        dateFormat="dd/mm/yy"
+                        [minDate]="minEffectiveDate()"
+                        [maxDate]="dateBounds.max"
+                        [showIcon]="true"
+                        [fluid]="true"
+                        [invalid]="hasRootError('effectiveDate')"
+                        [pt]="{
+                          pcInputText: {
+                            root: {
+                              'aria-invalid': hasRootError('effectiveDate') ? 'true' : null,
+                              'aria-describedby': getRootDescribedBy(
+                                'effectiveDate',
+                                'edit-effectiveDate-error'
+                              ),
+                            },
+                          },
+                        }"
+                        (onSelect)="onRootFieldEdited('effectiveDate')"
+                        (onInput)="onRootFieldEdited('effectiveDate')"
+                      />
+                      @if (getRootError('effectiveDate'); as dateErr) {
+                        <p-message
+                          id="edit-effectiveDate-error"
+                          severity="error"
+                          variant="simple"
+                          size="small"
+                          class="mt-1 inline-block"
+                        >
+                          {{ dateErr | translate }}
+                        </p-message>
+                      }
+                    </div>
+
+                    <div class="flex flex-col gap-1 md:col-span-2">
+                      <app-form-label for="edit-reason">
+                        {{ 'Update reason' | translate }}
+                      </app-form-label>
+                      <textarea
+                        pTextarea
+                        id="edit-reason"
+                        rows="2"
+                        formControlName="reason"
+                        [attr.maxlength]="limits.reasonMaxLength"
+                        [placeholder]="'Optional.' | translate"
+                        class="w-full"
+                        [fluid]="true"
+                        [invalid]="hasRootError('reason')"
+                        [attr.aria-invalid]="hasRootError('reason') ? 'true' : null"
+                        [attr.aria-describedby]="getRootDescribedBy('reason', 'edit-reason-error')"
+                        (input)="onRootFieldEdited('reason')"
+                      ></textarea>
+                      <div class="flex items-center justify-between gap-2">
+                        @if (getRootError('reason'); as reasonErr) {
+                          <p-message
+                            id="edit-reason-error"
+                            severity="error"
+                            variant="simple"
+                            size="small"
+                            class="mt-1 inline-block"
+                          >
+                            {{ reasonErr | translate }}
+                          </p-message>
+                        } @else {
+                          <span></span>
+                        }
+                        <span class="text-xs text-muted-color">
+                          {{ editForm.controls.reason.value.length }}/{{ limits.reasonMaxLength }}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                @if (treeStructureError(); as structErr) {
+                  <p-message severity="error" size="small" class="w-full">
+                    {{ structErr | translate }}
+                  </p-message>
+                }
+
+                <app-variety-lifecycle-tree-editor
+                  [stagesArray]="stages"
+                  [inventoryOptions]="mergedInventoryOptions()"
+                  [inventoryLoading]="service.inventoryItems().loading"
+                  [inventoryFailed]="service.inventoryItems().failed"
+                  [inventoryTruncated]="service.inventoryItems().truncated"
+                  [nodeErrors]="nodeErrors()"
+                  [submitted]="submitted()"
+                  [disabled]="saving()"
+                  [createUid]="nextUid"
+                  (retryInventory)="onRetryInventory()"
+                  (treeMutated)="onTreeMutated()"
+                  (nodeFieldEdited)="onNodeFieldEdited($event)"
+                />
+
+                <div class="flex flex-wrap items-center justify-end gap-3">
+                  <p-button
+                    type="button"
+                    severity="secondary"
+                    [outlined]="true"
+                    [label]="'Cancel' | translate"
+                    [disabled]="saving()"
+                    (onClick)="cancelEdit()"
+                  />
+                  <p-button
+                    type="submit"
+                    icon="pi pi-check"
+                    [label]="'Save new version' | translate"
+                    [loading]="saving()"
+                    [disabled]="saving()"
+                  />
+                </div>
+              </form>
+            } @else {
+              <section class="flex flex-col gap-3">
+                <h2 class="text-lg font-semibold text-color m-0">
+                  {{ 'Growth stages structure' | translate }}
+                </h2>
+                <app-variety-lifecycle-tree-view [stages]="current.stages ?? []" />
+              </section>
+            }
+          </div>
+        </div>
+      }
+    }
+  }
+
+  <p-dialog
+    [visible]="discardVisible()"
+    [modal]="true"
+    [header]="'Discard unsaved changes?' | translate"
+    (visibleChange)="resolveDiscard(false)"
+  >
+    <p class="mb-5 mt-0 text-color">
+      {{ 'You have unsaved lifecycle template edits. Leaving will discard them.' | translate }}
+    </p>
+    <div class="flex justify-end gap-3">
+      <p-button
+        type="button"
+        severity="secondary"
+        [label]="'Stay on page' | translate"
+        (onClick)="resolveDiscard(false)"
+      />
+      <p-button
+        type="button"
+        severity="danger"
+        [label]="'Discard and leave' | translate"
+        (onClick)="resolveDiscard(true)"
+      />
+    </div>
+  </p-dialog>
+</div>

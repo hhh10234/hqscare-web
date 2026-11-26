@@ -247,4 +247,20 @@ describe('i18n Parity (vi.json vs en.json)', () => {
       expect(viKeys.has(key)).toBe(true);
     }
   });
+
+  it('should contain all required keys with exact Vietnamese values for Monitoring full-flow batch in vi.json', () => {
+    const viContent = parseJson(fs.readFileSync(viPath, 'utf8'));
+
+    const monitoringTranslations: Record<string, string> = {
+      'Total actual yield by season': 'Tổng sản lượng thực tế theo mùa vụ',
+      'Operational Cost': 'Chi phí vận hành',
+      Margin: 'Biên lợi nhuận',
+      CareTaskDue: 'Việc chăm sóc đến hạn',
+      SummaryPublished: 'Báo cáo đã xuất bản',
+    };
+
+    for (const [key, expectedValue] of Object.entries(monitoringTranslations)) {
+      expect(viContent[key]).toBe(expectedValue);
+    }
+  });
 });

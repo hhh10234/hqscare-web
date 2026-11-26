@@ -67,6 +67,11 @@ export const routes: Routes = [
             (m) => m.INPUT_PRODUCTS_ROUTES,
           ),
       },
+      {
+        path: '',
+        loadChildren: () =>
+          import('@features/monitoring/monitoring.routes').then((m) => m.MONITORING_ROUTES),
+      },
     ],
   },
 

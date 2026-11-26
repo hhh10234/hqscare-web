@@ -1,0 +1,742 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  computed,
+  effect,
+  inject,
+  Injectable,
+  linkedSignal,
+  OnDestroy,
+  Signal,
+} from '@angular/core';
+import { TranslateService } from '@ngx-translate/core';
+import { Api } from '@api/api';
+import { cropSeasonsGetPaged } from '@api/fn/crop-seasons/crop-seasons-get-paged';
+import { cropSeasonsGetPublishedSeasonProductionSummary } from '@api/fn/crop-seasons/crop-seasons-get-published-season-production-summary';
+import { cropSeasonsGetSeasonProductionSummaryPreview } from '@api/fn/crop-seasons/crop-seasons-get-season-production-summary-preview';
+import { cropSeasonsPublishSeasonProductionSummary } from '@api/fn/crop-seasons/crop-seasons-publish-season-production-summary';
+import { dashboardsGetOrchardOperationalDashboard } from '@api/fn/dashboards/dashboards-get-orchard-operational-dashboard';
+import { SeasonProductionSummaryDto } from '@api/models/season-production-summary-dto';
+import { SeasonProductionSummaryPreviewDto } from '@api/models/season-production-summary-preview-dto';
+import { AuthService } from '@core/auth/auth.service';
+import { SessionState } from '@core/auth/models/auth.model';
+import { isRecord } from '@shared/utils/type-guards.util';
+import {
+  extractProblemDetails,
+  HandledHttpError,
+  resolveErrorMessage,
+  ValidationErrors,
+} from '@core/http/utils/http-error.util';
+import { SYSTEM_ROLES } from '@core/routing/constants/roles.constants';
+import {
+  NormalizedProductionSummary,
+  ProductionSummaryError,
+  ProductionSummaryMode,
+  ProductionSummarySnapshot,
+} from '../models/production-summary.model';
+import { getProductionGradeColor } from '../utils/production-grade-palette.util';
+
+export interface SeasonOptionItem {
+  readonly id: string;
+  readonly name: string;
+}
+
+type AuthTuple = readonly [SessionState, string | null, number];
+
+/**
+ * Normalizes HTTP status code from any error object type.
+ * Accurately detects actual ValidationErrors from core error interceptor as HTTP 400 (R3).
+ *
+ * @param {unknown} err - The error object to inspect.
+ * @returns {number} Normalized HTTP status code or 0.
+ */
+function extractHttpStatus(err: unknown): number {
+  if (
+    err instanceof ValidationErrors ||
+    (err instanceof Error && err.name === 'ValidationErrors')
+  ) {
+    return 400;
+  }
+  if (err instanceof HandledHttpError) {
+    return err.status;
+  }
+  if (err instanceof HttpErrorResponse) {
+    return err.status;
+  }
+  if (isRecord(err)) {
+    const status = err['status'];
+    if (typeof status === 'number') {
+      return status;
+    }
+  }
+  return 0;
+}
+
+/**
+ * Creates an idle initial snapshot for Production Summary.
+ *
+ * @returns {ProductionSummarySnapshot} An idle snapshot.
+ */
+function createIdleSnapshot(): ProductionSummarySnapshot {
+  return {
+    contextToken: {},
+    cropSeasonId: null,
+    mode: 'preview',
+    summary: null,
+    loading: false,
+    publishing: false,
+    error: null,
+    publishSuccess: false,
+  };
+}
+
+/**
+ * Transforms a published DTO into a normalized summary entity.
+ * Uses harvestGradeId entity identity and fallback index for stable color mapping (R4).
+ *
+ * @param {SeasonProductionSummaryDto} dto - Raw published summary DTO.
+ * @returns {NormalizedProductionSummary} Normalized entity.
+ */
+function normalizePublishedDto(dto: SeasonProductionSummaryDto): NormalizedProductionSummary {
+  return {
+    cropSeasonId: dto.cropSeasonId,
+    seasonName: dto.seasonName,
+    orchardId: dto.orchardId,
+    orchardName: dto.orchardName,
+    zoneId: dto.zoneId,
+    zoneName: dto.zoneName,
+    totalYield: dto.totalYield,
+    isPublished: true,
+    publicationDate: dto.publicationDate,
+    publishedAt: dto.publishedAt,
+    harvestRecordsCount: null,
+    grades: (dto.summaryGrades || []).map((g, idx) => ({
+      harvestGradeId: g.harvestGradeId,
+      gradeName: g.gradeName,
+      quantity: g.quantity,
+      percentage: g.percentage,
+      color: getProductionGradeColor(g.harvestGradeId || idx),
+    })),
+  };
+}
+
+/**
+ * Transforms a preview DTO into a normalized summary entity.
+ * Uses harvestGradeId entity identity and fallback index for stable color mapping (R4).
+ *
+ * @param {SeasonProductionSummaryPreviewDto} dto - Raw preview summary DTO.
+ * @returns {NormalizedProductionSummary} Normalized entity.
+ */
+function normalizePreviewDto(dto: SeasonProductionSummaryPreviewDto): NormalizedProductionSummary {
+  return {
+    cropSeasonId: dto.cropSeasonId,
+    seasonName: dto.seasonName,
+    orchardId: dto.orchardId,
+    orchardName: dto.orchardName,
+    zoneId: dto.zoneId,
+    zoneName: dto.zoneName,
+    totalYield: dto.totalYield,
+    isPublished: false,
+    publicationDate: null,
+    publishedAt: null,
+    harvestRecordsCount: dto.harvestRecordsCount,
+    grades: (dto.summaryGrades || []).map((g, idx) => ({
+      harvestGradeId: g.harvestGradeId,
+      gradeName: g.gradeName,
+      quantity: g.quantity,
+      percentage: g.percentage,
+      color: getProductionGradeColor(g.harvestGradeId || idx),
+    })),
+  };
+}
+
+/**
+ * Service managing season production summary preview, inspection, and publication for UC-087.
+ * Enforces strict role boundaries: OrchardOwner can preview and publish; CooperativeRepresentative
+ * has read-only access to published summaries.
+ */
+@Injectable()
+export class ProductionSummaryService implements OnDestroy {
+  private readonly api = inject(Api);
+  private readonly authService = inject(AuthService);
+  private readonly translate = inject(TranslateService);
+
+  private _isDestroyed = false;
+  private _seasonsGeneration = 0;
+  private _loadGeneration = 0;
+  private _publishGeneration = 0;
+  private _lastAuthTuple: AuthTuple | null = null;
+
+  /**
+   * Internal linkedSignal snapshot bound to active session state, role, and epoch.
+   */
+  private readonly _snapshot = linkedSignal<AuthTuple, ProductionSummarySnapshot>({
+    source: () =>
+      [
+        this.authService.sessionState(),
+        this.authService.role(),
+        this.authService.sessionEpoch(),
+      ] as const,
+    computation: () => createIdleSnapshot(),
+  });
+
+  /**
+   * Discovered season options for dropdown selection, linked to auth context.
+   */
+  readonly availableSeasons = linkedSignal<AuthTuple, readonly SeasonOptionItem[]>({
+    source: () =>
+      [
+        this.authService.sessionState(),
+        this.authService.role(),
+        this.authService.sessionEpoch(),
+      ] as const,
+    computation: () => [],
+  });
+
+  /**
+   * True while seasons discovery request is in flight, linked to auth context.
+   */
+  readonly seasonsLoading = linkedSignal<AuthTuple, boolean>({
+    source: () =>
+      [
+        this.authService.sessionState(),
+        this.authService.role(),
+        this.authService.sessionEpoch(),
+      ] as const,
+    computation: () => false,
+  });
+
+  /**
+   * Seasons discovery error string or null, linked to auth context.
+   */
+  readonly seasonsError = linkedSignal<AuthTuple, string | null>({
+    source: () =>
+      [
+        this.authService.sessionState(),
+        this.authService.role(),
+        this.authService.sessionEpoch(),
+      ] as const,
+    computation: () => null,
+  });
+
+  /**
+   * True if user is authenticated with OrchardOwner role.
+   */
+  readonly isOwner = computed<boolean>(
+    () =>
+      this.authService.sessionState() === 'authenticated' &&
+      this.authService.role() === SYSTEM_ROLES[1],
+  );
+
+  /**
+   * True if user is authenticated with CooperativeRepresentative role.
+   */
+  readonly isCooperative = computed<boolean>(
+    () =>
+      this.authService.sessionState() === 'authenticated' &&
+      this.authService.role() === SYSTEM_ROLES[0],
+  );
+
+  /**
+   * True if user has authorization to view production summary feature.
+   */
+  readonly isAuthorized = computed<boolean>(() => this.isOwner() || this.isCooperative());
+
+  /**
+   * Currently active normalized summary data.
+   */
+  readonly summary: Signal<NormalizedProductionSummary | null> = computed(() => {
+    return this.isAuthorized() ? this._snapshot().summary : null;
+  });
+
+  /**
+   * True while data is loading.
+   */
+  readonly loading: Signal<boolean> = computed(() => {
+    return this.isAuthorized() ? this._snapshot().loading : false;
+  });
+
+  /**
+   * True while publication request is in flight.
+   */
+  readonly publishing: Signal<boolean> = computed(() => {
+    return this.isAuthorized() ? this._snapshot().publishing : false;
+  });
+
+  /**
+   * Current operational error or null.
+   */
+  readonly error: Signal<ProductionSummaryError | null> = computed(() => {
+    return this.isAuthorized() ? this._snapshot().error : null;
+  });
+
+  /**
+   * True if summary was successfully published in this session.
+   */
+  readonly publishSuccess: Signal<boolean> = computed(() => {
+    return this.isAuthorized() ? this._snapshot().publishSuccess : false;
+  });
+
+  /**
+   * Active display mode ('preview' or 'published').
+   */
+  readonly mode: Signal<ProductionSummaryMode> = computed(() => {
+    return this.isAuthorized() ? this._snapshot().mode : 'preview';
+  });
+
+  /**
+   * True if user can publish the currently displayed summary.
+   * Requires OrchardOwner, non-loading, non-publishing, preview mode, and harvestRecordsCount > 0 (R3).
+   */
+  readonly canPublish = computed<boolean>(() => {
+    const s = this.summary();
+    const count = s?.harvestRecordsCount;
+    return (
+      this.isOwner() &&
+      s != null &&
+      !s.isPublished &&
+      !this.loading() &&
+      !this.publishing() &&
+      this.mode() === 'preview' &&
+      count !== null &&
+      count !== undefined &&
+      count > 0
+    );
+  });
+
+  constructor() {
+    // Watch session state, role, and epoch to immediately reset discovery state (R2)
+    effect(() => {
+      const state = this.authService.sessionState();
+      const role = this.authService.role();
+      const epoch = this.authService.sessionEpoch();
+      const tuple: AuthTuple = [state, role, epoch];
+
+      if (this._lastAuthTuple !== null) {
+        if (
+          state !== this._lastAuthTuple[0] ||
+          role !== this._lastAuthTuple[1] ||
+          epoch !== this._lastAuthTuple[2]
+        ) {
+          this._seasonsGeneration++;
+          this._loadGeneration++;
+          this._publishGeneration++;
+          this.availableSeasons.set([]);
+          this.seasonsLoading.set(false);
+          this.seasonsError.set(null);
+        }
+      }
+      this._lastAuthTuple = tuple;
+    });
+  }
+
+  /**
+   * Lifecycle cleanup hook resetting generations and snapshot.
+   */
+  ngOnDestroy(): void {
+    this._isDestroyed = true;
+    this._seasonsGeneration++;
+    this._loadGeneration++;
+    this._publishGeneration++;
+    this.availableSeasons.set([]);
+    this.seasonsLoading.set(false);
+    this.seasonsError.set(null);
+    this._snapshot.set(createIdleSnapshot());
+  }
+
+  /**
+   * Resets all summary state.
+   */
+  clear(): void {
+    this._seasonsGeneration++;
+    this._loadGeneration++;
+    this._publishGeneration++;
+    this.availableSeasons.set([]);
+    this.seasonsLoading.set(false);
+    this.seasonsError.set(null);
+    this._snapshot.set(createIdleSnapshot());
+  }
+
+  /**
+   * Discovers available crop seasons for dropdown selection.
+   * OrchardOwner uses cropSeasonsGetPaged with full metadata pagination.
+   * CooperativeRepresentative does not perform owner historical discovery.
+   *
+   * @returns {Promise<void>} Resolves when seasons settle.
+   */
+  async loadAvailableSeasons(): Promise<void> {
+    if (this._isDestroyed || !this.isAuthorized()) {
+      return;
+    }
+
+    // Cooperative Representative uses published-only sources, not Owner historical discovery
+    if (this.isCooperative()) {
+      this.availableSeasons.set([]);
+      this.seasonsLoading.set(false);
+      this.seasonsError.set(null);
+      return;
+    }
+
+    if (!this.isOwner()) {
+      return;
+    }
+
+    const currentToken = this._snapshot().contextToken;
+    const requestGen = ++this._seasonsGeneration;
+
+    this.seasonsLoading.set(true);
+    this.seasonsError.set(null);
+
+    try {
+      const dash = await this.api.invoke(dashboardsGetOrchardOperationalDashboard, {
+        boundedLimit: 5,
+      });
+
+      if (
+        this._isDestroyed ||
+        requestGen !== this._seasonsGeneration ||
+        this._snapshot().contextToken !== currentToken ||
+        !this.isAuthorized() ||
+        !this.isOwner()
+      ) {
+        return;
+      }
+
+      const capturedOrchardId = dash.orchardId;
+      if (!capturedOrchardId) {
+        this.availableSeasons.set([]);
+        this.seasonsLoading.set(false);
+        this.seasonsError.set(null);
+        return;
+      }
+
+      const seasonItems: SeasonOptionItem[] = [];
+      let currentPage = 1;
+      let hasMore = true;
+
+      while (hasMore) {
+        const paged = await this.api.invoke(cropSeasonsGetPaged, {
+          memberOrchardId: capturedOrchardId,
+          pageNumber: currentPage,
+          pageSize: 50,
+        });
+
+        if (
+          this._isDestroyed ||
+          requestGen !== this._seasonsGeneration ||
+          this._snapshot().contextToken !== currentToken ||
+          !this.isAuthorized() ||
+          !this.isOwner()
+        ) {
+          return;
+        }
+
+        if (paged.items && paged.items.length > 0) {
+          for (const item of paged.items) {
+            const id = item.id ?? '';
+            if (id && !seasonItems.some((s) => s.id === id)) {
+              seasonItems.push({
+                id,
+                name: item.seasonName
+                  ? `${item.seasonName} (${item.varietyName || item.status})`
+                  : id,
+              });
+            }
+          }
+        }
+
+        hasMore = paged.metadata?.hasNextPage === true;
+        currentPage++;
+      }
+
+      this.availableSeasons.set(seasonItems);
+      this.seasonsLoading.set(false);
+    } catch (err: unknown) {
+      if (
+        this._isDestroyed ||
+        requestGen !== this._seasonsGeneration ||
+        this._snapshot().contextToken !== currentToken
+      ) {
+        return;
+      }
+
+      const problem = extractProblemDetails(err);
+      const status = extractHttpStatus(err);
+      const safeMessage = resolveErrorMessage(
+        problem,
+        status > 0 ? status : undefined,
+        this.translate,
+      );
+
+      this.seasonsLoading.set(false);
+      this.seasonsError.set(safeMessage);
+    }
+  }
+
+  /**
+   * Loads production summary for a crop season.
+   * OrchardOwner tries preview first, falling back to published summary with strict context guards.
+   * CooperativeRepresentative strictly queries published summary endpoint.
+   *
+   * @param {string} cropSeasonId - Identifier of crop season.
+   * @param {ProductionSummaryMode} [preferredMode] - Optional preferred mode.
+   * @returns {Promise<void>} Resolves when load settles.
+   */
+  async loadSummary(cropSeasonId: string, preferredMode?: ProductionSummaryMode): Promise<void> {
+    if (this._isDestroyed || !this.isAuthorized() || !cropSeasonId) {
+      return;
+    }
+
+    const currentToken = this._snapshot().contextToken;
+    const requestGen = ++this._loadGeneration;
+    this._publishGeneration++;
+
+    // Guard: Clear previous summary immediately to avoid stale metric display
+    this._snapshot.set({
+      ...this._snapshot(),
+      cropSeasonId,
+      summary: null,
+      loading: true,
+      publishing: false,
+      error: null,
+      publishSuccess: false,
+    });
+
+    try {
+      let normalized: NormalizedProductionSummary;
+      let activeMode: ProductionSummaryMode = 'preview';
+
+      if (this.isOwner()) {
+        if (preferredMode === 'published') {
+          const published = await this.callGetPublishedSummary(cropSeasonId);
+          normalized = normalizePublishedDto(published);
+          activeMode = 'published';
+        } else {
+          try {
+            const preview = await this.callGetSummaryPreview(cropSeasonId);
+            normalized = normalizePreviewDto(preview);
+            activeMode = 'preview';
+          } catch {
+            // Guard context before fallback GET
+            if (
+              this._isDestroyed ||
+              requestGen !== this._loadGeneration ||
+              this._snapshot().contextToken !== currentToken ||
+              !this.isAuthorized()
+            ) {
+              return;
+            }
+            // If preview fails, fallback to published summary
+            const published = await this.callGetPublishedSummary(cropSeasonId);
+            normalized = normalizePublishedDto(published);
+            activeMode = 'published';
+          }
+        }
+      } else {
+        // CooperativeRepresentative is strictly read-only on published summaries
+        const published = await this.callGetPublishedSummary(cropSeasonId);
+        normalized = normalizePublishedDto(published);
+        activeMode = 'published';
+      }
+
+      if (
+        this._isDestroyed ||
+        requestGen !== this._loadGeneration ||
+        this._snapshot().contextToken !== currentToken ||
+        !this.isAuthorized()
+      ) {
+        return;
+      }
+
+      this._snapshot.set({
+        ...this._snapshot(),
+        summary: normalized,
+        mode: activeMode,
+        loading: false,
+        error: null,
+      });
+    } catch (err: unknown) {
+      if (
+        this._isDestroyed ||
+        requestGen !== this._loadGeneration ||
+        this._snapshot().contextToken !== currentToken
+      ) {
+        return;
+      }
+
+      const httpErr = err instanceof HandledHttpError ? err : null;
+      const problem = httpErr?.problem ?? extractProblemDetails(err);
+      const status = extractHttpStatus(err);
+      const safeMessage = resolveErrorMessage(
+        problem,
+        status > 0 ? status : undefined,
+        this.translate,
+      );
+
+      this._snapshot.set({
+        ...this._snapshot(),
+        summary: null,
+        loading: false,
+        error: {
+          kind: 'http',
+          status: status > 0 ? status : undefined,
+          errorCode: problem?.errorCode,
+          message: safeMessage,
+        },
+      });
+    }
+  }
+
+  /**
+   * Publishes the season production summary. Restricted strictly to OrchardOwner.
+   * Enforces double-submit guards, checks eligible preview state (including harvestRecordsCount > 0),
+   * reconciles 409 conflicts via GET, and recovers ambiguous network/5xx errors via GET without replaying POST (R3).
+   * Safe against actual ValidationErrors (HTTP 400) without triggering GET reconciliation.
+   *
+   * @param {string} cropSeasonId - Identifier of crop season to publish.
+   * @returns {Promise<boolean>} True if publish succeeded or was verified.
+   */
+  async publishSummary(cropSeasonId: string): Promise<boolean> {
+    const current = this._snapshot();
+    // Guard: Enforce this.canPublish() and valid season ID matching requested season
+    if (
+      this._isDestroyed ||
+      !this.canPublish() ||
+      !cropSeasonId ||
+      current.summary?.cropSeasonId !== cropSeasonId
+    ) {
+      return false;
+    }
+
+    const currentToken = current.contextToken;
+    const requestGen = ++this._publishGeneration;
+
+    this._snapshot.set({
+      ...current,
+      publishing: true,
+      error: null,
+    });
+
+    try {
+      const publishedDto = await this.callPublishSummary(cropSeasonId);
+
+      if (
+        this._isDestroyed ||
+        requestGen !== this._publishGeneration ||
+        this._snapshot().contextToken !== currentToken ||
+        !this.isAuthorized()
+      ) {
+        return false;
+      }
+
+      const normalized = normalizePublishedDto(publishedDto);
+
+      this._snapshot.set({
+        ...this._snapshot(),
+        summary: normalized,
+        mode: 'published',
+        publishing: false,
+        publishSuccess: true,
+        error: null,
+      });
+
+      return true;
+    } catch (err: unknown) {
+      if (
+        this._isDestroyed ||
+        requestGen !== this._publishGeneration ||
+        this._snapshot().contextToken !== currentToken
+      ) {
+        return false;
+      }
+
+      const httpErr = err instanceof HandledHttpError ? err : null;
+      const problem = httpErr?.problem ?? extractProblemDetails(err);
+      const status = extractHttpStatus(err);
+
+      // Handle 409 Conflict, status 0 (network loss), or 5xx ambiguous error via GET reconciliation without replaying POST
+      if (status === 409 || status === 0 || status >= 500) {
+        try {
+          const publishedDto = await this.callGetPublishedSummary(cropSeasonId);
+          if (
+            publishedDto &&
+            !this._isDestroyed &&
+            requestGen === this._publishGeneration &&
+            this._snapshot().contextToken === currentToken &&
+            this.isAuthorized()
+          ) {
+            const normalized = normalizePublishedDto(publishedDto);
+            this._snapshot.set({
+              ...this._snapshot(),
+              summary: normalized,
+              mode: 'published',
+              publishing: false,
+              publishSuccess: true,
+              error: null,
+            });
+            return true;
+          }
+        } catch {
+          // If reconciliation GET fails, proceed to record safe error state
+        }
+      }
+
+      // Check context again before committing error snapshot!
+      if (
+        this._isDestroyed ||
+        requestGen !== this._publishGeneration ||
+        this._snapshot().contextToken !== currentToken
+      ) {
+        return false;
+      }
+
+      const safeMessage = resolveErrorMessage(
+        problem,
+        status > 0 ? status : undefined,
+        this.translate,
+      );
+
+      this._snapshot.set({
+        ...this._snapshot(),
+        publishing: false,
+        error: {
+          kind: 'http',
+          status: status > 0 ? status : undefined,
+          errorCode: problem?.errorCode,
+          message: safeMessage,
+        },
+      });
+
+      return false;
+    }
+  }
+
+  /**
+   * Invokes the crop seasons get season production summary preview API endpoint.
+   *
+   * @param {string} cropSeasonId - Identifier of target crop season.
+   * @returns {Promise<SeasonProductionSummaryPreviewDto>} Preview summary DTO.
+   */
+  callGetSummaryPreview(cropSeasonId: string): Promise<SeasonProductionSummaryPreviewDto> {
+    return this.api.invoke(cropSeasonsGetSeasonProductionSummaryPreview, { cropSeasonId });
+  }
+
+  /**
+   * Invokes the crop seasons get published season production summary API endpoint.
+   *
+   * @param {string} cropSeasonId - Identifier of target crop season.
+   * @returns {Promise<SeasonProductionSummaryDto>} Published summary DTO.
+   */
+  callGetPublishedSummary(cropSeasonId: string): Promise<SeasonProductionSummaryDto> {
+    return this.api.invoke(cropSeasonsGetPublishedSeasonProductionSummary, { cropSeasonId });
+  }
+
+  /**
+   * Invokes the crop seasons publish season production summary API endpoint.
+   *
+   * @param {string} cropSeasonId - Identifier of target crop season to publish.
+   * @returns {Promise<SeasonProductionSummaryDto>} Newly published summary DTO.
+   */
+  callPublishSummary(cropSeasonId: string): Promise<SeasonProductionSummaryDto> {
+    return this.api.invoke(cropSeasonsPublishSeasonProductionSummary, { cropSeasonId });
+  }
+}

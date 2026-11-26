@@ -1,0 +1,272 @@
+<p-drawer
+  [visible]="visible()"
+  position="right"
+  [modal]="true"
+  [dismissible]="true"
+  [closeOnEscape]="true"
+  [styleClass]="containerClass"
+  [maskStyle]="maskStyle"
+  (onShow)="onDrawerShow()"
+  (onHide)="onDrawerHide()"
+>
+  <ng-template #header>
+    <div class="flex items-center gap-2">
+      <h2 class="text-lg font-bold text-surface-900 dark:text-surface-0 m-0">
+        {{ 'Record Detail' | translate }}
+      </h2>
+      @if (detail(); as d) {
+        <p-tag [value]="d.recordType" severity="info" />
+      }
+    </div>
+  </ng-template>
+
+  <div class="p-4 flex flex-col gap-4">
+    @if (loading()) {
+      <div class="py-12 flex flex-col items-center justify-center gap-3">
+        <i class="pi pi-spin pi-spinner text-3xl text-primary"></i>
+        <span class="text-sm text-surface-500">{{ 'Loading details...' | translate }}</span>
+      </div>
+    } @else if (error(); as err) {
+      <div class="data-detail-error">
+        <p-message
+          severity="error"
+          styleClass="w-full"
+          [text]="'Unable to load record details. Please try again.' | translate"
+        />
+      </div>
+    } @else if (detail(); as d) {
+      <!-- Outer Header -->
+      <div class="pb-3 border-b border-surface-200 dark:border-surface-700">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-mono text-surface-500">{{ d.recordId }}</span>
+          @if (d.status) {
+            <p-tag [value]="d.status" severity="secondary" />
+          }
+        </div>
+        @if (d.title) {
+          <h3 class="text-base font-semibold text-surface-900 dark:text-surface-0 mt-1 m-0">
+            {{ d.title }}
+          </h3>
+        }
+      </div>
+
+      <!-- Branch 1: InputCampaign -->
+      @if (d.recordType === 'InputCampaign') {
+        <div class="space-y-4 data-branch-input-campaign">
+          <div class="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <span class="text-xs text-surface-500 block">{{ 'Campaign Name' | translate }}</span>
+              <span class="font-medium text-surface-900 dark:text-surface-0">{{
+                d.inputCampaign.campaignName
+              }}</span>
+            </div>
+            <div>
+              <span class="text-xs text-surface-500 block">{{ 'Items Count' | translate }}</span>
+              <span class="font-medium text-surface-900 dark:text-surface-0">{{
+                d.inputCampaign.itemsCount
+              }}</span>
+            </div>
+            <div>
+              <span class="text-xs text-surface-500 block">{{ 'Start Date' | translate }}</span>
+              <span class="font-medium text-surface-900 dark:text-surface-0">{{
+                d.inputCampaign.startDate ?? ('N/A' | translate)
+              }}</span>
+            </div>
+            <div>
+              <span class="text-xs text-surface-500 block">{{ 'End Date' | translate }}</span>
+              <span class="font-medium text-surface-900 dark:text-surface-0">{{
+                d.inputCampaign.endDate ?? ('N/A' | translate)
+              }}</span>
+            </div>
+          </div>
+
+          @if (d.inputCampaign.items?.length) {
+            <div>
+              <h4 class="text-xs font-semibold uppercase text-surface-500 tracking-wider mb-2">
+                {{ 'Items Breakdown' | translate }}
+              </h4>
+              <div
+                class="divide-y divide-surface-200 dark:divide-surface-700 rounded-lg border border-surface-200 dark:border-surface-700 overflow-hidden"
+              >
+                @for (item of d.inputCampaign.items; track item.campaignItemId) {
+                  <div class="p-3 text-xs space-y-1">
+                    <div class="font-semibold text-surface-900 dark:text-surface-0">
+                      {{ item.productName }} ({{ item.unitName }})
+                    </div>
+                    <div class="grid grid-cols-3 gap-1 text-surface-600 dark:text-surface-400">
+                      <div>
+                        {{ 'Requested' | translate }}:
+                        <span class="font-mono">{{ formatNumber(item.requestedQuantity) }}</span>
+                      </div>
+                      <div>
+                        {{ 'Allocated' | translate }}:
+                        <span class="font-mono">{{ formatNumber(item.allocatedQuantity) }}</span>
+                      </div>
+                      <div>
+                        {{ 'Purchased' | translate }}:
+                        <span class="font-mono">{{ formatNumber(item.purchasedQuantity) }}</span>
+                      </div>
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- Branch 2: OutputContract (FE07-032 / B2 Strict Suppression) -->
+      @if (d.recordType === 'OutputContract') {
+        <div class="space-y-4 data-branch-output-contract">
+          <div
+            class="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 rounded-lg flex items-start gap-2"
+          >
+            <i class="pi pi-info-circle text-amber-600 dark:text-amber-400 mt-0.5 text-sm"></i>
+            <p class="text-xs text-amber-800 dark:text-amber-300 m-0">
+              {{
+                'Contract fulfillment aggregates and completion rates are unavailable due to unnormalized units.'
+                  | translate
+              }}
+            </p>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <span class="text-xs text-surface-500 block">{{ 'Contract Code' | translate }}</span>
+              <span class="font-mono font-medium text-surface-900 dark:text-surface-0">{{
+                d.outputContract.contractCode
+              }}</span>
+            </div>
+            <div>
+              <span class="text-xs text-surface-500 block">{{
+                'Delivery Deadline' | translate
+              }}</span>
+              <span class="font-medium text-surface-900 dark:text-surface-0">{{
+                d.outputContract.deliveryDeadline
+              }}</span>
+            </div>
+            <div>
+              <span class="text-xs text-surface-500 block">{{ 'Status' | translate }}</span>
+              <span class="font-medium text-surface-900 dark:text-surface-0">{{
+                d.outputContract.status
+              }}</span>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- Branch 3: SupplementaryRequest -->
+      @if (d.recordType === 'SupplementaryRequest') {
+        <div class="space-y-4 data-branch-supplementary-request">
+          <div class="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <span class="text-xs text-surface-500 block">{{ 'Request Code' | translate }}</span>
+              <span class="font-mono font-medium text-surface-900 dark:text-surface-0">{{
+                d.supplementaryRequest.requestCode
+              }}</span>
+            </div>
+            <div>
+              <span class="text-xs text-surface-500 block">{{
+                'Additional Quantity' | translate
+              }}</span>
+              <span class="font-mono font-medium text-surface-900 dark:text-surface-0"
+                >{{ formatNumber(d.supplementaryRequest.additionalQuantity) }} kg</span
+              >
+            </div>
+            <div>
+              <span class="text-xs text-surface-500 block">{{
+                'Member Orchard ID' | translate
+              }}</span>
+              <span class="font-mono text-xs text-surface-900 dark:text-surface-0">{{
+                d.supplementaryRequest.memberOrchardId
+              }}</span>
+            </div>
+            <div>
+              <span class="text-xs text-surface-500 block">{{ 'Status' | translate }}</span>
+              <span class="font-medium text-surface-900 dark:text-surface-0">{{
+                d.supplementaryRequest.status
+              }}</span>
+            </div>
+          </div>
+
+          @if (d.supplementaryRequest.reason) {
+            <div>
+              <span class="text-xs text-surface-500 block">{{ 'Reason' | translate }}</span>
+              <p
+                class="text-sm text-surface-900 dark:text-surface-0 m-0 mt-1 bg-surface-50 dark:bg-surface-800 p-3 rounded-lg border border-surface-200 dark:border-surface-700"
+              >
+                {{ d.supplementaryRequest.reason }}
+              </p>
+            </div>
+          }
+        </div>
+      }
+
+      <!-- Branch 4: SeasonProductionSummary -->
+      @if (d.recordType === 'SeasonProductionSummary') {
+        <div class="space-y-4 data-branch-production-summary">
+          <div class="grid grid-cols-2 gap-3 text-sm">
+            <div>
+              <span class="text-xs text-surface-500 block">{{ 'Season Name' | translate }}</span>
+              <span class="font-medium text-surface-900 dark:text-surface-0">{{
+                d.seasonProductionSummary.seasonName
+              }}</span>
+            </div>
+            <div>
+              <span class="text-xs text-surface-500 block">{{ 'Total Yield' | translate }}</span>
+              <span class="font-mono font-bold text-surface-900 dark:text-surface-0"
+                >{{ formatNumber(d.seasonProductionSummary.totalYieldKg) }} kg</span
+              >
+            </div>
+            <div>
+              <span class="text-xs text-surface-500 block">{{ 'Published At' | translate }}</span>
+              <span class="text-xs text-surface-900 dark:text-surface-0">{{
+                d.seasonProductionSummary.publishedAt
+              }}</span>
+            </div>
+          </div>
+
+          @if (d.seasonProductionSummary.grades.length) {
+            <div>
+              <h4 class="text-xs font-semibold uppercase text-surface-500 tracking-wider mb-2">
+                {{ 'Grades Summary' | translate }}
+              </h4>
+              <div
+                class="divide-y divide-surface-200 dark:divide-surface-700 rounded-lg border border-surface-200 dark:border-surface-700 overflow-hidden"
+              >
+                @for (grade of d.seasonProductionSummary.grades; track grade.harvestGradeId) {
+                  <div class="p-3 text-xs flex items-center justify-between">
+                    <span class="font-medium text-surface-900 dark:text-surface-0">{{
+                      grade.gradeName
+                    }}</span>
+                    <div class="flex items-center gap-3">
+                      <span class="font-mono">{{ formatNumber(grade.quantityKg) }} kg</span>
+                      <p-tag [value]="grade.percentage + '%'" severity="secondary" />
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+
+          @if (d.seasonProductionSummary.cropSeasonId) {
+            <div class="pt-2 border-t border-surface-100 dark:border-surface-800">
+              <a
+                [routerLink]="['/monitoring/production-summary']"
+                [queryParams]="{ cropSeasonId: d.seasonProductionSummary.cropSeasonId }"
+                class="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline data-production-summary-link"
+              >
+                <i class="pi pi-chart-pie"></i>
+                {{ 'View Production Summary' | translate }}
+              </a>
+            </div>
+          }
+        </div>
+      }
+    } @else {
+      <div class="py-8 text-center text-surface-500">
+        {{ 'Select a record from the indicator list to view details.' | translate }}
+      </div>
+    }
+  </div>
+</p-drawer>

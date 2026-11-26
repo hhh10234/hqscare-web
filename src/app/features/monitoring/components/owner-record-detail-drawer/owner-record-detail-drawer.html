@@ -1,0 +1,433 @@
+<p-drawer
+  [visible]="visible()"
+  position="right"
+  [modal]="true"
+  appendTo="body"
+  [maskStyle]="maskStyle"
+  [styleClass]="containerClass + ' w-full md:w-[32rem] max-w-full'"
+  (onShow)="onDrawerShow()"
+  (onHide)="onDrawerHide()"
+>
+  <ng-template #header>
+    <div class="flex items-center gap-2">
+      <h3 class="text-lg font-semibold text-surface-900 dark:text-surface-0 m-0">
+        {{ 'Record Detail' | translate }}
+      </h3>
+      @if (detail(); as d) {
+        <p-tag [value]="d.recordType" severity="info" />
+      }
+    </div>
+  </ng-template>
+
+  @if (loading()) {
+    <div class="flex items-center justify-center p-8 text-surface-500 data-detail-loading">
+      {{ 'Loading details...' | translate }}
+    </div>
+  } @else if (error(); as err) {
+    <div class="p-6 text-center data-detail-error">
+      <p-message
+        severity="error"
+        styleClass="w-full mb-3"
+        [text]="
+          err.status === 404
+            ? ('Record not found or no longer available.' | translate)
+            : ('Unable to load record details. Please try again.' | translate)
+        "
+      />
+    </div>
+  } @else if (detail(); as d) {
+    <div class="flex flex-col gap-6 py-2">
+      <div class="border-b border-surface-200 dark:border-surface-700 pb-4">
+        <h4 class="text-xl font-bold text-surface-900 dark:text-surface-0 mb-1">
+          {{ d.title || ('No title' | translate) }}
+        </h4>
+        <div class="flex items-center gap-2 text-sm text-surface-600 dark:text-surface-400">
+          <span>{{ 'Status' | translate }}:</span>
+          <p-tag [value]="d.status" severity="secondary" />
+        </div>
+      </div>
+
+      @switch (d.recordType) {
+        @case ('CareTask') {
+          <div class="flex flex-col gap-3 data-detail-care-task">
+            <div class="grid grid-cols-2 gap-2 text-sm">
+              <span class="text-surface-500">{{ 'Task Name' | translate }}:</span>
+              <span class="font-medium text-surface-900 dark:text-surface-0">{{
+                d.careTask.taskName
+              }}</span>
+
+              <span class="text-surface-500">{{ 'Execution Date' | translate }}:</span>
+              <span class="text-surface-700 dark:text-surface-300">{{
+                d.careTask.executionDate
+              }}</span>
+
+              <span class="text-surface-500">{{ 'Priority' | translate }}:</span>
+              <span>
+                @if (d.careTask.priority) {
+                  <p-tag [value]="d.careTask.priority" severity="warn" />
+                } @else {
+                  <span class="text-surface-400">—</span>
+                }
+              </span>
+
+              <span class="text-surface-500">{{ 'Target Scope' | translate }}:</span>
+              <span class="text-surface-900 dark:text-surface-0">{{ d.careTask.targetScope }}</span>
+
+              @if (d.careTask.targetZoneId) {
+                <span class="text-surface-500">{{ 'Zone ID' | translate }}:</span>
+                <span class="text-surface-700 dark:text-surface-300">{{
+                  d.careTask.targetZoneId
+                }}</span>
+              }
+
+              @if (d.careTask.targetRowId) {
+                <span class="text-surface-500">{{ 'Row ID' | translate }}:</span>
+                <span class="text-surface-700 dark:text-surface-300">{{
+                  d.careTask.targetRowId
+                }}</span>
+              }
+
+              @if (d.careTask.targetPlantId) {
+                <span class="text-surface-500">{{ 'Plant ID' | translate }}:</span>
+                <span class="text-surface-700 dark:text-surface-300">{{
+                  d.careTask.targetPlantId
+                }}</span>
+              }
+
+              <span class="text-surface-500">{{ 'Target Plants' | translate }}:</span>
+              <span class="text-surface-700 dark:text-surface-300">
+                {{ d.careTask.targetPlantsCount }}
+              </span>
+
+              <span class="text-surface-500">{{ 'Total Labor Cost' | translate }}:</span>
+              <span class="font-semibold text-surface-900 dark:text-surface-0">
+                @if (
+                  d.careTask.totalLaborCost !== null && d.careTask.totalLaborCost !== undefined
+                ) {
+                  <span>{{ formatNumber(d.careTask.totalLaborCost) }}</span>
+                } @else {
+                  <span class="text-surface-500 italic">{{ 'Unrecorded' | translate }}</span>
+                }
+              </span>
+            </div>
+
+            @if (d.careTask.targetPlantsCount > d.careTask.targetPlantIds.length) {
+              <div
+                class="p-2 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 text-xs border border-amber-200 dark:border-amber-800 data-target-plants-bounded-notice"
+              >
+                {{ 'Displaying' | translate }} {{ d.careTask.targetPlantIds.length }} /
+                {{ d.careTask.targetPlantsCount }} {{ 'target plants' | translate }}
+              </div>
+            }
+
+            @if (d.careTask.targetPlantIds.length > 0) {
+              <div class="flex flex-wrap gap-1 mt-1 data-target-plant-ids">
+                @for (plantId of d.careTask.targetPlantIds; track plantId) {
+                  <span
+                    class="px-2 py-0.5 text-xs rounded bg-surface-100 dark:bg-surface-800 text-surface-700 dark:text-surface-300 border border-surface-200 dark:border-surface-700 font-mono"
+                  >
+                    {{ plantId }}
+                  </span>
+                }
+              </div>
+            }
+
+            @if (d.careTask.workInstructions) {
+              <div
+                class="p-3 rounded-lg bg-surface-50 dark:bg-surface-800/50 border border-surface-200 dark:border-surface-700 data-work-instructions"
+              >
+                <span
+                  class="text-xs font-semibold text-surface-500 uppercase tracking-wider block mb-1"
+                >
+                  {{ 'Work Instructions' | translate }}
+                </span>
+                <p
+                  class="text-sm text-surface-800 dark:text-surface-200 m-0 whitespace-pre-wrap break-words"
+                >
+                  {{ d.careTask.workInstructions }}
+                </p>
+              </div>
+            }
+
+            <!-- Materials Section -->
+            <div class="mt-2">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-xs font-semibold text-surface-500 uppercase tracking-wider">
+                  {{ 'Materials' | translate }} ({{ d.careTask.materialsCount }})
+                </span>
+                @if (d.careTask.materialsCount > d.careTask.materials.length) {
+                  <span
+                    class="text-[11px] text-amber-600 dark:text-amber-400 font-medium data-materials-bounded-notice"
+                  >
+                    {{ 'Displaying' | translate }} {{ d.careTask.materials.length }} /
+                    {{ d.careTask.materialsCount }}
+                  </span>
+                }
+              </div>
+
+              @if (d.careTask.materials.length === 0) {
+                <div class="text-xs text-surface-400 italic py-2">
+                  {{ 'No materials recorded for this task.' | translate }}
+                </div>
+              } @else {
+                <div
+                  class="overflow-x-auto border border-surface-200 dark:border-surface-700 rounded-lg"
+                >
+                  <table class="w-full text-xs text-left border-collapse data-materials-table">
+                    <thead
+                      class="bg-surface-50 dark:bg-surface-800/60 border-b border-surface-200 dark:border-surface-700"
+                    >
+                      <tr>
+                        <th class="p-2 font-medium text-surface-700 dark:text-surface-300">
+                          {{ 'Item Name' | translate }}
+                        </th>
+                        <th
+                          class="p-2 font-medium text-surface-700 dark:text-surface-300 text-right"
+                        >
+                          {{ 'Planned' | translate }}
+                        </th>
+                        <th
+                          class="p-2 font-medium text-surface-700 dark:text-surface-300 text-right"
+                        >
+                          {{ 'Reserved' | translate }}
+                        </th>
+                        <th
+                          class="p-2 font-medium text-surface-700 dark:text-surface-300 text-right"
+                        >
+                          {{ 'Actual Used' | translate }}
+                        </th>
+                        <th
+                          class="p-2 font-medium text-surface-700 dark:text-surface-300 text-right"
+                        >
+                          {{ 'Returned' | translate }}
+                        </th>
+                        <th
+                          class="p-2 font-medium text-surface-700 dark:text-surface-300 text-right"
+                        >
+                          {{ 'Damaged' | translate }}
+                        </th>
+                        <th
+                          class="p-2 font-medium text-surface-700 dark:text-surface-300 text-right"
+                        >
+                          {{ 'Lost' | translate }}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-surface-100 dark:divide-surface-800">
+                      @for (mat of d.careTask.materials; track mat.id) {
+                        <tr>
+                          <td class="p-2 font-medium text-surface-900 dark:text-surface-0">
+                            {{ mat.itemName }}
+                          </td>
+                          <td class="p-2 text-right font-mono">
+                            {{ formatNumber(mat.plannedQuantity) }}
+                          </td>
+                          <td class="p-2 text-right font-mono">
+                            {{ formatNumber(mat.reservedQuantity) }}
+                          </td>
+                          <td class="p-2 text-right font-mono">
+                            @if (
+                              mat.actualQuantityUsed !== null &&
+                              mat.actualQuantityUsed !== undefined
+                            ) {
+                              <span>{{ formatNumber(mat.actualQuantityUsed) }}</span>
+                            } @else {
+                              <span class="text-surface-400 italic">{{
+                                'Pending' | translate
+                              }}</span>
+                            }
+                          </td>
+                          <td class="p-2 text-right font-mono">
+                            @if (
+                              mat.returnedQuantity !== null && mat.returnedQuantity !== undefined
+                            ) {
+                              <span>{{ formatNumber(mat.returnedQuantity) }}</span>
+                            } @else {
+                              <span class="text-surface-400 italic">{{
+                                'Pending' | translate
+                              }}</span>
+                            }
+                          </td>
+                          <td class="p-2 text-right font-mono">
+                            @if (
+                              mat.damagedQuantity !== null && mat.damagedQuantity !== undefined
+                            ) {
+                              <span>{{ formatNumber(mat.damagedQuantity) }}</span>
+                            } @else {
+                              <span class="text-surface-400 italic">{{
+                                'Pending' | translate
+                              }}</span>
+                            }
+                          </td>
+                          <td class="p-2 text-right font-mono">
+                            @if (mat.lostQuantity !== null && mat.lostQuantity !== undefined) {
+                              <span>{{ formatNumber(mat.lostQuantity) }}</span>
+                            } @else {
+                              <span class="text-surface-400 italic">{{
+                                'Pending' | translate
+                              }}</span>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </div>
+          </div>
+        }
+
+        @case ('ExpectedCare') {
+          <div class="flex flex-col gap-3 data-detail-expected-care">
+            <div class="grid grid-cols-2 gap-2 text-sm">
+              <span class="text-surface-500">{{ 'Care Type' | translate }}:</span>
+              <span class="font-medium text-surface-900 dark:text-surface-0">{{
+                d.expectedCare.careType
+              }}</span>
+
+              <span class="text-surface-500">{{ 'Growth Stage' | translate }}:</span>
+              <span class="text-surface-700 dark:text-surface-300">{{
+                d.expectedCare.stageName
+              }}</span>
+
+              <span class="text-surface-500">{{ 'Expected Date' | translate }}:</span>
+              <span class="text-surface-700 dark:text-surface-300">{{
+                d.expectedCare.expectedDate
+              }}</span>
+
+              <span class="text-surface-500">{{ 'Crop Season ID' | translate }}:</span>
+              <span class="text-xs text-surface-500 font-mono">{{
+                d.expectedCare.cropSeasonId
+              }}</span>
+            </div>
+          </div>
+        }
+
+        @case ('Finding') {
+          <div class="flex flex-col gap-3 data-detail-finding">
+            <div class="grid grid-cols-2 gap-2 text-sm">
+              <span class="text-surface-500">{{ 'Affected Scope' | translate }}:</span>
+              <span class="font-medium text-surface-900 dark:text-surface-0">{{
+                d.finding.affectedScope || '—'
+              }}</span>
+
+              <span class="text-surface-500">{{ 'Observation Date' | translate }}:</span>
+              <span class="text-surface-700 dark:text-surface-300">{{
+                d.finding.observationDate
+              }}</span>
+            </div>
+
+            <div class="mt-2">
+              <span class="text-sm text-surface-500 block mb-1"
+                >{{ 'Description' | translate }}:</span
+              >
+              <p
+                class="text-sm text-surface-800 dark:text-surface-200 bg-surface-50 dark:bg-surface-800 p-3 rounded-lg m-0"
+              >
+                {{ d.finding.description }}
+              </p>
+            </div>
+
+            @if (d.finding.notes) {
+              <div>
+                <span class="text-sm text-surface-500 block mb-1">{{ 'Notes' | translate }}:</span>
+                <p class="text-sm text-surface-700 dark:text-surface-300 italic m-0">
+                  {{ d.finding.notes }}
+                </p>
+              </div>
+            }
+          </div>
+        }
+
+        @case ('InventoryItem') {
+          <div class="flex flex-col gap-3 data-detail-inventory-item">
+            <div class="grid grid-cols-2 gap-2 text-sm">
+              <span class="text-surface-500">{{ 'Item Name' | translate }}:</span>
+              <span class="font-medium text-surface-900 dark:text-surface-0">{{
+                d.inventoryItem.itemName
+              }}</span>
+
+              <span class="text-surface-500">{{ 'Item Type' | translate }}:</span>
+              <span class="text-surface-700 dark:text-surface-300">{{
+                d.inventoryItem.itemType
+              }}</span>
+
+              <span class="text-surface-500">{{ 'On Hand Quantity' | translate }}:</span>
+              <span class="font-semibold text-surface-900 dark:text-surface-0">
+                {{ formatNumber(d.inventoryItem.onHandQuantity) }} {{ d.inventoryItem.unitName }}
+              </span>
+
+              <span class="text-surface-500">{{ 'Available Quantity' | translate }}:</span>
+              <span class="text-surface-700 dark:text-surface-300">
+                {{ formatNumber(d.inventoryItem.availableQuantity) }} {{ d.inventoryItem.unitName }}
+              </span>
+
+              <span class="text-surface-500">{{ 'Reserved Quantity' | translate }}:</span>
+              <span class="text-surface-700 dark:text-surface-300">
+                {{ formatNumber(d.inventoryItem.reservedQuantity) }} {{ d.inventoryItem.unitName }}
+              </span>
+            </div>
+          </div>
+        }
+
+        @case ('CropSeason') {
+          <div class="flex flex-col gap-3 data-detail-crop-season">
+            <div class="grid grid-cols-2 gap-2 text-sm">
+              <span class="text-surface-500">{{ 'Season Name' | translate }}:</span>
+              <span class="font-medium text-surface-900 dark:text-surface-0">{{
+                d.cropSeason.seasonName
+              }}</span>
+
+              <span class="text-surface-500">{{ 'Start Date' | translate }}:</span>
+              <span class="text-surface-700 dark:text-surface-300">{{
+                d.cropSeason.startDate
+              }}</span>
+
+              <span class="text-surface-500">{{ 'Zone ID' | translate }}:</span>
+              <span class="text-xs text-surface-500 font-mono">{{ d.cropSeason.zoneId }}</span>
+
+              <span class="text-surface-500">{{ 'Cost Attribution Status' | translate }}:</span>
+              <span>
+                <p-tag
+                  [value]="d.cropSeason.costAttributionStatus ?? undefined"
+                  severity="secondary"
+                />
+              </span>
+            </div>
+
+            @if (d.cropSeason.id) {
+              <div class="pt-2 border-t border-surface-100 dark:border-surface-800">
+                <a
+                  [routerLink]="['/monitoring/production-summary']"
+                  [queryParams]="{ cropSeasonId: d.cropSeason.id }"
+                  class="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline data-production-summary-link"
+                >
+                  <i class="pi pi-chart-pie"></i>
+                  {{ 'View Production Summary' | translate }}
+                </a>
+              </div>
+            }
+          </div>
+        }
+      }
+    </div>
+  } @else {
+    <div class="p-8 text-center text-surface-500 data-no-selection">
+      {{ 'Select a record from the indicator list to view details.' | translate }}
+    </div>
+  }
+
+  <ng-template #footer>
+    <div class="flex justify-end gap-2">
+      <button
+        pButton
+        type="button"
+        class="p-button-outlined p-button-secondary data-close-button"
+        (click)="beginClose()"
+      >
+        {{ 'Close' | translate }}
+      </button>
+    </div>
+  </ng-template>
+</p-drawer>
