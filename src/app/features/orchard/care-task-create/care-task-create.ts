@@ -1,0 +1,997 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  OnInit,
+  signal,
+  untracked,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import {
+  AbstractControl,
+  FormArray,
+  FormControl,
+  FormGroup,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  ValidationErrors,
+  Validators,
+} from '@angular/forms';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { CareTaskExecutionMethod } from '@api/models/care-task-execution-method';
+import { CareTaskTargetScope } from '@api/models/care-task-target-scope';
+import { CropSeasonDetailDto } from '@api/models/crop-season-detail-dto';
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
+import { isValidUuid } from '@core/routing/utils/route-param.util';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ButtonModule } from 'primeng/button';
+import { DatePickerModule } from 'primeng/datepicker';
+import { DialogModule } from 'primeng/dialog';
+import { InputTextModule } from 'primeng/inputtext';
+import { MessageModule } from 'primeng/message';
+import { MultiSelectModule } from 'primeng/multiselect';
+import { SelectModule } from 'primeng/select';
+import { SelectButtonModule } from 'primeng/selectbutton';
+import { SkeletonModule } from 'primeng/skeleton';
+import { TextareaModule } from 'primeng/textarea';
+import { CareTaskPlannedResourcesEditor } from '../care-task-planned-resources-editor/care-task-planned-resources-editor';
+import {
+  CARE_TASK_DATE_BOUNDS,
+  CARE_TASK_EXECUTION_METHOD_OPTIONS,
+  CARE_TASK_LIMITS,
+  CARE_TASK_TARGET_SCOPE_OPTIONS,
+} from '../constants/care-task.constants';
+import {
+  CareTaskNavigationState,
+  CropSeasonLookupOption,
+  CropSeasonStageLookupOption,
+  ExpectedCareLookupOption,
+  PlannedResourceRowErrors,
+  PlantingRowLookupOption,
+  PlantLookupOption,
+} from '../models/care-task.model';
+import { ZoneLookupOption } from '../models/crop-season.model';
+import { CareTaskService } from '../services/care-task.service';
+import {
+  buildPlannedResourcesFormArray,
+  extractCropSeasonStageOptions,
+  extractExpectedCareOptions,
+  extractPlannedResourcesAndSnapshot,
+  isCalendarDateNotInPastVietnam,
+  mergeSelectedPlantOptions,
+  nonEmptyUniquePlantIdsValidator,
+  PlannedResourceFormGroup,
+  toCreateRoutineCareTaskRequest,
+  todayVietnamMinDate,
+} from '../utils/care-task.util';
+
+interface SelectButtonOption<T> {
+  readonly value: T;
+  readonly label: string;
+}
+
+/**
+ * Validator verifying a care task execution date is not earlier than today in Vietnam (`UTC+7`).
+ *
+ * @param control - Form control holding a `Date | null`.
+ * @returns {ValidationErrors | null} `{ pastDate: true }` when earlier than Vietnam today, else null.
+ */
+function executionDateNotPastValidator(control: AbstractControl): ValidationErrors | null {
+  const value: unknown = control.value;
+  if (!(value instanceof Date)) {
+    return null;
+  }
+  return isCalendarDateNotInPastVietnam(value) ? null : { pastDate: true };
+}
+
+/**
+ * Routine orchard care task creation page (`UC-052`).
+ * Coordinates cascading `CropSeason -> Stage -> ExpectedCare`, 4-mode `targetScope`
+ * (`Zone | Row | Plant | SpecificPlants`), dynamic planned resource inventory rows,
+ * Vietnam calendar date rules, unsaved-changes protection, and structured server validation mapping.
+ */
+@Component({
+  selector: 'app-care-task-create',
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    TranslatePipe,
+    ButtonModule,
+    DialogModule,
+    SelectModule,
+    SelectButtonModule,
+    MultiSelectModule,
+    DatePickerModule,
+    InputTextModule,
+    TextareaModule,
+    MessageModule,
+    SkeletonModule,
+    AppFormLabelComponent,
+    CareTaskPlannedResourcesEditor,
+  ],
+  templateUrl: './care-task-create.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(window:beforeunload)': 'onBeforeUnload($event)',
+  },
+})
+export class CareTaskCreate implements OnInit, HasUnsavedChanges {
+  private readonly fb = inject(NonNullableFormBuilder);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly translate = inject(TranslateService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  /** Shared care task feature service managing lookups and routine creation. */
+  readonly service = inject(CareTaskService);
+  /** Centralized route registry for schedule back navigation and created task redirect. */
+  readonly registry = ROUTES_REGISTRY;
+  /** Validation limits exposed for template attributes and length hints. */
+  readonly limits = CARE_TASK_LIMITS;
+  /** Maximum upper calendar date bound for PrimeNG DatePicker. */
+  readonly dateBounds = CARE_TASK_DATE_BOUNDS;
+  /** Minimum execution date computed using Vietnam calendar day (`UTC+7`). */
+  readonly minExecutionDate = computed(() => todayVietnamMinDate());
+
+  private readonly langTick = toSignal(this.translate.onLangChange, { initialValue: null });
+  private destroyed = false;
+  private allowLeave = false;
+  private initialCropSeasonId: string | null = null;
+  private initialSeasonApplied = false;
+  private seasonLookupToken = 0;
+  private rowLookupToken = 0;
+  private plantLookupToken = 0;
+  private uidSeed = 0;
+
+  /** Tracks whether user has interacted with the create form. */
+  readonly dirty = signal(false);
+  /** Tracks whether user attempted to submit so invalid untouched fields show errors. */
+  readonly submitted = signal(false);
+  /** Controls visibility of the discard-unsaved-changes confirmation dialog. */
+  readonly discardVisible = signal(false);
+
+  private discardResolve: ((allow: boolean) => void) | null = null;
+
+  /** Currently chosen crop season detail DTO feeding stage and expected care dropdowns. */
+  readonly selectedSeasonDetail = signal<CropSeasonDetailDto | null>(null);
+  readonly seasonDetailLoading = signal(false);
+  readonly seasonDetailErrorKey = signal<string | null>(null);
+  readonly inactiveSeasonWarningKey = signal<string | null>(null);
+  readonly selectedStageId = signal<string | null>(null);
+
+  /** Active target scope driving conditional controls, validation, and lookups. */
+  readonly selectedScope = signal<CareTaskTargetScope>('Zone');
+  readonly selectedZoneId = signal<string | null>(null);
+  readonly rowOptions = signal<readonly PlantingRowLookupOption[]>([]);
+  readonly rowsLoading = signal(false);
+  readonly rowsErrorKey = signal<string | null>(null);
+  readonly rowsTruncated = signal(false);
+
+  readonly plantOptions = signal<readonly PlantLookupOption[]>([]);
+  readonly selectedPlantCache = signal<readonly PlantLookupOption[]>([]);
+  readonly plantsLoading = signal(false);
+  readonly plantsErrorKey = signal<string | null>(null);
+  readonly plantsTruncated = signal(false);
+  readonly plantSearchTerm = signal('');
+
+  /** Structured submission error signals returned by backend ProblemDetails mapping. */
+  readonly submitErrorKey = signal<string | null>(null);
+  readonly submitTraceId = signal<string | null>(null);
+  readonly serverFieldErrors = signal<Readonly<Record<string, string>>>({});
+  readonly serverResourceErrors = signal<PlannedResourceRowErrors>({});
+  readonly unmappedErrors = signal<readonly string[]>([]);
+
+  /** Main routine care task creation reactive form group. */
+  readonly form = new FormGroup({
+    cropSeasonId: new FormControl<string | null>(null, [Validators.required]),
+    cropSeasonStageId: new FormControl<string | null>(null, [Validators.required]),
+    expectedCareId: new FormControl<string | null>(null),
+    targetScope: new FormControl<CareTaskTargetScope>('Zone', {
+      nonNullable: true,
+      validators: [Validators.required],
+    }),
+    targetZoneId: new FormControl<string | null>(null, [Validators.required]),
+    targetRowId: new FormControl<string | null>(null),
+    targetPlantId: new FormControl<string | null>(null),
+    specificPlantIds: new FormControl<string[]>([], { nonNullable: true }),
+    executionDate: new FormControl<Date | null>(null, [
+      Validators.required,
+      executionDateNotPastValidator,
+    ]),
+    executionMethod: new FormControl<CareTaskExecutionMethod>('Worker', {
+      nonNullable: true,
+      validators: [Validators.required],
+    }),
+    workInstructions: new FormControl<string>('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(CARE_TASK_LIMITS.workInstructionsMaxLength)],
+    }),
+    notes: new FormControl<string>('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(CARE_TASK_LIMITS.notesMaxLength)],
+    }),
+    plannedResources: buildPlannedResourcesFormArray(
+      this.fb,
+      [],
+      () => `res-create-${++this.uidSeed}`,
+    ),
+  });
+
+  /** Shallow mutable active crop season options for PrimeNG Select. */
+  readonly activeSeasonOptions = computed<CropSeasonLookupOption[]>(() => [
+    ...this.service.activeCropSeasons().options,
+  ]);
+
+  /** Shallow mutable stage options extracted from the selected crop season detail. */
+  readonly stageOptions = computed<CropSeasonStageLookupOption[]>(() => [
+    ...extractCropSeasonStageOptions(this.selectedSeasonDetail()),
+  ]);
+
+  /** Shallow mutable expected care options filtered strictly to the selected stage. */
+  readonly expectedCareOptions = computed<ExpectedCareLookupOption[]>(() => [
+    ...extractExpectedCareOptions(this.selectedSeasonDetail(), this.selectedStageId()),
+  ]);
+
+  /** Shallow mutable zone options for target selection and plant narrowing. */
+  readonly zoneOptions = computed<ZoneLookupOption[]>(() => [...this.service.zones().options]);
+
+  /** Shallow mutable planting row options for the selected zone. */
+  readonly mutableRowOptions = computed<PlantingRowLookupOption[]>(() => [...this.rowOptions()]);
+
+  /**
+   * Shallow mutable plant options merging checked `SpecificPlants` selections
+   * with the latest `orchardMapSearch` response so selected plants stay visible across filters.
+   */
+  readonly mutablePlantOptions = computed<PlantLookupOption[]>(() =>
+    mergeSelectedPlantOptions(
+      this.plantOptions(),
+      this.selectedPlantCache(),
+      this.selectedZoneId(),
+    ),
+  );
+
+  /** Localized target scope SelectButton options. */
+  readonly targetScopeOptions = computed<SelectButtonOption<CareTaskTargetScope>[]>(() => {
+    this.langTick();
+    return CARE_TASK_TARGET_SCOPE_OPTIONS.map((opt) => ({
+      value: opt.value,
+      label: this.translate.instant(opt.labelKey),
+    }));
+  });
+
+  /** Localized execution method SelectButton options. */
+  readonly executionMethodOptions = computed<SelectButtonOption<CareTaskExecutionMethod>[]>(() => {
+    this.langTick();
+    return CARE_TASK_EXECUTION_METHOD_OPTIONS.map((opt) => ({
+      value: opt.value,
+      label: this.translate.instant(opt.labelKey),
+    }));
+  });
+
+  /** Typed FormArray accessor passed to `<app-care-task-planned-resources-editor>`. */
+  get plannedResourcesArray(): FormArray<PlannedResourceFormGroup> {
+    return this.form.controls.plannedResources;
+  }
+
+  /** Readonly check whether user interaction owns mounted async responses. */
+  private readonly owns = (): boolean => !this.destroyed;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.destroyed = true;
+      this.discardResolve?.(false);
+      this.discardResolve = null;
+    });
+
+    effect(() => {
+      if (this.service.orchardState() === 'ready' && !this.destroyed) {
+        untracked(() => {
+          void this.service.ensureActiveCropSeasons();
+          void this.service.ensureZones();
+          void this.service.ensureInventoryItems();
+
+          if (this.initialCropSeasonId && !this.initialSeasonApplied) {
+            this.initialSeasonApplied = true;
+            this.form.controls.cropSeasonId.setValue(this.initialCropSeasonId);
+            void this.onCropSeasonChange(this.initialCropSeasonId, false);
+          }
+        });
+      }
+    });
+  }
+
+  ngOnInit(): void {
+    const rawSeasonParam = this.route.snapshot.queryParamMap.get('cropSeasonId');
+    if (isValidUuid(rawSeasonParam)) {
+      this.initialCropSeasonId = rawSeasonParam.trim();
+    }
+    void this.service.ensureOrchardReady();
+  }
+
+  /**
+   * Returns true when the create form holds uncommitted user edits or an active request
+   * and navigation has not been confirmed.
+   *
+   * @returns {boolean} Guard check for `dirtyNavigationGuard`.
+   */
+  hasUnsavedChanges(): boolean {
+    return this.owns() && !this.allowLeave && (this.service.saving() || this.dirty());
+  }
+
+  /**
+   * Opens the in-app confirmation dialog before allowing router deactivation with unsaved edits.
+   *
+   * @returns {Promise<boolean>} Resolves true to discard changes and leave, false to stay.
+   */
+  confirmDiscardChanges(): Promise<boolean> {
+    if (this.service.saving()) {
+      return Promise.resolve(false);
+    }
+    this.discardVisible.set(true);
+    return new Promise((resolve) => {
+      this.discardResolve?.(false);
+      this.discardResolve = resolve;
+    });
+  }
+
+  /**
+   * Resolves the discard-unsaved-changes dialog and hides it.
+   *
+   * @param accept - True to discard draft edits and leave; false to stay on page.
+   * @returns {void}
+   */
+  resolveDiscard(accept: boolean): void {
+    this.discardVisible.set(false);
+    this.discardResolve?.(accept);
+    this.discardResolve = null;
+  }
+
+  /**
+   * Handles PrimeNG dialog visibility changes when dismissed via Escape or close icon.
+   *
+   * @param visible - Requested next dialog visibility state.
+   * @returns {void}
+   */
+  onDiscardVisibleChange(visible: boolean): void {
+    if (!visible) {
+      this.resolveDiscard(false);
+    }
+  }
+
+  /**
+   * Prompts browser unload confirmation if the user leaves with uncommitted task changes.
+   *
+   * @param event - Native `beforeunload` browser event.
+   * @returns {void}
+   */
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedChanges()) {
+      event.preventDefault();
+    }
+  }
+
+  /**
+   * Retries orchard context initialization after an orchard lookup error.
+   *
+   * @returns {Promise<void>} Resolves once retry completes.
+   */
+  async onRetryOrchard(): Promise<void> {
+    await this.service.ensureOrchardReady(true);
+  }
+
+  /**
+   * Retries loading active crop seasons when the lookup failed.
+   *
+   * @returns {Promise<void>} Resolves once active crop seasons reload.
+   */
+  async onRetrySeasons(): Promise<void> {
+    await this.service.reloadActiveCropSeasons();
+  }
+
+  /**
+   * Retries loading orchard zones when the lookup failed.
+   *
+   * @returns {Promise<void>} Resolves once zones reload.
+   */
+  async onRetryZones(): Promise<void> {
+    await this.service.reloadZones();
+  }
+
+  /**
+   * Retries loading active inventory items when the lookup failed.
+   *
+   * @returns {Promise<void>} Resolves once inventory items reload.
+   */
+  async onRetryInventory(): Promise<void> {
+    await this.service.reloadInventoryItems();
+  }
+
+  /**
+   * Marks the form dirty and clears any server validation error attached to a field.
+   *
+   * @param fieldName - Optional canonical form field name whose server error should be cleared.
+   * @returns {void}
+   */
+  onFieldEdited(fieldName?: string): void {
+    this.dirty.set(true);
+    this.submitErrorKey.set(null);
+    if (fieldName) {
+      this.clearServerFieldErrors([fieldName]);
+    }
+  }
+
+  /**
+   * Clears planned resource server validation errors whenever rows are added, removed, or modified.
+   *
+   * @returns {void}
+   */
+  onPlannedResourcesChanged(): void {
+    this.dirty.set(true);
+    this.submitErrorKey.set(null);
+    this.serverResourceErrors.set({});
+  }
+
+  /**
+   * Handles crop season selection changes, clearing downstream stage and expected care selections
+   * and loading seasonal detail for stage options.
+   *
+   * @param seasonId - Chosen crop season UUID or null when cleared.
+   * @param fromUser - False during initial `?cropSeasonId=` prefill to keep form pristine.
+   * @returns {Promise<void>} Resolves once stage metadata loads.
+   */
+  async onCropSeasonChange(seasonId: string | null, fromUser = true): Promise<void> {
+    if (fromUser) {
+      this.dirty.set(true);
+      this.submitErrorKey.set(null);
+      this.clearServerFieldErrors(['cropSeasonId', 'cropSeasonStageId', 'expectedCareId']);
+    }
+
+    const token = ++this.seasonLookupToken;
+    this.form.controls.cropSeasonStageId.setValue(null);
+    this.form.controls.expectedCareId.setValue(null);
+    this.selectedStageId.set(null);
+    this.selectedSeasonDetail.set(null);
+    this.seasonDetailErrorKey.set(null);
+    this.inactiveSeasonWarningKey.set(null);
+
+    if (!seasonId) {
+      this.seasonDetailLoading.set(false);
+      return;
+    }
+
+    this.seasonDetailLoading.set(true);
+    const result = await this.service.getCropSeasonById(seasonId, this.owns);
+    if (
+      token !== this.seasonLookupToken ||
+      !this.owns() ||
+      this.form.controls.cropSeasonId.value !== seasonId
+    ) {
+      return;
+    }
+
+    this.seasonDetailLoading.set(false);
+    if (result.ok) {
+      this.selectedSeasonDetail.set(result.value);
+      if (result.value.status !== 'Active') {
+        this.inactiveSeasonWarningKey.set(
+          'Only active crop seasons can be used to schedule routine care tasks.',
+        );
+      }
+      return;
+    }
+
+    if (result.error.kind !== 'discarded') {
+      this.seasonDetailErrorKey.set(result.error.messageKey);
+    }
+  }
+
+  /**
+   * Retries loading stages and expected cares for the currently selected crop season.
+   *
+   * @returns {Promise<void>} Resolves once crop season detail reloads.
+   */
+  async onRetrySeasonDetail(): Promise<void> {
+    await this.onCropSeasonChange(this.form.controls.cropSeasonId.value, false);
+  }
+
+  /**
+   * Handles stage selection changes by clearing any previously selected expected care.
+   *
+   * @param stageId - Chosen crop season stage UUID or null.
+   * @returns {void}
+   */
+  onStageChange(stageId: string | null): void {
+    this.dirty.set(true);
+    this.submitErrorKey.set(null);
+    this.clearServerFieldErrors(['cropSeasonStageId', 'expectedCareId']);
+    this.selectedStageId.set(stageId);
+    this.form.controls.expectedCareId.setValue(null);
+  }
+
+  /**
+   * Switches the active `targetScope` mode, resetting previous target selections,
+   * reconfiguring conditional validators, and triggering initial plant search for `'Plant'` mode.
+   *
+   * @param scope - Chosen target scope (`Zone | Row | Plant | SpecificPlants`).
+   * @returns {void}
+   */
+  onTargetScopeChange(scope: CareTaskTargetScope | null | undefined): void {
+    if (!scope) {
+      return;
+    }
+    this.dirty.set(true);
+    this.submitErrorKey.set(null);
+    this.clearServerFieldErrors([
+      'targetScope',
+      'targetZoneId',
+      'targetRowId',
+      'targetPlantId',
+      'specificPlantIds',
+    ]);
+
+    if (this.form.controls.targetScope.value !== scope) {
+      this.form.controls.targetScope.setValue(scope, { emitEvent: false });
+    }
+    this.selectedScope.set(scope);
+    this.selectedZoneId.set(null);
+    this.rowLookupToken++;
+    this.plantLookupToken++;
+
+    this.form.controls.targetZoneId.setValue(null);
+    this.form.controls.targetRowId.setValue(null);
+    this.form.controls.targetPlantId.setValue(null);
+    this.form.controls.specificPlantIds.setValue([]);
+
+    this.rowOptions.set([]);
+    this.rowsLoading.set(false);
+    this.rowsErrorKey.set(null);
+    this.rowsTruncated.set(false);
+
+    this.plantOptions.set([]);
+    this.selectedPlantCache.set([]);
+    this.plantsLoading.set(false);
+    this.plantsErrorKey.set(null);
+    this.plantsTruncated.set(false);
+    this.plantSearchTerm.set('');
+
+    this.configureTargetValidators(scope);
+
+    if (scope === 'Plant') {
+      void this.searchPlants();
+    }
+  }
+
+  /**
+   * Handles zone selection changes inside target scope controls.
+   * Loads planting rows (`Row`/`Plant`/`SpecificPlants`) and refreshes plant searches
+   * while resetting cross-zone plant selections cleanly.
+   *
+   * @param zoneId - Selected zone UUID or null.
+   * @returns {Promise<void>} Resolves once dependent row/plant lookups finish.
+   */
+  async onTargetZoneChange(zoneId: string | null): Promise<void> {
+    this.dirty.set(true);
+    this.submitErrorKey.set(null);
+    this.clearServerFieldErrors([
+      'targetZoneId',
+      'targetRowId',
+      'targetPlantId',
+      'specificPlantIds',
+    ]);
+
+    this.selectedZoneId.set(zoneId);
+    const scope = this.selectedScope();
+    this.form.controls.targetRowId.setValue(null);
+    this.form.controls.targetPlantId.setValue(null);
+    this.form.controls.specificPlantIds.setValue([]);
+    this.selectedPlantCache.set([]);
+    this.rowOptions.set([]);
+    this.rowsErrorKey.set(null);
+    this.rowsTruncated.set(false);
+
+    if (scope === 'Zone') {
+      return;
+    }
+
+    if (scope === 'Row') {
+      if (zoneId) {
+        await this.loadRowsForZone(zoneId);
+      }
+      return;
+    }
+
+    if (scope === 'Plant') {
+      await Promise.all([
+        zoneId ? this.loadRowsForZone(zoneId) : Promise.resolve(),
+        this.searchPlants(),
+      ]);
+      return;
+    }
+
+    // SpecificPlants requires targetZoneId before searching or choosing plants.
+    this.plantOptions.set([]);
+    this.plantsErrorKey.set(null);
+    this.plantsTruncated.set(false);
+    if (zoneId) {
+      await Promise.all([this.loadRowsForZone(zoneId), this.searchPlants()]);
+    }
+  }
+
+  /**
+   * Handles row selection changes for `'Row'`, `'Plant'`, or `'SpecificPlants'` modes.
+   * Preserves checked plants in `'SpecificPlants'` across row filter changes.
+   *
+   * @param rowId - Selected row UUID or null.
+   * @returns {Promise<void>} Resolves once plant search updates if needed.
+   */
+  async onTargetRowChange(rowId: string | null): Promise<void> {
+    this.dirty.set(true);
+    this.submitErrorKey.set(null);
+    this.clearServerFieldErrors(['targetRowId', 'targetPlantId', 'specificPlantIds']);
+
+    const scope = this.selectedScope();
+    if (scope === 'Row') {
+      return;
+    }
+    if (scope === 'Plant') {
+      this.form.controls.targetPlantId.setValue(null);
+      await this.searchPlants();
+      return;
+    }
+    if (scope === 'SpecificPlants' && this.form.controls.targetZoneId.value) {
+      void rowId;
+      await this.searchPlants();
+    }
+  }
+
+  /**
+   * Updates the active plant search term state from the text input.
+   *
+   * @param value - Current search input string.
+   * @returns {void}
+   */
+  onPlantSearchInput(value: string): void {
+    this.plantSearchTerm.set(value);
+  }
+
+  /**
+   * Strongly typed DOM input event handler updating `plantSearchTerm` without template casts.
+   *
+   * @param event - Native HTML input event.
+   * @returns {void}
+   */
+  onPlantSearchEvent(event: Event): void {
+    const target = event.target;
+    if (target instanceof HTMLInputElement) {
+      this.onPlantSearchInput(target.value);
+    }
+  }
+
+  /**
+   * Executes an active plant lookup using the active zone/row filters and search term.
+   *
+   * @returns {Promise<void>} Resolves once active plant lookup settles.
+   */
+  async onSearchPlants(): Promise<void> {
+    await this.searchPlants();
+  }
+
+  /**
+   * Retries loading planting rows for the active zone after an error.
+   *
+   * @returns {Promise<void>} Resolves once row lookup settles.
+   */
+  async onRetryRows(): Promise<void> {
+    const zoneId = this.form.controls.targetZoneId.value;
+    if (zoneId) {
+      await this.loadRowsForZone(zoneId);
+    }
+  }
+
+  /**
+   * Updates `selectedPlantCache` whenever the user changes MultiSelect `specificPlantIds`
+   * so checked plants persist even across later row/search queries.
+   *
+   * @param selectedIds - Array of selected plant UUIDs.
+   * @returns {void}
+   */
+  onSpecificPlantsChange(selectedIds: readonly string[]): void {
+    this.dirty.set(true);
+    this.submitErrorKey.set(null);
+    this.clearServerFieldErrors(['specificPlantIds']);
+
+    const combined = mergeSelectedPlantOptions(
+      this.plantOptions(),
+      this.selectedPlantCache(),
+      this.selectedZoneId(),
+    );
+    const idSet = new Set(selectedIds);
+    this.selectedPlantCache.set(combined.filter((opt) => idSet.has(opt.id)));
+  }
+
+  /**
+   * Validates the form and submits `POST /api/care-tasks` (`UC-052`).
+   * Redirects on success to `/orchard/care-tasks/:id` with optional inventory shortage warnings.
+   *
+   * @returns {Promise<void>} Resolves when submission and optional navigation complete.
+   */
+  async onSubmit(): Promise<void> {
+    if (this.service.saving()) {
+      return;
+    }
+
+    this.submitted.set(true);
+    this.submitErrorKey.set(null);
+    this.submitTraceId.set(null);
+    this.serverFieldErrors.set({});
+    this.serverResourceErrors.set({});
+    this.unmappedErrors.set([]);
+    this.form.markAllAsTouched();
+
+    if (this.form.invalid || this.form.controls.plannedResources.invalid) {
+      return;
+    }
+
+    const raw = this.form.getRawValue();
+    if (!raw.cropSeasonId || !raw.cropSeasonStageId || !(raw.executionDate instanceof Date)) {
+      return;
+    }
+
+    const { items, snapshot } = extractPlannedResourcesAndSnapshot(
+      this.form.controls.plannedResources,
+    );
+    const body = toCreateRoutineCareTaskRequest({
+      cropSeasonId: raw.cropSeasonId,
+      cropSeasonStageId: raw.cropSeasonStageId,
+      expectedCareId: raw.expectedCareId,
+      targetScope: raw.targetScope,
+      targetZoneId: raw.targetZoneId,
+      targetRowId: raw.targetRowId,
+      targetPlantId: raw.targetPlantId,
+      specificPlantIds: raw.specificPlantIds,
+      executionDate: raw.executionDate,
+      executionMethod: raw.executionMethod,
+      workInstructions: raw.workInstructions,
+      notes: raw.notes,
+      plannedResources: items,
+    });
+
+    const result = await this.service.createRoutine(body, snapshot, this.owns);
+    if (!this.owns()) {
+      return;
+    }
+
+    if (!result.ok) {
+      if (result.error.kind === 'discarded' || result.error.kind === 'orchardNotFound') {
+        return;
+      }
+      this.serverFieldErrors.set(result.error.fieldErrors);
+      this.serverResourceErrors.set(result.error.resourceErrors);
+      this.unmappedErrors.set(result.error.unmappedErrors);
+      this.submitErrorKey.set(result.error.messageKey);
+      this.submitTraceId.set(result.error.traceId ?? null);
+      return;
+    }
+
+    this.allowLeave = true;
+    this.dirty.set(false);
+
+    const createdId = result.value.id;
+    const navState: CareTaskNavigationState = {
+      shortageWarnings: result.value.shortageWarnings,
+    };
+
+    if (isValidUuid(createdId)) {
+      await this.router.navigate([this.registry.orchardCareTasks.router, createdId], {
+        state: navState,
+      });
+      return;
+    }
+
+    await this.router.navigate([this.registry.orchardCareTasks.router]);
+  }
+
+  /**
+   * Resolves a localized client or server validation error translation key for a top-level control.
+   *
+   * @param field - Form control name.
+   * @returns {string | null} Localized translation key or null when valid.
+   */
+  getFieldErrorKey(
+    field:
+      | 'cropSeasonId'
+      | 'cropSeasonStageId'
+      | 'expectedCareId'
+      | 'targetScope'
+      | 'targetZoneId'
+      | 'targetRowId'
+      | 'targetPlantId'
+      | 'specificPlantIds'
+      | 'executionDate'
+      | 'executionMethod'
+      | 'workInstructions'
+      | 'notes',
+  ): string | null {
+    const ctrl = this.form.controls[field];
+    if ((ctrl.touched || this.submitted()) && ctrl.errors) {
+      if (ctrl.errors['required']) {
+        return this.requiredMessageFor(field);
+      }
+      if (ctrl.errors['pastDate']) {
+        return 'Execution date cannot be in the past.';
+      }
+      if (ctrl.errors['duplicatePlantIds']) {
+        return 'Each specific plant can only be selected once.';
+      }
+      if (ctrl.errors['maxlength']) {
+        return field === 'workInstructions'
+          ? 'Work instructions cannot exceed 2000 characters.'
+          : 'Notes cannot exceed 1000 characters.';
+      }
+    }
+    return this.serverFieldErrors()[field] ?? null;
+  }
+
+  /**
+   * Reconfigures target control validators whenever the active `targetScope` changes.
+   *
+   * @param scope - Chosen care task target scope.
+   * @returns {void}
+   */
+  private configureTargetValidators(scope: CareTaskTargetScope): void {
+    const zoneCtrl = this.form.controls.targetZoneId;
+    const rowCtrl = this.form.controls.targetRowId;
+    const plantCtrl = this.form.controls.targetPlantId;
+    const plantsCtrl = this.form.controls.specificPlantIds;
+
+    zoneCtrl.setValidators(
+      scope === 'Zone' || scope === 'Row' || scope === 'SpecificPlants'
+        ? [Validators.required]
+        : [],
+    );
+    rowCtrl.setValidators(scope === 'Row' ? [Validators.required] : []);
+    plantCtrl.setValidators(scope === 'Plant' ? [Validators.required] : []);
+    plantsCtrl.setValidators(scope === 'SpecificPlants' ? [nonEmptyUniquePlantIdsValidator] : []);
+
+    for (const ctrl of [zoneCtrl, rowCtrl, plantCtrl, plantsCtrl]) {
+      ctrl.markAsPristine();
+      ctrl.markAsUntouched();
+      ctrl.updateValueAndValidity({ emitEvent: false });
+    }
+  }
+
+  /**
+   * Loads planting rows for `zoneId` with latest-request-wins race protection.
+   *
+   * @param zoneId - Selected zone UUID.
+   * @returns {Promise<void>} Resolves once row lookup finishes.
+   */
+  private async loadRowsForZone(zoneId: string): Promise<void> {
+    const token = ++this.rowLookupToken;
+    this.rowsLoading.set(true);
+    this.rowsErrorKey.set(null);
+    this.rowsTruncated.set(false);
+
+    const result = await this.service.loadPlantingRows(zoneId, this.owns);
+    if (
+      token !== this.rowLookupToken ||
+      !this.owns() ||
+      this.form.controls.targetZoneId.value !== zoneId
+    ) {
+      return;
+    }
+
+    this.rowsLoading.set(false);
+    if (result.ok) {
+      this.rowOptions.set(result.value.options);
+      this.rowsTruncated.set(result.value.truncated);
+      return;
+    }
+
+    if (result.error.kind !== 'discarded') {
+      this.rowsErrorKey.set(result.error.messageKey);
+    }
+  }
+
+  /**
+   * Searches active plants (`LifecycleStatuses=['Active']`) scoped to current zone, row, and search term.
+   *
+   * @returns {Promise<void>} Resolves once plant lookup finishes.
+   */
+  private async searchPlants(): Promise<void> {
+    const scope = this.selectedScope();
+    const zoneId = this.form.controls.targetZoneId.value;
+    if (scope === 'SpecificPlants' && !zoneId) {
+      return;
+    }
+
+    const rowId = this.form.controls.targetRowId.value;
+    const searchTerm = this.plantSearchTerm()
+      .trim()
+      .slice(0, CARE_TASK_LIMITS.plantSearchMaxLength);
+    const token = ++this.plantLookupToken;
+
+    this.plantsLoading.set(true);
+    this.plantsErrorKey.set(null);
+    this.plantsTruncated.set(false);
+
+    const result = await this.service.searchActivePlants(
+      {
+        zoneId,
+        rowId,
+        searchTerm: searchTerm.length > 0 ? searchTerm : null,
+      },
+      this.owns,
+    );
+
+    if (token !== this.plantLookupToken || !this.owns()) {
+      return;
+    }
+
+    this.plantsLoading.set(false);
+    if (result.ok) {
+      this.plantOptions.set(result.value.options);
+      this.plantsTruncated.set(result.value.truncated);
+      return;
+    }
+
+    if (result.error.kind !== 'discarded') {
+      this.plantsErrorKey.set(result.error.messageKey);
+    }
+  }
+
+  /**
+   * Removes server validation error messages for edited fields so stale feedback clears cleanly.
+   *
+   * @param fields - Field keys to clear from `serverFieldErrors`.
+   * @returns {void}
+   */
+  private clearServerFieldErrors(fields: readonly string[]): void {
+    const current = this.serverFieldErrors();
+    let changed = false;
+    const next: Record<string, string> = { ...current };
+    for (const field of fields) {
+      if (Object.prototype.hasOwnProperty.call(next, field)) {
+        delete next[field];
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.serverFieldErrors.set(next);
+    }
+  }
+
+  /**
+   * Maps a control key to its specific localized required-field translation key.
+   *
+   * @param field - Field identifier.
+   * @returns {string} Localized English translation key.
+   */
+  private requiredMessageFor(field: string): string {
+    switch (field) {
+      case 'cropSeasonId':
+        return 'Please select an active crop season.';
+      case 'cropSeasonStageId':
+        return 'Please select a crop season stage.';
+      case 'targetZoneId':
+        return 'Please select a zone.';
+      case 'targetRowId':
+        return 'Please select a planting row.';
+      case 'targetPlantId':
+        return 'Please select a plant.';
+      case 'specificPlantIds':
+        return 'Please select at least one plant.';
+      case 'executionDate':
+        return 'Please select an execution date.';
+      case 'executionMethod':
+        return 'Please select an execution method.';
+      default:
+        return 'This field is required.';
+    }
+  }
+}
