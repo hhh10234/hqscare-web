@@ -54,6 +54,7 @@ class TestHostComponent {
 describe('OwnerRecordDetailDrawer', () => {
   let fixture: ComponentFixture<TestHostComponent>;
   let host: TestHostComponent;
+  let langService: LanguageService;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -68,6 +69,9 @@ describe('OwnerRecordDetailDrawer', () => {
         }),
       ],
     }).compileComponents();
+
+    langService = TestBed.inject(LanguageService);
+    langService.currentLang.set('vi');
 
     fixture = TestBed.createComponent(TestHostComponent);
     host = fixture.componentInstance;
@@ -149,7 +153,7 @@ describe('OwnerRecordDetailDrawer', () => {
     const branch = document.querySelector('.data-detail-care-task');
     expect(branch).toBeTruthy();
     expect(document.body.textContent).toContain('Pruning Apple Trees');
-    expect(document.body.textContent).toContain(new Intl.NumberFormat().format(500000));
+    expect(document.body.textContent).toContain('500.000');
     // Priority should display em-dash '—' and NOT inferred 'Normal'
     expect(document.body.textContent).toContain('—');
     expect(document.body.textContent).not.toContain('Normal');
@@ -311,7 +315,7 @@ describe('OwnerRecordDetailDrawer', () => {
     const branch = document.querySelector('.data-detail-inventory-item');
     expect(branch).toBeTruthy();
     expect(document.body.textContent).toContain('NPK Fertilizer 20-20-15');
-    expect(document.body.textContent).toContain(`${new Intl.NumberFormat().format(1000)} kg`);
+    expect(document.body.textContent).toContain('1.000 kg');
   });
 
   it('renders CropSeason detail branch with cost attribution tag', () => {
