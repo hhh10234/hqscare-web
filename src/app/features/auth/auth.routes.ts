@@ -50,4 +50,9 @@ export const AUTH_ROUTES: Routes = [
     pathMatch: 'full',
     redirectTo: createPreservingRedirect(ROUTES_REGISTRY.login.router),
   },
+
+  // 6. UC-009 one-time access reset link from email (public, not guest-only so an open session does not swallow the token).
+  routeFor(ROUTES_REGISTRY.resetAccess, {
+    loadComponent: () => import('./reset-access/reset-access').then((m) => m.ResetAccess),
+  }),
 ];

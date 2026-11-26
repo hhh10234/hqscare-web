@@ -499,6 +499,7 @@ describe('AppLayout', () => {
       '/demo',
       '/member-orchards',
       '/orchard-owners',
+      '/profile',
       '/catalogs/fruit-types',
       '/catalogs/varieties',
       '/catalogs/units',
@@ -507,8 +508,8 @@ describe('AppLayout', () => {
       '/monitoring/cooperative',
       '/notifications',
     ]);
-    // All eleven cooperative links appear once; logout remains in the account footer.
-    expect(menuItems).toHaveLength(11);
+    // All twelve cooperative links appear once; logout remains in the account footer.
+    expect(menuItems).toHaveLength(12);
     expect(menuItems[0]?.label).toBe('Trang chủ');
     expect(menuItems[1]?.label).toBe('Trang mẫu');
     expect(menuItems.filter((item) => item.routerLink === '/input-products')).toHaveLength(1);

@@ -241,6 +241,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         return throwError(() => err);
       }
 
+      // Public mailbox reset owns its errors and never changes the ambient session.
+      if (pathname === '/api/auth/access-reset/confirm') return throwError(() => err);
+
       // G. Classification for Caller / Presentation Layer
 
       const isPublicAuthEndpoint =

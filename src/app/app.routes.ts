@@ -32,6 +32,18 @@ export const routes: Routes = [
       {
         path: '',
         loadChildren: () =>
+          import('@features/orchard-owners/orchard-owners.routes').then(
+            (m) => m.ORCHARD_OWNERS_ROUTES,
+          ),
+      },
+      {
+        path: '',
+        loadChildren: () =>
+          import('@features/profile/profile.routes').then((m) => m.PROFILE_ROUTES),
+      },
+      {
+        path: '',
+        loadChildren: () =>
           import('@features/catalogs/catalogs.routes').then((m) => m.CATALOGS_ROUTES),
       },
       {

@@ -71,6 +71,7 @@ describe('menu-builder', () => {
       '/demo',
       '/member-orchards',
       '/orchard-owners',
+      '/profile',
       '/catalogs/fruit-types',
       '/catalogs/varieties',
       '/catalogs/units',
@@ -79,7 +80,7 @@ describe('menu-builder', () => {
       '/monitoring/cooperative',
       '/notifications',
     ]);
-    expect(items).toHaveLength(12);
+    expect(items).toHaveLength(13);
 
     const homeItem = items.find((i) => i.routerLink === '/home');
     expect(homeItem).toBeDefined();
@@ -130,6 +131,7 @@ describe('menu-builder', () => {
       ...(memberOrchards ? ['/member-orchards', '/orchard-owners'] : []),
       ...(shared
         ? [
+            '/profile',
             '/catalogs/fruit-types',
             '/catalogs/varieties',
             '/catalogs/units',
