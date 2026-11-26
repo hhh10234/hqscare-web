@@ -23,6 +23,16 @@ export function outputContractUrl(id: string): string {
 }
 
 /**
+ * Creates an orchard owner account detail URL from the registry and a validated ID.
+ * @param id - Owner user UUID returned by the backend.
+ * @returns {string} Encoded internal detail URL.
+ */
+export function orchardOwnerUrl(id: string): string {
+  if (!isRecordId(id)) throw new Error('Invalid orchard owner ID');
+  return ROUTES_REGISTRY.orchardOwnerDetail.router.replace(':id', encodeURIComponent(id));
+}
+
+/**
  * Creates an orchard detail URL from the authoritative registry and a validated ID.
  * @param id - Orchard UUID returned by the backend or supplied by the user.
  * @returns {string} Encoded internal detail URL.

@@ -129,8 +129,8 @@ describe('api-error-codes contract and type parity', () => {
     const rootExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'errorCode' || e.defaultLocation === 'both',
     );
-    expect(rootExpected.length).toBe(383);
-    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(383);
+    expect(rootExpected.length).toBe(417);
+    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(417);
     const rootCodesRecord: Record<string, string> = ROOT_ERROR_CODES;
     const generatedRootKeys = Object.keys(ROOT_ERROR_CODES);
     const expectedRootKeys = rootExpected.map((e) => e.code.replace(/\./g, '_'));
@@ -148,8 +148,8 @@ describe('api-error-codes contract and type parity', () => {
     const validationExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'validationErrorItem' || e.defaultLocation === 'both',
     );
-    expect(validationExpected.length).toBe(461);
-    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(461);
+    expect(validationExpected.length).toBe(513);
+    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(513);
     const validationCodesRecord: Record<string, string> = VALIDATION_ERROR_CODES;
     const generatedValidationKeys = Object.keys(VALIDATION_ERROR_CODES);
     const expectedValidationKeys = validationExpected.map((e) => e.code.replace(/\./g, '_'));
@@ -177,8 +177,10 @@ describe('api-error-codes contract and type parity', () => {
     expect(intersection).toEqual([
       'User.CannotDeactivateSelf',
       'User.CannotDeleteSelf',
+      'User.InvalidAccessResetToken',
       'User.InvalidCurrentPassword',
       'User.InvalidEmailChangeCode',
+      'User.InvalidEmailVerificationCode',
     ]);
 
     const errorCodeOnly = catalogEntries
@@ -212,6 +214,15 @@ describe('api-error-codes contract and type parity', () => {
     expect(API_ERROR_CODES.User_Email_Required).toBe('User.Email.Required');
     expect(ROOT_ERROR_CODES.Auth_InvalidRefreshToken).toBe('Auth.InvalidRefreshToken');
     expect(VALIDATION_ERROR_CODES.Auth_RefreshToken_Required).toBe('Auth.RefreshToken.Required');
+
+    // Owner-first registration contract anchors.
+    expect(ROOT_ERROR_CODES.MemberOrchard_OwnerInactive).toBe('MemberOrchard.OwnerInactive');
+    expect(ROOT_ERROR_CODES.MemberOrchard_OwnerAlreadyAssigned).toBe(
+      'MemberOrchard.OwnerAlreadyAssigned',
+    );
+    expect(VALIDATION_ERROR_CODES.MemberOrchard_TargetOwnerId_Required).toBe(
+      'MemberOrchard.TargetOwnerId.Required',
+    );
 
     // UC-033/034 anchor codes
     expect(API_ERROR_CODES.Zone_ZoneCodeAlreadyExists).toBe('Zone.ZoneCodeAlreadyExists');

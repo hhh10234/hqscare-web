@@ -216,9 +216,12 @@ describe('authGuard', () => {
       [ROUTES_REGISTRY.inputCampaignCoordination, ['CooperativeRepresentative']],
       [ROUTES_REGISTRY.inputCampaignPurchase, ['CooperativeRepresentative']],
       [ROUTES_REGISTRY.inputCampaignAllocations, ['CooperativeRepresentative']],
-      [ROUTES_REGISTRY.orchardBoundary, ['OrchardOwner']],
-      [ROUTES_REGISTRY.orchardZones, ['OrchardOwner']],
-      [ROUTES_REGISTRY.orchardRows, ['OrchardOwner']],
+      [ROUTES_REGISTRY.orchardMap, ['OrchardOwner']],
+      [ROUTES_REGISTRY.orchardInventoryItems, ['OrchardOwner']],
+      [ROUTES_REGISTRY.orchardLaborCosts, ['OrchardOwner']],
+      [ROUTES_REGISTRY.orchardOperationalExpenses, ['OrchardOwner']],
+      [ROUTES_REGISTRY.orchardCostSummary, ['OrchardOwner']],
+      [ROUTES_REGISTRY.orchardMaterialConsumption, ['OrchardOwner']],
     ])('enforces the production screen role matrix, case %#', async (item, permittedRoles) => {
       const target = item.router.replace(':id', '11111111-1111-4111-8111-111111111111');
       for (const role of [

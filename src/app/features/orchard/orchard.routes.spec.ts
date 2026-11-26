@@ -1,38 +1,44 @@
+import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import {
+  GuardsCheckStart,
+  NavigationEnd,
+  NavigationSkipped,
+  provideRouter,
+  Router,
+  withRouterConfig,
+} from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { filter, firstValueFrom } from 'rxjs';
 import { provideTranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { Api } from '@api/api';
-import { ZoneDto } from '@api/models/zone-dto';
 import { AuthService } from '@core/auth/auth.service';
 import { authGuard } from '@core/routing/auth.guard';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
-import { dirtyNavigationGuard } from '@core/routing/dirty-navigation.guard';
-import { OrchardBoundaryComponent } from './boundary/orchard-boundary';
 import { InventoryItemList } from './inventory-list/inventory-item-list';
 import { LaborCostList } from './labor-cost-list/labor-cost-list';
 import { OperationalExpenseList } from './operational-expense-list/operational-expense-list';
 import { CostSummary } from './cost-summary/cost-summary';
 import { MaterialConsumption } from './material-consumption/material-consumption';
-import { PolygonCoordinates } from './models/orchard-geo.model';
 import { ORCHARD_ROUTES } from './orchard.routes';
 import { InventoryItemService } from './services/inventory-item.service';
 import { LaborCostService } from './services/labor-cost.service';
 import { OperationalExpenseService } from './services/operational-expense.service';
-import { OrchardRowsComponent } from './rows/orchard-rows';
-import { OrchardBoundaryService } from './services/orchard-boundary.service';
 import {
   OrchardContextData,
   OrchardContextService,
   OrchardContextState,
 } from './services/orchard-context.service';
-import { OrchardRowService } from './services/orchard-row.service';
-import { OrchardZoneService } from './services/orchard-zone.service';
-import { OrchardZonesComponent } from './zones/orchard-zones';
+import { OrchardMapWorkspaceComponent } from './workspace/orchard-map-workspace';
+import {
+  WorkspaceTransitionGate,
+  workspaceCanDeactivateGuard,
+  workspaceQueryTransitionGuard,
+} from './workspace/workspace-transition.gate';
 
 @Component({ template: '', changeDetection: ChangeDetectionStrategy.OnPush })
 class InventoryForbiddenStub {}
@@ -54,8 +60,8 @@ describe('ORCHARD_ROUTES', () => {
     globalThis.ResizeObserver = MockResizeObserver;
   });
 
-  it('should define exactly 8 routes for boundary, zones, rows, inventory, labor costs, operational expenses, cost summary and material consumption', () => {
-    expect(ORCHARD_ROUTES).toHaveLength(8);
+  it('should define exactly 9 routes: 1 canonical workspace route, 3 compatibility redirects, and 5 orchard management lazy routes', () => {
+    expect(ORCHARD_ROUTES).toHaveLength(9);
   });
 
   it('configures the protected inventory leaf from the registry without canDeactivate', () => {
@@ -377,66 +383,51 @@ describe('ORCHARD_ROUTES', () => {
     );
   });
 
-  it('should configure orchard/boundary with authGuard, dirtyNavigationGuard and OrchardOwner role', async () => {
-    const boundaryRoute = ORCHARD_ROUTES.find((r) => r.path === 'orchard/boundary');
-    expect(boundaryRoute).toBeTruthy();
-    expect(boundaryRoute?.canActivate).toContain(authGuard);
-    expect(boundaryRoute?.canDeactivate).toContain(dirtyNavigationGuard);
-    expect(boundaryRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+  it('should configure canonical orchard/map workspace route with authGuard, workspaceQueryTransitionGuard, workspaceCanDeactivateGuard, WorkspaceTransitionGate provider, and OrchardOwner role', async () => {
+    const mapRoute = ORCHARD_ROUTES.find((r) => r.path === 'orchard/map');
+    expect(mapRoute).toBeTruthy();
+    expect(mapRoute?.canActivate).toContain(authGuard);
+    expect(mapRoute?.canActivate).toContain(workspaceQueryTransitionGuard);
+    expect(mapRoute?.canDeactivate).toContain(workspaceCanDeactivateGuard);
+    expect(mapRoute?.providers).toContain(WorkspaceTransitionGate);
+    expect(mapRoute?.runGuardsAndResolvers).toBe('always');
+    expect(mapRoute?.data?.['roles']).toEqual(['OrchardOwner']);
 
-    const loadBoundary = boundaryRoute?.loadComponent;
-    if (typeof loadBoundary === 'function') {
-      const comp = await loadBoundary();
+    const loadMap = mapRoute?.loadComponent;
+    if (typeof loadMap === 'function') {
+      const comp = await loadMap();
       expect(comp).toBeTruthy();
     }
   }, 15000);
 
-  it('should configure orchard/zones with authGuard, dirtyNavigationGuard and OrchardOwner role', async () => {
-    const zonesRoute = ORCHARD_ROUTES.find((r) => r.path === 'orchard/zones');
-    expect(zonesRoute).toBeTruthy();
-    expect(zonesRoute?.canActivate).toContain(authGuard);
-    expect(zonesRoute?.canDeactivate).toContain(dirtyNavigationGuard);
-    expect(zonesRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+  it('should configure full-path compatibility redirect from orchard/boundary to orchard/map?mode=boundary', () => {
+    const redirect = ORCHARD_ROUTES.find((r) => r.path === 'orchard/boundary');
+    expect(redirect).toBeTruthy();
+    expect(redirect?.redirectTo).toBe(`${ROUTES_REGISTRY.orchardMap.router}?mode=boundary`);
+    expect(redirect?.pathMatch).toBe('full');
+  });
 
-    const loadZones = zonesRoute?.loadComponent;
-    if (typeof loadZones === 'function') {
-      const comp = await loadZones();
-      expect(comp).toBeTruthy();
-    }
-  }, 15000);
+  it('should configure full-path compatibility redirect from orchard/zones to orchard/map?mode=zones', () => {
+    const redirect = ORCHARD_ROUTES.find((r) => r.path === 'orchard/zones');
+    expect(redirect).toBeTruthy();
+    expect(redirect?.redirectTo).toBe(`${ROUTES_REGISTRY.orchardMap.router}?mode=zones`);
+    expect(redirect?.pathMatch).toBe('full');
+  });
 
-  it('should configure orchard/rows with authGuard, dirtyNavigationGuard and OrchardOwner role', async () => {
-    const rowsRoute = ORCHARD_ROUTES.find((r) => r.path === 'orchard/rows');
-    expect(rowsRoute).toBeTruthy();
-    expect(rowsRoute?.canActivate).toContain(authGuard);
-    expect(rowsRoute?.canDeactivate).toContain(dirtyNavigationGuard);
-    expect(rowsRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+  it('should configure full-path compatibility redirect from orchard/rows to orchard/map?mode=rows', () => {
+    const redirect = ORCHARD_ROUTES.find((r) => r.path === 'orchard/rows');
+    expect(redirect).toBeTruthy();
+    expect(redirect?.redirectTo).toBe(`${ROUTES_REGISTRY.orchardMap.router}?mode=rows`);
+    expect(redirect?.pathMatch).toBe('full');
+  });
 
-    const loadRows = rowsRoute?.loadComponent;
-    if (typeof loadRows === 'function') {
-      const comp = await loadRows();
-      expect(comp).toBeTruthy();
-    }
-  }, 15000);
-
-  describe('Real Router Integration with context change and dirtyNavigationGuard', () => {
+  describe('Real Router Integration with Unified Orchard Map Workspace and Redirects', () => {
     const orchardA = '11111111-1111-1111-1111-111111111111';
     const orchardB = '22222222-2222-2222-2222-222222222222';
-    const urlBoundary = '/orchard/boundary';
-    const urlZones = '/orchard/zones';
 
-    const mockCoords: PolygonCoordinates = [
-      [
-        [106.68, 10.77],
-        [106.69, 10.77],
-        [106.69, 10.78],
-        [106.68, 10.78],
-        [106.68, 10.77],
-      ],
-    ];
-
-    let boundaryService: OrchardBoundaryService;
     let router: Router;
+    let location: Location;
+    let httpTesting: HttpTestingController;
     let mockSessionState: ReturnType<typeof signal<'authenticated' | 'checking' | 'anonymous'>>;
     let mockSessionEpoch: ReturnType<typeof signal<number>>;
     let mockCurrentRole: ReturnType<typeof signal<string | null>>;
@@ -457,10 +448,107 @@ describe('ORCHARD_ROUTES', () => {
       reset: ReturnType<typeof vi.fn>;
     };
 
-    const flushHarness = async (harness: RouterTestingHarness): Promise<void> => {
+    const drainMicrotasks = async (count = 5): Promise<void> => {
+      for (let i = 0; i < count; i++) {
+        await Promise.resolve();
+      }
+    };
+
+    const flushBootstrapHttp = async (orchardId: string): Promise<void> => {
+      await drainMicrotasks(3);
+
+      const boundaryReq = httpTesting.match(`/api/orchards/${orchardId}/boundary`);
+      for (const req of boundaryReq) {
+        req.flush({
+          orchardId,
+          boundary: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [106.0, 10.0],
+                [106.1, 10.0],
+                [106.1, 10.1],
+                [106.0, 10.1],
+                [106.0, 10.0],
+              ],
+            ],
+          },
+          rowVersion: `VER_BND_${orchardId}`,
+        });
+      }
+
+      await drainMicrotasks(3);
+
+      const zonesReq = httpTesting.match(`/api/orchards/${orchardId}/zones/all`);
+      for (const req of zonesReq) {
+        req.flush({
+          items: [
+            {
+              id: `zone-1-${orchardId}`,
+              orchardId,
+              zoneCode: 'Z-01',
+              zoneName: 'Zone One',
+              zonePolygon: {
+                type: 'Polygon',
+                coordinates: [
+                  [
+                    [106.0, 10.0],
+                    [106.05, 10.0],
+                    [106.05, 10.05],
+                    [106.0, 10.05],
+                    [106.0, 10.0],
+                  ],
+                ],
+              },
+              rowVersion: `VER_ZONE_${orchardId}`,
+            },
+          ],
+        });
+      }
+
+      await drainMicrotasks(3);
+
+      const rowsReq = httpTesting.match((r) =>
+        r.url.includes(`/api/orchards/${orchardId}/zones/zone-1-${orchardId}/rows`),
+      );
+      for (const req of rowsReq) {
+        req.flush({
+          items: [
+            {
+              id: `row-1-${orchardId}`,
+              zoneId: `zone-1-${orchardId}`,
+              rowCode: 'ROW-01',
+              rowName: 'Row Alpha',
+              rowVersion: `VER_ROW_${orchardId}`,
+              rowLineGeometry: {
+                type: 'LineString',
+                coordinates: [
+                  [106.0, 10.0],
+                  [106.1, 10.1],
+                ],
+              },
+            },
+          ],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 20,
+            totalCount: 1,
+            totalPages: 1,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        });
+      }
+
+      await drainMicrotasks(3);
+    };
+
+    const flushHarness = async (
+      harness: RouterTestingHarness,
+      orchardId = orchardA,
+    ): Promise<void> => {
       harness.detectChanges();
-      await harness.fixture.whenStable();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await flushBootstrapHttp(orchardId);
       harness.detectChanges();
       await harness.fixture.whenStable();
     };
@@ -496,12 +584,12 @@ describe('ORCHARD_ROUTES', () => {
         providers: [
           provideHttpClient(),
           provideHttpClientTesting(),
-          provideRouter(ORCHARD_ROUTES),
+          provideRouter(
+            [...ORCHARD_ROUTES, { path: '403', component: class Dummy403Component {} }],
+            withRouterConfig({ canceledNavigationResolution: 'computed' }),
+          ),
           provideTranslateService(),
           Api,
-          OrchardBoundaryService,
-          OrchardZoneService,
-          OrchardRowService,
           MessageService,
           {
             provide: OrchardContextService,
@@ -520,19 +608,14 @@ describe('ORCHARD_ROUTES', () => {
         ],
       });
 
-      boundaryService = TestBed.inject(OrchardBoundaryService);
       router = TestBed.inject(Router);
-
-      vi.spyOn(boundaryService, 'loadBoundary').mockImplementation(async (id: string) => {
-        return {
-          coordinates: [],
-          isConfigured: false,
-          rowVersion: `VER_${id}`,
-        };
-      });
+      router.setUpLocationChangeListener();
+      location = TestBed.inject(Location);
+      httpTesting = TestBed.inject(HttpTestingController);
     });
 
     afterEach(() => {
+      httpTesting.verify();
       document
         .querySelectorAll('.p-dialog, .p-confirmdialog, .p-overlay')
         .forEach((el) => el.remove());
@@ -540,18 +623,114 @@ describe('ORCHARD_ROUTES', () => {
       vi.restoreAllMocks();
     });
 
-    it('should navigate through real Router from boundary to zones and automatically update component on context change A -> B -> A via reactive signals', async () => {
+    it('should navigate via real Router from legacy /orchard/boundary and redirect to /orchard/map?mode=boundary (Mutant 3 behavioral protection)', async () => {
       const harness = await RouterTestingHarness.create();
-
-      // Navigate to Orchard Boundary
-      const compA = await harness.navigateByUrl(urlBoundary, OrchardBoundaryComponent);
+      const comp = await harness.navigateByUrl('/orchard/boundary', OrchardMapWorkspaceComponent);
       await flushHarness(harness);
 
-      expect(router.url).toBe(urlBoundary);
-      expect(compA.orchardId()).toBe(orchardA);
-      expect(compA.rowVersion()).toBe(`VER_${orchardA}`);
+      expect(router.url).toBe('/orchard/map?mode=boundary');
+      expect(comp.activeTab()).toBe('boundary');
+    });
 
-      // Context change to Orchard B (A -> B context change) - NO manual initializeContextAndBoundary() call!
+    it('should navigate via real Router from legacy /orchard/zones and redirect to /orchard/map?mode=zones', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl('/orchard/zones', OrchardMapWorkspaceComponent);
+      await flushHarness(harness);
+
+      expect(router.url).toBe('/orchard/map?mode=zones');
+      expect(comp.activeTab()).toBe('zones');
+    });
+
+    it('should navigate via real Router from legacy /orchard/rows and redirect to /orchard/map?mode=rows', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl('/orchard/rows', OrchardMapWorkspaceComponent);
+      await flushHarness(harness);
+
+      expect(router.url).toBe('/orchard/map?mode=rows');
+      expect(comp.activeTab()).toBe('rows');
+    });
+
+    it('should normalize /orchard/map without mode to canonical /orchard/map?mode=boundary via RedirectCommand', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl('/orchard/map', OrchardMapWorkspaceComponent);
+      await flushHarness(harness);
+
+      expect(router.url).toBe('/orchard/map?mode=boundary');
+      expect(comp.activeTab()).toBe('boundary');
+    });
+
+    it('should normalize non-canonical URL with extra query keys and hash on mounted dirty component without discarding drafts or changing mode', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl(
+        '/orchard/map?mode=rows',
+        OrchardMapWorkspaceComponent,
+      );
+      await flushHarness(harness);
+
+      expect(router.url).toBe('/orchard/map?mode=rows');
+      expect(comp.activeTab()).toBe('rows');
+
+      // Create dirty draft in row coordinator on mounted component
+      const contextPromise = comp.rowCoordinator.setContext(orchardA, `zone-1-${orchardA}`);
+      await flushHarness(harness);
+      expect(await contextPromise).toBe(true);
+      expect(comp.rowCoordinator.startCreate()).toBe(true);
+      comp.rowCoordinator.setFormRowCode('ROW-DIRTY-MOUNTED');
+      expect(comp.hasUnsavedChanges()).toBe(true);
+
+      // Trigger same-mode navigation with extra query keys, duplicate mode, and hash
+      await router.navigateByUrl('/orchard/map?mode=rows&zoneId=123&mode=rows#rowDraft=1');
+      await flushHarness(harness);
+
+      // URL normalized to canonical /orchard/map?mode=rows, draft preserved without opening discard dialog
+      expect(router.url).toBe('/orchard/map?mode=rows');
+      expect(comp.activeTab()).toBe('rows');
+      expect(comp.isDiscardDialogOpen()).toBe(false);
+      expect(comp.hasUnsavedChanges()).toBe(true);
+      expect(comp.rowCoordinator.formRowCode()).toBe('ROW-DIRTY-MOUNTED');
+    });
+
+    it('should navigate between tabs on reused route, update activeTab on NavigationEnd, and reset local map modes', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl(
+        '/orchard/map?mode=boundary',
+        OrchardMapWorkspaceComponent,
+      );
+      await flushHarness(harness);
+
+      expect(router.url).toBe('/orchard/map?mode=boundary');
+      expect(comp.activeTab()).toBe('boundary');
+
+      // Set a local map mode on boundary
+      comp.localBoundaryMapMode.set('draw-exterior');
+      expect(comp.localBoundaryMapMode()).toBe('draw-exterior');
+
+      // Navigate to zones mode
+      const navSuccess = await router.navigate(['/orchard/map'], {
+        queryParams: { mode: 'zones' },
+      });
+      await flushHarness(harness);
+
+      expect(navSuccess).toBe(true);
+      expect(router.url).toBe('/orchard/map?mode=zones');
+      expect(comp.activeTab()).toBe('zones');
+      expect(comp.localBoundaryMapMode()).toBeNull();
+      expect(comp.localZoneMapMode()).toBeNull();
+      expect(comp.localRowMapMode()).toBeNull();
+    });
+
+    it('should automatically handle context change A -> B -> A on mounted workspace component via reactive signals', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl(
+        '/orchard/map?mode=boundary',
+        OrchardMapWorkspaceComponent,
+      );
+      await flushHarness(harness, orchardA);
+
+      expect(router.url).toBe('/orchard/map?mode=boundary');
+      expect(comp.contextService.orchardId()).toBe(orchardA);
+
+      // Context changes to Orchard B
       mockContextService.data.set({
         orchardId: orchardB,
         orchardCode: 'ORCH-B',
@@ -559,12 +738,11 @@ describe('ORCHARD_ROUTES', () => {
         hasBoundary: false,
       });
       mockContextService.orchardId.set(orchardB);
-      await flushHarness(harness);
+      await flushHarness(harness, orchardB);
 
-      expect(compA.orchardId()).toBe(orchardB);
-      expect(compA.rowVersion()).toBe(`VER_${orchardB}`);
+      expect(comp.contextService.orchardId()).toBe(orchardB);
 
-      // Context change back to Orchard A (B -> A context change) - NO manual initializeContextAndBoundary() call!
+      // Context changes back to Orchard A
       mockContextService.data.set({
         orchardId: orchardA,
         orchardCode: 'ORCH-A',
@@ -572,716 +750,654 @@ describe('ORCHARD_ROUTES', () => {
         hasBoundary: true,
       });
       mockContextService.orchardId.set(orchardA);
-      await flushHarness(harness);
+      await flushHarness(harness, orchardA);
 
-      expect(compA.orchardId()).toBe(orchardA);
-      expect(compA.rowVersion()).toBe(`VER_${orchardA}`);
-
-      // Navigate to Zones
-      await harness.navigateByUrl(urlZones);
-      expect(router.url).toBe(urlZones);
+      expect(comp.contextService.orchardId()).toBe(orchardA);
     });
 
-    it('should automatically trigger reactive bootstrap on mounted component across auth settlement, role leaving/returning, and session epoch transition', async () => {
-      // 1. Initial navigation when authenticated OrchardOwner (Epoch 1)
+    it('should intercept intra-workspace navigation with unsaved changes, open discard dialog, and abort navigation when cancelled', async () => {
       const harness = await RouterTestingHarness.create();
-      const comp = await harness.navigateByUrl(urlBoundary, OrchardBoundaryComponent);
-      await flushHarness(harness);
-
-      expect(comp.orchardId()).toBe(orchardA);
-      const initialEnsureCalls = mockContextService.ensureInitialized.mock.calls.length;
-      expect(initialEnsureCalls).toBeGreaterThanOrEqual(1);
-
-      // 2. Session epoch transition from 1 to 2 -> mounted component automatically re-bootstraps
-      mockSessionEpoch.set(2);
-      await flushHarness(harness);
-
-      expect(mockContextService.ensureInitialized.mock.calls.length).toBeGreaterThan(
-        initialEnsureCalls,
+      const comp = await harness.navigateByUrl(
+        '/orchard/map?mode=boundary',
+        OrchardMapWorkspaceComponent,
       );
-
-      // 3. User role leaves OrchardOwner to Worker -> mounted component immediately invalidates
-      mockCurrentRole.set('Worker');
       await flushHarness(harness);
 
-      expect(comp.orchardId()).toBe('');
-      expect(comp.isConfigured()).toBe(false);
+      comp.boundaryCoordinator.startEditing();
+      comp.onMapCoordinatesChange([
+        [
+          [106.0, 10.0],
+          [106.1, 10.0],
+          [106.1, 10.1],
+          [106.0, 10.1],
+          [106.0, 10.0],
+        ],
+      ]);
+      expect(comp.hasUnsavedChanges()).toBe(true);
 
-      // 4. User role returns to OrchardOwner -> mounted component automatically re-bootstraps
-      const callsBeforeRoleReturn = mockContextService.ensureInitialized.mock.calls.length;
-      mockCurrentRole.set('OrchardOwner');
-      await flushHarness(harness);
+      const navPromise = router.navigate(['/orchard/map'], {
+        queryParams: { mode: 'zones' },
+      });
+      await new Promise((r) => setTimeout(r, 10));
+      harness.detectChanges();
 
-      expect(mockContextService.ensureInitialized.mock.calls.length).toBeGreaterThan(
-        callsBeforeRoleReturn,
-      );
-      expect(comp.orchardId()).toBe(orchardA);
-    });
+      expect(comp.isDiscardDialogOpen()).toBe(true);
 
-    it('should block navigation via dirtyNavigationGuard when user cancels discard confirmation', async () => {
-      const harness = await RouterTestingHarness.create();
-      const comp = await harness.navigateByUrl(urlBoundary, OrchardBoundaryComponent);
-      await flushHarness(harness);
-      expect(router.url).toBe(urlBoundary);
-
-      // Make component dirty
-      comp.onCoordinatesChange(mockCoords);
-      expect(comp.isDirty()).toBe(true);
-
-      // User rejects discarding changes
-      const confirmSpy = vi.spyOn(comp, 'confirmDiscardChanges').mockResolvedValue(false);
-
-      // Attempt navigation to Zones
-      const navSuccess = await router.navigateByUrl(urlZones);
+      comp.onCancelDiscard();
+      const navSuccess = await navPromise;
+      harness.detectChanges();
 
       expect(navSuccess).toBe(false);
-      expect(confirmSpy).toHaveBeenCalled();
-      expect(router.url).toBe(urlBoundary);
-      expect(comp.orchardId()).toBe(orchardA);
+      expect(router.url).toBe('/orchard/map?mode=boundary');
+      expect(comp.activeTab()).toBe('boundary');
+      expect(comp.hasUnsavedChanges()).toBe(true);
+      expect(comp.isDiscardDialogOpen()).toBe(false);
     });
 
-    it('should allow navigation via dirtyNavigationGuard when user confirms discard', async () => {
+    it('should intercept intra-workspace navigation with unsaved changes, open discard dialog, and proceed when confirmed', async () => {
       const harness = await RouterTestingHarness.create();
-      const comp = await harness.navigateByUrl(urlBoundary, OrchardBoundaryComponent);
+      const comp = await harness.navigateByUrl(
+        '/orchard/map?mode=boundary',
+        OrchardMapWorkspaceComponent,
+      );
       await flushHarness(harness);
-      expect(router.url).toBe(urlBoundary);
 
-      // Make component dirty
-      comp.onCoordinatesChange(mockCoords);
-      expect(comp.isDirty()).toBe(true);
+      comp.boundaryCoordinator.startEditing();
+      comp.onMapCoordinatesChange([
+        [
+          [106.0, 10.0],
+          [106.1, 10.0],
+          [106.1, 10.1],
+          [106.0, 10.1],
+          [106.0, 10.0],
+        ],
+      ]);
+      expect(comp.hasUnsavedChanges()).toBe(true);
 
-      // User confirms discarding changes
-      const confirmSpy = vi.spyOn(comp, 'confirmDiscardChanges').mockResolvedValue(true);
+      const navPromise = router.navigate(['/orchard/map'], {
+        queryParams: { mode: 'zones' },
+      });
+      await new Promise((r) => setTimeout(r, 10));
+      harness.detectChanges();
 
-      // Attempt navigation to Zones
-      const navSuccess = await router.navigateByUrl(urlZones);
+      expect(comp.isDiscardDialogOpen()).toBe(true);
+
+      await comp.onConfirmDiscard();
+      const navSuccess = await navPromise;
+      await flushHarness(harness);
 
       expect(navSuccess).toBe(true);
-      expect(confirmSpy).toHaveBeenCalled();
-      expect(router.url).toBe(urlZones);
+      expect(router.url).toBe('/orchard/map?mode=zones');
+      expect(comp.activeTab()).toBe('zones');
+      expect(comp.hasUnsavedChanges()).toBe(false);
+      expect(comp.isDiscardDialogOpen()).toBe(false);
     });
 
-    describe('Zone Component Real Router Integration with context change and pending mutation A -> B -> A', () => {
-      const mockZoneA: ZoneDto = {
-        id: 'zone-a-1',
-        orchardId: orchardA,
-        zoneCode: 'ZONE-A1',
-        zoneName: 'Zone A 1',
-        rowVersion: 'VER_A1',
-        zonePolygon: {
-          type: 'Polygon',
-          coordinates: mockCoords,
-        },
-      };
+    it('should handle Location back/forward navigation under canceledNavigationResolution computed', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl(
+        '/orchard/map?mode=boundary',
+        OrchardMapWorkspaceComponent,
+      );
+      await flushHarness(harness);
 
-      const mockPaginatedZonesA = {
-        items: [mockZoneA],
-        metadata: {
-          pageNumber: 1,
-          pageSize: 12,
-          totalCount: 1,
-          totalPages: 1,
-          hasPreviousPage: false,
-          hasNextPage: false,
-        },
-      };
+      await router.navigate(['/orchard/map'], { queryParams: { mode: 'zones' } });
+      await flushHarness(harness);
 
-      const mockZoneB: ZoneDto = {
-        id: 'zone-b-1',
+      await router.navigate(['/orchard/map'], { queryParams: { mode: 'rows' } });
+      await flushHarness(harness);
+
+      expect(router.url).toBe('/orchard/map?mode=rows');
+      expect(comp.activeTab()).toBe('rows');
+
+      // Create draft in row coordinator on C (rows)
+      const contextPromise = comp.rowCoordinator.setContext(orchardA, `zone-1-${orchardA}`);
+      await flushHarness(harness);
+      expect(await contextPromise).toBe(true);
+      expect(comp.rowCoordinator.startCreate()).toBe(true);
+      comp.rowCoordinator.setFormRowCode('ROW-99');
+      expect(comp.hasUnsavedChanges()).toBe(true);
+
+      // Trigger history Back towards B (zones)
+      const guardCheck1 = firstValueFrom(
+        router.events.pipe(filter((e) => e instanceof GuardsCheckStart)),
+      );
+      location.back();
+      await guardCheck1;
+      await drainMicrotasks(10);
+      harness.detectChanges();
+
+      expect(comp.isDiscardDialogOpen()).toBe(true);
+
+      // 1. Cancel discard on Back: computed resolution maintains current C state and draft
+      const navSkipped1 = firstValueFrom(
+        router.events.pipe(filter((e) => e instanceof NavigationSkipped)),
+      );
+      comp.onCancelDiscard();
+      await navSkipped1;
+      harness.detectChanges();
+
+      expect(location.path()).toBe('/orchard/map?mode=rows');
+      expect(comp.activeTab()).toBe('rows');
+      expect(comp.hasUnsavedChanges()).toBe(true);
+      expect(comp.rowCoordinator.formRowCode()).toBe('ROW-99');
+
+      // 2. Trigger history Back again and confirm discard -> advances to B (zones)
+      const guardCheck2 = firstValueFrom(
+        router.events.pipe(filter((e) => e instanceof GuardsCheckStart)),
+      );
+      location.back();
+      await guardCheck2;
+      await drainMicrotasks(10);
+      harness.detectChanges();
+
+      expect(comp.isDiscardDialogOpen()).toBe(true);
+
+      const navEnd2 = firstValueFrom(router.events.pipe(filter((e) => e instanceof NavigationEnd)));
+      await comp.onConfirmDiscard();
+      await navEnd2;
+      await flushHarness(harness);
+
+      expect(router.url).toBe('/orchard/map?mode=zones');
+      expect(comp.activeTab()).toBe('zones');
+      expect(comp.hasUnsavedChanges()).toBe(false);
+
+      // 3. On B (zones), create draft in zone coordinator
+      comp.zoneCoordinator.startCreate();
+      comp.zoneCoordinator.updateZoneName('Dirty Zone');
+      expect(comp.hasUnsavedChanges()).toBe(true);
+
+      // 4. Trigger history Forward towards C (rows)
+      const guardCheck3 = firstValueFrom(
+        router.events.pipe(filter((e) => e instanceof GuardsCheckStart)),
+      );
+      location.forward();
+      await guardCheck3;
+      await drainMicrotasks(10);
+      harness.detectChanges();
+
+      expect(comp.isDiscardDialogOpen()).toBe(true);
+
+      // Cancel forward: computed resolution maintains current B state and draft
+      const navSkipped4 = firstValueFrom(
+        router.events.pipe(filter((e) => e instanceof NavigationSkipped)),
+      );
+      comp.onCancelDiscard();
+      await navSkipped4;
+      harness.detectChanges();
+
+      expect(location.path()).toBe('/orchard/map?mode=zones');
+      expect(comp.activeTab()).toBe('zones');
+      expect(comp.hasUnsavedChanges()).toBe(true);
+
+      // 5. Trigger Forward again and confirm discard -> advances to C (rows)
+      const guardCheck4 = firstValueFrom(
+        router.events.pipe(filter((e) => e instanceof GuardsCheckStart)),
+      );
+      location.forward();
+      await guardCheck4;
+      await drainMicrotasks(10);
+      harness.detectChanges();
+
+      expect(comp.isDiscardDialogOpen()).toBe(true);
+
+      const navEnd4 = firstValueFrom(router.events.pipe(filter((e) => e instanceof NavigationEnd)));
+      await comp.onConfirmDiscard();
+      await navEnd4;
+      await flushHarness(harness);
+
+      expect(router.url).toBe('/orchard/map?mode=rows');
+      expect(comp.activeTab()).toBe('rows');
+      expect(comp.hasUnsavedChanges()).toBe(false);
+
+      // 6. Traverse history back from C -> B -> A preserving history entries
+      const navEnd5 = firstValueFrom(router.events.pipe(filter((e) => e instanceof NavigationEnd)));
+      location.back();
+      await navEnd5;
+      await flushHarness(harness);
+      expect(router.url).toBe('/orchard/map?mode=zones');
+      expect(comp.activeTab()).toBe('zones');
+
+      const navEnd6 = firstValueFrom(router.events.pipe(filter((e) => e instanceof NavigationEnd)));
+      location.back();
+      await navEnd6;
+      await flushHarness(harness);
+      expect(router.url).toBe('/orchard/map?mode=boundary');
+      expect(comp.activeTab()).toBe('boundary');
+    });
+
+    it('should reject navigation when OrchardOwner role is revoked', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl(
+        '/orchard/map?mode=boundary',
+        OrchardMapWorkspaceComponent,
+      );
+      await flushHarness(harness);
+
+      mockCurrentRole.set('Worker');
+
+      const navSuccess = await router.navigate(['/orchard/map'], {
+        queryParams: { mode: 'zones' },
+      });
+      harness.detectChanges();
+
+      expect(navSuccess).toBe(false);
+      expect(router.url).toBe('/orchard/map?mode=boundary');
+      expect(comp.activeTab()).toBe('boundary');
+    });
+
+    it('should normalize hash-only navigation and preserve canonical mode', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl(
+        '/orchard/map?mode=rows',
+        OrchardMapWorkspaceComponent,
+      );
+      await flushHarness(harness);
+
+      expect(router.url).toBe('/orchard/map?mode=rows');
+      expect(comp.activeTab()).toBe('rows');
+
+      await router.navigateByUrl('/orchard/map?mode=rows#rowId=private-fixture');
+      await flushHarness(harness);
+
+      expect(router.url).toBe('/orchard/map?mode=rows');
+      expect(comp.activeTab()).toBe('rows');
+    });
+
+    it('should isolate pending PUT mutations for A when context changes A -> B -> A so late completion does not corrupt B', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl(
+        '/orchard/map?mode=boundary',
+        OrchardMapWorkspaceComponent,
+      );
+      await flushHarness(harness, orchardA);
+
+      comp.boundaryCoordinator.startEditing();
+      comp.onMapCoordinatesChange([
+        [
+          [106.0, 10.0],
+          [106.2, 10.0],
+          [106.2, 10.2],
+          [106.0, 10.2],
+          [106.0, 10.0],
+        ],
+      ]);
+      expect(comp.hasUnsavedChanges()).toBe(true);
+
+      // Trigger boundary save on Orchard A -> issues HTTP PUT request
+      void comp.onSaveBoundary();
+      await drainMicrotasks();
+
+      const putReqA = httpTesting.expectOne({
+        method: 'POST',
+        url: `/api/orchards/${orchardA}/boundary`,
+      });
+      // Do NOT flush putReqA yet! Keep it pending during context switch.
+
+      // Context switches to Orchard B
+      mockContextService.data.set({
         orchardId: orchardB,
-        zoneCode: 'ZONE-B1',
-        zoneName: 'Zone B 1',
-        rowVersion: 'VER_B1',
-        zonePolygon: {
+        orchardCode: 'ORCH-B',
+        orchardName: 'Orchard B',
+        hasBoundary: false,
+      });
+      mockContextService.orchardId.set(orchardB);
+      await flushHarness(harness, orchardB);
+
+      expect(comp.contextService.orchardId()).toBe(orchardB);
+      expect(comp.hasUnsavedChanges()).toBe(false);
+      expect(comp.boundaryCoordinator.isEditing()).toBe(false);
+
+      // Late completion: pending PUT for Orchard A now resolves while on Orchard B
+      putReqA.flush({
+        orchardId: orchardA,
+        boundary: {
           type: 'Polygon',
-          coordinates: mockCoords,
+          coordinates: [
+            [
+              [106.0, 10.0],
+              [106.1, 10.0],
+              [106.1, 10.1],
+              [106.0, 10.1],
+              [106.0, 10.0],
+            ],
+          ],
         },
-      };
+        rowVersion: 'AAAAAAAANEW=',
+      });
+      await drainMicrotasks();
 
-      const mockPaginatedZonesB = {
-        items: [mockZoneB],
-        metadata: {
-          pageNumber: 1,
-          pageSize: 12,
-          totalCount: 1,
-          totalPages: 1,
-          hasPreviousPage: false,
-          hasNextPage: false,
-        },
-      };
+      // Verify that late completion for Orchard A did NOT corrupt Orchard B
+      expect(comp.contextService.orchardId()).toBe(orchardB);
+      expect(comp.boundaryCoordinator.isEditing()).toBe(false);
+      expect(comp.hasUnsavedChanges()).toBe(false);
 
-      let zoneService: OrchardZoneService;
-      let httpMock: HttpTestingController;
+      // Context switches back to Orchard A
+      mockContextService.data.set({
+        orchardId: orchardA,
+        orchardCode: 'ORCH-A',
+        orchardName: 'Orchard A',
+        hasBoundary: true,
+      });
+      mockContextService.orchardId.set(orchardA);
+      await flushHarness(harness, orchardA);
 
-      beforeEach(() => {
-        zoneService = TestBed.inject(OrchardZoneService);
-        httpMock = TestBed.inject(HttpTestingController);
+      expect(comp.contextService.orchardId()).toBe(orchardA);
+      expect(comp.hasUnsavedChanges()).toBe(false);
+    });
+
+    it('should reject pending transition when auth session epoch or role changes while discard dialog is open', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl(
+        '/orchard/map?mode=boundary',
+        OrchardMapWorkspaceComponent,
+      );
+      await flushHarness(harness);
+
+      comp.boundaryCoordinator.startEditing();
+      comp.onMapCoordinatesChange([
+        [
+          [106.0, 10.0],
+          [106.1, 10.0],
+          [106.1, 10.1],
+          [106.0, 10.1],
+          [106.0, 10.0],
+        ],
+      ]);
+      expect(comp.hasUnsavedChanges()).toBe(true);
+
+      // Initiate navigation to zones -> opens discard dialog
+      const navPromise = router.navigate(['/orchard/map'], {
+        queryParams: { mode: 'zones' },
+      });
+      await new Promise((r) => setTimeout(r, 10));
+      harness.detectChanges();
+
+      expect(comp.isDiscardDialogOpen()).toBe(true);
+
+      // Session epoch drifts while user is viewing the discard dialog
+      mockSessionEpoch.update((e) => e + 1);
+
+      // User attempts to confirm discard
+      await comp.onConfirmDiscard();
+      await flushHarness(harness);
+
+      const navResult = await navPromise;
+      // Stale confirmation rejected because capturedContext epoch no longer matches current epoch
+      expect(navResult).toBe(false);
+      expect(comp.activeTab()).toBe('boundary');
+      expect(router.url).toBe('/orchard/map?mode=boundary');
+    });
+
+    it('NavigationCancel from a rejected router navigation must not clear local async transition token', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl(
+        '/orchard/map?mode=boundary',
+        OrchardMapWorkspaceComponent,
+      );
+      await flushHarness(harness);
+
+      expect(comp.activeTab()).toBe('boundary');
+      expect(comp.hasUnsavedChanges()).toBe(false);
+
+      let resolveCleanAction!: () => void;
+      const cleanPromise = new Promise<void>((resolve) => {
+        resolveCleanAction = resolve;
       });
 
-      afterEach(() => {
-        try {
-          httpMock.verify();
-        } finally {
-          TestBed.resetTestingModule();
-        }
+      // 1. requestTransitionWithSafety clean async intent starts, holding local token with activeNavigationId = null
+      const started = comp.requestTransitionWithSafety(() => cleanPromise);
+      expect(started).toBe(true);
+
+      // 2. An external router navigation to zones is attempted while local intent is pending
+      const navPromise = router.navigate(['/orchard/map'], {
+        queryParams: { mode: 'zones' },
       });
+      await new Promise((r) => setTimeout(r, 10));
+      harness.detectChanges();
 
-      it('should unblock and force-close dialog on context change even while save is locked, wipe rows/metadata before GET B, and handle GET B 404 without row leakage', async () => {
-        const harness = await RouterTestingHarness.create();
+      const navResult = await navPromise;
+      // Navigation is rejected by safety check because local token is held
+      expect(navResult).toBe(false);
 
-        // 1. Navigate to Zones in Orchard A
-        const compA = await harness.navigateByUrl(urlZones, OrchardZonesComponent);
-        await flushHarness(harness);
+      // 3. Router emitted NavigationCancel for the rejected navigation
+      // Verification: Local intent's reservation token must NOT have been released!
+      comp.onStartEditBoundary();
+      expect(comp.boundaryCoordinator.isEditing()).toBe(false);
+      expect(comp.isCurrentModeEditing()).toBe(false);
 
-        const getReqA = httpMock.expectOne(
-          (r) => r.url.endsWith(`/api/orchards/${orchardA}/zones`) && r.method === 'GET',
-        );
-        getReqA.flush(mockPaginatedZonesA);
-        await flushHarness(harness);
+      // 4. Resolve clean promise
+      resolveCleanAction();
+      await cleanPromise;
+      await drainMicrotasks();
 
-        expect(router.url).toBe(urlZones);
-        expect(compA.orchardId()).toBe(orchardA);
-        expect(compA.zones()).toHaveLength(1);
-        expect(compA.zones()[0].zoneCode).toBe('ZONE-A1');
-        expect(compA.totalCount()).toBe(1);
+      // After promise resolution, editing is now admitted
+      comp.onStartEditBoundary();
+      expect(comp.boundaryCoordinator.isEditing()).toBe(true);
+      expect(comp.isCurrentModeEditing()).toBe(true);
+    });
 
-        // 2. Open create dialog and trigger in-flight save mutation
-        compA.openCreateDialog();
-        compA.dialogZoneCode.set('ZONE-A-NEW');
-        compA.dialogZoneName.set('Zone A New');
-        compA.dialogCoordinates.set(mockCoords);
-        compA.dialogIsGeometryValid.set(true);
+    it('should abort in-flight navigation when context changes after dirty-confirm admission while a later guard is pending', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl(
+        '/orchard/map?mode=boundary',
+        OrchardMapWorkspaceComponent,
+      );
+      await flushHarness(harness);
 
-        expect(compA.isDialogOpen()).toBe(true);
-        expect(compA.isDialogFormValid()).toBe(true);
+      // 1. Create dirty Boundary draft in Orchard A
+      comp.boundaryCoordinator.startEditing();
+      comp.onMapCoordinatesChange([
+        [
+          [106.0, 10.0],
+          [106.1, 10.0],
+          [106.1, 10.1],
+          [106.0, 10.1],
+          [106.0, 10.0],
+        ],
+      ]);
+      expect(comp.hasUnsavedChanges()).toBe(true);
 
-        const savePromise = compA.saveZoneFromDialog();
+      // 2. Attach a deferred later guard on the existing /orchard/map route
+      const mapRoute = router.config.find((r) => r.path === 'orchard/map');
+      expect(mapRoute).toBeTruthy();
+      if (!mapRoute) {
+        return;
+      }
+      let resolveLaterGuard!: (val: boolean) => void;
+      const laterGuardPromise = new Promise<boolean>((resolve) => {
+        resolveLaterGuard = resolve;
+      });
+      const originalCanActivate = [...(mapRoute.canActivate ?? [])];
+      mapRoute.canActivate = [...originalCanActivate, () => laterGuardPromise];
 
-        // Save is now in-flight: SAVING_LOCKED
-        expect(zoneService.saveState()).toBe('SAVING_LOCKED');
-        expect(compA.isSaveLocked()).toBe(true);
-        expect(compA.isDialogOpen()).toBe(true);
+      try {
+        // 3. Initiate navigation to zones -> opens discard dialog
+        const navPromise = router.navigate(['/orchard/map'], {
+          queryParams: { mode: 'zones' },
+        });
+        await new Promise((r) => setTimeout(r, 10));
+        harness.detectChanges();
+        expect(comp.isDiscardDialogOpen()).toBe(true);
 
-        const postReqA = httpMock.expectOne(
-          (r) => r.url.endsWith(`/api/orchards/${orchardA}/zones`) && r.method === 'POST',
-        );
+        // 4. Confirm discard: workspace admission succeeds, router waiting on laterGuardPromise
+        await comp.onConfirmDiscard();
+        await drainMicrotasks();
 
-        // 3. User attempts to close dialog via user action (closeDialog) -> MUST be blocked by save-lock
-        compA.closeDialog();
-        expect(compA.isDialogOpen()).toBe(true);
-
-        // 4. Owner context updates to Orchard B
+        // 5. Context changes from Orchard A to Orchard B before later guard settles
         mockContextService.data.set({
           orchardId: orchardB,
           orchardCode: 'ORCH-B',
           orchardName: 'Orchard B',
-          hasBoundary: false,
-        });
-        mockContextService.orchardId.set(orchardB);
-        harness.detectChanges();
-        await Promise.resolve();
-
-        // Immediately upon context change:
-        // - Dialog must be masked and closed unconditionally (bypassing save-lock)
-        // - Draft signals must be reset
-        // - Orchard A rows and totalCount must be cleared before GET B completes
-        expect(compA.isDialogOpen()).toBe(false);
-        expect(compA.dialogZoneCode()).toBe('');
-        expect(compA.zones()).toEqual([]);
-        expect(compA.totalCount()).toBe(0);
-
-        // 5. GET B request is emitted
-        const getReqB = httpMock.expectOne(
-          (r) => r.url.endsWith(`/api/orchards/${orchardB}/zones`) && r.method === 'GET',
-        );
-
-        // 6. GET B fails (404 Not Found)
-        getReqB.flush({ message: 'Orchard B not found' }, { status: 404, statusText: 'Not Found' });
-        await flushHarness(harness);
-
-        expect(compA.orchardId()).toBe(orchardB);
-        expect(compA.isDialogOpen()).toBe(false);
-        expect(compA.zones()).toEqual([]);
-        expect(compA.totalCount()).toBe(0);
-
-        // 7. Late mutation response from Orchard A arrives (flushed with 200)
-        postReqA.flush({
-          id: 'created-zone-id',
-          orchardId: orchardA,
-          zoneCode: 'ZONE-A-NEW',
-          zoneName: 'Zone A New',
-          rowVersion: 'VER_NEW',
-        });
-        await savePromise;
-        await flushHarness(harness);
-
-        // Assert: late mutation from A does NOT reopen dialog, does NOT set selectedZone, does NOT repopulate B
-        expect(compA.isDialogOpen()).toBe(false);
-        expect(zoneService.selectedZone()).toBeNull();
-        expect(compA.zones()).toEqual([]);
-        expect(compA.totalCount()).toBe(0);
-      });
-
-      it('should not close or corrupt a newly opened dialog in Orchard B when a late mutation from Orchard A arrives', async () => {
-        const harness = await RouterTestingHarness.create();
-
-        // 1. Navigate to Zones in Orchard A
-        const compA = await harness.navigateByUrl(urlZones, OrchardZonesComponent);
-        await flushHarness(harness);
-
-        const getReqA = httpMock.expectOne(
-          (r) => r.url.endsWith(`/api/orchards/${orchardA}/zones`) && r.method === 'GET',
-        );
-        getReqA.flush(mockPaginatedZonesA);
-        await flushHarness(harness);
-
-        // 2. Open create dialog and start save
-        compA.openCreateDialog();
-        compA.dialogZoneCode.set('ZONE-A-MUTATING');
-        compA.dialogZoneName.set('Zone A Mutating');
-        compA.dialogCoordinates.set(mockCoords);
-        compA.dialogIsGeometryValid.set(true);
-
-        const savePromise = compA.saveZoneFromDialog();
-        const postReqA = httpMock.expectOne(
-          (r) => r.url.endsWith(`/api/orchards/${orchardA}/zones`) && r.method === 'POST',
-        );
-
-        // 3. Owner context changes to Orchard B
-        mockContextService.data.set({
-          orchardId: orchardB,
-          orchardCode: 'ORCH-B',
-          orchardName: 'Orchard B',
-          hasBoundary: false,
-        });
-        mockContextService.orchardId.set(orchardB);
-        harness.detectChanges();
-        await Promise.resolve();
-
-        // Confirm dialog is closed and rows cleared before GET B
-        expect(compA.isDialogOpen()).toBe(false);
-        expect(compA.zones()).toEqual([]);
-
-        const getReqB = httpMock.expectOne(
-          (r) => r.url.endsWith(`/api/orchards/${orchardB}/zones`) && r.method === 'GET',
-        );
-        getReqB.flush(mockPaginatedZonesB);
-        await flushHarness(harness);
-
-        expect(compA.zones()).toHaveLength(1);
-        expect(compA.zones()[0].zoneCode).toBe('ZONE-B1');
-
-        // 4. In Orchard B, user opens a NEW create dialog
-        compA.openCreateDialog();
-        compA.dialogZoneCode.set('ZONE-B-DRAFT');
-        compA.dialogZoneName.set('Zone B Draft');
-        expect(compA.isDialogOpen()).toBe(true);
-
-        // 5. Late POST response for Orchard A fails with 400 Bad Request
-        postReqA.flush(
-          { title: 'Validation Error', errorCode: 'MemberOrchard.ZoneOutsideBoundary' },
-          { status: 400, statusText: 'Bad Request' },
-        );
-        await savePromise;
-        await flushHarness(harness);
-
-        // Assert: Orchard B dialog must still be open, with its draft intact!
-        expect(compA.isDialogOpen()).toBe(true);
-        expect(compA.dialogZoneCode()).toBe('ZONE-B-DRAFT');
-        expect(compA.dialogZoneName()).toBe('Zone B Draft');
-        expect(compA.zones()).toHaveLength(1);
-        expect(compA.zones()[0].zoneCode).toBe('ZONE-B1');
-      });
-
-      it('should handle pending PUT edit-lock across A -> B -> A cycle without stale refresh or reopen', async () => {
-        const harness = await RouterTestingHarness.create();
-
-        // 1. Navigate to Zones in Orchard A
-        const compA = await harness.navigateByUrl(urlZones, OrchardZonesComponent);
-        await flushHarness(harness);
-
-        const getReqA = httpMock.expectOne(
-          (r) => r.url.endsWith(`/api/orchards/${orchardA}/zones`) && r.method === 'GET',
-        );
-        getReqA.flush(mockPaginatedZonesA);
-        await flushHarness(harness);
-
-        // 2. Open edit dialog for mockZoneA and trigger save
-        const editPromise = compA.openEditDialog(mockZoneA);
-        await flushHarness(harness);
-
-        const detailReqA = httpMock.expectOne(
-          (r) =>
-            r.url.endsWith(`/api/orchards/${orchardA}/zones/${mockZoneA.id}`) && r.method === 'GET',
-        );
-        detailReqA.flush(mockZoneA);
-        await editPromise;
-        await flushHarness(harness);
-
-        compA.dialogZoneName.set('Updated Name A');
-        compA.dialogCoordinates.set(mockCoords);
-        compA.dialogIsGeometryValid.set(true);
-
-        expect(compA.isDialogOpen()).toBe(true);
-        expect(compA.dialogMode()).toBe('edit');
-
-        const updatePromise = compA.saveZoneFromDialog();
-
-        expect(compA.isSaveLocked()).toBe(true);
-        const putReqA = httpMock.expectOne(
-          (r) =>
-            r.url.endsWith(`/api/orchards/${orchardA}/zones/${mockZoneA.id}`) && r.method === 'PUT',
-        );
-
-        // 3. Context changes to Orchard B
-        mockContextService.data.set({
-          orchardId: orchardB,
-          orchardCode: 'ORCH-B',
-          orchardName: 'Orchard B',
-          hasBoundary: false,
-        });
-        mockContextService.orchardId.set(orchardB);
-        harness.detectChanges();
-        await Promise.resolve();
-
-        expect(compA.isDialogOpen()).toBe(false);
-        expect(compA.zones()).toEqual([]);
-        expect(compA.totalCount()).toBe(0);
-
-        const getReqB = httpMock.expectOne(
-          (r) => r.url.endsWith(`/api/orchards/${orchardB}/zones`) && r.method === 'GET',
-        );
-        getReqB.flush(mockPaginatedZonesB);
-        await flushHarness(harness);
-
-        expect(compA.zones()).toHaveLength(1);
-        expect(compA.zones()[0].zoneCode).toBe('ZONE-B1');
-
-        // 4. Navigate back to A (A -> B -> A context cycle)
-        mockContextService.data.set({
-          orchardId: orchardA,
-          orchardCode: 'ORCH-A',
-          orchardName: 'Orchard A',
           hasBoundary: true,
         });
-        mockContextService.orchardId.set(orchardA);
+        mockContextService.orchardId.set(orchardB);
         harness.detectChanges();
-        await Promise.resolve();
+        await flushBootstrapHttp(orchardB);
+        harness.detectChanges();
 
-        expect(compA.zones()).toEqual([]);
-        expect(compA.totalCount()).toBe(0);
+        // 6. Start editing Boundary on Orchard B and create a dirty draft
+        comp.onStartEditBoundary();
+        comp.onMapCoordinatesChange([
+          [
+            [106.0, 10.0],
+            [106.1, 10.0],
+            [106.1, 10.1],
+            [106.0, 10.1],
+            [106.0, 10.0],
+          ],
+        ]);
+        expect(comp.boundaryCoordinator.isEditing()).toBe(true);
+        expect(comp.hasUnsavedChanges()).toBe(true);
 
-        const getReqA2 = httpMock.expectOne(
-          (r) => r.url.endsWith(`/api/orchards/${orchardA}/zones`) && r.method === 'GET',
-        );
-        getReqA2.flush(mockPaginatedZonesA);
-        await flushHarness(harness);
+        // 7. Release deferred later guard with true
+        resolveLaterGuard(true);
+        const navResult = await navPromise;
+        await drainMicrotasks();
+        harness.detectChanges();
 
-        expect(compA.orchardId()).toBe(orchardA);
-        expect(compA.zones()).toHaveLength(1);
-        expect(compA.zones()[0].zoneCode).toBe('ZONE-A1');
+        // 8. Verify: Old navigation was aborted, did NOT commit to zones, and did NOT overwrite Orchard B's draft
+        expect(navResult).toBe(false);
+        expect(comp.activeTab()).toBe('boundary');
+        expect(router.url).toBe('/orchard/map?mode=boundary');
+        expect(comp.boundaryCoordinator.isEditing()).toBe(true);
+        expect(comp.hasUnsavedChanges()).toBe(true);
+        expect(comp.contextService.orchardId()).toBe(orchardB);
+      } finally {
+        mapRoute.canActivate = originalCanActivate;
+      }
+    });
 
-        // 5. Late PUT response arrives
-        putReqA.flush({
-          id: mockZoneA.id,
-          orchardId: orchardA,
-          zoneCode: mockZoneA.zoneCode,
-          zoneName: 'Updated Name A',
-          rowVersion: 'VER_A2',
+    it('should abort in-flight navigation when context changes after clean fast-path admission while a later guard is pending', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl(
+        '/orchard/map?mode=boundary',
+        OrchardMapWorkspaceComponent,
+      );
+      await flushHarness(harness);
+      expect(comp.hasUnsavedChanges()).toBe(false);
+
+      // 1. Attach a deferred later guard on the existing /orchard/map route
+      const mapRoute = router.config.find((r) => r.path === 'orchard/map');
+      expect(mapRoute).toBeTruthy();
+      if (!mapRoute) {
+        return;
+      }
+      let resolveLaterGuard!: (val: boolean) => void;
+      const laterGuardPromise = new Promise<boolean>((resolve) => {
+        resolveLaterGuard = resolve;
+      });
+      const originalCanActivate = [...(mapRoute.canActivate ?? [])];
+      mapRoute.canActivate = [...originalCanActivate, () => laterGuardPromise];
+
+      try {
+        // 2. Initiate clean navigation to zones -> admitted immediately without dialog
+        const navPromise = router.navigate(['/orchard/map'], {
+          queryParams: { mode: 'zones' },
         });
-        await updatePromise;
-        await flushHarness(harness);
+        await new Promise((r) => setTimeout(r, 10));
+        harness.detectChanges();
+        expect(comp.isDiscardDialogOpen()).toBe(false);
 
-        expect(compA.isDialogOpen()).toBe(false);
-      });
-
-      it('should block navigation from Zone to Boundary when dialog is open and user cancels discard', async () => {
-        const harness = await RouterTestingHarness.create();
-        const comp = await harness.navigateByUrl(urlZones, OrchardZonesComponent);
-        await flushHarness(harness);
-
-        const getReqA = httpMock.expectOne(
-          (r) => r.url.endsWith(`/api/orchards/${orchardA}/zones`) && r.method === 'GET',
-        );
-        getReqA.flush(mockPaginatedZonesA);
-        await flushHarness(harness);
-
-        comp.openCreateDialog();
-        expect(comp.hasUnsavedChanges()).toBe(true);
-
-        const confirmSpy = vi.spyOn(comp, 'confirmDiscardChanges').mockResolvedValue(false);
-        const navSuccess = await router.navigateByUrl(urlBoundary);
-
-        expect(navSuccess).toBe(false);
-        expect(confirmSpy).toHaveBeenCalled();
-        expect(router.url).toBe(urlZones);
-        expect(comp.orchardId()).toBe(orchardA);
-        expect(comp.isDialogOpen()).toBe(true);
-      });
-
-      it('should allow navigation from Zone to Boundary when dialog is open and user confirms discard', async () => {
-        const harness = await RouterTestingHarness.create();
-        const comp = await harness.navigateByUrl(urlZones, OrchardZonesComponent);
-        await flushHarness(harness);
-
-        const getReqA = httpMock.expectOne(
-          (r) => r.url.endsWith(`/api/orchards/${orchardA}/zones`) && r.method === 'GET',
-        );
-        getReqA.flush(mockPaginatedZonesA);
-        await flushHarness(harness);
-
-        comp.openCreateDialog();
-        expect(comp.hasUnsavedChanges()).toBe(true);
-
-        const confirmSpy = vi.spyOn(comp, 'confirmDiscardChanges').mockResolvedValue(true);
-        const navSuccess = await router.navigateByUrl(urlBoundary);
-
-        expect(confirmSpy).toHaveBeenCalled();
-        expect(navSuccess).toBe(true);
-        expect(router.url).toBe(urlBoundary);
-        expect(comp.isDialogOpen()).toBe(false);
-      });
-
-      it('R2-A: should prevent late loadZones resolve or reject from orchard A from wiping orchard B boundary coordinates during context change', async () => {
-        const harness = await RouterTestingHarness.create();
-
-        // 1. Navigate to Zones in Orchard A
-        const comp = await harness.navigateByUrl(urlZones, OrchardZonesComponent);
-        await flushHarness(harness);
-
-        const getReqA = httpMock.expectOne(
-          (r) => r.url.endsWith(`/api/orchards/${orchardA}/zones`) && r.method === 'GET',
-        );
-
-        // 2. Context changes to Orchard B before A finishes
+        // 3. Context switches to Orchard B while later guard is pending
         mockContextService.data.set({
           orchardId: orchardB,
           orchardCode: 'ORCH-B',
           orchardName: 'Orchard B',
-          hasBoundary: false,
+          hasBoundary: true,
         });
         mockContextService.orchardId.set(orchardB);
         harness.detectChanges();
-        await Promise.resolve();
+        await flushBootstrapHttp(orchardB);
+        harness.detectChanges();
 
-        // 3. Orchard B list request arrives and resolves
-        const getReqB = httpMock.expectOne(
-          (r) => r.url.endsWith(`/api/orchards/${orchardB}/zones`) && r.method === 'GET',
-        );
-        getReqB.flush(mockPaginatedZonesB);
-        await flushHarness(harness);
+        // 4. Start editing Boundary on Orchard B
+        comp.onStartEditBoundary();
+        comp.onMapCoordinatesChange([
+          [
+            [106.0, 10.0],
+            [106.1, 10.0],
+            [106.1, 10.1],
+            [106.0, 10.1],
+            [106.0, 10.0],
+          ],
+        ]);
+        expect(comp.boundaryCoordinator.isEditing()).toBe(true);
+        expect(comp.hasUnsavedChanges()).toBe(true);
 
-        // 4. Orchard B boundary coordinates are populated
-        comp.boundaryCoordinates.set(mockCoords);
-        expect(comp.boundaryCoordinates()).toEqual(mockCoords);
+        // 5. Release deferred later guard with true
+        resolveLaterGuard(true);
+        const navResult = await navPromise;
+        await drainMicrotasks();
+        harness.detectChanges();
 
-        // 5. Late getReqA from Orchard A arrives and resolves
-        getReqA.flush(mockPaginatedZonesA);
-        await flushHarness(harness);
-
-        // 6. Assert: Orchard B's boundaryCoordinates MUST NOT be wiped to []!
-        expect(comp.boundaryCoordinates()).toEqual(mockCoords);
-      });
+        // 6. Verify: Clean navigation from Orchard A was aborted, did NOT commit to zones on Orchard B
+        expect(navResult).toBe(false);
+        expect(comp.activeTab()).toBe('boundary');
+        expect(router.url).toBe('/orchard/map?mode=boundary');
+        expect(comp.boundaryCoordinator.isEditing()).toBe(true);
+        expect(comp.hasUnsavedChanges()).toBe(true);
+        expect(comp.contextService.orchardId()).toBe(orchardB);
+      } finally {
+        mapRoute.canActivate = originalCanActivate;
+      }
     });
 
-    describe('Rows Component Real Router Integration with dirtyNavigationGuard and ConfirmDialog', () => {
-      const urlRows = '/orchard/rows';
+    it('should abort in-flight navigation when session epoch invalidates after admission while a later guard is pending', async () => {
+      const harness = await RouterTestingHarness.create();
+      const comp = await harness.navigateByUrl(
+        '/orchard/map?mode=boundary',
+        OrchardMapWorkspaceComponent,
+      );
+      await flushHarness(harness);
 
-      const flushPendingDialog = async (harness: RouterTestingHarness): Promise<void> => {
+      // Attach deferred guard
+      const mapRoute = router.config.find((r) => r.path === 'orchard/map');
+      expect(mapRoute).toBeTruthy();
+      if (!mapRoute) {
+        return;
+      }
+      let resolveLaterGuard!: (val: boolean) => void;
+      const laterGuardPromise = new Promise<boolean>((resolve) => {
+        resolveLaterGuard = resolve;
+      });
+      const originalCanActivate = [...(mapRoute.canActivate ?? [])];
+      mapRoute.canActivate = [...originalCanActivate, () => laterGuardPromise];
+
+      try {
+        const navPromise = router.navigate(['/orchard/map'], {
+          queryParams: { mode: 'zones' },
+        });
+        await new Promise((r) => setTimeout(r, 10));
         harness.detectChanges();
-        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        // Auth epoch invalidation occurs while later guard is pending
+        mockSessionEpoch.update((e) => e + 1);
         harness.detectChanges();
-      };
+        await flushBootstrapHttp(orchardA);
+        harness.detectChanges();
 
-      it('R21-A: should block navigation, keep dirty draft and URL, and NOT call native confirm when dirty route navigation is rejected via visible Reject button', async () => {
-        const windowConfirmSpy = vi.spyOn(window, 'confirm');
-        const harness = await RouterTestingHarness.create();
-        const rowService = TestBed.inject(OrchardRowService);
-        vi.spyOn(rowService, 'loadInitialZoneOptions').mockResolvedValue(undefined);
+        resolveLaterGuard(true);
+        const navResult = await navPromise;
+        await drainMicrotasks();
 
-        const comp = await harness.navigateByUrl(urlRows, OrchardRowsComponent);
-        await flushHarness(harness);
-        expect(router.url).toBe(urlRows);
+        expect(navResult).toBe(false);
+        expect(comp.activeTab()).toBe('boundary');
+        expect(router.url).toBe('/orchard/map?mode=boundary');
 
-        // Make component dirty
-        comp.openCreatePanel();
-        comp.formRowName.set('Dirty Row Draft');
-        expect(comp.hasUnsavedChanges()).toBe(true);
+        // Verify that subsequent successor navigation works cleanly
+        const successorNav = await router.navigate(['/orchard/map'], {
+          queryParams: { mode: 'zones' },
+        });
+        await drainMicrotasks();
+        harness.detectChanges();
 
-        // Attempt navigation to Zones
-        const navPromise = router.navigateByUrl(urlZones);
-        await flushPendingDialog(harness);
-
-        expect(comp.isConfirmDialogOpen()).toBe(true);
-        const visibleDialog = document.querySelector<HTMLElement>(
-          '.p-dialog[role="alertdialog"], .p-confirmdialog',
-        );
-        expect(visibleDialog).not.toBeNull();
-
-        // Click visible Reject button
-        const rejectButton = visibleDialog?.querySelector<HTMLElement>(
-          '.p-confirmdialog-reject-button, [data-pc-section="rejectbutton"]',
-        );
-        expect(rejectButton).not.toBeNull();
-        const rejectNative =
-          rejectButton?.tagName === 'BUTTON'
-            ? rejectButton
-            : (rejectButton?.querySelector('button') ?? rejectButton);
-        rejectNative?.click();
-
-        const navSuccess = await navPromise;
-        await flushHarness(harness);
-
-        expect(navSuccess).toBe(false);
-        expect(router.url).toBe(urlRows);
-        expect(comp.formRowName()).toBe('Dirty Row Draft');
-        expect(comp.isConfirmDialogOpen()).toBe(false);
-        expect(windowConfirmSpy).not.toHaveBeenCalled();
-      });
-
-      it('R21-A: should block navigation, keep dirty draft and URL when dirty route navigation is dismissed via visible Close X button', async () => {
-        const windowConfirmSpy = vi.spyOn(window, 'confirm');
-        const harness = await RouterTestingHarness.create();
-        const rowService = TestBed.inject(OrchardRowService);
-        vi.spyOn(rowService, 'loadInitialZoneOptions').mockResolvedValue(undefined);
-
-        const comp = await harness.navigateByUrl(urlRows, OrchardRowsComponent);
-        await flushHarness(harness);
-
-        comp.openCreatePanel();
-        comp.formRowName.set('Dirty Row Draft X');
-        expect(comp.hasUnsavedChanges()).toBe(true);
-
-        const navPromise = router.navigateByUrl(urlZones);
-        await flushPendingDialog(harness);
-
-        expect(comp.isConfirmDialogOpen()).toBe(true);
-        const visibleDialog = document.querySelector<HTMLElement>(
-          '.p-dialog[role="alertdialog"], .p-confirmdialog',
-        );
-        expect(visibleDialog).not.toBeNull();
-
-        // Click visible Close X button
-        const closeButton = visibleDialog?.querySelector<HTMLElement>(
-          '.p-dialog-close-button, [data-pc-section="closebutton"]',
-        );
-        expect(closeButton).not.toBeNull();
-        const closeNative =
-          closeButton?.tagName === 'BUTTON'
-            ? closeButton
-            : (closeButton?.querySelector('button') ?? closeButton);
-        closeNative?.click();
-
-        const navSuccess = await navPromise;
-        await flushHarness(harness);
-
-        expect(navSuccess).toBe(false);
-        expect(router.url).toBe(urlRows);
-        expect(comp.formRowName()).toBe('Dirty Row Draft X');
-        expect(comp.isConfirmDialogOpen()).toBe(false);
-        expect(windowConfirmSpy).not.toHaveBeenCalled();
-      });
-
-      it('R21-A: should allow navigation and transition to target URL when dirty route navigation is confirmed via visible Accept button', async () => {
-        const windowConfirmSpy = vi.spyOn(window, 'confirm');
-        const harness = await RouterTestingHarness.create();
-        const rowService = TestBed.inject(OrchardRowService);
-        vi.spyOn(rowService, 'loadInitialZoneOptions').mockResolvedValue(undefined);
-
-        const comp = await harness.navigateByUrl(urlRows, OrchardRowsComponent);
-        await flushHarness(harness);
-
-        comp.openCreatePanel();
-        comp.formRowName.set('Dirty Row Draft Accept');
-        expect(comp.hasUnsavedChanges()).toBe(true);
-
-        const navPromise = router.navigateByUrl(urlZones);
-        await flushPendingDialog(harness);
-
-        expect(comp.isConfirmDialogOpen()).toBe(true);
-        const visibleDialog = document.querySelector<HTMLElement>(
-          '.p-dialog[role="alertdialog"], .p-confirmdialog',
-        );
-        expect(visibleDialog).not.toBeNull();
-
-        // Click visible Accept button
-        const acceptButton = visibleDialog?.querySelector<HTMLElement>(
-          '.p-confirmdialog-accept-button, [data-pc-section="acceptbutton"]',
-        );
-        expect(acceptButton).not.toBeNull();
-        const acceptNative =
-          acceptButton?.tagName === 'BUTTON'
-            ? acceptButton
-            : (acceptButton?.querySelector('button') ?? acceptButton);
-        acceptNative?.click();
-
-        const navSuccess = await navPromise;
-        await flushHarness(harness);
-
-        expect(navSuccess).toBe(true);
-        expect(router.url).toBe(urlZones);
-        expect(windowConfirmSpy).not.toHaveBeenCalled();
-      });
-
-      it('R21-A: should block navigation without opening ConfirmDialog when saveState is SAVING_LOCKED (pending write lock)', async () => {
-        const harness = await RouterTestingHarness.create();
-        const rowService = TestBed.inject(OrchardRowService);
-        vi.spyOn(rowService, 'loadInitialZoneOptions').mockResolvedValue(undefined);
-
-        const comp = await harness.navigateByUrl(urlRows, OrchardRowsComponent);
-        await flushHarness(harness);
-
-        comp.openCreatePanel();
-        comp.formRowName.set('Draft Under Save Lock');
-        rowService.setSaveState('SAVING_LOCKED');
-        expect(comp.isSaveLocked()).toBe(true);
-
-        const navSuccess = await router.navigateByUrl(urlZones);
-
-        expect(navSuccess).toBe(false);
-        expect(router.url).toBe(urlRows);
-        expect(comp.isConfirmDialogOpen()).toBe(false);
-      });
-
-      it('R21-A: should abort stale navigation if session changes while ConfirmDialog is open', async () => {
-        const harness = await RouterTestingHarness.create();
-        const rowService = TestBed.inject(OrchardRowService);
-        vi.spyOn(rowService, 'loadInitialZoneOptions').mockResolvedValue(undefined);
-
-        const comp = await harness.navigateByUrl(urlRows, OrchardRowsComponent);
-        await flushHarness(harness);
-
-        comp.openCreatePanel();
-        comp.formRowName.set('Draft Interrupted By Session');
-
-        const navPromise = router.navigateByUrl(urlZones);
-        await flushPendingDialog(harness);
-
-        expect(comp.isConfirmDialogOpen()).toBe(true);
-
-        // Session invalidates while user is deciding
-        mockSessionEpoch.set(2);
-        await flushPendingDialog(harness);
-
-        // Click visible Accept button after invalidation
-        const visibleDialog = document.querySelector<HTMLElement>(
-          '.p-dialog[role="alertdialog"], .p-confirmdialog',
-        );
-        const acceptButton = visibleDialog?.querySelector<HTMLElement>(
-          '.p-confirmdialog-accept-button, [data-pc-section="acceptbutton"]',
-        );
-        const acceptNative =
-          acceptButton?.tagName === 'BUTTON'
-            ? acceptButton
-            : (acceptButton?.querySelector('button') ?? acceptButton);
-        acceptNative?.click();
-
-        const navSuccess = await navPromise;
-        await flushHarness(harness);
-
-        expect(navSuccess).toBe(false);
-        expect(router.url).toBe(urlRows);
-      });
+        expect(successorNav).toBe(true);
+        expect(comp.activeTab()).toBe('zones');
+        expect(router.url).toBe('/orchard/map?mode=zones');
+      } finally {
+        mapRoute.canActivate = originalCanActivate;
+      }
     });
   });
 });

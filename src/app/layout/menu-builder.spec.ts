@@ -70,6 +70,8 @@ describe('menu-builder', () => {
       '/home',
       '/demo',
       '/member-orchards',
+      '/orchard-owners',
+      '/profile',
       '/catalogs/fruit-types',
       '/catalogs/varieties',
       '/catalogs/units',
@@ -77,7 +79,7 @@ describe('menu-builder', () => {
       '/input-campaigns',
       '/output-contracts',
     ]);
-    expect(items).toHaveLength(10);
+    expect(items).toHaveLength(12);
 
     const homeItem = items.find((i) => i.routerLink === '/home');
     expect(homeItem).toBeDefined();
@@ -125,9 +127,10 @@ describe('menu-builder', () => {
     expect(links).toEqual([
       '/home',
       '/demo',
-      ...(memberOrchards ? ['/member-orchards'] : []),
+      ...(memberOrchards ? ['/member-orchards', '/orchard-owners'] : []),
       ...(shared
         ? [
+            '/profile',
             '/catalogs/fruit-types',
             '/catalogs/varieties',
             '/catalogs/units',
@@ -750,12 +753,10 @@ describe('menu-builder', () => {
     });
   });
 
-  describe('buildContextualOrchardMenuItems (UC-033/034/035/068/074/075)', () => {
+  describe('buildContextualOrchardMenuItems (UC-033/034/035/068/074/075/Issue15)', () => {
     const orchardLabels: Record<string, string> = {
       'Orchard Management': 'Quản lý vườn',
-      'Orchard Boundary': 'Ranh giới vườn',
-      'Zone Management': 'Phân vùng',
-      'Planting Rows': 'Luống cây',
+      'Orchard Map Workspace': 'Bản đồ vườn',
       'Orchard Inventory': 'Kho vật tư',
       'Labor Costs': 'Chi phí nhân công',
       'Operational Expenses': 'Chi phí vận hành',
@@ -837,11 +838,9 @@ describe('menu-builder', () => {
       expect(groupItem).toBeDefined();
       expect(groupItem?.id).toBe('orchardManagement');
       expect(groupItem?.label).toBe('Quản lý vườn');
-      expect(groupItem?.items).toHaveLength(8);
+      expect(groupItem?.items).toHaveLength(6);
       expect(groupItem?.items?.map((i) => i.id)).toEqual([
-        'orchardBoundary',
-        'orchardZones',
-        'orchardRows',
+        'orchardMap',
         'orchardInventoryItems',
         'orchardLaborCosts',
         'orchardOperationalExpenses',
@@ -849,27 +848,13 @@ describe('menu-builder', () => {
         'orchardMaterialConsumption',
       ]);
 
-      const boundaryItem = groupItem?.items?.find((i) => i.id === 'orchardBoundary');
-      expect(boundaryItem).toBeDefined();
-      expect(boundaryItem?.label).toBe('Ranh giới vườn');
-      expect(boundaryItem?.routerLink).toBe('/orchard/boundary');
-      expect(boundaryItem?.isMissingContext).toBe(false);
-      expect(boundaryItem?.descId).toBeUndefined();
-
-      const zonesItem = groupItem?.items?.find((i) => i.id === 'orchardZones');
-      expect(zonesItem).toBeDefined();
-      expect(zonesItem?.label).toBe('Phân vùng');
-      expect(zonesItem?.routerLink).toBe('/orchard/zones');
-      expect(zonesItem?.isMissingContext).toBe(false);
-      expect(zonesItem?.descId).toBeUndefined();
-
-      const rowsItem = groupItem?.items?.find((i) => i.id === 'orchardRows');
-      expect(rowsItem).toBeDefined();
-      expect(rowsItem?.label).toBe('Luống cây');
-      expect(rowsItem?.routerLink).toBe('/orchard/rows');
-      expect(rowsItem?.icon).toBe('pi pi-bars');
-      expect(rowsItem?.isMissingContext).toBe(false);
-      expect(rowsItem?.descId).toBeUndefined();
+      const mapItem = groupItem?.items?.find((i) => i.id === 'orchardMap');
+      expect(mapItem).toBeDefined();
+      expect(mapItem?.label).toBe('Bản đồ vườn');
+      expect(mapItem?.routerLink).toBe('/orchard/map');
+      expect(mapItem?.icon).toBe('pi pi-map');
+      expect(mapItem?.isMissingContext).toBe(false);
+      expect(mapItem?.descId).toBeUndefined();
 
       const inventoryItem = groupItem?.items?.find((i) => i.id === 'orchardInventoryItems');
       expect(inventoryItem?.id).toBe('orchardInventoryItems');
@@ -923,22 +908,12 @@ describe('menu-builder', () => {
       });
 
       expect(groupItem).toBeDefined();
-      expect(groupItem?.items).toHaveLength(8);
+      expect(groupItem?.items).toHaveLength(6);
 
-      const boundaryItem = groupItem?.items?.find((i) => i.id === 'orchardBoundary');
-      expect(boundaryItem).toBeDefined();
-      expect(boundaryItem?.routerLink).toBe('/orchard/boundary');
-      expect(boundaryItem?.isMissingContext).toBe(false);
-
-      const zonesItem = groupItem?.items?.find((i) => i.id === 'orchardZones');
-      expect(zonesItem).toBeDefined();
-      expect(zonesItem?.routerLink).toBe('/orchard/zones');
-      expect(zonesItem?.isMissingContext).toBe(false);
-
-      const rowsItem = groupItem?.items?.find((i) => i.id === 'orchardRows');
-      expect(rowsItem).toBeDefined();
-      expect(rowsItem?.routerLink).toBe('/orchard/rows');
-      expect(rowsItem?.isMissingContext).toBe(false);
+      const mapItem = groupItem?.items?.find((i) => i.id === 'orchardMap');
+      expect(mapItem).toBeDefined();
+      expect(mapItem?.routerLink).toBe('/orchard/map');
+      expect(mapItem?.isMissingContext).toBe(false);
 
       const inventoryItem = groupItem?.items?.find((item) => item.id === 'orchardInventoryItems');
       expect(inventoryItem).toBeDefined();
@@ -975,7 +950,7 @@ describe('menu-builder', () => {
       expect(group?.isAncestorActive).toBe(true);
       expect(group?.styleClass).toContain('ancestor-active');
       expect(group?.expanded).toBe(true);
-      expect(group?.items).toHaveLength(8);
+      expect(group?.items).toHaveLength(6);
       expect(group?.items?.filter((item) => item.isCurrentRoute)).toHaveLength(1);
       const inventoryItem = group?.items?.find((item) => item.id === 'orchardInventoryItems');
       expect(inventoryItem?.isCurrentRoute).toBe(true);
@@ -998,40 +973,8 @@ describe('menu-builder', () => {
       expect(group?.expanded).toBe(false);
     });
 
-    it('should mark active contextual child item when isRouteActive matches', () => {
-      const isRouteActive = (path: string) => path === '/orchard/boundary';
-      const groupItem = buildContextualOrchardMenuItems({
-        orchardId: null,
-        userRole: 'OrchardOwner',
-        navLabels: orchardLabels,
-        idScope: 'desktop',
-        isRouteActive,
-      });
-
-      expect(groupItem).toBeDefined();
-      const boundaryItem = groupItem?.items?.find((i) => i.id === 'orchardBoundary');
-      expect(boundaryItem?.isCurrentRoute).toBe(true);
-      expect(boundaryItem?.routerLink).toBe('/orchard/boundary');
-
-      const zonesItem = groupItem?.items?.find((i) => i.id === 'orchardZones');
-      expect(zonesItem?.isCurrentRoute).toBe(false);
-      expect(zonesItem?.routerLink).toBe('/orchard/zones');
-      const inventoryItem = groupItem?.items?.find((item) => item.id === 'orchardInventoryItems');
-      expect(inventoryItem?.isCurrentRoute).toBe(false);
-      const laborCostsItem = groupItem?.items?.find((item) => item.id === 'orchardLaborCosts');
-      expect(laborCostsItem?.isCurrentRoute).toBe(false);
-      const operationalExpensesItem = groupItem?.items?.find(
-        (item) => item.id === 'orchardOperationalExpenses',
-      );
-      expect(operationalExpensesItem?.isCurrentRoute).toBe(false);
-
-      const rowsItem = groupItem?.items?.find((i) => i.id === 'orchardRows');
-      expect(rowsItem?.isCurrentRoute).toBe(false);
-      expect(rowsItem?.routerLink).toBe('/orchard/rows');
-    });
-
-    it('should mark active contextual rows child item when isRouteActive matches /orchard/rows', () => {
-      const isRouteActive = (path: string) => path === '/orchard/rows';
+    it('should mark active contextual child item when isRouteActive matches /orchard/map', () => {
+      const isRouteActive = (path: string) => path === '/orchard/map';
       const groupItem = buildContextualOrchardMenuItems({
         orchardId: null,
         userRole: 'OrchardOwner',
@@ -1043,15 +986,37 @@ describe('menu-builder', () => {
       expect(groupItem).toBeDefined();
       expect(groupItem?.isAncestorActive).toBe(true);
 
-      const boundaryItem = groupItem?.items?.find((i) => i.id === 'orchardBoundary');
-      expect(boundaryItem?.isCurrentRoute).toBe(false);
+      const mapItem = groupItem?.items?.find((i) => i.id === 'orchardMap');
+      expect(mapItem?.isCurrentRoute).toBe(true);
+      expect(mapItem?.routerLink).toBe('/orchard/map');
 
-      const zonesItem = groupItem?.items?.find((i) => i.id === 'orchardZones');
-      expect(zonesItem?.isCurrentRoute).toBe(false);
+      const inventoryItem = groupItem?.items?.find((item) => item.id === 'orchardInventoryItems');
+      expect(inventoryItem?.isCurrentRoute).toBe(false);
+      const laborCostsItem = groupItem?.items?.find((item) => item.id === 'orchardLaborCosts');
+      expect(laborCostsItem?.isCurrentRoute).toBe(false);
+      const operationalExpensesItem = groupItem?.items?.find(
+        (item) => item.id === 'orchardOperationalExpenses',
+      );
+      expect(operationalExpensesItem?.isCurrentRoute).toBe(false);
+    });
 
-      const rowsItem = groupItem?.items?.find((i) => i.id === 'orchardRows');
-      expect(rowsItem?.isCurrentRoute).toBe(true);
-      expect(rowsItem?.routerLink).toBe('/orchard/rows');
+    it('should not mark child as active when route does not match', () => {
+      const isRouteActive = (path: string) => path === '/home';
+      const groupItem = buildContextualOrchardMenuItems({
+        orchardId: null,
+        userRole: 'OrchardOwner',
+        navLabels: orchardLabels,
+        idScope: 'desktop',
+        isRouteActive,
+      });
+
+      expect(groupItem).toBeDefined();
+      expect(groupItem?.isAncestorActive).toBe(false);
+
+      const mapItem = groupItem?.items?.find((i) => i.id === 'orchardMap');
+      expect(mapItem?.isCurrentRoute).toBe(false);
+      const inventoryItem = groupItem?.items?.find((item) => item.id === 'orchardInventoryItems');
+      expect(inventoryItem?.isCurrentRoute).toBe(false);
       const laborCostsItem = groupItem?.items?.find((item) => item.id === 'orchardLaborCosts');
       expect(laborCostsItem?.isCurrentRoute).toBe(false);
       const operationalExpensesItem = groupItem?.items?.find(

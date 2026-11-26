@@ -289,6 +289,7 @@ describe('RoutesRegistry', () => {
 describe('UC-010–013 registry permissions', () => {
   it('restricts orchard pages to representatives and exposes catalog reads to both business roles', () => {
     for (const item of [
+      ROUTES_REGISTRY.orchardOwners,
       ROUTES_REGISTRY.orchards,
       ROUTES_REGISTRY.orchardRegister,
       ROUTES_REGISTRY.orchardDetail,

@@ -485,6 +485,8 @@ describe('http-error.util', () => {
         'Không thể kết nối máy chủ.',
       'An unexpected error occurred.': 'Lỗi không xác định.',
       'Submitted data is invalid.': 'Dữ liệu không hợp lệ.',
+      'Failed to allocate a unique zone code. Please try saving again.':
+        'Không thể cấp phát mã phân vùng duy nhất. Vui lòng thử lưu lại.',
       ' (Trace ID: {{traceId}})': ' (Mã vết: {{traceId}})',
       'Password is required.': 'Mật khẩu là bắt buộc.',
     };
@@ -507,6 +509,16 @@ describe('http-error.util', () => {
         const problem: ProblemDetails = { errorCode: 'User.InvalidCredentials' };
         expect(resolveErrorMessage(problem, 400, translate)).toBe(
           'Tên đăng nhập hoặc mật khẩu không đúng.',
+        );
+      });
+
+      it('should return translated message for Zone.ZoneCodeAllocationFailed with traceId', () => {
+        const problem: ProblemDetails = {
+          errorCode: 'Zone.ZoneCodeAllocationFailed',
+          traceId: 'tr-alloc-1',
+        };
+        expect(resolveErrorMessage(problem, 409, translate)).toBe(
+          'Không thể cấp phát mã phân vùng duy nhất. Vui lòng thử lưu lại. (Mã vết: tr-alloc-1)',
         );
       });
 

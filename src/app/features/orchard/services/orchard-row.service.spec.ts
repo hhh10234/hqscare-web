@@ -431,6 +431,39 @@ describe('OrchardRowService', () => {
       expect(service.saveState()).toBe('SAVE_SUCCESS');
       expect(service.rows()).toHaveLength(1);
     });
+
+    it('should bypass list reload when refreshPolicy is none', async () => {
+      const draft = {
+        rowCode: 'ROW-02',
+        rowName: 'Hàng 02',
+        coordinates: mockLineCoords,
+      };
+
+      const createdDto: PlantingRowDto = {
+        id: 'new-row-id',
+        zoneId: mockZoneId,
+        rowCode: 'ROW-02',
+        rowName: 'Hàng 02',
+        rowLineGeometry: { type: 'LineString', coordinates: mockLineCoords },
+        rowVersion: 'NEW_VER=',
+      };
+
+      const createPromise = service.createRow(mockOrchardId, mockZoneId, draft, undefined, {
+        refreshPolicy: 'none',
+      });
+      expect(service.saveState()).toBe('SAVING_LOCKED');
+
+      const req = httpTesting.expectOne(`/api/orchards/${mockOrchardId}/zones/${mockZoneId}/rows`);
+      expect(req.request.method).toBe('POST');
+      req.flush(createdDto);
+
+      // Verify no subsequent GET is triggered
+      httpTesting.expectNone(`/api/orchards/${mockOrchardId}/zones/${mockZoneId}/rows`);
+
+      const res = await createPromise;
+      expect(res.id).toBe('new-row-id');
+      expect(service.saveState()).toBe('SAVE_SUCCESS');
+    });
   });
 
   describe('updateRow and FarPositions Runtime Guards', () => {
@@ -476,6 +509,45 @@ describe('OrchardRowService', () => {
       expect(service.hasFarPositions()).toBe(true);
       expect(service.farPositions()).toHaveLength(1);
       expect(service.farPositions()[0].distanceMeters).toBe(2.0);
+      expect(service.saveState()).toBe('SAVE_SUCCESS');
+    });
+
+    it('should bypass list reload when refreshPolicy is none on updateRow', async () => {
+      const updateDraft = {
+        rowName: 'Hàng 01 Sửa',
+        coordinates: mockLineCoords,
+        rowVersion: 'ROW_VER_1=',
+      };
+
+      const responseDto: UpdatePlantingRowResponseDto = {
+        id: mockRowId,
+        zoneId: mockZoneId,
+        rowCode: 'ROW-01',
+        rowName: 'Hàng 01 Sửa',
+        rowLineGeometry: { type: 'LineString', coordinates: mockLineCoords },
+        rowVersion: 'ROW_VER_2=',
+        hasFarPositions: false,
+      };
+
+      const updatePromise = service.updateRow(
+        mockOrchardId,
+        mockZoneId,
+        mockRowId,
+        updateDraft,
+        undefined,
+        { refreshPolicy: 'none' },
+      );
+      const req = httpTesting.expectOne(
+        `/api/orchards/${mockOrchardId}/zones/${mockZoneId}/rows/${mockRowId}`,
+      );
+      expect(req.request.method).toBe('PUT');
+      req.flush(responseDto);
+
+      // Verify no reload request
+      httpTesting.expectNone((r) => r.url.includes('/rows') && r.method === 'GET');
+
+      const res = await updatePromise;
+      expect(res.rowVersion).toBe('ROW_VER_2=');
       expect(service.saveState()).toBe('SAVE_SUCCESS');
     });
 
@@ -606,6 +678,30 @@ describe('OrchardRowService', () => {
       await deletePromise;
       expect(service.saveState()).toBe('SAVE_SUCCESS');
       expect(service.pageIndex()).toBe(0);
+    });
+
+    it('should bypass list reload when refreshPolicy is none on deleteRow', async () => {
+      const deletePromise = service.deleteRow(
+        mockOrchardId,
+        mockZoneId,
+        mockRowId,
+        'ROW_VER_1=',
+        undefined,
+        { refreshPolicy: 'none' },
+      );
+      const req = httpTesting.expectOne(
+        (r) =>
+          r.url === `/api/orchards/${mockOrchardId}/zones/${mockZoneId}/rows/${mockRowId}` &&
+          r.params.get('rowVersion') === 'ROW_VER_1=',
+      );
+      expect(req.request.method).toBe('DELETE');
+      req.flush(null);
+
+      // Verify no reload request
+      httpTesting.expectNone((r) => r.url.includes('/rows') && r.method === 'GET');
+
+      await deletePromise;
+      expect(service.saveState()).toBe('SAVE_SUCCESS');
     });
 
     it('should reject deleteRow without firing HTTP DELETE when sessionEpoch has advanced', async () => {

@@ -36,7 +36,8 @@ describe('Orchard contract validation', () => {
       contactInformation: '  ',
     });
     expect(form.valid).toBe(true);
-    expect(registrationPayload(form)).toEqual({
+    expect(registrationPayload(form, 'owner-id')).toEqual({
+      targetOwnerId: 'owner-id',
       orchardCode: 'ORCH-1',
       orchardName: 'Same name',
       address: 'A',
@@ -73,6 +74,6 @@ describe('Orchard contract validation', () => {
     });
     form.controls.approximateArea.setValue('1.23456');
     expect(form.controls.approximateArea.hasError('area')).toBe(true);
-    expect(() => registrationPayload(form)).toThrow('Invalid area');
+    expect(() => registrationPayload(form, 'owner-id')).toThrow('Invalid area');
   });
 });

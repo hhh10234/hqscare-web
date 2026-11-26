@@ -100,6 +100,7 @@ describe('Routing Integration & Layout Shell Separation', () => {
   beforeAll(async () => {
     await import('@features/demo/demo');
     await import('@features/auth/login/login');
+    await import('../../layout/app-layout');
   });
 
   beforeEach(async () => {
@@ -292,20 +293,20 @@ describe('Routing Integration & Layout Shell Separation', () => {
 
     // 1. Go to /auth/login (no layout)
     await router.navigateByUrl('/auth/login');
+    fixture.detectChanges();
     flushPendingTranslations();
     fixture.detectChanges();
     await fixture.whenStable();
-    fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('app-layout')).toBeNull();
     expect(fixture.nativeElement.querySelector('app-login')).toBeTruthy();
 
     // 2. Transition to /demo (shell layout page)
     await router.navigateByUrl('/demo');
+    fixture.detectChanges();
     flushPendingTranslations();
     fixture.detectChanges();
     await fixture.whenStable();
-    fixture.detectChanges();
 
     // 3. AppLayout is remounted
     const layout = fixture.nativeElement.querySelector('app-layout');

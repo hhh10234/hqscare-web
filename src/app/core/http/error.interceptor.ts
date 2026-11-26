@@ -23,6 +23,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { of, throwError } from 'rxjs';
 import { catchError, map, take, timeout } from 'rxjs/operators';
+import { API_ERROR_CODES } from './api-error-codes';
 import {
   createSafeProblemFallback,
   extractProblemDetails,
@@ -240,6 +241,9 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         return throwError(() => err);
       }
 
+      // Public mailbox reset owns its errors and never changes the ambient session.
+      if (pathname === '/api/auth/access-reset/confirm') return throwError(() => err);
+
       // G. Classification for Caller / Presentation Layer
 
       const isPublicAuthEndpoint =
@@ -355,6 +359,25 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
               problem,
             }),
         );
+      }
+
+      // HTTP 404 Not Found
+      if (err.status === 404) {
+        if (
+          req.method === 'GET' &&
+          pathname === '/api/orchardmap' &&
+          problem.errorCode === API_ERROR_CODES.MemberOrchard_NotFoundForOwner
+        ) {
+          return throwError(
+            () =>
+              new HandledHttpError({
+                status: 404,
+                traceId: problem.traceId,
+                errorCode: problem.errorCode,
+                problem,
+              }),
+          );
+        }
       }
 
       // HTTP 409 Conflict

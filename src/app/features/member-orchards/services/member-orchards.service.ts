@@ -1,8 +1,18 @@
+import {
+  usersGetOrchardOwnersPaged,
+  UsersGetOrchardOwnersPaged$Params,
+} from '@api/fn/users/users-get-orchard-owners-paged';
+import {
+  usersCreateOrchardOwner,
+  UsersCreateOrchardOwner$Params,
+} from '@api/fn/users/users-create-orchard-owner';
 import { Injectable, inject } from '@angular/core';
 import { HttpContext } from '@angular/common/http';
 import { Api } from '@api/api';
 import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
 import {
+  CreateOrchardOwnerResponseDto,
+  PaginatedListOfOrchardOwnerDto,
   MemberOrchardDetailDto,
   RegisterMemberOrchardResponseDto,
   PaginatedListOfMemberOrchardDetailDto,
@@ -31,6 +41,30 @@ import {
 @Injectable({ providedIn: 'root' })
 export class MemberOrchardsService {
   private readonly api = inject(Api);
+  /**
+   * Reads owner accounts, optionally restricted to accounts available for assignment.
+   * @param params - Generated pagination and availability query.
+   * @returns {Promise<PaginatedListOfOrchardOwnerDto>} Owner accounts and server pagination.
+   */
+  owners(params: UsersGetOrchardOwnersPaged$Params): Promise<PaginatedListOfOrchardOwnerDto> {
+    return this.api.invoke(
+      usersGetOrchardOwnersPaged,
+      params,
+      new HttpContext().set(FEATURE_FORM_ERRORS, true),
+    );
+  }
+  /**
+   * Creates an independent owner account without assigning an orchard.
+   * @param params - Generated account creation request.
+   * @returns {Promise<CreateOrchardOwnerResponseDto>} The created account, including nullable orchard ID.
+   */
+  createOwner(params: UsersCreateOrchardOwner$Params): Promise<CreateOrchardOwnerResponseDto> {
+    return this.api.invoke(
+      usersCreateOrchardOwner,
+      params,
+      new HttpContext().set(FEATURE_FORM_ERRORS, true),
+    );
+  }
   /**
    * Reads one orchard page using the generated query contract.
    * @param params - Pagination and optional search/status filters.

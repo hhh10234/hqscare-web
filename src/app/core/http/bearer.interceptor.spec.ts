@@ -103,6 +103,13 @@ describe('bearerInterceptor', () => {
     const req5 = httpTesting.expectOne(resetConfirmUrl);
     expect(req5.request.headers.has('Authorization')).toBe(false);
     req5.flush({});
+
+    // UC-009 mailbox link redemption is public: the session of whoever opens the link is never sent.
+    const accessResetUrl = `${environment.apiBaseUrl}/api/auth/access-reset/confirm`;
+    http.post(accessResetUrl, {}).subscribe();
+    const req6 = httpTesting.expectOne(accessResetUrl);
+    expect(req6.request.headers.has('Authorization')).toBe(false);
+    req6.flush({});
   });
 
   it('should attach Bearer header from snapshot for logout request', () => {

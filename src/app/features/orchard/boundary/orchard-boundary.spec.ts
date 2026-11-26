@@ -10,6 +10,7 @@ import { of } from 'rxjs';
 import { Api } from '@api/api';
 import { BoundaryDto } from '@api/models/boundary-dto';
 import { AuthService } from '@core/auth/auth.service';
+import { MapConfigService } from '@core/config/map-config.service';
 import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { MapEditorComponent } from '../map-editor/map-editor';
 import { PolygonCoordinates } from '../models/orchard-geo.model';
@@ -911,84 +912,139 @@ describe('OrchardBoundaryComponent', () => {
     });
 
     it('should preserve boundary draft geometry, ring count, view, and vector features across base map toggle ON/OFF', async () => {
-      await setupTestBed(validOrchardId);
-      vi.spyOn(boundaryService, 'canonicalCoordinates').mockReturnValue(mockCoords);
-      vi.spyOn(boundaryService, 'loadBoundary').mockResolvedValue({
-        coordinates: mockCoords,
-        isConfigured: true,
-        rowVersion: 'VER1=',
-      });
-      await flushInit();
+      const fakeApiKey = 'test-fake-key-12345';
+      const tileTemplate = `https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.png?key=${fakeApiKey}`;
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation((input: string | URL | Request) => {
+          const urlStr =
+            typeof input === 'string'
+              ? input
+              : input instanceof Request
+                ? input.url
+                : input.toString();
+          if (urlStr === '/config/map-config.json') {
+            return Promise.resolve(
+              new Response(JSON.stringify({ maptilerApiKey: fakeApiKey }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              }),
+            );
+          }
+          if (
+            urlStr === `https://api.maptiler.com/tiles/satellite-v2/tiles.json?key=${fakeApiKey}`
+          ) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  tiles: [tileTemplate],
+                  minzoom: 0,
+                  maxzoom: 20,
+                  tileSize: 512,
+                  attribution: '© MapTiler © OpenStreetMap contributors',
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+              ),
+            );
+          }
+          if (
+            urlStr.startsWith('https://api.maptiler.com/tiles/satellite-v2/') &&
+            urlStr.endsWith(`.png?key=${fakeApiKey}`)
+          ) {
+            return Promise.resolve(
+              new Response(new Uint8Array([0]), {
+                status: 200,
+                headers: { 'Content-Type': 'image/png' },
+              }),
+            );
+          }
+          return Promise.reject(new Error(`Fail-closed unexpected fetch URL in test: ${urlStr}`));
+        });
 
-      const mapEditorDe = fixture.debugElement.query(By.directive(MapEditorComponent));
-      expect(mapEditorDe).toBeTruthy();
-      const mapEditor = mapEditorDe.componentInstance;
-      if (!(mapEditor instanceof MapEditorComponent)) {
-        throw new Error('Expected mapEditor to be MapEditorComponent');
+      try {
+        await setupTestBed(validOrchardId);
+        vi.spyOn(boundaryService, 'canonicalCoordinates').mockReturnValue(mockCoords);
+        vi.spyOn(boundaryService, 'loadBoundary').mockResolvedValue({
+          coordinates: mockCoords,
+          isConfigured: true,
+          rowVersion: 'VER1=',
+        });
+        await flushInit();
+        await TestBed.inject(MapConfigService).reload();
+        fixture.detectChanges();
+
+        const mapEditorDe = fixture.debugElement.query(By.directive(MapEditorComponent));
+        expect(mapEditorDe).toBeTruthy();
+        const mapEditor = mapEditorDe.componentInstance;
+        if (!(mapEditor instanceof MapEditorComponent)) {
+          throw new Error('Expected mapEditor to be MapEditorComponent');
+        }
+
+        expect(component.draftCoordinates()).toEqual(mockCoords);
+        expect(component.vertexCount()).toBe(4);
+        expect(mapEditor.isTilesEnabled()).toBe(false);
+
+        const initialMap = Reflect.get(mapEditor, 'mapInstance');
+        expect(initialMap).toBeTruthy();
+        const initialView = initialMap.getView();
+        expect(initialView).toBeTruthy();
+        const initialVectorLayer = Reflect.get(mapEditor, 'vectorLayer');
+        expect(initialVectorLayer).toBeTruthy();
+        const initialVectorSource = Reflect.get(mapEditor, 'vectorSource');
+        expect(initialVectorSource).toBeTruthy();
+        const initialFeature = initialVectorSource.getFeatures()[0];
+        expect(initialFeature).toBeTruthy();
+        const initialCoords = component.draftCoordinates();
+
+        // Native click base map toggle button -> opens privacy dialog
+        const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
+        expect(toggleBtn).toBeTruthy();
+        toggleBtn.click();
+        fixture.detectChanges();
+        expect(mapEditor.showTilePrivacyNotice()).toBe(true);
+
+        // Native click Enable button inside dialog
+        const dialogButtons: HTMLButtonElement[] = Array.from(
+          document.querySelectorAll('.p-dialog-footer button, .p-dialog button'),
+        );
+        const enableBtn = dialogButtons.find(
+          (btn) =>
+            btn.textContent?.includes('Enable') ||
+            btn.textContent?.includes('Kích hoạt') ||
+            btn.classList.contains('p-button-primary'),
+        );
+        expect(enableBtn).toBeTruthy();
+        enableBtn?.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(mapEditor.isTilesEnabled()).toBe(true);
+        expect(Reflect.get(mapEditor, 'mapInstance')).toBe(initialMap);
+        expect(initialMap.getView()).toBe(initialView);
+        expect(Reflect.get(mapEditor, 'vectorLayer')).toBe(initialVectorLayer);
+        expect(Reflect.get(mapEditor, 'vectorSource')).toBe(initialVectorSource);
+        expect(initialVectorSource.getFeatures()[0]).toBe(initialFeature);
+        expect(component.draftCoordinates()).toEqual(initialCoords);
+        expect(component.vertexCount()).toBe(4);
+        expect(component.holeCount()).toBe(0);
+
+        // Native click toggle button to turn OFF
+        toggleBtn.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(mapEditor.isTilesEnabled()).toBe(false);
+        expect(Reflect.get(mapEditor, 'mapInstance')).toBe(initialMap);
+        expect(initialMap.getView()).toBe(initialView);
+        expect(Reflect.get(mapEditor, 'vectorLayer')).toBe(initialVectorLayer);
+        expect(Reflect.get(mapEditor, 'vectorSource')).toBe(initialVectorSource);
+        expect(initialVectorSource.getFeatures()[0]).toBe(initialFeature);
+        expect(component.draftCoordinates()).toEqual(initialCoords);
+        expect(component.vertexCount()).toBe(4);
+        expect(component.holeCount()).toBe(0);
+      } finally {
+        fetchSpy.mockRestore();
       }
-
-      expect(component.draftCoordinates()).toEqual(mockCoords);
-      expect(component.vertexCount()).toBe(4);
-      expect(mapEditor.isTilesEnabled()).toBe(false);
-
-      const initialMap = Reflect.get(mapEditor, 'mapInstance');
-      expect(initialMap).toBeTruthy();
-      const initialView = initialMap.getView();
-      expect(initialView).toBeTruthy();
-      const initialVectorLayer = Reflect.get(mapEditor, 'vectorLayer');
-      expect(initialVectorLayer).toBeTruthy();
-      const initialVectorSource = Reflect.get(mapEditor, 'vectorSource');
-      expect(initialVectorSource).toBeTruthy();
-      const initialFeature = initialVectorSource.getFeatures()[0];
-      expect(initialFeature).toBeTruthy();
-      const initialCoords = component.draftCoordinates();
-
-      // Native click base map toggle button -> opens privacy dialog
-      const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
-      expect(toggleBtn).toBeTruthy();
-      toggleBtn.click();
-      fixture.detectChanges();
-      expect(mapEditor.showTilePrivacyNotice()).toBe(true);
-
-      // Native click Enable button inside dialog
-      const dialogButtons: HTMLButtonElement[] = Array.from(
-        document.querySelectorAll('.p-dialog-footer button, .p-dialog button'),
-      );
-      const enableBtn = dialogButtons.find(
-        (btn) =>
-          btn.textContent?.includes('Enable') ||
-          btn.textContent?.includes('Kích hoạt') ||
-          btn.classList.contains('p-button-primary'),
-      );
-      expect(enableBtn).toBeTruthy();
-      enableBtn?.click();
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(mapEditor.isTilesEnabled()).toBe(true);
-      expect(Reflect.get(mapEditor, 'mapInstance')).toBe(initialMap);
-      expect(initialMap.getView()).toBe(initialView);
-      expect(Reflect.get(mapEditor, 'vectorLayer')).toBe(initialVectorLayer);
-      expect(Reflect.get(mapEditor, 'vectorSource')).toBe(initialVectorSource);
-      expect(initialVectorSource.getFeatures()[0]).toBe(initialFeature);
-      expect(component.draftCoordinates()).toEqual(initialCoords);
-      expect(component.vertexCount()).toBe(4);
-      expect(component.holeCount()).toBe(0);
-
-      // Native click toggle button to turn OFF
-      toggleBtn.click();
-      fixture.detectChanges();
-      await fixture.whenStable();
-
-      expect(mapEditor.isTilesEnabled()).toBe(false);
-      expect(Reflect.get(mapEditor, 'mapInstance')).toBe(initialMap);
-      expect(initialMap.getView()).toBe(initialView);
-      expect(Reflect.get(mapEditor, 'vectorLayer')).toBe(initialVectorLayer);
-      expect(Reflect.get(mapEditor, 'vectorSource')).toBe(initialVectorSource);
-      expect(initialVectorSource.getFeatures()[0]).toBe(initialFeature);
-      expect(component.draftCoordinates()).toEqual(initialCoords);
-      expect(component.vertexCount()).toBe(4);
-      expect(component.holeCount()).toBe(0);
     });
 
     it('should bind authoritative initial fit properties and side panel state to map editor', async () => {

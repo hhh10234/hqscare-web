@@ -8,14 +8,13 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { ResetOrchardOwnerAccessRequest } from '../../models/reset-orchard-owner-access-request';
-import { ResetOrchardOwnerAccessResponseDto } from '../../models/reset-orchard-owner-access-response-dto';
 
 export interface UsersResetOrchardOwnerAccess$Params {
   id: string;
       body: ResetOrchardOwnerAccessRequest
 }
 
-export function usersResetOrchardOwnerAccess(http: HttpClient, rootUrl: string, params: UsersResetOrchardOwnerAccess$Params, context?: HttpContext): Observable<StrictHttpResponse<ResetOrchardOwnerAccessResponseDto>> {
+export function usersResetOrchardOwnerAccess(http: HttpClient, rootUrl: string, params: UsersResetOrchardOwnerAccess$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, usersResetOrchardOwnerAccess.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -23,11 +22,11 @@ export function usersResetOrchardOwnerAccess(http: HttpClient, rootUrl: string, 
   }
 
   return http.request(
-    rb.build({ responseType: 'json', accept: 'application/json', context })
+    rb.build({ responseType: 'text', accept: '*/*', context })
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<ResetOrchardOwnerAccessResponseDto>;
+      return (r as HttpResponse<any>).clone({ body: undefined }) as StrictHttpResponse<void>;
     })
   );
 }

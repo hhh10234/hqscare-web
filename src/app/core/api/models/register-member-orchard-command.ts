@@ -7,4 +7,5 @@ export interface RegisterMemberOrchardCommand {
   contactInformation: (string | null);
   orchardCode: string;
   orchardName: string;
+  targetOwnerId: string;
 }
