@@ -1,0 +1,40 @@
+@if (hasActiveAlerts()) {
+  <section class="flex flex-col gap-2 mb-6" [attr.aria-label]="'Quality Alerts' | translate">
+    @if (hasUnknownCost()) {
+      <p-message
+        severity="warn"
+        styleClass="w-full text-sm data-alert-unknown-cost"
+        [text]="'Operational cost contains unrecorded or unknown items.' | translate"
+      />
+    }
+
+    @if (hasUnrecordedLaborCost()) {
+      <p-message
+        severity="warn"
+        styleClass="w-full text-sm data-alert-unrecorded-labor"
+        [text]="
+          'Unrecorded labor cost tasks: {{count}}'
+            | translate: { count: unrecordedLaborTasksCount() }
+        "
+      />
+    }
+
+    @if (isInconsistentAttribution()) {
+      <p-message
+        severity="error"
+        styleClass="w-full text-sm data-alert-inconsistent-attribution"
+        [text]="'Cost attribution is inconsistent across records.' | translate"
+      />
+    }
+
+    @if (inventoryShortagesCount() > 0) {
+      <p-message
+        severity="warn"
+        styleClass="w-full text-sm data-alert-inventory-shortages"
+        [text]="
+          'Inventory shortage items: {{count}}' | translate: { count: inventoryShortagesCount() }
+        "
+      />
+    }
+  </section>
+}

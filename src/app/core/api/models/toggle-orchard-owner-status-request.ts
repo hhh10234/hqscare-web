@@ -5,9 +5,9 @@ export interface ToggleOrchardOwnerStatusRequest {
   isActive: boolean;
 
   /**
-   * Required when isActive is false; optional when activating an account.
+   * Required for both activation and deactivation; must not be blank.
    */
-  reason?: (string | null);
+  reason: string;
 
   /**
    * Base64-encoded concurrency token

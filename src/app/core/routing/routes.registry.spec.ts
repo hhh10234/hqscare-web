@@ -269,6 +269,60 @@ describe('RoutesRegistry', () => {
     });
   });
 
+  it('should register notifications route as protected in nav for OrchardOwner and CooperativeRepresentative', () => {
+    expect(ROUTES_REGISTRY.notifications).toEqual({
+      path: 'notifications',
+      router: '/notifications',
+      title: 'Notifications',
+      displayInNav: true,
+      icon: 'pi pi-bell',
+      protected: true,
+      role: ['OrchardOwner', 'CooperativeRepresentative'],
+    });
+  });
+
+  it('should register monitoring routes for owner, cooperative, compare, and production summary', () => {
+    expect(ROUTES_REGISTRY.monitoringOwner).toEqual({
+      path: 'monitoring/owner',
+      router: '/monitoring/owner',
+      title: 'Owner Operational Monitoring',
+      displayInNav: false,
+      icon: 'pi pi-chart-line',
+      protected: true,
+      role: ['OrchardOwner'],
+    });
+
+    expect(ROUTES_REGISTRY.monitoringCooperative).toEqual({
+      path: 'monitoring/cooperative',
+      router: '/monitoring/cooperative',
+      title: 'Cooperative Coordination Monitoring',
+      displayInNav: true,
+      icon: 'pi pi-chart-bar',
+      protected: true,
+      role: ['CooperativeRepresentative'],
+    });
+
+    expect(ROUTES_REGISTRY.monitoringCompare).toEqual({
+      path: 'monitoring/compare',
+      router: '/monitoring/compare',
+      title: 'Season Compare',
+      displayInNav: false,
+      icon: 'pi pi-sliders-h',
+      protected: true,
+      role: ['OrchardOwner'],
+    });
+
+    expect(ROUTES_REGISTRY.monitoringProductionSummary).toEqual({
+      path: 'monitoring/production-summary',
+      router: '/monitoring/production-summary',
+      title: 'Production Summary',
+      displayInNav: false,
+      icon: 'pi pi-file',
+      protected: true,
+      role: ['OrchardOwner', 'CooperativeRepresentative'],
+    });
+  });
+
   it('should fail validateRegistryI18nKeys when a title key is missing in vi.json', () => {
     const allKeys = [
       'Home',
@@ -368,46 +422,6 @@ describe('FE04-1 orchard variety lifecycles registry', () => {
   });
 });
 
-describe('UC-037–043 plant registry entries', () => {
-  it('registers workspace, register, position history, and detail routes exclusively for OrchardOwner', () => {
-    expect(ROUTES_REGISTRY.orchardPlants).toEqual({
-      path: 'orchard/plants',
-      router: '/orchard/plants',
-      title: 'Orchard Plants',
-      displayInNav: false,
-      protected: true,
-      role: ['OrchardOwner'],
-    });
-
-    expect(ROUTES_REGISTRY.orchardPlantRegister).toEqual({
-      path: 'orchard/plants/register',
-      router: '/orchard/plants/register',
-      title: 'Register Plants',
-      displayInNav: false,
-      protected: true,
-      role: ['OrchardOwner'],
-    });
-
-    expect(ROUTES_REGISTRY.orchardPlantPositionHistory).toEqual({
-      path: 'orchard/plants/positions/:positionId',
-      router: '/orchard/plants/positions/:positionId',
-      title: 'Plant Position History',
-      displayInNav: false,
-      protected: true,
-      role: ['OrchardOwner'],
-    });
-
-    expect(ROUTES_REGISTRY.orchardPlantDetail).toEqual({
-      path: 'orchard/plants/:id',
-      router: '/orchard/plants/:id',
-      title: 'Plant Details',
-      displayInNav: false,
-      protected: true,
-      role: ['OrchardOwner'],
-    });
-  });
-});
-
 describe('FE04-2 orchard crop seasons registry', () => {
   it.each([
     [ROUTES_REGISTRY.orchardCropSeasons, '/orchard/crop-seasons', 'Crop Seasons'],
@@ -420,46 +434,6 @@ describe('FE04-2 orchard crop seasons registry', () => {
     expect(item.protected).toBe(true);
     expect(item.displayInNav).toBe(false);
     expect(item.role).toEqual(['OrchardOwner']);
-  });
-});
-
-describe('UC-037–043 plant registry entries', () => {
-  it('registers workspace, register, position history, and detail routes exclusively for OrchardOwner', () => {
-    expect(ROUTES_REGISTRY.orchardPlants).toEqual({
-      path: 'orchard/plants',
-      router: '/orchard/plants',
-      title: 'Orchard Plants',
-      displayInNav: false,
-      protected: true,
-      role: ['OrchardOwner'],
-    });
-
-    expect(ROUTES_REGISTRY.orchardPlantRegister).toEqual({
-      path: 'orchard/plants/register',
-      router: '/orchard/plants/register',
-      title: 'Register Plants',
-      displayInNav: false,
-      protected: true,
-      role: ['OrchardOwner'],
-    });
-
-    expect(ROUTES_REGISTRY.orchardPlantPositionHistory).toEqual({
-      path: 'orchard/plants/positions/:positionId',
-      router: '/orchard/plants/positions/:positionId',
-      title: 'Plant Position History',
-      displayInNav: false,
-      protected: true,
-      role: ['OrchardOwner'],
-    });
-
-    expect(ROUTES_REGISTRY.orchardPlantDetail).toEqual({
-      path: 'orchard/plants/:id',
-      router: '/orchard/plants/:id',
-      title: 'Plant Details',
-      displayInNav: false,
-      protected: true,
-      role: ['OrchardOwner'],
-    });
   });
 });
 

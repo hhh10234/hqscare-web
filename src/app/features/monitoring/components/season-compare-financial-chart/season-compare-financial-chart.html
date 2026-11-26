@@ -1,0 +1,174 @@
+<div
+  class="rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-0 dark:bg-surface-900 p-4 shadow-sm space-y-4"
+>
+  <div
+    class="flex items-center justify-between pb-2 border-b border-surface-200 dark:border-surface-700"
+  >
+    <div>
+      <h3 class="text-base font-semibold text-surface-900 dark:text-surface-0 m-0">
+        {{ 'Financial Comparison' | translate }} (VND)
+      </h3>
+      <span class="text-xs text-surface-500">
+        {{ 'Revenue, estimated operational cost, and margin across seasons' | translate }}
+      </span>
+    </div>
+  </div>
+
+  <!-- FE07-045 Fail-Closed Inconsistent Cost Attribution Warning -->
+  @if (hasInconsistentAttribution()) {
+    <div
+      class="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 rounded-lg flex items-start gap-2 data-inconsistent-attribution-warning"
+    >
+      <i class="pi pi-exclamation-triangle text-amber-600 dark:text-amber-400 mt-0.5 text-sm"></i>
+      <p class="text-xs text-amber-800 dark:text-amber-300 m-0">
+        {{
+          'Cost breakdown cannot be reliably displayed due to inconsistent cost attribution.'
+            | translate
+        }}
+      </p>
+    </div>
+  }
+
+  @if (seasons().length === 0) {
+    <div class="py-8 text-center text-sm text-surface-500">
+      {{ 'Select seasons to visualize financial comparison.' | translate }}
+    </div>
+  } @else {
+    <!-- Pure SVG Grouped Bar Visualization - Responsive on 375px and wider -->
+    <div class="w-full overflow-x-auto relative">
+      <svg
+        class="w-full h-auto min-w-0 max-w-full"
+        viewBox="0 0 600 240"
+        preserveAspectRatio="xMidYMid meet"
+        role="region"
+        [attr.aria-label]="'Financial Comparison Chart' | translate"
+      >
+        <!-- Horizontal Gridlines & Y-Axis Labels -->
+        @for (grid of yGridlines(); track grid.y) {
+          <line
+            x1="70"
+            [attr.y1]="grid.y"
+            x2="570"
+            [attr.y2]="grid.y"
+            stroke="currentColor"
+            [class]="
+              grid.isZero
+                ? 'text-surface-400 dark:text-surface-500'
+                : 'text-surface-200 dark:text-surface-700'
+            "
+            [attr.stroke-dasharray]="grid.isZero ? null : '3 3'"
+            [attr.stroke-width]="grid.isZero ? 1.5 : 1"
+          />
+          <text
+            x="65"
+            [attr.y]="grid.y + 4"
+            text-anchor="end"
+            [class]="
+              grid.isZero
+                ? 'text-[10px] fill-surface-700 dark:fill-surface-200 font-bold font-mono'
+                : 'text-[10px] fill-surface-400 font-mono'
+            "
+          >
+            {{ grid.label }}
+          </text>
+        }
+
+        <!-- Zero baseline -->
+        <line
+          x1="70"
+          [attr.y1]="zeroBaselineY()"
+          x2="570"
+          [attr.y2]="zeroBaselineY()"
+          stroke="currentColor"
+          class="text-surface-400 dark:text-surface-500"
+          stroke-width="1.5"
+        />
+
+        <!-- Metric Groups & Bars -->
+        @for (group of metricGroups(); track group.label) {
+          <g>
+            @for (bar of group.bars; track bar.seasonId) {
+              <rect
+                [attr.x]="bar.x"
+                [attr.y]="bar.y"
+                [attr.width]="bar.width"
+                [attr.height]="bar.height"
+                [attr.fill]="bar.color"
+                rx="2"
+                class="transition-opacity hover:opacity-85 cursor-pointer focus:outline-none focus:stroke-primary-500"
+                tabindex="0"
+                role="graphics-symbol"
+                [attr.aria-label]="group.label + ' - ' + bar.seasonName + ': ' + bar.formattedValue"
+                (mouseenter)="showTooltip(bar, group.label)"
+                (mouseleave)="hideTooltip()"
+                (focus)="showTooltip(bar, group.label)"
+                (blur)="hideTooltip()"
+              >
+                <title>
+                  {{ group.label | translate }} - {{ bar.seasonName }}: {{ bar.formattedValue }}
+                </title>
+              </rect>
+            }
+
+            <!-- Group Label below baseline -->
+            <text
+              [attr.x]="
+                group.bars.length
+                  ? (group.bars[0].x + group.bars[group.bars.length - 1].x + group.bars[0].width) /
+                    2
+                  : 0
+              "
+              y="228"
+              text-anchor="middle"
+              class="text-[11px] font-semibold fill-surface-700 dark:fill-surface-200"
+            >
+              {{ group.label | translate }}
+            </text>
+          </g>
+        }
+
+        <!-- Interactive Tooltip Overlay -->
+        @if (activeTooltip(); as tip) {
+          <g class="pointer-events-none">
+            <rect
+              [attr.x]="tip.x - 70"
+              [attr.y]="tip.y - 20"
+              width="140"
+              height="22"
+              rx="4"
+              fill="rgba(15, 23, 42, 0.92)"
+            />
+            <text
+              [attr.x]="tip.x"
+              [attr.y]="tip.y - 5"
+              text-anchor="middle"
+              fill="#ffffff"
+              class="text-[10px] font-medium"
+            >
+              {{ tip.seasonName }}: {{ tip.formattedValue }}
+            </text>
+          </g>
+        }
+      </svg>
+    </div>
+
+    <!-- Season Legend Bar with Stable Entity Colors & Non-color Badges -->
+    <div
+      class="flex flex-wrap items-center justify-center gap-4 pt-3 border-t border-surface-200 dark:border-surface-700"
+    >
+      @for (season of seasons(); track season.cropSeasonId; let idx = $index) {
+        <div class="flex items-center gap-2 text-xs">
+          <span
+            class="px-1.5 py-0.5 rounded text-[10px] font-bold font-mono text-white flex-shrink-0"
+            [style.backgroundColor]="getSeasonColor(season.cropSeasonId)"
+          >
+            {{ getSeasonBadge(season.cropSeasonId) }}
+          </span>
+          <span class="font-medium text-surface-900 dark:text-surface-0">
+            {{ season.seasonName }}
+          </span>
+        </div>
+      }
+    </div>
+  }
+</div>

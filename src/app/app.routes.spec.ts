@@ -439,6 +439,10 @@ describe('AppRoutes', () => {
       for (const r of meReqs) {
         r.flush({ username: 'testuser', role: 'OrchardOwner' });
       }
+      const dashReqs = httpTesting.match((r) => r.url.includes('/api/dashboards/'));
+      for (const r of dashReqs) {
+        r.flush({});
+      }
       httpTesting.verify();
     }
     TestBed.resetTestingModule();
@@ -1387,6 +1391,28 @@ describe('AppRoutes', () => {
     expect(TestBed.inject(Router).url).toBe(`/orchard/variety-lifecycles/${detailId}`);
   });
 
+  it('should permit OrchardOwner navigating to monitoring owner inside AppLayout', async () => {
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('OrchardOwner');
+
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/monitoring/owner');
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    const dashReqs = httpTesting.match((r) => r.url.includes('/api/dashboards/'));
+    for (const r of dashReqs) {
+      r.flush({});
+    }
+
+    expect(component).toBeInstanceOf(AppLayout);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/monitoring/owner');
+  });
+
   it('should redirect anonymous user navigating to /orchard/crop-seasons/create to /auth/login and Admin to /403', async () => {
     authServiceMock.sessionState.set('anonymous');
     authServiceMock.role.set(null);
@@ -1714,5 +1740,39 @@ describe('AppRoutes', () => {
         req.flush({});
       }
     }
+  });
+
+  it('should redirect anonymous user navigating to monitoring owner to /auth/login with returnUrl', async () => {
+    authServiceMock.sessionState.set('anonymous');
+    authServiceMock.role.set(null);
+
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/monitoring/owner', Login);
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(Login);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/auth/login?returnUrl=%2Fmonitoring%2Fowner');
+  });
+
+  it('should redirect unauthorized role navigating to monitoring owner to /403', async () => {
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('Admin');
+
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/monitoring/owner', Forbidden);
+
+    const reqs = httpTesting.match('/i18n/vi.json');
+    for (const r of reqs) {
+      r.flush(mockTranslations);
+    }
+
+    expect(component).toBeInstanceOf(Forbidden);
+    const router = TestBed.inject(Router);
+    expect(router.url).toBe('/403');
   });
 });
