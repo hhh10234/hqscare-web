@@ -5,8 +5,4 @@ import { CropSeasonGradeDistributionDto } from '../models/crop-season-grade-dist
 export interface CropSeasonYieldComparisonDto {
   gradeDistributions: Array<CropSeasonGradeDistributionDto>;
   totalActualYieldKg: number;
-  totalGradeAKg: number;
-  totalGradeBKg: number;
-  totalGradeCKg: number;
-  totalRejectedKg: number;
 }

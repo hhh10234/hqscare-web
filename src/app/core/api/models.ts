@@ -242,6 +242,7 @@ export type { SafeProductionSummaryGradeItemDto } from './models/safe-production
 export type { SafeRecordDetailDto } from './models/safe-record-detail-dto';
 export type { SafeSeasonProductionSummaryDetailDto } from './models/safe-season-production-summary-detail-dto';
 export type { SafeSupplementaryRequestDetailDto } from './models/safe-supplementary-request-detail-dto';
+export type { SafeTaskResourceDetailDto } from './models/safe-task-resource-detail-dto';
 export type { SeasonalStageDto } from './models/seasonal-stage-dto';
 export type { SeasonProductionSummaryDto } from './models/season-production-summary-dto';
 export type { SeasonProductionSummaryGradeItemDto } from './models/season-production-summary-grade-item-dto';
