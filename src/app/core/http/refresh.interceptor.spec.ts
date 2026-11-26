@@ -135,6 +135,14 @@ describe('refreshInterceptor', () => {
     const req3 = httpTesting.expectOne(resetConfirmUrl);
     req3.flush({}, { status: 401, statusText: 'Unauthorized' });
 
+    const accessResetUrl = `${environment.apiBaseUrl}/api/auth/access-reset/confirm`;
+    http.post(accessResetUrl, {}).subscribe({
+      error: () => {
+        // Expected: an invalid link must not trigger session refresh.
+      },
+    });
+    httpTesting.expectOne(accessResetUrl).flush({}, { status: 401, statusText: 'Unauthorized' });
+
     expect(authServiceMock.refreshToken).not.toHaveBeenCalled();
   });
 

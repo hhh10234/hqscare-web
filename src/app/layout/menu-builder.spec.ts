@@ -71,15 +71,17 @@ describe('menu-builder', () => {
       '/demo',
       '/member-orchards',
       '/orchard-owners',
+      '/profile',
       '/catalogs/fruit-types',
       '/catalogs/varieties',
       '/catalogs/units',
       '/input-products',
       '/input-campaigns',
+      '/output-contracts',
       '/monitoring/cooperative',
       '/notifications',
     ]);
-    expect(items).toHaveLength(12);
+    expect(items).toHaveLength(14);
 
     const homeItem = items.find((i) => i.routerLink === '/home');
     expect(homeItem).toBeDefined();
@@ -130,15 +132,20 @@ describe('menu-builder', () => {
       ...(memberOrchards ? ['/member-orchards', '/orchard-owners'] : []),
       ...(shared
         ? [
+            '/profile',
             '/catalogs/fruit-types',
             '/catalogs/varieties',
             '/catalogs/units',
             '/input-products',
             '/input-campaigns',
-            ...(userRole === 'CooperativeRepresentative' ? ['/monitoring/cooperative'] : []),
-            '/notifications',
           ]
         : []),
+      ...(memberOrchards ? ['/output-contracts'] : []),
+      ...(userRole === 'OrchardOwner'
+        ? ['/supply-requests', '/my-delivery-lots', '/my-supply-contributions']
+        : []),
+      ...(userRole === 'CooperativeRepresentative' ? ['/monitoring/cooperative'] : []),
+      ...(shared ? ['/notifications'] : []),
     ]);
     expect(items.some((item) => item.id === 'orchardManagement')).toBe(ownerGroup);
     const analysis = analyzeActiveRoute(

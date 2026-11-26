@@ -111,6 +111,15 @@ export class ProfileService implements OnDestroy {
   }
 
   /**
+   * Refetches the shared profile projection for the active session, e.g. after the user edits it.
+   * Does nothing while the session is not authenticated.
+   */
+  reload(): void {
+    if (this.authService.sessionState() !== 'authenticated') return;
+    this.fetchProfileForEpoch(this.authService.sessionEpoch());
+  }
+
+  /**
    * Dispatches an HTTP request to fetch profile data for the specified target epoch.
    * Cancels any currently pending subscription before initiating a new request.
    *
