@@ -1,0 +1,171 @@
+<div
+  class="rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-0 dark:bg-surface-900 p-4 shadow-sm space-y-4"
+>
+  <div
+    class="flex items-center justify-between pb-2 border-b border-surface-200 dark:border-surface-700"
+  >
+    <div>
+      <h3 class="text-base font-semibold text-surface-900 dark:text-surface-0 m-0">
+        {{ 'Yield Comparison' | translate }} (kg)
+      </h3>
+      <span class="text-xs text-surface-500">
+        {{ 'Total actual yield by season' | translate }}
+      </span>
+    </div>
+  </div>
+
+  @if (bars().length === 0) {
+    <div class="py-8 text-center text-sm text-surface-500">
+      {{ 'Select seasons to visualize yield comparison.' | translate }}
+    </div>
+  } @else {
+    <!-- Pure SVG Grouped Bar Visualization - Responsive on 375px and wider -->
+    <div class="w-full overflow-x-auto">
+      <svg
+        class="w-full h-auto min-w-0 max-w-full"
+        viewBox="0 0 600 240"
+        preserveAspectRatio="xMidYMid meet"
+        role="region"
+        [attr.aria-label]="'Yield Comparison Chart' | translate"
+      >
+        <!-- Horizontal Gridlines & Y-Axis Labels -->
+        @for (grid of yGridlines(); track grid.y) {
+          <line
+            x1="55"
+            [attr.y1]="grid.y"
+            x2="570"
+            [attr.y2]="grid.y"
+            stroke="currentColor"
+            class="text-surface-200 dark:text-surface-700"
+            stroke-dasharray="3 3"
+          />
+          <text
+            x="50"
+            [attr.y]="grid.y + 4"
+            text-anchor="end"
+            class="text-[10px] fill-surface-400 font-mono"
+          >
+            {{ grid.label }}
+          </text>
+        }
+
+        <!-- X Axis baseline -->
+        <line
+          x1="55"
+          y1="200"
+          x2="570"
+          y2="200"
+          stroke="currentColor"
+          class="text-surface-300 dark:text-surface-600"
+          stroke-width="1.5"
+        />
+
+        <!-- Season Bars -->
+        @for (bar of bars(); track bar.seasonId) {
+          <g class="cursor-pointer group">
+            <!-- Main Yield Bar with focus and hover tooltip support -->
+            <rect
+              [attr.x]="bar.x"
+              [attr.y]="bar.y"
+              [attr.width]="bar.width"
+              [attr.height]="bar.height"
+              [attr.fill]="bar.color"
+              rx="4"
+              class="transition-opacity hover:opacity-85 focus:outline-none focus:stroke-primary-500"
+              tabindex="0"
+              role="graphics-symbol"
+              [attr.aria-label]="bar.badge + ': ' + bar.seasonName + ': ' + bar.formattedValue"
+              (mouseenter)="showTooltip(bar)"
+              (mouseleave)="hideTooltip()"
+              (focus)="showTooltip(bar)"
+              (blur)="hideTooltip()"
+            >
+              <!-- Native SVG title inside focusable rect for screen readers & native focus/hover -->
+              <title>{{ bar.badge }}: {{ bar.seasonName }} - {{ bar.formattedValue }}</title>
+            </rect>
+
+            <!-- Top Value Label (for bar width >= 24) -->
+            @if (bar.width >= 24) {
+              <text
+                [attr.x]="bar.x + bar.width / 2"
+                [attr.y]="bar.y - 6"
+                text-anchor="middle"
+                class="text-[10px] font-semibold fill-surface-900 dark:fill-surface-0 font-mono"
+              >
+                {{ bar.formattedValue }}
+              </text>
+            }
+
+            <!-- Bottom Season Label / Badge -->
+            <text
+              [attr.x]="bar.x + bar.width / 2"
+              y="218"
+              text-anchor="middle"
+              class="text-[10px] font-medium fill-surface-600 dark:fill-surface-300 truncate"
+            >
+              {{ bar.axisLabel }}
+            </text>
+          </g>
+        }
+
+        <!-- Interactive Tooltip Overlay on Hover & Keyboard Focus -->
+        @if (activeTooltip(); as tip) {
+          <g class="pointer-events-none">
+            <rect
+              [attr.x]="tip.x - 75"
+              [attr.y]="tip.y - 20"
+              width="150"
+              height="24"
+              rx="4"
+              fill="rgba(15, 23, 42, 0.92)"
+            />
+            <text
+              [attr.x]="tip.x"
+              [attr.y]="tip.y - 4"
+              text-anchor="middle"
+              fill="#ffffff"
+              class="text-[10px] font-medium"
+            >
+              {{ tip.badge }}: {{ tip.seasonName }} - {{ tip.formattedValue }}
+            </text>
+          </g>
+        }
+      </svg>
+    </div>
+
+    <!-- Season Metrics Legend Bar with Stable Non-Color Badges -->
+    <div
+      class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 pt-3 border-t border-surface-200 dark:border-surface-700"
+    >
+      @for (bar of bars(); track bar.seasonId) {
+        <div
+          class="p-2.5 rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800/40 space-y-1"
+        >
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span
+                class="px-1.5 py-0.5 rounded text-[10px] font-bold font-mono text-white flex-shrink-0"
+                [style.backgroundColor]="bar.color"
+              >
+                {{ bar.badge }}
+              </span>
+              <span class="text-xs font-semibold text-surface-900 dark:text-surface-0 truncate">
+                {{ bar.seasonName }}
+              </span>
+            </div>
+            @if (bar.isProvisional) {
+              <p-tag [value]="'Provisional' | translate" severity="warn" />
+            }
+          </div>
+
+          <div class="flex items-center justify-between text-xs pt-1">
+            <span class="text-surface-500">{{ 'Actual Yield' | translate }}:</span>
+            <span class="font-bold text-surface-900 dark:text-surface-0 font-mono">{{
+              bar.formattedValue
+            }}</span>
+          </div>
+        </div>
+      }
+    </div>
+  }
+</div>

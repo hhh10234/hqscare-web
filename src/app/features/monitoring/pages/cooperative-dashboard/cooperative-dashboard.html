@@ -1,0 +1,250 @@
+<div
+  id="cooperative-dashboard-container"
+  tabindex="-1"
+  class="focus:outline-none max-w-7xl mx-auto px-4 py-6 md:px-6"
+  [attr.aria-label]="'Cooperative Coordination Monitoring' | translate"
+>
+  <!-- DEV-ONLY Sample Mode Banner -->
+  <app-dev-sample-banner class="mb-4 block" />
+
+  <!-- Dashboard Header -->
+  <header
+    class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 pb-4 border-b border-surface-200 dark:border-surface-700"
+  >
+    <div>
+      <div class="flex items-center gap-3">
+        <h1 class="text-2xl font-bold text-surface-900 dark:text-surface-0 m-0">
+          {{ 'Cooperative Coordination Monitoring' | translate }}
+        </h1>
+        <p-tag [value]="'Cooperative Overview' | translate" severity="secondary" />
+      </div>
+      <p class="text-sm text-surface-500 m-0 mt-1">
+        @if (dashboard()?.asOfDate; as asOf) {
+          <span>{{ 'As of' | translate }}: {{ asOf }}</span>
+        }
+      </p>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <button
+        pButton
+        type="button"
+        class="p-button-outlined p-button-sm data-refresh-button"
+        [disabled]="loadingDashboard() || loadingIndicator()"
+        (click)="refresh()"
+      >
+        {{ 'Refresh' | translate }}
+      </button>
+    </div>
+  </header>
+
+  <!-- Overview Level Error Messages -->
+  @if (overviewError(); as err) {
+    <div class="mb-6 data-overview-error">
+      <p-message
+        severity="error"
+        styleClass="w-full"
+        [text]="'Unable to load cooperative coordination dashboard. Please try again.' | translate"
+      />
+    </div>
+  }
+
+  <!-- 3 Input Demand Key Metrics -->
+  @if (dashboard()?.inputDemandSummary; as summary) {
+    <div class="mb-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div
+        class="p-4 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800/50"
+      >
+        <span class="text-xs text-surface-500 block font-medium uppercase tracking-wider">
+          {{ 'Active Campaigns' | translate }}
+        </span>
+        <span
+          class="text-2xl font-bold text-surface-900 dark:text-surface-0 mt-1 block font-mono data-total-campaigns"
+        >
+          {{ summary.totalCampaignsCount }}
+        </span>
+      </div>
+
+      <div
+        class="p-4 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800/50"
+      >
+        <span class="text-xs text-surface-500 block font-medium uppercase tracking-wider">
+          {{ 'Total Demand Items' | translate }}
+        </span>
+        <span
+          class="text-2xl font-bold text-surface-900 dark:text-surface-0 mt-1 block font-mono data-total-items"
+        >
+          {{ summary.totalItemsCount }}
+        </span>
+      </div>
+
+      <div
+        class="p-4 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-50 dark:bg-surface-800/50"
+      >
+        <span class="text-xs text-surface-500 block font-medium uppercase tracking-wider">
+          {{ 'Participating Orchards' | translate }}
+        </span>
+        <span
+          class="text-2xl font-bold text-surface-900 dark:text-surface-0 mt-1 block font-mono data-participating-orchards"
+        >
+          {{ summary.totalParticipatingOrchardsCount }}
+        </span>
+      </div>
+    </div>
+  }
+
+  <!-- 6 Cooperative Coordination Indicator Cards Grid -->
+  <section class="mb-8" [attr.aria-label]="'Operational Indicators' | translate">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="text-base font-semibold text-surface-900 dark:text-surface-0 m-0">
+        {{ 'Operational Indicators' | translate }}
+      </h2>
+      <span class="text-xs text-surface-500">
+        {{ 'Select an indicator to view detailed records' | translate }}
+      </span>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      @for (indicator of overviewIndicators; track indicator) {
+        <app-cooperative-indicator-card
+          [attr.data-indicator]="indicator"
+          [indicatorType]="indicator"
+          [count]="getIndicatorCount(indicator)"
+          [loading]="loadingDashboard()"
+          [selected]="selectedIndicator() === indicator"
+          (selectCard)="onSelectIndicator(indicator)"
+        />
+      }
+    </div>
+  </section>
+
+  <!-- Logistics Streams Table (6 Streams) -->
+  <section class="mb-8" [attr.aria-label]="'Logistics Streams' | translate">
+    <app-cooperative-logistics-table
+      [items]="dashboard()?.inputDemandSummary?.itemDemands ?? []"
+      [loading]="loadingDashboard()"
+      (selectItem)="onSelectLogisticsItem($event)"
+    />
+  </section>
+
+  <!-- Output Contracts Section (with B2 Fail-Closed Handling) -->
+  <section class="mb-8" [attr.aria-label]="'Output Contracts' | translate">
+    <app-cooperative-contracts-table
+      [contracts]="dashboard()?.outputContracts?.items ?? []"
+      [loading]="loadingDashboard()"
+      (selectContract)="onSelectContract($event)"
+      (viewAll)="onSelectIndicator('OutputContracts')"
+    />
+  </section>
+
+  <!-- Published Summaries & Unpublished Orchards Section -->
+  <section class="mb-8" [attr.aria-label]="'Published Summaries' | translate">
+    <app-cooperative-published-table
+      [publishedSummaries]="dashboard()?.publishedSummaries?.items ?? []"
+      [unpublishedOrchards]="dashboard()?.unpublishedOrchards?.items ?? []"
+      [loading]="loadingDashboard()"
+      (selectSummary)="onSelectPublishedSummary($event)"
+      (viewAllSummaries)="onSelectIndicator('PublishedSummaries')"
+      (viewAllUnpublished)="onSelectIndicator('UnpublishedOrchards')"
+    />
+  </section>
+
+  <!-- Paginated Indicator Details Section -->
+  @if (selectedIndicator(); as currentInd) {
+    <section
+      class="mb-8 rounded-xl border border-surface-200 dark:border-surface-700 bg-surface-0 dark:bg-surface-900 p-4 shadow-sm data-indicator-page-section"
+    >
+      <div
+        class="flex items-center justify-between mb-4 pb-2 border-b border-surface-200 dark:border-surface-700"
+      >
+        <div>
+          <h2 class="text-lg font-semibold text-surface-900 dark:text-surface-0 m-0">
+            {{ getIndicatorTitleKey(currentInd) | translate }}
+          </h2>
+          @if (!loadingIndicator() && !indicatorError() && indicatorPage()?.metadata; as meta) {
+            <span class="text-xs text-surface-500 data-indicator-total">
+              {{ 'Total' | translate }}: {{ meta.totalCount }}
+            </span>
+          }
+        </div>
+      </div>
+
+      @if (loadingIndicator()) {
+        <div class="flex flex-col gap-3 py-4">
+          <p-skeleton width="100%" height="3rem" />
+          <p-skeleton width="100%" height="3rem" />
+          <p-skeleton width="100%" height="3rem" />
+        </div>
+      } @else if (indicatorError()) {
+        <div class="p-6 text-center data-indicator-error">
+          <p-message
+            severity="error"
+            styleClass="w-full"
+            [text]="'Unable to load indicator items. Please try again.' | translate"
+          />
+        </div>
+      } @else if (indicatorPage(); as page) {
+        @if (page.items.length) {
+          <div class="flex flex-col divide-y divide-surface-200 dark:divide-surface-700 mb-4">
+            @for (item of page.items; track item.id) {
+              <div
+                class="py-3 px-2 flex items-center justify-between hover:bg-surface-50 dark:hover:bg-surface-800/50 rounded-lg transition-colors"
+              >
+                <div>
+                  <span class="font-medium text-surface-900 dark:text-surface-0 block">
+                    {{ item.title }}
+                  </span>
+                  @if (item.subtitle) {
+                    <span class="text-xs text-surface-500">{{ item.subtitle }}</span>
+                  }
+                </div>
+
+                <div class="flex items-center gap-2">
+                  @if (item.status) {
+                    <p-tag [value]="item.status" severity="secondary" />
+                  }
+                  @if (mapIndicatorToRecordType(currentInd)) {
+                    <button
+                      pButton
+                      type="button"
+                      class="p-button-text p-button-sm p-button-secondary data-indicator-item-view-btn"
+                      [attr.aria-label]="'View Details' | translate"
+                      (click)="onSelectIndicatorItem(item)"
+                    >
+                      {{ 'View Details' | translate }}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="py-8 text-center text-surface-500 data-indicator-empty">
+            {{ 'No items found for this indicator.' | translate }}
+          </div>
+        }
+
+        @if (page.metadata; as meta) {
+          @if (meta.totalCount > 0) {
+            <p-paginator
+              [first]="(meta.pageNumber - 1) * meta.pageSize"
+              [rows]="meta.pageSize"
+              [totalRecords]="meta.totalCount"
+              [rowsPerPageOptions]="[10, 20, 50, 100]"
+              (onPageChange)="onPageChange($event)"
+            />
+          }
+        }
+      }
+    </section>
+  }
+
+  <!-- Safe Record Detail Drawer -->
+  <app-cooperative-record-detail-drawer
+    [detail]="recordDetail()"
+    [loading]="loadingDetail()"
+    [visible]="isDrawerOpen()"
+    [error]="detailError()"
+    (drawerClose)="onCloseDrawer()"
+  />
+</div>

@@ -1,0 +1,53 @@
+<div class="flex flex-col gap-3 text-sm min-w-0">
+  <div>
+    <span class="font-medium text-surface-500 dark:text-surface-400">
+      {{ 'Season Name' | translate }}:
+    </span>
+    <span class="ml-2 text-surface-900 dark:text-surface-0 break-words">
+      {{ branch().payload.seasonName }}
+    </span>
+  </div>
+  <div>
+    <span class="font-medium text-surface-500 dark:text-surface-400">
+      {{ 'Published At' | translate }}:
+    </span>
+    <span class="ml-2 text-surface-900 dark:text-surface-0">
+      {{ formatDateTime(branch().payload.publishedAt) }}
+    </span>
+  </div>
+  <div>
+    <span class="font-medium text-surface-500 dark:text-surface-400">
+      {{ 'Total Yield' | translate }}:
+    </span>
+    <span class="ml-2 text-surface-900 dark:text-surface-0">
+      {{ formatNumber(branch().payload.totalYieldKg) }} kg
+    </span>
+  </div>
+
+  @if (branch().payload.grades; as grades) {
+    @if (grades.length > 0) {
+      <div class="pt-2 border-t border-surface-100 dark:border-surface-800 flex flex-col gap-2">
+        <h4
+          class="text-xs font-semibold uppercase tracking-wider text-surface-500 dark:text-surface-400"
+        >
+          {{ 'Grades Summary' | translate }}
+        </h4>
+        @for (grade of grades; track grade.harvestGradeId) {
+          <div
+            class="p-2.5 rounded bg-surface-50 dark:bg-surface-800 border border-surface-200 dark:border-surface-700 flex items-center justify-between text-xs min-w-0"
+          >
+            <span class="font-medium text-surface-900 dark:text-surface-0 break-words">
+              {{ grade.gradeName }}
+            </span>
+            <div class="flex items-center gap-3 text-surface-600 dark:text-surface-300 shrink-0">
+              <span>{{ formatNumber(grade.quantityKg) }} kg</span>
+              <span class="font-semibold text-primary">
+                ({{ formatNumber(grade.percentage) }}%)
+              </span>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  }
+</div>

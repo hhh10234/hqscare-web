@@ -25,6 +25,7 @@ const owner: OrchardOwnerDto = {
   username: 'owner_01',
   fullName: 'Example Owner',
   email: 'owner@example.com',
+  emailVerified: true,
   phoneNumber: '0912345678',
   role: 'OrchardOwner',
   orchardId: null,
