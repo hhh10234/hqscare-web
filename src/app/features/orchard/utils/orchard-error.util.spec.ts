@@ -56,6 +56,33 @@ describe('OrchardErrorUtil', () => {
       const res = resolveValidationErrorText({ code: 'Unknown.PlantingRow.ErrorCode' });
       expect(res).toBe('Submitted data is invalid.');
     });
+
+    it('should resolve VarietyLifecycle domain validation and conflict codes', () => {
+      expect(
+        resolveValidationErrorText({ code: 'VarietyLifecycle.ActiveLifecycleAlreadyExists' }),
+      ).toBe('An active lifecycle template already exists for this variety in the orchard.');
+      expect(
+        resolveValidationErrorText({ code: 'VarietyLifecycle.CannotUpdateHistoricalVersion' }),
+      ).toBe('Historical lifecycle versions are read-only and cannot be updated.');
+      expect(
+        resolveValidationErrorText({ code: 'VarietyLifecycle.EffectiveDatePrecedesCurrent' }),
+      ).toBe('New version effective date must be on or after the current version effective date.');
+      expect(resolveValidationErrorText({ code: 'VarietyLifecycle.OneTimeRule.Invalid' })).toBe(
+        'One-time care actions require a milestone (up to 150 characters) and must not set a cycle interval.',
+      );
+      expect(resolveValidationErrorText({ code: 'VarietyLifecycle.RecurringRule.Invalid' })).toBe(
+        'Recurring care actions require a positive cycle interval (days) and must not set a milestone.',
+      );
+      expect(
+        resolveValidationErrorText({ code: 'VarietyLifecycle.DefaultQuantity.ScalePrecision' }),
+      ).toBe('Default quantity must have at most 4 decimal places.');
+      expect(resolveValidationErrorText({ code: 'VarietyLifecycle.StageOrder.Duplicate' })).toBe(
+        'Growth stage order must be unique within the lifecycle.',
+      );
+      expect(
+        resolveValidationErrorText({ code: 'VarietyLifecycle.SeasonalStageOrder.Duplicate' }),
+      ).toBe('Seasonal stage order must be unique within the growth stage.');
+    });
   });
 
   describe('normalizeValidationErrors', () => {

@@ -19,15 +19,20 @@ import { Api } from '@api/api';
 import { AuthService } from '@core/auth/auth.service';
 import { authGuard } from '@core/routing/auth.guard';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { dirtyNavigationGuard } from '@core/routing/dirty-navigation.guard';
 import { InventoryItemList } from './inventory-list/inventory-item-list';
 import { LaborCostList } from './labor-cost-list/labor-cost-list';
 import { OperationalExpenseList } from './operational-expense-list/operational-expense-list';
 import { CostSummary } from './cost-summary/cost-summary';
 import { MaterialConsumption } from './material-consumption/material-consumption';
+import { VarietyLifecycleList } from './variety-lifecycle-list/variety-lifecycle-list';
+import { VarietyLifecycleCreate } from './variety-lifecycle-create/variety-lifecycle-create';
+import { VarietyLifecycleDetail } from './variety-lifecycle-detail/variety-lifecycle-detail';
 import { ORCHARD_ROUTES } from './orchard.routes';
 import { InventoryItemService } from './services/inventory-item.service';
 import { LaborCostService } from './services/labor-cost.service';
 import { OperationalExpenseService } from './services/operational-expense.service';
+import { VarietyLifecycleService } from './services/variety-lifecycle.service';
 import {
   OrchardContextData,
   OrchardContextService,
@@ -60,8 +65,8 @@ describe('ORCHARD_ROUTES', () => {
     globalThis.ResizeObserver = MockResizeObserver;
   });
 
-  it('should define exactly 9 routes: 1 canonical workspace route, 3 compatibility redirects, and 5 orchard management lazy routes', () => {
-    expect(ORCHARD_ROUTES).toHaveLength(9);
+  it('should define exactly 12 routes: 1 canonical workspace route, 3 compatibility redirects, and 8 orchard management lazy routes', () => {
+    expect(ORCHARD_ROUTES).toHaveLength(12);
   });
 
   it('configures the protected inventory leaf from the registry without canDeactivate', () => {
@@ -183,6 +188,193 @@ describe('ORCHARD_ROUTES', () => {
     };
     expect(await load('orchard/cost-summary')).toBe(CostSummary);
     expect(await load('orchard/material-consumption')).toBe(MaterialConsumption);
+  });
+
+  describe('variety lifecycles routes (UC-045 & UC-046)', () => {
+    const lifecycleDetailId = '66666666-6666-4666-8666-666666666666';
+
+    it('orders static create route strictly before dynamic :id route and wires guards from registry', () => {
+      const listIndex = ORCHARD_ROUTES.findIndex(
+        (r) => r.path === ROUTES_REGISTRY.orchardVarietyLifecycles.path,
+      );
+      const createIndex = ORCHARD_ROUTES.findIndex(
+        (r) => r.path === ROUTES_REGISTRY.orchardVarietyLifecycleCreate.path,
+      );
+      const detailIndex = ORCHARD_ROUTES.findIndex(
+        (r) => r.path === ROUTES_REGISTRY.orchardVarietyLifecycleDetail.path,
+      );
+
+      expect(listIndex).toBeGreaterThan(-1);
+      expect(createIndex).toBeGreaterThan(-1);
+      expect(detailIndex).toBeGreaterThan(createIndex);
+
+      const listRoute = ORCHARD_ROUTES[listIndex];
+      const createRoute = ORCHARD_ROUTES[createIndex];
+      const detailRoute = ORCHARD_ROUTES[detailIndex];
+
+      expect(listRoute?.canActivate).toEqual([authGuard]);
+      expect(listRoute?.canDeactivate).toBeUndefined();
+      expect(listRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+
+      expect(createRoute?.canActivate).toEqual([authGuard]);
+      expect(createRoute?.canDeactivate).toEqual([dirtyNavigationGuard]);
+      expect(createRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+
+      expect(detailRoute?.canActivate).toEqual([authGuard]);
+      expect(detailRoute?.canDeactivate).toEqual([dirtyNavigationGuard]);
+      expect(detailRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+    });
+
+    it('lazy loads VarietyLifecycleList, VarietyLifecycleCreate, and VarietyLifecycleDetail', async () => {
+      /**
+       * Resolves the lazy-loaded component for a matching orchard route path.
+       *
+       * @param routePath - Target route path in ORCHARD_ROUTES.
+       * @returns {Promise<unknown>} Resolved standalone component class.
+       */
+      const load = async (routePath: string): Promise<unknown> => {
+        const loader = ORCHARD_ROUTES.find((r) => r.path === routePath)?.loadComponent;
+        if (typeof loader !== 'function') {
+          throw new Error(`${routePath} must define a lazy component loader.`);
+        }
+        return loader();
+      };
+
+      expect(await load('orchard/variety-lifecycles')).toBe(VarietyLifecycleList);
+      expect(await load('orchard/variety-lifecycles/create')).toBe(VarietyLifecycleCreate);
+      expect(await load('orchard/variety-lifecycles/:id')).toBe(VarietyLifecycleDetail);
+    });
+
+    describe('real Router role navigation and dirtyNavigationGuard', () => {
+      const currentRole = signal<string | null>(null);
+
+      beforeEach(() => {
+        currentRole.set(null);
+        TestBed.configureTestingModule({
+          providers: [
+            provideHttpClient(),
+            provideHttpClientTesting(),
+            provideTranslateService(),
+            provideRouter([
+              ...ORCHARD_ROUTES,
+              { path: ROUTES_REGISTRY.forbidden.path, component: InventoryForbiddenStub },
+            ]),
+            Api,
+            MessageService,
+            {
+              provide: AuthService,
+              useValue: {
+                sessionState: signal('authenticated'),
+                sessionEpoch: signal(1),
+                currentRole,
+                role: currentRole,
+                bootstrap: vi.fn().mockResolvedValue(undefined),
+              },
+            },
+          ],
+        });
+        const vlService = TestBed.inject(VarietyLifecycleService);
+        vi.spyOn(vlService, 'init').mockResolvedValue(undefined);
+        vi.spyOn(vlService, 'ensureOrchardReady').mockResolvedValue(
+          '11111111-1111-4111-8111-111111111111',
+        );
+        vi.spyOn(vlService, 'ensureVarieties').mockResolvedValue(undefined);
+        vi.spyOn(vlService, 'ensureInventoryItems').mockResolvedValue(undefined);
+        vi.spyOn(vlService, 'getById').mockResolvedValue({
+          ok: true,
+          value: {
+            id: lifecycleDetailId,
+            varietyId: '22222222-2222-4222-8222-222222222222',
+            varietyName: 'Test Variety',
+            fruitTypeName: 'Durian',
+            version: 1,
+            isCurrent: true,
+            effectiveDate: '2026-11-26',
+            rowVersion: 'rv-1',
+            stages: [],
+          },
+        });
+        vi.spyOn(vlService, 'getVersions').mockResolvedValue({
+          ok: true,
+          value: [
+            {
+              id: lifecycleDetailId,
+              version: 1,
+              isCurrent: true,
+              effectiveDate: '2026-11-26',
+              createdAt: '2026-11-26T00:00:00Z',
+            },
+          ],
+        });
+      });
+
+      afterEach(() => {
+        TestBed.inject(HttpTestingController).verify();
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+      });
+
+      it('activates VarietyLifecycleCreate for /orchard/variety-lifecycles/create and VarietyLifecycleDetail for /:id', async () => {
+        currentRole.set('OrchardOwner');
+        const harness = await RouterTestingHarness.create();
+
+        const createComp = await harness.navigateByUrl(
+          '/orchard/variety-lifecycles/create',
+          VarietyLifecycleCreate,
+        );
+        expect(createComp).toBeInstanceOf(VarietyLifecycleCreate);
+        expect(TestBed.inject(Router).url).toBe('/orchard/variety-lifecycles/create');
+
+        const detailComp = await harness.navigateByUrl(
+          `/orchard/variety-lifecycles/${lifecycleDetailId}`,
+          VarietyLifecycleDetail,
+        );
+        expect(detailComp).toBeInstanceOf(VarietyLifecycleDetail);
+        expect(TestBed.inject(Router).url).toBe(`/orchard/variety-lifecycles/${lifecycleDetailId}`);
+      });
+
+      it.each(['CooperativeRepresentative', 'Worker', 'Admin', 'UnknownRole'])(
+        'redirects authenticated %s to /403 before initializing variety lifecycle service',
+        async (role) => {
+          currentRole.set(role);
+          const harness = await RouterTestingHarness.create();
+          const comp = await harness.navigateByUrl(
+            '/orchard/variety-lifecycles',
+            InventoryForbiddenStub,
+          );
+
+          expect(TestBed.inject(Router).url).toBe('/403');
+          expect(comp).toBeInstanceOf(InventoryForbiddenStub);
+          expect(TestBed.inject(VarietyLifecycleService).init).not.toHaveBeenCalled();
+        },
+      );
+
+      it('blocks deactivation via dirtyNavigationGuard when create form has unsaved edits and permits navigation after cancel confirmation', async () => {
+        currentRole.set('OrchardOwner');
+        const harness = await RouterTestingHarness.create();
+        const createComp = await harness.navigateByUrl(
+          '/orchard/variety-lifecycles/create',
+          VarietyLifecycleCreate,
+        );
+        await harness.fixture.whenStable();
+
+        createComp['form'].markAsDirty();
+        expect(createComp.hasUnsavedChanges()).toBe(true);
+
+        const navPromise = TestBed.inject(Router).navigateByUrl('/orchard/variety-lifecycles');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        harness.detectChanges();
+
+        const stayBtn = Array.from<HTMLButtonElement>(
+          harness.fixture.nativeElement.querySelectorAll('button'),
+        ).find((b) => b.textContent?.includes('Stay on page'));
+        expect(stayBtn).toBeTruthy();
+        stayBtn?.click();
+
+        await expect(navPromise).resolves.toBe(false);
+        expect(TestBed.inject(Router).url).toBe('/orchard/variety-lifecycles/create');
+      });
+    });
   });
 
   describe('inventory real Router role navigation', () => {

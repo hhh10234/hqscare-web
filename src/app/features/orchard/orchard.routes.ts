@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { dirtyNavigationGuard } from '@core/routing/dirty-navigation.guard';
 import { routeFor } from '@core/routing/route-for';
 import {
   WorkspaceTransitionGate,
@@ -16,10 +17,11 @@ const baseRoute = routeFor(ROUTES_REGISTRY.orchardMap, {
 /**
  * Lazy routes for Unified Orchard Map Workspace (Issue #15), Orchard Inventory (UC-068),
  * Labor Costs (UC-074), Operational Expenses (UC-075), Operational Cost Summary (UC-076),
- * and Material Consumption (UC-077).
+ * Material Consumption (UC-077), and Variety Lifecycles Management & Version History (UC-045 & UC-046).
  * Protected by authGuard for OrchardOwner role; the canonical map route is also guarded against
  * unsaved changes by workspaceCanDeactivateGuard, with route-level WorkspaceTransitionGate
- * provider and workspaceQueryTransitionGuard.
+ * provider and workspaceQueryTransitionGuard. Create and detail variety lifecycle routes are
+ * protected against unsaved draft loss via dirtyNavigationGuard, with static `create` ordered before `:id`.
  * Legacy URLs (boundary, zones, rows) redirect to canonical /orchard/map?mode=...
  */
 export const ORCHARD_ROUTES: Routes = [
@@ -63,5 +65,24 @@ export const ORCHARD_ROUTES: Routes = [
   routeFor(ROUTES_REGISTRY.orchardMaterialConsumption, {
     loadComponent: () =>
       import('./material-consumption/material-consumption').then((m) => m.MaterialConsumption),
+  }),
+  routeFor(ROUTES_REGISTRY.orchardVarietyLifecycles, {
+    loadComponent: () =>
+      import('./variety-lifecycle-list/variety-lifecycle-list').then((m) => m.VarietyLifecycleList),
+  }),
+  // Static 'create' route must precede dynamic ':id' so /orchard/variety-lifecycles/create never binds :id='create'.
+  routeFor(ROUTES_REGISTRY.orchardVarietyLifecycleCreate, {
+    loadComponent: () =>
+      import('./variety-lifecycle-create/variety-lifecycle-create').then(
+        (m) => m.VarietyLifecycleCreate,
+      ),
+    canDeactivate: [dirtyNavigationGuard],
+  }),
+  routeFor(ROUTES_REGISTRY.orchardVarietyLifecycleDetail, {
+    loadComponent: () =>
+      import('./variety-lifecycle-detail/variety-lifecycle-detail').then(
+        (m) => m.VarietyLifecycleDetail,
+      ),
+    canDeactivate: [dirtyNavigationGuard],
   }),
 ];

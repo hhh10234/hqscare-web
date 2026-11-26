@@ -158,6 +158,7 @@ describe('Sidebar', () => {
     'Operational Expenses': 'Chi phí vận hành',
     'Operational Cost Summary': 'Tổng hợp chi phí',
     'Material Consumption': 'Tiêu hao vật tư',
+    'Variety Lifecycles': 'Vòng đời cây trồng',
   };
 
   const mockTranslationsEn = {};
@@ -1158,7 +1159,7 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
       expect(orchardItems?.id).toBe('orchardManagement');
-      expect(orchardItems?.items?.length).toBe(6);
+      expect(orchardItems?.items?.length).toBe(7);
 
       const mapItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardMap');
       expect(mapItem?.routerLink).toBe('/orchard/map');
@@ -1200,6 +1201,15 @@ describe('Sidebar', () => {
         ROUTES_REGISTRY.orchardOperationalExpenses.router,
       );
       expect(operationalExpensesAnchor?.textContent).toContain('Chi phí vận hành');
+
+      const varietyLifecyclesAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
+        'a[data-route-id="orchardVarietyLifecycles"]',
+      );
+      expect(varietyLifecyclesAnchor).toBeTruthy();
+      expect(varietyLifecyclesAnchor?.getAttribute('href')).toBe(
+        ROUTES_REGISTRY.orchardVarietyLifecycles.router,
+      );
+      expect(varietyLifecyclesAnchor?.textContent).toContain('Vòng đời cây trồng');
     });
 
     it('should render static enabled links for OrchardOwner when on general route like /demo', async () => {
@@ -1340,6 +1350,25 @@ describe('Sidebar', () => {
           .querySelector('a[data-route-id="orchardInventoryItems"]')
           ?.hasAttribute('aria-current'),
       ).toBe(false);
+    });
+
+    it('marks orchardVarietyLifecycles current with aria-current="page" and orchardManagement as ancestor', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await router.navigateByUrl('/orchard/variety-lifecycles');
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      expect(sidebar.currentActiveRouteId()).toBe('orchardVarietyLifecycles');
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
+      const compiled: HTMLElement = fixture.nativeElement;
+      const lifecycleAnchor = compiled.querySelector(
+        'nav[data-layout-nav="desktop"] a[data-route-id="orchardVarietyLifecycles"]',
+      );
+      expect(lifecycleAnchor).toBeTruthy();
+      expect(lifecycleAnchor?.getAttribute('href')).toBe('/orchard/variety-lifecycles');
+      expect(lifecycleAnchor?.getAttribute('aria-current')).toBe('page');
+      expect(lifecycleAnchor?.textContent).toContain('Vòng đời cây trồng');
     });
 
     it('should activate currentActiveRouteId as orchardMap when navigating to compatibility redirect /orchard/rows', async () => {

@@ -344,3 +344,26 @@ describe('FE-01 cooperative purchase and allocation registry', () => {
     expect(item.displayInNav).toBe(false);
   });
 });
+
+describe('FE04-1 orchard variety lifecycles registry', () => {
+  it.each([
+    [ROUTES_REGISTRY.orchardVarietyLifecycles, '/orchard/variety-lifecycles', 'Variety Lifecycles'],
+    [
+      ROUTES_REGISTRY.orchardVarietyLifecycleCreate,
+      '/orchard/variety-lifecycles/create',
+      'Create Variety Lifecycle',
+    ],
+    [
+      ROUTES_REGISTRY.orchardVarietyLifecycleDetail,
+      '/orchard/variety-lifecycles/:id',
+      'Variety Lifecycle Details',
+    ],
+  ])('restricts %s to OrchardOwner under /orchard', (item, url, title) => {
+    expect(item.router).toBe(url);
+    expect(item.path).toBe(url.slice(1));
+    expect(item.title).toBe(title);
+    expect(item.protected).toBe(true);
+    expect(item.displayInNav).toBe(false);
+    expect(item.role).toEqual(['OrchardOwner']);
+  });
+});

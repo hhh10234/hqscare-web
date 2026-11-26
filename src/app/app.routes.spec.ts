@@ -1254,4 +1254,136 @@ describe('AppRoutes', () => {
     const router = TestBed.inject(Router);
     expect(router.url).toBe('/orchard/map?mode=boundary');
   });
+
+  it('should redirect anonymous user navigating to /orchard/variety-lifecycles/create to /auth/login and Admin to /403', async () => {
+    authServiceMock.sessionState.set('anonymous');
+    authServiceMock.role.set(null);
+
+    const harness = await RouterTestingHarness.create();
+    const loginCmp = await harness.navigateByUrl('/orchard/variety-lifecycles/create', Login);
+    for (const r of httpTesting.match('/i18n/vi.json')) {
+      r.flush(mockTranslations);
+    }
+    expect(loginCmp).toBeInstanceOf(Login);
+    expect(TestBed.inject(Router).url).toBe(
+      '/auth/login?returnUrl=%2Forchard%2Fvariety-lifecycles%2Fcreate',
+    );
+
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('Admin');
+    const forbiddenCmp = await harness.navigateByUrl('/orchard/variety-lifecycles', Forbidden);
+    for (const r of httpTesting.match('/i18n/vi.json')) {
+      r.flush(mockTranslations);
+    }
+    expect(forbiddenCmp).toBeInstanceOf(Forbidden);
+    expect(TestBed.inject(Router).url).toBe('/403');
+  });
+
+  it('should permit OrchardOwner navigating to /orchard/variety-lifecycles, /create, and /:id inside AppLayout', async () => {
+    const detailId = '77777777-7777-4777-8777-777777777777';
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('OrchardOwner');
+
+    const harness = await RouterTestingHarness.create();
+    const layoutComp = await harness.navigateByUrl('/orchard/variety-lifecycles');
+
+    for (const r of httpTesting.match('/i18n/vi.json')) {
+      r.flush(mockTranslations);
+    }
+    const mapReq = httpTesting.expectOne({
+      method: 'GET',
+      url: '/api/orchardmap?Layers=Boundary',
+    });
+    mapReq.flush({
+      orchardId: '11111111-1111-4111-8111-111111111111',
+      orchardCode: 'ORCH-01',
+      orchardName: 'Orchard One',
+      hasBoundary: false,
+      boundary: null,
+      zones: [],
+      rows: [],
+      positions: [],
+      status: 'Active',
+      truncatedLayers: [],
+    });
+    await harness.fixture.whenStable();
+    for (const r of httpTesting.match((req) => req.url.startsWith('/api/varieties'))) {
+      r.flush({
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 100,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+    }
+    for (const r of httpTesting.match(
+      (req) =>
+        req.url === '/api/variety-lifecycles' || req.url.startsWith('/api/variety-lifecycles?'),
+    )) {
+      r.flush({
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+    }
+
+    expect(layoutComp).toBeInstanceOf(AppLayout);
+    expect(TestBed.inject(Router).url).toBe('/orchard/variety-lifecycles');
+
+    await harness.navigateByUrl('/orchard/variety-lifecycles/create');
+    await harness.fixture.whenStable();
+    for (const r of httpTesting.match((req) => req.url.includes('/inventory-items'))) {
+      r.flush({
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 100,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+    }
+    expect(TestBed.inject(Router).url).toBe('/orchard/variety-lifecycles/create');
+
+    await harness.navigateByUrl(`/orchard/variety-lifecycles/${detailId}`);
+    await harness.fixture.whenStable();
+    for (const r of httpTesting.match(`/api/variety-lifecycles/${detailId}`)) {
+      r.flush({
+        id: detailId,
+        varietyId: '11111111-1111-4111-8111-111111111111',
+        varietyName: 'Ri6 Durian',
+        fruitTypeName: 'Durian',
+        version: 1,
+        isCurrent: true,
+        effectiveDate: '2026-11-26',
+        rowVersion: 'rv-1',
+        stages: [],
+      });
+    }
+    for (const r of httpTesting.match(`/api/variety-lifecycles/${detailId}/versions`)) {
+      r.flush([
+        {
+          id: detailId,
+          version: 1,
+          isCurrent: true,
+          effectiveDate: '2026-11-26',
+          createdAt: '2026-11-26T00:00:00Z',
+        },
+      ]);
+    }
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe(`/orchard/variety-lifecycles/${detailId}`);
+  });
 });

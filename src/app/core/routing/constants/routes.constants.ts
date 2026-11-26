@@ -218,4 +218,13 @@ export const ROUTES_REGISTRY = {
   orchardOperationalExpenses: orchardRoute('operational-expenses', 'Operational Expenses'),
   orchardCostSummary: orchardRoute('cost-summary', 'Operational Cost Summary'),
   orchardMaterialConsumption: orchardRoute('material-consumption', 'Material Consumption'),
+  orchardVarietyLifecycles: orchardRoute('variety-lifecycles', 'Variety Lifecycles'),
+  orchardVarietyLifecycleCreate: orchardRoute(
+    'variety-lifecycles/create',
+    'Create Variety Lifecycle',
+  ),
+  orchardVarietyLifecycleDetail: orchardRoute(
+    'variety-lifecycles/:id',
+    'Variety Lifecycle Details',
+  ),
 } satisfies RouterChildModel;

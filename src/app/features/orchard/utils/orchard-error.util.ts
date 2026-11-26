@@ -140,6 +140,123 @@ export const ORCHARD_VALIDATION_ERROR_MESSAGES: Readonly<Record<string, string>>
   PlantingRow_CannotDeleteWithHistory: 'Cannot delete planting row with historical data.',
   'PlantingRow.DistanceCalculationFailed': 'Geodesic distance calculation failed on server.',
   PlantingRow_DistanceCalculationFailed: 'Geodesic distance calculation failed on server.',
+  'Variety.NotFound': 'Selected variety was not found.',
+  Variety_NotFound: 'Selected variety was not found.',
+  'InventoryItem.NotFound': 'Selected inventory item was not found.',
+  InventoryItem_NotFound: 'Selected inventory item was not found.',
+  'VarietyLifecycle.ActiveLifecycleAlreadyExists':
+    'An active lifecycle template already exists for this variety in the orchard.',
+  VarietyLifecycle_ActiveLifecycleAlreadyExists:
+    'An active lifecycle template already exists for this variety in the orchard.',
+  'VarietyLifecycle.CannotUpdateHistoricalVersion':
+    'Historical lifecycle versions are read-only and cannot be updated.',
+  VarietyLifecycle_CannotUpdateHistoricalVersion:
+    'Historical lifecycle versions are read-only and cannot be updated.',
+  'VarietyLifecycle.CareActions.ElementRequired': 'Care action entry cannot be empty.',
+  VarietyLifecycle_CareActions_ElementRequired: 'Care action entry cannot be empty.',
+  'VarietyLifecycle.CareActions.NotNull': 'Care actions list is invalid.',
+  VarietyLifecycle_CareActions_NotNull: 'Care actions list is invalid.',
+  'VarietyLifecycle.CareType.Required': 'Care type is required.',
+  VarietyLifecycle_CareType_Required: 'Care type is required.',
+  'VarietyLifecycle.CareType.TooLong': 'Care type must not exceed 100 characters.',
+  VarietyLifecycle_CareType_TooLong: 'Care type must not exceed 100 characters.',
+  'VarietyLifecycle.CareTypeRequired': 'Care type is required.',
+  VarietyLifecycle_CareTypeRequired: 'Care type is required.',
+  'VarietyLifecycle.CrossOrchardInventoryItem':
+    'Default inventory item must belong to the current orchard.',
+  VarietyLifecycle_CrossOrchardInventoryItem:
+    'Default inventory item must belong to the current orchard.',
+  'VarietyLifecycle.DefaultInventoryItemId.Invalid': 'Selected default inventory item is invalid.',
+  VarietyLifecycle_DefaultInventoryItemId_Invalid: 'Selected default inventory item is invalid.',
+  'VarietyLifecycle.DefaultQuantity.Invalid': 'Default quantity must be greater than 0.',
+  VarietyLifecycle_DefaultQuantity_Invalid: 'Default quantity must be greater than 0.',
+  'VarietyLifecycle.DefaultQuantity.ScalePrecision':
+    'Default quantity must have at most 4 decimal places.',
+  VarietyLifecycle_DefaultQuantity_ScalePrecision:
+    'Default quantity must have at most 4 decimal places.',
+  'VarietyLifecycle.DuplicateStageOrder':
+    'Stage order must be unique within the same parent scope.',
+  VarietyLifecycle_DuplicateStageOrder: 'Stage order must be unique within the same parent scope.',
+  'VarietyLifecycle.EffectiveDate.Required': 'Effective date is required.',
+  VarietyLifecycle_EffectiveDate_Required: 'Effective date is required.',
+  'VarietyLifecycle.EffectiveDatePrecedesCurrent':
+    'New version effective date must be on or after the current version effective date.',
+  VarietyLifecycle_EffectiveDatePrecedesCurrent:
+    'New version effective date must be on or after the current version effective date.',
+  'VarietyLifecycle.Id.Required': 'Lifecycle template ID is required.',
+  VarietyLifecycle_Id_Required: 'Lifecycle template ID is required.',
+  'VarietyLifecycle.InvalidDefaultQuantity': 'Default quantity must be greater than 0.',
+  VarietyLifecycle_InvalidDefaultQuantity: 'Default quantity must be greater than 0.',
+  'VarietyLifecycle.InvalidRecurrenceRule': 'Care action recurrence configuration is invalid.',
+  VarietyLifecycle_InvalidRecurrenceRule: 'Care action recurrence configuration is invalid.',
+  'VarietyLifecycle.InvalidStageOrder': 'Stage order must be greater than 0.',
+  VarietyLifecycle_InvalidStageOrder: 'Stage order must be greater than 0.',
+  'VarietyLifecycle.InvalidVersion': 'Lifecycle version must be at least 1.',
+  VarietyLifecycle_InvalidVersion: 'Lifecycle version must be at least 1.',
+  'VarietyLifecycle.NotFound': 'Variety lifecycle template was not found.',
+  VarietyLifecycle_NotFound: 'Variety lifecycle template was not found.',
+  'VarietyLifecycle.OneTimeRule.Invalid':
+    'One-time care actions require a milestone (up to 150 characters) and must not set a cycle interval.',
+  VarietyLifecycle_OneTimeRule_Invalid:
+    'One-time care actions require a milestone (up to 150 characters) and must not set a cycle interval.',
+  'VarietyLifecycle.Reason.TooLong': 'Update reason must not exceed 500 characters.',
+  VarietyLifecycle_Reason_TooLong: 'Update reason must not exceed 500 characters.',
+  'VarietyLifecycle.Recurrence.Invalid': 'Select a valid recurrence rule (Recurring or One-time).',
+  VarietyLifecycle_Recurrence_Invalid: 'Select a valid recurrence rule (Recurring or One-time).',
+  'VarietyLifecycle.RecurringRule.Invalid':
+    'Recurring care actions require a positive cycle interval (days) and must not set a milestone.',
+  VarietyLifecycle_RecurringRule_Invalid:
+    'Recurring care actions require a positive cycle interval (days) and must not set a milestone.',
+  'VarietyLifecycle.RowVersion.Invalid':
+    'Lifecycle version token is invalid. Reload the latest version.',
+  VarietyLifecycle_RowVersion_Invalid:
+    'Lifecycle version token is invalid. Reload the latest version.',
+  'VarietyLifecycle.RowVersion.Required':
+    'Lifecycle version token is required. Reload the latest version.',
+  VarietyLifecycle_RowVersion_Required:
+    'Lifecycle version token is required. Reload the latest version.',
+  'VarietyLifecycle.SeasonalStageName.Required': 'Seasonal stage name is required.',
+  VarietyLifecycle_SeasonalStageName_Required: 'Seasonal stage name is required.',
+  'VarietyLifecycle.SeasonalStageName.TooLong':
+    'Seasonal stage name must not exceed 100 characters.',
+  VarietyLifecycle_SeasonalStageName_TooLong: 'Seasonal stage name must not exceed 100 characters.',
+  'VarietyLifecycle.SeasonalStageOrder.Duplicate':
+    'Seasonal stage order must be unique within the growth stage.',
+  VarietyLifecycle_SeasonalStageOrder_Duplicate:
+    'Seasonal stage order must be unique within the growth stage.',
+  'VarietyLifecycle.SeasonalStageOrder.Invalid': 'Seasonal stage order must be greater than 0.',
+  VarietyLifecycle_SeasonalStageOrder_Invalid: 'Seasonal stage order must be greater than 0.',
+  'VarietyLifecycle.SeasonalStages.ElementRequired': 'Seasonal stage entry cannot be empty.',
+  VarietyLifecycle_SeasonalStages_ElementRequired: 'Seasonal stage entry cannot be empty.',
+  'VarietyLifecycle.SeasonalStages.NotNull': 'Seasonal stages list is invalid.',
+  VarietyLifecycle_SeasonalStages_NotNull: 'Seasonal stages list is invalid.',
+  'VarietyLifecycle.SeasonalStages.Required':
+    'At least one growth stage must contain at least one seasonal stage.',
+  VarietyLifecycle_SeasonalStages_Required:
+    'At least one growth stage must contain at least one seasonal stage.',
+  'VarietyLifecycle.SeasonalStagesRequired':
+    'At least one growth stage must contain at least one seasonal stage.',
+  VarietyLifecycle_SeasonalStagesRequired:
+    'At least one growth stage must contain at least one seasonal stage.',
+  'VarietyLifecycle.StageName.Required': 'Growth stage name is required.',
+  VarietyLifecycle_StageName_Required: 'Growth stage name is required.',
+  'VarietyLifecycle.StageName.TooLong': 'Growth stage name must not exceed 100 characters.',
+  VarietyLifecycle_StageName_TooLong: 'Growth stage name must not exceed 100 characters.',
+  'VarietyLifecycle.StageNameRequired': 'Growth stage name is required.',
+  VarietyLifecycle_StageNameRequired: 'Growth stage name is required.',
+  'VarietyLifecycle.StageOrder.Duplicate':
+    'Growth stage order must be unique within the lifecycle.',
+  VarietyLifecycle_StageOrder_Duplicate: 'Growth stage order must be unique within the lifecycle.',
+  'VarietyLifecycle.StageOrder.Invalid': 'Growth stage order must be greater than 0.',
+  VarietyLifecycle_StageOrder_Invalid: 'Growth stage order must be greater than 0.',
+  'VarietyLifecycle.Stages.ElementRequired': 'Growth stage entry cannot be empty.',
+  VarietyLifecycle_Stages_ElementRequired: 'Growth stage entry cannot be empty.',
+  'VarietyLifecycle.Stages.Required': 'At least one growth stage is required.',
+  VarietyLifecycle_Stages_Required: 'At least one growth stage is required.',
+  'VarietyLifecycle.StagesRequired': 'At least one growth stage is required.',
+  VarietyLifecycle_StagesRequired: 'At least one growth stage is required.',
+  'VarietyLifecycle.VarietyId.Required': 'Variety is required.',
+  VarietyLifecycle_VarietyId_Required: 'Variety is required.',
 };
 
 /**
