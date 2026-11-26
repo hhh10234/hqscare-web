@@ -189,7 +189,7 @@ export function formatDrawerStatus(
     return '—';
   }
   if (recordType === 'SeasonProductionSummary' && status === 'Published') {
-    return 'Published';
+    return 'Already published';
   }
   if (recordType === 'CareTask') {
     switch (status) {
