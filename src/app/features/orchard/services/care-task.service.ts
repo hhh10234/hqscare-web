@@ -1,13 +1,29 @@
 import { HttpContext } from '@angular/common/http';
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Api } from '@api/api';
+import { careTasksApproveWorkerRejoinRequest } from '@api/fn/care-tasks/care-tasks-approve-worker-rejoin-request';
 import { careTasksCancel } from '@api/fn/care-tasks/care-tasks-cancel';
+import { careTasksComplete } from '@api/fn/care-tasks/care-tasks-complete';
+import { careTasksCreateOrReturnWorkerInvitation } from '@api/fn/care-tasks/care-tasks-create-or-return-worker-invitation';
 import { careTasksCreateRoutine } from '@api/fn/care-tasks/care-tasks-create-routine';
+import { careTasksDenyWorkerRejoinRequest } from '@api/fn/care-tasks/care-tasks-deny-worker-rejoin-request';
 import { careTasksGetById } from '@api/fn/care-tasks/care-tasks-get-by-id';
+import { careTasksGetLaborCost } from '@api/fn/care-tasks/care-tasks-get-labor-cost';
 import { careTasksGetPaged } from '@api/fn/care-tasks/care-tasks-get-paged';
+import { careTasksGetPhoto$Jpeg } from '@api/fn/care-tasks/care-tasks-get-photo-jpeg';
+import { careTasksGetPhoto$Png } from '@api/fn/care-tasks/care-tasks-get-photo-png';
+import { careTasksGetPhoto$Webp } from '@api/fn/care-tasks/care-tasks-get-photo-webp';
+import { careTasksGetWorkerInvitation } from '@api/fn/care-tasks/care-tasks-get-worker-invitation';
+import { careTasksGetWorkerRejoinRequests } from '@api/fn/care-tasks/care-tasks-get-worker-rejoin-requests';
 import { careTasksReschedule } from '@api/fn/care-tasks/care-tasks-reschedule';
+import { careTasksReserveWorkerRejoinAdmission } from '@api/fn/care-tasks/care-tasks-reserve-worker-rejoin-admission';
+import { careTasksRevokeWorkerInvitation } from '@api/fn/care-tasks/care-tasks-revoke-worker-invitation';
+import { careTasksRework } from '@api/fn/care-tasks/care-tasks-rework';
+import { careTasksStart } from '@api/fn/care-tasks/care-tasks-start';
 import { careTasksUpdateDetails } from '@api/fn/care-tasks/care-tasks-update-details';
 import { careTasksUpdateNotes } from '@api/fn/care-tasks/care-tasks-update-notes';
+import { careTasksUploadPhoto } from '@api/fn/care-tasks/care-tasks-upload-photo';
+import { careTasksVerify } from '@api/fn/care-tasks/care-tasks-verify';
 import { cropSeasonsGetById } from '@api/fn/crop-seasons/crop-seasons-get-by-id';
 import { cropSeasonsGetCareSchedule } from '@api/fn/crop-seasons/crop-seasons-get-care-schedule';
 import { cropSeasonsGetPaged } from '@api/fn/crop-seasons/crop-seasons-get-paged';
@@ -17,20 +33,33 @@ import { OrchardMapSearch$Params } from '@api/fn/orchard-map/orchard-map-search'
 import { orchardsGetAllZones } from '@api/fn/orchards/orchards-get-all-zones';
 import { orchardsGetCareSchedule } from '@api/fn/orchards/orchards-get-care-schedule';
 import { plantingRowsGetRows } from '@api/fn/planting-rows/planting-rows-get-rows';
+import { ApproveWorkerRejoinRequestDto } from '@api/models/approve-worker-rejoin-request-dto';
+import { AttachmentDto } from '@api/models/attachment-dto';
 import { CancelCareTaskRequestDto } from '@api/models/cancel-care-task-request-dto';
 import { CancelCareTaskResponseDto } from '@api/models/cancel-care-task-response-dto';
 import { CareScheduleResponseDto } from '@api/models/care-schedule-response-dto';
+import { CareTaskActionResponseDto } from '@api/models/care-task-action-response-dto';
 import { CareTaskDetailDto } from '@api/models/care-task-detail-dto';
 import { CareTaskSummaryDto } from '@api/models/care-task-summary-dto';
+import { CompleteCareTaskRequestDto } from '@api/models/complete-care-task-request-dto';
 import { CreateCareTaskResponseDto } from '@api/models/create-care-task-response-dto';
 import { CreateRoutineCareTaskRequestDto } from '@api/models/create-routine-care-task-request-dto';
 import { CropSeasonDetailDto } from '@api/models/crop-season-detail-dto';
+import { DenyWorkerRejoinRequestDto } from '@api/models/deny-worker-rejoin-request-dto';
+import { RequestCareTaskReworkRequestDto } from '@api/models/request-care-task-rework-request-dto';
 import { RescheduleCareTaskRequestDto } from '@api/models/reschedule-care-task-request-dto';
 import { RescheduleCareTaskResponseDto } from '@api/models/reschedule-care-task-response-dto';
+import { ReserveWorkerRejoinAdmissionRequestDto } from '@api/models/reserve-worker-rejoin-admission-request-dto';
+import { RevokeWorkerInvitationResponseDto } from '@api/models/revoke-worker-invitation-response-dto';
+import { TaskLaborCostDto } from '@api/models/task-labor-cost-dto';
 import { UpdateCareTaskDetailsRequestDto } from '@api/models/update-care-task-details-request-dto';
 import { UpdateCareTaskDetailsResponseDto } from '@api/models/update-care-task-details-response-dto';
 import { UpdateCareTaskNotesRequestDto } from '@api/models/update-care-task-notes-request-dto';
 import { UpdateCareTaskNotesResponseDto } from '@api/models/update-care-task-notes-response-dto';
+import { VerifyCareTaskRequestDto } from '@api/models/verify-care-task-request-dto';
+import { WorkerInvitationResponseDto } from '@api/models/worker-invitation-response-dto';
+import { WorkerRejoinAdmissionReservationDto } from '@api/models/worker-rejoin-admission-reservation-dto';
+import { WorkerRejoinDecisionResponseDto } from '@api/models/worker-rejoin-decision-response-dto';
 import { AuthService } from '@core/auth/auth.service';
 import {
   FEATURE_FORM_ERRORS,
@@ -41,7 +70,7 @@ import {
   PageChangeEvent,
   PageSize,
 } from '@shared/components/app-pagination/models/pagination.model';
-import { CARE_TASK_LIMITS } from '../constants/care-task.constants';
+import { CARE_TASK_EXECUTION_LIMITS, CARE_TASK_LIMITS } from '../constants/care-task.constants';
 import {
   CareScheduleFilterState,
   CareTaskFailure,
@@ -53,18 +82,21 @@ import {
   PlantingRowLookupOption,
   PlantSearchLookupResult,
   PlannedResourceSnapshotKey,
+  WorkerRejoinRequestsPageResult,
 } from '../models/care-task.model';
 import { ZoneLookupOption } from '../models/crop-season.model';
 import {
   InventoryItemLookupOption,
   LookupCollectionState,
 } from '../models/variety-lifecycle.model';
-import { parseCareTaskError } from '../utils/care-task-error.util';
+import { parseCareTaskBlobError, parseCareTaskError } from '../utils/care-task-error.util';
 import {
   buildCareTasksPagedQuery,
   buildCropSeasonCareScheduleQuery,
   buildOrchardCareScheduleQuery,
   extractCropSeasonStageOptions,
+  extractTaskRowVersionFromRejoinResponse,
+  resolvePhotoAcceptContentType,
   toCropSeasonLookupOptions,
   toPlantingRowLookupOptions,
   toPlantLookupOptions,
@@ -180,7 +212,11 @@ export class CareTaskService {
   private detailToken = 0;
   private scheduleToken = 0;
   private scheduleStagesToken = 0;
+  private invitationToken = 0;
+  private rejoinRequestsToken = 0;
+  private laborCostToken = 0;
   private pendingMutations = 0;
+  private activePhotoUploads = 0;
 
   private readonly _items = signal<CareTaskSummaryDto[]>([]);
   private readonly _totalCount = signal(0);
@@ -198,6 +234,7 @@ export class CareTaskService {
   private readonly _scheduleStages = signal<readonly CropSeasonStageLookupOption[]>([]);
   private readonly _scheduleStagesLoading = signal(false);
   private readonly _saving = signal(false);
+  private readonly _uploadingPhotos = signal(false);
   private readonly _orchardState = signal<CareTaskOrchardState>('idle');
   private readonly _zones = signal<LookupCollectionState<ZoneLookupOption>>(EMPTY_ZONE_LOOKUP);
   private readonly _allCropSeasons =
@@ -223,6 +260,7 @@ export class CareTaskService {
   readonly scheduleStages = this._scheduleStages.asReadonly();
   readonly scheduleStagesLoading = this._scheduleStagesLoading.asReadonly();
   readonly saving = this._saving.asReadonly();
+  readonly uploadingPhotos = this._uploadingPhotos.asReadonly();
   readonly orchardState = this._orchardState.asReadonly();
   readonly orchardId = computed(() => this.context.orchardId());
   readonly orchardName = computed(() => this.context.data()?.orchardName ?? '');
@@ -266,7 +304,11 @@ export class CareTaskService {
       this.detailToken++;
       this.scheduleToken++;
       this.scheduleStagesToken++;
+      this.invitationToken++;
+      this.rejoinRequestsToken++;
+      this.laborCostToken++;
       this.pendingMutations = 0;
+      this.activePhotoUploads = 0;
       this._orchardState.set('idle');
       this._items.set([]);
       this._totalCount.set(0);
@@ -284,6 +326,7 @@ export class CareTaskService {
       this._scheduleStages.set([]);
       this._scheduleStagesLoading.set(false);
       this._saving.set(false);
+      this._uploadingPhotos.set(false);
       this._zones.set(EMPTY_ZONE_LOOKUP);
       this._allCropSeasons.set(EMPTY_SEASON_LOOKUP);
       this._activeCropSeasons.set(EMPTY_SEASON_LOOKUP);
@@ -304,6 +347,11 @@ export class CareTaskService {
       this.detailToken++;
       this.scheduleToken++;
       this.scheduleStagesToken++;
+      this.invitationToken++;
+      this.rejoinRequestsToken++;
+      this.laborCostToken++;
+      this.activePhotoUploads = 0;
+      this._uploadingPhotos.set(false);
       this._items.set([]);
       this._totalCount.set(0);
       this._pageIndex.set(0);
@@ -1215,6 +1263,472 @@ export class CareTaskService {
   }
 
   /**
+   * Transitions a `Scheduled` care task to `InProgress` (`POST /api/care-tasks/{id}/start`, `UC-057`).
+   *
+   * @param id - Care task UUID.
+   * @param rowVersion - Latest concurrency token.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CareTaskResult<CareTaskActionResponseDto>>} Action response or classified failure.
+   */
+  startTask(
+    id: string,
+    rowVersion: string,
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<CareTaskActionResponseDto>> {
+    return this.runMutation(
+      () =>
+        this.api.invoke(
+          careTasksStart,
+          { id, body: { rowVersion } },
+          buildFeatureHttpContext(owns),
+        ),
+      undefined,
+      owns,
+    );
+  }
+
+  /**
+   * Uploads a private completion photo using `multipart/form-data` and a caller-provided UUIDv4 `Idempotency-Key`
+   * (`POST /api/care-tasks/{id}/photos`, `UC-057`).
+   *
+   * @param id - Care task UUID.
+   * @param file - Validated image `Blob` / `File`.
+   * @param idempotencyKey - Stable per-attempt UUIDv4 `Idempotency-Key`.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CareTaskResult<AttachmentDto>>} Staged photo attachment DTO or classified failure.
+   */
+  async uploadPhoto(
+    id: string,
+    file: Blob,
+    idempotencyKey: string,
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<AttachmentDto>> {
+    const { epoch, orchardId } = this.synchronizeSession();
+    if (!orchardId || (owns && !owns())) {
+      return discardedResult();
+    }
+
+    this.activePhotoUploads++;
+    this._uploadingPhotos.set(true);
+
+    try {
+      const attachment = await this.api.invoke(
+        careTasksUploadPhoto,
+        {
+          id,
+          'Idempotency-Key': idempotencyKey,
+          body: { file },
+        },
+        buildFeatureHttpContext(owns),
+      );
+      if (!this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      return { ok: true, value: attachment };
+    } catch (err: unknown) {
+      if (!this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      const parsed = parseCareTaskError(err);
+      if (parsed.kind === 'orchardNotFound') {
+        this._orchardState.set('orchardNotFound');
+      }
+      return { ok: false, error: parsed };
+    } finally {
+      if (epoch === this.authService.sessionEpoch() && orchardId === this.context.orchardId()) {
+        this.activePhotoUploads = Math.max(0, this.activePhotoUploads - 1);
+        if (this.activePhotoUploads === 0) {
+          this._uploadingPhotos.set(false);
+        }
+      }
+    }
+  }
+
+  /**
+   * Fetches an authenticated private completion photo as a `Blob` (`GET /api/care-tasks/{id}/photos/{photoId}`),
+   * selecting the OpenAPI `Accept` variant matching `contentType` and safely parsing `Blob` ProblemDetails errors.
+   *
+   * @param id - Care task UUID.
+   * @param photoId - Completion photo attachment UUID.
+   * @param contentType - Photo MIME content type (`image/jpeg | image/png | image/webp`).
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CareTaskResult<Blob>>} Downloaded image `Blob` or classified failure.
+   */
+  async getPhotoBlob(
+    id: string,
+    photoId: string,
+    contentType: string | null | undefined,
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<Blob>> {
+    const { epoch, orchardId } = this.synchronizeSession();
+    if (!orchardId || (owns && !owns())) {
+      return discardedResult();
+    }
+
+    const accept = resolvePhotoAcceptContentType(contentType);
+    const context = buildFeatureHttpContext(owns);
+
+    try {
+      let blob: Blob;
+      if (accept === 'image/png') {
+        blob = await this.api.invoke(careTasksGetPhoto$Png, { id, photoId }, context);
+      } else if (accept === 'image/webp') {
+        blob = await this.api.invoke(careTasksGetPhoto$Webp, { id, photoId }, context);
+      } else {
+        blob = await this.api.invoke(careTasksGetPhoto$Jpeg, { id, photoId }, context);
+      }
+      if (!this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      return { ok: true, value: blob };
+    } catch (err: unknown) {
+      if (!this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      const parsed = await parseCareTaskBlobError(err);
+      if (!this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      if (parsed.kind === 'orchardNotFound') {
+        this._orchardState.set('orchardNotFound');
+      }
+      return { ok: false, error: parsed };
+    }
+  }
+
+  /**
+   * Submits an `InProgress` care task completion report with `1..10` staged photo attachment IDs
+   * (`POST /api/care-tasks/{id}/complete`, `UC-057`).
+   *
+   * @param id - Care task UUID.
+   * @param body - Photo attachment IDs, optional completion notes, and latest `rowVersion`.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CareTaskResult<CareTaskActionResponseDto>>} Action response or classified failure.
+   */
+  completeTask(
+    id: string,
+    body: CompleteCareTaskRequestDto,
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<CareTaskActionResponseDto>> {
+    return this.runMutation(
+      () => this.api.invoke(careTasksComplete, { id, body }, buildFeatureHttpContext(owns)),
+      undefined,
+      owns,
+    );
+  }
+
+  /**
+   * Requests rework on a `Completed` care task with a mandatory reason (`POST /api/care-tasks/{id}/rework`, `UC-058`).
+   *
+   * @param id - Care task UUID.
+   * @param body - Mandatory rework reason and latest `rowVersion`.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CareTaskResult<CareTaskActionResponseDto>>} Action response or classified failure.
+   */
+  reworkTask(
+    id: string,
+    body: RequestCareTaskReworkRequestDto,
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<CareTaskActionResponseDto>> {
+    return this.runMutation(
+      () => this.api.invoke(careTasksRework, { id, body }, buildFeatureHttpContext(owns)),
+      undefined,
+      owns,
+    );
+  }
+
+  /**
+   * Verifies a `Completed` care task with verified date, labor cost, and material/tool reconciliation
+   * (`POST /api/care-tasks/{id}/verify`, `UC-058`).
+   *
+   * @param id - Care task UUID.
+   * @param body - Verification payload including resource reconciliations and latest `rowVersion`.
+   * @param verifiedResourceIds - Submit-time `inventoryItemId` sequence for indexed error attribution.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CareTaskResult<CareTaskActionResponseDto>>} Action response or classified failure.
+   */
+  verifyTask(
+    id: string,
+    body: VerifyCareTaskRequestDto,
+    verifiedResourceIds: readonly string[],
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<CareTaskActionResponseDto>> {
+    return this.runMutation(
+      () => this.api.invoke(careTasksVerify, { id, body }, buildFeatureHttpContext(owns)),
+      { verifiedResourceIds, dateFieldName: 'actualVerifiedDate' },
+      owns,
+    );
+  }
+
+  /**
+   * Loads the active worker invitation state for a `Worker` care task (`GET /api/care-tasks/{id}/worker-invitation`, `UC-056`).
+   * `404 WorkerPortal.InvitationNotFound` returns `error.kind === 'invitationNotFound'` for silent empty UI.
+   *
+   * @param id - Care task UUID.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CareTaskResult<WorkerInvitationResponseDto>>} Active invitation DTO or classified failure.
+   */
+  async getWorkerInvitation(
+    id: string,
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<WorkerInvitationResponseDto>> {
+    const { epoch, orchardId } = this.synchronizeSession();
+    const token = ++this.invitationToken;
+    if (!orchardId || (owns && !owns())) {
+      return discardedResult();
+    }
+
+    try {
+      const value = await this.api.invoke(
+        careTasksGetWorkerInvitation,
+        { id },
+        buildFeatureHttpContext(owns),
+      );
+      if (token !== this.invitationToken || !this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      return { ok: true, value };
+    } catch (err: unknown) {
+      if (token !== this.invitationToken || !this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      const parsed = parseCareTaskError(err);
+      if (parsed.kind === 'orchardNotFound') {
+        this._orchardState.set('orchardNotFound');
+      }
+      return { ok: false, error: parsed };
+    }
+  }
+
+  /**
+   * Creates or returns the active worker portal invitation link (`POST /api/care-tasks/{id}/worker-invitation`, `UC-056`).
+   *
+   * @param id - Care task UUID.
+   * @param rowVersion - Latest care task concurrency token.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CareTaskResult<WorkerInvitationResponseDto>>} Invitation DTO or classified failure.
+   */
+  createOrReturnWorkerInvitation(
+    id: string,
+    rowVersion: string | null,
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<WorkerInvitationResponseDto>> {
+    return this.runMutation(
+      () =>
+        this.api.invoke(
+          careTasksCreateOrReturnWorkerInvitation,
+          { id, body: { rowVersion } },
+          buildFeatureHttpContext(owns),
+        ),
+      undefined,
+      owns,
+    );
+  }
+
+  /**
+   * Revokes the active worker portal invitation (`POST /api/care-tasks/{id}/worker-invitation/revoke`, `UC-056`).
+   *
+   * @param id - Care task UUID.
+   * @param rowVersion - Latest care task concurrency token.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CareTaskResult<RevokeWorkerInvitationResponseDto>>} Revocation DTO or classified failure.
+   */
+  revokeWorkerInvitation(
+    id: string,
+    rowVersion: string | null,
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<RevokeWorkerInvitationResponseDto>> {
+    return this.runMutation(
+      () =>
+        this.api.invoke(
+          careTasksRevokeWorkerInvitation,
+          { id, body: { rowVersion } },
+          buildFeatureHttpContext(owns),
+        ),
+      undefined,
+      owns,
+    );
+  }
+
+  /**
+   * Loads paginated worker rejoin requests via `invoke$Response` so the required `X-Task-RowVersion`
+   * response header is preserved even when `items` is empty (`GET /api/care-tasks/{id}/worker-rejoin-requests`, `UC-056`).
+   *
+   * @param id - Care task UUID.
+   * @param pageNumber - 1-based page number.
+   * @param pageSize - Requested page size (`1..100`).
+   * @param fallbackDetailRowVersion - Caller's latest known `CareTaskDetailDto.rowVersion`.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CareTaskResult<WorkerRejoinRequestsPageResult>>} Paginated items and extracted `taskRowVersion`.
+   */
+  async getWorkerRejoinRequests(
+    id: string,
+    pageNumber = 1,
+    pageSize: number = CARE_TASK_EXECUTION_LIMITS.rejoinQueuePageSize,
+    fallbackDetailRowVersion?: string | null,
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<WorkerRejoinRequestsPageResult>> {
+    const { epoch, orchardId } = this.synchronizeSession();
+    const token = ++this.rejoinRequestsToken;
+    if (!orchardId || (owns && !owns())) {
+      return discardedResult();
+    }
+
+    try {
+      const response = await this.api.invoke$Response(
+        careTasksGetWorkerRejoinRequests,
+        { id, pageNumber, pageSize },
+        buildFeatureHttpContext(owns),
+      );
+      if (token !== this.rejoinRequestsToken || !this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      const taskRowVersion = extractTaskRowVersionFromRejoinResponse(
+        response.headers,
+        response.body.items,
+        fallbackDetailRowVersion,
+      );
+      return {
+        ok: true,
+        value: {
+          page: response.body,
+          taskRowVersion,
+        },
+      };
+    } catch (err: unknown) {
+      if (token !== this.rejoinRequestsToken || !this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      const parsed = parseCareTaskError(err);
+      if (parsed.kind === 'orchardNotFound') {
+        this._orchardState.set('orchardNotFound');
+      }
+      return { ok: false, error: parsed };
+    }
+  }
+
+  /**
+   * Reserves an owner-controlled rejoin admission seat (`POST /api/care-tasks/{id}/worker-rejoin-admission-reservations`, `UC-056`).
+   *
+   * @param id - Care task UUID.
+   * @param body - Admission receipt ID and latest `taskRowVersion`.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CareTaskResult<WorkerRejoinAdmissionReservationDto>>} Reservation DTO or classified failure.
+   */
+  reserveWorkerRejoinAdmission(
+    id: string,
+    body: ReserveWorkerRejoinAdmissionRequestDto,
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<WorkerRejoinAdmissionReservationDto>> {
+    return this.runMutation(
+      () =>
+        this.api.invoke(
+          careTasksReserveWorkerRejoinAdmission,
+          { id, body },
+          buildFeatureHttpContext(owns),
+        ),
+      undefined,
+      owns,
+    );
+  }
+
+  /**
+   * Approves a pending worker rejoin request with dual concurrency tokens and selected worker ID
+   * (`POST /api/care-tasks/{id}/worker-rejoin-requests/{requestId}/approve`, `UC-056`).
+   *
+   * @param id - Care task UUID.
+   * @param requestId - Rejoin request UUID.
+   * @param body - Selected worker UUID plus `requestRowVersion` and `taskRowVersion`.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CareTaskResult<WorkerRejoinDecisionResponseDto>>} Decision DTO or classified failure.
+   */
+  approveWorkerRejoinRequest(
+    id: string,
+    requestId: string,
+    body: ApproveWorkerRejoinRequestDto,
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<WorkerRejoinDecisionResponseDto>> {
+    return this.runMutation(
+      () =>
+        this.api.invoke(
+          careTasksApproveWorkerRejoinRequest,
+          { id, requestId, body },
+          buildFeatureHttpContext(owns),
+        ),
+      undefined,
+      owns,
+    );
+  }
+
+  /**
+   * Denies a pending worker rejoin request with dual concurrency tokens
+   * (`POST /api/care-tasks/{id}/worker-rejoin-requests/{requestId}/deny`, `UC-056`).
+   *
+   * @param id - Care task UUID.
+   * @param requestId - Rejoin request UUID.
+   * @param body - Dual concurrency tokens (`requestRowVersion` and `taskRowVersion`).
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CareTaskResult<WorkerRejoinDecisionResponseDto>>} Decision DTO or classified failure.
+   */
+  denyWorkerRejoinRequest(
+    id: string,
+    requestId: string,
+    body: DenyWorkerRejoinRequestDto,
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<WorkerRejoinDecisionResponseDto>> {
+    return this.runMutation(
+      () =>
+        this.api.invoke(
+          careTasksDenyWorkerRejoinRequest,
+          { id, requestId, body },
+          buildFeatureHttpContext(owns),
+        ),
+      undefined,
+      owns,
+    );
+  }
+
+  /**
+   * Fetches task worker participation and recorded labor cost (`GET /api/orchards/{orchardId}/care-tasks/{taskId}/labor-cost`)
+   * to supply `selectedWorkerId` candidates for rejoin approval and labor cost hints for verification.
+   *
+   * @param taskId - Care task UUID.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CareTaskResult<TaskLaborCostDto>>} Task labor cost DTO or classified failure.
+   */
+  async getLaborCost(
+    taskId: string,
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<TaskLaborCostDto>> {
+    const { epoch, orchardId } = this.synchronizeSession();
+    const token = ++this.laborCostToken;
+    if (!orchardId || (owns && !owns())) {
+      return discardedResult();
+    }
+
+    try {
+      const value = await this.api.invoke(
+        careTasksGetLaborCost,
+        { orchardId, taskId },
+        buildFeatureHttpContext(owns),
+      );
+      if (token !== this.laborCostToken || !this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      return { ok: true, value };
+    } catch (err: unknown) {
+      if (token !== this.laborCostToken || !this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      const parsed = parseCareTaskError(err);
+      if (parsed.kind === 'orchardNotFound') {
+        this._orchardState.set('orchardNotFound');
+      }
+      return { ok: false, error: parsed };
+    }
+  }
+
+  /**
    * Executes a care task write operation while guarding `saving`, `sessionEpoch`,
    * active `orchardId`, and ownership across `await`.
    *
@@ -1227,7 +1741,8 @@ export class CareTaskService {
     operation: () => Promise<T>,
     errorOptions?: {
       readonly plannedResourceSnapshot?: readonly PlannedResourceSnapshotKey[];
-      readonly dateFieldName?: 'executionDate' | 'newExecutionDate';
+      readonly verifiedResourceIds?: readonly string[];
+      readonly dateFieldName?: 'executionDate' | 'newExecutionDate' | 'actualVerifiedDate';
     },
     owns?: () => boolean,
   ): Promise<CareTaskResult<T>> {

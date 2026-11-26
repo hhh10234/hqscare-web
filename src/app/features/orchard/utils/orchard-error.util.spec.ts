@@ -192,6 +192,19 @@ describe('OrchardErrorUtil', () => {
       expect(resolveValidationErrorText({ code: 'MemberOrchard.OrchardInactive' })).toBe(
         'This orchard is inactive and cannot be modified.',
       );
+      expect(
+        resolveValidationErrorText({
+          code: 'CareTask.PhotoAttachment.IdempotencyKeyPayloadMismatch',
+        }),
+      ).toBe(
+        'Upload retry key did not match the previous file. Retry with a fresh upload attempt.',
+      );
+      expect(resolveValidationErrorText({ code: 'WorkerPortal.AdmissionSeatBusy' })).toBe(
+        'The owner-reserved admission seat is currently occupied.',
+      );
+      expect(resolveValidationErrorText({ code: 'Storage.BlobUnavailable' })).toBe(
+        'Photo storage service is temporarily unavailable. Try again.',
+      );
     });
   });
 

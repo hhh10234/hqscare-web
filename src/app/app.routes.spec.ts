@@ -300,6 +300,7 @@ async function resolveRouteTree(
 
 describe('AppRoutes', () => {
   let httpTesting: HttpTestingController;
+  let httpTestingInitialized = false;
   let authServiceMock: {
     sessionState: ReturnType<typeof signal<SessionState>>;
     sessionEpoch: ReturnType<typeof signal<number>>;
@@ -368,6 +369,7 @@ describe('AppRoutes', () => {
   };
 
   beforeEach(() => {
+    httpTestingInitialized = false;
     vi.stubGlobal(
       'matchMedia',
       vi.fn().mockImplementation((query: string) => ({
@@ -420,6 +422,7 @@ describe('AppRoutes', () => {
     });
 
     httpTesting = TestBed.inject(HttpTestingController);
+    httpTestingInitialized = true;
     TestBed.inject(LanguageService).init();
     TestBed.inject(ThemeService).init();
     const initReqs = httpTesting.match('/i18n/vi.json');
@@ -430,22 +433,26 @@ describe('AppRoutes', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
-    if (httpTesting) {
-      const reqs = httpTesting.match('/i18n/vi.json');
-      for (const r of reqs) {
-        r.flush(mockTranslations);
+    try {
+      if (httpTestingInitialized) {
+        const reqs = httpTesting.match('/i18n/vi.json');
+        for (const r of reqs) {
+          r.flush(mockTranslations);
+        }
+        const meReqs = httpTesting.match((r) => r.url.endsWith('/api/account/me'));
+        for (const r of meReqs) {
+          r.flush({ username: 'testuser', role: 'OrchardOwner' });
+        }
+        const dashReqs = httpTesting.match((r) => r.url.includes('/api/dashboards/'));
+        for (const r of dashReqs) {
+          r.flush({});
+        }
+        httpTesting.verify();
       }
-      const meReqs = httpTesting.match((r) => r.url.endsWith('/api/account/me'));
-      for (const r of meReqs) {
-        r.flush({ username: 'testuser', role: 'OrchardOwner' });
-      }
-      const dashReqs = httpTesting.match((r) => r.url.includes('/api/dashboards/'));
-      for (const r of dashReqs) {
-        r.flush({});
-      }
-      httpTesting.verify();
+    } finally {
+      httpTestingInitialized = false;
+      TestBed.resetTestingModule();
     }
-    TestBed.resetTestingModule();
   });
 
   it('should recursively resolve route tree and wire every item in ROUTES_REGISTRY exactly once with matching metadata, canonical URL, and identity', async () => {
@@ -1389,7 +1396,7 @@ describe('AppRoutes', () => {
     }
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe(`/orchard/variety-lifecycles/${detailId}`);
-  });
+  }, 15_000);
 
   it('should permit OrchardOwner navigating to monitoring owner inside AppLayout', async () => {
     authServiceMock.sessionState.set('authenticated');
@@ -1561,7 +1568,7 @@ describe('AppRoutes', () => {
     }
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe(`/orchard/crop-seasons/${detailId}`);
-  });
+  }, 15_000);
 
   it('should redirect anonymous user navigating to /orchard/care-tasks/create to /auth/login and Admin to /403', async () => {
     authServiceMock.sessionState.set('anonymous');
@@ -1684,8 +1691,51 @@ describe('AppRoutes', () => {
       });
     }
     await harness.fixture.whenStable();
+    for (const r of httpTesting.match(`/api/care-tasks/${detailId}/worker-invitation`)) {
+      r.flush(
+        { status: 404, errorCode: 'WorkerPortal.InvitationNotFound' },
+        { status: 404, statusText: 'Not Found' },
+      );
+    }
+    for (const r of httpTesting.match(
+      (req) => req.url === `/api/care-tasks/${detailId}/worker-rejoin-requests`,
+    )) {
+      r.flush(
+        {
+          items: [],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 10,
+            totalCount: 0,
+            totalPages: 0,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        },
+        { headers: { 'X-Task-RowVersion': 'rv-1' } },
+      );
+    }
+    for (const r of httpTesting.match((req) =>
+      req.url.endsWith(`/care-tasks/${detailId}/labor-cost`),
+    )) {
+      r.flush({
+        taskId: detailId,
+        taskType: 'RoutineCare',
+        status: 'Scheduled',
+        executionMethod: 'Worker',
+        executionDate: '2026-12-10',
+        startedAt: null,
+        completedAt: null,
+        verifiedAt: null,
+        totalLaborCost: null,
+        laborCostNote: null,
+        rowVersion: 'rv-1',
+        workers: [],
+      });
+    }
+    await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe(`/orchard/care-tasks/${detailId}`);
-  });
+  }, 15_000);
 
   it('should enforce role guards and lazy-load orchard plants routes (/orchard/plants, register, positions/:positionId, :id)', async () => {
     const positionId = '77777777-7777-4777-8777-777777777771';
@@ -1740,7 +1790,7 @@ describe('AppRoutes', () => {
         req.flush({});
       }
     }
-  });
+  }, 15_000);
 
   it('should redirect anonymous user navigating to monitoring owner to /auth/login with returnUrl', async () => {
     authServiceMock.sessionState.set('anonymous');

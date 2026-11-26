@@ -1,4 +1,5 @@
 import { FormBuilder } from '@angular/forms';
+import { HttpHeaders } from '@angular/common/http';
 import { CropSeasonDetailDto } from '@api/models/crop-season-detail-dto';
 import { MapSearchPlantDto } from '@api/models/map-search-plant-dto';
 import { ResourceDto } from '@api/models/resource-dto';
@@ -8,36 +9,62 @@ import {
   buildCropSeasonCareScheduleQuery,
   buildOrchardCareScheduleQuery,
   buildPlannedResourcesFormArray,
+  buildVerifyResourceFormGroup,
   canCancelCareTask,
+  canCompleteCareTask,
   canEditCareTaskDetails,
+  canManageWorkerInvitation,
+  canRequestCareTaskRework,
   canRescheduleCareTask,
+  canStartCareTask,
   canUpdateCareTaskNotes,
+  canUploadCareTaskPhoto,
+  canVerifyCareTask,
+  consumableActualQuantityValidator,
   extractCropSeasonStageOptions,
   extractExpectedCareOptions,
   extractPlannedResourcesAndSnapshot,
+  extractTaskRowVersionFromRejoinResponse,
   findDuplicateInventoryItemIds,
   formatCareTaskCalendarDate,
+  formatFileSizeBytes,
+  generatePhotoIdempotencyKey,
   hasActiveCareScheduleFilters,
+  isCalendarDateNotFutureVietnam,
   isCalendarDateNotInPastVietnam,
   isExpectedCareScheduleItem,
   isFromDateOnOrBeforeToDate,
+  isPendingWorkerRejoinRequest,
   isValidPlannedQuantity,
+  isValidVerificationLaborCost,
   mergeSelectedPlantOptions,
   mergeTaskInventoryItemOptions,
   nonEmptyUniquePlantIdsValidator,
   plannedQuantityValidator,
+  reconcileToolQuantitiesValidator,
   resolveCareScheduleStatusDisplay,
   resolveCareTaskStatusDisplay,
   resolveCareTaskTypeDisplay,
   resolveOperationalStateDisplay,
+  resolvePhotoAcceptContentType,
+  resolveRejoinSeatClassLabelKey,
+  resolveRejoinStatusDisplay,
+  resolveReservationStatusLabelKey,
   toCancelCareTaskRequest,
+  toCompleteCareTaskRequest,
   toCreateRoutineCareTaskRequest,
   todayVietnamCalendarDate,
   toPlantingRowLookupOptions,
   toPlantLookupOptions,
+  toRequestReworkRequest,
   toRescheduleCareTaskRequest,
   toUpdateCareTaskDetailsRequest,
   toUpdateCareTaskNotesRequest,
+  toVerifyCareTaskRequest,
+  toWorkerCandidateOptions,
+  validatePhotoUploadFile,
+  verificationLaborCostValidator,
+  wholeNonNegativeToolQuantityValidator,
 } from './care-task.util';
 
 describe('care-task.util', () => {
@@ -459,5 +486,253 @@ describe('care-task.util', () => {
       labelKey: 'Waiting verification',
       severity: 'warn',
     });
+  });
+
+  it('evaluates execution, rework, verify, and worker invitation permissions by status and method', () => {
+    expect(canStartCareTask('Scheduled')).toBe(true);
+    expect(canStartCareTask('InProgress')).toBe(false);
+    expect(canUploadCareTaskPhoto('InProgress')).toBe(true);
+    expect(canUploadCareTaskPhoto('Scheduled')).toBe(false);
+    expect(canCompleteCareTask('InProgress')).toBe(true);
+    expect(canCompleteCareTask('Completed')).toBe(false);
+    expect(canRequestCareTaskRework('Completed')).toBe(true);
+    expect(canRequestCareTaskRework('InProgress')).toBe(false);
+    expect(canVerifyCareTask('Completed')).toBe(true);
+    expect(canVerifyCareTask('Verified')).toBe(false);
+    expect(canManageWorkerInvitation('Scheduled', 'Worker')).toBe(true);
+    expect(canManageWorkerInvitation('InProgress', 'Worker')).toBe(true);
+    expect(canManageWorkerInvitation('Completed', 'Worker')).toBe(false);
+    expect(canManageWorkerInvitation('Scheduled', 'Personal')).toBe(false);
+  });
+
+  it('validates completion photo MIME type, empty files, 10MB cap, and idempotency keys (UC-057)', () => {
+    const validJpeg = new File([new Uint8Array(1024)], 'photo.jpg', { type: 'image/jpeg' });
+    expect(validatePhotoUploadFile(validJpeg)).toEqual({
+      valid: true,
+      contentType: 'image/jpeg',
+    });
+
+    const fallbackWebp = new File([new Uint8Array(512)], 'photo.WEBP', { type: '' });
+    expect(validatePhotoUploadFile(fallbackWebp)).toEqual({
+      valid: true,
+      contentType: 'image/webp',
+    });
+
+    const emptyFile = new File([], 'empty.png', { type: 'image/png' });
+    expect(validatePhotoUploadFile(emptyFile)).toEqual({
+      valid: false,
+      reason: 'empty',
+      errorKey: 'The selected photo file is empty.',
+    });
+
+    const gifFile = new File([new Uint8Array(256)], 'anim.gif', { type: 'image/gif' });
+    expect(validatePhotoUploadFile(gifFile)).toEqual({
+      valid: false,
+      reason: 'unsupportedType',
+      errorKey: 'Only static JPEG, PNG, and WEBP photos are supported.',
+    });
+
+    const oversized = new File(['x'], 'huge.png', { type: 'image/png' });
+    Object.defineProperty(oversized, 'size', { value: 10_000_001 });
+    expect(validatePhotoUploadFile(oversized)).toEqual({
+      valid: false,
+      reason: 'tooLarge',
+      errorKey: 'Selected photo exceeds the maximum allowed size of 10 MB.',
+    });
+
+    expect(resolvePhotoAcceptContentType('image/png')).toBe('image/png');
+    expect(resolvePhotoAcceptContentType('image/webp')).toBe('image/webp');
+    expect(resolvePhotoAcceptContentType('application/octet-stream')).toBe('image/jpeg');
+    expect(formatFileSizeBytes(512)).toBe('512 B');
+    expect(formatFileSizeBytes(2048)).toBe('2 KB');
+    expect(formatFileSizeBytes(2 * 1024 * 1024)).toBe('2.0 MB');
+
+    const key1 = generatePhotoIdempotencyKey();
+    const key2 = generatePhotoIdempotencyKey();
+    expect(key1).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(key2).not.toBe(key1);
+  });
+
+  it('builds complete/rework/verify payloads and reconciles tool & consumable quantities (UC-057, UC-058)', () => {
+    expect(toCompleteCareTaskRequest(['p1', 'p1', 'p2'], '  Done cleanly  ', 'rv-1')).toEqual({
+      photoAttachmentIds: ['p1', 'p2'],
+      completionNotes: 'Done cleanly',
+      rowVersion: 'rv-1',
+    });
+    expect(toRequestReworkRequest('  Retake photo  ', 'rv-2')).toEqual({
+      reworkReason: 'Retake photo',
+      rowVersion: 'rv-2',
+    });
+
+    // Vietnam UTC+7 boundary: 2026-11-26T18:00:00Z is 2026-11-27 01:00+07
+    const vnNow = new Date('2026-11-26T18:00:00.000Z');
+    expect(isCalendarDateNotFutureVietnam(new Date(2026, 10, 27), vnNow)).toBe(true);
+    expect(isCalendarDateNotFutureVietnam(new Date(2026, 10, 28), vnNow)).toBe(false);
+
+    expect(isValidVerificationLaborCost(0)).toBe(true);
+    expect(isValidVerificationLaborCost(150000.25)).toBe(true);
+    expect(isValidVerificationLaborCost(-1)).toBe(false);
+    expect(isValidVerificationLaborCost(12.345)).toBe(false);
+
+    const nnfb = new FormBuilder().nonNullable;
+    const laborCtrl = nnfb.control<number | null>(10.123, [verificationLaborCostValidator]);
+    expect(laborCtrl.errors).toEqual({ invalidLaborCost: true });
+    laborCtrl.setValue(10.12);
+    expect(laborCtrl.errors).toBeNull();
+
+    const matCtrl = nnfb.control<number | null>(1.12345, [consumableActualQuantityValidator]);
+    expect(matCtrl.errors).toEqual({ invalidQuantity: true });
+    matCtrl.setValue(0);
+    expect(matCtrl.errors).toBeNull();
+
+    const toolCountCtrl = nnfb.control<number | null>(1.5, [wholeNonNegativeToolQuantityValidator]);
+    expect(toolCountCtrl.errors).toEqual({ invalidToolQuantity: true });
+
+    const materialGroup = buildVerifyResourceFormGroup(nnfb, {
+      inventoryItemId: item1Id,
+      inventoryItemName: 'Fertilizer',
+      itemType: 'ConsumableMaterial',
+      unitName: 'kg',
+      plannedQuantity: 5,
+      reservedQuantity: 5,
+      isShortage: false,
+      shortageQuantity: 0,
+    });
+    expect(materialGroup.valid).toBe(true);
+
+    const toolGroup = buildVerifyResourceFormGroup(nnfb, {
+      inventoryItemId: item2Id,
+      inventoryItemName: 'Pruning Shears',
+      itemType: 'ReusableTool',
+      unitName: 'pcs',
+      plannedQuantity: 4,
+      reservedQuantity: 4,
+      isShortage: false,
+      shortageQuantity: 0,
+    });
+    expect(toolGroup.valid).toBe(true);
+    toolGroup.controls.returnedQuantity.setValue(2);
+    toolGroup.controls.damagedQuantity.setValue(1);
+    toolGroup.controls.lostQuantity.setValue(0);
+    expect(toolGroup.hasError('toolQuantityMismatch')).toBe(true);
+    toolGroup.controls.lostQuantity.setValue(1);
+    expect(toolGroup.hasError('toolQuantityMismatch')).toBe(false);
+
+    const standaloneGroup = nnfb.group(
+      {
+        returnedQuantity: [1],
+        damagedQuantity: [1],
+        lostQuantity: [0],
+      },
+      { validators: [reconcileToolQuantitiesValidator(3)] },
+    );
+    expect(standaloneGroup.hasError('toolQuantityMismatch')).toBe(true);
+
+    const verifyPayload = toVerifyCareTaskRequest({
+      actualVerifiedDate: new Date(2026, 10, 27),
+      totalLaborCost: 250000,
+      rows: [materialGroup.getRawValue(), toolGroup.getRawValue()],
+      rowVersion: 'rv-5',
+    });
+    expect(verifyPayload).toEqual({
+      actualVerifiedDate: '2026-11-27',
+      totalLaborCost: 250000,
+      rowVersion: 'rv-5',
+      resourceVerifications: [
+        {
+          inventoryItemId: item1Id,
+          actualQuantityUsed: 5,
+          returnedQuantity: null,
+          damagedQuantity: null,
+          lostQuantity: null,
+        },
+        {
+          inventoryItemId: item2Id,
+          actualQuantityUsed: null,
+          returnedQuantity: 2,
+          damagedQuantity: 1,
+          lostQuantity: 1,
+        },
+      ],
+    });
+  });
+
+  it('extracts X-Task-RowVersion header even when rejoin items are empty and maps worker options (UC-056)', () => {
+    const emptyItemsHeaders = new HttpHeaders({ 'X-Task-RowVersion': 'rv-hdr-99' });
+    expect(extractTaskRowVersionFromRejoinResponse(emptyItemsHeaders, [], 'rv-fallback')).toBe(
+      'rv-hdr-99',
+    );
+    expect(
+      extractTaskRowVersionFromRejoinResponse(
+        new HttpHeaders(),
+        [
+          {
+            requestId: 'req-1',
+            requestedName: 'Lan',
+            requestedPhone: '0901234567',
+            status: 'Pending',
+            seatClass: 'Standard',
+            createdAt: '2026-11-27T01:00:00Z',
+            expiresAt: '2026-11-27T01:15:00Z',
+            requestRowVersion: 'rrv-1',
+            taskRowVersion: 'rv-item-2',
+          },
+        ],
+        'rv-fallback',
+      ),
+    ).toBe('rv-item-2');
+    expect(extractTaskRowVersionFromRejoinResponse(new HttpHeaders(), [], 'rv-fallback')).toBe(
+      'rv-fallback',
+    );
+
+    expect(
+      isPendingWorkerRejoinRequest({
+        requestId: 'req-1',
+        requestedName: 'Lan',
+        requestedPhone: '0901234567',
+        status: 'Pending',
+        seatClass: 'OwnerReserved',
+        createdAt: '2026-11-27T01:00:00Z',
+        expiresAt: '2026-11-27T01:15:00Z',
+        requestRowVersion: 'rrv-1',
+        taskRowVersion: 'rv-1',
+      }),
+    ).toBe(true);
+    expect(resolveRejoinStatusDisplay('Pending')).toEqual({
+      labelKey: 'Pending approval',
+      severity: 'warn',
+    });
+    expect(resolveRejoinSeatClassLabelKey('OwnerReserved')).toBe('Owner-reserved seat');
+    expect(resolveReservationStatusLabelKey('Reserved')).toBe('Active reservation');
+
+    const candidates = toWorkerCandidateOptions({
+      taskId: seasonId,
+      taskType: 'RoutineCare',
+      status: 'InProgress',
+      executionMethod: 'Worker',
+      executionDate: '2026-11-27',
+      startedAt: '2026-11-27T01:00:00Z',
+      completedAt: null,
+      verifiedAt: null,
+      totalLaborCost: 120000,
+      laborCostNote: null,
+      rowVersion: 'rv-1',
+      workers: [
+        {
+          workerId: plant1Id,
+          name: 'Nguyen Van An',
+          joinedAt: '2026-11-27T01:00:00Z',
+          completedAt: null,
+        },
+        {
+          workerId: plant1Id,
+          name: 'Nguyen Van An',
+          joinedAt: '2026-11-27T01:00:00Z',
+          completedAt: null,
+        },
+      ],
+    });
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].label).toContain('Nguyen Van An');
   });
 });

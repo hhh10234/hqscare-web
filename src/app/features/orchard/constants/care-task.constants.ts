@@ -7,6 +7,7 @@ import {
   CareScheduleOperationalStateToken,
   CareScheduleStatusToken,
   CareTaskListViewMode,
+  CareTaskPhotoMimeType,
   CareTaskTagSeverity,
 } from '../models/care-task.model';
 import {
@@ -14,6 +15,8 @@ import {
   CARE_TASK_STATUS_SEVERITY,
   CARE_TASK_TYPE_LABELS,
   EXECUTION_METHOD_LABELS,
+  LABOR_COST_DECIMALS,
+  LABOR_COST_MAX,
 } from './labor-cost.constants';
 
 /**
@@ -200,4 +203,101 @@ export const CARE_SCHEDULE_OPERATIONAL_STATE_SEVERITY: Readonly<
   Overdue: 'danger',
   Due: 'info',
   Normal: 'secondary',
+};
+
+/**
+ * Approved bounded constants for the 14 OpenAPI-documented `CareTask.PhotoAttachment.*`
+ * wire codes not yet present in `x-error-catalog` (`API_ERROR_CODES`).
+ */
+export const CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES = {
+  AnimatedImagesNotAllowed: 'CareTask.PhotoAttachment.AnimatedImagesNotAllowed',
+  DecodeFailed: 'CareTask.PhotoAttachment.DecodeFailed',
+  DecodeTimeout: 'CareTask.PhotoAttachment.DecodeTimeout',
+  DimensionsExceeded: 'CareTask.PhotoAttachment.DimensionsExceeded',
+  IdempotencyKeyPayloadMismatch: 'CareTask.PhotoAttachment.IdempotencyKeyPayloadMismatch',
+  InvalidAttachment: 'CareTask.PhotoAttachment.InvalidAttachment',
+  InvalidBinaryFormat: 'CareTask.PhotoAttachment.InvalidBinaryFormat',
+  InvalidImageEnvelope: 'CareTask.PhotoAttachment.InvalidImageEnvelope',
+  LeaseExpired: 'CareTask.PhotoAttachment.LeaseExpired',
+  LeaseFencedOut: 'CareTask.PhotoAttachment.LeaseFencedOut',
+  ReusedHistoricPhoto: 'CareTask.PhotoAttachment.ReusedHistoricPhoto',
+  StagingQuotaExceeded: 'CareTask.PhotoAttachment.StagingQuotaExceeded',
+  UnexpectedMultipartSection: 'CareTask.PhotoAttachment.UnexpectedMultipartSection',
+  UploadInProgress: 'CareTask.PhotoAttachment.UploadInProgress',
+} as const;
+
+/**
+ * Allowed MIME content types for completion photo upload (`UC-057`).
+ */
+export const CARE_TASK_PHOTO_ALLOWED_MIME_TYPES: readonly CareTaskPhotoMimeType[] = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+];
+
+/**
+ * Allowed lowercase file extensions used only as fallback when browser `File.type` is empty.
+ */
+export const CARE_TASK_PHOTO_ALLOWED_EXTENSIONS: readonly string[] = [
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+];
+
+/**
+ * Validation limits and paging defaults for execution, completion photos,
+ * rework/verification, and worker rejoin queues (`UC-056`..`UC-058`).
+ */
+export const CARE_TASK_EXECUTION_LIMITS = {
+  photoMaxBytes: 10_000_000,
+  photoBlobErrorMaxBytes: 65_536,
+  photoMinCount: 1,
+  photoMaxCount: 10,
+  completionNotesMaxLength: 500,
+  reworkReasonMaxLength: 500,
+  admissionReceiptIdMaxLength: 128,
+  rejoinQueuePageSize: 10,
+  laborCostDecimals: LABOR_COST_DECIMALS,
+  laborCostMax: LABOR_COST_MAX,
+} as const;
+
+/**
+ * English translation keys for worker rejoin request statuses (`UC-056`).
+ * Uses `'Pending approval'` rather than `'Pending'` to avoid colliding with `'Pending' -> 'Chờ nghiệm thu'`.
+ */
+export const CARE_TASK_REJOIN_STATUS_LABELS: Readonly<Record<string, string>> = {
+  Pending: 'Pending approval',
+  Approved: 'Approved',
+  Denied: 'Denied',
+  Expired: 'Expired',
+};
+
+/**
+ * PrimeNG Tag severities for worker rejoin request statuses (`UC-056`).
+ */
+export const CARE_TASK_REJOIN_STATUS_SEVERITY: Readonly<Record<string, CareTaskTagSeverity>> = {
+  Pending: 'warn',
+  Approved: 'success',
+  Denied: 'danger',
+  Expired: 'secondary',
+};
+
+/**
+ * English translation keys for worker rejoin queue seat classes (`UC-056`).
+ */
+export const CARE_TASK_REJOIN_SEAT_CLASS_LABELS: Readonly<Record<string, string>> = {
+  OwnerReserved: 'Owner-reserved seat',
+  Standard: 'Standard seat',
+};
+
+/**
+ * English translation keys for worker rejoin admission reservation statuses (`UC-056`).
+ */
+export const CARE_TASK_RESERVATION_STATUS_LABELS: Readonly<Record<string, string>> = {
+  Active: 'Active reservation',
+  Reserved: 'Active reservation',
+  Pending: 'Waiting to join',
+  Consumed: 'Used',
+  Expired: 'Expired',
 };

@@ -466,4 +466,296 @@ describe('CareTaskService', () => {
     TestBed.flushEffects();
     expect(service.scheduleData()).toBeNull();
   });
+
+  it('handles start, multipart upload with Idempotency-Key, photo Blob fetch/error parsing, complete, rework, and verify (UC-057, UC-058)', async () => {
+    const startPromise = service.startTask(taskId, 'rv-1');
+    const startReq = httpTesting.expectOne(`/api/care-tasks/${taskId}/start`);
+    expect(startReq.request.method).toBe('POST');
+    expect(startReq.request.body).toEqual({ rowVersion: 'rv-1' });
+    startReq.flush({ id: taskId, status: 'InProgress', rowVersion: 'rv-2' });
+    const startRes = await startPromise;
+    expect(startRes.ok).toBe(true);
+
+    const file = new File([new Uint8Array([1, 2, 3])], 'proof.png', { type: 'image/png' });
+    const uploadPromise = service.uploadPhoto(taskId, file, 'idem-key-uuid-1');
+    expect(service.uploadingPhotos()).toBe(true);
+    const uploadReq = httpTesting.expectOne(`/api/care-tasks/${taskId}/photos`);
+    expect(uploadReq.request.method).toBe('POST');
+    expect(uploadReq.request.headers.get('Idempotency-Key')).toBe('idem-key-uuid-1');
+    expect(uploadReq.request.body instanceof FormData).toBe(true);
+    uploadReq.flush({
+      id: 'photo-1',
+      taskId,
+      fileName: 'proof.png',
+      fileSize: 3,
+      contentType: 'image/png',
+      width: 100,
+      height: 100,
+      uploadedAt: '2026-11-27T01:00:00Z',
+    });
+    const uploadRes = await uploadPromise;
+    expect(uploadRes.ok).toBe(true);
+    expect(service.uploadingPhotos()).toBe(false);
+
+    // GetPhoto WebP variant + Blob error extraction
+    const blobOkPromise = service.getPhotoBlob(taskId, 'photo-1', 'image/webp');
+    const blobOkReq = httpTesting.expectOne(`/api/care-tasks/${taskId}/photos/photo-1`);
+    expect(blobOkReq.request.headers.get('Accept')).toBe('image/webp');
+    expect(blobOkReq.request.responseType).toBe('blob');
+    blobOkReq.flush(new Blob([new Uint8Array([9, 8])], { type: 'image/webp' }));
+    const blobOkRes = await blobOkPromise;
+    expect(blobOkRes.ok).toBe(true);
+
+    const blobErrPromise = service.getPhotoBlob(taskId, 'photo-2', 'image/png');
+    const blobErrReq = httpTesting.expectOne(`/api/care-tasks/${taskId}/photos/photo-2`);
+    expect(blobErrReq.request.headers.get('Accept')).toBe('image/png');
+    blobErrReq.flush(
+      new Blob(
+        [
+          JSON.stringify({
+            status: 503,
+            errorCode: 'Storage.BlobUnavailable',
+            traceId: 'trace-photo-503',
+          }),
+        ],
+        { type: 'application/problem+json' },
+      ),
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    const blobErrRes = await blobErrPromise;
+    expect(blobErrRes.ok).toBe(false);
+    if (!blobErrRes.ok) {
+      expect(blobErrRes.error.kind).toBe('storageUnavailable');
+      expect(blobErrRes.error.traceId).toBe('trace-photo-503');
+    }
+
+    // Complete & Rework & Verify (mapping resourceVerifications[0] error)
+    const completePromise = service.completeTask(taskId, {
+      photoAttachmentIds: ['photo-1'],
+      completionNotes: 'Finished spraying',
+      rowVersion: 'rv-2',
+    });
+    const completeReq = httpTesting.expectOne(`/api/care-tasks/${taskId}/complete`);
+    expect(completeReq.request.body).toEqual({
+      photoAttachmentIds: ['photo-1'],
+      completionNotes: 'Finished spraying',
+      rowVersion: 'rv-2',
+    });
+    completeReq.flush({ id: taskId, status: 'Completed', rowVersion: 'rv-3' });
+    expect((await completePromise).ok).toBe(true);
+
+    const reworkPromise = service.reworkTask(taskId, {
+      reworkReason: 'Blurry photo',
+      rowVersion: 'rv-3',
+    });
+    const reworkReq = httpTesting.expectOne(`/api/care-tasks/${taskId}/rework`);
+    expect(reworkReq.request.body).toEqual({ reworkReason: 'Blurry photo', rowVersion: 'rv-3' });
+    reworkReq.flush({ id: taskId, status: 'InProgress', rowVersion: 'rv-4' });
+    expect((await reworkPromise).ok).toBe(true);
+
+    const verifyErrPromise = service.verifyTask(
+      taskId,
+      {
+        actualVerifiedDate: '2026-11-27',
+        totalLaborCost: 200000,
+        resourceVerifications: [
+          {
+            inventoryItemId: 'item-tool-1',
+            actualQuantityUsed: null,
+            returnedQuantity: 1,
+            damagedQuantity: 0,
+            lostQuantity: 0,
+          },
+        ],
+        rowVersion: 'rv-4',
+      },
+      ['item-tool-1'],
+    );
+    const verifyReq = httpTesting.expectOne(`/api/care-tasks/${taskId}/verify`);
+    verifyReq.flush(
+      {
+        status: 400,
+        errorCode: 'CareTask.ToolQuantityMismatch',
+        validationErrors: [
+          {
+            field: 'resourceVerifications[0].returnedQuantity',
+            code: 'CareTask.ResourceVerifications.ItemInvalid',
+          },
+        ],
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    const verifyRes = await verifyErrPromise;
+    expect(verifyRes.ok).toBe(false);
+    if (!verifyRes.ok) {
+      expect(verifyRes.error.kind).toBe('toolQuantityMismatch');
+    }
+  });
+
+  it('handles WorkerInvitation 404 empty state, X-Task-RowVersion header extraction, rejoin mutations, labor cost, and session race guard (UC-056)', async () => {
+    const invGetPromise = service.getWorkerInvitation(taskId);
+    const invGetReq = httpTesting.expectOne(`/api/care-tasks/${taskId}/worker-invitation`);
+    expect(invGetReq.request.context.get(FEATURE_FORM_ERRORS)).toBe(true);
+    invGetReq.flush(
+      { status: 404, errorCode: 'WorkerPortal.InvitationNotFound' },
+      { status: 404, statusText: 'Not Found' },
+    );
+    const invGetRes = await invGetPromise;
+    expect(invGetRes.ok).toBe(false);
+    if (!invGetRes.ok) {
+      expect(invGetRes.error.kind).toBe('invitationNotFound');
+    }
+
+    const createInvPromise = service.createOrReturnWorkerInvitation(taskId, 'rv-1');
+    const createInvReq = httpTesting.expectOne(`/api/care-tasks/${taskId}/worker-invitation`);
+    expect(createInvReq.request.method).toBe('POST');
+    createInvReq.flush({
+      taskId,
+      invitationUrl: 'https://portal.hqscare.local/join/abc',
+      generation: 1,
+      invitationActive: true,
+      rowVersion: 'rv-2',
+    });
+    expect((await createInvPromise).ok).toBe(true);
+
+    const revokeInvPromise = service.revokeWorkerInvitation(taskId, 'rv-2');
+    const revokeInvReq = httpTesting.expectOne(
+      `/api/care-tasks/${taskId}/worker-invitation/revoke`,
+    );
+    expect(revokeInvReq.request.body).toEqual({ rowVersion: 'rv-2' });
+    revokeInvReq.flush({ taskId, invitationActive: false, rowVersion: 'rv-3' });
+    expect((await revokeInvPromise).ok).toBe(true);
+
+    // Rejoin queue with empty items[] MUST preserve X-Task-RowVersion header
+    const rejoinPromise = service.getWorkerRejoinRequests(taskId, 1, 10, 'rv-old');
+    const rejoinReq = httpTesting.expectOne(
+      `/api/care-tasks/${taskId}/worker-rejoin-requests?pageNumber=1&pageSize=10`,
+    );
+    rejoinReq.flush(
+      {
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 10,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      },
+      { headers: { 'X-Task-RowVersion': 'rv-hdr-from-server' } },
+    );
+    const rejoinRes = await rejoinPromise;
+    expect(rejoinRes.ok).toBe(true);
+    if (rejoinRes.ok) {
+      expect(rejoinRes.value.taskRowVersion).toBe('rv-hdr-from-server');
+    }
+
+    const reservePromise = service.reserveWorkerRejoinAdmission(taskId, {
+      admissionReceiptId: 'rcpt-123',
+      taskRowVersion: 'rv-hdr-from-server',
+    });
+    const reserveReq = httpTesting.expectOne(
+      `/api/care-tasks/${taskId}/worker-rejoin-admission-reservations`,
+    );
+    expect(reserveReq.request.body).toEqual({
+      admissionReceiptId: 'rcpt-123',
+      taskRowVersion: 'rv-hdr-from-server',
+    });
+    reserveReq.flush({
+      reservationId: 'res-1',
+      taskId,
+      admissionReceiptId: 'rcpt-123',
+      status: 'Active',
+      expiresAt: '2026-11-27T02:00:00Z',
+      taskRowVersion: 'rv-4',
+    });
+    expect((await reservePromise).ok).toBe(true);
+
+    const approvePromise = service.approveWorkerRejoinRequest(taskId, 'req-1', {
+      selectedWorkerId: zoneId,
+      requestRowVersion: 'rrv-1',
+      taskRowVersion: 'rv-4',
+    });
+    const approveReq = httpTesting.expectOne(
+      `/api/care-tasks/${taskId}/worker-rejoin-requests/req-1/approve`,
+    );
+    expect(approveReq.request.body).toEqual({
+      selectedWorkerId: zoneId,
+      requestRowVersion: 'rrv-1',
+      taskRowVersion: 'rv-4',
+    });
+    approveReq.flush({
+      requestId: 'req-1',
+      status: 'Approved',
+      requestRowVersion: 'rrv-2',
+      taskRowVersion: 'rv-5',
+    });
+    expect((await approvePromise).ok).toBe(true);
+
+    const denyPromise = service.denyWorkerRejoinRequest(taskId, 'req-2', {
+      requestRowVersion: 'rrv-10',
+      taskRowVersion: 'rv-5',
+    });
+    const denyReq = httpTesting.expectOne(
+      `/api/care-tasks/${taskId}/worker-rejoin-requests/req-2/deny`,
+    );
+    expect(denyReq.request.body).toEqual({
+      requestRowVersion: 'rrv-10',
+      taskRowVersion: 'rv-5',
+    });
+    denyReq.flush({
+      requestId: 'req-2',
+      status: 'Denied',
+      requestRowVersion: 'rrv-11',
+      taskRowVersion: 'rv-6',
+    });
+    expect((await denyPromise).ok).toBe(true);
+
+    const laborPromise = service.getLaborCost(taskId);
+    const laborReq = httpTesting.expectOne(
+      `/api/orchards/${orchardA}/care-tasks/${taskId}/labor-cost`,
+    );
+    laborReq.flush({
+      taskId,
+      taskType: 'RoutineCare',
+      status: 'InProgress',
+      executionMethod: 'Worker',
+      executionDate: '2026-11-27',
+      startedAt: '2026-11-27T01:00:00Z',
+      completedAt: null,
+      verifiedAt: null,
+      workers: [],
+      totalLaborCost: 150000,
+      laborCostNote: null,
+      rowVersion: 'rv-6',
+    });
+    expect((await laborPromise).ok).toBe(true);
+
+    // Session epoch drift discards late rejoin queue response
+    const staleRejoinPromise = service.getWorkerRejoinRequests(taskId, 1, 10, 'rv-6');
+    const staleRejoinReq = httpTesting.expectOne(
+      `/api/care-tasks/${taskId}/worker-rejoin-requests?pageNumber=1&pageSize=10`,
+    );
+    mockEpoch.set(2);
+    staleRejoinReq.flush(
+      {
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 10,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      },
+      { headers: { 'X-Task-RowVersion': 'rv-stale-epoch' } },
+    );
+    const staleRejoinRes = await staleRejoinPromise;
+    expect(staleRejoinRes.ok).toBe(false);
+    if (!staleRejoinRes.ok) {
+      expect(staleRejoinRes.error.kind).toBe('discarded');
+    }
+  });
 });

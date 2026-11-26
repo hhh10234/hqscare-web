@@ -8,6 +8,7 @@ import {
   OnInit,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
@@ -40,7 +41,10 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
+import { CareTaskExecutionPanel } from '../care-task-execution-panel/care-task-execution-panel';
 import { CareTaskPlannedResourcesEditor } from '../care-task-planned-resources-editor/care-task-planned-resources-editor';
+import { CareTaskVerificationPanel } from '../care-task-verification-panel/care-task-verification-panel';
+import { CareTaskWorkerInvitationPanel } from '../care-task-worker-invitation-panel/care-task-worker-invitation-panel';
 import {
   CARE_TASK_DATE_BOUNDS,
   CARE_TASK_EXECUTION_METHOD_OPTIONS,
@@ -165,6 +169,9 @@ function extractShortageWarningsFromState(
     TagModule,
     AppFormLabelComponent,
     CareTaskPlannedResourcesEditor,
+    CareTaskExecutionPanel,
+    CareTaskVerificationPanel,
+    CareTaskWorkerInvitationPanel,
   ],
   templateUrl: './care-task-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -191,6 +198,10 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
   readonly minRescheduleDate = computed(() => todayVietnamMinDate());
 
   private readonly langTick = toSignal(this.translate.onLangChange, { initialValue: null });
+  private readonly executionPanel = viewChild(CareTaskExecutionPanel);
+  private readonly verificationPanel = viewChild(CareTaskVerificationPanel);
+  private readonly workerInvitationPanel = viewChild(CareTaskWorkerInvitationPanel);
+
   private destroyed = false;
   private uidSeed = 0;
   private detailLoadToken = 0;
@@ -483,7 +494,7 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
     if (!this.owns()) {
       return false;
     }
-    if (this.service.saving()) {
+    if (this.service.saving() || this.service.uploadingPhotos()) {
       return true;
     }
     const mode = this.activeInlineMode();
@@ -499,6 +510,15 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
     if (this.cancelDialogVisible() && this.cancelForm.dirty) {
       return true;
     }
+    if (this.executionPanel()?.hasUnsavedChanges()) {
+      return true;
+    }
+    if (this.verificationPanel()?.hasUnsavedChanges()) {
+      return true;
+    }
+    if (this.workerInvitationPanel()?.hasUnsavedChanges()) {
+      return true;
+    }
     return false;
   }
 
@@ -508,7 +528,7 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
    * @returns {Promise<boolean>} Resolves true to discard changes and leave, false to stay.
    */
   confirmDiscardChanges(): Promise<boolean> {
-    if (this.service.saving()) {
+    if (this.service.saving() || this.service.uploadingPhotos()) {
       return Promise.resolve(false);
     }
     this.discardVisible.set(true);
@@ -516,6 +536,45 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
       this.discardResolve?.(false);
       this.discardResolve = resolve;
     });
+  }
+
+  /**
+   * Handles a completed execution, verification, rework, or worker invitation mutation from child panels
+   * by surfacing the success banner and quietly refreshing `CareTaskDetailDto`.
+   *
+   * @param successMessageKey - Localized English translation key emitted by the child panel.
+   * @returns {Promise<void>} Resolves once detail refresh completes.
+   */
+  async onChildPanelMutated(successMessageKey: string): Promise<void> {
+    const id = this.taskId();
+    if (!id) {
+      return;
+    }
+    this.clearActionBanners();
+    this.actionBannerSuccessKey.set(successMessageKey);
+    if (
+      this.activeInlineMode() === 'details' &&
+      !this.detailsForm.dirty &&
+      !this.detailsResourceDirty()
+    ) {
+      this.activeInlineMode.set('none');
+    } else if (this.activeInlineMode() === 'notes' && !this.notesForm.dirty) {
+      this.activeInlineMode.set('none');
+    }
+    await this.reloadQuietly(id);
+  }
+
+  /**
+   * Handles a child panel reload request after concurrency conflict or status transition mismatch.
+   *
+   * @returns {Promise<void>} Resolves once latest `CareTaskDetailDto` is reloaded.
+   */
+  async onChildPanelReloadRequested(): Promise<void> {
+    const id = this.taskId();
+    if (!id) {
+      return;
+    }
+    await this.reloadQuietly(id);
   }
 
   /**

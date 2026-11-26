@@ -762,6 +762,56 @@ describe('ORCHARD_ROUTES', () => {
         vi.spyOn(ctService, 'ensureAllCropSeasons').mockResolvedValue(undefined);
         vi.spyOn(ctService, 'ensureActiveCropSeasons').mockResolvedValue(undefined);
         vi.spyOn(ctService, 'ensureInventoryItems').mockResolvedValue(undefined);
+        vi.spyOn(ctService, 'getWorkerInvitation').mockResolvedValue({
+          ok: false,
+          error: {
+            kind: 'invitationNotFound',
+            messageKey: 'No active worker invitation exists for this care task.',
+            errorCode: 'WorkerPortal.InvitationNotFound',
+            fieldErrors: {},
+            resourceErrors: {},
+            unmappedErrors: [],
+            uncertain: false,
+          },
+        });
+        vi.spyOn(ctService, 'getWorkerRejoinRequests').mockResolvedValue({
+          ok: true,
+          value: {
+            page: {
+              items: [],
+              metadata: {
+                pageNumber: 1,
+                pageSize: 10,
+                totalCount: 0,
+                totalPages: 0,
+                hasPreviousPage: false,
+                hasNextPage: false,
+              },
+            },
+            taskRowVersion: 'rv-1',
+          },
+        });
+        vi.spyOn(ctService, 'getLaborCost').mockResolvedValue({
+          ok: true,
+          value: {
+            taskId: careTaskDetailId,
+            taskType: 'RoutineCare',
+            status: 'Scheduled',
+            executionMethod: 'Worker',
+            executionDate: '2026-12-10',
+            startedAt: null,
+            completedAt: null,
+            verifiedAt: null,
+            totalLaborCost: null,
+            laborCostNote: null,
+            rowVersion: 'rv-1',
+            workers: [],
+          },
+        });
+        vi.spyOn(ctService, 'getPhotoBlob').mockResolvedValue({
+          ok: true,
+          value: new Blob([], { type: 'image/jpeg' }),
+        });
         vi.spyOn(ctService, 'getById').mockResolvedValue({
           ok: true,
           value: {

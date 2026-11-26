@@ -606,6 +606,29 @@
             </div>
           }
         </section>
+
+        <!-- UC-057: Owner Execution & Completion Photos -->
+        <app-care-task-execution-panel
+          [detail]="task"
+          (taskMutated)="onChildPanelMutated($event)"
+          (reloadRequested)="onChildPanelReloadRequested()"
+        />
+
+        <!-- UC-058: Completion Report, Private Photos, Rework & Verification -->
+        <app-care-task-verification-panel
+          [detail]="task"
+          (taskMutated)="onChildPanelMutated($event)"
+          (reloadRequested)="onChildPanelReloadRequested()"
+        />
+
+        <!-- UC-056 (O1-O7): Worker Portal Invitations & Rejoin Queue -->
+        @if (task.executionMethod === 'Worker') {
+          <app-care-task-worker-invitation-panel
+            [detail]="task"
+            (taskMutated)="onChildPanelMutated($event)"
+            (reloadRequested)="onChildPanelReloadRequested()"
+          />
+        }
       }
     }
   }
