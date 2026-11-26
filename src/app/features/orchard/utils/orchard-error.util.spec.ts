@@ -137,6 +137,35 @@ describe('OrchardErrorUtil', () => {
         'The end date must be on or after the start date.',
       );
     });
+
+    it('should resolve Plant, PlantPosition, Variety.Inactive, and MemberOrchard.OrchardInactive codes', () => {
+      expect(
+        resolveValidationErrorText({ code: 'Plant.OccupiedPositionsConfirmationRequired' }),
+      ).toBe(
+        'Some selected positions are already occupied. Confirm skipping them to plant the remaining empty positions.',
+      );
+      expect(resolveValidationErrorText({ code: 'Plant.PositionRequiresReplacement' })).toBe(
+        'One or more positions previously had plants and must be handled via the plant replacement workflow.',
+      );
+      expect(resolveValidationErrorText({ code: 'Plant.OpenTasksNotConfirmed' })).toBe(
+        'This plant has open care or corrective tasks that must be confirmed before continuing.',
+      );
+      expect(resolveValidationErrorText({ code: 'Plant.NewStatus.InvalidValue' })).toBe(
+        'New plant status must be Dead or Removed.',
+      );
+      expect(resolveValidationErrorText({ code: 'Plant.RowVersion.NotAllowed' })).toBe(
+        'Plant version token must be omitted when replacing at a position without an active plant.',
+      );
+      expect(resolveValidationErrorText({ code: 'PlantPosition.NotFound' })).toBe(
+        'Plant position was not found.',
+      );
+      expect(resolveValidationErrorText({ code: 'Variety.Inactive' })).toBe(
+        'The selected variety is inactive. Choose an active variety.',
+      );
+      expect(resolveValidationErrorText({ code: 'MemberOrchard.OrchardInactive' })).toBe(
+        'This orchard is inactive and cannot be modified.',
+      );
+    });
   });
 
   describe('normalizeValidationErrors', () => {

@@ -161,6 +161,7 @@ describe('Sidebar', () => {
     'Variety Lifecycles': 'Vòng đời cây trồng',
     'Crop Seasons': 'Mùa vụ',
     'Care Tasks': 'Công việc chăm sóc',
+    'Orchard Plants': 'Cây trồng',
   };
 
   const mockTranslationsEn = {};
@@ -1161,7 +1162,7 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
       expect(orchardItems?.id).toBe('orchardManagement');
-      expect(orchardItems?.items?.length).toBe(9);
+      expect(orchardItems?.items?.length).toBe(10);
 
       const mapItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardMap');
       expect(mapItem?.routerLink).toBe('/orchard/map');
@@ -1228,6 +1229,13 @@ describe('Sidebar', () => {
       expect(careTasksAnchor).toBeTruthy();
       expect(careTasksAnchor?.getAttribute('href')).toBe(ROUTES_REGISTRY.orchardCareTasks.router);
       expect(careTasksAnchor?.textContent).toContain('Công việc chăm sóc');
+
+      const plantsAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
+        'a[data-route-id="orchardPlants"]',
+      );
+      expect(plantsAnchor).toBeTruthy();
+      expect(plantsAnchor?.getAttribute('href')).toBe(ROUTES_REGISTRY.orchardPlants.router);
+      expect(plantsAnchor?.textContent).toContain('Cây trồng');
     });
 
     it('should render static enabled links for OrchardOwner when on general route like /demo', async () => {
@@ -1425,6 +1433,15 @@ describe('Sidebar', () => {
       expect(careTaskAnchor?.getAttribute('href')).toBe('/orchard/care-tasks');
       expect(careTaskAnchor?.getAttribute('aria-current')).toBe('page');
       expect(careTaskAnchor?.textContent).toContain('Công việc chăm sóc');
+
+      await router.navigateByUrl('/orchard/plants');
+      await fixture.whenStable();
+      const plantAnchor = compiled.querySelector(
+        'nav[data-layout-nav="desktop"] a[data-route-id="orchardPlants"]',
+      );
+      expect(plantAnchor?.getAttribute('href')).toBe('/orchard/plants');
+      expect(plantAnchor?.getAttribute('aria-current')).toBe('page');
+      expect(plantAnchor?.textContent).toContain('Cây trồng');
     });
 
     it('should activate currentActiveRouteId as orchardMap when navigating to compatibility redirect /orchard/rows', async () => {

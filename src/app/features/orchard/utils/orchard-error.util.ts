@@ -529,6 +529,252 @@ export const ORCHARD_VALIDATION_ERROR_MESSAGES: Readonly<Record<string, string>>
   CareTask_TreatmentRequired: 'Corrective care tasks require an active finding and treatment.',
   'CareTask.WorkInstructions.TooLong': 'Work instructions must not exceed 2000 characters.',
   CareTask_WorkInstructions_TooLong: 'Work instructions must not exceed 2000 characters.',
+  'MemberOrchard.OrchardInactive': 'This orchard is inactive and cannot be modified.',
+  MemberOrchard_OrchardInactive: 'This orchard is inactive and cannot be modified.',
+  'Variety.Inactive': 'The selected variety is inactive. Choose an active variety.',
+  Variety_Inactive: 'The selected variety is inactive. Choose an active variety.',
+  'Plant.ActivePlantAlreadyExistsAtPosition':
+    'An active plant already exists at this plant position.',
+  Plant_ActivePlantAlreadyExistsAtPosition:
+    'An active plant already exists at this plant position.',
+  'Plant.AllPositionsOccupied':
+    'All selected plant positions are already occupied by active plants.',
+  Plant_AllPositionsOccupied: 'All selected plant positions are already occupied by active plants.',
+  'Plant.AlreadyActive': 'This plant is already active.',
+  Plant_AlreadyActive: 'This plant is already active.',
+  'Plant.BatchSizeExceeded': 'You can register at most 500 plant positions in one request.',
+  Plant_BatchSizeExceeded: 'You can register at most 500 plant positions in one request.',
+  'Plant.CannotChangeTerminalPlant':
+    'This plant has already ended its lifecycle and cannot be modified.',
+  Plant_CannotChangeTerminalPlant:
+    'This plant has already ended its lifecycle and cannot be modified.',
+  'Plant.CannotEndNonActivePlant': 'Only active plants can transition to a terminal status.',
+  Plant_CannotEndNonActivePlant: 'Only active plants can transition to a terminal status.',
+  'Plant.Confirmation.NotAllowedForEmptyMode':
+    'Occupied-position confirmation is not allowed in All Empty Positions mode.',
+  Plant_Confirmation_NotAllowedForEmptyMode:
+    'Occupied-position confirmation is not allowed in All Empty Positions mode.',
+  'Plant.ConfirmationSnapshotToken.Invalid':
+    'Confirmation snapshot token format is invalid. Reload positions and try again.',
+  Plant_ConfirmationSnapshotToken_Invalid:
+    'Confirmation snapshot token format is invalid. Reload positions and try again.',
+  'Plant.ConfirmationSnapshotToken.NotAllowed':
+    'Confirmation snapshot token is not allowed unless confirming remaining empty positions.',
+  Plant_ConfirmationSnapshotToken_NotAllowed:
+    'Confirmation snapshot token is not allowed unless confirming remaining empty positions.',
+  'Plant.ConfirmationSnapshotToken.Required':
+    'Confirmation snapshot token is required when confirming remaining empty positions.',
+  Plant_ConfirmationSnapshotToken_Required:
+    'Confirmation snapshot token is required when confirming remaining empty positions.',
+  'Plant.ConfirmedOpenTasksVersion.TooLong':
+    'Open tasks confirmation token exceeds the allowed length.',
+  Plant_ConfirmedOpenTasksVersion_TooLong:
+    'Open tasks confirmation token exceeds the allowed length.',
+  'Plant.CurrentPlantChanged':
+    'The plant at this position changed in another session. Reload position history before continuing.',
+  Plant_CurrentPlantChanged:
+    'The plant at this position changed in another session. Reload position history before continuing.',
+  'Plant.EffectiveDate.Required': 'Status effective date is required.',
+  Plant_EffectiveDate_Required: 'Status effective date is required.',
+  'Plant.Id.Required': 'Plant ID is required.',
+  Plant_Id_Required: 'Plant ID is required.',
+  'Plant.InitialStatus.InvalidValue': 'Select a valid initial plant status.',
+  Plant_InitialStatus_InvalidValue: 'Select a valid initial plant status.',
+  'Plant.InvalidLifecycleStatus': 'The plant lifecycle status is invalid.',
+  Plant_InvalidLifecycleStatus: 'The plant lifecycle status is invalid.',
+  'Plant.InvalidReplacementTerminalStatus':
+    'Replacing an active plant must end the previous plant as Removed or Ended.',
+  Plant_InvalidReplacementTerminalStatus:
+    'Replacing an active plant must end the previous plant as Removed or Ended.',
+  'Plant.InvalidTerminalStatus': 'Select a valid terminal status (Dead or Removed).',
+  Plant_InvalidTerminalStatus: 'Select a valid terminal status (Dead or Removed).',
+  'Plant.Mode.Required': 'Registration mode is required.',
+  Plant_Mode_Required: 'Registration mode is required.',
+  'Plant.NewStatus.InvalidValue': 'New plant status must be Dead or Removed.',
+  Plant_NewStatus_InvalidValue: 'New plant status must be Dead or Removed.',
+  'Plant.NewStatus.Required': 'New plant status is required.',
+  Plant_NewStatus_Required: 'New plant status is required.',
+  'Plant.NoPlantToReplace':
+    'This position has never had a plant. Register a new plant instead of replacing.',
+  Plant_NoPlantToReplace:
+    'This position has never had a plant. Register a new plant instead of replacing.',
+  'Plant.NotFound': 'Plant was not found.',
+  Plant_NotFound: 'Plant was not found.',
+  'Plant.Notes.TooLong': 'Plant notes must not exceed 500 characters.',
+  Plant_Notes_TooLong: 'Plant notes must not exceed 500 characters.',
+  'Plant.OccupiedPositionsConfirmationRequired':
+    'Some selected positions are already occupied. Confirm skipping them to plant the remaining empty positions.',
+  Plant_OccupiedPositionsConfirmationRequired:
+    'Some selected positions are already occupied. Confirm skipping them to plant the remaining empty positions.',
+  'Plant.OpenTasksNotConfirmed':
+    'This plant has open care or corrective tasks that must be confirmed before continuing.',
+  Plant_OpenTasksNotConfirmed:
+    'This plant has open care or corrective tasks that must be confirmed before continuing.',
+  'Plant.OrchardId.Required': 'Orchard selection is required.',
+  Plant_OrchardId_Required: 'Orchard selection is required.',
+  'Plant.PlantPositionId.Required': 'Plant position ID is required.',
+  Plant_PlantPositionId_Required: 'Plant position ID is required.',
+  'Plant.PlantingDate.InFuture': 'Planting date cannot be in the future.',
+  Plant_PlantingDate_InFuture: 'Planting date cannot be in the future.',
+  'Plant.PlantingDate.Required': 'Planting date is required.',
+  Plant_PlantingDate_Required: 'Planting date is required.',
+  'Plant.PlantingDateInFuture': 'Planting date cannot be in the future.',
+  Plant_PlantingDateInFuture: 'Planting date cannot be in the future.',
+  'Plant.PositionIds.Duplicate': 'Selected plant positions cannot contain duplicates.',
+  Plant_PositionIds_Duplicate: 'Selected plant positions cannot contain duplicates.',
+  'Plant.PositionIds.Empty': 'Select at least one plant position.',
+  Plant_PositionIds_Empty: 'Select at least one plant position.',
+  'Plant.PositionIds.InvalidElement': 'Selected plant position ID is invalid.',
+  Plant_PositionIds_InvalidElement: 'Selected plant position ID is invalid.',
+  'Plant.PositionIds.NotAllowed':
+    'Specific position IDs are not allowed in All Empty Positions in Row mode.',
+  Plant_PositionIds_NotAllowed:
+    'Specific position IDs are not allowed in All Empty Positions in Row mode.',
+  'Plant.PositionIds.OutOfRange': 'Select between 1 and 500 plant positions.',
+  Plant_PositionIds_OutOfRange: 'Select between 1 and 500 plant positions.',
+  'Plant.PositionIds.Required': 'Select at least one plant position.',
+  Plant_PositionIds_Required: 'Select at least one plant position.',
+  'Plant.PositionRequiresReplacement':
+    'One or more positions previously had plants and must be handled via the plant replacement workflow.',
+  Plant_PositionRequiresReplacement:
+    'One or more positions previously had plants and must be handled via the plant replacement workflow.',
+  'Plant.Reason.Required': 'Status reason is required.',
+  Plant_Reason_Required: 'Status reason is required.',
+  'Plant.Reason.TooLong': 'Status reason must not exceed 500 characters.',
+  Plant_Reason_TooLong: 'Status reason must not exceed 500 characters.',
+  'Plant.ReplacementPlantingDateBeforeOldPlantEffectiveDate':
+    'Replacement planting date cannot be earlier than the previous plant status effective date.',
+  Plant_ReplacementPlantingDateBeforeOldPlantEffectiveDate:
+    'Replacement planting date cannot be earlier than the previous plant status effective date.',
+  'Plant.RowHasNoPositions':
+    'This planting row has no configured physical plant positions. Configure row positions on the map first.',
+  Plant_RowHasNoPositions:
+    'This planting row has no configured physical plant positions. Configure row positions on the map first.',
+  'Plant.RowId.NotAllowed': 'Row selection is not allowed in Selected Positions payload.',
+  Plant_RowId_NotAllowed: 'Row selection is not allowed in Selected Positions payload.',
+  'Plant.RowId.Required': 'Planting row is required.',
+  Plant_RowId_Required: 'Planting row is required.',
+  'Plant.RowVersion.InvalidFormat': 'Plant version token is invalid. Reload the latest plant data.',
+  Plant_RowVersion_InvalidFormat: 'Plant version token is invalid. Reload the latest plant data.',
+  'Plant.RowVersion.NotAllowed':
+    'Plant version token must be omitted when replacing at a position without an active plant.',
+  Plant_RowVersion_NotAllowed:
+    'Plant version token must be omitted when replacing at a position without an active plant.',
+  'Plant.RowVersion.Required': 'Plant version token is required. Reload the latest plant data.',
+  Plant_RowVersion_Required: 'Plant version token is required. Reload the latest plant data.',
+  'Plant.StaleConfirmationSnapshot':
+    'Position occupancy changed before confirmation. Positions have been refreshed; review and try again.',
+  Plant_StaleConfirmationSnapshot:
+    'Position occupancy changed before confirmation. Positions have been refreshed; review and try again.',
+  'Plant.StatusEffectiveDate.BeforePlantingDate':
+    'Status effective date cannot be earlier than the planting date.',
+  Plant_StatusEffectiveDate_BeforePlantingDate:
+    'Status effective date cannot be earlier than the planting date.',
+  'Plant.StatusEffectiveDate.InFuture': 'Status effective date cannot be in the future.',
+  Plant_StatusEffectiveDate_InFuture: 'Status effective date cannot be in the future.',
+  'Plant.StatusEffectiveDate.MismatchWithPlantingDate':
+    'For an active plant, status effective date must match the planting date.',
+  Plant_StatusEffectiveDate_MismatchWithPlantingDate:
+    'For an active plant, status effective date must match the planting date.',
+  'Plant.StatusEffectiveDate.Required':
+    'Status effective date is required for non-active plant status.',
+  Plant_StatusEffectiveDate_Required:
+    'Status effective date is required for non-active plant status.',
+  'Plant.StatusEffectiveDateBeforePlantingDate':
+    'Status effective date cannot be earlier than the planting date.',
+  Plant_StatusEffectiveDateBeforePlantingDate:
+    'Status effective date cannot be earlier than the planting date.',
+  'Plant.StatusEffectiveDateInFuture': 'Status effective date cannot be in the future.',
+  Plant_StatusEffectiveDateInFuture: 'Status effective date cannot be in the future.',
+  'Plant.StatusEffectiveDateMismatchWithPlantingDate':
+    'For an active plant, status effective date must match the planting date.',
+  Plant_StatusEffectiveDateMismatchWithPlantingDate:
+    'For an active plant, status effective date must match the planting date.',
+  'Plant.StatusReason.NotAllowed': 'Status reason is not allowed when initial status is Active.',
+  Plant_StatusReason_NotAllowed: 'Status reason is not allowed when initial status is Active.',
+  'Plant.StatusReason.Required': 'Status reason is required for non-active plant status.',
+  Plant_StatusReason_Required: 'Status reason is required for non-active plant status.',
+  'Plant.StatusReasonNotAllowedForActiveStatus':
+    'Status reason is not allowed when initial status is Active.',
+  Plant_StatusReasonNotAllowedForActiveStatus:
+    'Status reason is not allowed when initial status is Active.',
+  'Plant.StatusReasonRequired': 'Status reason is required.',
+  Plant_StatusReasonRequired: 'Status reason is required.',
+  'Plant.VarietyId.Required': 'Variety is required.',
+  Plant_VarietyId_Required: 'Variety is required.',
+  'Plant.ZoneId.NotAllowed': 'Zone selection is not allowed in Selected Positions payload.',
+  Plant_ZoneId_NotAllowed: 'Zone selection is not allowed in Selected Positions payload.',
+  'Plant.ZoneId.Required': 'Zone is required.',
+  Plant_ZoneId_Required: 'Zone is required.',
+  'PlantPosition.AppendRequiresExistingPositions':
+    'Appending positions requires existing positions on the planting row.',
+  PlantPosition_AppendRequiresExistingPositions:
+    'Appending positions requires existing positions on the planting row.',
+  'PlantPosition.CannotRegenerateWithPlants':
+    'Cannot regenerate positions for a row that already has plants.',
+  PlantPosition_CannotRegenerateWithPlants:
+    'Cannot regenerate positions for a row that already has plants.',
+  'PlantPosition.ConcurrencyConflict':
+    'Plant position was updated by another session. Reload the latest data.',
+  PlantPosition_ConcurrencyConflict:
+    'Plant position was updated by another session. Reload the latest data.',
+  'PlantPosition.Coordinates.InvalidFormat': 'Plant position coordinates format is invalid.',
+  PlantPosition_Coordinates_InvalidFormat: 'Plant position coordinates format is invalid.',
+  'PlantPosition.Coordinates.LatitudeOutOfRange': 'Latitude must be between -90 and 90.',
+  PlantPosition_Coordinates_LatitudeOutOfRange: 'Latitude must be between -90 and 90.',
+  'PlantPosition.Coordinates.LongitudeOutOfRange': 'Longitude must be between -180 and 180.',
+  PlantPosition_Coordinates_LongitudeOutOfRange: 'Longitude must be between -180 and 180.',
+  'PlantPosition.Coordinates.Required': 'Plant position coordinates are required.',
+  PlantPosition_Coordinates_Required: 'Plant position coordinates are required.',
+  'PlantPosition.Count.OutOfRange': 'Requested plant position count is out of allowed range.',
+  PlantPosition_Count_OutOfRange: 'Requested plant position count is out of allowed range.',
+  'PlantPosition.Count.PositiveRequired': 'Plant position count must be positive.',
+  PlantPosition_Count_PositiveRequired: 'Plant position count must be positive.',
+  'PlantPosition.InvalidCoordinates': 'Plant position coordinates are invalid.',
+  PlantPosition_InvalidCoordinates: 'Plant position coordinates are invalid.',
+  'PlantPosition.InvalidPositionCode': 'Plant position code must be positive.',
+  PlantPosition_InvalidPositionCode: 'Plant position code must be positive.',
+  'PlantPosition.InvalidSrid': 'Plant position coordinates must use SRID 4326.',
+  PlantPosition_InvalidSrid: 'Plant position coordinates must use SRID 4326.',
+  'PlantPosition.LayoutSnapshotToken.InvalidFormat': 'Layout snapshot token format is invalid.',
+  PlantPosition_LayoutSnapshotToken_InvalidFormat: 'Layout snapshot token format is invalid.',
+  'PlantPosition.LayoutSnapshotToken.Required': 'Layout snapshot token is required.',
+  PlantPosition_LayoutSnapshotToken_Required: 'Layout snapshot token is required.',
+  'PlantPosition.LayoutStale': 'Row layout changed in another session. Reload before continuing.',
+  PlantPosition_LayoutStale: 'Row layout changed in another session. Reload before continuing.',
+  'PlantPosition.Mode.AppendRequiresExistingPositions':
+    'Appending positions requires existing positions on the planting row.',
+  PlantPosition_Mode_AppendRequiresExistingPositions:
+    'Appending positions requires existing positions on the planting row.',
+  'PlantPosition.Mode.Invalid': 'Select a valid position configuration mode.',
+  PlantPosition_Mode_Invalid: 'Select a valid position configuration mode.',
+  'PlantPosition.NotFound': 'Plant position was not found.',
+  PlantPosition_NotFound: 'Plant position was not found.',
+  'PlantPosition.NotWithinZonePolygon':
+    'Plant position coordinates must be inside the zone polygon.',
+  PlantPosition_NotWithinZonePolygon: 'Plant position coordinates must be inside the zone polygon.',
+  'PlantPosition.OrchardId.Required': 'Orchard selection is required.',
+  PlantPosition_OrchardId_Required: 'Orchard selection is required.',
+  'PlantPosition.PositionCode.Overflow': 'Plant position code exceeds maximum numeric limit.',
+  PlantPosition_PositionCode_Overflow: 'Plant position code exceeds maximum numeric limit.',
+  'PlantPosition.PositionId.Required': 'Plant position ID is required.',
+  PlantPosition_PositionId_Required: 'Plant position ID is required.',
+  'PlantPosition.ReductionNotSupported':
+    'Reducing the number of positions on a planting row is not supported.',
+  PlantPosition_ReductionNotSupported:
+    'Reducing the number of positions on a planting row is not supported.',
+  'PlantPosition.ResourceBudgetExceeded': 'Position generation exceeds resource budget limits.',
+  PlantPosition_ResourceBudgetExceeded: 'Position generation exceeds resource budget limits.',
+  'PlantPosition.RowId.Required': 'Planting row is required.',
+  PlantPosition_RowId_Required: 'Planting row is required.',
+  'PlantPosition.RowLengthExhausted': 'Planting row length cannot accommodate more positions.',
+  PlantPosition_RowLengthExhausted: 'Planting row length cannot accommodate more positions.',
+  'PlantPosition.RowVersion.InvalidFormat': 'Plant position version token format is invalid.',
+  PlantPosition_RowVersion_InvalidFormat: 'Plant position version token format is invalid.',
+  'PlantPosition.RowVersion.Required': 'Plant position version token is required.',
+  PlantPosition_RowVersion_Required: 'Plant position version token is required.',
+  'PlantPosition.ZoneId.Required': 'Zone is required.',
+  PlantPosition_ZoneId_Required: 'Zone is required.',
 };
 
 /**

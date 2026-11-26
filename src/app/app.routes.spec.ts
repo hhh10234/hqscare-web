@@ -1660,4 +1660,59 @@ describe('AppRoutes', () => {
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe(`/orchard/care-tasks/${detailId}`);
   });
+
+  it('should enforce role guards and lazy-load orchard plants routes (/orchard/plants, register, positions/:positionId, :id)', async () => {
+    const positionId = '77777777-7777-4777-8777-777777777771';
+    const plantId = '77777777-7777-4777-8777-777777777772';
+
+    authServiceMock.sessionState.set('anonymous');
+    authServiceMock.role.set(null);
+    const harness = await RouterTestingHarness.create();
+
+    const loginCmp = await harness.navigateByUrl('/orchard/plants', Login);
+    for (const r of httpTesting.match('/i18n/vi.json')) {
+      r.flush(mockTranslations);
+    }
+    expect(loginCmp).toBeInstanceOf(Login);
+    expect(TestBed.inject(Router).url).toBe('/auth/login?returnUrl=%2Forchard%2Fplants');
+
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('Admin');
+    const forbiddenCmp = await harness.navigateByUrl('/orchard/plants/register', Forbidden);
+    for (const r of httpTesting.match('/i18n/vi.json')) {
+      r.flush(mockTranslations);
+    }
+    expect(forbiddenCmp).toBeInstanceOf(Forbidden);
+    expect(TestBed.inject(Router).url).toBe('/403');
+
+    authServiceMock.role.set('OrchardOwner');
+    const wsCmp = await harness.navigateByUrl('/orchard/plants');
+    for (const r of httpTesting.match('/i18n/vi.json')) {
+      r.flush(mockTranslations);
+    }
+    expect(wsCmp).toBeInstanceOf(AppLayout);
+    expect(harness.routeNativeElement?.querySelector('app-plant-workspace')).toBeTruthy();
+    expect(TestBed.inject(Router).url).toBe('/orchard/plants');
+
+    const regCmp = await harness.navigateByUrl('/orchard/plants/register');
+    expect(regCmp).toBeInstanceOf(AppLayout);
+    expect(harness.routeNativeElement?.querySelector('app-plant-register')).toBeTruthy();
+    expect(TestBed.inject(Router).url).toBe('/orchard/plants/register');
+
+    const posCmp = await harness.navigateByUrl(`/orchard/plants/positions/${positionId}`);
+    expect(posCmp).toBeInstanceOf(AppLayout);
+    expect(harness.routeNativeElement?.querySelector('app-plant-position-history')).toBeTruthy();
+    expect(TestBed.inject(Router).url).toBe(`/orchard/plants/positions/${positionId}`);
+
+    const detailCmp = await harness.navigateByUrl(`/orchard/plants/${plantId}`);
+    expect(detailCmp).toBeInstanceOf(AppLayout);
+    expect(harness.routeNativeElement?.querySelector('app-plant-detail')).toBeTruthy();
+    expect(TestBed.inject(Router).url).toBe(`/orchard/plants/${plantId}`);
+
+    for (const req of httpTesting.match(() => true)) {
+      if (!req.cancelled) {
+        req.flush({});
+      }
+    }
+  });
 });

@@ -114,4 +114,20 @@ export const ORCHARD_ROUTES: Routes = [
       import('./care-task-detail/care-task-detail').then((m) => m.CareTaskDetail),
     canDeactivate: [dirtyNavigationGuard],
   }),
+  routeFor(ROUTES_REGISTRY.orchardPlants, {
+    loadComponent: () => import('./plant-workspace/plant-workspace').then((m) => m.PlantWorkspace),
+  }),
+  routeFor(ROUTES_REGISTRY.orchardPlantRegister, {
+    loadComponent: () => import('./plant-register/plant-register').then((m) => m.PlantRegister),
+    canDeactivate: [dirtyNavigationGuard],
+  }),
+  routeFor(ROUTES_REGISTRY.orchardPlantPositionHistory, {
+    loadComponent: () =>
+      import('./plant-position-history/plant-position-history').then((m) => m.PlantPositionHistory),
+    canDeactivate: [dirtyNavigationGuard],
+  }),
+  routeFor(ROUTES_REGISTRY.orchardPlantDetail, {
+    loadComponent: () => import('./plant-detail/plant-detail').then((m) => m.PlantDetail),
+    canDeactivate: [dirtyNavigationGuard],
+  }),
 ];

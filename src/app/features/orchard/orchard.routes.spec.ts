@@ -34,6 +34,10 @@ import { CropSeasonDetail } from './crop-season-detail/crop-season-detail';
 import { CareTaskList } from './care-task-list/care-task-list';
 import { CareTaskCreate } from './care-task-create/care-task-create';
 import { CareTaskDetail } from './care-task-detail/care-task-detail';
+import { PlantDetail } from './plant-detail/plant-detail';
+import { PlantPositionHistory } from './plant-position-history/plant-position-history';
+import { PlantRegister } from './plant-register/plant-register';
+import { PlantWorkspace } from './plant-workspace/plant-workspace';
 import { ORCHARD_ROUTES } from './orchard.routes';
 import { InventoryItemService } from './services/inventory-item.service';
 import { LaborCostService } from './services/labor-cost.service';
@@ -41,6 +45,7 @@ import { OperationalExpenseService } from './services/operational-expense.servic
 import { VarietyLifecycleService } from './services/variety-lifecycle.service';
 import { CropSeasonService } from './services/crop-season.service';
 import { CareTaskService } from './services/care-task.service';
+import { PlantService } from './services/plant.service';
 import {
   OrchardContextData,
   OrchardContextService,
@@ -73,8 +78,8 @@ describe('ORCHARD_ROUTES', () => {
     globalThis.ResizeObserver = MockResizeObserver;
   });
 
-  it('should define exactly 18 routes: 1 canonical workspace route, 3 compatibility redirects, and 14 orchard management lazy routes', () => {
-    expect(ORCHARD_ROUTES).toHaveLength(18);
+  it('should define exactly 22 routes: 1 canonical workspace route, 3 compatibility redirects, and 18 orchard management lazy routes', () => {
+    expect(ORCHARD_ROUTES).toHaveLength(22);
   });
 
   it('configures the protected inventory leaf from the registry without canDeactivate', () => {
@@ -865,6 +870,210 @@ describe('ORCHARD_ROUTES', () => {
 
         await expect(navPromise).resolves.toBe(false);
         expect(TestBed.inject(Router).url).toBe(`/orchard/care-tasks/${careTaskDetailId}`);
+      });
+    });
+  });
+
+  describe('plants routes (UC-037..UC-043)', () => {
+    const plantDetailId = '77777777-7777-4777-8777-777777777777';
+    const positionHistoryId = '88888888-8888-4888-8888-888888888888';
+
+    it('orders register and positions/:positionId strictly before dynamic :id route and wires guards from registry', () => {
+      const workspaceIndex = ORCHARD_ROUTES.findIndex(
+        (r) => r.path === ROUTES_REGISTRY.orchardPlants.path,
+      );
+      const registerIndex = ORCHARD_ROUTES.findIndex(
+        (r) => r.path === ROUTES_REGISTRY.orchardPlantRegister.path,
+      );
+      const positionIndex = ORCHARD_ROUTES.findIndex(
+        (r) => r.path === ROUTES_REGISTRY.orchardPlantPositionHistory.path,
+      );
+      const detailIndex = ORCHARD_ROUTES.findIndex(
+        (r) => r.path === ROUTES_REGISTRY.orchardPlantDetail.path,
+      );
+
+      expect(workspaceIndex).toBeGreaterThan(-1);
+      expect(registerIndex).toBeGreaterThan(-1);
+      expect(positionIndex).toBeGreaterThan(-1);
+      expect(detailIndex).toBeGreaterThan(registerIndex);
+      expect(detailIndex).toBeGreaterThan(positionIndex);
+
+      const workspaceRoute = ORCHARD_ROUTES[workspaceIndex];
+      const registerRoute = ORCHARD_ROUTES[registerIndex];
+      const positionRoute = ORCHARD_ROUTES[positionIndex];
+      const detailRoute = ORCHARD_ROUTES[detailIndex];
+
+      expect(workspaceRoute?.canActivate).toEqual([authGuard]);
+      expect(workspaceRoute?.canDeactivate).toBeUndefined();
+      expect(workspaceRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+
+      expect(registerRoute?.canActivate).toEqual([authGuard]);
+      expect(registerRoute?.canDeactivate).toEqual([dirtyNavigationGuard]);
+      expect(registerRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+
+      expect(positionRoute?.canActivate).toEqual([authGuard]);
+      expect(positionRoute?.canDeactivate).toEqual([dirtyNavigationGuard]);
+      expect(positionRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+
+      expect(detailRoute?.canActivate).toEqual([authGuard]);
+      expect(detailRoute?.canDeactivate).toEqual([dirtyNavigationGuard]);
+      expect(detailRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+    });
+
+    it('lazy loads PlantWorkspace, PlantRegister, PlantPositionHistory, and PlantDetail', async () => {
+      /**
+       * Resolves the lazy-loaded component for a matching plant route path.
+       *
+       * @param routePath - Target route path in ORCHARD_ROUTES.
+       * @returns {Promise<unknown>} Resolved standalone component class.
+       */
+      const load = async (routePath: string): Promise<unknown> => {
+        const route = ORCHARD_ROUTES.find((r) => r.path === routePath);
+        return route?.loadComponent ? await route.loadComponent() : undefined;
+      };
+
+      expect(await load('orchard/plants')).toBe(PlantWorkspace);
+      expect(await load('orchard/plants/register')).toBe(PlantRegister);
+      expect(await load('orchard/plants/positions/:positionId')).toBe(PlantPositionHistory);
+      expect(await load('orchard/plants/:id')).toBe(PlantDetail);
+    });
+
+    describe('real Router role navigation and dirtyNavigationGuard', () => {
+      const currentRole = signal<string | null>(null);
+
+      beforeEach(() => {
+        currentRole.set(null);
+        TestBed.configureTestingModule({
+          providers: [
+            provideHttpClient(),
+            provideHttpClientTesting(),
+            provideTranslateService(),
+            provideRouter([
+              ...ORCHARD_ROUTES,
+              { path: ROUTES_REGISTRY.forbidden.path, component: InventoryForbiddenStub },
+            ]),
+            Api,
+            MessageService,
+            {
+              provide: AuthService,
+              useValue: {
+                sessionState: signal('authenticated'),
+                sessionEpoch: signal(1),
+                currentRole,
+                role: currentRole,
+                bootstrap: vi.fn().mockResolvedValue(undefined),
+              },
+            },
+          ],
+        });
+        const plantService = TestBed.inject(PlantService);
+        vi.spyOn(plantService, 'init').mockResolvedValue(null);
+        vi.spyOn(plantService, 'ensureOrchardReady').mockResolvedValue(
+          '11111111-1111-4111-8111-111111111111',
+        );
+        vi.spyOn(plantService, 'ensureZones').mockResolvedValue(undefined);
+        vi.spyOn(plantService, 'ensureVarieties').mockResolvedValue(undefined);
+        vi.spyOn(plantService, 'searchPlants').mockResolvedValue({
+          ok: true,
+          value: { items: [], truncated: false },
+        });
+        vi.spyOn(plantService, 'getById').mockResolvedValue({
+          ok: false,
+          error: {
+            kind: 'notFound',
+            messageKey: 'Plant record not found.',
+            fieldErrors: {},
+            unmappedErrors: [],
+            uncertain: false,
+          },
+        });
+        vi.spyOn(plantService, 'getPositionHistory').mockResolvedValue({
+          ok: true,
+          value: {
+            location: {
+              location: { type: 'Point', coordinates: [106, 10] },
+              positionCode: 1,
+              positionId: positionHistoryId,
+              rowCode: 'R1',
+              rowId: '22222222-2222-4222-8222-222222222222',
+              rowName: 'Row 1',
+              zoneCode: 'Z1',
+              zoneId: '33333333-3333-4333-8333-333333333333',
+              zoneName: 'Zone 1',
+            },
+            plantCount: 0,
+            plants: [],
+          },
+        });
+      });
+
+      afterEach(() => {
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+      });
+
+      it('activates PlantWorkspace, PlantRegister, PlantPositionHistory, and PlantDetail without route shadowing', async () => {
+        currentRole.set('OrchardOwner');
+        const harness = await RouterTestingHarness.create();
+
+        const wsComp = await harness.navigateByUrl('/orchard/plants', PlantWorkspace);
+        expect(wsComp).toBeInstanceOf(PlantWorkspace);
+        expect(TestBed.inject(Router).url).toBe('/orchard/plants');
+
+        const regComp = await harness.navigateByUrl('/orchard/plants/register', PlantRegister);
+        expect(regComp).toBeInstanceOf(PlantRegister);
+        expect(TestBed.inject(Router).url).toBe('/orchard/plants/register');
+
+        const posComp = await harness.navigateByUrl(
+          `/orchard/plants/positions/${positionHistoryId}`,
+          PlantPositionHistory,
+        );
+        expect(posComp).toBeInstanceOf(PlantPositionHistory);
+        expect(TestBed.inject(Router).url).toBe(`/orchard/plants/positions/${positionHistoryId}`);
+
+        const detailComp = await harness.navigateByUrl(
+          `/orchard/plants/${plantDetailId}`,
+          PlantDetail,
+        );
+        expect(detailComp).toBeInstanceOf(PlantDetail);
+        expect(TestBed.inject(Router).url).toBe(`/orchard/plants/${plantDetailId}`);
+      });
+
+      it.each(['CooperativeRepresentative', 'Worker', 'Admin', 'UnknownRole'])(
+        'redirects authenticated %s to /403 before initializing plant service',
+        async (role) => {
+          currentRole.set(role);
+          const harness = await RouterTestingHarness.create();
+          const comp = await harness.navigateByUrl('/orchard/plants', InventoryForbiddenStub);
+
+          expect(TestBed.inject(Router).url).toBe('/403');
+          expect(comp).toBeInstanceOf(InventoryForbiddenStub);
+          expect(TestBed.inject(PlantService).init).not.toHaveBeenCalled();
+        },
+      );
+
+      it('blocks deactivation via dirtyNavigationGuard when PlantRegister has unsaved edits', async () => {
+        currentRole.set('OrchardOwner');
+        const harness = await RouterTestingHarness.create();
+        const regComp = await harness.navigateByUrl('/orchard/plants/register', PlantRegister);
+        await harness.fixture.whenStable();
+
+        regComp.form.controls.notes.setValue('Unsaved draft');
+        regComp.dirty.set(true);
+        expect(regComp.hasUnsavedChanges()).toBe(true);
+
+        const navPromise = TestBed.inject(Router).navigateByUrl('/orchard/plants');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        harness.detectChanges();
+
+        const stayBtn = Array.from<HTMLButtonElement>(
+          harness.fixture.nativeElement.querySelectorAll('button'),
+        ).find((b) => b.textContent?.includes('Stay on page'));
+        expect(stayBtn).toBeTruthy();
+        stayBtn?.click();
+
+        await expect(navPromise).resolves.toBe(false);
+        expect(TestBed.inject(Router).url).toBe('/orchard/plants/register');
       });
     });
   });

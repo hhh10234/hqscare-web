@@ -233,4 +233,11 @@ export const ROUTES_REGISTRY = {
   orchardCareTasks: orchardRoute('care-tasks', 'Care Tasks'),
   orchardCareTaskCreate: orchardRoute('care-tasks/create', 'Create Care Task'),
   orchardCareTaskDetail: orchardRoute('care-tasks/:id', 'Care Task Details'),
+  orchardPlants: orchardRoute('plants', 'Orchard Plants'),
+  orchardPlantRegister: orchardRoute('plants/register', 'Register Plants'),
+  orchardPlantPositionHistory: orchardRoute(
+    'plants/positions/:positionId',
+    'Plant Position History',
+  ),
+  orchardPlantDetail: orchardRoute('plants/:id', 'Plant Details'),
 } satisfies RouterChildModel;
