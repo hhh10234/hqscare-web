@@ -756,6 +756,7 @@ describe('menu-builder', () => {
       'Operational Cost Summary': 'Tổng hợp chi phí',
       'Material Consumption': 'Tiêu hao vật tư',
       'Variety Lifecycles': 'Vòng đời cây trồng',
+      'Crop Seasons': 'Mùa vụ',
       'Please select an orchard before accessing this feature':
         'Cần chọn vườn trước khi truy cập tính năng này',
     };
@@ -801,6 +802,7 @@ describe('menu-builder', () => {
         expect(items.find((item) => item.id === 'orchardCostSummary')).toBeUndefined();
         expect(items.find((item) => item.id === 'orchardMaterialConsumption')).toBeUndefined();
         expect(items.find((item) => item.id === 'orchardVarietyLifecycles')).toBeUndefined();
+        expect(items.find((item) => item.id === 'orchardCropSeasons')).toBeUndefined();
       },
     );
 
@@ -833,7 +835,7 @@ describe('menu-builder', () => {
       expect(groupItem).toBeDefined();
       expect(groupItem?.id).toBe('orchardManagement');
       expect(groupItem?.label).toBe('Quản lý vườn');
-      expect(groupItem?.items).toHaveLength(7);
+      expect(groupItem?.items).toHaveLength(8);
       expect(groupItem?.items?.map((i) => i.id)).toEqual([
         'orchardMap',
         'orchardInventoryItems',
@@ -842,6 +844,7 @@ describe('menu-builder', () => {
         'orchardCostSummary',
         'orchardMaterialConsumption',
         'orchardVarietyLifecycles',
+        'orchardCropSeasons',
       ]);
 
       const mapItem = groupItem?.items?.find((i) => i.id === 'orchardMap');
@@ -903,6 +906,13 @@ describe('menu-builder', () => {
         ROUTES_REGISTRY.orchardVarietyLifecycles.router,
       );
       expect(varietyLifecycleItem?.isMissingContext).toBe(false);
+
+      const cropSeasonItem = groupItem?.items?.find((i) => i.id === 'orchardCropSeasons');
+      expect(cropSeasonItem?.id).toBe('orchardCropSeasons');
+      expect(cropSeasonItem?.label).toBe('Mùa vụ');
+      expect(cropSeasonItem?.icon).toBe('pi pi-calendar');
+      expect(cropSeasonItem?.routerLink).toBe(ROUTES_REGISTRY.orchardCropSeasons.router);
+      expect(cropSeasonItem?.isMissingContext).toBe(false);
     });
 
     it('should build enabled static links for OrchardOwner even when orchardId is null', () => {
@@ -914,7 +924,7 @@ describe('menu-builder', () => {
       });
 
       expect(groupItem).toBeDefined();
-      expect(groupItem?.items).toHaveLength(7);
+      expect(groupItem?.items).toHaveLength(8);
 
       const mapItem = groupItem?.items?.find((i) => i.id === 'orchardMap');
       expect(mapItem).toBeDefined();
@@ -944,6 +954,11 @@ describe('menu-builder', () => {
       expect(varietyLifecycleItem).toBeDefined();
       expect(varietyLifecycleItem?.routerLink).toBe('/orchard/variety-lifecycles');
       expect(varietyLifecycleItem?.isMissingContext).toBe(false);
+
+      const cropSeasonItem = groupItem?.items?.find((item) => item.id === 'orchardCropSeasons');
+      expect(cropSeasonItem).toBeDefined();
+      expect(cropSeasonItem?.routerLink).toBe('/orchard/crop-seasons');
+      expect(cropSeasonItem?.isMissingContext).toBe(false);
     });
 
     it('marks inventory current and the orchard group active and expanded on the inventory URL', () => {
@@ -963,7 +978,7 @@ describe('menu-builder', () => {
       expect(group?.isAncestorActive).toBe(true);
       expect(group?.styleClass).toContain('ancestor-active');
       expect(group?.expanded).toBe(true);
-      expect(group?.items).toHaveLength(7);
+      expect(group?.items).toHaveLength(8);
       expect(group?.items?.filter((item) => item.isCurrentRoute)).toHaveLength(1);
       const inventoryItem = group?.items?.find((item) => item.id === 'orchardInventoryItems');
       expect(inventoryItem?.isCurrentRoute).toBe(true);
@@ -974,6 +989,7 @@ describe('menu-builder', () => {
       expect(items.filter((item) => item.id === 'orchardLaborCosts')).toHaveLength(0);
       expect(items.filter((item) => item.id === 'orchardOperationalExpenses')).toHaveLength(0);
       expect(items.filter((item) => item.id === 'orchardVarietyLifecycles')).toHaveLength(0);
+      expect(items.filter((item) => item.id === 'orchardCropSeasons')).toHaveLength(0);
     });
 
     it('marks orchardVarietyLifecycles current when active route is /orchard/variety-lifecycles', () => {
@@ -993,6 +1009,25 @@ describe('menu-builder', () => {
       expect(group?.isAncestorActive).toBe(true);
       expect(lifecycleItem?.isCurrentRoute).toBe(true);
       expect(lifecycleItem?.styleClass).toContain('current-route');
+    });
+
+    it('marks orchardCropSeasons current when active route is /orchard/crop-seasons', () => {
+      const items = buildMenuItems(
+        ROUTES_REGISTRY,
+        orchardLabels,
+        true,
+        undefined,
+        undefined,
+        (path) => path === '/orchard/crop-seasons',
+        undefined,
+        undefined,
+        { userRole: 'OrchardOwner' },
+      );
+      const group = items.find((item) => item.id === 'orchardManagement');
+      const cropSeasonItem = group?.items?.find((item) => item.id === 'orchardCropSeasons');
+      expect(group?.isAncestorActive).toBe(true);
+      expect(cropSeasonItem?.isCurrentRoute).toBe(true);
+      expect(cropSeasonItem?.styleClass).toContain('current-route');
     });
 
     it('preserves manual collapse of the orchard ancestor on the inventory URL', () => {

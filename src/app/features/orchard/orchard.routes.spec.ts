@@ -28,11 +28,15 @@ import { MaterialConsumption } from './material-consumption/material-consumption
 import { VarietyLifecycleList } from './variety-lifecycle-list/variety-lifecycle-list';
 import { VarietyLifecycleCreate } from './variety-lifecycle-create/variety-lifecycle-create';
 import { VarietyLifecycleDetail } from './variety-lifecycle-detail/variety-lifecycle-detail';
+import { CropSeasonList } from './crop-season-list/crop-season-list';
+import { CropSeasonCreate } from './crop-season-create/crop-season-create';
+import { CropSeasonDetail } from './crop-season-detail/crop-season-detail';
 import { ORCHARD_ROUTES } from './orchard.routes';
 import { InventoryItemService } from './services/inventory-item.service';
 import { LaborCostService } from './services/labor-cost.service';
 import { OperationalExpenseService } from './services/operational-expense.service';
 import { VarietyLifecycleService } from './services/variety-lifecycle.service';
+import { CropSeasonService } from './services/crop-season.service';
 import {
   OrchardContextData,
   OrchardContextService,
@@ -65,8 +69,8 @@ describe('ORCHARD_ROUTES', () => {
     globalThis.ResizeObserver = MockResizeObserver;
   });
 
-  it('should define exactly 12 routes: 1 canonical workspace route, 3 compatibility redirects, and 8 orchard management lazy routes', () => {
-    expect(ORCHARD_ROUTES).toHaveLength(12);
+  it('should define exactly 15 routes: 1 canonical workspace route, 3 compatibility redirects, and 11 orchard management lazy routes', () => {
+    expect(ORCHARD_ROUTES).toHaveLength(15);
   });
 
   it('configures the protected inventory leaf from the registry without canDeactivate', () => {
@@ -373,6 +377,273 @@ describe('ORCHARD_ROUTES', () => {
 
         await expect(navPromise).resolves.toBe(false);
         expect(TestBed.inject(Router).url).toBe('/orchard/variety-lifecycles/create');
+      });
+    });
+  });
+
+  describe('crop seasons routes (UC-047, UC-048, UC-087)', () => {
+    const cropSeasonDetailId = '88888888-8888-4888-8888-888888888888';
+
+    it('orders static create route strictly before dynamic :id route and wires guards from registry', () => {
+      const listIndex = ORCHARD_ROUTES.findIndex(
+        (r) => r.path === ROUTES_REGISTRY.orchardCropSeasons.path,
+      );
+      const createIndex = ORCHARD_ROUTES.findIndex(
+        (r) => r.path === ROUTES_REGISTRY.orchardCropSeasonCreate.path,
+      );
+      const detailIndex = ORCHARD_ROUTES.findIndex(
+        (r) => r.path === ROUTES_REGISTRY.orchardCropSeasonDetail.path,
+      );
+
+      expect(listIndex).toBeGreaterThan(-1);
+      expect(createIndex).toBeGreaterThan(-1);
+      expect(detailIndex).toBeGreaterThan(createIndex);
+
+      const listRoute = ORCHARD_ROUTES[listIndex];
+      const createRoute = ORCHARD_ROUTES[createIndex];
+      const detailRoute = ORCHARD_ROUTES[detailIndex];
+
+      expect(listRoute?.canActivate).toEqual([authGuard]);
+      expect(listRoute?.canDeactivate).toBeUndefined();
+      expect(listRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+
+      expect(createRoute?.canActivate).toEqual([authGuard]);
+      expect(createRoute?.canDeactivate).toEqual([dirtyNavigationGuard]);
+      expect(createRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+
+      expect(detailRoute?.canActivate).toEqual([authGuard]);
+      expect(detailRoute?.canDeactivate).toEqual([dirtyNavigationGuard]);
+      expect(detailRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+    });
+
+    it('lazy loads CropSeasonList, CropSeasonCreate, and CropSeasonDetail', async () => {
+      /**
+       * Resolves the lazy-loaded component for a matching crop season route path.
+       *
+       * @param routePath - Target route path in ORCHARD_ROUTES.
+       * @returns {Promise<unknown>} Resolved standalone component class.
+       */
+      const load = async (routePath: string): Promise<unknown> => {
+        const loader = ORCHARD_ROUTES.find((r) => r.path === routePath)?.loadComponent;
+        if (typeof loader !== 'function') {
+          throw new Error(`${routePath} must define a lazy component loader.`);
+        }
+        return loader();
+      };
+
+      expect(await load('orchard/crop-seasons')).toBe(CropSeasonList);
+      expect(await load('orchard/crop-seasons/create')).toBe(CropSeasonCreate);
+      expect(await load('orchard/crop-seasons/:id')).toBe(CropSeasonDetail);
+    });
+
+    describe('real Router role navigation and dirtyNavigationGuard', () => {
+      const currentRole = signal<string | null>(null);
+
+      beforeEach(() => {
+        currentRole.set(null);
+        TestBed.configureTestingModule({
+          providers: [
+            provideHttpClient(),
+            provideHttpClientTesting(),
+            provideTranslateService(),
+            provideRouter([
+              ...ORCHARD_ROUTES,
+              { path: ROUTES_REGISTRY.forbidden.path, component: InventoryForbiddenStub },
+            ]),
+            Api,
+            MessageService,
+            {
+              provide: AuthService,
+              useValue: {
+                sessionState: signal('authenticated'),
+                sessionEpoch: signal(1),
+                currentRole,
+                role: currentRole,
+                bootstrap: vi.fn().mockResolvedValue(undefined),
+              },
+            },
+          ],
+        });
+        const csService = TestBed.inject(CropSeasonService);
+        vi.spyOn(csService, 'init').mockResolvedValue(undefined);
+        vi.spyOn(csService, 'ensureOrchardReady').mockResolvedValue(
+          '11111111-1111-4111-8111-111111111111',
+        );
+        vi.spyOn(csService, 'ensureZones').mockResolvedValue(undefined);
+        vi.spyOn(csService, 'ensureVarieties').mockResolvedValue(undefined);
+        vi.spyOn(csService, 'getById').mockResolvedValue({
+          ok: true,
+          value: {
+            id: cropSeasonDetailId,
+            memberOrchardId: '11111111-1111-4111-8111-111111111111',
+            zoneId: '22222222-2222-4222-8222-222222222222',
+            zoneName: 'Zone A',
+            varietyId: '33333333-3333-4333-8333-333333333333',
+            varietyName: 'Ri6 Durian',
+            seasonName: '2026 Main Season',
+            status: 'Active',
+            hasCarePlan: true,
+            baselineLifecycleId: '44444444-4444-4444-8444-444444444444',
+            currentLifecycleStageId: '55555555-5555-4555-8555-555555555555',
+            initialSeasonalStageId: '66666666-6666-4666-8666-666666666666',
+            startDate: '2026-01-01',
+            endDate: '2026-12-31',
+            rowVersion: 'rv-1',
+            stages: [],
+          },
+        });
+        vi.spyOn(csService, 'getPublishedProductionSummary').mockResolvedValue({
+          ok: false,
+          error: {
+            kind: 'summaryNotFound',
+            errorCode: 'SeasonProductionSummary.NotFound',
+            messageKey: 'Production summary has not been published for this crop season yet.',
+            fieldErrors: {},
+            oneTimeDateErrors: {},
+            expectedReviewDateErrors: {},
+            unmappedErrors: [],
+            uncertain: false,
+          },
+        });
+      });
+
+      afterEach(() => {
+        TestBed.inject(HttpTestingController).verify();
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+      });
+
+      it('activates CropSeasonCreate for /orchard/crop-seasons/create and CropSeasonDetail for /:id', async () => {
+        currentRole.set('OrchardOwner');
+        const harness = await RouterTestingHarness.create();
+
+        const createComp = await harness.navigateByUrl(
+          '/orchard/crop-seasons/create',
+          CropSeasonCreate,
+        );
+        expect(createComp).toBeInstanceOf(CropSeasonCreate);
+        expect(TestBed.inject(Router).url).toBe('/orchard/crop-seasons/create');
+
+        const detailComp = await harness.navigateByUrl(
+          `/orchard/crop-seasons/${cropSeasonDetailId}`,
+          CropSeasonDetail,
+        );
+        expect(detailComp).toBeInstanceOf(CropSeasonDetail);
+        expect(TestBed.inject(Router).url).toBe(`/orchard/crop-seasons/${cropSeasonDetailId}`);
+      });
+
+      it.each(['CooperativeRepresentative', 'Worker', 'Admin', 'UnknownRole'])(
+        'redirects authenticated %s to /403 before initializing crop season service',
+        async (role) => {
+          currentRole.set(role);
+          const harness = await RouterTestingHarness.create();
+          const comp = await harness.navigateByUrl('/orchard/crop-seasons', InventoryForbiddenStub);
+
+          expect(TestBed.inject(Router).url).toBe('/403');
+          expect(comp).toBeInstanceOf(InventoryForbiddenStub);
+          expect(TestBed.inject(CropSeasonService).init).not.toHaveBeenCalled();
+        },
+      );
+
+      it('blocks deactivation via dirtyNavigationGuard when create form has unsaved edits', async () => {
+        currentRole.set('OrchardOwner');
+        const harness = await RouterTestingHarness.create();
+        const createComp = await harness.navigateByUrl(
+          '/orchard/crop-seasons/create',
+          CropSeasonCreate,
+        );
+        await harness.fixture.whenStable();
+
+        createComp['form'].markAsDirty();
+        expect(createComp.hasUnsavedChanges()).toBe(true);
+
+        const navPromise = TestBed.inject(Router).navigateByUrl('/orchard/crop-seasons');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        harness.detectChanges();
+
+        const stayBtn = Array.from<HTMLButtonElement>(
+          harness.fixture.nativeElement.querySelectorAll('button'),
+        ).find((b) => b.textContent?.includes('Stay on page'));
+        expect(stayBtn).toBeTruthy();
+        stayBtn?.click();
+
+        await expect(navPromise).resolves.toBe(false);
+        expect(TestBed.inject(Router).url).toBe('/orchard/crop-seasons/create');
+      });
+
+      it('blocks deactivation via dirtyNavigationGuard when detail care plan form has unsaved edits', async () => {
+        currentRole.set('OrchardOwner');
+        const csService = TestBed.inject(CropSeasonService);
+        vi.spyOn(csService, 'getById').mockResolvedValueOnce({
+          ok: true,
+          value: {
+            id: cropSeasonDetailId,
+            memberOrchardId: '11111111-1111-4111-8111-111111111111',
+            zoneId: '22222222-2222-4222-8222-222222222222',
+            zoneName: 'Zone A',
+            varietyId: '33333333-3333-4333-8333-333333333333',
+            varietyName: 'Ri6 Durian',
+            seasonName: '2026 Main Season',
+            status: 'Active',
+            hasCarePlan: false,
+            baselineLifecycleId: '44444444-4444-4444-8444-444444444444',
+            currentLifecycleStageId: '55555555-5555-4555-8555-555555555555',
+            initialSeasonalStageId: '66666666-6666-4666-8666-666666666666',
+            startDate: '2026-01-01',
+            endDate: '2026-12-31',
+            rowVersion: 'rv-1',
+            stages: [],
+          },
+        });
+        vi.spyOn(csService, 'getLifecycleById').mockResolvedValueOnce({
+          ok: true,
+          value: {
+            id: '44444444-4444-4444-8444-444444444444',
+            varietyId: '33333333-3333-4333-8333-333333333333',
+            version: 1,
+            isCurrent: true,
+            effectiveDate: '2026-01-01',
+            rowVersion: 'rv-lc',
+            stages: [
+              {
+                id: '55555555-5555-4555-8555-555555555555',
+                stageName: 'Vegetative',
+                stageOrder: 1,
+                seasonalStages: [
+                  {
+                    id: '66666666-6666-4666-8666-666666666666',
+                    stageOrder: 1,
+                    stageName: 'Budding',
+                    careActions: [],
+                  },
+                ],
+              },
+            ],
+          },
+        });
+
+        const harness = await RouterTestingHarness.create();
+        const detailComp = await harness.navigateByUrl(
+          `/orchard/crop-seasons/${cropSeasonDetailId}`,
+          CropSeasonDetail,
+        );
+        await harness.fixture.whenStable();
+
+        detailComp['carePlanForm'].markAsDirty();
+        expect(detailComp.hasUnsavedChanges()).toBe(true);
+
+        const navPromise = TestBed.inject(Router).navigateByUrl('/orchard/crop-seasons');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        harness.detectChanges();
+
+        const stayBtn = Array.from<HTMLButtonElement>(
+          harness.fixture.nativeElement.querySelectorAll('button'),
+        ).find((b) => b.textContent?.includes('Stay on page'));
+        expect(stayBtn).toBeTruthy();
+        stayBtn?.click();
+
+        await expect(navPromise).resolves.toBe(false);
+        expect(TestBed.inject(Router).url).toBe(`/orchard/crop-seasons/${cropSeasonDetailId}`);
       });
     });
   });

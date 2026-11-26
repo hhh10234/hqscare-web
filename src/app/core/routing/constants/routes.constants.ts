@@ -227,4 +227,7 @@ export const ROUTES_REGISTRY = {
     'variety-lifecycles/:id',
     'Variety Lifecycle Details',
   ),
+  orchardCropSeasons: orchardRoute('crop-seasons', 'Crop Seasons'),
+  orchardCropSeasonCreate: orchardRoute('crop-seasons/create', 'Create Crop Season'),
+  orchardCropSeasonDetail: orchardRoute('crop-seasons/:id', 'Crop Season Details'),
 } satisfies RouterChildModel;

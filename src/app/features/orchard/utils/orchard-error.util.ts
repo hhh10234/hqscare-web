@@ -257,6 +257,134 @@ export const ORCHARD_VALIDATION_ERROR_MESSAGES: Readonly<Record<string, string>>
   VarietyLifecycle_StagesRequired: 'At least one growth stage is required.',
   'VarietyLifecycle.VarietyId.Required': 'Variety is required.',
   VarietyLifecycle_VarietyId_Required: 'Variety is required.',
+  'Zone.NotFound': 'Selected zone was not found.',
+  Zone_NotFound: 'Selected zone was not found.',
+  'CropSeason.ActiveSeasonAlreadyExists':
+    'An active crop season already exists for this zone and variety.',
+  CropSeason_ActiveSeasonAlreadyExists:
+    'An active crop season already exists for this zone and variety.',
+  'CropSeason.ActiveStageAlreadyExists': 'An active stage already exists for this crop season.',
+  CropSeason_ActiveStageAlreadyExists: 'An active stage already exists for this crop season.',
+  'CropSeason.BaselineLifecycleId.Required': 'Baseline lifecycle template is required.',
+  CropSeason_BaselineLifecycleId_Required: 'Baseline lifecycle template is required.',
+  'CropSeason.CarePlanAlreadyApplied':
+    'A seasonal care plan has already been applied to this crop season.',
+  CropSeason_CarePlanAlreadyApplied:
+    'A seasonal care plan has already been applied to this crop season.',
+  'CropSeason.CurrentLifecycleStageId.Required': 'Growth stage is required.',
+  CropSeason_CurrentLifecycleStageId_Required: 'Growth stage is required.',
+  'CropSeason.Id.Required': 'Crop season ID is required.',
+  CropSeason_Id_Required: 'Crop season ID is required.',
+  'CropSeason.InitialSeasonalStageId.Required': 'Initial seasonal stage is required.',
+  CropSeason_InitialSeasonalStageId_Required: 'Initial seasonal stage is required.',
+  'CropSeason.InitialSeasonalStageMismatch':
+    'Initial seasonal stage does not belong to the selected growth stage.',
+  CropSeason_InitialSeasonalStageMismatch:
+    'Initial seasonal stage does not belong to the selected growth stage.',
+  'CropSeason.InvalidCareActionInOneTimeDates':
+    'One or more one-time care actions do not belong to the initial seasonal stage.',
+  CropSeason_InvalidCareActionInOneTimeDates:
+    'One or more one-time care actions do not belong to the initial seasonal stage.',
+  'CropSeason.InvalidDates': 'Season end date must be on or after the start date.',
+  CropSeason_InvalidDates: 'Season end date must be on or after the start date.',
+  'CropSeason.InvalidSeasonalStageInExpectedReviewDates':
+    'One or more seasonal stages in expected review dates do not belong to the pinned growth stage.',
+  CropSeason_InvalidSeasonalStageInExpectedReviewDates:
+    'One or more seasonal stages in expected review dates do not belong to the pinned growth stage.',
+  'CropSeason.LifecycleStageNotFound':
+    'Selected growth stage does not belong to the baseline lifecycle.',
+  CropSeason_LifecycleStageNotFound:
+    'Selected growth stage does not belong to the baseline lifecycle.',
+  'CropSeason.MemberOrchardId.Required': 'Orchard selection is required.',
+  CropSeason_MemberOrchardId_Required: 'Orchard selection is required.',
+  'CropSeason.NoActivePlantsInZone':
+    'The selected zone does not contain any active plants of the selected variety.',
+  CropSeason_NoActivePlantsInZone:
+    'The selected zone does not contain any active plants of the selected variety.',
+  'CropSeason.NotFound': 'Crop season was not found.',
+  CropSeason_NotFound: 'Crop season was not found.',
+  'CropSeason.OneTimeExpectedDateRequired':
+    'Provide an expected date for every one-time care action in the initial seasonal stage.',
+  CropSeason_OneTimeExpectedDateRequired:
+    'Provide an expected date for every one-time care action in the initial seasonal stage.',
+  'CropSeason.RowVersion.InvalidFormat':
+    'Crop season concurrency token is invalid. Reload the crop season.',
+  CropSeason_RowVersion_InvalidFormat:
+    'Crop season concurrency token is invalid. Reload the crop season.',
+  'CropSeason.RowVersion.Required':
+    'Crop season concurrency token is required. Reload the crop season.',
+  CropSeason_RowVersion_Required:
+    'Crop season concurrency token is required. Reload the crop season.',
+  'CropSeason.SeasonName.Required': 'Season name is required.',
+  CropSeason_SeasonName_Required: 'Season name is required.',
+  'CropSeason.SeasonName.TooLong': 'Season name must not exceed 150 characters.',
+  CropSeason_SeasonName_TooLong: 'Season name must not exceed 150 characters.',
+  'CropSeason.SeasonNameRequired': 'Season name is required.',
+  CropSeason_SeasonNameRequired: 'Season name is required.',
+  'CropSeason.SeasonNotActive': 'This operation is only available for active crop seasons.',
+  CropSeason_SeasonNotActive: 'This operation is only available for active crop seasons.',
+  'CropSeason.StageNotFound': 'Crop season stage was not found.',
+  CropSeason_StageNotFound: 'Crop season stage was not found.',
+  'CropSeason.StartDate.Required': 'Start date is required.',
+  CropSeason_StartDate_Required: 'Start date is required.',
+  'CropSeason.Status.InvalidValue': 'Select a valid crop season status filter.',
+  CropSeason_Status_InvalidValue: 'Select a valid crop season status filter.',
+  'CropSeason.VarietyId.Required': 'Variety is required.',
+  CropSeason_VarietyId_Required: 'Variety is required.',
+  'CropSeason.VarietyMismatch':
+    'Baseline lifecycle variety does not match the selected crop season variety.',
+  CropSeason_VarietyMismatch:
+    'Baseline lifecycle variety does not match the selected crop season variety.',
+  'CropSeason.ZoneId.Required': 'Zone is required.',
+  CropSeason_ZoneId_Required: 'Zone is required.',
+  'SeasonProductionSummary.AlreadyPublished':
+    'Production summary has already been published for this crop season.',
+  SeasonProductionSummary_AlreadyPublished:
+    'Production summary has already been published for this crop season.',
+  'SeasonProductionSummary.CropSeasonId.Required': 'Crop season ID is required.',
+  SeasonProductionSummary_CropSeasonId_Required: 'Crop season ID is required.',
+  'SeasonProductionSummary.CropSeasonIdRequired': 'Crop season ID is required.',
+  SeasonProductionSummary_CropSeasonIdRequired: 'Crop season ID is required.',
+  'SeasonProductionSummary.NoHarvestRecords': 'No harvest records exist for this crop season yet.',
+  SeasonProductionSummary_NoHarvestRecords: 'No harvest records exist for this crop season yet.',
+  'SeasonProductionSummary.NotFound':
+    'Production summary has not been published for this crop season yet.',
+  SeasonProductionSummary_NotFound:
+    'Production summary has not been published for this crop season yet.',
+  'SeasonProductionSummary.PublishedByUserIdRequired':
+    'Publisher user account is required to publish production summary.',
+  SeasonProductionSummary_PublishedByUserIdRequired:
+    'Publisher user account is required to publish production summary.',
+  'SeasonProductionSummary.PublisherUnauthorized':
+    'You are not authorized to publish the production summary for this crop season.',
+  SeasonProductionSummary_PublisherUnauthorized:
+    'You are not authorized to publish the production summary for this crop season.',
+  'SeasonProductionSummary.TotalYieldExceedsAllowedRange': 'Total yield exceeds the allowed range.',
+  SeasonProductionSummary_TotalYieldExceedsAllowedRange: 'Total yield exceeds the allowed range.',
+  'SeasonProductionSummary.TotalYieldMustBePositive': 'Total yield must be greater than 0.',
+  SeasonProductionSummary_TotalYieldMustBePositive: 'Total yield must be greater than 0.',
+  'SeasonProductionSummary.TotalYieldScaleExceeded': 'Total yield has too many decimal places.',
+  SeasonProductionSummary_TotalYieldScaleExceeded: 'Total yield has too many decimal places.',
+  'SeasonProductionSummaryGrades.GradeIdRequired': 'Harvest grade ID is required.',
+  SeasonProductionSummaryGrades_GradeIdRequired: 'Harvest grade ID is required.',
+  'SeasonProductionSummaryGrades.GradeNameExceedsLength':
+    'Harvest grade name exceeds maximum allowed length.',
+  SeasonProductionSummaryGrades_GradeNameExceedsLength:
+    'Harvest grade name exceeds maximum allowed length.',
+  'SeasonProductionSummaryGrades.GradeNameRequired': 'Harvest grade name is required.',
+  SeasonProductionSummaryGrades_GradeNameRequired: 'Harvest grade name is required.',
+  'SeasonProductionSummaryGrades.QuantityExceedsAllowedRange':
+    'Grade quantity exceeds the allowed range.',
+  SeasonProductionSummaryGrades_QuantityExceedsAllowedRange:
+    'Grade quantity exceeds the allowed range.',
+  'SeasonProductionSummaryGrades.QuantityMustBePositive': 'Grade quantity must be greater than 0.',
+  SeasonProductionSummaryGrades_QuantityMustBePositive: 'Grade quantity must be greater than 0.',
+  'SeasonProductionSummaryGrades.QuantityScaleExceeded':
+    'Grade quantity has too many decimal places.',
+  SeasonProductionSummaryGrades_QuantityScaleExceeded:
+    'Grade quantity has too many decimal places.',
+  'SeasonProductionSummaryGrades.SummaryIdRequired': 'Production summary ID is required.',
+  SeasonProductionSummaryGrades_SummaryIdRequired: 'Production summary ID is required.',
 };
 
 /**

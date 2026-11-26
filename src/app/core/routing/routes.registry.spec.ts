@@ -367,3 +367,18 @@ describe('FE04-1 orchard variety lifecycles registry', () => {
     expect(item.role).toEqual(['OrchardOwner']);
   });
 });
+
+describe('FE04-2 orchard crop seasons registry', () => {
+  it.each([
+    [ROUTES_REGISTRY.orchardCropSeasons, '/orchard/crop-seasons', 'Crop Seasons'],
+    [ROUTES_REGISTRY.orchardCropSeasonCreate, '/orchard/crop-seasons/create', 'Create Crop Season'],
+    [ROUTES_REGISTRY.orchardCropSeasonDetail, '/orchard/crop-seasons/:id', 'Crop Season Details'],
+  ])('restricts %s to OrchardOwner under /orchard', (item, url, title) => {
+    expect(item.router).toBe(url);
+    expect(item.path).toBe(url.slice(1));
+    expect(item.title).toBe(title);
+    expect(item.protected).toBe(true);
+    expect(item.displayInNav).toBe(false);
+    expect(item.role).toEqual(['OrchardOwner']);
+  });
+});

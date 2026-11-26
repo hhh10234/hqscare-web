@@ -83,6 +83,30 @@ describe('OrchardErrorUtil', () => {
         resolveValidationErrorText({ code: 'VarietyLifecycle.SeasonalStageOrder.Duplicate' }),
       ).toBe('Seasonal stage order must be unique within the growth stage.');
     });
+
+    it('should resolve CropSeason and SeasonProductionSummary domain codes', () => {
+      expect(resolveValidationErrorText({ code: 'CropSeason.ActiveSeasonAlreadyExists' })).toBe(
+        'An active crop season already exists for this zone and variety.',
+      );
+      expect(resolveValidationErrorText({ code: 'CropSeason.InitialSeasonalStageMismatch' })).toBe(
+        'Initial seasonal stage does not belong to the selected growth stage.',
+      );
+      expect(resolveValidationErrorText({ code: 'CropSeason.CarePlanAlreadyApplied' })).toBe(
+        'A seasonal care plan has already been applied to this crop season.',
+      );
+      expect(resolveValidationErrorText({ code: 'CropSeason.OneTimeExpectedDateRequired' })).toBe(
+        'Provide an expected date for every one-time care action in the initial seasonal stage.',
+      );
+      expect(resolveValidationErrorText({ code: 'SeasonProductionSummary.NotFound' })).toBe(
+        'Production summary has not been published for this crop season yet.',
+      );
+      expect(resolveValidationErrorText({ code: 'SeasonProductionSummary.AlreadyPublished' })).toBe(
+        'Production summary has already been published for this crop season.',
+      );
+      expect(resolveValidationErrorText({ code: 'SeasonProductionSummary.NoHarvestRecords' })).toBe(
+        'No harvest records exist for this crop season yet.',
+      );
+    });
   });
 
   describe('normalizeValidationErrors', () => {

@@ -1386,4 +1386,154 @@ describe('AppRoutes', () => {
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe(`/orchard/variety-lifecycles/${detailId}`);
   });
+
+  it('should redirect anonymous user navigating to /orchard/crop-seasons/create to /auth/login and Admin to /403', async () => {
+    authServiceMock.sessionState.set('anonymous');
+    authServiceMock.role.set(null);
+
+    const harness = await RouterTestingHarness.create();
+    const loginCmp = await harness.navigateByUrl('/orchard/crop-seasons/create', Login);
+    for (const r of httpTesting.match('/i18n/vi.json')) {
+      r.flush(mockTranslations);
+    }
+    expect(loginCmp).toBeInstanceOf(Login);
+    expect(TestBed.inject(Router).url).toBe(
+      '/auth/login?returnUrl=%2Forchard%2Fcrop-seasons%2Fcreate',
+    );
+
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('Admin');
+    const forbiddenCmp = await harness.navigateByUrl('/orchard/crop-seasons', Forbidden);
+    for (const r of httpTesting.match('/i18n/vi.json')) {
+      r.flush(mockTranslations);
+    }
+    expect(forbiddenCmp).toBeInstanceOf(Forbidden);
+    expect(TestBed.inject(Router).url).toBe('/403');
+  });
+
+  it('should permit OrchardOwner navigating to /orchard/crop-seasons, /create, and /:id inside AppLayout', async () => {
+    const orchardId = '11111111-1111-4111-8111-111111111111';
+    const detailId = '88888888-8888-4888-8888-888888888888';
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('OrchardOwner');
+
+    const harness = await RouterTestingHarness.create();
+    const layoutComp = await harness.navigateByUrl('/orchard/crop-seasons');
+
+    for (const r of httpTesting.match('/i18n/vi.json')) {
+      r.flush(mockTranslations);
+    }
+    const mapReq = httpTesting.expectOne({
+      method: 'GET',
+      url: '/api/orchardmap?Layers=Boundary',
+    });
+    mapReq.flush({
+      orchardId,
+      orchardCode: 'ORCH-01',
+      orchardName: 'Orchard One',
+      hasBoundary: false,
+      boundary: null,
+      zones: [],
+      rows: [],
+      positions: [],
+      status: 'Active',
+      truncatedLayers: [],
+    });
+    await harness.fixture.whenStable();
+    for (const r of httpTesting.match(`/api/orchards/${orchardId}/zones/all`)) {
+      r.flush({ items: [] });
+    }
+    for (const r of httpTesting.match((req) => req.url.startsWith('/api/varieties'))) {
+      r.flush({
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 100,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+    }
+    for (const r of httpTesting.match(
+      (req) => req.url === '/api/crop-seasons' || req.url.startsWith('/api/crop-seasons?'),
+    )) {
+      r.flush({
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+    }
+
+    expect(layoutComp).toBeInstanceOf(AppLayout);
+    expect(TestBed.inject(Router).url).toBe('/orchard/crop-seasons');
+
+    await harness.navigateByUrl('/orchard/crop-seasons/create');
+    await harness.fixture.whenStable();
+    for (const r of httpTesting.match(`/api/orchards/${orchardId}/zones/all`)) {
+      r.flush({ items: [] });
+    }
+    for (const r of httpTesting.match((req) => req.url.startsWith('/api/varieties'))) {
+      r.flush({
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 100,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+    }
+    expect(TestBed.inject(Router).url).toBe('/orchard/crop-seasons/create');
+
+    await harness.navigateByUrl(`/orchard/crop-seasons/${detailId}`);
+    await harness.fixture.whenStable();
+    for (const r of httpTesting.match(`/api/crop-seasons/${detailId}`)) {
+      r.flush({
+        id: detailId,
+        memberOrchardId: orchardId,
+        zoneId: '22222222-2222-4222-8222-222222222222',
+        zoneName: 'Zone A',
+        varietyId: '33333333-3333-4333-8333-333333333333',
+        varietyName: 'Ri6 Durian',
+        seasonName: '2026 Main Season',
+        status: 'Active',
+        hasCarePlan: true,
+        baselineLifecycleId: '44444444-4444-4444-8444-444444444444',
+        currentLifecycleStageId: '55555555-5555-4555-8555-555555555555',
+        initialSeasonalStageId: '66666666-6666-4666-8666-666666666666',
+        startDate: '2026-01-01',
+        endDate: '2026-12-31',
+        rowVersion: 'rv-1',
+        stages: [],
+      });
+    }
+    for (const r of httpTesting.match(`/api/crop-seasons/${detailId}/production-summary`)) {
+      r.flush({
+        id: '99999999-9999-4999-8999-999999999999',
+        cropSeasonId: detailId,
+        memberOrchardId: orchardId,
+        zoneId: '22222222-2222-4222-8222-222222222222',
+        varietyId: '33333333-3333-4333-8333-333333333333',
+        seasonName: '2026 Main Season',
+        publicationDate: '2026-12-31',
+        publishedAt: '2026-12-31T10:00:00Z',
+        totalHarvestCount: 1,
+        totalYield: 100,
+        yieldUnit: 'kg',
+        summaryGrades: [],
+      });
+    }
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe(`/orchard/crop-seasons/${detailId}`);
+  });
 });

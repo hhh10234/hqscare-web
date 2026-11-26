@@ -159,6 +159,7 @@ describe('Sidebar', () => {
     'Operational Cost Summary': 'Tổng hợp chi phí',
     'Material Consumption': 'Tiêu hao vật tư',
     'Variety Lifecycles': 'Vòng đời cây trồng',
+    'Crop Seasons': 'Mùa vụ',
   };
 
   const mockTranslationsEn = {};
@@ -1159,7 +1160,7 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
       expect(orchardItems?.id).toBe('orchardManagement');
-      expect(orchardItems?.items?.length).toBe(7);
+      expect(orchardItems?.items?.length).toBe(8);
 
       const mapItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardMap');
       expect(mapItem?.routerLink).toBe('/orchard/map');
@@ -1210,6 +1211,15 @@ describe('Sidebar', () => {
         ROUTES_REGISTRY.orchardVarietyLifecycles.router,
       );
       expect(varietyLifecyclesAnchor?.textContent).toContain('Vòng đời cây trồng');
+
+      const cropSeasonsAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
+        'a[data-route-id="orchardCropSeasons"]',
+      );
+      expect(cropSeasonsAnchor).toBeTruthy();
+      expect(cropSeasonsAnchor?.getAttribute('href')).toBe(
+        ROUTES_REGISTRY.orchardCropSeasons.router,
+      );
+      expect(cropSeasonsAnchor?.textContent).toContain('Mùa vụ');
     });
 
     it('should render static enabled links for OrchardOwner when on general route like /demo', async () => {
@@ -1369,6 +1379,25 @@ describe('Sidebar', () => {
       expect(lifecycleAnchor?.getAttribute('href')).toBe('/orchard/variety-lifecycles');
       expect(lifecycleAnchor?.getAttribute('aria-current')).toBe('page');
       expect(lifecycleAnchor?.textContent).toContain('Vòng đời cây trồng');
+    });
+
+    it('marks orchardCropSeasons current with aria-current="page" and orchardManagement as ancestor', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await router.navigateByUrl('/orchard/crop-seasons');
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      expect(sidebar.currentActiveRouteId()).toBe('orchardCropSeasons');
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
+      const compiled: HTMLElement = fixture.nativeElement;
+      const cropSeasonAnchor = compiled.querySelector(
+        'nav[data-layout-nav="desktop"] a[data-route-id="orchardCropSeasons"]',
+      );
+      expect(cropSeasonAnchor).toBeTruthy();
+      expect(cropSeasonAnchor?.getAttribute('href')).toBe('/orchard/crop-seasons');
+      expect(cropSeasonAnchor?.getAttribute('aria-current')).toBe('page');
+      expect(cropSeasonAnchor?.textContent).toContain('Mùa vụ');
     });
 
     it('should activate currentActiveRouteId as orchardMap when navigating to compatibility redirect /orchard/rows', async () => {
