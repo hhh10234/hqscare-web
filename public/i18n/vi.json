@@ -1988,5 +1988,10 @@
   "No materials recorded for this task.": "Chưa có vật tư nào được ghi nhận cho công việc này.",
   "Planned": "Kế hoạch",
   "Actual Used": "Thực dùng",
-  "Returned": "Trả lại"
+  "Returned": "Trả lại",
+  "Total actual yield by season": "Tổng sản lượng thực tế theo mùa vụ",
+  "Operational Cost": "Chi phí vận hành",
+  "Margin": "Biên lợi nhuận",
+  "CareTaskDue": "Việc chăm sóc đến hạn",
+  "SummaryPublished": "Báo cáo đã xuất bản"
 }
