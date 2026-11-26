@@ -140,6 +140,9 @@ export class NotificationDetailDrawer implements OnDestroy {
   private _closeRequestEmittedThisOpenCycle = false;
   private _lastOpenedId: string | null = null;
   private _pendingVisualSelection: string | null = null;
+  private _containerKeydownListener: ((event: KeyboardEvent) => void) | null = null;
+  private _boundContainerRef: HTMLElement | null = null;
+  private _addedContainerTabIndex = false;
 
   constructor() {
     effect(() => {
@@ -162,6 +165,7 @@ export class NotificationDetailDrawer implements OnDestroy {
           this._pendingVisualSelection = selectedId;
         } else if (this.overlayState === 'open') {
           if (this._lastOpenedId !== selectedId) {
+            this.detachScopedKeydownListener();
             this._lastOpenedId = selectedId;
             this._pendingVisualSelection = selectedId;
             this.overlayState = 'closing';
@@ -171,6 +175,7 @@ export class NotificationDetailDrawer implements OnDestroy {
         }
       } else {
         if (this.overlayState === 'open') {
+          this.detachScopedKeydownListener();
           this._lastOpenedId = null;
           this._pendingVisualSelection = null;
           this.overlayState = 'closing';
@@ -259,6 +264,24 @@ export class NotificationDetailDrawer implements OnDestroy {
   }
 
   /**
+   * Reference to the container element currently bound to the capture keydown listener.
+   *
+   * @returns {HTMLElement | null} The bound container element or null.
+   */
+  get boundContainerRef(): HTMLElement | null {
+    return this._boundContainerRef;
+  }
+
+  /**
+   * Whether the capture keydown listener is currently active on the container.
+   *
+   * @returns {boolean} True if the listener is active, false otherwise.
+   */
+  get isContainerKeydownListenerActive(): boolean {
+    return this._containerKeydownListener !== null;
+  }
+
+  /**
    * Teardown hook disconnecting active DOM observers, finalizing owned mask, and cleaning up state.
    */
   ngOnDestroy(): void {
@@ -266,6 +289,7 @@ export class NotificationDetailDrawer implements OnDestroy {
       return;
     }
     this._isDestroyed = true;
+    this.detachScopedKeydownListener();
     this._pendingVisualSelection = null;
     this._lastOpenedId = null;
     this._modalController.destroy(this.primeDrawer());
@@ -275,12 +299,40 @@ export class NotificationDetailDrawer implements OnDestroy {
   /**
    * Captures the two owned DOM elements (container and modal mask) upon drawer open.
    * Fails closed if references are missing or ambiguous per approved focus protocol.
+   * Attaches scoped capture keydown listener and moves initial focus to close control or container.
    */
   onDrawerShow(): void {
     if (this._isDestroyed || this.overlayState !== 'open' || typeof document === 'undefined') {
       return;
     }
-    this._modalController.captureOwnedRefs(this.instanceId, this.primeDrawer() ?? null);
+    const captured = this._modalController.captureOwnedRefs(
+      this.instanceId,
+      this.primeDrawer() ?? null,
+    );
+    if (!captured || !this._modalController.capturedContainer) {
+      this.detachScopedKeydownListener();
+      return;
+    }
+
+    const container = this._modalController.capturedContainer;
+
+    // Bind CAPTURE listener before setting focus
+    this.attachScopedKeydownListener(container);
+
+    // Initial focus resolution: preference to enabled close button in header, fallback to container
+    const closeControl = container.querySelector<HTMLElement>(
+      '[data-pc-section="pcclosebutton"] button:not([disabled]), button.p-drawer-close-button:not([disabled]), [data-pc-section="header"] button:not([disabled])',
+    );
+
+    if (closeControl) {
+      closeControl.focus();
+    } else {
+      if (!container.hasAttribute('tabindex')) {
+        container.setAttribute('tabindex', '-1');
+        this._addedContainerTabIndex = true;
+      }
+      container.focus();
+    }
   }
 
   /**
@@ -294,6 +346,8 @@ export class NotificationDetailDrawer implements OnDestroy {
     if (this._isDestroyed || this.overlayState === 'closed') {
       return;
     }
+
+    this.detachScopedKeydownListener();
 
     if (this.overlayState === 'open') {
       this.overlayState = 'closing';
@@ -390,6 +444,7 @@ export class NotificationDetailDrawer implements OnDestroy {
       if (this._isDestroyed) {
         return;
       }
+      this.detachScopedKeydownListener();
       this.overlayState = 'closed';
       const hasPendingReopen = this._pendingVisualSelection !== null;
       if (!hasPendingReopen) {
@@ -400,6 +455,7 @@ export class NotificationDetailDrawer implements OnDestroy {
     });
 
     if (!armed) {
+      this.detachScopedKeydownListener();
       this.overlayState = 'closed';
       this.checkAndProcessPendingReopen();
     }
@@ -419,5 +475,43 @@ export class NotificationDetailDrawer implements OnDestroy {
       this._closeRequestEmittedThisOpenCycle = false;
       this.effectiveVisible.set(true);
     }
+  }
+
+  /**
+   * Binds the scoped capture keydown listener to intercept Escape key events before child or bubble handlers.
+   *
+   * @param container - The owned drawer container element.
+   */
+  private attachScopedKeydownListener(container: HTMLElement): void {
+    this.detachScopedKeydownListener();
+    this._boundContainerRef = container;
+    this._containerKeydownListener = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        this.beginClose(true);
+      }
+    };
+    container.addEventListener('keydown', this._containerKeydownListener, { capture: true });
+  }
+
+  /**
+   * Detaches the scoped capture keydown listener and restores any dynamically added tabindex on the container.
+   */
+  private detachScopedKeydownListener(): void {
+    if (this._boundContainerRef) {
+      if (this._addedContainerTabIndex) {
+        this._boundContainerRef.removeAttribute('tabindex');
+        this._addedContainerTabIndex = false;
+      }
+      if (this._containerKeydownListener) {
+        this._boundContainerRef.removeEventListener('keydown', this._containerKeydownListener, {
+          capture: true,
+        });
+      }
+    }
+    this._containerKeydownListener = null;
+    this._boundContainerRef = null;
+    this._addedContainerTabIndex = false;
   }
 }
