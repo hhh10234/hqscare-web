@@ -332,4 +332,138 @@ describe('CareTaskService', () => {
     expect(resolved).toBeNull();
     expect(service.orchardState()).toBe('noOrchard');
   });
+
+  it('dispatches CareSchedule timeline to cropSeasonsGetCareSchedule vs orchardsGetCareSchedule, classifies 503 ConsistentReadUnavailable, and guards race tokens (UC-051)', async () => {
+    const seasonId = '55555555-5555-4555-8555-555555555555';
+    const stageId = '66666666-6666-4666-8666-666666666666';
+
+    const initPromise = service.initCareSchedule({ cropSeasonId: seasonId, stageId });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    httpTesting.expectOne(`/api/orchards/${orchardA}/zones/all`).flush({ items: [] });
+    httpTesting
+      .expectOne(`/api/crop-seasons?memberOrchardId=${orchardA}&pageNumber=1&pageSize=100`)
+      .flush({
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 100,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+    httpTesting.expectOne(`/api/crop-seasons/${seasonId}`).flush({
+      id: seasonId,
+      stages: [{ stageId, stageOrder: 1, stageName: 'Flowering', status: 'Active' }],
+    });
+
+    const seasonReq = httpTesting.expectOne(
+      (req) =>
+        req.url === `/api/crop-seasons/${seasonId}/care-schedule` &&
+        req.params.get('stageId') === stageId,
+    );
+    expect(seasonReq.request.context.get(FEATURE_FORM_ERRORS)).toBe(true);
+    seasonReq.flush({
+      orchardId: orchardA,
+      orchardName: 'Orchard Alpha',
+      cropSeasonId: seasonId,
+      cropSeasonName: '2026 Season',
+      hasSeasonalPlan: true,
+      asOfDate: '2026-11-26',
+      summaryMetrics: {
+        totalItems: 3,
+        overdueCount: 1,
+        dueCount: 1,
+        waitingVerificationCount: 0,
+        completedVerifiedCount: 0,
+        plannedCount: 1,
+      },
+      pagedTimeline: {
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      },
+    });
+    await initPromise;
+
+    expect(service.scheduleData()?.summaryMetrics?.totalItems).toBe(3);
+    expect(service.scheduleStages().map((s) => s.id)).toEqual([stageId]);
+
+    // Switching cropSeasonId to null uses orchardsGetCareSchedule with comma-separated status & operationalState
+    const orchardSchedulePromise = service.setScheduleFilters({
+      cropSeasonId: null,
+      zoneId,
+      stageId: null,
+      careType: 'Recurring',
+      statuses: ['Scheduled', 'Planned'],
+      operationalStates: ['Overdue', 'Due'],
+      fromDate: '2026-11-01',
+      toDate: '2026-11-30',
+    });
+
+    const orchardReq = httpTesting.expectOne(
+      (req) =>
+        req.url === `/api/orchards/${orchardA}/care-schedule` &&
+        req.params.get('zoneId') === zoneId &&
+        req.params.get('careType') === 'Recurring' &&
+        req.params.get('status') === 'Scheduled,Planned' &&
+        req.params.get('operationalState') === 'Overdue,Due',
+    );
+    orchardReq.flush(
+      {
+        status: 503,
+        errorCode: 'CareSchedule.ConsistentReadUnavailable',
+        traceId: 'trace-503-svc',
+      },
+      { status: 503, statusText: 'Service Unavailable' },
+    );
+    await orchardSchedulePromise;
+
+    expect(service.scheduleError()?.kind).toBe('consistentReadUnavailable');
+    expect(service.scheduleError()?.traceId).toBe('trace-503-svc');
+
+    // Race guard: orchard change invalidates in-flight schedule read
+    const staleLoad = service.loadCareSchedule();
+    const staleReq = httpTesting.expectOne(
+      (req) => req.url === `/api/orchards/${orchardA}/care-schedule`,
+    );
+    mockOrchardId.set(orchardB);
+    staleReq.flush({
+      orchardId: orchardA,
+      orchardName: 'Stale Orchard',
+      asOfDate: '2026-11-26',
+      summaryMetrics: {
+        totalItems: 99,
+        overdueCount: 0,
+        dueCount: 0,
+        waitingVerificationCount: 0,
+        completedVerifiedCount: 0,
+        plannedCount: 0,
+      },
+      pagedTimeline: {
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      },
+    });
+    await staleLoad;
+    expect(service.scheduleData()?.summaryMetrics?.totalItems).not.toBe(99);
+    TestBed.flushEffects();
+    expect(service.scheduleData()).toBeNull();
+  });
 });

@@ -1,11 +1,16 @@
-import { CropSeasonTagSeverity } from '../models/crop-season.model';
+import { CropSeasonTagSeverity, StageReviewDecision } from '../models/crop-season.model';
 
 /**
- * Validation and lookup bounds matching backend crop season rules.
+ * Validation and lookup bounds matching backend crop season rules (`UC-047`..`UC-050`).
  */
 export const CROP_SEASON_LIMITS = {
   seasonNameMaxLength: 150,
   lookupPageSize: 100,
+  adjustedRuleMaxLength: 500,
+  adjustmentReasonMaxLength: 500,
+  observationsMaxLength: 1000,
+  reviewReasonMaxLength: 500,
+  adjustmentsPageLimit: 10,
 } as const;
 
 /**
@@ -76,3 +81,37 @@ export const CARE_RECURRENCE_LABEL_KEYS: Readonly<Record<string, string>> = {
   Recurring: 'Recurring',
   OneTime: 'One-time',
 };
+
+/**
+ * English translation keys for care plan adjustment lifecycle statuses (`UC-049`).
+ * Uses contextual key `'Pending application'` to avoid colliding with `'Pending'` in `vi.json`.
+ */
+export const CARE_PLAN_ADJUSTMENT_STATUS_LABEL_KEYS: Readonly<Record<string, string>> = {
+  Pending: 'Pending application',
+  Applied: 'Applied',
+  Superseded: 'Superseded',
+  Failed: 'Failed',
+};
+
+/**
+ * PrimeNG Tag severities for care plan adjustment statuses (`UC-049`).
+ */
+export const CARE_PLAN_ADJUSTMENT_STATUS_SEVERITIES: Readonly<
+  Record<string, CropSeasonTagSeverity>
+> = {
+  Pending: 'warn',
+  Applied: 'success',
+  Superseded: 'secondary',
+  Failed: 'danger',
+};
+
+/**
+ * SelectButton options for stage review decisions (`UC-050`).
+ */
+export const STAGE_REVIEW_DECISION_OPTIONS: readonly {
+  readonly value: StageReviewDecision;
+  readonly labelKey: string;
+}[] = [
+  { value: 'Keep', labelKey: 'Keep current stage' },
+  { value: 'Transition', labelKey: 'Transition to next stage' },
+];

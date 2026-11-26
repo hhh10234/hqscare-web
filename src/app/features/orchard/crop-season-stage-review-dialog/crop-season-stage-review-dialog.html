@@ -1,0 +1,366 @@
+<p-dialog
+  [visible]="visible()"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [closable]="!submitting()"
+  [closeOnEscape]="!submitting()"
+  [header]="'Review active seasonal stage' | translate"
+  class="w-full max-w-2xl"
+  (visibleChange)="onVisibleChange($event)"
+>
+  <form
+    [formGroup]="reviewForm"
+    (ngSubmit)="submitReview()"
+    novalidate
+    class="flex flex-col gap-4 py-2"
+  >
+    <div
+      class="rounded-lg border border-surface p-3 flex flex-wrap items-center justify-between gap-2 text-sm"
+    >
+      <div class="flex flex-col gap-0.5">
+        <span class="text-xs text-muted-color">{{ 'Active seasonal stage' | translate }}</span>
+        <span class="font-semibold text-color">
+          @if (activeStage().stageOrder !== undefined) {
+            {{ activeStage().stageOrder }}.
+          }
+          {{ activeStage().stageName ?? '—' }}
+        </span>
+      </div>
+      @if (nextCropStage(); as nextStage) {
+        <div class="flex flex-col gap-0.5 text-right">
+          <span class="text-xs text-muted-color">{{ 'Next stage on transition' | translate }}</span>
+          <span class="font-medium text-color">
+            @if (nextStage.stageOrder !== undefined) {
+              {{ nextStage.stageOrder }}.
+            }
+            {{ nextStage.stageName ?? '—' }}
+          </span>
+        </div>
+      }
+    </div>
+
+    @if (failure(); as err) {
+      <p-message severity="error" size="small" class="w-full">
+        <div class="flex flex-col gap-2 w-full">
+          @for (line of bannerErrors(); track $index) {
+            <span>{{ line | translate }}</span>
+          }
+          @if (err.traceId) {
+            <span class="text-xs">{{ traceIdKey | translate: { traceId: err.traceId } }}</span>
+          }
+          @if (err.kind === 'unfinishedTasksRemain') {
+            <div class="pt-1">
+              <a
+                pButton
+                severity="danger"
+                [outlined]="true"
+                [routerLink]="registry.orchardCareTasks.router"
+                [queryParams]="unfinishedTasksQueryParams()"
+              >
+                <i class="pi pi-calendar" aria-hidden="true"></i>
+                {{ 'View unfinished care tasks' | translate }}
+              </a>
+            </div>
+          }
+          @if (err.kind === 'conflict' && !conflictDismissed()) {
+            <div class="flex flex-wrap items-center gap-2 pt-1">
+              <p-button
+                type="button"
+                severity="danger"
+                icon="pi pi-refresh"
+                [label]="'Reload latest crop season' | translate"
+                (onClick)="onReloadAfterConflict()"
+              />
+              <p-button
+                type="button"
+                severity="secondary"
+                [outlined]="true"
+                [label]="'Keep draft' | translate"
+                (onClick)="onDismissConflict()"
+              />
+            </div>
+          }
+        </div>
+      </p-message>
+    }
+
+    <!-- Review Date & Decision -->
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div class="flex flex-col gap-1">
+        <app-form-label for="stage-review-date" [required]="true">
+          {{ 'Review date' | translate }}
+        </app-form-label>
+        <p-datepicker
+          inputId="stage-review-date"
+          formControlName="reviewDate"
+          dateFormat="dd/mm/yy"
+          [minDate]="dateBounds.min"
+          [maxDate]="todayVietnamMaxDate()"
+          [showIcon]="true"
+          [fluid]="true"
+          appendTo="body"
+          [invalid]="hasFieldError('reviewDate')"
+          [pt]="{
+            pcInputText: {
+              root: {
+                'aria-invalid': hasFieldError('reviewDate') ? 'true' : null,
+                'aria-describedby': describedByWhenActive(
+                  hasFieldError('reviewDate'),
+                  'stage-review-date-error'
+                ),
+              },
+            },
+          }"
+          (onSelect)="clearFieldError('reviewDate')"
+          (onInput)="clearFieldError('reviewDate')"
+          (onClearClick)="clearFieldError('reviewDate')"
+        />
+        @if (getFieldError('reviewDate'); as revErr) {
+          <p-message severity="error" variant="simple" size="small" id="stage-review-date-error">
+            {{ revErr | translate }}
+          </p-message>
+        }
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <span id="stage-review-decision-label" class="text-sm font-medium text-color">
+          {{ 'Decision' | translate }}
+        </span>
+        <p-selectbutton
+          ariaLabelledBy="stage-review-decision-label"
+          formControlName="decision"
+          [options]="decisionOptions()"
+          optionLabel="label"
+          optionValue="value"
+          [allowEmpty]="false"
+          [fluid]="true"
+        />
+        @if (getFieldError('decision'); as decErr) {
+          <p-message severity="error" variant="simple" size="small">
+            {{ decErr | translate }}
+          </p-message>
+        }
+      </div>
+    </div>
+
+    <!-- Field Observations -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="stage-review-observations" [required]="true">
+        {{ 'Field observations' | translate }}
+      </app-form-label>
+      <textarea
+        id="stage-review-observations"
+        pTextarea
+        formControlName="fieldObservations"
+        rows="3"
+        [maxlength]="limits.observationsMaxLength"
+        [fluid]="true"
+        [invalid]="hasFieldError('fieldObservations')"
+        [attr.aria-invalid]="hasFieldError('fieldObservations') ? 'true' : null"
+        [attr.aria-describedby]="
+          describedByWhenActive(
+            hasFieldError('fieldObservations'),
+            'stage-review-observations-error'
+          )
+        "
+        (input)="clearFieldError('fieldObservations')"
+      ></textarea>
+      @if (getFieldError('fieldObservations'); as obsErr) {
+        <p-message
+          severity="error"
+          variant="simple"
+          size="small"
+          id="stage-review-observations-error"
+        >
+          {{ obsErr | translate }}
+        </p-message>
+      }
+    </div>
+
+    <!-- Conditional Inputs: Keep vs Transition -->
+    @if (selectedDecision() === 'Keep') {
+      <div class="grid gap-4 sm:grid-cols-2">
+        <div class="flex flex-col gap-1">
+          <app-form-label for="stage-review-next-date" [required]="true">
+            {{ 'Next review date' | translate }}
+          </app-form-label>
+          <p-datepicker
+            inputId="stage-review-next-date"
+            formControlName="nextReviewDate"
+            dateFormat="dd/mm/yy"
+            [minDate]="minNextReviewDate()"
+            [maxDate]="dateBounds.max"
+            [showIcon]="true"
+            [fluid]="true"
+            appendTo="body"
+            [invalid]="hasFieldError('nextReviewDate')"
+            [pt]="{
+              pcInputText: {
+                root: {
+                  'aria-invalid': hasFieldError('nextReviewDate') ? 'true' : null,
+                  'aria-describedby': describedByWhenActive(
+                    hasFieldError('nextReviewDate'),
+                    'stage-review-next-date-error'
+                  ),
+                },
+              },
+            }"
+            (onSelect)="clearFieldError('nextReviewDate')"
+            (onInput)="clearFieldError('nextReviewDate')"
+            (onClearClick)="clearFieldError('nextReviewDate')"
+          />
+          @if (getFieldError('nextReviewDate'); as nextErr) {
+            <p-message
+              severity="error"
+              variant="simple"
+              size="small"
+              id="stage-review-next-date-error"
+            >
+              {{ nextErr | translate }}
+            </p-message>
+          }
+        </div>
+      </div>
+    } @else {
+      <!-- Transition: Next Stage One-Time Care Action Dates -->
+      <div
+        class="rounded-lg border border-surface p-4 flex flex-col gap-3"
+        formGroupName="nextStageOneTimeDates"
+      >
+        <h3 class="text-sm font-semibold text-color m-0">
+          {{ 'Next stage one-time care action dates' | translate }}
+        </h3>
+
+        @if (nextCropStage() === null) {
+          <p class="text-sm text-muted-color m-0">
+            {{
+              'This is the final seasonal stage. Transitioning will complete this stage.'
+                | translate
+            }}
+          </p>
+        } @else if (baselineLoading()) {
+          <div class="flex flex-col gap-2">
+            <p-skeleton width="100%" height="1.25rem" />
+            <p-skeleton width="100%" height="1.25rem" />
+          </div>
+        } @else if (baselineLoadError(); as baseErr) {
+          <p-message severity="error" size="small" class="w-full">
+            <div class="flex flex-wrap items-center justify-between gap-2 w-full">
+              <span>{{ baseErr.messageKey | translate }}</span>
+              <p-button
+                type="button"
+                severity="secondary"
+                [outlined]="true"
+                icon="pi pi-refresh"
+                [label]="'Try again' | translate"
+                (onClick)="onRetryBaseline()"
+              />
+            </div>
+          </p-message>
+        } @else if (baselinePromptError(); as promptErr) {
+          <p-message severity="error" size="small" class="w-full">
+            {{ promptErr | translate }}
+          </p-message>
+        } @else if (nextStagePrompts(); as prompts) {
+          @if (prompts.oneTimeActions.length === 0) {
+            <p class="text-sm text-muted-color m-0">
+              {{
+                'No one-time care actions are configured in the next seasonal stage.' | translate
+              }}
+            </p>
+          } @else {
+            <div class="grid gap-3 sm:grid-cols-2">
+              @for (action of prompts.oneTimeActions; track action.id) {
+                @let inputId = 'next-stage-onetime-' + action.id;
+                @let errorId = 'next-stage-onetime-' + action.id + '-error';
+                <div class="flex flex-col gap-1">
+                  <app-form-label [for]="inputId" [required]="true">
+                    {{ action.careType }} — {{ action.milestone }}
+                  </app-form-label>
+                  @if (action.instructions) {
+                    <small class="text-xs text-muted-color">{{ action.instructions }}</small>
+                  }
+                  <p-datepicker
+                    [inputId]="inputId"
+                    [formControlName]="action.id"
+                    dateFormat="dd/mm/yy"
+                    [minDate]="seasonMinDate()"
+                    [maxDate]="seasonMaxDate()"
+                    [showIcon]="true"
+                    [fluid]="true"
+                    appendTo="body"
+                    [invalid]="hasNextOneTimeError(action.id)"
+                    [pt]="{
+                      pcInputText: {
+                        root: {
+                          'aria-invalid': hasNextOneTimeError(action.id) ? 'true' : null,
+                          'aria-describedby': describedByWhenActive(
+                            hasNextOneTimeError(action.id),
+                            errorId
+                          ),
+                        },
+                      },
+                    }"
+                    (onSelect)="clearNextOneTimeError(action.id)"
+                    (onInput)="clearNextOneTimeError(action.id)"
+                    (onClearClick)="clearNextOneTimeError(action.id)"
+                  />
+                  @if (getNextOneTimeError(action.id); as oneErr) {
+                    <p-message severity="error" variant="simple" size="small" [id]="errorId">
+                      {{ oneErr | translate }}
+                    </p-message>
+                  }
+                </div>
+              }
+            </div>
+          }
+        }
+      </div>
+    }
+
+    <!-- Reason (required for Keep, optional for Transition) -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="stage-review-reason" [required]="selectedDecision() === 'Keep'">
+        {{ 'Reason' | translate }}
+      </app-form-label>
+      <textarea
+        id="stage-review-reason"
+        pTextarea
+        formControlName="reason"
+        rows="2"
+        [maxlength]="limits.reviewReasonMaxLength"
+        [fluid]="true"
+        [invalid]="hasFieldError('reason')"
+        [attr.aria-invalid]="hasFieldError('reason') ? 'true' : null"
+        [attr.aria-describedby]="
+          describedByWhenActive(hasFieldError('reason'), 'stage-review-reason-error')
+        "
+        (input)="clearFieldError('reason')"
+      ></textarea>
+      @if (getFieldError('reason'); as reasonErr) {
+        <p-message severity="error" variant="simple" size="small" id="stage-review-reason-error">
+          {{ reasonErr | translate }}
+        </p-message>
+      }
+    </div>
+
+    <div class="flex flex-wrap justify-end gap-3 pt-2">
+      <p-button
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        [label]="'Cancel' | translate"
+        [disabled]="submitting()"
+        (onClick)="onCancel()"
+      />
+      <p-button
+        type="submit"
+        icon="pi pi-check"
+        [label]="'Submit stage review' | translate"
+        [loading]="submitting()"
+        [disabled]="submitting()"
+      />
+    </div>
+  </form>
+</p-dialog>

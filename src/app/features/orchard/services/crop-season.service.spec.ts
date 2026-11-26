@@ -2,10 +2,14 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Api } from '@api/api';
+import { cropSeasonsAdjustCarePlan } from '@api/fn/crop-seasons/crop-seasons-adjust-care-plan';
 import { cropSeasonsCreate } from '@api/fn/crop-seasons/crop-seasons-create';
+import { cropSeasonsGetCarePlanAdjustments } from '@api/fn/crop-seasons/crop-seasons-get-care-plan-adjustments';
 import { cropSeasonsGetPaged } from '@api/fn/crop-seasons/crop-seasons-get-paged';
 import { cropSeasonsGetSeasonProductionSummaryPreview } from '@api/fn/crop-seasons/crop-seasons-get-season-production-summary-preview';
+import { cropSeasonsGetSeasonalCarePlan } from '@api/fn/crop-seasons/crop-seasons-get-seasonal-care-plan';
 import { cropSeasonsPublishSeasonProductionSummary } from '@api/fn/crop-seasons/crop-seasons-publish-season-production-summary';
+import { cropSeasonsReviewStage } from '@api/fn/crop-seasons/crop-seasons-review-stage';
 import { orchardsGetAllZones } from '@api/fn/orchards/orchards-get-all-zones';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
 import { AuthService } from '@core/auth/auth.service';
@@ -331,5 +335,91 @@ describe('CropSeasonService', () => {
     }
     expect(invokeSpy.mock.calls[1]?.[0]).toBe(cropSeasonsPublishSeasonProductionSummary);
     expect(invokeSpy.mock.calls[1]?.[2]?.get(FEATURE_FORM_ERRORS)).toBe(true);
+  });
+
+  it('loads care plan overview and cursor history, submits adjustment & stage review, and discards stale in-flight care plan reads on epoch/orchard shift (UC-049/UC-050)', async () => {
+    invokeSpy.mockImplementation(async (fn: unknown) => {
+      if (fn === cropSeasonsGetSeasonalCarePlan) {
+        return {
+          cropSeasonId: SEASON_ID,
+          seasonName: 'Winter-Spring 2026',
+          seasonStatus: 'Active',
+          appliedLifecycleVersion: 2,
+          createdDate: '2026-11-01',
+          activeStage: {
+            stageId: 'st-1',
+            stageName: 'Fruit Set',
+            expectedReviewDate: '2026-12-15',
+          },
+          expectedCares: [],
+          rowVersion: 'rv-plan-1',
+        };
+      }
+      if (fn === cropSeasonsGetCarePlanAdjustments) {
+        return {
+          items: [{ adjustmentId: 'adj-1', status: 'Pending' }],
+          hasMore: true,
+          nextCursor: 'cur-2',
+        };
+      }
+      if (fn === cropSeasonsAdjustCarePlan) {
+        return { adjustmentId: 'adj-2', status: 'Applied', newRowVersion: 'rv-plan-2' };
+      }
+      if (fn === cropSeasonsReviewStage) {
+        return { stageReviewId: 'rev-1', decision: 'Keep', rowVersion: 'rv-plan-3' };
+      }
+      throw new Error('Unexpected API call');
+    });
+
+    const carePlan = await service.getSeasonalCarePlan(SEASON_ID);
+    expect(carePlan.ok).toBe(true);
+    if (carePlan.ok) {
+      expect(carePlan.value.appliedLifecycleVersion).toBe(2);
+    }
+
+    const page1 = await service.getCarePlanAdjustments(SEASON_ID, { limit: 10, cursor: null });
+    expect(page1.ok).toBe(true);
+    expect(invokeSpy.mock.calls[1]?.[0]).toBe(cropSeasonsGetCarePlanAdjustments);
+    expect(invokeSpy.mock.calls[1]?.[1]).toEqual({ id: SEASON_ID, limit: 10 });
+
+    const adj = await service.adjustCarePlan(SEASON_ID, {
+      careActionId: 'ca-1',
+      adjustedRule: 'Every 4 days',
+      reason: 'Weather',
+      effectiveDate: '2026-11-28',
+      newCycleIntervalDays: 4,
+      newOneTimeDate: null,
+      rowVersion: 'rv-plan-1',
+    });
+    expect(adj.ok).toBe(true);
+
+    const rev = await service.reviewStage(
+      SEASON_ID,
+      'st-1',
+      {
+        reviewDate: '2026-11-26',
+        fieldObservations: 'Healthy leaves',
+        decision: 'Keep',
+        reason: 'Extend stage',
+        nextReviewDate: '2026-12-03',
+        nextStageOneTimeDates: {},
+        rowVersion: 'rv-plan-2',
+      },
+      [],
+    );
+    expect(rev.ok).toBe(true);
+
+    const staleCarePlan = createDeferred<{ cropSeasonId: string }>();
+    invokeSpy.mockImplementationOnce(() => staleCarePlan.promise);
+    const pendingCarePlan = service.getSeasonalCarePlan(SEASON_ID);
+
+    sessionEpoch.set(99);
+    staleCarePlan.resolve({ cropSeasonId: SEASON_ID });
+
+    const discarded = await pendingCarePlan;
+    expect(discarded.ok).toBe(false);
+    if (!discarded.ok) {
+      expect(discarded.error.kind).toBe('discarded');
+    }
   });
 });

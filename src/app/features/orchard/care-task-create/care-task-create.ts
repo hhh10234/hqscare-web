@@ -142,7 +142,10 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
   private destroyed = false;
   private allowLeave = false;
   private initialCropSeasonId: string | null = null;
+  private initialCropSeasonStageId: string | null = null;
+  private initialExpectedCareId: string | null = null;
   private initialSeasonApplied = false;
+  private initialStagePrefillApplied = false;
   private seasonLookupToken = 0;
   private rowLookupToken = 0;
   private plantLookupToken = 0;
@@ -307,8 +310,16 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
 
   ngOnInit(): void {
     const rawSeasonParam = this.route.snapshot.queryParamMap.get('cropSeasonId');
+    const rawStageParam = this.route.snapshot.queryParamMap.get('cropSeasonStageId');
+    const rawExpectedParam = this.route.snapshot.queryParamMap.get('expectedCareId');
     if (isValidUuid(rawSeasonParam)) {
       this.initialCropSeasonId = rawSeasonParam.trim();
+      if (isValidUuid(rawStageParam)) {
+        this.initialCropSeasonStageId = rawStageParam.trim();
+      }
+      if (isValidUuid(rawExpectedParam)) {
+        this.initialExpectedCareId = rawExpectedParam.trim();
+      }
     }
     void this.service.ensureOrchardReady();
   }
@@ -449,6 +460,7 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
       this.dirty.set(true);
       this.submitErrorKey.set(null);
       this.clearServerFieldErrors(['cropSeasonId', 'cropSeasonStageId', 'expectedCareId']);
+      this.initialStagePrefillApplied = true;
     }
 
     const token = ++this.seasonLookupToken;
@@ -481,6 +493,26 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
         this.inactiveSeasonWarningKey.set(
           'Only active crop seasons can be used to schedule routine care tasks.',
         );
+      }
+      if (!fromUser && !this.initialStagePrefillApplied) {
+        this.initialStagePrefillApplied = true;
+        if (this.initialCropSeasonStageId) {
+          const matchedStage = (result.value.stages ?? []).find(
+            (stage) => stage.stageId === this.initialCropSeasonStageId,
+          );
+          if (matchedStage) {
+            this.form.controls.cropSeasonStageId.setValue(this.initialCropSeasonStageId);
+            this.selectedStageId.set(this.initialCropSeasonStageId);
+            if (
+              this.initialExpectedCareId &&
+              (matchedStage.expectedCares ?? []).some(
+                (expected) => expected.expectedCareId === this.initialExpectedCareId,
+              )
+            ) {
+              this.form.controls.expectedCareId.setValue(this.initialExpectedCareId);
+            }
+          }
+        }
       }
       return;
     }

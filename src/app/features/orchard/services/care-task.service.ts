@@ -9,14 +9,17 @@ import { careTasksReschedule } from '@api/fn/care-tasks/care-tasks-reschedule';
 import { careTasksUpdateDetails } from '@api/fn/care-tasks/care-tasks-update-details';
 import { careTasksUpdateNotes } from '@api/fn/care-tasks/care-tasks-update-notes';
 import { cropSeasonsGetById } from '@api/fn/crop-seasons/crop-seasons-get-by-id';
+import { cropSeasonsGetCareSchedule } from '@api/fn/crop-seasons/crop-seasons-get-care-schedule';
 import { cropSeasonsGetPaged } from '@api/fn/crop-seasons/crop-seasons-get-paged';
 import { inventoryItemsGetItems } from '@api/fn/inventory-items/inventory-items-get-items';
 import { orchardMapSearch } from '@api/fn/orchard-map/orchard-map-search';
 import { OrchardMapSearch$Params } from '@api/fn/orchard-map/orchard-map-search';
 import { orchardsGetAllZones } from '@api/fn/orchards/orchards-get-all-zones';
+import { orchardsGetCareSchedule } from '@api/fn/orchards/orchards-get-care-schedule';
 import { plantingRowsGetRows } from '@api/fn/planting-rows/planting-rows-get-rows';
 import { CancelCareTaskRequestDto } from '@api/models/cancel-care-task-request-dto';
 import { CancelCareTaskResponseDto } from '@api/models/cancel-care-task-response-dto';
+import { CareScheduleResponseDto } from '@api/models/care-schedule-response-dto';
 import { CareTaskDetailDto } from '@api/models/care-task-detail-dto';
 import { CareTaskSummaryDto } from '@api/models/care-task-summary-dto';
 import { CreateCareTaskResponseDto } from '@api/models/create-care-task-response-dto';
@@ -40,11 +43,13 @@ import {
 } from '@shared/components/app-pagination/models/pagination.model';
 import { CARE_TASK_LIMITS } from '../constants/care-task.constants';
 import {
+  CareScheduleFilterState,
   CareTaskFailure,
   CareTaskFilterState,
   CareTaskOrchardState,
   CareTaskResult,
   CropSeasonLookupOption,
+  CropSeasonStageLookupOption,
   PlantingRowLookupOption,
   PlantSearchLookupResult,
   PlannedResourceSnapshotKey,
@@ -57,6 +62,9 @@ import {
 import { parseCareTaskError } from '../utils/care-task-error.util';
 import {
   buildCareTasksPagedQuery,
+  buildCropSeasonCareScheduleQuery,
+  buildOrchardCareScheduleQuery,
+  extractCropSeasonStageOptions,
   toCropSeasonLookupOptions,
   toPlantingRowLookupOptions,
   toPlantLookupOptions,
@@ -73,6 +81,17 @@ const DEFAULT_FILTERS: CareTaskFilterState = {
   fromDate: null,
   toDate: null,
   isOverdueOnly: false,
+};
+
+const DEFAULT_SCHEDULE_FILTERS: CareScheduleFilterState = {
+  cropSeasonId: null,
+  zoneId: null,
+  stageId: null,
+  careType: null,
+  statuses: [],
+  operationalStates: [],
+  fromDate: null,
+  toDate: null,
 };
 
 const EMPTY_ZONE_LOOKUP: LookupCollectionState<ZoneLookupOption> = {
@@ -159,6 +178,8 @@ export class CareTaskService {
   private plantsToken = 0;
   private inventoryToken = 0;
   private detailToken = 0;
+  private scheduleToken = 0;
+  private scheduleStagesToken = 0;
   private pendingMutations = 0;
 
   private readonly _items = signal<CareTaskSummaryDto[]>([]);
@@ -168,6 +189,14 @@ export class CareTaskService {
   private readonly _filters = signal<CareTaskFilterState>(DEFAULT_FILTERS);
   private readonly _loading = signal(false);
   private readonly _loadError = signal<CareTaskFailure | null>(null);
+  private readonly _scheduleData = signal<CareScheduleResponseDto | null>(null);
+  private readonly _schedulePageIndex = signal(0);
+  private readonly _schedulePageSize = signal<PageSize>(12);
+  private readonly _scheduleFilters = signal<CareScheduleFilterState>(DEFAULT_SCHEDULE_FILTERS);
+  private readonly _scheduleLoading = signal(false);
+  private readonly _scheduleError = signal<CareTaskFailure | null>(null);
+  private readonly _scheduleStages = signal<readonly CropSeasonStageLookupOption[]>([]);
+  private readonly _scheduleStagesLoading = signal(false);
   private readonly _saving = signal(false);
   private readonly _orchardState = signal<CareTaskOrchardState>('idle');
   private readonly _zones = signal<LookupCollectionState<ZoneLookupOption>>(EMPTY_ZONE_LOOKUP);
@@ -185,6 +214,14 @@ export class CareTaskService {
   readonly filters = this._filters.asReadonly();
   readonly loading = this._loading.asReadonly();
   readonly loadError = this._loadError.asReadonly();
+  readonly scheduleData = this._scheduleData.asReadonly();
+  readonly schedulePageIndex = this._schedulePageIndex.asReadonly();
+  readonly schedulePageSize = this._schedulePageSize.asReadonly();
+  readonly scheduleFilters = this._scheduleFilters.asReadonly();
+  readonly scheduleLoading = this._scheduleLoading.asReadonly();
+  readonly scheduleError = this._scheduleError.asReadonly();
+  readonly scheduleStages = this._scheduleStages.asReadonly();
+  readonly scheduleStagesLoading = this._scheduleStagesLoading.asReadonly();
   readonly saving = this._saving.asReadonly();
   readonly orchardState = this._orchardState.asReadonly();
   readonly orchardId = computed(() => this.context.orchardId());
@@ -227,6 +264,8 @@ export class CareTaskService {
       this.plantsToken++;
       this.inventoryToken++;
       this.detailToken++;
+      this.scheduleToken++;
+      this.scheduleStagesToken++;
       this.pendingMutations = 0;
       this._orchardState.set('idle');
       this._items.set([]);
@@ -236,6 +275,14 @@ export class CareTaskService {
       this._filters.set(DEFAULT_FILTERS);
       this._loading.set(false);
       this._loadError.set(null);
+      this._scheduleData.set(null);
+      this._schedulePageIndex.set(0);
+      this._schedulePageSize.set(12);
+      this._scheduleFilters.set(DEFAULT_SCHEDULE_FILTERS);
+      this._scheduleLoading.set(false);
+      this._scheduleError.set(null);
+      this._scheduleStages.set([]);
+      this._scheduleStagesLoading.set(false);
       this._saving.set(false);
       this._zones.set(EMPTY_ZONE_LOOKUP);
       this._allCropSeasons.set(EMPTY_SEASON_LOOKUP);
@@ -255,12 +302,21 @@ export class CareTaskService {
       this.plantsToken++;
       this.inventoryToken++;
       this.detailToken++;
+      this.scheduleToken++;
+      this.scheduleStagesToken++;
       this._items.set([]);
       this._totalCount.set(0);
       this._pageIndex.set(0);
       this._filters.set(DEFAULT_FILTERS);
       this._loading.set(false);
       this._loadError.set(null);
+      this._scheduleData.set(null);
+      this._schedulePageIndex.set(0);
+      this._scheduleFilters.set(DEFAULT_SCHEDULE_FILTERS);
+      this._scheduleLoading.set(false);
+      this._scheduleError.set(null);
+      this._scheduleStages.set([]);
+      this._scheduleStagesLoading.set(false);
       this._zones.set(EMPTY_ZONE_LOOKUP);
       this._allCropSeasons.set(EMPTY_SEASON_LOOKUP);
       this._activeCropSeasons.set(EMPTY_SEASON_LOOKUP);
@@ -458,6 +514,210 @@ export class CareTaskService {
       this._pageSize.set(event.pageSize);
     }
     return this.load();
+  }
+
+  /**
+   * Initializes orchard context, filter lookups, optional stage lookup, and the consolidated
+   * Care Schedule timeline (`UC-051`).
+   *
+   * @param initialFilters - Optional pre-seeded filters (such as `?cropSeasonId=` & `?stageId=`).
+   * @returns {Promise<void>} Completes once bootstrap and initial timeline loading settle.
+   */
+  initCareSchedule(initialFilters?: Partial<CareScheduleFilterState>): Promise<void> {
+    return this.initializeAndLoadSchedule(false, initialFilters);
+  }
+
+  /**
+   * Retries orchard context initialization and reloads the Care Schedule timeline (`UC-051`).
+   *
+   * @param initialFilters - Optional pre-seeded filters preserved across retry.
+   * @returns {Promise<void>} Completes once retry and timeline loading settle.
+   */
+  retryCareScheduleContext(initialFilters?: Partial<CareScheduleFilterState>): Promise<void> {
+    return this.initializeAndLoadSchedule(true, initialFilters);
+  }
+
+  /**
+   * Coordinates orchard bootstrap prior to loading zones, crop seasons, optional season stages,
+   * and the first Care Schedule timeline page.
+   *
+   * @param retry - Whether to force retrying orchard context bootstrap.
+   * @param initialFilters - Optional initial timeline filter overrides.
+   * @returns {Promise<void>} Completes once initial timeline loading finishes or exits on context error.
+   */
+  private async initializeAndLoadSchedule(
+    retry: boolean,
+    initialFilters?: Partial<CareScheduleFilterState>,
+  ): Promise<void> {
+    const orchardId = await this.ensureOrchardReady(retry);
+    if (!orchardId) {
+      return;
+    }
+    const merged: CareScheduleFilterState = {
+      ...DEFAULT_SCHEDULE_FILTERS,
+      ...initialFilters,
+      statuses: initialFilters?.statuses ? [...initialFilters.statuses] : [],
+      operationalStates: initialFilters?.operationalStates
+        ? [...initialFilters.operationalStates]
+        : [],
+    };
+    this._scheduleFilters.set(merged);
+    this._schedulePageIndex.set(0);
+    await Promise.all([
+      this.ensureZones(),
+      this.ensureAllCropSeasons(),
+      this.loadScheduleStages(merged.cropSeasonId),
+      this.loadCareSchedule(),
+    ]);
+  }
+
+  /**
+   * Loads the consolidated Care Schedule timeline (`UC-051`), routing to `cropSeasonsGetCareSchedule`
+   * when `cropSeasonId` is active or `orchardsGetCareSchedule` for the whole orchard, while guarding
+   * against stale out-of-order responses and handling `503 CareSchedule.ConsistentReadUnavailable`.
+   *
+   * @returns {Promise<void>} Completes once timeline state updates or stale response is discarded.
+   */
+  async loadCareSchedule(): Promise<void> {
+    const { epoch, orchardId } = this.synchronizeSession();
+    const token = ++this.scheduleToken;
+    if (!orchardId) {
+      return;
+    }
+
+    this._scheduleLoading.set(true);
+    this._scheduleError.set(null);
+    let reloadLastPage = false;
+
+    try {
+      const filters = this._scheduleFilters();
+      const pageIndex = this._schedulePageIndex();
+      const pageSize = this._schedulePageSize();
+
+      const response = filters.cropSeasonId
+        ? await this.api.invoke(
+            cropSeasonsGetCareSchedule,
+            buildCropSeasonCareScheduleQuery(filters.cropSeasonId, filters, pageIndex, pageSize),
+            buildFeatureHttpContext(),
+          )
+        : await this.api.invoke(
+            orchardsGetCareSchedule,
+            buildOrchardCareScheduleQuery(orchardId, filters, pageIndex, pageSize),
+            buildFeatureHttpContext(),
+          );
+
+      if (token !== this.scheduleToken || !this.isOperationCurrent(epoch, orchardId)) {
+        return;
+      }
+
+      this._orchardState.set('ready');
+      this._scheduleData.set(response);
+
+      const items = response.pagedTimeline?.items ?? [];
+      const totalCount = response.pagedTimeline?.metadata?.totalCount ?? 0;
+      const lastPage = Math.max(0, Math.ceil(totalCount / this._schedulePageSize()) - 1);
+      if (items.length === 0 && this._schedulePageIndex() > lastPage) {
+        this._schedulePageIndex.set(lastPage);
+        reloadLastPage = true;
+      }
+    } catch (err: unknown) {
+      if (token !== this.scheduleToken || !this.isOperationCurrent(epoch, orchardId)) {
+        return;
+      }
+      const parsed = parseCareTaskError(err);
+      if (parsed.kind === 'orchardNotFound') {
+        this._orchardState.set('orchardNotFound');
+      } else if (parsed.kind !== 'discarded') {
+        this._scheduleError.set(parsed);
+      }
+    } finally {
+      if (token === this.scheduleToken && this.isOperationCurrent(epoch, orchardId)) {
+        this._scheduleLoading.set(false);
+      }
+    }
+
+    if (reloadLastPage) {
+      await this.loadCareSchedule();
+    }
+  }
+
+  /**
+   * Updates Care Schedule timeline filters, resets pagination to page 0, and reloads the timeline (`UC-051`).
+   *
+   * @param filters - Normalized Care Schedule filter state.
+   * @returns {Promise<void>} Completes once timeline refresh finishes.
+   */
+  setScheduleFilters(filters: CareScheduleFilterState): Promise<void> {
+    this.synchronizeSession();
+    const normalizeId = (val: string | null): string | null =>
+      typeof val === 'string' && val.trim().length > 0 ? val.trim() : null;
+    const normalizedCropSeasonId = normalizeId(filters.cropSeasonId);
+    this._scheduleFilters.set({
+      cropSeasonId: normalizedCropSeasonId,
+      zoneId: normalizeId(filters.zoneId),
+      stageId: normalizedCropSeasonId ? normalizeId(filters.stageId) : null,
+      careType: filters.careType,
+      statuses: [...filters.statuses],
+      operationalStates: [...filters.operationalStates],
+      fromDate: normalizeId(filters.fromDate),
+      toDate: normalizeId(filters.toDate),
+    });
+    this._schedulePageIndex.set(0);
+    return this.loadCareSchedule();
+  }
+
+  /**
+   * Updates Care Schedule pagination and reloads the requested timeline page (`UC-051`).
+   *
+   * @param event - Zero-based pagination event from `app-pagination`.
+   * @returns {Promise<void>} Completes once requested timeline page settles.
+   */
+  setSchedulePage(event: PageChangeEvent): Promise<void> {
+    this.synchronizeSession();
+    this._schedulePageIndex.set(event.pageIndex);
+    if (isSupportedPageSize(event.pageSize)) {
+      this._schedulePageSize.set(event.pageSize);
+    }
+    return this.loadCareSchedule();
+  }
+
+  /**
+   * Loads seasonal stages for the timeline `stageId` filter when a crop season is selected (`UC-051`).
+   *
+   * @param cropSeasonId - Selected crop season UUID or null to clear stage options.
+   * @returns {Promise<void>} Completes once stage options settle or clear.
+   */
+  async loadScheduleStages(cropSeasonId: string | null): Promise<void> {
+    const { epoch, orchardId } = this.synchronizeSession();
+    const token = ++this.scheduleStagesToken;
+    const trimmed = typeof cropSeasonId === 'string' ? cropSeasonId.trim() : '';
+    if (!orchardId || !trimmed) {
+      this._scheduleStages.set([]);
+      this._scheduleStagesLoading.set(false);
+      return;
+    }
+
+    this._scheduleStagesLoading.set(true);
+    try {
+      const season = await this.api.invoke(
+        cropSeasonsGetById,
+        { id: trimmed },
+        buildFeatureHttpContext(),
+      );
+      if (token !== this.scheduleStagesToken || !this.isOperationCurrent(epoch, orchardId)) {
+        return;
+      }
+      this._scheduleStages.set(extractCropSeasonStageOptions(season));
+    } catch {
+      if (token !== this.scheduleStagesToken || !this.isOperationCurrent(epoch, orchardId)) {
+        return;
+      }
+      this._scheduleStages.set([]);
+    } finally {
+      if (token === this.scheduleStagesToken && this.isOperationCurrent(epoch, orchardId)) {
+        this._scheduleStagesLoading.set(false);
+      }
+    }
   }
 
   /**

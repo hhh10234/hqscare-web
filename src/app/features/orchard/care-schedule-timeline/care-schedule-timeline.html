@@ -1,0 +1,494 @@
+<div class="flex flex-col gap-5 w-full">
+  @if (service.orchardState() === 'ready') {
+    <!-- Timeline Filters Card -->
+    <section
+      class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-3"
+    >
+      <form [formGroup]="scheduleForm" (ngSubmit)="applyFilters()" class="flex flex-col gap-3">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+          <div class="flex flex-col gap-1">
+            <app-form-label for="schedule-filter-season">{{
+              'Crop season' | translate
+            }}</app-form-label>
+            <p-select
+              inputId="schedule-filter-season"
+              formControlName="cropSeasonId"
+              [options]="cropSeasonOptions()"
+              optionLabel="label"
+              optionValue="id"
+              [filter]="true"
+              filterBy="label"
+              [showClear]="true"
+              [loading]="service.allCropSeasons().loading"
+              appendTo="body"
+              [placeholder]="'All crop seasons' | translate"
+              [emptyMessage]="'No crop seasons found.' | translate"
+              class="w-full"
+              (onChange)="onCropSeasonFilterChange($event.value)"
+            />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <app-form-label for="schedule-filter-stage">{{
+              'Crop season stage' | translate
+            }}</app-form-label>
+            <p-select
+              inputId="schedule-filter-stage"
+              formControlName="stageId"
+              [options]="stageOptions()"
+              optionLabel="label"
+              optionValue="id"
+              [showClear]="true"
+              [loading]="service.scheduleStagesLoading()"
+              appendTo="body"
+              [placeholder]="
+                (selectedSeasonId() ? 'All seasonal stages' : 'Select a crop season first')
+                  | translate
+              "
+              [emptyMessage]="'No seasonal stages found.' | translate"
+              class="w-full"
+            />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <app-form-label for="schedule-filter-zone">{{ 'Zone' | translate }}</app-form-label>
+            <p-select
+              inputId="schedule-filter-zone"
+              formControlName="zoneId"
+              [options]="zoneOptions()"
+              optionLabel="label"
+              optionValue="id"
+              [filter]="true"
+              filterBy="label"
+              [showClear]="true"
+              [loading]="service.zones().loading"
+              appendTo="body"
+              [placeholder]="'All zones' | translate"
+              [emptyMessage]="'No zones found.' | translate"
+              class="w-full"
+            />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <app-form-label for="schedule-filter-care-type">{{
+              'Care type' | translate
+            }}</app-form-label>
+            <p-select
+              inputId="schedule-filter-care-type"
+              formControlName="careType"
+              [options]="careTypeOptions()"
+              optionLabel="label"
+              optionValue="value"
+              [showClear]="true"
+              appendTo="body"
+              [placeholder]="'All care types' | translate"
+              class="w-full"
+            />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <app-form-label for="schedule-filter-statuses">{{
+              'Status' | translate
+            }}</app-form-label>
+            <p-multiselect
+              inputId="schedule-filter-statuses"
+              formControlName="statuses"
+              [options]="statusOptions()"
+              optionLabel="label"
+              optionValue="value"
+              display="chip"
+              [maxSelectedLabels]="2"
+              [showClear]="true"
+              appendTo="body"
+              [placeholder]="'All statuses' | translate"
+              class="w-full"
+            />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <app-form-label for="schedule-filter-op-states">{{
+              'Operational state' | translate
+            }}</app-form-label>
+            <p-multiselect
+              inputId="schedule-filter-op-states"
+              formControlName="operationalStates"
+              [options]="operationalStateOptions()"
+              optionLabel="label"
+              optionValue="value"
+              display="chip"
+              [maxSelectedLabels]="2"
+              [showClear]="true"
+              appendTo="body"
+              [placeholder]="'All operational states' | translate"
+              class="w-full"
+            />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <app-form-label for="schedule-filter-from">{{
+              'From date' | translate
+            }}</app-form-label>
+            <p-datepicker
+              inputId="schedule-filter-from"
+              formControlName="fromDate"
+              dateFormat="dd/mm/yy"
+              [minDate]="dateBounds.min"
+              [maxDate]="dateBounds.max"
+              [showClear]="true"
+              [showIcon]="true"
+              [fluid]="true"
+              appendTo="body"
+              [invalid]="dateRangeErrorKey() !== null"
+              (onSelect)="onDateFilterChange()"
+              (onInput)="onDateFilterChange()"
+              (onClearClick)="onDateFilterChange()"
+            />
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <app-form-label for="schedule-filter-to">{{ 'To date' | translate }}</app-form-label>
+            <p-datepicker
+              inputId="schedule-filter-to"
+              formControlName="toDate"
+              dateFormat="dd/mm/yy"
+              [minDate]="dateBounds.min"
+              [maxDate]="dateBounds.max"
+              [showClear]="true"
+              [showIcon]="true"
+              [fluid]="true"
+              appendTo="body"
+              [invalid]="dateRangeErrorKey() !== null"
+              (onSelect)="onDateFilterChange()"
+              (onInput)="onDateFilterChange()"
+              (onClearClick)="onDateFilterChange()"
+            />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <p-button
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Clear filters' | translate"
+            [disabled]="service.scheduleLoading()"
+            (onClick)="resetFilters()"
+          />
+          <p-button
+            type="submit"
+            icon="pi pi-filter"
+            [label]="'Apply filters' | translate"
+            [loading]="service.scheduleLoading()"
+          />
+        </div>
+
+        @if (dateRangeErrorKey(); as rangeErr) {
+          <p-message severity="error" size="small">
+            {{ rangeErr | translate }}
+          </p-message>
+        }
+      </form>
+    </section>
+  }
+
+  <!-- Content States -->
+  <section
+    class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-4"
+  >
+    @switch (viewState()) {
+      @case ('loading') {
+        <div class="flex flex-col gap-3 py-3">
+          @for (row of skeletonRows; track $index) {
+            <p-skeleton width="100%" height="1.25rem" />
+          }
+        </div>
+      }
+
+      @case ('noOrchard') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'No orchard assigned yet' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              'Your account is not assigned to an orchard. Contact the cooperative representative.'
+                | translate
+            }}
+          </p>
+        </div>
+      }
+
+      @case ('orchardNotFound') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'Orchard not found' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{ 'The orchard does not exist or you do not manage it.' | translate }}
+          </p>
+        </div>
+      }
+
+      @case ('orchardError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load your orchard" | translate }}
+          </div>
+          <p-button
+            type="button"
+            severity="secondary"
+            icon="pi pi-refresh"
+            [label]="'Try again' | translate"
+            (onClick)="onRetryContext()"
+          />
+        </div>
+      }
+
+      @case ('consistentReadUnavailable') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-exclamation-triangle text-4xl text-muted-color" aria-hidden="true"></i>
+          <h2 class="text-lg font-semibold text-color m-0">
+            {{ 'Consistent care schedule read is temporarily unavailable' | translate }}
+          </h2>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              service.scheduleError()?.messageKey ??
+                'Care schedule could not be loaded consistently right now. Please try again shortly.'
+                | translate
+            }}
+          </p>
+          @if (service.scheduleError()?.traceId; as tid) {
+            <p class="text-xs text-muted-color m-0">
+              {{ traceIdKey | translate: { traceId: tid } }}
+            </p>
+          }
+          <p-button
+            type="button"
+            severity="secondary"
+            icon="pi pi-refresh"
+            [label]="'Try again' | translate"
+            (onClick)="onRetrySchedule()"
+          />
+        </div>
+      }
+
+      @case ('scheduleError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load care schedule timeline" | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              service.scheduleError()?.messageKey ?? 'Check your connection and try again.'
+                | translate
+            }}
+          </p>
+          @if (service.scheduleError()?.traceId; as tid) {
+            <p class="text-xs text-muted-color m-0">
+              {{ traceIdKey | translate: { traceId: tid } }}
+            </p>
+          }
+          <p-button
+            type="button"
+            severity="secondary"
+            icon="pi pi-refresh"
+            [label]="'Try again' | translate"
+            (onClick)="onRetrySchedule()"
+          />
+        </div>
+      }
+
+      @default {
+        @if (service.scheduleData(); as data) {
+          <!-- As-Of Header & Seasonal Plan Availability -->
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-color">
+            <span>
+              {{ 'Schedule snapshot date' | translate }}:
+              <strong class="text-color">{{ formatDate(data.asOfDate) }}</strong>
+            </span>
+            @if (data.cropSeasonName) {
+              <span>
+                {{ 'Crop season' | translate }}:
+                <strong class="text-color">{{ data.cropSeasonName }}</strong>
+              </span>
+            }
+          </div>
+
+          @if (data.hasSeasonalPlan === false) {
+            <p-message severity="info" size="small" class="w-full">
+              {{
+                'No seasonal care plan has been applied yet for the selected scope. Only standalone care tasks are shown.'
+                  | translate
+              }}
+            </p-message>
+          }
+
+          <!-- 6 Summary Metrics (CareScheduleSummaryDto) -->
+          @let metrics = summaryMetrics();
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div class="rounded-lg border border-surface p-3 flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{ 'Total schedule items' | translate }}</span>
+              <span class="text-xl font-bold text-color tabular-nums">
+                {{ metrics.totalItems ?? 0 }}
+              </span>
+            </div>
+
+            <div class="rounded-lg border border-surface p-3 flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{ 'Overdue' | translate }}</span>
+              <span class="text-xl font-bold text-color tabular-nums">
+                {{ metrics.overdueCount ?? 0 }}
+              </span>
+            </div>
+
+            <div class="rounded-lg border border-surface p-3 flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{ 'Due' | translate }}</span>
+              <span class="text-xl font-bold text-color tabular-nums">
+                {{ metrics.dueCount ?? 0 }}
+              </span>
+            </div>
+
+            <div class="rounded-lg border border-surface p-3 flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{ 'Waiting verification' | translate }}</span>
+              <span class="text-xl font-bold text-color tabular-nums">
+                {{ metrics.waitingVerificationCount ?? 0 }}
+              </span>
+            </div>
+
+            <div class="rounded-lg border border-surface p-3 flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{ 'Completed & verified' | translate }}</span>
+              <span class="text-xl font-bold text-color tabular-nums">
+                {{ metrics.completedVerifiedCount ?? 0 }}
+              </span>
+            </div>
+
+            <div class="rounded-lg border border-surface p-3 flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{
+                'Planned expected care' | translate
+              }}</span>
+              <span class="text-xl font-bold text-color tabular-nums">
+                {{ metrics.plannedCount ?? 0 }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Timeline Rows -->
+          @if (timelineItems().length === 0) {
+            <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+              <i class="pi pi-calendar text-4xl text-muted-color" aria-hidden="true"></i>
+              <div class="text-lg font-semibold text-color">
+                {{
+                  (hasActiveFilters()
+                    ? 'No matching care schedule items'
+                    : 'No care schedule items yet'
+                  ) | translate
+                }}
+              </div>
+              <p class="text-sm text-muted-color max-w-lg m-0">
+                {{
+                  (hasActiveFilters()
+                    ? 'Try adjusting or clearing your schedule timeline filters.'
+                    : 'Scheduled care tasks and expected care milestones will appear here once configured.'
+                  ) | translate
+                }}
+              </p>
+              @if (hasActiveFilters()) {
+                <p-button
+                  type="button"
+                  severity="secondary"
+                  [outlined]="true"
+                  [label]="'Clear filters' | translate"
+                  (onClick)="resetFilters()"
+                />
+              }
+            </div>
+          } @else {
+            <ul class="list-none m-0 p-0 flex flex-col gap-3">
+              @for (item of timelineItems(); track item.id ?? item.expectedCareId ?? $index) {
+                @let statusBadge = statusDisplayOf(item.status);
+                @let opBadge = operationalDisplayOf(item.operationalState);
+                @let expectedCare = isExpectedCare(item);
+                <li
+                  class="rounded-lg border border-surface p-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div class="flex flex-col gap-1.5 min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="font-semibold text-color">
+                        {{ formatDate(item.scheduledDate) }}
+                      </span>
+                      <p-tag
+                        [severity]="statusBadge.severity"
+                        [value]="statusBadge.labelKey | translate"
+                      />
+                      @if (item.operationalState && item.operationalState !== 'Normal') {
+                        <p-tag
+                          [severity]="opBadge.severity"
+                          [value]="opBadge.labelKey | translate"
+                        />
+                      }
+                      <p-tag severity="secondary" [value]="itemKindLabelKey(item) | translate" />
+                    </div>
+
+                    <div class="text-sm font-medium text-color">
+                      {{ item.careActionName || item.targetDescription || '—' }}
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-3 text-xs text-muted-color">
+                      @if (item.cropSeasonName) {
+                        <span>
+                          {{ item.cropSeasonName }}
+                          @if (item.cropSeasonStageName) {
+                            · {{ item.cropSeasonStageName }}
+                          }
+                        </span>
+                      }
+                      @if (item.targetDescription && item.careActionName) {
+                        <span>{{ item.targetDescription }}</span>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-2">
+                    @if (expectedCare) {
+                      <a
+                        pButton
+                        severity="secondary"
+                        [outlined]="true"
+                        [routerLink]="registry.orchardCareTaskCreate.router"
+                        [queryParams]="createTaskQueryParams(item)"
+                      >
+                        <i class="pi pi-plus" aria-hidden="true"></i>
+                        {{ 'Schedule care task' | translate }}
+                      </a>
+                    } @else if (item.id) {
+                      <a
+                        pButton
+                        [text]="true"
+                        size="small"
+                        icon="pi pi-eye"
+                        [routerLink]="[registry.orchardCareTasks.router, item.id]"
+                      >
+                        {{ 'View details' | translate }}
+                      </a>
+                    }
+                  </div>
+                </li>
+              }
+            </ul>
+
+            <app-pagination
+              [pageIndex]="service.schedulePageIndex()"
+              [pageSize]="service.schedulePageSize()"
+              [totalRecords]="totalItemsCount()"
+              [listName]="'schedule items' | translate"
+              (pageChange)="onPageChange($event)"
+            />
+          }
+        }
+      }
+    }
+  </section>
+</div>

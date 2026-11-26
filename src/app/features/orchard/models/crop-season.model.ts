@@ -118,7 +118,53 @@ export type CropSeasonTagSeverity =
   'success' | 'info' | 'warn' | 'secondary' | 'danger' | 'contrast';
 
 /**
- * Discriminated classification for crop season and production summary operation failures.
+ * View state for the seasonal care plan overview card (`UC-049`).
+ */
+export type SeasonalCarePlanViewState =
+  'loading' | 'loaded' | 'readLimitExceeded' | 'noCarePlan' | 'error';
+
+/**
+ * Adjustment payload mode matching backend `AdjustCarePlanRequestDto` rules (`UC-049`).
+ */
+export type CarePlanAdjustmentMode = 'recurringInterval' | 'oneTimeDate' | 'instructionsOnly';
+
+/**
+ * Target care action context passed to the Adjust Care Plan dialog (`UC-049`).
+ */
+export interface CarePlanAdjustmentTarget {
+  /** Care action UUID (`careActionId`). */
+  readonly careActionId: string;
+  /** Expected care item UUID (`expectedCareId`). */
+  readonly expectedCareId: string;
+  /** Care action display name. */
+  readonly actionName: string;
+  /** True when the target care action uses `Recurring` recurrence. */
+  readonly isRecurring: boolean;
+  /** Current scheduled expected calendar date (`YYYY-MM-DD`). */
+  readonly expectedDate: string;
+  /** Current cycle interval in days when recurring, else null. */
+  readonly cycleIntervalDays: number | null;
+}
+
+/**
+ * Stage review decision literal accepted by `ReviewStageRequestDto` (`UC-050`).
+ */
+export type StageReviewDecision = 'Keep' | 'Transition';
+
+/**
+ * Next-stage one-time care action prompts extracted from the pinned baseline lifecycle (`UC-050`).
+ */
+export interface NextStageOneTimePromptModel {
+  /** Next seasonal stage sequence order. */
+  readonly nextStageOrder: number;
+  /** Next seasonal stage display name. */
+  readonly nextStageName: string;
+  /** Required one-time care action prompts belonging to the next seasonal stage. */
+  readonly oneTimeActions: readonly OneTimeCareActionPrompt[];
+}
+
+/**
+ * Discriminated classification for crop season, care plan adjustment, stage review, and summary failures.
  */
 export type CropSeasonFailureKind =
   | 'discarded'
@@ -126,6 +172,16 @@ export type CropSeasonFailureKind =
   | 'conflict'
   | 'activeAlreadyExists'
   | 'carePlanAlreadyApplied'
+  | 'readLimitExceeded'
+  | 'noCarePlan'
+  | 'backdatedAdjustmentConflict'
+  | 'adjustmentChainBlocked'
+  | 'adjustmentBacklogPending'
+  | 'adjustmentOrderViolation'
+  | 'invalidAdjustmentStatusTransition'
+  | 'unfinishedTasksRemain'
+  | 'invalidStageTransition'
+  | 'oneTimeExpectedDateRequired'
   | 'alreadyPublished'
   | 'noHarvestRecords'
   | 'orchardNotFound'
@@ -135,7 +191,7 @@ export type CropSeasonFailureKind =
   | 'error';
 
 /**
- * Normalized failure state for crop season and production summary endpoints.
+ * Normalized failure state for crop season, care plan, stage review, and production summary endpoints.
  */
 export interface CropSeasonFailure {
   /** Discriminated error category driving UI banners and recovery actions. */
@@ -152,6 +208,8 @@ export interface CropSeasonFailure {
   readonly oneTimeDateErrors: Readonly<Record<string, string>>;
   /** Per-seasonal-stage validation errors keyed by `seasonalStage.id` for `expectedReviewDates`. */
   readonly expectedReviewDateErrors: Readonly<Record<string, string>>;
+  /** Per-care-action validation errors keyed by `careAction.id` for `nextStageOneTimeDates` (`UC-050`). */
+  readonly nextStageOneTimeDateErrors?: Readonly<Record<string, string>>;
   /** Additional form-level or unmapped validation error keys. */
   readonly unmappedErrors: readonly string[];
   /** True when transport or server error indicates an unknown outcome. */

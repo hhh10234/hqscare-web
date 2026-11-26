@@ -9,7 +9,10 @@ import {
   Validators,
 } from '@angular/forms';
 import { CareTasksGetPaged$Params } from '@api/fn/care-tasks/care-tasks-get-paged';
+import { CropSeasonsGetCareSchedule$Params } from '@api/fn/crop-seasons/crop-seasons-get-care-schedule';
+import { OrchardsGetCareSchedule$Params } from '@api/fn/orchards/orchards-get-care-schedule';
 import { CancelCareTaskRequestDto } from '@api/models/cancel-care-task-request-dto';
+import { CareScheduleItemDto } from '@api/models/care-schedule-item-dto';
 import { CareTaskExecutionMethod } from '@api/models/care-task-execution-method';
 import { CareTaskStatus } from '@api/models/care-task-status';
 import { CareTaskTargetScope } from '@api/models/care-task-target-scope';
@@ -30,7 +33,14 @@ import {
   isValidCalendarDateString,
   parseLocalDate,
 } from '@shared/utils/calendar-date.util';
-import { CARE_TASK_LIMITS, CARE_TASK_TARGET_SCOPE_LABELS } from '../constants/care-task.constants';
+import {
+  CARE_SCHEDULE_OPERATIONAL_STATE_LABELS,
+  CARE_SCHEDULE_OPERATIONAL_STATE_SEVERITY,
+  CARE_SCHEDULE_STATUS_LABELS,
+  CARE_SCHEDULE_STATUS_SEVERITY,
+  CARE_TASK_LIMITS,
+  CARE_TASK_TARGET_SCOPE_LABELS,
+} from '../constants/care-task.constants';
 import {
   CARE_RECURRENCE_LABEL_KEYS,
   CROP_SEASON_STAGE_STATUS_LABEL_KEYS,
@@ -43,6 +53,7 @@ import {
   EXECUTION_METHOD_LABELS,
 } from '../constants/labor-cost.constants';
 import {
+  CareScheduleFilterState,
   CareTaskFilterState,
   CareTaskTagSeverity,
   CropSeasonLookupOption,
@@ -213,6 +224,210 @@ export function hasActiveCareTaskFilters(filters: CareTaskFilterState): boolean 
     filters.toDate !== null ||
     filters.isOverdueOnly
   );
+}
+
+/**
+ * Determines whether any Care Schedule timeline filter is currently active (`UC-051`).
+ *
+ * @param filters - Current consolidated schedule timeline filter state.
+ * @returns {boolean} True when at least one filter criterion is populated.
+ */
+export function hasActiveCareScheduleFilters(filters: CareScheduleFilterState): boolean {
+  return (
+    filters.cropSeasonId !== null ||
+    filters.zoneId !== null ||
+    filters.stageId !== null ||
+    filters.careType !== null ||
+    filters.statuses.length > 0 ||
+    filters.operationalStates.length > 0 ||
+    filters.fromDate !== null ||
+    filters.toDate !== null
+  );
+}
+
+/**
+ * Builds shared Care Schedule timeline query parameters and omits blank/empty list tokens
+ * so backend enum list validation never receives empty strings (`CareSchedule.*.Invalid`).
+ *
+ * @param filters - Normalized Care Schedule filter state.
+ * @param pageIndex - Zero-based UI pagination page index.
+ * @param pageSize - Requested page size.
+ * @returns {Omit<OrchardsGetCareSchedule$Params, 'orchardId'>} Query object compatible with both orchard and season endpoints.
+ */
+function buildCommonCareScheduleParams(
+  filters: CareScheduleFilterState,
+  pageIndex: number,
+  pageSize: number,
+): Omit<OrchardsGetCareSchedule$Params, 'orchardId' | 'cropSeasonId'> {
+  const query: Omit<OrchardsGetCareSchedule$Params, 'orchardId' | 'cropSeasonId'> = {
+    pageNumber: pageIndex + 1,
+    pageSize,
+  };
+
+  if (typeof filters.zoneId === 'string' && filters.zoneId.trim().length > 0) {
+    query.zoneId = filters.zoneId.trim();
+  }
+  if (typeof filters.stageId === 'string' && filters.stageId.trim().length > 0) {
+    query.stageId = filters.stageId.trim();
+  }
+  if (isValidCalendarDateString(filters.fromDate)) {
+    query.fromDate = filters.fromDate;
+  }
+  if (isValidCalendarDateString(filters.toDate)) {
+    query.toDate = filters.toDate;
+  }
+  if (filters.careType === 'Recurring' || filters.careType === 'OneTime') {
+    query.careType = filters.careType;
+  }
+  if (filters.statuses.length > 0) {
+    query.status = filters.statuses.join(',');
+  }
+  if (filters.operationalStates.length > 0) {
+    query.operationalState = filters.operationalStates.join(',');
+  }
+
+  return query;
+}
+
+/**
+ * Builds API query parameters for orchard-wide Care Schedule timeline (`Orchards_GetCareSchedule`).
+ *
+ * @param orchardId - Active member orchard UUID.
+ * @param filters - Normalized Care Schedule filter state.
+ * @param pageIndex - Zero-based UI pagination index.
+ * @param pageSize - Requested items per page.
+ * @returns {OrchardsGetCareSchedule$Params} Query parameters for `orchardsGetCareSchedule`.
+ */
+export function buildOrchardCareScheduleQuery(
+  orchardId: string,
+  filters: CareScheduleFilterState,
+  pageIndex: number,
+  pageSize: number,
+): OrchardsGetCareSchedule$Params {
+  const query: OrchardsGetCareSchedule$Params = {
+    orchardId,
+    ...buildCommonCareScheduleParams(filters, pageIndex, pageSize),
+  };
+  if (typeof filters.cropSeasonId === 'string' && filters.cropSeasonId.trim().length > 0) {
+    query.cropSeasonId = filters.cropSeasonId.trim();
+  }
+  return query;
+}
+
+/**
+ * Builds API query parameters for season-scoped Care Schedule timeline (`CropSeasons_GetCareSchedule`).
+ *
+ * @param cropSeasonId - Selected crop season UUID.
+ * @param filters - Normalized Care Schedule filter state.
+ * @param pageIndex - Zero-based UI pagination index.
+ * @param pageSize - Requested items per page.
+ * @returns {CropSeasonsGetCareSchedule$Params} Query parameters for `cropSeasonsGetCareSchedule`.
+ */
+export function buildCropSeasonCareScheduleQuery(
+  cropSeasonId: string,
+  filters: CareScheduleFilterState,
+  pageIndex: number,
+  pageSize: number,
+): CropSeasonsGetCareSchedule$Params {
+  return {
+    cropSeasonId,
+    ...buildCommonCareScheduleParams(filters, pageIndex, pageSize),
+  };
+}
+
+/**
+ * Determines whether a Care Schedule timeline row represents an uninstantiated `ExpectedCare`
+ * item rather than a created `CareTask` (`UC-051`).
+ *
+ * @param item - Timeline entry returned by Care Schedule endpoint.
+ * @returns {boolean} True when row represents a planned expected care action awaiting task creation.
+ */
+export function isExpectedCareScheduleItem(item: CareScheduleItemDto): boolean {
+  return item.itemKind === 'ExpectedCare' || item.status === 'Planned';
+}
+
+/**
+ * Builds router query parameters to prefill `CareTaskCreate` from an `ExpectedCare` timeline row (`UC-051`).
+ *
+ * @param item - ExpectedCare timeline entry from `CareScheduleResponseDto`.
+ * @returns {Record<string, string>} Non-empty query parameters for `/orchard/care-tasks/create`.
+ */
+export function buildCreateTaskQueryFromExpectedCare(
+  item: CareScheduleItemDto,
+): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (typeof item.cropSeasonId === 'string' && item.cropSeasonId.trim().length > 0) {
+    params['cropSeasonId'] = item.cropSeasonId.trim();
+  }
+  if (typeof item.cropSeasonStageId === 'string' && item.cropSeasonStageId.trim().length > 0) {
+    params['cropSeasonStageId'] = item.cropSeasonStageId.trim();
+  }
+  const expectedCareId =
+    typeof item.expectedCareId === 'string' && item.expectedCareId.trim().length > 0
+      ? item.expectedCareId.trim()
+      : isExpectedCareScheduleItem(item) && typeof item.id === 'string' && item.id.trim().length > 0
+        ? item.id.trim()
+        : null;
+  if (expectedCareId !== null) {
+    params['expectedCareId'] = expectedCareId;
+  }
+  return params;
+}
+
+/**
+ * Resolves localized label key and PrimeNG Tag severity for a Care Schedule status (`UC-051`).
+ *
+ * @param status - Schedule status string (`Scheduled | InProgress | Completed | Verified | Cancelled | Planned`).
+ * @returns {{ labelKey: string; severity: CareTaskTagSeverity }} Localized status display metadata.
+ */
+export function resolveCareScheduleStatusDisplay(status: string | null | undefined): {
+  labelKey: string;
+  severity: CareTaskTagSeverity;
+} {
+  if (
+    status === 'Scheduled' ||
+    status === 'InProgress' ||
+    status === 'Completed' ||
+    status === 'Verified' ||
+    status === 'Cancelled' ||
+    status === 'Planned'
+  ) {
+    return {
+      labelKey: CARE_SCHEDULE_STATUS_LABELS[status],
+      severity: CARE_SCHEDULE_STATUS_SEVERITY[status],
+    };
+  }
+  return {
+    labelKey: status && status.trim().length > 0 ? status : '—',
+    severity: 'secondary',
+  };
+}
+
+/**
+ * Resolves localized label key and PrimeNG Tag severity for a Care Schedule operational state (`UC-051`).
+ *
+ * @param state - Operational state string (`WaitingVerification | Overdue | Due | Normal`).
+ * @returns {{ labelKey: string; severity: CareTaskTagSeverity }} Localized operational state display metadata.
+ */
+export function resolveOperationalStateDisplay(state: string | null | undefined): {
+  labelKey: string;
+  severity: CareTaskTagSeverity;
+} {
+  if (
+    state === 'WaitingVerification' ||
+    state === 'Overdue' ||
+    state === 'Due' ||
+    state === 'Normal'
+  ) {
+    return {
+      labelKey: CARE_SCHEDULE_OPERATIONAL_STATE_LABELS[state],
+      severity: CARE_SCHEDULE_OPERATIONAL_STATE_SEVERITY[state],
+    };
+  }
+  return {
+    labelKey: state && state.trim().length > 0 ? state : '—',
+    severity: 'secondary',
+  };
 }
 
 /**

@@ -19,6 +19,8 @@ import {
 const ROOT_FIELD_CANONICAL_NAMES: Readonly<Record<string, string>> = {
   cropseasonid: 'cropSeasonId',
   cropseasonstageid: 'cropSeasonStageId',
+  stageid: 'stageId',
+  zoneid: 'zoneId',
   expectedcareid: 'expectedCareId',
   targetscope: 'targetScope',
   targetzoneid: 'targetZoneId',
@@ -36,11 +38,19 @@ const ROOT_FIELD_CANONICAL_NAMES: Readonly<Record<string, string>> = {
   plannedresources: 'plannedResources',
   memberorchardid: 'memberOrchardId',
   id: 'id',
+  fromdate: 'fromDate',
+  todate: 'toDate',
+  daterange: 'dateRange',
+  caretype: 'careType',
+  status: 'status',
+  operationalstate: 'operationalState',
 };
 
 const FORM_INPUT_FIELDS = new Set<string>([
   'cropSeasonId',
   'cropSeasonStageId',
+  'stageId',
+  'zoneId',
   'expectedCareId',
   'targetScope',
   'targetZoneId',
@@ -54,6 +64,12 @@ const FORM_INPUT_FIELDS = new Set<string>([
   'notes',
   'reason',
   'cancellationReason',
+  'fromDate',
+  'toDate',
+  'dateRange',
+  'careType',
+  'status',
+  'operationalState',
 ]);
 
 const RESOURCE_FIELD_CANONICAL_NAMES: Readonly<Record<string, string>> = {
@@ -267,6 +283,25 @@ export function parseCareTaskError(
     };
   }
 
+  if (
+    parsed.status === 503 ||
+    errorCode === API_ERROR_CODES.CareSchedule_ConsistentReadUnavailable
+  ) {
+    return {
+      kind: 'consistentReadUnavailable',
+      messageKey: resolveSafeErrorCodeMessage(
+        API_ERROR_CODES.CareSchedule_ConsistentReadUnavailable,
+        503,
+      ),
+      errorCode: errorCode ?? API_ERROR_CODES.CareSchedule_ConsistentReadUnavailable,
+      traceId,
+      fieldErrors,
+      resourceErrors,
+      unmappedErrors,
+      uncertain: true,
+    };
+  }
+
   if (errorCode === API_ERROR_CODES.CareTask_DuplicateAssignment) {
     return {
       kind: 'duplicateAssignment',
@@ -310,7 +345,11 @@ export function parseCareTaskError(
     };
   }
 
-  if (parsed.status === 404 || errorCode === API_ERROR_CODES.CareTask_NotFound) {
+  if (
+    parsed.status === 404 ||
+    errorCode === API_ERROR_CODES.CareTask_NotFound ||
+    errorCode === API_ERROR_CODES.CropSeason_NotFound
+  ) {
     return {
       kind: 'notFound',
       messageKey: resolveSafeErrorCodeMessage(

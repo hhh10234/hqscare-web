@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import {
   getBackendErrorMessageKey,
   TRACE_ID_SUFFIX_TEMPLATE,
@@ -337,6 +338,96 @@ export const ORCHARD_VALIDATION_ERROR_MESSAGES: Readonly<Record<string, string>>
     'Baseline lifecycle variety does not match the selected crop season variety.',
   'CropSeason.ZoneId.Required': 'Zone is required.',
   CropSeason_ZoneId_Required: 'Zone is required.',
+  [API_ERROR_CODES.CareAction_NotFound]: 'The care action was not found.',
+  [API_ERROR_CODES.CropSeason_NoCarePlan]:
+    'Seasonal care plan has not been applied to this crop season yet.',
+  [API_ERROR_CODES.CropSeason_CarePlanReadLimitExceeded]:
+    'This seasonal care plan exceeds the display read limit of 200 expected care items.',
+  [API_ERROR_CODES.CropSeason_CareActionNotFound]:
+    'Care action was not found in the seasonal care plan.',
+  [API_ERROR_CODES.CropSeason_CareActionId_Required]: 'Care action selection is required.',
+  [API_ERROR_CODES.CropSeason_AdjustedRule_Required]: 'Adjusted rule description is required.',
+  [API_ERROR_CODES.CropSeason_AdjustedRule_TooLong]:
+    'Adjusted rule must not exceed 500 characters.',
+  [API_ERROR_CODES.CropSeason_AdjustmentReasonRequired]: 'Adjustment reason is required.',
+  [API_ERROR_CODES.CropSeason_Reason_Required]: 'Adjustment reason is required.',
+  [API_ERROR_CODES.CropSeason_Reason_TooLong]: 'Adjustment reason must not exceed 500 characters.',
+  [API_ERROR_CODES.CropSeason_EffectiveDate_Required]: 'Effective date is required.',
+  [API_ERROR_CODES.CropSeason_NewCycleIntervalDays_Positive]:
+    'Cycle interval must be a whole number greater than 0 days.',
+  [API_ERROR_CODES.CropSeason_InvalidCycleIntervalDays]:
+    'Cycle interval must be a whole number greater than 0 days.',
+  [API_ERROR_CODES.CropSeason_NewOneTimeDate_InvalidValue]: 'Enter a valid new one-time date.',
+  [API_ERROR_CODES.CropSeason_AdjustmentPayload_MutuallyExclusive]:
+    'Cycle interval and new one-time date cannot both be specified.',
+  [API_ERROR_CODES.CropSeason_InvalidAdjustmentPayload]:
+    'Adjustment details are invalid or mutually exclusive fields were provided.',
+  [API_ERROR_CODES.CropSeason_OneTimeDateNotAllowedForRecurring]:
+    'A one-time date cannot be set for a recurring care action.',
+  [API_ERROR_CODES.CropSeason_CycleIntervalNotAllowedForOneTime]:
+    'Cycle interval cannot be set for a one-time care action.',
+  [API_ERROR_CODES.CropSeason_TargetStageMismatch]:
+    'The target stage is inactive or does not match the active stage.',
+  [API_ERROR_CODES.CropSeason_AdjustmentAlreadyExistsForDate]:
+    'An adjustment already exists for this care action on the selected effective date.',
+  [API_ERROR_CODES.CropSeason_BackdatedAdjustmentConflict]:
+    'Effective date cannot be on or before an adjustment that has already been applied.',
+  [API_ERROR_CODES.CropSeason_AdjustmentChainBlocked]:
+    'Adjustments for this care action are blocked by a previously failed adjustment.',
+  [API_ERROR_CODES.CropSeason_AdjustmentBacklogPending]:
+    'Too many pending adjustments are queued for this care action (maximum 50).',
+  [API_ERROR_CODES.CropSeason_AdjustmentOrderViolation]:
+    'An earlier due pending adjustment exists and must be applied first.',
+  [API_ERROR_CODES.CropSeason_InvalidAdjustmentStatusTransition]:
+    'This care plan adjustment is already finalized and cannot transition.',
+  [API_ERROR_CODES.CropSeason_AppliedTimestampRequired]:
+    'A valid UTC timestamp is required for applying the adjustment.',
+  [API_ERROR_CODES.CropSeason_InvalidFailureErrorCode]: 'The adjustment failure code is invalid.',
+  [API_ERROR_CODES.CropSeason_Limit_OutOfRange]:
+    'Adjustment history page limit must be between 1 and 50.',
+  [API_ERROR_CODES.CropSeason_Cursor_InvalidFormat]:
+    'Adjustment history pagination cursor is invalid. Reload from the beginning.',
+  [API_ERROR_CODES.CropSeason_StageId_Required]: 'Crop season stage is required.',
+  [API_ERROR_CODES.CropSeason_ReviewDate_Required]: 'Review date is required.',
+  [API_ERROR_CODES.CropSeason_ObservationsRequired]: 'Field observations are required.',
+  [API_ERROR_CODES.CropSeason_Observations_Required]: 'Field observations are required.',
+  [API_ERROR_CODES.CropSeason_Observations_TooLong]:
+    'Field observations must not exceed 1000 characters.',
+  [API_ERROR_CODES.CropSeason_Decision_Required]: 'Review decision is required.',
+  [API_ERROR_CODES.CropSeason_Decision_Invalid]:
+    'Select a valid review decision (Keep or Transition).',
+  [API_ERROR_CODES.CropSeason_ReviewReason_Required]:
+    'Reason is required when keeping the current stage.',
+  [API_ERROR_CODES.CropSeason_ReviewReason_TooLong]: 'Reason must not exceed 500 characters.',
+  [API_ERROR_CODES.CropSeason_NextReviewDate_Required]:
+    'Next review date is required when keeping the current stage.',
+  [API_ERROR_CODES.CropSeason_NextReviewDate_Invalid]:
+    'Next review date must be strictly after the review date.',
+  [API_ERROR_CODES.CropSeason_KeepReviewRequiresReasonAndNextDate]:
+    'Keeping the current stage requires a reason and a next review date after the review date.',
+  [API_ERROR_CODES.CropSeason_UnfinishedTasksRemain]:
+    'All care tasks in the current stage must be verified or cancelled before transitioning stages.',
+  [API_ERROR_CODES.CropSeason_InvalidStageTransition]:
+    'The selected stage cannot transition in its current status.',
+  [API_ERROR_CODES.CropSeason_BaselineLifecycleRequired]:
+    'A baseline lifecycle template is required to transition to the next stage.',
+  [API_ERROR_CODES.CropSeason_BaselineLifecycleMismatch]:
+    'Baseline lifecycle template does not match this crop season.',
+  [API_ERROR_CODES.CropSeason_SeasonalStageNotFound]:
+    'The next seasonal stage was not found in the baseline lifecycle.',
+  [API_ERROR_CODES.CareSchedule_ConsistentReadUnavailable]:
+    'Care schedule snapshot read is temporarily unavailable. No data was changed; try again.',
+  [API_ERROR_CODES.CareSchedule_DateRange_Invalid]: 'Start date must be on or before end date.',
+  [API_ERROR_CODES.CareSchedule_CareType_Invalid]:
+    'Select a valid care type filter (Recurring or One-time).',
+  [API_ERROR_CODES.CareSchedule_Status_Invalid]: 'Select valid care schedule statuses.',
+  [API_ERROR_CODES.CareSchedule_OperationalState_Invalid]: 'Select valid operational states.',
+  [API_ERROR_CODES.Common_OrchardId_Invalid]: 'Orchard identifier is invalid.',
+  [API_ERROR_CODES.Common_CropSeasonId_Invalid]: 'Crop season identifier is invalid.',
+  [API_ERROR_CODES.Common_ZoneId_Invalid]: 'Zone identifier is invalid.',
+  [API_ERROR_CODES.Common_StageId_Invalid]: 'Stage identifier is invalid.',
+  [API_ERROR_CODES.Common_PageNumber_Invalid]: 'Page number must be at least 1.',
+  [API_ERROR_CODES.Common_PageSize_Invalid]: 'Page size must be between 1 and 100.',
   'SeasonProductionSummary.AlreadyPublished':
     'Production summary has already been published for this crop season.',
   SeasonProductionSummary_AlreadyPublished:

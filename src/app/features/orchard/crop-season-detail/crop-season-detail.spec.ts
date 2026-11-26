@@ -129,6 +129,10 @@ describe('CropSeasonDetail', () => {
   let getPublishedSummarySpy: ReturnType<typeof vi.fn>;
   let getPreviewSpy: ReturnType<typeof vi.fn>;
   let publishSummarySpy: ReturnType<typeof vi.fn>;
+  let getSeasonalCarePlanSpy: ReturnType<typeof vi.fn>;
+  let getCarePlanAdjustmentsSpy: ReturnType<typeof vi.fn>;
+  let adjustCarePlanSpy: ReturnType<typeof vi.fn>;
+  let reviewStageSpy: ReturnType<typeof vi.fn>;
   let messageAddSpy: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
@@ -140,6 +144,23 @@ describe('CropSeasonDetail', () => {
     getPublishedSummarySpy = vi.fn();
     getPreviewSpy = vi.fn();
     publishSummarySpy = vi.fn();
+    getSeasonalCarePlanSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      value: {
+        cropSeasonId: SEASON_ID,
+        appliedLifecycleVersion: 2,
+        createdDate: '2026-11-02',
+        rowVersion: 'rv-plan-default',
+        activeStage: null,
+        expectedCares: [],
+      },
+    });
+    getCarePlanAdjustmentsSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      value: { items: [], hasMore: false, nextCursor: null },
+    });
+    adjustCarePlanSpy = vi.fn();
+    reviewStageSpy = vi.fn();
     messageAddSpy = vi.fn();
 
     await TestBed.configureTestingModule({
@@ -172,6 +193,10 @@ describe('CropSeasonDetail', () => {
             getPublishedProductionSummary: getPublishedSummarySpy,
             getProductionSummaryPreview: getPreviewSpy,
             publishProductionSummary: publishSummarySpy,
+            getSeasonalCarePlan: getSeasonalCarePlanSpy,
+            getCarePlanAdjustments: getCarePlanAdjustmentsSpy,
+            adjustCarePlan: adjustCarePlanSpy,
+            reviewStage: reviewStageSpy,
           },
         },
       ],
@@ -392,5 +417,71 @@ describe('CropSeasonDetail', () => {
     expect(comp['summaryState']()).toBe('published');
     expect(fixture.nativeElement.textContent).toContain('26/11/2026');
     expect(fixture.nativeElement.textContent).toContain('Grade A');
+  });
+
+  it('embeds UC-049 care plan overview, enables UC-050 stage review dialog on Active stage, exposes timeline deep link, and refreshes after stage review', async () => {
+    getByIdSpy
+      .mockResolvedValueOnce({
+        ok: true,
+        value: buildSeasonFixture({
+          hasCarePlan: true,
+          stages: [
+            {
+              stageId: SS_INIT_ID,
+              stageOrder: 1,
+              stageName: 'Fruit Set',
+              status: 'Active',
+              startDate: '2026-11-01',
+              expectedReviewDate: '2026-11-26',
+              expectedCares: [],
+            },
+          ],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        value: buildSeasonFixture({
+          hasCarePlan: true,
+          rowVersion: 'rv-after-review',
+          stages: [
+            {
+              stageId: SS_INIT_ID,
+              stageOrder: 1,
+              stageName: 'Fruit Set',
+              status: 'Active',
+              startDate: '2026-11-01',
+              expectedReviewDate: '2026-12-10',
+              expectedCares: [],
+            },
+          ],
+        }),
+      });
+    getPublishedSummarySpy.mockResolvedValueOnce({ ok: true, value: PUBLISHED_SUMMARY });
+
+    fixture = TestBed.createComponent(CropSeasonDetail);
+    await fixture.whenStable();
+
+    const comp = fixture.componentInstance;
+    const text = String(fixture.nativeElement.textContent ?? '');
+    expect(text).toContain('Care schedule timeline');
+    expect(text).toContain('Seasonal care plan overview & adjustments');
+    expect(text).toContain('Review active stage');
+    expect(getSeasonalCarePlanSpy).toHaveBeenCalledTimes(1);
+    expect(getCarePlanAdjustmentsSpy).toHaveBeenCalledTimes(1);
+
+    const timelineLink = fixture.nativeElement.querySelector('a[href*="/orchard/care-tasks"]');
+    expect(timelineLink?.getAttribute('href')).toContain('view=timeline');
+    expect(timelineLink?.getAttribute('href')).toContain(`cropSeasonId=${SEASON_ID}`);
+
+    comp['openStageReviewDialog']();
+    expect(comp['stageReviewDialogVisible']()).toBe(true);
+
+    await comp['onStageReviewCompleted']();
+    await fixture.whenStable();
+
+    expect(comp['stageReviewDialogVisible']()).toBe(false);
+    expect(getByIdSpy).toHaveBeenCalledTimes(2);
+    expect(getSeasonalCarePlanSpy).toHaveBeenCalledTimes(2);
+    expect(getCarePlanAdjustmentsSpy).toHaveBeenCalledTimes(2);
   });
 });

@@ -17,6 +17,65 @@ export type CareTaskListViewState =
   | 'data';
 
 /**
+ * Active view mode toggled inside `CareTaskList` (`UC-051`).
+ */
+export type CareTaskListViewMode = 'list' | 'timeline';
+
+/**
+ * Supported recurrence filter values on `Orchards_GetCareSchedule` / `CropSeasons_GetCareSchedule` (`UC-051`).
+ */
+export type CareScheduleCareType = 'Recurring' | 'OneTime';
+
+/**
+ * Supported status filter tokens accepted by the Care Schedule timeline endpoints (`UC-051`).
+ */
+export type CareScheduleStatusToken =
+  'Scheduled' | 'InProgress' | 'Completed' | 'Verified' | 'Cancelled' | 'Planned';
+
+/**
+ * Supported operational state filter tokens accepted by the Care Schedule timeline endpoints (`UC-051`).
+ */
+export type CareScheduleOperationalStateToken =
+  'WaitingVerification' | 'Overdue' | 'Due' | 'Normal';
+
+/**
+ * Composite view state for the consolidated `CareScheduleTimeline` workspace (`UC-051`),
+ * including the dedicated `503 CareSchedule.ConsistentReadUnavailable` recovery screen.
+ */
+export type CareScheduleTimelineViewState =
+  | 'loading'
+  | 'noOrchard'
+  | 'orchardNotFound'
+  | 'orchardError'
+  | 'consistentReadUnavailable'
+  | 'scheduleError'
+  | 'empty'
+  | 'emptyFiltered'
+  | 'data';
+
+/**
+ * Normalized timeline filters bound to `Orchards_GetCareSchedule` & `CropSeasons_GetCareSchedule` (`UC-051`).
+ */
+export interface CareScheduleFilterState {
+  /** Optional crop season UUID filter (`CropSeasons_GetCareSchedule` when set). */
+  readonly cropSeasonId: string | null;
+  /** Optional orchard zone UUID filter. */
+  readonly zoneId: string | null;
+  /** Optional seasonal stage UUID filter (relevant when `cropSeasonId` is selected). */
+  readonly stageId: string | null;
+  /** Optional care recurrence filter (`Recurring` or `OneTime`). */
+  readonly careType: CareScheduleCareType | null;
+  /** Selected status tokens serialized as comma-separated query value when non-empty. */
+  readonly statuses: readonly CareScheduleStatusToken[];
+  /** Selected operational state tokens serialized as comma-separated query value when non-empty. */
+  readonly operationalStates: readonly CareScheduleOperationalStateToken[];
+  /** Optional inclusive lower scheduled date (`YYYY-MM-DD`). */
+  readonly fromDate: string | null;
+  /** Optional inclusive upper scheduled date (`YYYY-MM-DD`). */
+  readonly toDate: string | null;
+}
+
+/**
  * View state for the orchard care task detail and lifecycle actions page (`UC-053`..`UC-055`).
  */
 export type CareTaskDetailViewState =
@@ -174,7 +233,7 @@ export interface PlannedResourceSnapshotKey {
 export type PlannedResourceRowErrors = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
 /**
- * Discriminated classification for care task endpoint failures.
+ * Discriminated classification for care task and care schedule endpoint failures.
  */
 export type CareTaskFailureKind =
   | 'discarded'
@@ -184,6 +243,7 @@ export type CareTaskFailureKind =
   | 'invalidTransition'
   | 'cropSeasonNotActive'
   | 'duplicateAssignment'
+  | 'consistentReadUnavailable'
   | 'orchardNotFound'
   | 'notFound'
   | 'forbidden'

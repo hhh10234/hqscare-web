@@ -4,6 +4,9 @@ import { MapSearchPlantDto } from '@api/models/map-search-plant-dto';
 import { ResourceDto } from '@api/models/resource-dto';
 import {
   buildCareTasksPagedQuery,
+  buildCreateTaskQueryFromExpectedCare,
+  buildCropSeasonCareScheduleQuery,
+  buildOrchardCareScheduleQuery,
   buildPlannedResourcesFormArray,
   canCancelCareTask,
   canEditCareTaskDetails,
@@ -14,15 +17,19 @@ import {
   extractPlannedResourcesAndSnapshot,
   findDuplicateInventoryItemIds,
   formatCareTaskCalendarDate,
+  hasActiveCareScheduleFilters,
   isCalendarDateNotInPastVietnam,
+  isExpectedCareScheduleItem,
   isFromDateOnOrBeforeToDate,
   isValidPlannedQuantity,
   mergeSelectedPlantOptions,
   mergeTaskInventoryItemOptions,
   nonEmptyUniquePlantIdsValidator,
   plannedQuantityValidator,
+  resolveCareScheduleStatusDisplay,
   resolveCareTaskStatusDisplay,
   resolveCareTaskTypeDisplay,
+  resolveOperationalStateDisplay,
   toCancelCareTaskRequest,
   toCreateRoutineCareTaskRequest,
   todayVietnamCalendarDate,
@@ -378,5 +385,79 @@ describe('care-task.util', () => {
 
     expect(resolveCareTaskStatusDisplay('Completed').severity).toBe('warn');
     expect(resolveCareTaskTypeDisplay('Corrective').severity).toBe('warn');
+  });
+
+  it('builds CareSchedule timeline queries, multi-token lists, and ExpectedCare deep-link query params (UC-051)', () => {
+    const emptyFilters = {
+      cropSeasonId: null,
+      zoneId: null,
+      stageId: null,
+      careType: null,
+      statuses: [],
+      operationalStates: [],
+      fromDate: null,
+      toDate: null,
+    } as const;
+    expect(hasActiveCareScheduleFilters(emptyFilters)).toBe(false);
+    expect(buildOrchardCareScheduleQuery('orch-1', emptyFilters, 0, 12)).toEqual({
+      orchardId: 'orch-1',
+      pageNumber: 1,
+      pageSize: 12,
+    });
+
+    const activeFilters = {
+      cropSeasonId: seasonId,
+      zoneId,
+      stageId: stage1Id,
+      careType: 'Recurring',
+      statuses: ['Scheduled', 'Planned'],
+      operationalStates: ['Overdue', 'Due'],
+      fromDate: '2026-12-01',
+      toDate: '2026-12-31',
+    } as const;
+    expect(hasActiveCareScheduleFilters(activeFilters)).toBe(true);
+    expect(buildCropSeasonCareScheduleQuery(seasonId, activeFilters, 1, 25)).toEqual({
+      cropSeasonId: seasonId,
+      zoneId,
+      stageId: stage1Id,
+      careType: 'Recurring',
+      status: 'Scheduled,Planned',
+      operationalState: 'Overdue,Due',
+      fromDate: '2026-12-01',
+      toDate: '2026-12-31',
+      pageNumber: 2,
+      pageSize: 25,
+    });
+
+    expect(isExpectedCareScheduleItem({ itemKind: 'ExpectedCare', status: 'Planned' })).toBe(true);
+    expect(isExpectedCareScheduleItem({ itemKind: 'CareTask', status: 'Scheduled' })).toBe(false);
+
+    expect(
+      buildCreateTaskQueryFromExpectedCare({
+        id: 'exp-1',
+        itemKind: 'ExpectedCare',
+        status: 'Planned',
+        cropSeasonId: seasonId,
+        cropSeasonStageId: stage1Id,
+        expectedCareId: 'exp-1',
+      }),
+    ).toEqual({
+      cropSeasonId: seasonId,
+      cropSeasonStageId: stage1Id,
+      expectedCareId: 'exp-1',
+    });
+
+    expect(resolveCareScheduleStatusDisplay('Planned')).toEqual({
+      labelKey: 'Planned',
+      severity: 'secondary',
+    });
+    expect(resolveOperationalStateDisplay('Overdue')).toEqual({
+      labelKey: 'Overdue',
+      severity: 'danger',
+    });
+    expect(resolveOperationalStateDisplay('WaitingVerification')).toEqual({
+      labelKey: 'Waiting verification',
+      severity: 'warn',
+    });
   });
 });

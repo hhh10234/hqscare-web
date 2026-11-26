@@ -171,4 +171,43 @@ describe('care-task-error.util', () => {
     );
     expect(forbidden.kind).toBe('forbidden');
   });
+
+  it('classifies 503 CareSchedule.ConsistentReadUnavailable and CareSchedule filter errors cleanly (UC-051)', () => {
+    const unavailable = parseCareTaskError(
+      new HttpErrorResponse({
+        status: 503,
+        error: {
+          status: 503,
+          errorCode: 'CareSchedule.ConsistentReadUnavailable',
+          traceId: 'trace-503',
+          detail: 'RAW SNAPSHOT DETAIL',
+        },
+      }),
+    );
+    expect(unavailable.kind).toBe('consistentReadUnavailable');
+    expect(unavailable.traceId).toBe('trace-503');
+    expect(unavailable.uncertain).toBe(true);
+    expect(unavailable.messageKey).toBe(
+      'Care schedule snapshot read is temporarily unavailable. No data was changed; try again.',
+    );
+
+    const badFilter = parseCareTaskError(
+      new HttpErrorResponse({
+        status: 400,
+        error: {
+          status: 400,
+          errorCode: 'Common.ValidationFailed',
+          validationErrors: [
+            { field: 'dateRange', code: 'CareSchedule.DateRange.Invalid' },
+            { field: 'status', code: 'CareSchedule.Status.Invalid' },
+            { field: 'operationalState', code: 'CareSchedule.OperationalState.Invalid' },
+          ],
+        },
+      }),
+    );
+    expect(badFilter.kind).toBe('validation');
+    expect(badFilter.fieldErrors['dateRange']).toBe('Start date must be on or before end date.');
+    expect(badFilter.fieldErrors['status']).toBe('Select valid care schedule statuses.');
+    expect(badFilter.fieldErrors['operationalState']).toBe('Select valid operational states.');
+  });
 });

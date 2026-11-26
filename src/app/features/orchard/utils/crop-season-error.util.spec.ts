@@ -134,4 +134,106 @@ describe('crop-season-error.util', () => {
       'Season end date must be on or after the start date.',
     );
   });
+
+  it('classifies UC-049 care plan read/adjustment conflicts and UC-050 stage review errors cleanly', () => {
+    expect(
+      parseCropSeasonError(
+        new HttpErrorResponse({
+          status: 409,
+          error: { status: 409, errorCode: 'CropSeason.CarePlanReadLimitExceeded' },
+        }),
+      ).kind,
+    ).toBe('readLimitExceeded');
+
+    expect(
+      parseCropSeasonError(
+        new HttpErrorResponse({
+          status: 404,
+          error: { status: 404, errorCode: 'CropSeason.NoCarePlan' },
+        }),
+      ).kind,
+    ).toBe('noCarePlan');
+
+    const backdated = parseCropSeasonError(
+      new HttpErrorResponse({
+        status: 409,
+        error: { status: 409, errorCode: 'CropSeason.BackdatedAdjustmentConflict' },
+      }),
+    );
+    expect(backdated.kind).toBe('backdatedAdjustmentConflict');
+    expect(backdated.fieldErrors['effectiveDate']).toBeDefined();
+
+    expect(
+      parseCropSeasonError(
+        new HttpErrorResponse({
+          status: 409,
+          error: { status: 409, errorCode: 'CropSeason.AdjustmentChainBlocked' },
+        }),
+      ).kind,
+    ).toBe('adjustmentChainBlocked');
+
+    expect(
+      parseCropSeasonError(
+        new HttpErrorResponse({
+          status: 409,
+          error: { status: 409, errorCode: 'CropSeason.AdjustmentBacklogPending' },
+        }),
+      ).kind,
+    ).toBe('adjustmentBacklogPending');
+
+    const sameDate = parseCropSeasonError(
+      new HttpErrorResponse({
+        status: 400,
+        error: { status: 400, errorCode: 'CropSeason.AdjustmentAlreadyExistsForDate' },
+      }),
+    );
+    expect(sameDate.kind).toBe('validation');
+    expect(sameDate.fieldErrors['effectiveDate']).toBe(
+      'An adjustment already exists for this care action on the selected effective date.',
+    );
+
+    expect(
+      parseCropSeasonError(
+        new HttpErrorResponse({
+          status: 400,
+          error: { status: 400, errorCode: 'CropSeason.UnfinishedTasksRemain' },
+        }),
+      ).kind,
+    ).toBe('unfinishedTasksRemain');
+
+    expect(
+      parseCropSeasonError(
+        new HttpErrorResponse({
+          status: 400,
+          error: { status: 400, errorCode: 'CropSeason.InvalidStageTransition' },
+        }),
+      ).kind,
+    ).toBe('invalidStageTransition');
+
+    const reviewValidation = parseCropSeasonError(
+      new HttpErrorResponse({
+        status: 400,
+        error: {
+          status: 400,
+          errorCode: 'Common.ValidationFailed',
+          validationErrors: [
+            { field: '$.Reason', code: 'CropSeason.ReviewReason.Required' },
+            { field: '$.NextReviewDate', code: 'CropSeason.NextReviewDate.Invalid' },
+            {
+              field: `nextStageOneTimeDates['${ACTION_ID.toUpperCase()}']`,
+              code: 'CropSeason.OneTimeExpectedDateRequired',
+            },
+          ],
+        },
+      }),
+      { knownCareActionIds: [ACTION_ID] },
+    );
+    expect(reviewValidation.fieldErrors['reason']).toBe(
+      'Reason is required when keeping the current stage.',
+    );
+    expect(reviewValidation.fieldErrors['nextReviewDate']).toBe(
+      'Next review date must be strictly after the review date.',
+    );
+    expect(reviewValidation.nextStageOneTimeDateErrors?.[ACTION_ID]).toBeDefined();
+  });
 });

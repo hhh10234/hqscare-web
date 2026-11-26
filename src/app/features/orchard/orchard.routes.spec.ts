@@ -514,6 +514,21 @@ describe('ORCHARD_ROUTES', () => {
             uncertain: false,
           },
         });
+        vi.spyOn(csService, 'getSeasonalCarePlan').mockResolvedValue({
+          ok: true,
+          value: {
+            cropSeasonId: cropSeasonDetailId,
+            appliedLifecycleVersion: 1,
+            createdDate: '2026-01-01',
+            rowVersion: 'rv-plan',
+            activeStage: null,
+            expectedCares: [],
+          },
+        });
+        vi.spyOn(csService, 'getCarePlanAdjustments').mockResolvedValue({
+          ok: true,
+          value: { items: [], hasMore: false, nextCursor: null },
+        });
       });
 
       afterEach(() => {
@@ -739,6 +754,7 @@ describe('ORCHARD_ROUTES', () => {
         });
         const ctService = TestBed.inject(CareTaskService);
         vi.spyOn(ctService, 'init').mockResolvedValue(undefined);
+        vi.spyOn(ctService, 'initCareSchedule').mockResolvedValue(undefined);
         vi.spyOn(ctService, 'ensureOrchardReady').mockResolvedValue(
           '11111111-1111-4111-8111-111111111111',
         );
