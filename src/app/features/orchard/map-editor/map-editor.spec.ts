@@ -1,20 +1,76 @@
 import { Component, ComponentRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
+import Feature from 'ol/Feature';
+import LineString from 'ol/geom/LineString';
+import Polygon from 'ol/geom/Polygon';
+import SimpleGeometry from 'ol/geom/SimpleGeometry';
 import ImageTile from 'ol/ImageTile';
+import Draw, { DrawEvent } from 'ol/interaction/Draw';
+import TileLayer from 'ol/layer/Tile';
+import VectorLayer from 'ol/layer/Vector';
+import Map from 'ol/Map';
+import MapBrowserEvent from 'ol/MapBrowserEvent';
+import { fromLonLat, toLonLat } from 'ol/proj';
+import BuilderGroup from 'ol/render/canvas/BuilderGroup';
+import { renderFeature } from 'ol/renderer/vector';
+import VectorSource from 'ol/source/Vector';
 import XYZ from 'ol/source/XYZ';
+import { Circle as CircleStyle, Stroke, Style } from 'ol/style';
 import TileState from 'ol/TileState';
 import { vi } from 'vitest';
-import { PolygonCoordinates } from '../models/orchard-geo.model';
+import { page, userEvent } from 'vitest/browser';
+
+declare module 'vitest/browser' {
+  interface UserEventClickOptions {
+    position?: { x: number; y: number };
+    force?: boolean;
+    noWaitAfter?: boolean;
+    button?: 'left' | 'right' | 'middle';
+    clickCount?: number;
+    delay?: number;
+  }
+}
+import { ZoneDto } from '@api/models/zone-dto';
+import { MapConfigService } from '@core/config/map-config.service';
+import {
+  CanonicalVertex,
+  LineStringCoordinates,
+  PolygonCoordinates,
+} from '../models/orchard-geo.model';
 import { MapEditorComponent } from './map-editor';
 
+/**
+ * Normalizes OpenLayers StyleFunction result into a guaranteed non-empty array of Style objects.
+ * Throws explicit descriptive error if style function returned void or null.
+ *
+ * @param {Style | Style[] | void} result - The return value of OpenLayers StyleFunction.
+ * @returns {Style[]} Normalized array of Style instances.
+ */
+function getStylesArray(result: Style | Style[] | void): Style[] {
+  if (!result) {
+    throw new Error('Expected Style or Style[] from style function, got void or null');
+  }
+  return Array.isArray(result) ? result : [result];
+}
+
 describe('MapEditorComponent', () => {
+  const FAKE_MAPTILER_KEY = 'test-fake-key-12345';
+  const DEFAULT_TILEJSON_URL = `https://api.maptiler.com/tiles/satellite-v2/tiles.json?key=${FAKE_MAPTILER_KEY}`;
+  const DEFAULT_TILE_TEMPLATE = `https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.jpg?key=${FAKE_MAPTILER_KEY}`;
+  const DEFAULT_ATTRIBUTION_HTML =
+    '<a href="https://www.maptiler.com/copyright/" target="_blank">&copy; MapTiler</a> ' +
+    '<a href="https://www.openstreetmap.org/copyright" target="_blank">&copy; OpenStreetMap contributors</a>';
+
   let component: MapEditorComponent;
   let componentRef: ComponentRef<MapEditorComponent>;
   let fixture: ComponentFixture<MapEditorComponent>;
   let translate: TranslateService;
   let originalFetch: typeof globalThis.fetch;
   let fetchHistory: { url: string; init?: RequestInit }[] = [];
+  let configFetchHistoryCount = 0;
+  let cachedTile256Blob: Blob;
+  let cachedTile512Blob: Blob;
 
   const validPolygonCoords: PolygonCoordinates = [
     // Exterior ring
@@ -35,6 +91,149 @@ describe('MapEditorComponent', () => {
     ],
   ];
 
+  const VALID_1X1_PNG_BYTES = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+    0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+    0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+    0x42, 0x60, 0x82,
+  ]);
+
+  /**
+   * Creates a valid, decodable 1x1 PNG Blob for testing tileSize dimension mismatch fail-closed handling.
+   *
+   * @returns {Blob} Decodable 1x1 PNG blob.
+   */
+  function createValidPngBlob(): Blob {
+    return new Blob([VALID_1X1_PNG_BYTES], { type: 'image/png' });
+  }
+
+  /**
+   * Creates a valid square raster tile PNG Blob with dark canopy and light soil quadrants
+   * for natural browser decoding and visual contrast verification.
+   *
+   * @param {256 | 512} size - Square pixel dimension.
+   * @returns {Promise<Blob>} Decodable PNG blob matching exact pixel dimensions.
+   */
+  function createSquareTilePngBlob(size: 256 | 512): Promise<Blob> {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const half = size / 2;
+      ctx.fillStyle = '#16301a';
+      ctx.fillRect(0, 0, half, half);
+      ctx.fillRect(half, half, half, half);
+      ctx.fillStyle = '#e8e0c8';
+      ctx.fillRect(half, 0, half, half);
+      ctx.fillRect(0, half, half, half);
+    }
+    return new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => {
+        if (blob) {
+          resolve(blob);
+        } else {
+          reject(new Error(`Failed to create ${size}x${size} PNG blob`));
+        }
+      }, 'image/png');
+    });
+  }
+
+  /**
+   * Returns recorded external requests targeting api.maptiler.com or non-same-origin URLs.
+   *
+   * @returns {Array<{ url: string; init?: RequestInit }>} Filtered external request list.
+   */
+  function getExternalRequests(): { url: string; init?: RequestInit }[] {
+    return fetchHistory.filter(
+      (entry) =>
+        entry.url.includes('api.maptiler.com') ||
+        (!entry.url.startsWith('/') &&
+          !entry.url.startsWith(window.location.origin) &&
+          !entry.url.startsWith('blob:')),
+    );
+  }
+
+  /**
+   * Waits for async post-consent TileJSON metadata validation and XYZ TileLayer attachment.
+   *
+   * @returns {Promise<TileLayer<XYZ>>} Attached TileLayer instance.
+   */
+  async function waitForTileLayerAttached(): Promise<TileLayer<XYZ>> {
+    const start = performance.now();
+    while (performance.now() - start < 4000) {
+      fixture.detectChanges();
+      const layer: unknown = Reflect.get(component, 'tileLayer');
+      if (layer instanceof TileLayer) {
+        await fixture.whenStable();
+        fixture.detectChanges();
+        return layer;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error('Timed out waiting for MapTiler TileLayer attachment after consent');
+  }
+
+  /**
+   * Waits for post-consent fail-closed tileError transition when metadata or probe fails.
+   *
+   * @returns {Promise<void>} Resolves once tileError becomes true.
+   */
+  async function waitForTileErrorSet(): Promise<void> {
+    const start = performance.now();
+    while (performance.now() - start < 4000) {
+      fixture.detectChanges();
+      if (component.tileError()) {
+        await fixture.whenStable();
+        fixture.detectChanges();
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error('Timed out waiting for fail-closed tileError to become true');
+  }
+
+  /**
+   * Rethrows combined primary test error and cleanup failure after try-finally settlement.
+   *
+   * @param hasPrimaryError Whether the primary test body threw an error.
+   * @param primaryError The primary error thrown by the test body, if any.
+   * @param hasCleanupError Whether the deferred cleanup block threw an error.
+   * @param cleanupError The error thrown by the cleanup block, if any.
+   * @returns Void, or throws the appropriate single or combined error.
+   */
+  function rethrowCombinedErrors(
+    hasPrimaryError: boolean,
+    primaryError: unknown,
+    hasCleanupError: boolean,
+    cleanupError: unknown,
+  ): void {
+    if (hasPrimaryError && hasCleanupError) {
+      const primaryMsg =
+        primaryError instanceof Error ? primaryError.message : String(primaryError);
+      const cleanupMsg =
+        cleanupError instanceof Error ? cleanupError.message : String(cleanupError);
+      const message = `Both test body and failure cleanup failed: ${primaryMsg} | Cleanup: ${cleanupMsg}`;
+      if (typeof AggregateError === 'function') {
+        const aggErr = new AggregateError([primaryError, cleanupError], message, {
+          cause: cleanupError,
+        });
+        Reflect.set(aggErr, 'cause', cleanupError);
+        throw aggErr;
+      }
+      const combined = new Error(message, { cause: cleanupError });
+      Reflect.set(combined, 'cause', cleanupError);
+      throw combined;
+    }
+    if (hasPrimaryError) {
+      throw primaryError;
+    }
+    if (hasCleanupError) {
+      throw cleanupError;
+    }
+  }
+
   class MockResizeObserver {
     observe(): void {
       // Mock implementation
@@ -47,23 +246,92 @@ describe('MapEditorComponent', () => {
     }
   }
 
-  beforeAll(() => {
+  function isStringRecord(val: unknown): val is Record<string, string> {
+    if (typeof val !== 'object' || val === null || Array.isArray(val)) {
+      return false;
+    }
+    for (const [k, v] of Object.entries(val)) {
+      if (typeof k !== 'string' || typeof v !== 'string') {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  let viCatalog: Record<string, string> = {};
+  let originalBodyStyle = '';
+
+  beforeAll(async () => {
     globalThis.ResizeObserver = MockResizeObserver;
+    cachedTile256Blob = await createSquareTilePngBlob(256);
+    cachedTile512Blob = await createSquareTilePngBlob(512);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch('/i18n/vi.json', { signal: controller.signal });
+      if (!res.ok) {
+        throw new Error(`Failed to load /i18n/vi.json: status ${res.status}`);
+      }
+      const rawJson: unknown = await res.json();
+      if (!isStringRecord(rawJson)) {
+        throw new Error('Parsed /i18n/vi.json is not a valid Record<string, string>');
+      }
+      viCatalog = rawJson;
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   beforeEach(async () => {
     fetchHistory = [];
+    configFetchHistoryCount = 0;
     originalFetch = globalThis.fetch;
     globalThis.fetch = vi
       .fn()
       .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
-        const urlStr = typeof url === 'string' ? url : url.toString();
+        const urlStr =
+          typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
         fetchHistory.push({ url: urlStr, init });
-        if (urlStr.startsWith('https://a.tile.opentopomap.org/')) {
+        if (
+          (urlStr.includes('/i18n/vi.json') ||
+            urlStr.includes('/assets/maptiler/maptiler-logo.svg')) &&
+          originalFetch
+        ) {
+          return originalFetch(url, init);
+        }
+        if (urlStr === '/config/map-config.json') {
           return Promise.resolve(
-            new Response(new Blob(['fake-tile-data'], { type: 'image/png' }), {
+            new Response(JSON.stringify({ maptilerApiKey: FAKE_MAPTILER_KEY }), {
               status: 200,
-              headers: { 'Content-Type': 'image/png' },
+              headers: { 'Content-Type': 'application/json' },
+            }),
+          );
+        }
+        if (urlStr === DEFAULT_TILEJSON_URL) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                tiles: [DEFAULT_TILE_TEMPLATE],
+                minzoom: 0,
+                maxzoom: 20,
+                tileSize: 256,
+                attribution: DEFAULT_ATTRIBUTION_HTML,
+              }),
+              {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              },
+            ),
+          );
+        }
+        if (
+          urlStr.startsWith('https://api.maptiler.com/tiles/satellite-v2/') &&
+          urlStr.endsWith(`?key=${FAKE_MAPTILER_KEY}`)
+        ) {
+          return Promise.resolve(
+            new Response(cachedTile256Blob, {
+              status: 200,
+              headers: { 'Content-Type': 'image/jpeg' },
             }),
           );
         }
@@ -76,64 +344,80 @@ describe('MapEditorComponent', () => {
     }).compileComponents();
 
     translate = TestBed.inject(TranslateService);
-    translate.setTranslation('vi', {
-      'Geometry Map': 'Bản đồ vườn',
-      'Invalid geometry': 'Hình học chưa hợp lệ',
-      'Valid geometry': 'Hình học hợp lệ',
-      'Geometry warnings': 'Cảnh báo hình học',
-      'Map base tiles are currently unavailable. Standard coordinate grid is displayed.':
-        'Nền bản đồ không khả dụng',
-      Dismiss: 'Bỏ qua',
-      points: 'điểm',
-      'Select ring': 'Chọn vành đai',
-      'Delete Hole': 'Xóa lỗ thủng này',
-      'Add Vertex': 'Thêm điểm',
-      'Delete Vertex': 'Xóa điểm',
-      Longitude: 'Kinh độ',
-      Latitude: 'Vĩ độ',
-      Actions: 'Thao tác',
-      'No coordinates defined': 'Chưa có tọa độ',
-      View: 'Xem',
-      'Draw Boundary': 'Vẽ ranh giới',
-      'Add Hole': 'Vẽ lỗ thủng',
-      'Modify Vertices': 'Sửa điểm',
-      'Toggle base map': 'Bật/tắt bản đồ nền',
-      'Base map is enabled': 'Bản đồ nền đang bật',
-      'Base map is disabled': 'Bản đồ nền đang tắt',
-      'Base map controls': 'Điều khiển bản đồ nền',
-      'Base Map Privacy Notice': 'Thông báo quyền riêng tư bản đồ nền',
-      'The base map uses OpenTopoMap tile services. When enabled, your browser sends your IP address and viewport tile coordinates (X, Y, Z) to OpenTopoMap servers, disclosing your approximate viewing area. No garden polygons, zone names, orchard IDs, user profiles, or credentials are sent.':
-        'Bản đồ nền sử dụng dịch vụ ô bản đồ OpenTopoMap. Khi bật, trình duyệt của bạn sẽ gửi địa chỉ IP và tọa độ ô bản đồ vùng xem (X, Y, Z) tới máy chủ OpenTopoMap, làm lộ vùng đang xem ước tính. Không có dữ liệu đa giác vườn, tên phân vùng, mã định danh vườn, hồ sơ người dùng hay thông tin xác thực nào được gửi đi.',
-      'Only enable for non-sensitive locations.': 'Chỉ bật tại vị trí không nhạy cảm.',
-      'Tile services are provided on a best-effort basis without service level guarantees or SLA. Log and IP retention policies are unverified. Upstream raster tiles are deprecated and transitioning to vector tiles. Do you want to enable the base map?':
-        'Dịch vụ ô bản đồ được cung cấp trên cơ sở nỗ lực tối đa không có cam kết chất lượng dịch vụ hoặc SLA. Chính sách lưu giữ nhật ký và địa chỉ IP chưa được xác minh độc lập. Định dạng raster thượng nguồn đã ngừng phát triển và đang chuyển dịch sang vector tiles. Bạn có muốn kích hoạt bản đồ nền không?',
-      'About OpenTopoMap': 'Giới thiệu OpenTopoMap',
-      Credits: 'Ghi nhận đóng góp',
-      Enable: 'Kích hoạt',
-      Cancel: 'Hủy',
-      'contributors,': 'người đóng góp,',
-      'map style:': 'kiểu bản đồ:',
-    });
+    translate.setTranslation(
+      'vi',
+      {
+        ...viCatalog,
+        'Geometry Map': 'Bản đồ vườn',
+        'Invalid geometry': 'Hình học chưa hợp lệ',
+        'Valid geometry': 'Hình học hợp lệ',
+        'Geometry warnings': 'Cảnh báo hình học',
+        'Map base tiles are currently unavailable. Standard coordinate grid is displayed.':
+          'Nền bản đồ không khả dụng',
+        Dismiss: 'Bỏ qua',
+        points: 'điểm',
+        'Select ring': 'Chọn vành đai',
+        'Delete Hole': 'Xóa lỗ thủng này',
+        'Add Vertex': 'Thêm điểm',
+        'Delete Vertex': 'Xóa điểm',
+        Longitude: 'Kinh độ',
+        Latitude: 'Vĩ độ',
+        Actions: 'Thao tác',
+        'No coordinates defined': 'Chưa có tọa độ',
+        View: 'Xem',
+        'Draw Boundary': 'Vẽ ranh giới',
+        'Add Hole': 'Vẽ lỗ thủng',
+        'Modify Vertices': 'Sửa điểm',
+        'Toggle base map': 'Bật/tắt bản đồ nền',
+        'Base map is enabled': 'Bản đồ nền đang bật',
+        'Base map is disabled': 'Bản đồ nền đang tắt',
+        'Base map controls': 'Điều khiển bản đồ nền',
+        'Base Map Privacy Notice': 'Thông báo quyền riêng tư bản đồ nền',
+        'Only enable for non-sensitive locations.': 'Chỉ bật tại vị trí không nhạy cảm.',
+        Enable: 'Kích hoạt',
+        Cancel: 'Hủy',
+      },
+      true,
+    );
     translate.use('vi');
+
+    if (typeof document !== 'undefined' && document.body) {
+      originalBodyStyle = document.body.style.cssText;
+      document.body.style.fontSize = '14px';
+      document.body.style.lineHeight = '1.5';
+      document.body.style.fontFamily = 'Inter, system-ui, sans-serif';
+    }
 
     fixture = TestBed.createComponent(MapEditorComponent);
     component = fixture.componentInstance;
     componentRef = fixture.componentRef;
     fixture.detectChanges();
+    await TestBed.inject(MapConfigService).ensureLoaded();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    configFetchHistoryCount = fetchHistory.filter((entry) =>
+      entry.url.includes('/config/map-config.json'),
+    ).length;
+    fetchHistory = [];
   });
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.style.cssText = originalBodyStyle;
+    }
     fixture.destroy();
   });
 
   it('should create and initialize in offline grid mode by default (isTilesEnabled=false)', () => {
     expect(component).toBeTruthy();
+    expect(configFetchHistoryCount).toBe(1);
     expect(component.isTilesEnabled()).toBe(false);
-    expect(component.hasConsentedTilePrivacy()).toBe(false);
+    expect(component.hasConsentedMaptilerSatellite()).toBe(false);
     expect(component.showTilePrivacyNotice()).toBe(false);
     expect(component.mode()).toBe('view');
     expect(component.selectedRingIndex()).toBe(0);
+    expect(getExternalRequests().length).toBe(0);
 
     const viewport = fixture.nativeElement.querySelector('.map-viewport');
     expect(viewport.classList.contains('offline-grid')).toBe(true);
@@ -147,7 +431,8 @@ describe('MapEditorComponent', () => {
     fixture.detectChanges();
 
     expect(component.isTilesEnabled()).toBe(false);
-    expect(component.hasConsentedTilePrivacy()).toBe(false);
+    expect(component.hasConsentedMaptilerSatellite()).toBe(false);
+    expect(getExternalRequests().length).toBe(0);
     const attribution = fixture.nativeElement.querySelector('.map-attribution');
     expect(attribution).toBeNull();
   });
@@ -886,7 +1171,7 @@ describe('MapEditorComponent', () => {
       ]);
       fixture.detectChanges();
 
-      const bgSource = Reflect.get(component, 'backgroundSource');
+      const bgSource = Reflect.get(component, 'backgroundBoundarySource');
       expect(bgSource).not.toBeNull();
       expect(bgSource.getFeatures().length).toBe(1);
 
@@ -906,7 +1191,7 @@ describe('MapEditorComponent', () => {
       ]);
       fixture.detectChanges();
 
-      const bgSource = Reflect.get(component, 'backgroundSource');
+      const bgSource = Reflect.get(component, 'backgroundBoundarySource');
       expect(bgSource.getFeatures().length).toBe(1);
 
       componentRef.setInput('backgroundCoordinates', null);
@@ -932,7 +1217,7 @@ describe('MapEditorComponent', () => {
     });
   });
 
-  describe('Production OSM Base Map Integration & Lifecycle', () => {
+  describe('Production MapTiler Satellite Base Map Integration & Lifecycle', () => {
     it('should open PrimeNG privacy notice dialog when toggle button is clicked and consent is false, keeping tiles OFF', () => {
       const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
       expect(toggleBtn).toBeTruthy();
@@ -943,9 +1228,10 @@ describe('MapEditorComponent', () => {
       fixture.detectChanges();
 
       expect(component.showTilePrivacyNotice()).toBe(true);
-      expect(component.hasConsentedTilePrivacy()).toBe(false);
+      expect(component.hasConsentedMaptilerSatellite()).toBe(false);
       expect(component.isTilesEnabled()).toBe(false);
       expect(fetchHistory.length).toBe(0);
+      expect(getExternalRequests().length).toBe(0);
 
       const dialogEl = document.querySelector('.p-dialog');
       expect(dialogEl).toBeTruthy();
@@ -975,18 +1261,19 @@ describe('MapEditorComponent', () => {
       fixture.detectChanges();
 
       expect(component.showTilePrivacyNotice()).toBe(false);
-      expect(component.hasConsentedTilePrivacy()).toBe(false);
+      expect(component.hasConsentedMaptilerSatellite()).toBe(false);
       expect(component.isTilesEnabled()).toBe(false);
       expect(fetchHistory.length).toBe(0);
+      expect(getExternalRequests().length).toBe(0);
 
       const viewport = fixture.nativeElement.querySelector('.map-viewport');
       expect(viewport.classList.contains('offline-grid')).toBe(true);
     });
 
-    it('should confirm privacy notice on native Enable button click, attach TileLayer at index 0, render attribution, and preserve vector layers', () => {
+    it('should confirm privacy notice on native Enable click, validate TileJSON post-consent, attach TileLayer at index 0, render safe attribution + local logo, and preserve vector layers', async () => {
       const mapInstance = Reflect.get(component, 'mapInstance');
       const initialLayers = mapInstance.getLayers().getArray();
-      expect(initialLayers.length).toBe(3);
+      expect(initialLayers.length).toBe(9);
 
       const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
       toggleBtn.click();
@@ -1004,53 +1291,53 @@ describe('MapEditorComponent', () => {
       expect(enableBtn).toBeTruthy();
 
       enableBtn?.click();
-      fixture.detectChanges();
+      await waitForTileLayerAttached();
 
-      expect(component.hasConsentedTilePrivacy()).toBe(true);
+      expect(component.hasConsentedMaptilerSatellite()).toBe(true);
       expect(component.isTilesEnabled()).toBe(true);
       expect(component.showTilePrivacyNotice()).toBe(false);
 
+      const metadataRequest = fetchHistory.find((entry) => entry.url === DEFAULT_TILEJSON_URL);
+      expect(metadataRequest).toBeTruthy();
+      expect(metadataRequest?.init?.credentials).toBe('omit');
+      expect(metadataRequest?.init?.mode).toBe('cors');
+      expect(metadataRequest?.init?.redirect).toBe('error');
+      expect(metadataRequest?.init?.referrerPolicy).toBe('origin');
+
       const updatedLayers = mapInstance.getLayers().getArray();
-      expect(updatedLayers.length).toBe(4);
+      expect(updatedLayers.length).toBe(10);
       expect(updatedLayers[0]).toBe(Reflect.get(component, 'tileLayer'));
-      expect(updatedLayers[1]).toBe(Reflect.get(component, 'backgroundLayer'));
-      expect(updatedLayers[2]).toBe(Reflect.get(component, 'vectorLayer'));
-      expect(updatedLayers[3]).toBe(Reflect.get(component, 'highlightLayer'));
+      expect(updatedLayers[1]).toBe(component.getBackgroundBoundaryLayer());
+      expect(updatedLayers[2]).toBe(component.getBackgroundZoneLayer());
+      expect(updatedLayers[3]).toBe(Reflect.get(component, 'completeZonesLayer'));
+      expect(updatedLayers[4]).toBe(Reflect.get(component, 'vectorLayer'));
+      expect(updatedLayers[5]).toBe(Reflect.get(component, 'highlightLayer'));
 
       const viewport = fixture.nativeElement.querySelector('.map-viewport');
       expect(viewport.classList.contains('offline-grid')).toBe(false);
 
       const attribution = fixture.nativeElement.querySelector('.map-attribution');
       expect(attribution).toBeTruthy();
-      expect(attribution.textContent).toContain('OpenStreetMap');
-      expect(attribution.textContent).toContain('SRTM');
-      expect(attribution.textContent).toContain('OpenTopoMap');
-      expect(attribution.textContent).toContain('CC-BY-SA');
-      expect(attribution.textContent).toContain('người đóng góp,');
-      expect(attribution.textContent).toContain('kiểu bản đồ:');
+      expect(attribution.textContent).toContain('MapTiler');
+      expect(attribution.textContent).toContain('OpenStreetMap contributors');
 
-      // Verify EN fallback renders English labels
-      translate.use('en');
-      fixture.detectChanges();
-      const enAttribution = fixture.nativeElement.querySelector('.map-attribution');
-      expect(enAttribution.textContent).toContain('contributors,');
-      expect(enAttribution.textContent).toContain('map style:');
-
-      // Restore VI for subsequent assertions
-      translate.use('vi');
-      fixture.detectChanges();
+      const logoLink = attribution.querySelector('[data-testid="maptiler-logo-link"]');
+      expect(logoLink).toBeTruthy();
+      expect(logoLink?.getAttribute('href')).toBe('https://www.maptiler.com/');
+      const logoImg = logoLink?.querySelector('img');
+      expect(logoImg?.getAttribute('src')).toBe('/assets/maptiler/maptiler-logo.svg');
 
       const links: HTMLAnchorElement[] = Array.from(attribution.querySelectorAll('a'));
       const hrefs = links.map((l) => l.getAttribute('href'));
+      expect(hrefs).toContain('https://www.maptiler.com/');
+      expect(hrefs).toContain('https://www.maptiler.com/copyright/');
       expect(hrefs).toContain('https://www.openstreetmap.org/copyright');
-      expect(hrefs).toContain('https://viewfinderpanoramas.org/');
-      expect(hrefs).toContain('https://opentopomap.org');
-      expect(hrefs).toContain('https://creativecommons.org/licenses/by-sa/3.0/');
 
-      // Verify layout contract reserving space from both bottom-left toggle dock and right zoom dock (>= 49px targets)
-      expect(attribution.classList.contains('left-20')).toBe(true);
-      expect(attribution.classList.contains('right-20')).toBe(true);
-      expect(attribution.classList.contains('bottom-1.5')).toBe(true);
+      // Verify layout contract for dedicated internal footer below canvas
+      expect(attribution.classList.contains('w-full')).toBe(true);
+      expect(attribution.classList.contains('border-t')).toBe(true);
+      expect(attribution.classList.contains('shrink-0')).toBe(true);
+      expect(attribution.classList.contains('pointer-events-auto')).toBe(true);
 
       const toggleDockBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
       expect(toggleDockBtn.classList.contains('min-w-14')).toBe(true);
@@ -1083,9 +1370,10 @@ describe('MapEditorComponent', () => {
       fixture.detectChanges();
 
       expect(component.showTilePrivacyNotice()).toBe(false);
-      expect(component.hasConsentedTilePrivacy()).toBe(false);
+      expect(component.hasConsentedMaptilerSatellite()).toBe(false);
       expect(component.isTilesEnabled()).toBe(false);
       expect(fetchHistory.length).toBe(0);
+      expect(getExternalRequests().length).toBe(0);
     });
 
     it('should dismiss privacy notice on Escape key press without enabling tiles', () => {
@@ -1098,17 +1386,18 @@ describe('MapEditorComponent', () => {
       fixture.detectChanges();
 
       expect(component.showTilePrivacyNotice()).toBe(false);
-      expect(component.hasConsentedTilePrivacy()).toBe(false);
+      expect(component.hasConsentedMaptilerSatellite()).toBe(false);
       expect(component.isTilesEnabled()).toBe(false);
       expect(fetchHistory.length).toBe(0);
+      expect(getExternalRequests().length).toBe(0);
     });
 
-    it('should cleanly detach TileLayer by exact reference on toggle OFF without deleting vector or background layers', () => {
+    it('should cleanly detach TileLayer by exact reference on toggle OFF without deleting vector or background layers', async () => {
       component.confirmTilePrivacy();
-      fixture.detectChanges();
+      await waitForTileLayerAttached();
 
       const mapInstance = Reflect.get(component, 'mapInstance');
-      expect(mapInstance.getLayers().getArray().length).toBe(4);
+      expect(mapInstance.getLayers().getArray().length).toBe(10);
 
       const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
       toggleBtn.click(); // toggles OFF
@@ -1117,10 +1406,12 @@ describe('MapEditorComponent', () => {
       expect(component.isTilesEnabled()).toBe(false);
 
       const currentLayers = mapInstance.getLayers().getArray();
-      expect(currentLayers.length).toBe(3);
-      expect(currentLayers[0]).toBe(Reflect.get(component, 'backgroundLayer'));
-      expect(currentLayers[1]).toBe(Reflect.get(component, 'vectorLayer'));
-      expect(currentLayers[2]).toBe(Reflect.get(component, 'highlightLayer'));
+      expect(currentLayers.length).toBe(9);
+      expect(currentLayers[0]).toBe(component.getBackgroundBoundaryLayer());
+      expect(currentLayers[1]).toBe(component.getBackgroundZoneLayer());
+      expect(currentLayers[2]).toBe(Reflect.get(component, 'completeZonesLayer'));
+      expect(currentLayers[3]).toBe(Reflect.get(component, 'vectorLayer'));
+      expect(currentLayers[4]).toBe(Reflect.get(component, 'highlightLayer'));
 
       const viewport = fixture.nativeElement.querySelector('.map-viewport');
       expect(viewport.classList.contains('offline-grid')).toBe(true);
@@ -1129,22 +1420,30 @@ describe('MapEditorComponent', () => {
       expect(attribution).toBeNull();
     });
 
-    it('should settle in-flight loading tiles to EMPTY and decrement real OpenLayers TileQueue loading slots on toggle OFF', () => {
+    it('should settle in-flight loading tiles to EMPTY and decrement real OpenLayers TileQueue loading slots on toggle OFF', async () => {
       component.confirmTilePrivacy();
-      fixture.detectChanges();
+      const tileLayer = await waitForTileLayerAttached();
 
       const map = Reflect.get(component, 'mapInstance');
       const tileQueue = Reflect.get(map, 'tileQueue_');
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      const activeLoads: Set<unknown> = Reflect.get(component, 'activeTileLoads');
+      await vi.waitFor(() => {
+        expect(activeLoads.size).toBe(0);
+        expect(tileQueue.getTilesLoading()).toBe(0);
+      });
+
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
       const tiles: ImageTile[] = [];
       for (let i = 0; i < 16; i++) {
         const tile = new ImageTile(
-          [3, i, 0],
+          [4, i, 0],
           TileState.IDLE,
-          `https://a.tile.opentopomap.org/3/${i}/0.png`,
+          `https://api.maptiler.com/tiles/satellite-v2/4/${i}/0.jpg?key=${FAKE_MAPTILER_KEY}`,
           { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
           tileLoadFn,
         );
@@ -1158,7 +1457,6 @@ describe('MapEditorComponent', () => {
         tile.load();
       }
 
-      const activeLoads: Set<unknown> = Reflect.get(component, 'activeTileLoads');
       expect(activeLoads.size).toBe(16);
       expect(tileQueue.getTilesLoading()).toBe(16);
       tiles.forEach((t) => expect(t.getState()).toBe(TileState.LOADING));
@@ -1173,19 +1471,20 @@ describe('MapEditorComponent', () => {
       expect(tileQueue.getTilesLoading()).toBe(0);
       tiles.forEach((t) => expect(t.getState()).toBe(TileState.EMPTY));
 
-      // Toggling base map back ON should start a fresh generation with 0 loading tiles in queue
+      // Toggling base map back ON in same session skips dialog and re-attaches via TileJSON
       toggleBtn.click();
-      fixture.detectChanges();
+      await waitForTileLayerAttached();
       expect(component.isTilesEnabled()).toBe(true);
-      expect(tileQueue.getTilesLoading()).toBe(0);
+      await vi.waitFor(() => expect(tileQueue.getTilesLoading()).toBe(0));
     });
 
     it('should catch AbortError without treating it as provider error or setting tileError', async () => {
       component.confirmTilePrivacy();
-      fixture.detectChanges();
-
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
       globalThis.fetch = vi
@@ -1197,107 +1496,122 @@ describe('MapEditorComponent', () => {
       const mockTile = new ImageTile(
         [0, 0, 0],
         TileState.IDLE,
-        'https://a.tile.opentopomap.org/0/0/0.png',
+        `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
         { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
         tileLoadFn,
       );
       mockTile.load();
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => setTimeout(resolve, 20));
 
       expect(component.tileError()).toBe(false);
       expect(mockTile.getState()).toBe(TileState.EMPTY);
     });
 
-    it('should set tileError on HTTP error or network failure', async () => {
-      component.confirmTilePrivacy();
+    it('should set tileError on HTTP error or network failure while preserving 100% vector polygon coordinates', async () => {
+      componentRef.setInput('coordinates', validPolygonCoords);
       fixture.detectChanges();
 
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      component.confirmTilePrivacy();
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
       globalThis.fetch = vi
         .fn()
-        .mockImplementation(() => Promise.resolve(new Response(null, { status: 500 })));
+        .mockImplementation(() => Promise.resolve(new Response(null, { status: 429 })));
 
       const mockTile = new ImageTile(
         [0, 0, 0],
         TileState.IDLE,
-        'https://a.tile.opentopomap.org/0/0/0.png',
+        `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
         { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
         tileLoadFn,
       );
       mockTile.load();
 
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await new Promise((resolve) => setTimeout(resolve, 20));
       expect(component.tileError()).toBe(true);
       expect(mockTile.getState()).toBe(TileState.ERROR);
+      expect(component.coordinates()).toEqual(validPolygonCoords);
     });
 
     it('should discard stale tile fetch callbacks from older generations when rapidly toggled', async () => {
+      const targetTileUrl = `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`;
       let resolveFirstFetch!: (val: Response) => void;
       const firstFetchPromise = new Promise<Response>((resolve) => {
         resolveFirstFetch = resolve;
       });
 
-      globalThis.fetch = vi.fn().mockImplementation((url: string) => {
-        if (url.includes('0/0/0.png')) {
-          return firstFetchPromise;
-        }
-        return Promise.resolve(new Response(new Blob(['fake-img'])));
-      });
+      const baseFetch = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === targetTileUrl) {
+            return firstFetchPromise;
+          }
+          return baseFetch(url, init);
+        });
 
       component.confirmTilePrivacy();
-      fixture.detectChanges();
-
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
       const mockTile = new ImageTile(
         [0, 0, 0],
         TileState.IDLE,
-        'https://a.tile.opentopomap.org/0/0/0.png',
+        targetTileUrl,
         { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
         tileLoadFn,
       );
       mockTile.load();
 
       // Rapidly toggle OFF and ON (advancing generation)
-      component.toggleTiles(); // OFF -> gen 2
-      component.toggleTiles(); // ON -> gen 3
-      fixture.detectChanges();
+      component.toggleTiles(); // OFF -> gen +1
+      component.toggleTiles(); // ON -> gen +1
+      await waitForTileLayerAttached();
 
       // Now resolve the old generation fetch
-      resolveFirstFetch(new Response(new Blob(['old-tile-img'])));
-      await new Promise((r) => setTimeout(r, 10));
+      resolveFirstFetch(new Response(cachedTile256Blob));
+      await new Promise((r) => setTimeout(r, 20));
 
       expect(component.tileError()).toBe(false);
       expect(mockTile.getState()).toBe(TileState.EMPTY);
     });
 
-    it('should clean up all tile loaders, revoke object URLs, and settle tiles on ngOnDestroy', () => {
+    it('should clean up all tile loaders, revoke object URLs, and settle tiles on ngOnDestroy', async () => {
       component.confirmTilePrivacy();
-      fixture.detectChanges();
+      const tileLayer = await waitForTileLayerAttached();
+      const activeLoads: Set<{ controller: AbortController }> = Reflect.get(
+        component,
+        'activeTileLoads',
+      );
+      await vi.waitFor(() => expect(activeLoads.size).toBe(0));
 
-      const tileLayer = Reflect.get(component, 'tileLayer');
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
       const mockTile = new ImageTile(
         [1, 0, 0],
         TileState.IDLE,
-        'https://a.tile.opentopomap.org/1/0/0.png',
+        `https://api.maptiler.com/tiles/satellite-v2/1/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
         { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
         tileLoadFn,
       );
       mockTile.load();
 
-      const activeLoads: Set<{ controller: AbortController }> = Reflect.get(
-        component,
-        'activeTileLoads',
-      );
       expect(activeLoads.size).toBe(1);
       const load = Array.from(activeLoads)[0];
       expect(load.controller.signal.aborted).toBe(false);
@@ -1308,43 +1622,121 @@ describe('MapEditorComponent', () => {
       expect(mockTile.getState()).toBe(TileState.EMPTY);
     });
 
-    it('should create Blob Object URL and revoke it once image load listener completes', async () => {
+    it('should create Blob Object URL and revoke it once 256x256 image load listener completes', async () => {
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v2/2/1/1.jpg?key=${FAKE_MAPTILER_KEY}`;
+      const targetTileBlob = cachedTile256Blob;
+      const originalCreateObjectURL = URL.createObjectURL.bind(URL);
+      const originalRevokeObjectURL = URL.revokeObjectURL.bind(URL);
+      const baseFetch = globalThis.fetch;
+
+      let mockTile: ImageTile | null = null;
+      let mockTileBlobUrl: string | null = null;
+      let resolveRevoke!: (url: string) => void;
+      const revokePromise = new Promise<string>((resolve) => {
+        resolveRevoke = resolve;
+      });
+
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === tileUrl) {
+            const res = new Response(targetTileBlob);
+            res.blob = () => Promise.resolve(targetTileBlob);
+            return Promise.resolve(res);
+          }
+          return baseFetch(url, init);
+        });
+
       const createObjectURLSpy = vi
         .spyOn(URL, 'createObjectURL')
-        .mockReturnValue('blob:mock-tile-url');
+        .mockImplementation((obj: Blob | MediaSource) => {
+          const url = originalCreateObjectURL(obj);
+          if (obj === targetTileBlob) {
+            mockTileBlobUrl = url;
+          }
+          return url;
+        });
       const revokeObjectURLSpy = vi
         .spyOn(URL, 'revokeObjectURL')
-        .mockImplementation(() => undefined);
+        .mockImplementation((url: string) => {
+          originalRevokeObjectURL(url);
+          if (mockTileBlobUrl && url === mockTileBlobUrl) {
+            resolveRevoke(url);
+          }
+        });
 
-      component.confirmTilePrivacy();
-      fixture.detectChanges();
+      let loadListener: (() => void) | null = null;
+      let errorListener: (() => void) | null = null;
+      let timeoutReject!: (err: Error) => void;
+      const timeoutGuard = new Promise<never>((_, reject) => {
+        timeoutReject = reject;
+      });
+      const timeoutId = setTimeout(() => {
+        timeoutReject(
+          new Error('Timed out waiting for natural tile image decode and URL revocation'),
+        );
+      }, 10000);
 
-      const tileLayer = Reflect.get(component, 'tileLayer');
-      const source = tileLayer.getSource();
-      const tileLoadFn = source.getTileLoadFunction();
+      try {
+        component.confirmTilePrivacy();
+        const tileLayer = await waitForTileLayerAttached();
+        const source = tileLayer.getSource();
+        if (!source) {
+          throw new Error('Expected XYZ source on tileLayer');
+        }
+        const tileLoadFn = source.getTileLoadFunction();
 
-      const mockTile = new ImageTile(
-        [2, 1, 1],
-        TileState.IDLE,
-        'https://a.tile.opentopomap.org/2/1/1.png',
-        { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
-        tileLoadFn,
-      );
-      mockTile.load();
+        mockTile = new ImageTile(
+          [2, 1, 1],
+          TileState.IDLE,
+          tileUrl,
+          { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
+          tileLoadFn,
+        );
 
-      await new Promise((r) => setTimeout(r, 10));
-      expect(createObjectURLSpy).toHaveBeenCalled();
+        const img = mockTile.getImage();
+        expect(img).toBeInstanceOf(HTMLImageElement);
+        if (!(img instanceof HTMLImageElement)) {
+          throw new Error('Expected mockTile image to be an instance of HTMLImageElement');
+        }
 
-      // Trigger image load event
-      const img = mockTile.getImage();
-      expect(img).toBeInstanceOf(HTMLImageElement);
-      if (img instanceof HTMLImageElement) {
-        img.dispatchEvent(new Event('load'));
+        const naturalLoadPromise = new Promise<void>((resolve, reject) => {
+          loadListener = () => resolve();
+          errorListener = () => reject(new Error('Tile image failed natural decode'));
+          img.addEventListener('load', loadListener, { once: true });
+          img.addEventListener('error', errorListener, { once: true });
+        });
+
+        mockTile.load();
+
+        await Promise.race([naturalLoadPromise, timeoutGuard]);
+        expect(createObjectURLSpy).toHaveBeenCalled();
+        expect(mockTileBlobUrl).toBeTruthy();
+        expect(img.src).toBe(mockTileBlobUrl);
+
+        const revokedUrl = await Promise.race([revokePromise, timeoutGuard]);
+        expect(revokedUrl).toBe(mockTileBlobUrl);
+        expect(revokeObjectURLSpy).toHaveBeenCalledWith(mockTileBlobUrl);
+        expect(component.tileError()).toBe(false);
+      } finally {
+        if (timeoutId) {
+          clearTimeout(timeoutId);
+        }
+        const img = mockTile?.getImage();
+        if (img instanceof HTMLImageElement) {
+          if (loadListener) {
+            img.removeEventListener('load', loadListener);
+          }
+          if (errorListener) {
+            img.removeEventListener('error', errorListener);
+          }
+        }
+        createObjectURLSpy.mockRestore();
+        revokeObjectURLSpy.mockRestore();
+        globalThis.fetch = baseFetch;
       }
-
-      expect(revokeObjectURLSpy).toHaveBeenCalledWith('blob:mock-tile-url');
-      createObjectURLSpy.mockRestore();
-      revokeObjectURLSpy.mockRestore();
     });
 
     it('should have 49px touch target (min-w-14 min-h-14) on base map toggle button matching zoom controls', () => {
@@ -1366,26 +1758,32 @@ describe('MapEditorComponent', () => {
       expect(warningBanner.textContent).not.toContain('grid is displayed');
     });
 
-    it('should configure custom tile loader with anonymous crossOrigin and origin referrerPolicy', () => {
+    it('should configure custom tile loader with anonymous crossOrigin, origin referrerPolicy, omit credentials, and error redirect', async () => {
       component.confirmTilePrivacy();
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
+      fetchHistory = [];
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v2/1/1/1.jpg?key=${FAKE_MAPTILER_KEY}`;
       const mockTile = new ImageTile(
         [1, 1, 1],
         TileState.IDLE,
-        'https://a.tile.opentopomap.org/1/1/1.png',
+        tileUrl,
         { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
         tileLoadFn,
       );
       mockTile.load();
 
       expect(fetchHistory.length).toBe(1);
-      expect(fetchHistory[0].url).toBe('https://a.tile.opentopomap.org/1/1/1.png');
+      expect(fetchHistory[0].url).toBe(tileUrl);
       expect(fetchHistory[0].init?.credentials).toBe('omit');
       expect(fetchHistory[0].init?.referrerPolicy).toBe('origin');
       expect(fetchHistory[0].init?.mode).toBe('cors');
+      expect(fetchHistory[0].init?.redirect).toBe('error');
     });
 
     it('should disclose in privacy notice that base map should only be enabled for non-sensitive locations', () => {
@@ -1402,219 +1800,685 @@ describe('MapEditorComponent', () => {
 
     it('should unregister ImageTile internal listeners on toggle OFF so late image error or load does not mutate tile state from EMPTY to ERROR', async () => {
       component.confirmTilePrivacy();
-      fixture.detectChanges();
-
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v2/3/0/0.jpg?key=${FAKE_MAPTILER_KEY}`;
+      let isFetchReleased = false;
+      let isTerminalObserved = false;
+      let hasPrimaryError = false;
+      let primaryError: unknown = undefined;
+      let hasCleanupError = false;
+      let cleanupError: unknown = undefined;
+      let resolveFetch!: (res: Response) => void;
+      const fetchPromise = new Promise<Response>((resolve) => {
+        resolveFetch = (res) => {
+          if (!isFetchReleased) {
+            isFetchReleased = true;
+            resolve(res);
+          }
+        };
+      });
+
+      const baseFetch = globalThis.fetch;
       globalThis.fetch = vi
         .fn()
-        .mockImplementation(() => Promise.resolve(new Response(new Blob(['fake-png-data']))));
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === tileUrl) {
+            return fetchPromise;
+          }
+          return baseFetch(url, init);
+        });
 
-      const mockTile = new ImageTile(
-        [3, 0, 0],
-        TileState.IDLE,
-        'https://a.tile.opentopomap.org/3/0/0.png',
-        { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
-        tileLoadFn,
-      );
-      mockTile.load();
+      const originalSettleMethod = Reflect.get(component, 'settleAndDisposeTileLoad');
+      let resolveTerminalWaiter: (() => void) | null = null;
+      let isTerminalArmActive = false;
+      let mockTile: ImageTile | null = null;
+      let ownedLoadRecord: { controller: AbortController; tile: unknown } | null = null;
 
-      // Wait for fetch to complete and blob URL to be set on img.src
-      await new Promise((r) => setTimeout(r, 10));
+      try {
+        mockTile = new ImageTile(
+          [3, 0, 0],
+          TileState.IDLE,
+          tileUrl,
+          { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
+          tileLoadFn,
+        );
 
-      const img = mockTile.getImage();
-      expect(img).toBeInstanceOf(HTMLImageElement);
+        const img = mockTile.getImage();
+        expect(img).toBeInstanceOf(HTMLImageElement);
+        if (!(img instanceof HTMLImageElement)) {
+          throw new Error('Expected mockTile image to be an instance of HTMLImageElement');
+        }
 
-      // Now toggle OFF -> cancels and disposes active tile loads
-      component.toggleTiles();
-      fixture.detectChanges();
+        mockTile.load();
 
-      expect(component.isTilesEnabled()).toBe(false);
-      expect(mockTile.getState()).toBe(TileState.EMPTY);
+        const activeLoads: Set<{ controller: AbortController; tile: unknown }> = Reflect.get(
+          component,
+          'activeTileLoads',
+        );
+        ownedLoadRecord = Array.from(activeLoads).find((l) => l.tile === mockTile) ?? null;
 
-      // Simulate late error event dispatched to the old img
-      if (img instanceof HTMLImageElement) {
+        expect(mockTile.getState()).toBe(TileState.LOADING);
+        expect(globalThis.fetch).toHaveBeenCalledWith(tileUrl, expect.anything());
+        expect(ownedLoadRecord).toBeTruthy();
+        expect(ownedLoadRecord?.controller.signal.aborted).toBe(false);
+
+        component.toggleTiles();
+        fixture.detectChanges();
+
+        expect(component.isTilesEnabled()).toBe(false);
+        expect(ownedLoadRecord?.controller.signal.aborted).toBe(true);
+        expect(mockTile.getState()).toBe(TileState.EMPTY);
+
         img.dispatchEvent(new Event('error'));
-      }
+        expect(mockTile.getState()).toBe(TileState.EMPTY);
+        expect(component.tileError()).toBe(false);
 
-      // Assert tile state remains EMPTY and is NOT mutated to ERROR
-      expect(mockTile.getState()).toBe(TileState.EMPTY);
-      expect(component.tileError()).toBe(false);
-
-      // Simulate late load event dispatched to the old img
-      if (img instanceof HTMLImageElement) {
         img.dispatchEvent(new Event('load'));
+        expect(mockTile.getState()).toBe(TileState.EMPTY);
+
+        isTerminalArmActive = true;
+        const terminalWaiter = new Promise<void>((resolve) => {
+          resolveTerminalWaiter = resolve;
+        });
+
+        Reflect.set(
+          component,
+          'settleAndDisposeTileLoad',
+          function (this: unknown, load: unknown, markError: boolean) {
+            originalSettleMethod.call(this, load, markError);
+            if (isTerminalArmActive && load === ownedLoadRecord) {
+              isTerminalObserved = true;
+              if (resolveTerminalWaiter) {
+                resolveTerminalWaiter();
+              }
+            }
+          },
+        );
+
+        resolveFetch(new Response(cachedTile256Blob));
+
+        let timeoutId: ReturnType<typeof setTimeout> | null = null;
+        let timeoutReject!: (err: Error) => void;
+        const timeoutGuard = new Promise<never>((_, reject) => {
+          timeoutReject = reject;
+        });
+        timeoutId = setTimeout(() => {
+          timeoutReject(
+            new Error('Timed out waiting for owned tile terminal settlement (toggle OFF)'),
+          );
+        }, 10000);
+
+        try {
+          await Promise.race([terminalWaiter, timeoutGuard]);
+        } finally {
+          if (timeoutId) {
+            clearTimeout(timeoutId);
+          }
+        }
+
+        expect(mockTile.getState()).toBe(TileState.EMPTY);
+        expect(component.tileError()).toBe(false);
+      } catch (err) {
+        hasPrimaryError = true;
+        primaryError = err;
+      } finally {
+        try {
+          if (!isTerminalObserved) {
+            const activeLoads: Set<{ controller: AbortController; tile: unknown }> | undefined =
+              Reflect.get(component, 'activeTileLoads');
+            const ownedFromActive =
+              mockTile && activeLoads
+                ? (Array.from(activeLoads).find((l) => l.tile === mockTile) ?? null)
+                : null;
+            const targetLoad = ownedFromActive ?? ownedLoadRecord;
+
+            if (component.isTilesEnabled()) {
+              component.toggleTiles();
+              fixture.detectChanges();
+            }
+
+            if (targetLoad) {
+              let failureResolve: (() => void) | null = null;
+              const failureTerminalWaiter = new Promise<void>((resolve) => {
+                failureResolve = resolve;
+              });
+
+              Reflect.set(
+                component,
+                'settleAndDisposeTileLoad',
+                function (this: unknown, load: unknown, markError: boolean) {
+                  originalSettleMethod.call(this, load, markError);
+                  if (load === targetLoad) {
+                    isTerminalObserved = true;
+                    if (failureResolve) {
+                      failureResolve();
+                    }
+                  }
+                },
+              );
+
+              if (!isFetchReleased) {
+                resolveFetch(new Response(cachedTile256Blob));
+              }
+
+              let failureTimeoutId: ReturnType<typeof setTimeout> | null = null;
+              const failureTimeoutGuard = new Promise<never>((_, reject) => {
+                failureTimeoutId = setTimeout(() => {
+                  reject(
+                    new Error(
+                      'Timed out waiting for terminal settlement in failure cleanup (toggle OFF)',
+                    ),
+                  );
+                }, 5000);
+              });
+
+              try {
+                await Promise.race([failureTerminalWaiter, failureTimeoutGuard]);
+              } finally {
+                if (failureTimeoutId) {
+                  clearTimeout(failureTimeoutId);
+                }
+              }
+            } else if (!isFetchReleased) {
+              resolveFetch(new Response(cachedTile256Blob));
+            }
+          }
+        } catch (cleanupErr) {
+          hasCleanupError = true;
+          cleanupError = cleanupErr;
+        } finally {
+          Reflect.set(component, 'settleAndDisposeTileLoad', originalSettleMethod);
+          globalThis.fetch = baseFetch;
+        }
       }
 
-      // Assert tile state remains EMPTY and is NOT mutated to LOADED
-      expect(mockTile.getState()).toBe(TileState.EMPTY);
+      rethrowCombinedErrors(hasPrimaryError, primaryError, hasCleanupError, cleanupError);
     });
 
     it('should unregister ImageTile internal listeners on ngOnDestroy so late image error does not mutate tile state', async () => {
       component.confirmTilePrivacy();
-      fixture.detectChanges();
-
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v2/3/1/0.jpg?key=${FAKE_MAPTILER_KEY}`;
+      let isFetchReleased = false;
+      let isTerminalObserved = false;
+      let isFixtureDestroyed = false;
+      let hasPrimaryError = false;
+      let primaryError: unknown = undefined;
+      let hasCleanupError = false;
+      let cleanupError: unknown = undefined;
+      let resolveFetch!: (res: Response) => void;
+      const fetchPromise = new Promise<Response>((resolve) => {
+        resolveFetch = (res) => {
+          if (!isFetchReleased) {
+            isFetchReleased = true;
+            resolve(res);
+          }
+        };
+      });
+
+      const baseFetch = globalThis.fetch;
       globalThis.fetch = vi
         .fn()
-        .mockImplementation(() => Promise.resolve(new Response(new Blob(['fake-png-data']))));
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === tileUrl) {
+            return fetchPromise;
+          }
+          return baseFetch(url, init);
+        });
 
-      const mockTile = new ImageTile(
-        [3, 1, 0],
-        TileState.IDLE,
-        'https://a.tile.opentopomap.org/3/1/0.png',
-        { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
-        tileLoadFn,
-      );
-      mockTile.load();
+      const originalSettleMethod = Reflect.get(component, 'settleAndDisposeTileLoad');
+      let resolveTerminalWaiter: (() => void) | null = null;
+      let isTerminalArmActive = false;
+      let mockTile: ImageTile | null = null;
+      let ownedLoadRecord: { controller: AbortController; tile: unknown } | null = null;
 
-      await new Promise((r) => setTimeout(r, 10));
+      try {
+        mockTile = new ImageTile(
+          [3, 1, 0],
+          TileState.IDLE,
+          tileUrl,
+          { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
+          tileLoadFn,
+        );
 
-      const img = mockTile.getImage();
-      expect(img).toBeInstanceOf(HTMLImageElement);
+        const img = mockTile.getImage();
+        expect(img).toBeInstanceOf(HTMLImageElement);
+        if (!(img instanceof HTMLImageElement)) {
+          throw new Error('Expected mockTile image to be an instance of HTMLImageElement');
+        }
 
-      // Destroy component fixture
-      fixture.destroy();
+        mockTile.load();
 
-      expect(mockTile.getState()).toBe(TileState.EMPTY);
+        const activeLoads: Set<{ controller: AbortController; tile: unknown }> = Reflect.get(
+          component,
+          'activeTileLoads',
+        );
+        ownedLoadRecord = Array.from(activeLoads).find((l) => l.tile === mockTile) ?? null;
 
-      // Late error on destroyed component's image element
-      if (img instanceof HTMLImageElement) {
+        expect(mockTile.getState()).toBe(TileState.LOADING);
+        expect(globalThis.fetch).toHaveBeenCalledWith(tileUrl, expect.anything());
+        expect(ownedLoadRecord).toBeTruthy();
+        expect(ownedLoadRecord?.controller.signal.aborted).toBe(false);
+
+        fixture.destroy();
+        isFixtureDestroyed = true;
+
+        expect(ownedLoadRecord?.controller.signal.aborted).toBe(true);
+        expect(mockTile.getState()).toBe(TileState.EMPTY);
+
         img.dispatchEvent(new Event('error'));
+        expect(mockTile.getState()).toBe(TileState.EMPTY);
+
+        isTerminalArmActive = true;
+        const terminalWaiter = new Promise<void>((resolve) => {
+          resolveTerminalWaiter = resolve;
+        });
+
+        Reflect.set(
+          component,
+          'settleAndDisposeTileLoad',
+          function (this: unknown, load: unknown, markError: boolean) {
+            originalSettleMethod.call(this, load, markError);
+            if (isTerminalArmActive && load === ownedLoadRecord) {
+              isTerminalObserved = true;
+              if (resolveTerminalWaiter) {
+                resolveTerminalWaiter();
+              }
+            }
+          },
+        );
+
+        resolveFetch(new Response(cachedTile256Blob));
+
+        let timeoutId: ReturnType<typeof setTimeout> | null = null;
+        let timeoutReject!: (err: Error) => void;
+        const timeoutGuard = new Promise<never>((_, reject) => {
+          timeoutReject = reject;
+        });
+        timeoutId = setTimeout(() => {
+          timeoutReject(
+            new Error('Timed out waiting for owned tile terminal settlement (ngOnDestroy)'),
+          );
+        }, 10000);
+
+        try {
+          await Promise.race([terminalWaiter, timeoutGuard]);
+        } finally {
+          if (timeoutId) {
+            clearTimeout(timeoutId);
+          }
+        }
+
+        expect(mockTile.getState()).toBe(TileState.EMPTY);
+      } catch (err) {
+        hasPrimaryError = true;
+        primaryError = err;
+      } finally {
+        try {
+          if (!isTerminalObserved) {
+            const activeLoads: Set<{ controller: AbortController; tile: unknown }> | undefined =
+              Reflect.get(component, 'activeTileLoads');
+            const ownedFromActive =
+              mockTile && activeLoads
+                ? (Array.from(activeLoads).find((l) => l.tile === mockTile) ?? null)
+                : null;
+            const targetLoad = ownedFromActive ?? ownedLoadRecord;
+
+            if (!isFixtureDestroyed) {
+              fixture.destroy();
+              isFixtureDestroyed = true;
+            }
+
+            if (targetLoad) {
+              let failureResolve: (() => void) | null = null;
+              const failureTerminalWaiter = new Promise<void>((resolve) => {
+                failureResolve = resolve;
+              });
+
+              Reflect.set(
+                component,
+                'settleAndDisposeTileLoad',
+                function (this: unknown, load: unknown, markError: boolean) {
+                  originalSettleMethod.call(this, load, markError);
+                  if (load === targetLoad) {
+                    isTerminalObserved = true;
+                    if (failureResolve) {
+                      failureResolve();
+                    }
+                  }
+                },
+              );
+
+              if (!isFetchReleased) {
+                resolveFetch(new Response(cachedTile256Blob));
+              }
+
+              let failureTimeoutId: ReturnType<typeof setTimeout> | null = null;
+              const failureTimeoutGuard = new Promise<never>((_, reject) => {
+                failureTimeoutId = setTimeout(() => {
+                  reject(
+                    new Error(
+                      'Timed out waiting for terminal settlement in failure cleanup (ngOnDestroy)',
+                    ),
+                  );
+                }, 5000);
+              });
+
+              try {
+                await Promise.race([failureTerminalWaiter, failureTimeoutGuard]);
+              } finally {
+                if (failureTimeoutId) {
+                  clearTimeout(failureTimeoutId);
+                }
+              }
+            } else if (!isFetchReleased) {
+              resolveFetch(new Response(cachedTile256Blob));
+            }
+          }
+        } catch (cleanupErr) {
+          hasCleanupError = true;
+          cleanupError = cleanupErr;
+        } finally {
+          Reflect.set(component, 'settleAndDisposeTileLoad', originalSettleMethod);
+          globalThis.fetch = baseFetch;
+        }
       }
 
-      expect(mockTile.getState()).toBe(TileState.EMPTY);
+      rethrowCombinedErrors(hasPrimaryError, primaryError, hasCleanupError, cleanupError);
     });
 
     it('should discard late fetch error from previous generation without setting tileError', async () => {
+      const staleTileUrl = `https://api.maptiler.com/tiles/satellite-v2/3/2/0.jpg?key=${FAKE_MAPTILER_KEY}`;
+      let isFetchReleased = false;
+      let isTerminalObserved = false;
+      let hasPrimaryError = false;
+      let primaryError: unknown = undefined;
+      let hasCleanupError = false;
+      let cleanupError: unknown = undefined;
+      let unhandledFirstFetchError: unknown = undefined;
       let rejectFirstFetch!: (err: Error) => void;
       const firstFetchPromise = new Promise<Response>((_, reject) => {
-        rejectFirstFetch = reject;
+        rejectFirstFetch = (err) => {
+          if (!isFetchReleased) {
+            isFetchReleased = true;
+            reject(err);
+          }
+        };
       });
 
-      globalThis.fetch = vi.fn().mockImplementation((url: string) => {
-        if (url.includes('3/2/0.png')) {
-          return firstFetchPromise;
+      firstFetchPromise.catch((err: unknown) => {
+        unhandledFirstFetchError = err;
+      });
+
+      const baseFetch = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === staleTileUrl) {
+            return firstFetchPromise;
+          }
+          return baseFetch(url, init);
+        });
+
+      const originalSettleMethod = Reflect.get(component, 'settleAndDisposeTileLoad');
+      let resolveTerminalWaiter: (() => void) | null = null;
+      let isTerminalArmActive = false;
+      let mockTile: ImageTile | null = null;
+      let ownedLoadRecord: { controller: AbortController; tile: unknown } | null = null;
+
+      try {
+        component.confirmTilePrivacy();
+        const tileLayer = await waitForTileLayerAttached();
+        const source = tileLayer.getSource();
+        if (!source) {
+          throw new Error('Expected XYZ source on tileLayer');
         }
-        return Promise.resolve(new Response(new Blob(['new-img'])));
-      });
+        const tileLoadFn = source.getTileLoadFunction();
 
-      component.confirmTilePrivacy();
-      fixture.detectChanges();
+        mockTile = new ImageTile(
+          [3, 2, 0],
+          TileState.IDLE,
+          staleTileUrl,
+          { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
+          tileLoadFn,
+        );
 
-      const tileLayer = Reflect.get(component, 'tileLayer');
-      const source = tileLayer.getSource();
-      const tileLoadFn = source.getTileLoadFunction();
+        const img = mockTile.getImage();
+        expect(img).toBeInstanceOf(HTMLImageElement);
+        if (!(img instanceof HTMLImageElement)) {
+          throw new Error('Expected mockTile image to be an instance of HTMLImageElement');
+        }
 
-      const mockTile = new ImageTile(
-        [3, 2, 0],
-        TileState.IDLE,
-        'https://a.tile.opentopomap.org/3/2/0.png',
-        { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
-        tileLoadFn,
-      );
-      mockTile.load();
+        mockTile.load();
 
-      // Rapidly toggle OFF and ON (advancing generation)
-      component.toggleTiles(); // OFF -> gen 2
-      component.toggleTiles(); // ON -> gen 3
-      fixture.detectChanges();
+        const activeLoads: Set<{ controller: AbortController; tile: unknown }> = Reflect.get(
+          component,
+          'activeTileLoads',
+        );
+        ownedLoadRecord = Array.from(activeLoads).find((l) => l.tile === mockTile) ?? null;
 
-      // Now reject the old fetch with a late error
-      rejectFirstFetch(new Error('Late network failure'));
-      await new Promise((r) => setTimeout(r, 10));
+        expect(mockTile.getState()).toBe(TileState.LOADING);
+        expect(globalThis.fetch).toHaveBeenCalledWith(staleTileUrl, expect.anything());
+        expect(ownedLoadRecord).toBeTruthy();
+        expect(ownedLoadRecord?.controller.signal.aborted).toBe(false);
 
-      expect(component.tileError()).toBe(false);
-      expect(mockTile.getState()).toBe(TileState.EMPTY);
+        component.toggleTiles();
+        component.toggleTiles();
+        await waitForTileLayerAttached();
+
+        expect(ownedLoadRecord?.controller.signal.aborted).toBe(true);
+
+        isTerminalArmActive = true;
+        const terminalWaiter = new Promise<void>((resolve) => {
+          resolveTerminalWaiter = resolve;
+        });
+
+        Reflect.set(
+          component,
+          'settleAndDisposeTileLoad',
+          function (this: unknown, load: unknown, markError: boolean) {
+            originalSettleMethod.call(this, load, markError);
+            if (isTerminalArmActive && load === ownedLoadRecord) {
+              isTerminalObserved = true;
+              if (resolveTerminalWaiter) {
+                resolveTerminalWaiter();
+              }
+            }
+          },
+        );
+
+        rejectFirstFetch(new Error('Late network failure'));
+
+        let timeoutId: ReturnType<typeof setTimeout> | null = null;
+        let timeoutReject!: (err: Error) => void;
+        const timeoutGuard = new Promise<never>((_, reject) => {
+          timeoutReject = reject;
+        });
+        timeoutId = setTimeout(() => {
+          timeoutReject(
+            new Error('Timed out waiting for owned tile terminal settlement (stale rejection)'),
+          );
+        }, 10000);
+
+        try {
+          await Promise.race([terminalWaiter, timeoutGuard]);
+        } finally {
+          if (timeoutId) {
+            clearTimeout(timeoutId);
+          }
+        }
+
+        expect(component.tileError()).toBe(false);
+        expect(mockTile.getState()).toBe(TileState.EMPTY);
+        expect(unhandledFirstFetchError).toBeInstanceOf(Error);
+      } catch (err) {
+        hasPrimaryError = true;
+        primaryError = err;
+      } finally {
+        try {
+          if (!isTerminalObserved) {
+            const activeLoads: Set<{ controller: AbortController; tile: unknown }> | undefined =
+              Reflect.get(component, 'activeTileLoads');
+            const ownedFromActive =
+              mockTile && activeLoads
+                ? (Array.from(activeLoads).find((l) => l.tile === mockTile) ?? null)
+                : null;
+            const targetLoad = ownedFromActive ?? ownedLoadRecord;
+
+            if (targetLoad && !targetLoad.controller.signal.aborted) {
+              component.toggleTiles();
+              fixture.detectChanges();
+            }
+
+            if (targetLoad) {
+              let failureResolve: (() => void) | null = null;
+              const failureTerminalWaiter = new Promise<void>((resolve) => {
+                failureResolve = resolve;
+              });
+
+              Reflect.set(
+                component,
+                'settleAndDisposeTileLoad',
+                function (this: unknown, load: unknown, markError: boolean) {
+                  originalSettleMethod.call(this, load, markError);
+                  if (load === targetLoad) {
+                    isTerminalObserved = true;
+                    if (failureResolve) {
+                      failureResolve();
+                    }
+                  }
+                },
+              );
+
+              if (!isFetchReleased) {
+                rejectFirstFetch(new Error('Cleanup rejection'));
+              }
+
+              let failureTimeoutId: ReturnType<typeof setTimeout> | null = null;
+              const failureTimeoutGuard = new Promise<never>((_, reject) => {
+                failureTimeoutId = setTimeout(() => {
+                  reject(
+                    new Error(
+                      'Timed out waiting for terminal settlement in failure cleanup (stale rejection)',
+                    ),
+                  );
+                }, 5000);
+              });
+
+              try {
+                await Promise.race([failureTerminalWaiter, failureTimeoutGuard]);
+              } finally {
+                if (failureTimeoutId) {
+                  clearTimeout(failureTimeoutId);
+                }
+              }
+            } else if (!isFetchReleased) {
+              rejectFirstFetch(new Error('Cleanup rejection'));
+            }
+          }
+        } catch (cleanupErr) {
+          hasCleanupError = true;
+          cleanupError = cleanupErr;
+        } finally {
+          Reflect.set(component, 'settleAndDisposeTileLoad', originalSettleMethod);
+          globalThis.fetch = baseFetch;
+        }
+      }
+
+      rethrowCombinedErrors(hasPrimaryError, primaryError, hasCleanupError, cleanupError);
     });
 
-    it('should configure XYZ source with OpenTopoMap endpoint, maxZoom 17, and preserve View center/zoom without adding maxZoom 19', () => {
+    it('should configure XYZ source with TileJSON-verified maxZoom 20, tileSize 256, and preserve View center/zoom', async () => {
       const map = Reflect.get(component, 'mapInstance');
       const view = map.getView();
       const initialCenter = view.getCenter();
       const initialZoom = view.getZoom();
 
-      // View must not have maxZoom configured (defaults to 28 in OpenLayers)
       expect(view.getMaxZoom()).toBeGreaterThanOrEqual(28);
 
       componentRef.setInput('coordinates', validPolygonCoords);
       fixture.detectChanges();
 
       component.confirmTilePrivacy();
-      fixture.detectChanges();
-
-      const tileLayer = Reflect.get(component, 'tileLayer');
-      expect(tileLayer).toBeTruthy();
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
       expect(source).toBeInstanceOf(XYZ);
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
 
-      // Verify maxZoom 17 on XYZ source tilegrid
       const tileGrid = source.getTileGrid();
       expect(tileGrid).toBeTruthy();
-      expect(tileGrid?.getMaxZoom()).toBe(17);
+      expect(tileGrid?.getMaxZoom()).toBe(20);
+      expect(tileGrid?.getTileSize(0)).toBe(256);
 
-      // Verify endpoint template
       const urls = source.getUrls();
-      expect(urls).toEqual(['https://a.tile.opentopomap.org/{z}/{x}/{y}.png']);
+      expect(urls).toEqual([DEFAULT_TILE_TEMPLATE]);
 
-      // Verify View center, resolution, and zoom remain identical after enabling tiles
       expect(view.getCenter()).toEqual(initialCenter);
       expect(view.getZoom()).toBe(initialZoom);
 
-      // Verify user zoom beyond level 17 (e.g. level 18 and 19) updates View resolution normally,
-      // while XYZ source tilegrid clamps tile resolution level to maxZoom 17 (returning z = 17 for overzoom)
-      view.setZoom(18);
-      expect(view.getZoom()).toBe(18);
-      const res18 = view.getResolution();
-      expect(res18).toBeDefined();
-      const tileZ18 = tileGrid?.getZForResolution(res18 ?? 1);
-      expect(tileZ18).toBe(17);
+      view.setZoom(22);
+      expect(view.getZoom()).toBe(22);
+      const res22 = view.getResolution();
+      expect(res22).toBeDefined();
+      const tileZ22 = tileGrid?.getZForResolution(res22 ?? 1);
+      expect(tileZ22).toBe(20);
 
-      view.setZoom(19);
-      expect(view.getZoom()).toBe(19);
-      const res19 = view.getResolution();
-      expect(res19).toBeDefined();
-      const tileZ19 = tileGrid?.getZForResolution(res19 ?? 1);
-      expect(tileZ19).toBe(17);
-
-      // Clamped tile coordinates at overzoom level 18/19 produce valid maxZoom 17 tile URLs
-      const tileCoordAt18 = tileGrid?.getTileCoordForCoordAndZ(
+      const tileCoordAt22 = tileGrid?.getTileCoordForCoordAndZ(
         initialCenter ?? [0, 0],
-        tileZ18 ?? 17,
+        tileZ22 ?? 20,
       );
-      expect(tileCoordAt18?.[0]).toBe(17);
+      expect(tileCoordAt22?.[0]).toBe(20);
       const tileUrlFn = source.getTileUrlFunction();
-      const resolvedUrl = tileUrlFn(tileCoordAt18 ?? [17, 0, 0], 1, view.getProjection());
-      expect(resolvedUrl).toMatch(/^https:\/\/a\.tile\.opentopomap\.org\/17\/\d+\/\d+\.png$/);
+      const resolvedUrl = tileUrlFn(tileCoordAt22 ?? [20, 0, 0], 1, view.getProjection());
+      expect(resolvedUrl).toBe(
+        `https://api.maptiler.com/tiles/satellite-v2/20/${tileCoordAt22?.[1]}/${tileCoordAt22?.[2]}.jpg?key=${FAKE_MAPTILER_KEY}`,
+      );
 
-      // Polygon geometry and draft coordinates remain completely unmodified by zooming
       expect(component.coordinates()).toEqual(validPolygonCoords);
     });
 
-    it('should strictly reject URLs violating host guard, settling tile to EMPTY and disposing without network fetch', () => {
+    it('should strictly reject URLs violating MapTiler guard, settling tile to EMPTY and disposing without network fetch', async () => {
       component.confirmTilePrivacy();
-      fixture.detectChanges();
-
-      const tileLayer = Reflect.get(component, 'tileLayer');
+      const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
       const tileLoadFn = source.getTileLoadFunction();
 
       const invalidUrls = [
-        'http://a.tile.opentopomap.org/0/0/0.png', // Non-https
-        'https://b.tile.opentopomap.org/0/0/0.png', // Subdomain b
-        'https://c.tile.opentopomap.org/0/0/0.png', // Subdomain c
-        'https://tile.openstreetmap.org/0/0/0.png', // OSM fallback
-        'https://a.tile.opentopomap.org.attacker.com/0/0/0.png', // Hostname prefix attack
-        'https://user:pass@a.tile.opentopomap.org/0/0/0.png', // Userinfo/credentials
-        'https://a.tile.opentopomap.org:8080/0/0/0.png', // Non-standard port
-        'https://a.tile.opentopomap.org/invalid.png', // Non-matching path
-        'https://a.tile.opentopomap.org/0/0/0.jpg', // Non-png extension
-        'not-a-valid-url', // Malformed URL
+        `http://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://other.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com/tiles/streets-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://user:pass@api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com:8080/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        'https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=wrong-key',
+        `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}&key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}&token=leak`,
+        `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}#frag`,
+        `https://api.maptiler.com/tiles/satellite-v2/1/2/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        `https://api.maptiler.com/tiles/satellite-v2/0/0/0.png?key=${FAKE_MAPTILER_KEY}`,
+        'not-a-valid-url',
       ];
 
       for (const badUrl of invalidUrls) {
@@ -1628,12 +2492,12 @@ describe('MapEditorComponent', () => {
         );
         mockTile.load();
 
-        expect(mockTile.getState()).toBe(TileState.EMPTY);
-        expect(fetchHistory.length).toBe(fetchCountBefore);
+        expect(mockTile.getState(), badUrl).toBe(TileState.EMPTY);
+        expect(fetchHistory.length, badUrl).toBe(fetchCountBefore);
       }
     });
 
-    it('should disclose OpenTopoMap details, unverified retention, no SLA, deprecated raster format, and navigate focus on Tab without closing', () => {
+    it('should disclose MapTiler Satellite details, IP/key/Origin/Referer/XYZ exposure, third-party policy, visual reference caveat, and navigate focus on Tab without closing', () => {
       const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
       toggleBtn.click();
       fixture.detectChanges();
@@ -1642,32 +2506,848 @@ describe('MapEditorComponent', () => {
       expect(dialogEl).toBeTruthy();
       const text = dialogEl?.textContent ?? '';
 
-      // Required disclosure elements
-      expect(text).toContain('OpenTopoMap');
+      expect(text).toContain('MapTiler');
+      expect(text).toContain('api.maptiler.com');
       expect(text).toMatch(/IP address|địa chỉ IP/);
+      expect(text).toMatch(/Origin\/Referer/);
       expect(text).toMatch(/viewport tile coordinates|tọa độ ô bản đồ vùng xem/);
-      expect(text).toMatch(/approximate viewing area|vùng đang xem ước tính/);
+      expect(text).toMatch(/approximate viewing area|khu vực đang xem ước tính/);
       expect(text).toMatch(
         /Only enable for non-sensitive locations|Chỉ bật tại vị trí không nhạy cảm/,
       );
-      expect(text).toMatch(/best-effort|nỗ lực tối đa/);
-      expect(text).toMatch(/SLA|cam kết chất lượng/);
-      expect(text).toMatch(/unverified|chưa được xác minh/);
-      expect(text).toMatch(/deprecated|ngừng phát triển/);
+      expect(text).toMatch(/visual reference|tham khảo trực quan/);
 
-      // Required HTTPS documentation and credits links
       const dialogLinks: HTMLAnchorElement[] = Array.from(dialogEl?.querySelectorAll('a') ?? []);
       const hrefs = dialogLinks.map((a) => a.getAttribute('href'));
-      expect(hrefs).toContain('https://opentopomap.org/about');
-      expect(hrefs).toContain('https://opentopomap.org/credits');
+      expect(hrefs).toContain('https://www.maptiler.com/privacy-policy/');
+      expect(hrefs).toContain('https://www.maptiler.com/copyright/');
 
-      // Tab navigation: pressing Tab moves focus within dialog without closing it
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
       fixture.detectChanges();
 
       expect(component.showTilePrivacyNotice()).toBe(true);
       expect(component.isTilesEnabled()).toBe(false);
       expect(fetchHistory.length).toBe(0);
+    });
+
+    it('should handle absent, invalid, and error MapConfigService states with non-blocking Retry banner, 0 external requests, and intact vector editing', async () => {
+      const mapConfigService = TestBed.inject(MapConfigService);
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      const baseFetch = globalThis.fetch;
+      let nextConfigResponse: () => Promise<Response> = () =>
+        Promise.resolve(new Response('Not Found', { status: 404 }));
+
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          fetchHistory.push({ url: urlStr, init });
+          if (urlStr === '/config/map-config.json') {
+            return nextConfigResponse();
+          }
+          return baseFetch(url, init);
+        });
+
+      await mapConfigService.reload();
+      fixture.detectChanges();
+      fetchHistory = [];
+
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const toggleBtn = hostEl.querySelector<HTMLButtonElement>('.map-tiles-dock button');
+      toggleBtn?.click();
+      fixture.detectChanges();
+
+      expect(component.showTileConfigBanner()).toBe(true);
+      expect(component.showTilePrivacyNotice()).toBe(false);
+      expect(component.isTilesEnabled()).toBe(false);
+      expect(getExternalRequests().length).toBe(0);
+      expect(component.coordinates()).toEqual(validPolygonCoords);
+
+      // Click Retry configuration while config returns loaded key -> hides banner, does NOT auto-enable tiles
+      nextConfigResponse = () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ maptilerApiKey: FAKE_MAPTILER_KEY }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+
+      const retryBtn = hostEl.querySelector<HTMLButtonElement>(
+        '[data-testid="tile-config-retry-btn"]',
+      );
+      expect(retryBtn).toBeTruthy();
+      retryBtn?.click();
+      await vi.waitFor(() => expect(mapConfigService.configState()).toBe('loaded'));
+      fixture.detectChanges();
+
+      expect(component.showTileConfigBanner()).toBe(false);
+      expect(component.isTilesEnabled()).toBe(false);
+      expect(getExternalRequests().length).toBe(0);
+
+      // Invalid config state also shows Retry banner and keeps 0 external requests
+      nextConfigResponse = () =>
+        Promise.resolve(
+          new Response('{bad', {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      await mapConfigService.reload();
+      fixture.detectChanges();
+      toggleBtn?.click();
+      fixture.detectChanges();
+      expect(mapConfigService.configState()).toBe('invalid');
+      expect(component.showTileConfigBanner()).toBe(true);
+      expect(getExternalRequests().length).toBe(0);
+
+      // Error config state also shows Retry banner and keeps 0 external requests
+      nextConfigResponse = () => Promise.resolve(new Response('ERR', { status: 503 }));
+      await mapConfigService.reload();
+      fixture.detectChanges();
+      toggleBtn?.click();
+      fixture.detectChanges();
+      expect(mapConfigService.configState()).toBe('error');
+      expect(component.showTileConfigBanner()).toBe(true);
+      expect(getExternalRequests().length).toBe(0);
+    });
+
+    it('should revoke MapTiler consent, close dialog, detach layer, and abort pending requests when configEpoch changes', async () => {
+      const mapConfigService = TestBed.inject(MapConfigService);
+      component.confirmTilePrivacy();
+      const tileLayer = await waitForTileLayerAttached();
+      expect(component.hasConsentedMaptilerSatellite()).toBe(true);
+      expect(component.isTilesEnabled()).toBe(true);
+
+      const activeLoads: Set<{ controller: AbortController }> = Reflect.get(
+        component,
+        'activeTileLoads',
+      );
+      await vi.waitFor(() => expect(activeLoads.size).toBe(0));
+
+      const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
+      const tileLoadFn = source.getTileLoadFunction();
+      const mockTile = new ImageTile(
+        [1, 0, 0],
+        TileState.IDLE,
+        `https://api.maptiler.com/tiles/satellite-v2/1/0/0.jpg?key=${FAKE_MAPTILER_KEY}`,
+        { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
+        tileLoadFn,
+      );
+      mockTile.load();
+
+      const loadRecord = Array.from(activeLoads)[0];
+      expect(loadRecord.controller.signal.aborted).toBe(false);
+
+      // Reload configuration with a rotated key -> configEpoch increments and revokes consent immediately
+      const baseFetch = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === '/config/map-config.json') {
+            return Promise.resolve(
+              new Response(JSON.stringify({ maptilerApiKey: 'rotated_fake_key_999' }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              }),
+            );
+          }
+          return baseFetch(url, init);
+        });
+
+      await mapConfigService.reload();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.hasConsentedMaptilerSatellite()).toBe(false);
+      expect(component.isTilesEnabled()).toBe(false);
+      expect(component.showTilePrivacyNotice()).toBe(false);
+      expect(Reflect.get(component, 'tileLayer')).toBeNull();
+      expect(loadRecord.controller.signal.aborted).toBe(true);
+      expect(fixture.nativeElement.querySelector('.map-attribution')).toBeNull();
+    });
+
+    it('should probe exactly one root tile when TileJSON omits tileSize and configure XYZ with probed 512x512 dimension', async () => {
+      const probeUrl = `https://api.maptiler.com/tiles/satellite-v2/1/0/0.png?key=${FAKE_MAPTILER_KEY}`;
+      const baseFetch = globalThis.fetch;
+      const recordedProbeUrls: string[] = [];
+
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          fetchHistory.push({ url: urlStr, init });
+          if (urlStr === DEFAULT_TILEJSON_URL) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  tiles: [
+                    `https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}.png?key=${FAKE_MAPTILER_KEY}`,
+                  ],
+                  minzoom: 1,
+                  maxzoom: 19,
+                  attribution: DEFAULT_ATTRIBUTION_HTML,
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+              ),
+            );
+          }
+          if (urlStr === probeUrl) {
+            recordedProbeUrls.push(urlStr);
+            return Promise.resolve(
+              new Response(cachedTile512Blob, {
+                status: 200,
+                headers: { 'Content-Type': 'image/png' },
+              }),
+            );
+          }
+          return baseFetch(url, init);
+        });
+
+      component.confirmTilePrivacy();
+      const tileLayer = await waitForTileLayerAttached();
+      const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
+
+      expect(recordedProbeUrls).toEqual([probeUrl]);
+      const tileGrid = source.getTileGrid();
+      expect(tileGrid?.getMinZoom()).toBe(1);
+      expect(tileGrid?.getMaxZoom()).toBe(19);
+      expect(tileGrid?.getTileSize(1)).toBe(512);
+    });
+
+    it('should fail closed without attaching layer when TileJSON is invalid, lacks bounds/attribution, returns 403, or probe image dimensions are unsupported', async () => {
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      const invalidPayloads: unknown[] = [
+        { tiles: [DEFAULT_TILE_TEMPLATE], maxzoom: 20, attribution: DEFAULT_ATTRIBUTION_HTML }, // missing minzoom
+        { tiles: [DEFAULT_TILE_TEMPLATE], minzoom: 0, attribution: DEFAULT_ATTRIBUTION_HTML }, // missing maxzoom
+        { tiles: [DEFAULT_TILE_TEMPLATE], minzoom: 0, maxzoom: 20, attribution: '' }, // empty attribution
+        {
+          tiles: [DEFAULT_TILE_TEMPLATE],
+          minzoom: 0,
+          maxzoom: 20,
+          tileSize: 128,
+          attribution: DEFAULT_ATTRIBUTION_HTML,
+        }, // invalid tileSize
+      ];
+
+      for (const payload of invalidPayloads) {
+        component.tileError.set(false);
+        const baseFetch = globalThis.fetch;
+        globalThis.fetch = vi
+          .fn()
+          .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+            const urlStr =
+              typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+            if (urlStr === DEFAULT_TILEJSON_URL) {
+              return Promise.resolve(
+                new Response(JSON.stringify(payload), {
+                  status: 200,
+                  headers: { 'Content-Type': 'application/json' },
+                }),
+              );
+            }
+            return baseFetch(url, init);
+          });
+
+        component.confirmTilePrivacy();
+        await waitForTileErrorSet();
+        expect(component.tileError()).toBe(true);
+        expect(Reflect.get(component, 'tileLayer')).toBeNull();
+        expect(component.coordinates()).toEqual(validPolygonCoords);
+
+        component.toggleTiles();
+        fixture.detectChanges();
+        globalThis.fetch = baseFetch;
+      }
+
+      // Probe returns 1x1 image (mismatching 256/512) -> fail closed
+      component.tileError.set(false);
+      const baseFetch = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === DEFAULT_TILEJSON_URL) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  tiles: [DEFAULT_TILE_TEMPLATE],
+                  minzoom: 0,
+                  maxzoom: 20,
+                  attribution: DEFAULT_ATTRIBUTION_HTML,
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+              ),
+            );
+          }
+          if (
+            urlStr ===
+            `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`
+          ) {
+            return Promise.resolve(
+              new Response(createValidPngBlob(), {
+                status: 200,
+                headers: { 'Content-Type': 'image/png' },
+              }),
+            );
+          }
+          return baseFetch(url, init);
+        });
+
+      component.confirmTilePrivacy();
+      await waitForTileErrorSet();
+      expect(component.tileError()).toBe(true);
+      expect(Reflect.get(component, 'tileLayer')).toBeNull();
+    });
+
+    it('should fail closed on runtime tile dimension mismatch in img.onload (1x1 vs verified 256x256), revoking Object URL and setting tileError', async () => {
+      const tileUrl = `https://api.maptiler.com/tiles/satellite-v2/2/0/0.jpg?key=${FAKE_MAPTILER_KEY}`;
+      const baseFetch = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === tileUrl) {
+            return Promise.resolve(
+              new Response(createValidPngBlob(), {
+                status: 200,
+                headers: { 'Content-Type': 'image/png' },
+              }),
+            );
+          }
+          return baseFetch(url, init);
+        });
+
+      component.confirmTilePrivacy();
+      const tileLayer = await waitForTileLayerAttached();
+      const source = tileLayer.getSource();
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
+      const tileLoadFn = source.getTileLoadFunction();
+
+      const mockTile = new ImageTile(
+        [2, 0, 0],
+        TileState.IDLE,
+        tileUrl,
+        { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
+        tileLoadFn,
+      );
+      mockTile.load();
+
+      await waitForTileErrorSet();
+      expect(component.tileError()).toBe(true);
+      expect(mockTile.getState()).toBe(TileState.ERROR);
+    });
+
+    it('should abort pending TileJSON metadata fetch on toggle OFF and ngOnDestroy without setting tileError for stale completions', async () => {
+      let metadataSignal: AbortSignal | undefined;
+      let resolveMetadata!: (res: Response) => void;
+      const baseFetch = globalThis.fetch;
+
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === DEFAULT_TILEJSON_URL) {
+            metadataSignal = init?.signal ?? undefined;
+            return new Promise<Response>((resolve) => {
+              resolveMetadata = resolve;
+            });
+          }
+          return baseFetch(url, init);
+        });
+
+      component.confirmTilePrivacy();
+      fixture.detectChanges();
+      expect(metadataSignal?.aborted).toBe(false);
+
+      component.toggleTiles();
+      fixture.detectChanges();
+      expect(metadataSignal?.aborted).toBe(true);
+
+      resolveMetadata(
+        new Response(
+          JSON.stringify({
+            tiles: [DEFAULT_TILE_TEMPLATE],
+            minzoom: 0,
+            maxzoom: 20,
+            tileSize: 256,
+            attribution: DEFAULT_ATTRIBUTION_HTML,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+      await new Promise((r) => setTimeout(r, 20));
+      expect(component.tileError()).toBe(false);
+      expect(Reflect.get(component, 'tileLayer')).toBeNull();
+    });
+
+    it('should safely parse attribution with DOMParser stripping XSS payloads and render via @for without innerHTML', async () => {
+      const baseFetch = globalThis.fetch;
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          if (urlStr === DEFAULT_TILEJSON_URL) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  tiles: [DEFAULT_TILE_TEMPLATE],
+                  minzoom: 0,
+                  maxzoom: 20,
+                  tileSize: 256,
+                  attribution:
+                    '<script>window.__xss=1</script><img src="https://evil.example/x.png" onerror="alert(1)">' +
+                    '<a href="javascript:alert(1)">Untrusted</a> Imagery Partner',
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+              ),
+            );
+          }
+          return baseFetch(url, init);
+        });
+
+      component.confirmTilePrivacy();
+      await waitForTileLayerAttached();
+
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const attrEl = hostEl.querySelector('.map-attribution');
+      if (!attrEl) {
+        throw new Error('Expected .map-attribution element');
+      }
+      expect(attrEl.querySelectorAll('script').length).toBe(0);
+      expect(
+        Array.from(attrEl.querySelectorAll('img')).every(
+          (img) => img.getAttribute('src') === '/assets/maptiler/maptiler-logo.svg',
+        ),
+      ).toBe(true);
+      const hrefs = Array.from(attrEl.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+      expect(hrefs.some((h) => typeof h === 'string' && h.startsWith('javascript:'))).toBe(false);
+      expect(hrefs).toContain('https://www.maptiler.com/');
+      expect(hrefs).toContain('https://www.maptiler.com/copyright/');
+      expect(hrefs).toContain('https://www.openstreetmap.org/copyright');
+      expect(attrEl.textContent).toContain('Untrusted Imagery Partner');
+    });
+
+    it('should preserve vector contrast and attribution/logo layout on local dark/light fixture across 1920x897 and 390x844', async () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      const viewports = [
+        { w: 1920, h: 897 },
+        { w: 390, h: 844 },
+      ];
+      for (const vp of viewports) {
+        await page.viewport(vp.w, vp.h);
+        if (!component.isTilesEnabled()) {
+          component.confirmTilePrivacy();
+          await waitForTileLayerAttached();
+        }
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const vectorLayer = component.getVectorLayer();
+        const features = vectorLayer?.getSource()?.getFeatures() ?? [];
+        expect(features.length).toBe(1);
+        const styleFn = vectorLayer?.getStyleFunction();
+        const styles = getStylesArray(styleFn?.(features[0], 1));
+        const strokeWidths = styles
+          .map((s) => s.getStroke()?.getWidth())
+          .filter((w): w is number => typeof w === 'number');
+        const strokeColors = styles.map((s) => s.getStroke()?.getColor());
+        // High-contrast white halo (width 5) + primary dark green (#15803d) remains enforced
+        expect(strokeWidths).toContain(5);
+        expect(strokeColors).toContain('#ffffff');
+        expect(strokeColors).toContain('#15803d');
+
+        const attrEl = fixture.nativeElement.querySelector('.map-attribution');
+        const canvasContainer = fixture.nativeElement.querySelector('.map-canvas-container');
+        expect(attrEl).toBeTruthy();
+        expect(canvasContainer).toBeTruthy();
+        expect(canvasContainer.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+          attrEl.getBoundingClientRect().top + 1,
+        );
+      }
+    });
+
+    it('Issue #59: should render privacy modal with appendTo="body" covering sticky topbar and sidebar with blocked pointer hits', async () => {
+      await page.viewport(1280, 800);
+      // 1. Setup production-equivalent shell layout in DOM with background interactive controls
+      const header = document.createElement('header');
+      header.className = 'layout-header layout-topbar sticky top-0 z-20';
+      header.style.cssText =
+        'position: sticky; top: 0; left: 0; width: 100vw; height: 80px; z-index: 20; background: rgba(255,0,0,0.5);';
+      const headerBtn = document.createElement('button');
+      headerBtn.id = 'test-header-action-btn';
+      headerBtn.textContent = 'Header Action';
+      headerBtn.style.cssText =
+        'position: absolute; top: 20px; left: 400px; width: 120px; height: 40px;';
+      let headerBtnClicks = 0;
+      headerBtn.addEventListener('click', () => headerBtnClicks++);
+      header.appendChild(headerBtn);
+
+      const aside = document.createElement('aside');
+      aside.className = 'layout-sidebar fixed inset-y-0 left-0 z-30';
+      aside.style.cssText =
+        'position: fixed; top: 0; bottom: 0; left: 0; width: 260px; z-index: 30; background: rgba(0,0,255,0.5);';
+      const asideBtn = document.createElement('button');
+      asideBtn.id = 'test-sidebar-action-btn';
+      asideBtn.textContent = 'Sidebar Action';
+      asideBtn.style.cssText =
+        'position: absolute; top: 300px; left: 40px; width: 120px; height: 40px;';
+      let asideBtnClicks = 0;
+      asideBtn.addEventListener('click', () => asideBtnClicks++);
+      aside.appendChild(asideBtn);
+
+      const isolateContainer = document.createElement('div');
+      isolateContainer.className = 'workspace-container isolate';
+      isolateContainer.style.cssText =
+        'isolation: isolate; position: relative; margin-top: 80px; margin-left: 260px; width: calc(100vw - 260px); height: calc(100vh - 80px);';
+
+      document.body.appendChild(header);
+      document.body.appendChild(aside);
+      document.body.appendChild(isolateContainer);
+
+      // Attach map-editor fixture nativeElement directly into the ancestor isolate container
+      const originalParent = fixture.nativeElement.parentElement;
+      isolateContainer.appendChild(fixture.nativeElement);
+      fixture.detectChanges();
+
+      try {
+        // 1. Prove background controls are clickable before modal is opened
+        await userEvent.click(headerBtn);
+        await userEvent.click(asideBtn);
+        expect(headerBtnClicks).toBe(1);
+        expect(asideBtnClicks).toBe(1);
+        headerBtnClicks = 0;
+        asideBtnClicks = 0;
+
+        // 2. Open Base Map Privacy Notice from the real trigger element using native interaction
+        const triggerBtn: HTMLButtonElement | null =
+          fixture.nativeElement.querySelector('.map-tiles-dock button');
+        expect(triggerBtn).toBeTruthy();
+        if (!triggerBtn) {
+          throw new Error('Trigger button not found');
+        }
+        triggerBtn.focus();
+        expect(document.activeElement).toBe(triggerBtn);
+
+        await userEvent.click(triggerBtn);
+        fixture.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        fixture.detectChanges();
+        expect(component.showTilePrivacyNotice()).toBe(true);
+
+        // 3. Verify dialog mask is appended to document.body and covers the viewport
+        const dialogMask = document.querySelector<HTMLElement>('.p-dialog-mask');
+        expect(dialogMask).toBeTruthy();
+        if (!dialogMask) {
+          throw new Error('dialogMask not found');
+        }
+        expect(dialogMask.parentElement).toBe(document.body);
+
+        let maskClicks = 0;
+        let lastClickTrusted = false;
+        const onMaskClick = (e: MouseEvent): void => {
+          maskClicks++;
+          lastClickTrusted = e.isTrusted;
+        };
+        dialogMask.addEventListener('click', onMaskClick);
+
+        const maskRect = dialogMask.getBoundingClientRect();
+        expect(maskRect.top).toBe(0);
+        expect(maskRect.left).toBe(0);
+        expect(maskRect.width).toBeGreaterThanOrEqual(window.innerWidth);
+        expect(maskRect.height).toBeGreaterThanOrEqual(window.innerHeight);
+
+        // 4. Hit-testing with document.elementFromPoint over topbar and sidebar coordinates
+        const headerRect = headerBtn.getBoundingClientRect();
+        const asideRect = asideBtn.getBoundingClientRect();
+        const hitTop = document.elementFromPoint(headerRect.left + 10, headerRect.top + 10);
+        const hitSide = document.elementFromPoint(asideRect.left + 10, asideRect.top + 10);
+
+        expect(hitTop).toBeTruthy();
+        expect(hitSide).toBeTruthy();
+        expect(dialogMask.contains(hitTop)).toBe(true);
+        expect(dialogMask.contains(hitSide)).toBe(true);
+        expect(header.contains(hitTop)).toBe(false);
+        expect(aside.contains(hitSide)).toBe(false);
+
+        // Native pointer clicks at topbar and sidebar coordinates hit the dialog mask and are blocked from background controls
+        const headerClickX = Math.round(headerRect.left + 10 - maskRect.left);
+        const headerClickY = Math.round(headerRect.top + 10 - maskRect.top);
+        const asideClickX = Math.round(asideRect.left + 10 - maskRect.left);
+        const asideClickY = Math.round(asideRect.top + 10 - maskRect.top);
+
+        await userEvent.click(dialogMask, { position: { x: headerClickX, y: headerClickY } });
+        expect(lastClickTrusted).toBe(true);
+        expect(headerBtnClicks).toBe(0);
+
+        await userEvent.click(dialogMask, { position: { x: asideClickX, y: asideClickY } });
+        expect(lastClickTrusted).toBe(true);
+        expect(asideBtnClicks).toBe(0);
+        expect(maskClicks).toBeGreaterThanOrEqual(2);
+        dialogMask.removeEventListener('click', onMaskClick);
+
+        // 5. Native Tab and Shift-Tab focus containment & trap testing
+        const dialogEl = document.querySelector<HTMLElement>('.p-dialog');
+        expect(dialogEl).toBeTruthy();
+        if (!dialogEl) {
+          throw new Error('Dialog element not found');
+        }
+
+        // Cycle through modal focusable elements with native Tab and Shift-Tab
+        // First, focus an element inside dialogEl
+        const firstFocusable = dialogEl.querySelector<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+        );
+        firstFocusable?.focus();
+        expect(dialogMask.contains(document.activeElement)).toBe(true);
+
+        for (let i = 0; i < 4; i++) {
+          await userEvent.tab();
+          expect(dialogMask.contains(document.activeElement)).toBe(true);
+          expect(header.contains(document.activeElement)).toBe(false);
+          expect(aside.contains(document.activeElement)).toBe(false);
+        }
+
+        for (let i = 0; i < 4; i++) {
+          await userEvent.tab({ shift: true });
+          expect(dialogMask.contains(document.activeElement)).toBe(true);
+          expect(header.contains(document.activeElement)).toBe(false);
+          expect(aside.contains(document.activeElement)).toBe(false);
+        }
+
+        // 6. Escape dismissal, settled lifecycle, and focus restoration to the trigger element
+        await userEvent.keyboard('{Escape}');
+        fixture.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        fixture.detectChanges();
+
+        expect(component.showTilePrivacyNotice()).toBe(false);
+        expect(component.isTilesEnabled()).toBe(false);
+        expect(document.activeElement).toBe(triggerBtn);
+        const maskAfterEscape = document.querySelector<HTMLElement>('.p-dialog-mask');
+        if (maskAfterEscape) {
+          expect(window.getComputedStyle(maskAfterEscape).display).toBe('none');
+        }
+
+        // 7. Re-open natively via trigger, dismiss via Dialog Close Button, settle lifecycle, and verify focus restoration
+        await userEvent.click(triggerBtn);
+        fixture.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        fixture.detectChanges();
+        expect(component.showTilePrivacyNotice()).toBe(true);
+
+        const closeBtn = document.querySelector<HTMLElement>(
+          '.p-dialog-header-close, .p-dialog-close-button, button[aria-label="Close"], .p-dialog-header-actions button',
+        );
+        expect(closeBtn).toBeTruthy();
+        if (!closeBtn) {
+          throw new Error('closeBtn not found');
+        }
+        await userEvent.click(closeBtn);
+        fixture.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        fixture.detectChanges();
+
+        expect(component.showTilePrivacyNotice()).toBe(false);
+        expect(component.isTilesEnabled()).toBe(false);
+        expect(document.activeElement).toBe(triggerBtn);
+        const maskAfterClose = document.querySelector<HTMLElement>('.p-dialog-mask');
+        if (maskAfterClose) {
+          expect(window.getComputedStyle(maskAfterClose).display).toBe('none');
+        }
+
+        // 8. Re-open natively via trigger, dismiss via Cancel Button, settle lifecycle, and verify focus restoration
+        await userEvent.click(triggerBtn);
+        fixture.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        fixture.detectChanges();
+        expect(component.showTilePrivacyNotice()).toBe(true);
+
+        const cancelBtn: HTMLButtonElement | null =
+          document.querySelector<HTMLButtonElement>(
+            '.p-dialog button[severity="secondary"], .p-dialog .p-button-secondary',
+          ) ?? null;
+        expect(cancelBtn).toBeTruthy();
+        if (!cancelBtn) {
+          throw new Error('cancelBtn not found');
+        }
+        await userEvent.click(cancelBtn);
+        fixture.detectChanges();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        fixture.detectChanges();
+
+        expect(component.showTilePrivacyNotice()).toBe(false);
+        expect(component.isTilesEnabled()).toBe(false);
+        expect(fetchHistory.length).toBe(0);
+        expect(document.activeElement).toBe(triggerBtn);
+
+        // 9. Verify trigger is immediately re-usable natively without leaks and background buttons work again
+        const maskAfterCancel = document.querySelector<HTMLElement>('.p-dialog-mask');
+        if (maskAfterCancel) {
+          expect(window.getComputedStyle(maskAfterCancel).display).toBe('none');
+        }
+
+        await userEvent.click(headerBtn);
+        expect(headerBtnClicks).toBe(1);
+        await userEvent.click(asideBtn);
+        expect(asideBtnClicks).toBe(1);
+      } finally {
+        if (originalParent) {
+          originalParent.appendChild(fixture.nativeElement);
+        }
+        header.remove();
+        aside.remove();
+        isolateContainer.remove();
+      }
+    });
+
+    it('should probe extensionless real MapTiler TileJSON payload (format=jpg, omitted tileSize), attach XYZ, load tile, and render attribution + logo', async () => {
+      const extensionlessTemplate = `https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}?key=${FAKE_MAPTILER_KEY}`;
+      const probeUrl = `https://api.maptiler.com/tiles/satellite-v2/0/0/0?key=${FAKE_MAPTILER_KEY}`;
+      const targetTileUrl = `https://api.maptiler.com/tiles/satellite-v2/2/1/1?key=${FAKE_MAPTILER_KEY}`;
+      const recordedProbeUrls: string[] = [];
+      const recordedTileUrls: string[] = [];
+      const baseFetch = globalThis.fetch;
+
+      globalThis.fetch = vi
+        .fn()
+        .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+          const urlStr =
+            typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+          fetchHistory.push({ url: urlStr, init });
+          if (urlStr === DEFAULT_TILEJSON_URL) {
+            return Promise.resolve(
+              new Response(
+                JSON.stringify({
+                  tiles: [extensionlessTemplate],
+                  minzoom: 0,
+                  maxzoom: 22,
+                  format: 'jpg',
+                  attribution: DEFAULT_ATTRIBUTION_HTML,
+                }),
+                { status: 200, headers: { 'Content-Type': 'application/json' } },
+              ),
+            );
+          }
+          if (urlStr === probeUrl) {
+            recordedProbeUrls.push(urlStr);
+            return Promise.resolve(
+              new Response(cachedTile256Blob, {
+                status: 200,
+                headers: { 'Content-Type': 'image/jpeg' },
+              }),
+            );
+          }
+          if (
+            urlStr.startsWith('https://api.maptiler.com/tiles/satellite-v2/') &&
+            urlStr.endsWith(`?key=${FAKE_MAPTILER_KEY}`)
+          ) {
+            recordedTileUrls.push(urlStr);
+            return Promise.resolve(
+              new Response(cachedTile256Blob, {
+                status: 200,
+                headers: { 'Content-Type': 'image/jpeg' },
+              }),
+            );
+          }
+          return baseFetch(url, init);
+        });
+
+      component.confirmTilePrivacy();
+      const tileLayer = await waitForTileLayerAttached();
+      const source = tileLayer.getSource();
+      expect(source).toBeInstanceOf(XYZ);
+      if (!source) {
+        throw new Error('Expected XYZ source on tileLayer');
+      }
+
+      expect(recordedProbeUrls).toEqual([probeUrl]);
+      const tileGrid = source.getTileGrid();
+      expect(tileGrid?.getMinZoom()).toBe(0);
+      expect(tileGrid?.getMaxZoom()).toBe(22);
+      expect(tileGrid?.getTileSize(0)).toBe(256);
+      expect(source.getUrls()).toEqual([extensionlessTemplate]);
+
+      const activeLoads: Set<unknown> = Reflect.get(component, 'activeTileLoads');
+      await vi.waitFor(() => expect(activeLoads.size).toBe(0));
+
+      const tileLoadFn = source.getTileLoadFunction();
+      const mockTile = new ImageTile(
+        [2, 1, 1],
+        TileState.IDLE,
+        targetTileUrl,
+        { crossOrigin: 'anonymous', referrerPolicy: 'origin' },
+        tileLoadFn,
+      );
+      const img = mockTile.getImage();
+      expect(img).toBeInstanceOf(HTMLImageElement);
+      if (!(img instanceof HTMLImageElement)) {
+        throw new Error('Expected mockTile image to be an instance of HTMLImageElement');
+      }
+
+      let loadHandler!: () => void;
+      let errorHandler!: () => void;
+      let timerId: ReturnType<typeof setTimeout> | null = null;
+      const decodedPromise = new Promise<void>((resolve, reject) => {
+        loadHandler = () => resolve();
+        errorHandler = () => reject(new Error('Extensionless tile image failed to decode'));
+        img.addEventListener('load', loadHandler, { once: true });
+        img.addEventListener('error', errorHandler, { once: true });
+        timerId = setTimeout(() => {
+          reject(new Error('Timed out waiting for extensionless tile decode'));
+        }, 10000);
+      });
+
+      try {
+        mockTile.load();
+        await decodedPromise;
+      } finally {
+        if (timerId !== null) {
+          clearTimeout(timerId);
+        }
+        img.removeEventListener('load', loadHandler);
+        img.removeEventListener('error', errorHandler);
+      }
+
+      expect(recordedTileUrls).toContain(targetTileUrl);
+      await vi.waitFor(() => expect(activeLoads.size).toBe(0));
+      expect(mockTile.getState()).toBe(TileState.LOADED);
+      expect(component.tileError()).toBe(false);
+
+      fixture.detectChanges();
+      const attrEl: HTMLElement | null = fixture.nativeElement.querySelector('.map-attribution');
+      expect(attrEl).toBeTruthy();
+      const hrefs = Array.from(attrEl?.querySelectorAll('a') ?? []).map((a) =>
+        a.getAttribute('href'),
+      );
+      expect(hrefs).toContain('https://www.maptiler.com/');
+      expect(hrefs).toContain('https://www.maptiler.com/copyright/');
+      expect(hrefs).toContain('https://www.openstreetmap.org/copyright');
+      const logoImg = attrEl?.querySelector('img');
+      expect(logoImg?.getAttribute('src')).toBe('/assets/maptiler/maptiler-logo.svg');
     });
   });
 
@@ -1805,6 +3485,914 @@ describe('MapEditorComponent', () => {
       }
       // Canvas feature geometry must be rolled back to preEditProjected
       expect(geom.getCoordinates()).toEqual(preEditCoords);
+    });
+
+    it('R41/R42: should omit closing duplicate in displayRingVertices for closed polygon rings while preserving full closure in model, disabling vertex removal at minimum 3, and preserving interior duplicates and row LineStrings', () => {
+      // 1. Closed exterior triangle with 4 positions [p0, p1, p2, p0]
+      const closedTriangle: PolygonCoordinates = [
+        [
+          [106.68, 10.77],
+          [106.69, 10.77],
+          [106.69, 10.78],
+          [106.68, 10.77],
+        ],
+      ];
+      componentRef.setInput('coordinates', closedTriangle);
+      componentRef.setInput('readOnly', false);
+      component.openPanel();
+      fixture.detectChanges();
+
+      // Display array omits duplicate closing point -> exactly 3 distinct rows
+      expect(component.displayRingVertices().length).toBe(3);
+      const rows = fixture.nativeElement.querySelectorAll('.panel-body table tbody tr');
+      expect(rows.length).toBe(3);
+
+      // Underlying coordinates remain closed with 4 positions
+      expect(component.coordinates()[0].length).toBe(4);
+
+      // Vertex removal buttons are disabled at minimum display 3 vertices
+      const removalButtons = fixture.nativeElement.querySelectorAll(
+        '.panel-body table tbody tr button[severity="danger"]',
+      );
+      expect(removalButtons.length).toBe(3);
+      removalButtons.forEach((btn: HTMLButtonElement) => {
+        expect(btn.disabled || btn.hasAttribute('disabled')).toBe(true);
+      });
+
+      // 2. Editing first vertex via actual DOM input control maintains closure on last position
+      const emittedClosureList: PolygonCoordinates[] = [];
+      component.coordinatesChange.subscribe((c) => {
+        emittedClosureList.push(c);
+      });
+
+      const firstLngInput = fixture.nativeElement.querySelector(
+        '.panel-body table tbody tr:first-child input',
+      );
+      expect(firstLngInput instanceof HTMLInputElement).toBe(true);
+      if (firstLngInput instanceof HTMLInputElement) {
+        firstLngInput.value = '106.685';
+        firstLngInput.dispatchEvent(new Event('change'));
+      }
+      fixture.detectChanges();
+
+      expect(emittedClosureList.length).toBeGreaterThan(0);
+      const latest = emittedClosureList[emittedClosureList.length - 1];
+      expect(latest.length).toBeGreaterThan(0);
+      const ring = latest[0];
+      expect(ring.length).toBe(4);
+      expect(ring[0][0]).toBe(106.685);
+      // Last vertex matches updated first vertex, preserving closure
+      expect(ring[3][0]).toBe(106.685);
+
+      // 3. Interior hole selected triangle: 4 model positions -> exactly 3 display rows
+      const polyWithHole: PolygonCoordinates = [
+        [
+          [106.6, 10.7],
+          [106.7, 10.7],
+          [106.7, 10.8],
+          [106.6, 10.8],
+          [106.6, 10.7],
+        ],
+        [
+          [106.62, 10.72],
+          [106.65, 10.72],
+          [106.65, 10.75],
+          [106.62, 10.72],
+        ],
+      ];
+      componentRef.setInput('coordinates', polyWithHole);
+      component.selectedRingIndex.set(1);
+      fixture.detectChanges();
+
+      expect(component.currentRingVertices().length).toBe(4);
+      expect(component.displayRingVertices().length).toBe(3);
+      const holeRows = fixture.nativeElement.querySelectorAll('.panel-body table tbody tr');
+      expect(holeRows.length).toBe(3);
+
+      const holeRemovalButtons = fixture.nativeElement.querySelectorAll(
+        '.panel-body table tbody tr button[severity="danger"]',
+      );
+      expect(holeRemovalButtons.length).toBe(3);
+      holeRemovalButtons.forEach((btn: HTMLButtonElement) => {
+        expect(btn.disabled || btn.hasAttribute('disabled')).toBe(true);
+      });
+
+      // 4. Interior duplicate position is not blanket deduped (only closing position omitted)
+      const ringWithInteriorDuplicate: PolygonCoordinates = [
+        [
+          [106.6, 10.7],
+          [106.65, 10.75],
+          [106.65, 10.75],
+          [106.7, 10.7],
+          [106.6, 10.7],
+        ],
+      ];
+      component.selectedRingIndex.set(0);
+      componentRef.setInput('coordinates', ringWithInteriorDuplicate);
+      fixture.detectChanges();
+
+      expect(component.coordinates()[0].length).toBe(5);
+      expect(component.displayRingVertices().length).toBe(4);
+      expect(component.displayRingVertices()[1]).toEqual([106.65, 10.75]);
+      expect(component.displayRingVertices()[2]).toEqual([106.65, 10.75]);
+
+      // 5. Open (unclosed) ring retains all positions in display without hiding last vertex
+      const unclosedRing: PolygonCoordinates = [
+        [
+          [106.68, 10.77],
+          [106.69, 10.77],
+          [106.69, 10.78],
+        ],
+      ];
+      componentRef.setInput('coordinates', unclosedRing);
+      fixture.detectChanges();
+
+      expect(component.displayRingVertices().length).toBe(3);
+      expect(component.displayRingVertices()[2]).toEqual([106.69, 10.78]);
+
+      // 6. LineString row coordinates path is unaffected
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('rowLineCoordinates', [
+        [106.68, 10.77],
+        [106.69, 10.78],
+      ]);
+      fixture.detectChanges();
+      expect(component.rowLineCoordinates()?.length).toBe(2);
+    });
+
+    it('R42: should auto-collapse legend when opening side panel', () => {
+      component.isLegendOpen.set(true);
+      fixture.detectChanges();
+      expect(component.isLegendOpen()).toBe(true);
+
+      // Opening panel closes legend
+      component.openPanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.isLegendOpen()).toBe(false);
+    });
+
+    it('R56: should contain legend rail and controls within map bounds across breakpoints', async () => {
+      const hostEl = fixture.nativeElement;
+      expect(hostEl instanceof HTMLElement).toBe(true);
+      if (!(hostEl instanceof HTMLElement)) {
+        throw new Error('Expected hostEl to be HTMLElement');
+      }
+
+      const originalViewportWidth = window.innerWidth;
+      const originalViewportHeight = window.innerHeight;
+      const originalHostStyle = hostEl.style.cssText;
+      const originalScrollX = window.scrollX;
+      const originalScrollY = window.scrollY;
+      const originalParent = hostEl.parentElement;
+      const originalNextSibling = hostEl.nextSibling;
+
+      const wrapper = document.createElement('div');
+      wrapper.style.display = 'flex';
+      wrapper.style.flexDirection = 'column';
+      document.body.appendChild(wrapper);
+      wrapper.appendChild(hostEl);
+
+      /**
+       * Waits for Angular change detection, active CSS transitions on the panel column,
+       * and the subsequent animation frame so transitionend handlers settle layout.
+       *
+       * @returns {Promise<void>} Resolves once layout and transitions have settled.
+       */
+      const settlePanelLayout = async (): Promise<void> => {
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const panelEl = hostEl.querySelector('.panel-column');
+        if (panelEl instanceof HTMLElement) {
+          void panelEl.offsetWidth;
+          const animations = panelEl.getAnimations({ subtree: true });
+          if (animations.length > 0) {
+            await Promise.allSettled(animations.map((anim) => anim.finished));
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            fixture.detectChanges();
+            await fixture.whenStable();
+            const chained = panelEl.getAnimations({ subtree: true });
+            if (chained.length > 0) {
+              await Promise.allSettled(chained.map((anim) => anim.finished));
+              await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+              fixture.detectChanges();
+              await fixture.whenStable();
+            }
+          }
+        }
+      };
+
+      /**
+       * Asserts that two DOMRects do not overlap beyond a 0.5px subpixel tolerance.
+       *
+       * @param {DOMRect} a - First bounding rectangle.
+       * @param {DOMRect} b - Second bounding rectangle.
+       * @param {string} label - Diagnostic label for assertion failure output.
+       */
+      const assertRectsDisjoint = (a: DOMRect, b: DOMRect, label: string): void => {
+        const intersects =
+          a.left < b.right - 0.5 &&
+          a.right > b.left + 0.5 &&
+          a.top < b.bottom - 0.5 &&
+          a.bottom > b.top + 0.5;
+        expect(intersects, `${label} should not intersect`).toBe(false);
+      };
+
+      /**
+       * Asserts that an inner DOMRect has positive dimensions and lies within an outer DOMRect.
+       *
+       * @param {DOMRect} inner - Inner element bounding rectangle.
+       * @param {DOMRect} outer - Outer container bounding rectangle.
+       * @param {string} label - Diagnostic label for assertion failure output.
+       */
+      const assertContainedIn = (inner: DOMRect, outer: DOMRect, label: string): void => {
+        expect(inner.width, `${label} width`).toBeGreaterThan(0);
+        expect(inner.height, `${label} height`).toBeGreaterThan(0);
+        expect(inner.left, `${label} left`).toBeGreaterThanOrEqual(outer.left - 0.5);
+        expect(inner.right, `${label} right`).toBeLessThanOrEqual(outer.right + 0.5);
+        expect(inner.top, `${label} top`).toBeGreaterThanOrEqual(outer.top - 0.5);
+        expect(inner.bottom, `${label} bottom`).toBeLessThanOrEqual(outer.bottom + 0.5);
+      };
+
+      /**
+       * Verifies that a button center is within the browser viewport and receives pointer hits via elementFromPoint.
+       *
+       * @param {HTMLButtonElement} btn - Target button element.
+       * @param {boolean} allowScroll - Whether short-viewport scrolling is permitted before hit testing.
+       * @param {string} label - Diagnostic label for assertion failure output.
+       */
+      const assertPointerHit = (
+        btn: HTMLButtonElement,
+        allowScroll: boolean,
+        label: string,
+      ): void => {
+        if (allowScroll) {
+          btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          fixture.detectChanges();
+        }
+        const rect = btn.getBoundingClientRect();
+        const cx = Math.floor(rect.left + rect.width / 2);
+        const cy = Math.floor(rect.top + rect.height / 2);
+        expect(cx, `${label} cx`).toBeGreaterThanOrEqual(0);
+        expect(cx, `${label} cx < innerWidth`).toBeLessThan(window.innerWidth);
+        expect(cy, `${label} cy`).toBeGreaterThanOrEqual(0);
+        expect(cy, `${label} cy < innerHeight`).toBeLessThan(window.innerHeight);
+        const hit = document.elementFromPoint(cx, cy);
+        expect(hit, `${label} elementFromPoint`).toBeTruthy();
+        if (hit) {
+          expect(btn.contains(hit), `${label} contains hit`).toBe(true);
+        }
+      };
+
+      const emptyCoords: PolygonCoordinates = [];
+      const consumerConfigs: readonly {
+        readonly isConfigured: boolean;
+        readonly readOnly: boolean;
+        readonly coords: PolygonCoordinates;
+        readonly label: string;
+      }[] = [
+        {
+          isConfigured: true,
+          readOnly: true,
+          coords: validPolygonCoords,
+          label: 'configured-view',
+        },
+        {
+          isConfigured: false,
+          readOnly: false,
+          coords: emptyCoords,
+          label: 'no-geometry-toolbar',
+        },
+      ];
+
+      /**
+       * Verifies settled layout containment, non-intersection, readable legend body,
+       * fixed header on scroll, and pointer hit targets for the active viewport and panel state.
+       *
+       * @param {object} step - Viewport and panel configuration under test.
+       * @param {number} step.viewportWidth - Browser viewport width in CSS px.
+       * @param {number} step.viewportHeight - Browser viewport height in CSS px.
+       * @param {number} step.hostWidth - Host container width in CSS px.
+       * @param {number} step.parentMinHeight - Parent wrapper min-height in CSS px.
+       * @param {boolean} step.shortWindow - Whether window height is shorter than map height.
+       * @param {boolean} step.panelOpen - Expected side panel open state.
+       * @returns {Promise<void>} Resolves after all assertions complete.
+       */
+      const verifyStep = async (step: {
+        readonly viewportWidth: number;
+        readonly viewportHeight: number;
+        readonly hostWidth: number;
+        readonly parentMinHeight: number;
+        readonly shortWindow: boolean;
+        readonly panelOpen: boolean;
+      }): Promise<void> => {
+        await page.viewport(step.viewportWidth, step.viewportHeight);
+        wrapper.style.width = `${step.hostWidth}px`;
+        wrapper.style.minHeight = `${step.parentMinHeight}px`;
+        hostEl.style.width = '100%';
+
+        if (step.panelOpen) {
+          component.openPanel();
+        } else {
+          component.closePanel();
+        }
+        await settlePanelLayout();
+
+        for (const cfg of consumerConfigs) {
+          componentRef.setInput('isConfigured', cfg.isConfigured);
+          componentRef.setInput('readOnly', cfg.readOnly);
+          componentRef.setInput('coordinates', cfg.coords);
+          fixture.detectChanges();
+          await fixture.whenStable();
+
+          if (!component.isLegendOpen()) {
+            component.onLegendToggleClick();
+            fixture.detectChanges();
+            await fixture.whenStable();
+          }
+          wrapper.scrollIntoView({ block: 'start', inline: 'nearest' });
+          fixture.detectChanges();
+
+          const mapCol = hostEl.querySelector('.map-column');
+          const panelCol = hostEl.querySelector('.panel-column');
+          const canvasContainer = hostEl.querySelector('.map-canvas-container');
+          const rightRail = hostEl.querySelector('.map-right-controls-rail');
+          const legendPanel = hostEl.querySelector('.map-legend-panel');
+          const viewportControls = hostEl.querySelector('.map-viewport-controls');
+          const layerControls = hostEl.querySelector('.map-layer-controls-dock');
+          const legendToggleBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+
+          expect(mapCol instanceof HTMLElement).toBe(true);
+          expect(panelCol instanceof HTMLElement).toBe(true);
+          expect(canvasContainer instanceof HTMLElement).toBe(true);
+          expect(rightRail instanceof HTMLElement).toBe(true);
+          expect(legendPanel instanceof HTMLElement).toBe(true);
+          expect(viewportControls instanceof HTMLElement).toBe(true);
+          expect(layerControls instanceof HTMLElement).toBe(true);
+          expect(legendToggleBtn instanceof HTMLButtonElement).toBe(true);
+
+          if (
+            !(mapCol instanceof HTMLElement) ||
+            !(panelCol instanceof HTMLElement) ||
+            !(canvasContainer instanceof HTMLElement) ||
+            !(rightRail instanceof HTMLElement) ||
+            !(legendPanel instanceof HTMLElement) ||
+            !(viewportControls instanceof HTMLElement) ||
+            !(layerControls instanceof HTMLElement) ||
+            !(legendToggleBtn instanceof HTMLButtonElement)
+          ) {
+            throw new Error('Expected map editor layout elements');
+          }
+
+          const closeBtn = legendPanel.querySelector('[data-testid="map-legend-close-btn"]');
+          const itemsList = legendPanel.querySelector('.map-legend-items-list');
+          expect(closeBtn instanceof HTMLButtonElement).toBe(true);
+          expect(itemsList instanceof HTMLElement).toBe(true);
+          if (!(closeBtn instanceof HTMLButtonElement) || !(itemsList instanceof HTMLElement)) {
+            throw new Error('Expected legend close button and items list');
+          }
+
+          const mapColRect = mapCol.getBoundingClientRect();
+          const panelRect = panelCol.getBoundingClientRect();
+          const canvasRect = canvasContainer.getBoundingClientRect();
+          const railRect = rightRail.getBoundingClientRect();
+          const legendRect = legendPanel.getBoundingClientRect();
+          const viewportRect = viewportControls.getBoundingClientRect();
+          const layerRect = layerControls.getBoundingClientRect();
+          const openerRect = legendToggleBtn.getBoundingClientRect();
+
+          // Settled panel width and usable map width assertions
+          if (!step.panelOpen) {
+            expect(panelRect.width, `${step.viewportWidth}-${cfg.label}-closed-panel-width`).toBe(
+              0,
+            );
+            expect(getComputedStyle(panelCol).display).toBe('none');
+            expect(
+              mapColRect.width,
+              `${step.viewportWidth}-${cfg.label}-map-width-closed`,
+            ).toBeGreaterThanOrEqual(step.hostWidth - 2);
+          } else if (step.viewportWidth >= 1024) {
+            expect(
+              panelRect.width,
+              `${step.viewportWidth}-${cfg.label}-open-panel-width`,
+            ).toBeGreaterThanOrEqual(400);
+            expect(
+              mapColRect.width,
+              `${step.viewportWidth}-${cfg.label}-map-width-open`,
+            ).toBeGreaterThanOrEqual(step.hostWidth - 480 - 20);
+          } else {
+            expect(
+              mapColRect.width,
+              `${step.viewportWidth}-${cfg.label}-map-width-stacked`,
+            ).toBeGreaterThanOrEqual(step.hostWidth - 2);
+          }
+
+          // Computed min-height must honor static non-inflated baseline minimums across all breakpoints
+          const computedCanvasMinH = parseFloat(getComputedStyle(canvasContainer).minHeight);
+          const computedColMinH = parseFloat(getComputedStyle(mapCol).minHeight);
+          expect(computedCanvasMinH).toBeGreaterThanOrEqual(step.viewportWidth >= 640 ? 380 : 320);
+          expect(computedColMinH).toBeGreaterThanOrEqual(
+            step.viewportWidth >= 1024 ? 650 : step.viewportWidth >= 640 ? 420 : 350,
+          );
+
+          // Opener touch target >= 49px
+          expect(legendToggleBtn.offsetWidth).toBeGreaterThanOrEqual(49);
+          expect(legendToggleBtn.offsetHeight).toBeGreaterThanOrEqual(49);
+
+          // Useful readable list body
+          const listRect = itemsList.getBoundingClientRect();
+          expect(listRect.height).toBeGreaterThan(0);
+          expect(itemsList.clientHeight).toBeGreaterThan(0);
+
+          // Actual map-bound containment BEFORE any scrollIntoView
+          expect(canvasRect.height).toBeGreaterThanOrEqual(step.viewportWidth >= 640 ? 380 : 320);
+          expect(rightRail.scrollHeight).toBeLessThanOrEqual(rightRail.clientHeight + 1);
+          expect(canvasContainer.scrollHeight).toBeLessThanOrEqual(
+            canvasContainer.clientHeight + 1,
+          );
+          expect(mapCol.scrollHeight).toBeLessThanOrEqual(mapCol.clientHeight + 1);
+
+          assertContainedIn(railRect, canvasRect, `${step.viewportWidth}-${cfg.label}-rail`);
+          assertContainedIn(
+            viewportRect,
+            canvasRect,
+            `${step.viewportWidth}-${cfg.label}-controls`,
+          );
+          assertContainedIn(legendRect, canvasRect, `${step.viewportWidth}-${cfg.label}-legend`);
+          assertContainedIn(openerRect, canvasRect, `${step.viewportWidth}-${cfg.label}-opener`);
+
+          // Non-intersection invariants
+          assertRectsDisjoint(
+            legendRect,
+            viewportRect,
+            `${step.viewportWidth}-${cfg.label}-legend-vs-controls`,
+          );
+          assertRectsDisjoint(
+            legendRect,
+            openerRect,
+            `${step.viewportWidth}-${cfg.label}-legend-vs-opener`,
+          );
+          assertRectsDisjoint(
+            legendRect,
+            layerRect,
+            `${step.viewportWidth}-${cfg.label}-legend-vs-layer`,
+          );
+
+          if (!cfg.readOnly) {
+            const toolbar = mapCol.querySelector('.map-action-toolbar');
+            expect(toolbar instanceof HTMLElement).toBe(true);
+            if (toolbar instanceof HTMLElement) {
+              const toolbarRect = toolbar.getBoundingClientRect();
+              assertContainedIn(
+                toolbarRect,
+                mapColRect,
+                `${step.viewportWidth}-${cfg.label}-toolbar`,
+              );
+              assertRectsDisjoint(
+                legendRect,
+                toolbarRect,
+                `${step.viewportWidth}-${cfg.label}-legend-vs-toolbar`,
+              );
+              assertRectsDisjoint(
+                viewportRect,
+                toolbarRect,
+                `${step.viewportWidth}-${cfg.label}-controls-vs-toolbar`,
+              );
+            }
+          }
+
+          // Header stays fixed when list scrolls to end
+          const closeRectBeforeScroll = closeBtn.getBoundingClientRect();
+          itemsList.scrollTop = itemsList.scrollHeight;
+          fixture.detectChanges();
+          const closeRectAfterScroll = closeBtn.getBoundingClientRect();
+          expect(
+            Math.abs(closeRectAfterScroll.top - closeRectBeforeScroll.top),
+          ).toBeLessThanOrEqual(1);
+
+          // Pointer hit verification (without scrolling when map fits viewport)
+          assertPointerHit(
+            legendToggleBtn,
+            step.shortWindow,
+            `${step.viewportWidth}-${cfg.label}-opener`,
+          );
+          assertPointerHit(closeBtn, step.shortWindow, `${step.viewportWidth}-${cfg.label}-close`);
+        }
+      };
+
+      try {
+        componentRef.setInput('showLayerControlsDock', true);
+        componentRef.setInput('title', 'Boundary Map Editor');
+
+        // 1. sm/md 768x359 closed -> open
+        await verifyStep({
+          viewportWidth: 768,
+          viewportHeight: 359,
+          hostWidth: 429,
+          parentMinHeight: 500,
+          shortWindow: true,
+          panelOpen: false,
+        });
+        await verifyStep({
+          viewportWidth: 768,
+          viewportHeight: 359,
+          hostWidth: 429,
+          parentMinHeight: 500,
+          shortWindow: true,
+          panelOpen: true,
+        });
+
+        // 2. narrow 500x700 with panel open
+        await verifyStep({
+          viewportWidth: 500,
+          viewportHeight: 700,
+          hostWidth: 448,
+          parentMinHeight: 400,
+          shortWindow: false,
+          panelOpen: true,
+        });
+
+        // 3. Breakpoint transition from open panel at 500x700 to closed panel at desktop 1280x800
+        await verifyStep({
+          viewportWidth: 1280,
+          viewportHeight: 800,
+          hostWidth: 800,
+          parentMinHeight: 650,
+          shortWindow: false,
+          panelOpen: false,
+        });
+
+        // 4. Native close and reopen verification at sm/short 768x359
+        await page.viewport(768, 359);
+        wrapper.style.width = '429px';
+        wrapper.style.minHeight = '500px';
+        componentRef.setInput('isConfigured', true);
+        componentRef.setInput('readOnly', true);
+        componentRef.setInput('coordinates', validPolygonCoords);
+        component.closePanel();
+        await settlePanelLayout();
+        if (!component.isLegendOpen()) {
+          component.onLegendToggleClick();
+          fixture.detectChanges();
+          await fixture.whenStable();
+        }
+
+        const closeBtn = hostEl.querySelector('[data-testid="map-legend-close-btn"]');
+        const toggleBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+        const canvasContainer = hostEl.querySelector('.map-canvas-container');
+        expect(closeBtn instanceof HTMLButtonElement).toBe(true);
+        expect(toggleBtn instanceof HTMLButtonElement).toBe(true);
+        expect(canvasContainer instanceof HTMLElement).toBe(true);
+
+        if (
+          closeBtn instanceof HTMLButtonElement &&
+          toggleBtn instanceof HTMLButtonElement &&
+          canvasContainer instanceof HTMLElement
+        ) {
+          closeBtn.click();
+          fixture.detectChanges();
+          await fixture.whenStable();
+          expect(component.isLegendOpen()).toBe(false);
+
+          const closedCanvasRect = canvasContainer.getBoundingClientRect();
+          const closedOpenerRect = toggleBtn.getBoundingClientRect();
+          assertContainedIn(closedOpenerRect, closedCanvasRect, 'closed-opener-in-canvas');
+          expect(toggleBtn.offsetWidth).toBeGreaterThanOrEqual(49);
+          expect(toggleBtn.offsetHeight).toBeGreaterThanOrEqual(49);
+          assertPointerHit(toggleBtn, true, 'closed-opener-hit');
+
+          toggleBtn.click();
+          fixture.detectChanges();
+          await fixture.whenStable();
+          expect(component.isLegendOpen()).toBe(true);
+        }
+      } finally {
+        try {
+          await page.viewport(originalViewportWidth, originalViewportHeight);
+        } finally {
+          window.scrollTo(originalScrollX, originalScrollY);
+          if (originalParent) {
+            if (originalNextSibling && originalNextSibling.parentElement === originalParent) {
+              originalParent.insertBefore(hostEl, originalNextSibling);
+            } else {
+              originalParent.appendChild(hostEl);
+            }
+          } else if (document.body.contains(hostEl)) {
+            document.body.removeChild(hostEl);
+          }
+          if (document.body.contains(wrapper)) {
+            document.body.removeChild(wrapper);
+          }
+          hostEl.style.cssText = originalHostStyle;
+          component.isLegendOpen.set(false);
+          component.closePanel();
+          fixture.detectChanges();
+        }
+      }
+    });
+
+    it('R57: should contain legend rail and controls within map bounds at desktop 1280 and 1920 with panel open and closed', async () => {
+      const hostEl = fixture.nativeElement;
+      expect(hostEl instanceof HTMLElement).toBe(true);
+      if (!(hostEl instanceof HTMLElement)) {
+        throw new Error('Expected hostEl to be HTMLElement');
+      }
+
+      const originalViewportWidth = window.innerWidth;
+      const originalViewportHeight = window.innerHeight;
+      const originalHostStyle = hostEl.style.cssText;
+      const originalScrollX = window.scrollX;
+      const originalScrollY = window.scrollY;
+      const originalParent = hostEl.parentElement;
+      const originalNextSibling = hostEl.nextSibling;
+
+      const wrapper = document.createElement('div');
+      wrapper.style.display = 'flex';
+      wrapper.style.flexDirection = 'column';
+      document.body.appendChild(wrapper);
+      wrapper.appendChild(hostEl);
+
+      /**
+       * Waits for Angular change detection, active CSS transitions on the panel column,
+       * and the subsequent animation frame so transitionend handlers settle layout.
+       *
+       * @returns {Promise<void>} Resolves once layout and transitions have settled.
+       */
+      const settlePanelLayout = async (): Promise<void> => {
+        fixture.detectChanges();
+        await fixture.whenStable();
+        const panelEl = hostEl.querySelector('.panel-column');
+        if (panelEl instanceof HTMLElement) {
+          void panelEl.offsetWidth;
+          const animations = panelEl.getAnimations({ subtree: true });
+          if (animations.length > 0) {
+            await Promise.allSettled(animations.map((anim) => anim.finished));
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            fixture.detectChanges();
+            await fixture.whenStable();
+          }
+        }
+      };
+
+      /**
+       * Asserts that two DOMRects do not overlap beyond a 0.5px subpixel tolerance.
+       *
+       * @param {DOMRect} a - First bounding rectangle.
+       * @param {DOMRect} b - Second bounding rectangle.
+       * @param {string} label - Diagnostic label for assertion failure output.
+       */
+      const assertRectsDisjoint = (a: DOMRect, b: DOMRect, label: string): void => {
+        const intersects =
+          a.left < b.right - 0.5 &&
+          a.right > b.left + 0.5 &&
+          a.top < b.bottom - 0.5 &&
+          a.bottom > b.top + 0.5;
+        expect(intersects, `${label} should not intersect`).toBe(false);
+      };
+
+      /**
+       * Asserts that an inner DOMRect has positive dimensions and lies within an outer DOMRect.
+       *
+       * @param {DOMRect} inner - Inner element bounding rectangle.
+       * @param {DOMRect} outer - Outer container bounding rectangle.
+       * @param {string} label - Diagnostic label for assertion failure output.
+       */
+      const assertContainedIn = (inner: DOMRect, outer: DOMRect, label: string): void => {
+        expect(inner.width, `${label} width`).toBeGreaterThan(0);
+        expect(inner.height, `${label} height`).toBeGreaterThan(0);
+        expect(inner.left, `${label} left`).toBeGreaterThanOrEqual(outer.left - 0.5);
+        expect(inner.right, `${label} right`).toBeLessThanOrEqual(outer.right + 0.5);
+        expect(inner.top, `${label} top`).toBeGreaterThanOrEqual(outer.top - 0.5);
+        expect(inner.bottom, `${label} bottom`).toBeLessThanOrEqual(outer.bottom + 0.5);
+      };
+
+      /**
+       * Verifies that a button center is within the browser viewport and receives pointer hits via elementFromPoint.
+       *
+       * @param {HTMLButtonElement} btn - Target button element.
+       * @param {string} label - Diagnostic label for assertion failure output.
+       */
+      const assertPointerHit = (btn: HTMLButtonElement, label: string): void => {
+        const rect = btn.getBoundingClientRect();
+        const cx = Math.floor(rect.left + rect.width / 2);
+        const cy = Math.floor(rect.top + rect.height / 2);
+        expect(cx, `${label} cx`).toBeGreaterThanOrEqual(0);
+        expect(cx, `${label} cx < innerWidth`).toBeLessThan(window.innerWidth);
+        expect(cy, `${label} cy`).toBeGreaterThanOrEqual(0);
+        expect(cy, `${label} cy < innerHeight`).toBeLessThan(window.innerHeight);
+        const hit = document.elementFromPoint(cx, cy);
+        expect(hit, `${label} elementFromPoint`).toBeTruthy();
+        if (hit) {
+          expect(btn.contains(hit), `${label} contains hit`).toBe(true);
+        }
+      };
+
+      const emptyCoords: PolygonCoordinates = [];
+      const consumerConfigs: readonly {
+        readonly isConfigured: boolean;
+        readonly readOnly: boolean;
+        readonly coords: PolygonCoordinates;
+        readonly label: string;
+      }[] = [
+        {
+          isConfigured: true,
+          readOnly: true,
+          coords: validPolygonCoords,
+          label: 'configured-view',
+        },
+        {
+          isConfigured: false,
+          readOnly: false,
+          coords: emptyCoords,
+          label: 'no-geometry-toolbar',
+        },
+      ];
+
+      try {
+        componentRef.setInput('showLayerControlsDock', true);
+        componentRef.setInput('title', 'Boundary Map Editor');
+
+        const desktopSteps = [
+          { viewportWidth: 1280, viewportHeight: 800, hostWidth: 800, panelOpen: false },
+          { viewportWidth: 1920, viewportHeight: 897, hostWidth: 1600, panelOpen: false },
+          { viewportWidth: 1920, viewportHeight: 897, hostWidth: 1600, panelOpen: true },
+          { viewportWidth: 1280, viewportHeight: 800, hostWidth: 800, panelOpen: true },
+          { viewportWidth: 1280, viewportHeight: 800, hostWidth: 800, panelOpen: false },
+        ];
+
+        for (const step of desktopSteps) {
+          await page.viewport(step.viewportWidth, step.viewportHeight);
+          wrapper.style.width = `${step.hostWidth}px`;
+          wrapper.style.minHeight = '650px';
+          hostEl.style.width = '100%';
+
+          if (step.panelOpen) {
+            component.openPanel();
+          } else {
+            component.closePanel();
+          }
+          await settlePanelLayout();
+
+          for (const cfg of consumerConfigs) {
+            componentRef.setInput('isConfigured', cfg.isConfigured);
+            componentRef.setInput('readOnly', cfg.readOnly);
+            componentRef.setInput('coordinates', cfg.coords);
+            fixture.detectChanges();
+            await fixture.whenStable();
+
+            if (!component.isLegendOpen()) {
+              component.onLegendToggleClick();
+              fixture.detectChanges();
+              await fixture.whenStable();
+            }
+            wrapper.scrollIntoView({ block: 'start', inline: 'nearest' });
+            fixture.detectChanges();
+
+            const mapCol = hostEl.querySelector('.map-column');
+            const panelCol = hostEl.querySelector('.panel-column');
+            const canvasContainer = hostEl.querySelector('.map-canvas-container');
+            const rightRail = hostEl.querySelector('.map-right-controls-rail');
+            const legendPanel = hostEl.querySelector('.map-legend-panel');
+            const viewportControls = hostEl.querySelector('.map-viewport-controls');
+            const layerControls = hostEl.querySelector('.map-layer-controls-dock');
+            const legendToggleBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+
+            expect(mapCol instanceof HTMLElement).toBe(true);
+            expect(panelCol instanceof HTMLElement).toBe(true);
+            expect(canvasContainer instanceof HTMLElement).toBe(true);
+            expect(rightRail instanceof HTMLElement).toBe(true);
+            expect(legendPanel instanceof HTMLElement).toBe(true);
+            expect(viewportControls instanceof HTMLElement).toBe(true);
+            expect(layerControls instanceof HTMLElement).toBe(true);
+            expect(legendToggleBtn instanceof HTMLButtonElement).toBe(true);
+
+            if (
+              !(mapCol instanceof HTMLElement) ||
+              !(panelCol instanceof HTMLElement) ||
+              !(canvasContainer instanceof HTMLElement) ||
+              !(rightRail instanceof HTMLElement) ||
+              !(legendPanel instanceof HTMLElement) ||
+              !(viewportControls instanceof HTMLElement) ||
+              !(layerControls instanceof HTMLElement) ||
+              !(legendToggleBtn instanceof HTMLButtonElement)
+            ) {
+              throw new Error('Expected desktop map editor layout elements');
+            }
+
+            const closeBtn = legendPanel.querySelector('[data-testid="map-legend-close-btn"]');
+            const itemsList = legendPanel.querySelector('.map-legend-items-list');
+            expect(closeBtn instanceof HTMLButtonElement).toBe(true);
+            expect(itemsList instanceof HTMLElement).toBe(true);
+            if (!(closeBtn instanceof HTMLButtonElement) || !(itemsList instanceof HTMLElement)) {
+              throw new Error('Expected desktop legend close button and items list');
+            }
+
+            const mapColRect = mapCol.getBoundingClientRect();
+            const panelRect = panelCol.getBoundingClientRect();
+            const canvasRect = canvasContainer.getBoundingClientRect();
+            const railRect = rightRail.getBoundingClientRect();
+            const legendRect = legendPanel.getBoundingClientRect();
+            const viewportRect = viewportControls.getBoundingClientRect();
+            const layerRect = layerControls.getBoundingClientRect();
+            const openerRect = legendToggleBtn.getBoundingClientRect();
+
+            if (!step.panelOpen) {
+              expect(panelRect.width).toBe(0);
+              expect(getComputedStyle(panelCol).display).toBe('none');
+              expect(mapColRect.width).toBeGreaterThanOrEqual(step.hostWidth - 2);
+            } else {
+              expect(panelRect.width).toBeGreaterThanOrEqual(400);
+              expect(mapColRect.width).toBeGreaterThanOrEqual(step.hostWidth - 480 - 20);
+            }
+
+            expect(parseFloat(getComputedStyle(mapCol).minHeight)).toBeGreaterThanOrEqual(650);
+            expect(canvasRect.height).toBeGreaterThanOrEqual(490);
+            expect(itemsList.clientHeight).toBeGreaterThanOrEqual(120);
+            expect(rightRail.scrollHeight).toBeLessThanOrEqual(rightRail.clientHeight + 1);
+
+            assertContainedIn(railRect, canvasRect, `${step.viewportWidth}-${cfg.label}-rail`);
+            assertContainedIn(
+              viewportRect,
+              canvasRect,
+              `${step.viewportWidth}-${cfg.label}-controls`,
+            );
+            assertContainedIn(legendRect, canvasRect, `${step.viewportWidth}-${cfg.label}-legend`);
+            assertContainedIn(openerRect, canvasRect, `${step.viewportWidth}-${cfg.label}-opener`);
+
+            assertRectsDisjoint(
+              legendRect,
+              viewportRect,
+              `${step.viewportWidth}-${cfg.label}-legend-vs-controls`,
+            );
+            assertRectsDisjoint(
+              legendRect,
+              openerRect,
+              `${step.viewportWidth}-${cfg.label}-legend-vs-opener`,
+            );
+            assertRectsDisjoint(
+              legendRect,
+              layerRect,
+              `${step.viewportWidth}-${cfg.label}-legend-vs-layer`,
+            );
+
+            if (!cfg.readOnly) {
+              const toolbar = mapCol.querySelector('.map-action-toolbar');
+              expect(toolbar instanceof HTMLElement).toBe(true);
+              if (toolbar instanceof HTMLElement) {
+                const toolbarRect = toolbar.getBoundingClientRect();
+                assertContainedIn(
+                  toolbarRect,
+                  mapColRect,
+                  `${step.viewportWidth}-${cfg.label}-toolbar`,
+                );
+                assertRectsDisjoint(
+                  legendRect,
+                  toolbarRect,
+                  `${step.viewportWidth}-${cfg.label}-legend-vs-toolbar`,
+                );
+                assertRectsDisjoint(
+                  viewportRect,
+                  toolbarRect,
+                  `${step.viewportWidth}-${cfg.label}-controls-vs-toolbar`,
+                );
+              }
+            }
+
+            const closeRectBeforeScroll = closeBtn.getBoundingClientRect();
+            itemsList.scrollTop = itemsList.scrollHeight;
+            fixture.detectChanges();
+            const closeRectAfterScroll = closeBtn.getBoundingClientRect();
+            expect(
+              Math.abs(closeRectAfterScroll.top - closeRectBeforeScroll.top),
+            ).toBeLessThanOrEqual(1);
+
+            assertPointerHit(legendToggleBtn, `${step.viewportWidth}-${cfg.label}-opener`);
+            assertPointerHit(closeBtn, `${step.viewportWidth}-${cfg.label}-close`);
+          }
+        }
+      } finally {
+        try {
+          await page.viewport(originalViewportWidth, originalViewportHeight);
+        } finally {
+          window.scrollTo(originalScrollX, originalScrollY);
+          if (originalParent) {
+            if (originalNextSibling && originalNextSibling.parentElement === originalParent) {
+              originalParent.insertBefore(hostEl, originalNextSibling);
+            } else {
+              originalParent.appendChild(hostEl);
+            }
+          } else if (document.body.contains(hostEl)) {
+            document.body.removeChild(hostEl);
+          }
+          if (document.body.contains(wrapper)) {
+            document.body.removeChild(wrapper);
+          }
+          hostEl.style.cssText = originalHostStyle;
+          component.isLegendOpen.set(false);
+          component.closePanel();
+          fixture.detectChanges();
+        }
+      }
     });
 
     it('should toggle side panel state and transition classes on button click', () => {
@@ -2196,8 +4784,9 @@ describe('MapEditorComponent', () => {
       expect(farSource?.getFeatures().length).toBe(1);
     });
 
-    it('should delegate map singleclick to rowLineController and emit rowSelect', () => {
+    it('should emit rowSelect on singleclick via centralized top-hit selection', () => {
       componentRef.setInput('entityType', 'row');
+      componentRef.setInput('showRowsLayer', true);
       fixture.detectChanges();
 
       let selectedRowId: string | null = null;
@@ -2205,21 +4794,46 @@ describe('MapEditorComponent', () => {
         selectedRowId = id;
       });
 
-      const clickSpy = vi
-        .spyOn(component.rowLineController, 'handleMapClick')
-        .mockImplementation(() => {
-          component.rowSelect.emit('row-hit-123');
-          return true;
-        });
+      const mapCandidate = Reflect.get(component, 'mapInstance');
+      if (!(mapCandidate instanceof Map)) {
+        throw new Error('Expected mapInstance to be an instance of Map');
+      }
+      const map = mapCandidate;
+      const origin = fromLonLat([106.0, 10.0]);
+      vi.spyOn(map, 'getCoordinateFromPixel').mockImplementation((px) => [
+        origin[0] + px[0],
+        origin[1] + px[1],
+      ]);
+      vi.spyOn(map, 'getPixelFromCoordinate').mockImplementation((coord) => [
+        coord[0] - origin[0],
+        coord[1] - origin[1],
+      ]);
 
-      const map = Reflect.get(component, 'mapInstance');
-      map.dispatchEvent({
-        type: 'singleclick',
-        coordinate: [106.68, 10.77],
-        pixel: [100, 100],
-      });
+      const coordA = toLonLat([origin[0] + 90, origin[1] + 100]);
+      const ptA: [number, number] = [coordA[0] ?? 0, coordA[1] ?? 0];
+      const coordB = toLonLat([origin[0] + 110, origin[1] + 100]);
+      const ptB: [number, number] = [coordB[0] ?? 0, coordB[1] ?? 0];
 
-      expect(clickSpy).toHaveBeenCalled();
+      component.rowLineController.updatePageRows(
+        [
+          {
+            id: 'row-hit-123',
+            zoneId: 'z1',
+            rowCode: 'R-1',
+            rowName: 'Row 1',
+            coordinates: [ptA, ptB],
+            rowVersion: 'v1',
+          },
+        ],
+        null,
+      );
+
+      const browserEvent = new PointerEvent('pointerdown');
+      const clickEvent = new MapBrowserEvent('singleclick', map, browserEvent);
+      clickEvent.coordinate = [origin[0] + 100, origin[1] + 100];
+      clickEvent.pixel = [100, 100];
+      map.dispatchEvent(clickEvent);
+
       expect(selectedRowId).toBe('row-hit-123');
     });
 
@@ -2244,6 +4858,4199 @@ describe('MapEditorComponent', () => {
       const updateSizeSpy = vi.spyOn(map, 'updateSize');
       component.refreshMapSize();
       expect(updateSizeSpy).toHaveBeenCalled();
+    });
+  });
+
+  describe('Slice 2: MapEditor Seams, Dynamic Entity Transitions & Complete Zones', () => {
+    const mockZones: ZoneDto[] = [
+      {
+        id: 'zone-alpha',
+        orchardId: 'orchard-1',
+        zoneCode: 'Z-01',
+        zoneName: 'Zone Alpha',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: [
+            // Exterior ring
+            [
+              [106.68, 10.77],
+              [106.7, 10.77],
+              [106.7, 10.79],
+              [106.68, 10.79],
+              [106.68, 10.77],
+            ],
+            // Interior hole
+            [
+              [106.685, 10.775],
+              [106.695, 10.775],
+              [106.695, 10.785],
+              [106.685, 10.785],
+              [106.685, 10.775],
+            ],
+          ],
+        },
+        rowVersion: 'v1',
+      },
+      {
+        id: 'zone-beta',
+        orchardId: 'orchard-1',
+        zoneCode: 'Z-02',
+        zoneName: 'Zone Beta',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [106.71, 10.77],
+              [106.72, 10.77],
+              [106.72, 10.78],
+              [106.71, 10.78],
+              [106.71, 10.77],
+            ],
+          ],
+        },
+        rowVersion: 'v1',
+      },
+    ];
+
+    it('should maintain single Map and View identity across dynamic entity switches (boundary -> row -> zone -> row)', () => {
+      const map = Reflect.get(component, 'mapInstance');
+      const view = map.getView();
+      const initialMap = map;
+      const initialView = view;
+      const initialCenter = view.getCenter();
+      const initialZoom = view.getZoom();
+      const initialRes = view.getResolution();
+      const initialRot = view.getRotation();
+
+      const fitSpy = vi.spyOn(view, 'fit');
+
+      // Sequence: boundary -> row -> zone -> row -> boundary
+      componentRef.setInput('entityType', 'boundary');
+      fixture.detectChanges();
+      expect(Reflect.get(component, 'mapInstance')).toBe(initialMap);
+      expect(map.getView()).toBe(initialView);
+      expect(component.rowLineController.getActive()).toBe(false);
+
+      componentRef.setInput('entityType', 'row');
+      fixture.detectChanges();
+      expect(Reflect.get(component, 'mapInstance')).toBe(initialMap);
+      expect(map.getView()).toBe(initialView);
+      expect(component.rowLineController.getActive()).toBe(true);
+
+      componentRef.setInput('entityType', 'zone');
+      fixture.detectChanges();
+      expect(Reflect.get(component, 'mapInstance')).toBe(initialMap);
+      expect(map.getView()).toBe(initialView);
+      expect(component.rowLineController.getActive()).toBe(false);
+
+      componentRef.setInput('entityType', 'row');
+      fixture.detectChanges();
+      expect(Reflect.get(component, 'mapInstance')).toBe(initialMap);
+      expect(map.getView()).toBe(initialView);
+      expect(component.rowLineController.getActive()).toBe(true);
+
+      // Verify layer count did not leak
+      expect(map.getLayers().getArray().length).toBe(9);
+
+      // Verify View properties preserved
+      expect(view.getCenter()).toEqual(initialCenter);
+      expect(view.getZoom()).toBe(initialZoom);
+      expect(view.getResolution()).toBe(initialRes);
+      expect(view.getRotation()).toBe(initialRot);
+
+      // Mode and entity transitions must not trigger view.fit
+      expect(fitSpy).not.toHaveBeenCalled();
+    });
+
+    it('should force row controller interaction mode to view when readOnly is true and suppress draw/modify interactions', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('readOnly', true);
+      componentRef.setInput('rowMode', 'modify');
+      fixture.detectChanges();
+
+      const map = Reflect.get(component, 'mapInstance');
+      const interactions = map.getInteractions().getArray();
+
+      // In readOnly mode, no Draw or Modify interaction should exist on the map
+      const hasDrawOrModify = interactions.some(
+        (i: { constructor: { name: string } }) =>
+          i.constructor.name === 'Draw' || i.constructor.name === 'Modify',
+      );
+      expect(hasDrawOrModify).toBe(false);
+
+      // But row line controller is active in 'view' mode, allowing click row selection
+      expect(component.rowLineController.getActive()).toBe(true);
+
+      let selectedId: string | null = null;
+      component.rowSelect.subscribe((id) => {
+        selectedId = id;
+      });
+
+      const handleMapClickSpy = vi
+        .spyOn(component.rowLineController, 'handleMapClick')
+        .mockImplementation(() => {
+          component.rowSelect.emit('row-readonly-1');
+          return true;
+        });
+
+      map.dispatchEvent({
+        type: 'singleclick',
+        coordinate: [106.68, 10.77],
+        pixel: [100, 100],
+      });
+
+      expect(handleMapClickSpy).toHaveBeenCalled();
+      expect(selectedId).toBe('row-readonly-1');
+    });
+
+    it('should render completeZones with multiple rings/holes and update styles on selectedZoneId', () => {
+      const source = component.getCompleteZonesSource();
+      expect(source).toBeTruthy();
+      expect(source?.getFeatures().length).toBe(0);
+
+      // Legacy null check
+      componentRef.setInput('completeZones', null);
+      fixture.detectChanges();
+      expect(source?.getFeatures().length).toBe(0);
+
+      // Populate with 2 zones, one having a hole
+      componentRef.setInput('completeZones', mockZones);
+      fixture.detectChanges();
+
+      const features = source?.getFeatures() ?? [];
+      expect(features.length).toBe(2);
+
+      const zoneAlpha = source?.getFeatureById('zone-alpha');
+      expect(zoneAlpha).toBeTruthy();
+      const geomAlpha = zoneAlpha?.getGeometry();
+      expect(geomAlpha).toBeInstanceOf(Polygon);
+      if (geomAlpha instanceof Polygon) {
+        // Exterior + 1 interior hole = 2 linear rings
+        expect(geomAlpha.getLinearRings().length).toBe(2);
+      }
+
+      const zoneBeta = source?.getFeatureById('zone-beta');
+      expect(zoneBeta).toBeTruthy();
+
+      // Check selection highlight trigger
+      const layer = component.getCompleteZonesLayer();
+      expect(layer).toBeDefined();
+      if (!layer) {
+        throw new Error('Expected completeZonesLayer');
+      }
+      const layerChangedSpy = vi.spyOn(layer, 'changed');
+      componentRef.setInput('selectedZoneId', 'zone-alpha');
+      fixture.detectChanges();
+
+      expect(layerChangedSpy).toHaveBeenCalled();
+
+      // Empty collection clears source
+      componentRef.setInput('completeZones', []);
+      fixture.detectChanges();
+      expect(source?.getFeatures().length).toBe(0);
+    });
+
+    it('should prioritize active draft ring selection over complete zones via actual canvas renderer hit-test', () => {
+      componentRef.setInput('entityType', 'zone');
+      component.setMode('view');
+      componentRef.setInput('completeZones', mockZones);
+      fixture.detectChanges();
+
+      let emittedZoneId: string | null = null;
+      component.zoneSelect.subscribe((id) => {
+        emittedZoneId = id;
+      });
+
+      const map = Reflect.get(component, 'mapInstance');
+      const completeLayer = component.getCompleteZonesLayer();
+      expect(completeLayer).toBeDefined();
+      if (!completeLayer) {
+        throw new Error('Expected completeZonesLayer');
+      }
+
+      // 1. Singleclick hitting a complete zone feature emits zoneSelect via centralized top-hit
+      map.setSize([800, 600]);
+      const initialZoneFeat = completeLayer.getSource()?.getFeatures()[0];
+      expect(initialZoneFeat).toBeDefined();
+      const initialZoneGeom = initialZoneFeat?.getGeometry();
+      expect(initialZoneGeom).toBeInstanceOf(Polygon);
+      if (!(initialZoneGeom instanceof Polygon)) {
+        throw new Error('Expected Polygon geometry for complete zone');
+      }
+      map.getView().fit(initialZoneGeom.getExtent(), { size: [800, 600] });
+      map.renderSync();
+
+      const projectedTarget = initialZoneGeom.getCoordinates()[0][0];
+      const targetPixel = map.getPixelFromCoordinate(projectedTarget);
+
+      const clickEvent = new MapBrowserEvent('singleclick', map, new PointerEvent('pointerdown'));
+      clickEvent.coordinate = projectedTarget;
+      clickEvent.pixel = targetPixel;
+
+      map.dispatchEvent(clickEvent);
+      fixture.detectChanges();
+
+      expect(emittedZoneId).toBe('zone-alpha');
+
+      // 2. In boundary mode with multi-ring active draft, ring selection takes priority over complete zones
+      emittedZoneId = null;
+      component.selectedRingIndex.set(0);
+      component.isPanelOpen.set(false);
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('readOnly', false);
+      const multiRingCoords = [
+        // Exterior ring
+        [
+          [106.68, 10.77],
+          [106.7, 10.77],
+          [106.7, 10.79],
+          [106.68, 10.79],
+          [106.68, 10.77],
+        ],
+        // Interior hole ring
+        [
+          [106.685, 10.775],
+          [106.695, 10.775],
+          [106.695, 10.785],
+          [106.685, 10.785],
+          [106.685, 10.775],
+        ],
+      ];
+      componentRef.setInput('coordinates', multiRingCoords);
+      fixture.detectChanges();
+
+      const draftFeature = Reflect.get(component, 'vectorSource').getFeatures()[0];
+      expect(draftFeature).toBeDefined();
+      const draftGeom = draftFeature.getGeometry();
+      expect(draftGeom).toBeInstanceOf(Polygon);
+      if (!(draftGeom instanceof Polygon)) {
+        throw new Error('Expected Polygon geometry');
+      }
+
+      map.getView().fit(draftGeom.getExtent(), { size: [800, 600] });
+      map.renderSync();
+
+      const ringPoint = draftGeom.getCoordinates()[1][0];
+      const ringPixel = map.getPixelFromCoordinate(ringPoint);
+
+      const ringClickEvent = new MapBrowserEvent(
+        'singleclick',
+        map,
+        new PointerEvent('pointerdown'),
+      );
+      ringClickEvent.coordinate = ringPoint;
+      ringClickEvent.pixel = ringPixel;
+
+      map.dispatchEvent(ringClickEvent);
+      fixture.detectChanges();
+
+      // Priority went to ring selection and panel open, not zoneSelect
+      expect(emittedZoneId).toBeNull();
+      expect(component.selectedRingIndex()).toBe(1);
+      expect(component.isPanelOpen()).toBe(true);
+    });
+
+    it('should emit zoneSelect on reference-hit in row view mode and suppress selection during active draw-line edit', () => {
+      componentRef.setInput('entityType', 'zone');
+      component.setMode('view');
+      componentRef.setInput('completeZones', mockZones);
+      fixture.detectChanges();
+
+      let emittedZoneId: string | null = null;
+      component.zoneSelect.subscribe((id) => {
+        emittedZoneId = id;
+      });
+
+      const map = Reflect.get(component, 'mapInstance');
+      const completeLayer = component.getCompleteZonesLayer();
+      expect(completeLayer).toBeDefined();
+      if (!completeLayer) {
+        throw new Error('Expected completeZonesLayer');
+      }
+
+      const initialZoneFeat = completeLayer.getSource()?.getFeatures()[0];
+      expect(initialZoneFeat).toBeDefined();
+      const initialZoneGeom = initialZoneFeat?.getGeometry();
+      expect(initialZoneGeom).toBeInstanceOf(Polygon);
+      if (!(initialZoneGeom instanceof Polygon)) {
+        throw new Error('Expected Polygon geometry for complete zone');
+      }
+
+      const projectedTarget = initialZoneGeom.getCoordinates()[0][0];
+
+      // In row mode (view), singleclick hitting a zone feature emits zoneSelect (reference-hit per Section 68)
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('mode', 'view');
+      componentRef.setInput('readOnly', false);
+      fixture.detectChanges();
+
+      // Establish real map size, view extent and render frame AFTER inputs/effects have settled
+      map.setSize([800, 600]);
+      map.getView().fit(initialZoneGeom.getExtent(), { size: [800, 600] });
+      map.renderSync();
+
+      const currentTargetPixel = map.getPixelFromCoordinate(projectedTarget);
+      expect(currentTargetPixel).not.toBeNull();
+      expect(Number.isFinite(currentTargetPixel[0])).toBe(true);
+      expect(Number.isFinite(currentTargetPixel[1])).toBe(true);
+
+      const coordFromPixel = map.getCoordinateFromPixel(currentTargetPixel);
+      expect(coordFromPixel).not.toBeNull();
+      expect(Math.abs(coordFromPixel[0] - projectedTarget[0])).toBeLessThan(1e-5);
+      expect(Math.abs(coordFromPixel[1] - projectedTarget[1])).toBeLessThan(1e-5);
+
+      const rowViewClickEvent = new MapBrowserEvent(
+        'singleclick',
+        map,
+        new PointerEvent('pointerdown'),
+      );
+      rowViewClickEvent.coordinate = projectedTarget;
+      rowViewClickEvent.pixel = currentTargetPixel;
+
+      map.dispatchEvent(rowViewClickEvent);
+      fixture.detectChanges();
+
+      expect(emittedZoneId).toBe('zone-alpha');
+
+      // In row non-view mode (e.g. draw-line), zone selection is suppressed
+      emittedZoneId = null;
+      componentRef.setInput('rowMode', 'draw-line');
+      fixture.detectChanges();
+      map.renderSync();
+
+      const drawModePixel = map.getPixelFromCoordinate(projectedTarget);
+      expect(drawModePixel).not.toBeNull();
+      expect(Number.isFinite(drawModePixel[0])).toBe(true);
+      expect(Number.isFinite(drawModePixel[1])).toBe(true);
+
+      const rowDrawClickEvent = new MapBrowserEvent(
+        'singleclick',
+        map,
+        new PointerEvent('pointerdown'),
+      );
+      rowDrawClickEvent.coordinate = projectedTarget;
+      rowDrawClickEvent.pixel = drawModePixel;
+
+      map.dispatchEvent(rowDrawClickEvent);
+      fixture.detectChanges();
+
+      expect(emittedZoneId).toBeNull();
+    });
+  });
+
+  describe('Slice 2 Entity Transitions, Context Reset, and Lifecycle Seams', () => {
+    it('should clear polygon vectorSource on transition to row and rehydrate when returning to boundary without mutating owner coordinates', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      const vectorSource = Reflect.get(component, 'vectorSource');
+      if (!vectorSource) {
+        throw new Error('Expected vectorSource');
+      }
+      expect(vectorSource.getFeatures()).toHaveLength(1);
+
+      let coordsEmitted = false;
+      component.coordinatesChange.subscribe(() => {
+        coordsEmitted = true;
+      });
+
+      // Switch to row
+      componentRef.setInput('entityType', 'row');
+      fixture.detectChanges();
+
+      expect(vectorSource.getFeatures()).toHaveLength(0);
+      expect(coordsEmitted).toBe(false);
+      expect(component.rowLineController.getActive()).toBe(true);
+
+      // Switch back to boundary
+      componentRef.setInput('entityType', 'boundary');
+      fixture.detectChanges();
+
+      expect(vectorSource.getFeatures()).toHaveLength(1);
+      expect(component.rowLineController.getActive()).toBe(false);
+    });
+
+    it('should clear row draft, far positions, and page rows on transition to zone without emitting changes and rehydrate on return', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('rowLineCoordinates', [
+        [106.68, 10.77],
+        [106.69, 10.78],
+      ]);
+      componentRef.setInput('farPositions', [
+        {
+          positionId: 'far-1',
+          positionCode: 1,
+          distanceMeters: 4.2,
+          coordinates: [106.685, 10.775],
+        },
+      ]);
+      componentRef.setInput('pageRows', [
+        {
+          id: 'row-test-1',
+          zoneId: 'zone-1',
+          rowCode: 'R01',
+          rowName: 'Row 01',
+          coordinates: [
+            [106.68, 10.77],
+            [106.69, 10.78],
+          ],
+          rowVersion: 'v1',
+        },
+      ]);
+      fixture.detectChanges();
+
+      const draftLayer = component.rowLineController.getActiveDraftLayer();
+      const farLayer = component.rowLineController.getFarPositionsOverlayLayer();
+      const rowsLayer = component.rowLineController.getPageRowsLayer();
+
+      expect(draftLayer.getSource()?.getFeatures()).toHaveLength(1);
+      expect(farLayer.getSource()?.getFeatures()).toHaveLength(1);
+      expect(rowsLayer.getSource()?.getFeatures()).toHaveLength(1);
+
+      let draftEmitted = false;
+      component.rowDraftChange.subscribe(() => {
+        draftEmitted = true;
+      });
+      let canonicalEmitted = false;
+      component.canonicalUpdate.subscribe(() => {
+        canonicalEmitted = true;
+      });
+
+      // Switch to zone
+      componentRef.setInput('entityType', 'zone');
+      fixture.detectChanges();
+
+      expect(component.rowLineController.getActive()).toBe(false);
+      expect(draftLayer.getSource()?.getFeatures()).toHaveLength(0);
+      expect(farLayer.getSource()?.getFeatures()).toHaveLength(0);
+      // Row transition retains passive page reference for reference rendering across workspace modes
+      expect(rowsLayer.getSource()?.getFeatures()).toHaveLength(1);
+      expect(draftEmitted).toBe(false);
+      expect(canonicalEmitted).toBe(false);
+
+      // Invalidation / context reset clears transient sources including pageRows
+      component.rowLineController.resetContext();
+      expect(rowsLayer.getSource()?.getFeatures()).toHaveLength(0);
+
+      // Switch back to row
+      componentRef.setInput('entityType', 'row');
+      fixture.detectChanges();
+
+      expect(component.rowLineController.getActive()).toBe(true);
+      expect(draftLayer.getSource()?.getFeatures()).toHaveLength(1);
+      expect(farLayer.getSource()?.getFeatures()).toHaveLength(1);
+      expect(rowsLayer.getSource()?.getFeatures()).toHaveLength(1);
+    });
+
+    it('should reset keyboard buffer and selectedRingIndex when switching between boundary and zone entities', () => {
+      componentRef.setInput('entityType', 'boundary');
+      fixture.detectChanges();
+
+      component.startKeyboardRing(0, false);
+      expect(component.keyboardBuffer()).not.toBeNull();
+
+      // Switch to zone: uncommitted keyboard buffer from boundary must be discarded
+      componentRef.setInput('entityType', 'zone');
+      fixture.detectChanges();
+
+      expect(component.keyboardBuffer()).toBeNull();
+      expect(component.selectedRingIndex()).toBe(0);
+    });
+
+    it('should invalidate active row draw callback and clear transient state on contextEpoch change', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('rowMode', 'draw-line');
+      componentRef.setInput('contextEpoch', 10);
+      fixture.detectChanges();
+
+      const map = Reflect.get(component, 'mapInstance');
+      if (!(map instanceof Map)) {
+        throw new Error('Expected Map instance');
+      }
+      const interactions = map.getInteractions().getArray();
+      const drawInteraction = interactions.find((i) => i.constructor.name === 'Draw');
+      if (!drawInteraction) {
+        throw new Error('Expected Draw interaction');
+      }
+
+      let rowDraftEmitted = false;
+      component.rowDraftChange.subscribe(() => {
+        rowDraftEmitted = true;
+      });
+
+      // True context change: contextEpoch increments before fresh owner data arrives
+      componentRef.setInput('contextEpoch', 11);
+      fixture.detectChanges();
+
+      // Stale drawend dispatch from previous context interaction
+      const testFeature = new Feature({
+        geometry: new LineString([
+          [0, 0],
+          [100, 100],
+        ]),
+      });
+      drawInteraction.dispatchEvent(new DrawEvent('drawend', testFeature));
+
+      expect(rowDraftEmitted).toBe(false);
+      expect(
+        component.rowLineController.getActiveDraftLayer().getSource()?.getFeatures(),
+      ).toHaveLength(0);
+    });
+
+    it('should ignore stale polygon drawend callbacks after switching entity to row', () => {
+      componentRef.setInput('entityType', 'boundary');
+      component.setMode('draw-exterior');
+      fixture.detectChanges();
+
+      const map = Reflect.get(component, 'mapInstance');
+      if (!(map instanceof Map)) {
+        throw new Error('Expected Map instance');
+      }
+      const interactions = map.getInteractions().getArray();
+      const drawInteraction = interactions.find((i) => i.constructor.name === 'Draw');
+      if (!drawInteraction) {
+        throw new Error('Expected Draw interaction');
+      }
+
+      let coordsEmitted = false;
+      component.coordinatesChange.subscribe(() => {
+        coordsEmitted = true;
+      });
+
+      // Switch to row
+      componentRef.setInput('entityType', 'row');
+      fixture.detectChanges();
+
+      const testFeature = new Feature({
+        geometry: new Polygon([
+          [
+            [0, 0],
+            [10, 0],
+            [10, 10],
+            [0, 10],
+            [0, 0],
+          ],
+        ]),
+      });
+      drawInteraction.dispatchEvent(new DrawEvent('drawend', testFeature));
+
+      expect(coordsEmitted).toBe(false);
+    });
+
+    it('should attach row draw-line interaction correctly on initial render before first detectChanges', () => {
+      const freshFixture = TestBed.createComponent(MapEditorComponent);
+      const freshRef = freshFixture.componentRef;
+      freshRef.setInput('entityType', 'row');
+      freshRef.setInput('rowMode', 'draw-line');
+      freshFixture.detectChanges();
+
+      expect(freshFixture.componentInstance.rowLineController.getActive()).toBe(true);
+
+      const freshMap = Reflect.get(freshFixture.componentInstance, 'mapInstance');
+      if (!(freshMap instanceof Map)) {
+        throw new Error('Expected Map instance');
+      }
+      const hasDraw = freshMap
+        .getInteractions()
+        .getArray()
+        .some((i) => i.constructor.name === 'Draw');
+      expect(hasDraw).toBe(true);
+
+      freshFixture.destroy();
+    });
+
+    it('should preserve Map and View identity across repeated entity transition cycles without leaking layers or listeners', () => {
+      const map = Reflect.get(component, 'mapInstance');
+      if (!(map instanceof Map)) {
+        throw new Error('Expected Map instance');
+      }
+      const view = map.getView();
+      view.setCenter([106.7, 10.8]);
+      view.setZoom(14);
+      view.setRotation(0.5);
+
+      const initialLayerCount = map.getLayers().getArray().length;
+
+      // Run repeated cycles: boundary -> row -> zone -> row -> boundary
+      const entities: ('boundary' | 'row' | 'zone')[] = [
+        'row',
+        'zone',
+        'row',
+        'boundary',
+        'row',
+        'zone',
+        'row',
+        'boundary',
+      ];
+
+      for (const ent of entities) {
+        componentRef.setInput('entityType', ent);
+        fixture.detectChanges();
+      }
+
+      const currentMap = Reflect.get(component, 'mapInstance');
+      expect(currentMap).toBe(map);
+      expect(currentMap.getView()).toBe(view);
+
+      const center = view.getCenter();
+      expect(center).toBeDefined();
+      if (center) {
+        expect(center[0]).toBeCloseTo(106.7, 5);
+        expect(center[1]).toBeCloseTo(10.8, 5);
+      }
+      expect(view.getZoom()).toBe(14);
+      expect(view.getRotation()).toBe(0.5);
+
+      // Layer count should not accumulate across transitions
+      expect(map.getLayers().getArray().length).toBe(initialLayerCount);
+    });
+
+    it('should execute active readonly row hit-testing via real controller without mocking handleMapClick', () => {
+      const mapCandidate = Reflect.get(component, 'mapInstance');
+      if (!(mapCandidate instanceof Map)) {
+        throw new Error('Expected Map instance');
+      }
+      const map = mapCandidate;
+
+      const origin = fromLonLat([106.0, 10.0]);
+      vi.spyOn(map, 'getCoordinateFromPixel').mockImplementation((px) => [
+        origin[0] + px[0],
+        origin[1] + px[1],
+      ]);
+      vi.spyOn(map, 'getPixelFromCoordinate').mockImplementation((coord) => [
+        coord[0] - origin[0],
+        coord[1] - origin[1],
+      ]);
+
+      const coordA = toLonLat([origin[0] + 90, origin[1] + 100]);
+      const ptA: [number, number] = [coordA[0] ?? 0, coordA[1] ?? 0];
+      const coordB = toLonLat([origin[0] + 110, origin[1] + 100]);
+      const ptB: [number, number] = [coordB[0] ?? 0, coordB[1] ?? 0];
+
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('readOnly', true);
+      componentRef.setInput('showRowsLayer', true);
+      componentRef.setInput('pageRows', [
+        {
+          id: 'readonly-row-hit',
+          zoneId: 'z1',
+          rowCode: 'RO-01',
+          rowName: 'Readonly Row',
+          coordinates: [ptA, ptB],
+          rowVersion: 'v1',
+        },
+      ]);
+      fixture.detectChanges();
+
+      let selectedRowId: string | null = null;
+      component.rowSelect.subscribe((id) => {
+        selectedRowId = id;
+      });
+
+      const browserEvent = new PointerEvent('pointerdown');
+      const clickEvent = new MapBrowserEvent('singleclick', map, browserEvent);
+      clickEvent.coordinate = [origin[0] + 100, origin[1] + 100];
+      clickEvent.pixel = [100, 100];
+      map.dispatchEvent(clickEvent);
+
+      expect(selectedRowId).toBe('readonly-row-hit');
+    });
+
+    it('should not reset context, refit, or clear completeZones when keyboard buffer opens, edits, commits, or cancels', () => {
+      const mockZone: ZoneDto = {
+        id: 'cz-1',
+        orchardId: 'orchard-1',
+        zoneCode: 'Z01',
+        zoneName: 'Zone One',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [106.68, 10.77],
+              [106.7, 10.77],
+              [106.7, 10.79],
+              [106.68, 10.79],
+              [106.68, 10.77],
+            ],
+          ],
+        },
+      };
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('completeZones', [mockZone]);
+      fixture.detectChanges();
+
+      const czSource = Reflect.get(component, 'completeZonesSource');
+      expect(czSource?.getFeatures()).toHaveLength(1);
+
+      const mapInstance = Reflect.get(component, 'mapInstance');
+      if (!(mapInstance instanceof Map)) {
+        throw new Error('Expected mapInstance to be an instance of Map');
+      }
+
+      const fitSpy = vi.spyOn(mapInstance.getView(), 'fit');
+      const resetContextSpy = vi.spyOn(component.rowLineController, 'resetContext');
+
+      // 1. Open keyboard buffer
+      component.startKeyboardRing(0, false);
+      fixture.detectChanges();
+
+      expect(component.keyboardBuffer()).not.toBeNull();
+      expect(czSource?.getFeatures()).toHaveLength(1);
+      expect(resetContextSpy).not.toHaveBeenCalled();
+      expect(fitSpy).not.toHaveBeenCalled();
+
+      // 2. Edit coordinate via HTMLInputElement event and verify buffer values
+      const inputLng = document.createElement('input');
+      inputLng.value = '106.685';
+      inputLng.addEventListener('input', (e) => component.updateBufferVertexCoordinate(1, 0, e));
+      inputLng.dispatchEvent(new Event('input'));
+
+      const inputLat = document.createElement('input');
+      inputLat.value = '10.775';
+      inputLat.addEventListener('input', (e) => component.updateBufferVertexCoordinate(1, 1, e));
+      inputLat.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      const buf = component.keyboardBuffer();
+      expect(buf).not.toBeNull();
+      expect(buf?.vertices[1][0]).toBeCloseTo(106.685, 5);
+      expect(buf?.vertices[1][1]).toBeCloseTo(10.775, 5);
+      expect(czSource?.getFeatures()).toHaveLength(1);
+      expect(resetContextSpy).not.toHaveBeenCalled();
+      expect(fitSpy).not.toHaveBeenCalled();
+
+      // 3. Commit keyboard buffer
+      const emittedCoords: PolygonCoordinates[] = [];
+      component.coordinatesChange.subscribe((coords) => {
+        emittedCoords.push(coords);
+      });
+      component.commitKeyboardBuffer();
+      fixture.detectChanges();
+
+      expect(component.keyboardBuffer()).toBeNull();
+      expect(emittedCoords).toHaveLength(1);
+      const committed = emittedCoords[0];
+      expect(committed[0][1][0]).toBeCloseTo(106.685, 5);
+      expect(committed[0][1][1]).toBeCloseTo(10.775, 5);
+      expect(czSource?.getFeatures()).toHaveLength(1);
+      expect(resetContextSpy).not.toHaveBeenCalled();
+      expect(fitSpy).not.toHaveBeenCalled();
+
+      // 4. Open and Cancel buffer
+      component.startKeyboardRing(0, false);
+      fixture.detectChanges();
+      expect(component.keyboardBuffer()).not.toBeNull();
+
+      component.cancelKeyboardBuffer();
+      fixture.detectChanges();
+
+      expect(component.keyboardBuffer()).toBeNull();
+      expect(czSource?.getFeatures()).toHaveLength(1);
+      expect(resetContextSpy).not.toHaveBeenCalled();
+      expect(fitSpy).not.toHaveBeenCalled();
+    });
+
+    it('should not clear context sources on selectedRingIndex changes, but actual contextEpoch change cancels buffer and clears sources', () => {
+      const mockZone2: ZoneDto = {
+        id: 'cz-2',
+        orchardId: 'orchard-1',
+        zoneCode: 'Z02',
+        zoneName: 'Zone Two',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [106.68, 10.77],
+              [106.7, 10.77],
+              [106.7, 10.79],
+              [106.68, 10.79],
+              [106.68, 10.77],
+            ],
+          ],
+        },
+      };
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('completeZones', [mockZone2]);
+      fixture.detectChanges();
+
+      const czSource = Reflect.get(component, 'completeZonesSource');
+      const vSource = Reflect.get(component, 'vectorSource');
+      expect(czSource?.getFeatures()).toHaveLength(1);
+      expect(vSource?.getFeatures()).toHaveLength(1);
+
+      // Open buffer and select different ring
+      component.startKeyboardRing(1, true);
+      component.selectedRingIndex.set(1);
+      fixture.detectChanges();
+
+      expect(component.keyboardBuffer()).not.toBeNull();
+      expect(czSource?.getFeatures()).toHaveLength(1);
+      expect(vSource?.getFeatures()).toHaveLength(1);
+
+      // Now fire true contextEpoch change
+      componentRef.setInput('contextEpoch', 99);
+      fixture.detectChanges();
+
+      // Keyboard buffer cancelled, sources cleared
+      expect(component.keyboardBuffer()).toBeNull();
+      expect(czSource?.getFeatures()).toHaveLength(0);
+      expect(vSource?.getFeatures()).toHaveLength(0);
+      expect(component.selectedRingIndex()).toBe(0);
+    });
+
+    it('should cleanly restore row controller and active interactions on fresh row inputs after context reset in draw-line mode', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('rowMode', 'draw-line');
+      componentRef.setInput('pageRows', [
+        {
+          id: 'row-pre',
+          zoneId: 'z1',
+          rowCode: 'R-PRE',
+          rowName: 'Pre Row',
+          coordinates: [
+            [106.68, 10.77],
+            [106.69, 10.78],
+          ],
+          rowVersion: 'v1',
+        },
+      ]);
+      componentRef.setInput('contextEpoch', 100);
+      fixture.detectChanges();
+
+      const mapInstance = Reflect.get(component, 'mapInstance');
+      if (!(mapInstance instanceof Map)) {
+        throw new Error('Expected mapInstance to be an instance of Map');
+      }
+
+      expect(
+        component.rowLineController.getPageRowsLayer().getSource()?.getFeatures(),
+      ).toHaveLength(1);
+
+      const initialDraw = mapInstance
+        .getInteractions()
+        .getArray()
+        .find((i): i is Draw => i instanceof Draw);
+      if (!initialDraw) {
+        throw new Error('Expected initial Draw interaction');
+      }
+
+      const emittedDrafts: LineStringCoordinates[] = [];
+      component.rowDraftChange.subscribe((coords) => {
+        emittedDrafts.push(coords);
+      });
+
+      // Trigger context reset
+      componentRef.setInput('contextEpoch', 101);
+      fixture.detectChanges();
+
+      expect(
+        component.rowLineController.getPageRowsLayer().getSource()?.getFeatures(),
+      ).toHaveLength(0);
+
+      // Stale callback from pre-epoch Draw interaction is ignored
+      const staleFeature = new Feature({
+        geometry: new LineString([fromLonLat([106.68, 10.77]), fromLonLat([106.69, 10.78])]),
+      });
+      initialDraw.dispatchEvent(new DrawEvent('drawend', staleFeature));
+      expect(emittedDrafts).toHaveLength(0);
+
+      // Fresh row inputs arrive from owner with unchanged draw-line mode
+      componentRef.setInput('pageRows', [
+        {
+          id: 'row-fresh',
+          zoneId: 'z1',
+          rowCode: 'R-FRESH',
+          rowName: 'Fresh Row',
+          coordinates: [
+            [106.681, 10.771],
+            [106.691, 10.781],
+          ],
+          rowVersion: 'v2',
+        },
+      ]);
+      fixture.detectChanges();
+
+      const freshFeatures = component.rowLineController
+        .getPageRowsLayer()
+        .getSource()
+        ?.getFeatures();
+      expect(freshFeatures).toHaveLength(1);
+      expect(freshFeatures?.[0].get('id')).toBe('row-fresh');
+
+      // Current valid Draw interaction is active and emits fresh draft
+      const currentDraw = mapInstance
+        .getInteractions()
+        .getArray()
+        .find((i): i is Draw => i instanceof Draw);
+      if (!currentDraw) {
+        throw new Error('Expected current Draw interaction');
+      }
+
+      const freshDrawFeature = new Feature({
+        geometry: new LineString([fromLonLat([106.685, 10.775]), fromLonLat([106.695, 10.785])]),
+      });
+      currentDraw.dispatchEvent(new DrawEvent('drawend', freshDrawFeature));
+      expect(emittedDrafts).toHaveLength(1);
+      const freshDraft = emittedDrafts[0];
+      expect(freshDraft[0][0]).toBeCloseTo(106.685, 5);
+      expect(freshDraft[0][1]).toBeCloseTo(10.775, 5);
+    });
+
+    it('should cleanly restore row controller and active modify interaction on fresh row inputs after context reset in modify mode', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('rowMode', 'modify');
+      componentRef.setInput('rowLineCoordinates', [
+        [106.68, 10.77],
+        [106.69, 10.78],
+      ]);
+      componentRef.setInput('canonicalVertices', [
+        { id: 'v-0', lon: 106.68, lat: 10.77 },
+        { id: 'v-1', lon: 106.69, lat: 10.78 },
+      ]);
+      componentRef.setInput('contextEpoch', 200);
+      fixture.detectChanges();
+
+      const mapInstance = Reflect.get(component, 'mapInstance');
+      if (!(mapInstance instanceof Map)) {
+        throw new Error('Expected mapInstance to be an instance of Map');
+      }
+
+      expect(
+        component.rowLineController.getActiveDraftLayer().getSource()?.getFeatures(),
+      ).toHaveLength(1);
+
+      const initialModify = mapInstance
+        .getInteractions()
+        .getArray()
+        .find((i) => i.constructor.name === 'Modify');
+      if (!initialModify) {
+        throw new Error('Expected initial Modify interaction');
+      }
+
+      const emittedCanonical: CanonicalVertex[][] = [];
+      component.canonicalUpdate.subscribe((verts) => {
+        emittedCanonical.push(verts);
+      });
+
+      // Trigger context reset
+      componentRef.setInput('contextEpoch', 201);
+      fixture.detectChanges();
+
+      expect(
+        component.rowLineController.getActiveDraftLayer().getSource()?.getFeatures(),
+      ).toHaveLength(0);
+
+      // Stale modify callback from pre-epoch is ignored
+      initialModify.dispatchEvent('modifystart');
+      initialModify.dispatchEvent('modifyend');
+      expect(emittedCanonical).toHaveLength(0);
+
+      // Fresh row line inputs arrive in unchanged modify mode
+      componentRef.setInput('rowLineCoordinates', [
+        [106.682, 10.772],
+        [106.692, 10.782],
+      ]);
+      componentRef.setInput('canonicalVertices', [
+        { id: 'v-fresh-0', lon: 106.682, lat: 10.772 },
+        { id: 'v-fresh-1', lon: 106.692, lat: 10.782 },
+      ]);
+      fixture.detectChanges();
+
+      const draftFeatures = component.rowLineController
+        .getActiveDraftLayer()
+        .getSource()
+        ?.getFeatures();
+      expect(draftFeatures).toHaveLength(1);
+
+      const currentModify = mapInstance
+        .getInteractions()
+        .getArray()
+        .find((i) => i.constructor.name === 'Modify');
+      if (!currentModify) {
+        throw new Error('Expected current Modify interaction');
+      }
+
+      // Trigger valid modify on fresh draft
+      const draftGeom = draftFeatures?.[0]?.getGeometry();
+      if (!(draftGeom instanceof LineString)) {
+        throw new Error('Expected draft geometry to be LineString');
+      }
+      currentModify.dispatchEvent('modifystart');
+      const projected = draftGeom.getCoordinates();
+      projected[0] = fromLonLat([106.683, 10.773]);
+      draftGeom.setCoordinates(projected);
+      currentModify.dispatchEvent('modifyend');
+
+      expect(emittedCanonical).toHaveLength(1);
+      const canonicalResult = emittedCanonical[0];
+      expect(canonicalResult[0].id).toBe('v-fresh-0');
+      expect(canonicalResult[0].lon).toBeCloseTo(106.683, 4);
+      expect(canonicalResult[0].lat).toBeCloseTo(10.773, 4);
+    });
+
+    it('should initialize modify interaction properly when initial mode is modify with valid polygon coordinates', () => {
+      const freshFixture = TestBed.createComponent(MapEditorComponent);
+      const freshComp = freshFixture.componentInstance;
+      const freshRef = freshFixture.componentRef;
+
+      freshRef.setInput('entityType', 'boundary');
+      freshRef.setInput('mode', 'modify');
+      freshRef.setInput('coordinates', validPolygonCoords);
+      freshFixture.detectChanges();
+
+      const map = Reflect.get(freshComp, 'mapInstance');
+      if (!map) {
+        throw new Error('Expected mapInstance');
+      }
+
+      const hasModify = map
+        .getInteractions()
+        .getArray()
+        .some((i: { constructor: { name: string } }) => i.constructor.name === 'Modify');
+      expect(hasModify).toBe(true);
+
+      freshFixture.destroy();
+    });
+
+    it('should force view mode on rowLineController when readOnly is true even if rowMode is draw-line', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('rowMode', 'draw-line');
+      componentRef.setInput('readOnly', true);
+      fixture.detectChanges();
+
+      const map = Reflect.get(component, 'mapInstance');
+      if (!map) {
+        throw new Error('Expected mapInstance');
+      }
+
+      const hasDraw = map
+        .getInteractions()
+        .getArray()
+        .some((i: { constructor: { name: string } }) => i.constructor.name === 'Draw');
+      expect(hasDraw).toBe(false);
+    });
+  });
+
+  describe('Step J2: Layer Controls Dock, Controlled Visibility Pipeline & Legend', () => {
+    it('should not render layer controls dock when showLayerControlsDock is false (default)', () => {
+      expect(component.showLayerControlsDock()).toBe(false);
+      const dock = fixture.nativeElement.querySelector('.map-layer-controls-dock');
+      expect(dock).toBeNull();
+    });
+
+    it('should render layer controls dock with MultiSelect and legend button when showLayerControlsDock is true', () => {
+      componentRef.setInput('showLayerControlsDock', true);
+      fixture.detectChanges();
+
+      const dock = fixture.nativeElement.querySelector('.map-layer-controls-dock');
+      expect(dock).toBeTruthy();
+
+      const multiSelect = dock.querySelector('p-multiselect');
+      expect(multiSelect).toBeTruthy();
+      expect(multiSelect.classList.contains('min-h-[49px]')).toBe(true);
+      expect(multiSelect.classList.contains('min-w-[49px]')).toBe(true);
+
+      const legendBtn =
+        fixture.nativeElement.querySelector('[data-testid="map-legend-toggle-btn"]') ||
+        fixture.nativeElement.querySelector('button[aria-label*="legend" i]') ||
+        fixture.nativeElement.querySelector('button[aria-label*="chú giải" i]') ||
+        dock.querySelector('button');
+      expect(legendBtn).toBeTruthy();
+      expect(legendBtn.classList.contains('min-w-14')).toBe(true);
+      expect(legendBtn.classList.contains('min-h-14')).toBe(true);
+    });
+
+    it('should reactively apply layer visibility to boundary and zones background layers', () => {
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('backgroundCoordinates', validPolygonCoords);
+      componentRef.setInput('backgroundZoneCoordinates', validPolygonCoords);
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('mode', 'view');
+      fixture.detectChanges();
+
+      const boundaryLayer = component.getBackgroundBoundaryLayer();
+      const zoneLayer = component.getBackgroundZoneLayer();
+      const completeZonesLayer = component.getCompleteZonesLayer();
+
+      expect(boundaryLayer?.getVisible()).toBe(true);
+      expect(zoneLayer?.getVisible()).toBe(true);
+      expect(completeZonesLayer?.getVisible()).toBe(true);
+
+      // Hide boundary layer
+      componentRef.setInput('showBoundaryLayer', false);
+      fixture.detectChanges();
+      expect(boundaryLayer?.getVisible()).toBe(false);
+
+      // Hide zones layer
+      componentRef.setInput('showZonesLayer', false);
+      fixture.detectChanges();
+      expect(zoneLayer?.getVisible()).toBe(false);
+      expect(completeZonesLayer?.getVisible()).toBe(false);
+
+      // Restore both
+      componentRef.setInput('showBoundaryLayer', true);
+      componentRef.setInput('showZonesLayer', true);
+      fixture.detectChanges();
+      expect(boundaryLayer?.getVisible()).toBe(true);
+      expect(zoneLayer?.getVisible()).toBe(true);
+      expect(completeZonesLayer?.getVisible()).toBe(true);
+    });
+
+    it('should force vectorLayer visible when active draft or non-view mode is active even if input is false', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('showBoundaryLayer', false);
+      componentRef.setInput('hasActiveDraft', true);
+      fixture.detectChanges();
+
+      expect(component.effectivePolygonVisibility()).toBe(true);
+      const vectorLayer = Reflect.get(component, 'vectorLayer');
+      expect(vectorLayer?.getVisible()).toBe(true);
+
+      // When draft is inactive and mode is view, can be hidden
+      componentRef.setInput('hasActiveDraft', false);
+      componentRef.setInput('mode', 'view');
+      fixture.detectChanges();
+
+      expect(component.effectivePolygonVisibility()).toBe(false);
+      expect(vectorLayer?.getVisible()).toBe(false);
+    });
+
+    it('should clear highlight feature on vectorLayer hide and reconstruct it on re-show for selectedRingIndex', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('mode', 'view');
+      componentRef.setInput('hasActiveDraft', false);
+      component.selectedRingIndex.set(0);
+      fixture.detectChanges();
+
+      const highlightLayer = Reflect.get(component, 'highlightLayer');
+      const highlightSource = Reflect.get(component, 'highlightSource');
+      expect(highlightLayer?.getVisible()).toBe(true);
+      expect(highlightSource?.getFeatures().length).toBe(1);
+
+      // Hide boundary layer
+      componentRef.setInput('showBoundaryLayer', false);
+      fixture.detectChanges();
+
+      expect(highlightLayer?.getVisible()).toBe(false);
+      expect(highlightSource?.getFeatures().length).toBe(0);
+      // Selected ring index is preserved
+      expect(component.selectedRingIndex()).toBe(0);
+
+      // Re-show boundary layer
+      componentRef.setInput('showBoundaryLayer', true);
+      fixture.detectChanges();
+
+      expect(highlightLayer?.getVisible()).toBe(true);
+      expect(highlightSource?.getFeatures().length).toBe(1);
+    });
+
+    it('should suppress singleclick hit-test on completeZonesLayer when layer is hidden', () => {
+      const mockZone: ZoneDto = {
+        id: 'zone-hit-test-1',
+        zoneCode: 'Z-HIT',
+        zoneName: 'Zone Hit Test',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: validPolygonCoords,
+        },
+      };
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('completeZones', [mockZone]);
+      componentRef.setInput('showZonesLayer', false);
+      fixture.detectChanges();
+
+      const map = Reflect.get(component, 'mapInstance');
+      const completeLayer = component.getCompleteZonesLayer();
+      expect(completeLayer?.getVisible()).toBe(false);
+
+      const emittedZoneIds: string[] = [];
+      component.zoneSelect.subscribe((id) => emittedZoneIds.push(id));
+
+      const feature = component.getCompleteZonesSource()?.getFeatureById('zone-hit-test-1');
+      vi.spyOn(map, 'forEachFeatureAtPixel').mockImplementation((_pixel, callback) => {
+        if (typeof callback === 'function' && feature && completeLayer) {
+          const geom = feature.getGeometry();
+          if (geom instanceof SimpleGeometry) {
+            return callback(feature, completeLayer, geom);
+          }
+        }
+        return undefined;
+      });
+
+      map.dispatchEvent({
+        type: 'singleclick',
+        coordinate: [106.685, 10.775],
+        pixel: [100, 100],
+      });
+
+      expect(emittedZoneIds).toHaveLength(0);
+    });
+
+    it('should auto-collapse legend when side panel opens, but opening legend does not close side panel', () => {
+      componentRef.setInput('showLayerControlsDock', true);
+      component.openPanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(true);
+
+      // Open legend
+      component.isLegendOpen.set(true);
+      fixture.detectChanges();
+      // Side panel must remain open
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.isLegendOpen()).toBe(true);
+
+      // Close panel then re-open panel
+      component.closePanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(false);
+
+      component.openPanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(true);
+      // Opening panel auto-collapses legend
+      expect(component.isLegendOpen()).toBe(false);
+    });
+
+    it('should style canonical selected zone with amber stroke and secondary outline in vectorLayer', () => {
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('selectedZoneId', 'zone-123');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('mode', 'view');
+      fixture.detectChanges();
+
+      const layer = component.getVectorLayer();
+      expect(layer).toBeDefined();
+      const styleFn = layer?.getStyleFunction();
+      expect(styleFn).toBeDefined();
+
+      const feature = layer?.getSource()?.getFeatures()[0];
+      expect(feature).toBeDefined();
+      if (!styleFn || !feature) {
+        throw new Error('Expected styleFn and feature');
+      }
+
+      const styles = styleFn(feature, 1);
+      const styleArr = getStylesArray(styles);
+      expect(styleArr.length).toBeGreaterThanOrEqual(3);
+
+      // Check fill style
+      const fillStyle = styleArr.find((s) => s.getFill() && !s.getStroke());
+      if (!fillStyle) {
+        throw new Error('Expected fillStyle on selected zone');
+      }
+      const fill = fillStyle.getFill();
+      if (!fill) {
+        throw new Error('Expected fill on fillStyle');
+      }
+      expect(fill.getColor()).toBe('rgba(245, 158, 11, 0.2)');
+
+      // Check secondary outline
+      const outlineStyle = styleArr.find((s) => s.getStroke()?.getColor() === '#ffffff');
+      if (!outlineStyle) {
+        throw new Error('Expected outlineStyle on selected zone');
+      }
+      const outlineStroke = outlineStyle.getStroke();
+      if (!outlineStroke) {
+        throw new Error('Expected outlineStroke on outlineStyle');
+      }
+      expect(outlineStroke.getWidth()).toBe(5.5);
+
+      // Check primary amber stroke
+      const amberStyle = styleArr.find((s) => s.getStroke()?.getColor() === '#f59e0b');
+      if (!amberStyle) {
+        throw new Error('Expected amberStyle on selected zone');
+      }
+      const amberStroke = amberStyle.getStroke();
+      if (!amberStroke) {
+        throw new Error('Expected amberStroke on amberStyle');
+      }
+      expect(amberStroke.getWidth()).toBe(3.5);
+    });
+
+    it('should style boundary in vectorLayer with green solid 3px outer and dashed holes with contrast cues', () => {
+      const polygonWithHole: PolygonCoordinates = [
+        [
+          [106.68, 10.77],
+          [106.7, 10.77],
+          [106.7, 10.79],
+          [106.68, 10.79],
+          [106.68, 10.77],
+        ],
+        [
+          [106.685, 10.775],
+          [106.695, 10.775],
+          [106.695, 10.785],
+          [106.685, 10.785],
+          [106.685, 10.775],
+        ],
+      ];
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', polygonWithHole);
+      componentRef.setInput('mode', 'view');
+      fixture.detectChanges();
+
+      const layer = component.getVectorLayer();
+      const styleFn = layer?.getStyleFunction();
+      const feature = layer?.getSource()?.getFeatures()[0];
+      if (!styleFn || !feature) {
+        throw new Error('Expected styleFn and feature');
+      }
+
+      const styles = styleFn(feature, 1);
+      const styleArr = getStylesArray(styles);
+      expect(styleArr.length).toBeGreaterThanOrEqual(4);
+
+      // Fill style
+      const fillStyle = styleArr.find((s) => s.getFill() && !s.getStroke() && !s.getGeometry());
+      if (!fillStyle) {
+        throw new Error('Expected fillStyle on boundary');
+      }
+      const fill = fillStyle.getFill();
+      if (!fill) {
+        throw new Error('Expected fill on fillStyle');
+      }
+      expect(fill.getColor()).toBe('rgba(21, 128, 61, 0.15)');
+
+      // Outer contrast outline
+      const contrastStyle = styleArr.find((s) => s.getStroke()?.getColor() === '#ffffff');
+      if (!contrastStyle) {
+        throw new Error('Expected contrastStyle on boundary outer');
+      }
+      const contrastStroke = contrastStyle.getStroke();
+      if (!contrastStroke) {
+        throw new Error('Expected contrastStroke on contrastStyle');
+      }
+      expect(contrastStroke.getWidth()).toBe(5);
+
+      // Outer solid green stroke
+      const outerStrokeStyle = styleArr.find(
+        (s) => s.getStroke()?.getColor() === '#15803d' && s.getStroke()?.getWidth() === 3,
+      );
+      if (!outerStrokeStyle) {
+        throw new Error('Expected outerStrokeStyle on boundary');
+      }
+      expect(outerStrokeStyle).toBeDefined();
+
+      // Hole interior fill cue
+      const holeCueStyle = styleArr.find((s) => {
+        const f = s.getFill();
+        return f && f.getColor() === 'rgba(255, 255, 255, 0.55)';
+      });
+      if (!holeCueStyle) {
+        throw new Error('Expected holeCueStyle with rgba(255, 255, 255, 0.55) fill');
+      }
+      expect(holeCueStyle).toBeDefined();
+      const holeCueGeom = holeCueStyle.getGeometry();
+      if (!(holeCueGeom instanceof Polygon)) {
+        throw new Error('Expected holeCueGeom to be Polygon');
+      }
+      const featGeom = feature.getGeometry();
+      if (!(featGeom instanceof Polygon)) {
+        throw new Error('Expected featGeom to be Polygon');
+      }
+      const rings = featGeom.getLinearRings();
+      expect(holeCueGeom.getCoordinates()[0]).toEqual(rings[1].getCoordinates());
+      expect(holeCueGeom.getCoordinates()[0]).not.toEqual(rings[0].getCoordinates());
+
+      // Hole dashed stroke
+      const holeDashedStyle = styleArr.find(
+        (s) =>
+          s.getStroke()?.getColor() === '#15803d' &&
+          s.getStroke()?.getWidth() === 2 &&
+          Array.isArray(s.getStroke()?.getLineDash()),
+      );
+      if (!holeDashedStyle) {
+        throw new Error('Expected holeDashedStyle on boundary hole');
+      }
+      expect(holeDashedStyle).toBeDefined();
+    });
+
+    it('should expose normal active vertex handles on polygon in edit mode distinct from manipulated vertex', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('mode', 'modify');
+      fixture.detectChanges();
+
+      const layer = component.getVectorLayer();
+      const styleFn = layer?.getStyleFunction();
+      const feature = layer?.getSource()?.getFeatures()[0];
+      if (!styleFn || !feature) {
+        throw new Error('Expected styleFn and feature');
+      }
+
+      const styles = styleFn(feature, 1);
+      const styleArr = getStylesArray(styles);
+
+      // Normal active vertex handles style on vectorLayer: CircleStyle with radius 5, green fill, white stroke
+      const vertexHandleStyle = styleArr.find((s) => {
+        const img = s.getImage();
+        return img instanceof CircleStyle && img.getRadius() === 5;
+      });
+      if (!vertexHandleStyle) {
+        throw new Error('Expected vertexHandleStyle with CircleStyle radius 5');
+      }
+      const circle = vertexHandleStyle.getImage();
+      if (!(circle instanceof CircleStyle)) {
+        throw new Error('Expected circle to be CircleStyle');
+      }
+      const fill = circle.getFill();
+      const stroke = circle.getStroke();
+      if (!fill || !stroke) {
+        throw new Error('Expected fill and stroke on circle');
+      }
+      expect(fill.getColor()).toBe('#15803d');
+      expect(stroke.getColor()).toBe('#ffffff');
+      expect(stroke.getWidth()).toBe(2);
+    });
+
+    it('should not expose vertex handles on polygon in view mode', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('mode', 'view');
+      fixture.detectChanges();
+
+      const layer = component.getVectorLayer();
+      const styleFn = layer?.getStyleFunction();
+      const feature = layer?.getSource()?.getFeatures()[0];
+      if (!styleFn || !feature) {
+        throw new Error('Expected styleFn and feature');
+      }
+
+      const styles = styleFn(feature, 1);
+      const styleArr = getStylesArray(styles);
+      const vertexHandleStyle = styleArr.find((s) => s.getImage() !== null);
+      expect(vertexHandleStyle).toBeUndefined();
+    });
+
+    it('should not expose vertex handles on polygon when readOnly is true', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('mode', 'modify');
+      componentRef.setInput('readOnly', true);
+      fixture.detectChanges();
+
+      const layer = component.getVectorLayer();
+      const styleFn = layer?.getStyleFunction();
+      const feature = layer?.getSource()?.getFeatures()[0];
+      if (!styleFn || !feature) {
+        throw new Error('Expected styleFn and feature');
+      }
+
+      const styles = styleFn(feature, 1);
+      const styleArr = getStylesArray(styles);
+      const vertexHandleStyle = styleArr.find((s) => s.getImage() !== null);
+      expect(vertexHandleStyle).toBeUndefined();
+    });
+
+    it('should style completeZonesLayer with amber stroke for selected and green for unselected', () => {
+      componentRef.setInput('selectedZoneId', 'zone-sel');
+      fixture.detectChanges();
+
+      const layer = component.getCompleteZonesLayer();
+      const styleFn = layer?.getStyleFunction();
+      if (!styleFn) {
+        throw new Error('Expected completeZonesLayer styleFn');
+      }
+
+      const featureSel = new Feature({
+        geometry: new Polygon([
+          [
+            [106.68, 10.77],
+            [106.69, 10.77],
+            [106.69, 10.78],
+            [106.68, 10.78],
+            [106.68, 10.77],
+          ],
+        ]),
+      });
+      featureSel.setId('zone-sel');
+
+      const featureUnsel = new Feature({
+        geometry: new Polygon([
+          [
+            [106.68, 10.77],
+            [106.69, 10.77],
+            [106.69, 10.78],
+            [106.68, 10.78],
+            [106.68, 10.77],
+          ],
+        ]),
+      });
+      featureUnsel.setId('zone-other');
+
+      const stylesSel = styleFn(featureSel, 1);
+      const stylesUnsel = styleFn(featureUnsel, 1);
+      const selArr = getStylesArray(stylesSel);
+      const unselArr = getStylesArray(stylesUnsel);
+
+      const selAmber = selArr.find((s) => s.getStroke()?.getColor() === '#f59e0b');
+      if (!selAmber) {
+        throw new Error('Expected selAmber');
+      }
+      const selStroke = selAmber.getStroke();
+      if (!selStroke) {
+        throw new Error('Expected selStroke');
+      }
+      expect(selStroke.getWidth()).toBe(3.5);
+
+      const unselGreen = unselArr.find((s) => s.getStroke()?.getColor() === '#16a34a');
+      if (!unselGreen) {
+        throw new Error('Expected unselGreen');
+      }
+      const unselStroke = unselGreen.getStroke();
+      if (!unselStroke) {
+        throw new Error('Expected unselStroke');
+      }
+      expect(unselStroke.getWidth()).toBe(2);
+    });
+
+    it('should style backgroundBoundaryLayer with solid green outer ring, dashed holes, and hole interior cue', () => {
+      const polygonWithHole = new Polygon([
+        [
+          [106.68, 10.77],
+          [106.7, 10.77],
+          [106.7, 10.79],
+          [106.68, 10.79],
+          [106.68, 10.77],
+        ],
+        [
+          [106.685, 10.775],
+          [106.695, 10.775],
+          [106.695, 10.785],
+          [106.685, 10.785],
+          [106.685, 10.775],
+        ],
+      ]);
+      const feature = new Feature({ geometry: polygonWithHole });
+      const layer = component.getBackgroundBoundaryLayer();
+      const styleFn = layer?.getStyleFunction();
+      if (!styleFn) {
+        throw new Error('Expected styleFn');
+      }
+
+      const styles = styleFn(feature, 1);
+      const arr = getStylesArray(styles);
+      expect(arr.length).toBeGreaterThanOrEqual(3);
+
+      const outer = arr.find(
+        (s) => s.getStroke()?.getColor() === '#15803d' && !s.getStroke()?.getLineDash(),
+      );
+      if (!outer) {
+        throw new Error('Expected outer stroke on background boundary');
+      }
+      const outerStroke = outer.getStroke();
+      if (!outerStroke) {
+        throw new Error('Expected outerStroke');
+      }
+      expect(outerStroke.getWidth()).toBe(2);
+
+      // Hole interior cue fill on background boundary
+      const holeCue = arr.find((s) => {
+        const f = s.getFill();
+        return f && f.getColor() === 'rgba(255, 255, 255, 0.55)';
+      });
+      if (!holeCue) {
+        throw new Error('Expected holeCue on background boundary hole');
+      }
+      expect(holeCue).toBeDefined();
+      const cueGeom = holeCue.getGeometry();
+      if (!(cueGeom instanceof Polygon)) {
+        throw new Error('Expected cueGeom to be Polygon');
+      }
+      const bgRings = polygonWithHole.getLinearRings();
+      expect(cueGeom.getCoordinates()[0]).toEqual(bgRings[1].getCoordinates());
+      expect(cueGeom.getCoordinates()[0]).not.toEqual(bgRings[0].getCoordinates());
+
+      const hole = arr.find(
+        (s) =>
+          s.getStroke()?.getColor() === '#15803d' && Array.isArray(s.getStroke()?.getLineDash()),
+      );
+      if (!hole) {
+        throw new Error('Expected hole dashed stroke on background boundary');
+      }
+      const holeStroke = hole.getStroke();
+      if (!holeStroke) {
+        throw new Error('Expected holeStroke');
+      }
+      expect(holeStroke.getWidth()).toBe(2);
+    });
+
+    it('should apply has-action-toolbar class to controls stack when action toolbar is active', () => {
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('readOnly', false);
+      componentRef.setInput('entityType', 'boundary');
+      fixture.detectChanges();
+
+      const stack = fixture.nativeElement.querySelector('.map-controls-stack');
+      expect(stack).toBeTruthy();
+      expect(stack?.classList.contains('has-action-toolbar')).toBe(true);
+
+      // When readOnly is true, has-action-toolbar must be false
+      componentRef.setInput('readOnly', true);
+      fixture.detectChanges();
+      expect(stack?.classList.contains('has-action-toolbar')).toBe(false);
+    });
+
+    it('should maintain usable canvas layout and adapt min-height when legend opens and closes', async () => {
+      const hostEl = fixture.nativeElement;
+      expect(hostEl instanceof HTMLElement).toBe(true);
+      if (!(hostEl instanceof HTMLElement)) {
+        throw new Error('Expected hostEl to be HTMLElement');
+      }
+
+      const mapCol = hostEl.querySelector('.map-column');
+      const container = hostEl.querySelector('.map-canvas-container');
+      expect(mapCol instanceof HTMLElement).toBe(true);
+      expect(container instanceof HTMLElement).toBe(true);
+      if (!(mapCol instanceof HTMLElement) || !(container instanceof HTMLElement)) {
+        throw new Error('Expected mapCol and container to be HTMLElement');
+      }
+
+      const originalViewportWidth = window.innerWidth;
+      const originalViewportHeight = window.innerHeight;
+      const originalScrollX = window.scrollX;
+      const originalScrollY = window.scrollY;
+      const originalHostStyle = hostEl.style.cssText;
+      const originalParent = hostEl.parentElement;
+      const originalNextSibling = hostEl.nextSibling;
+      if (!document.body.contains(hostEl)) {
+        document.body.appendChild(hostEl);
+      }
+
+      try {
+        await page.viewport(768, 359);
+        hostEl.style.width = '429px';
+        componentRef.setInput('showLayerControlsDock', true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+        expect(container.classList.contains('map-canvas-container')).toBe(true);
+        expect(container.classList.contains('flex-1')).toBe(true);
+        expect(container.classList.contains('h-full')).toBe(true);
+        expect(container.classList.contains('shrink-0')).toBe(false);
+
+        // When legend is closed at sm/md 768px:
+        expect(container.classList.contains('has-legend-open')).toBe(false);
+        expect(parseFloat(getComputedStyle(container).minHeight)).toBe(380);
+        expect(parseFloat(getComputedStyle(mapCol).minHeight)).toBe(420);
+        const closedRect = container.getBoundingClientRect();
+        expect(closedRect.height).toBeGreaterThanOrEqual(380);
+
+        // Open legend at sm/md 768px: legend operates as pure overlay without inflating container/column baseline minHeight
+        component.isLegendOpen.set(true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(container.classList.contains('has-legend-open')).toBe(true);
+        expect(container.classList.contains('shrink-0')).toBe(false);
+        expect(parseFloat(getComputedStyle(container).minHeight)).toBe(380);
+        expect(parseFloat(getComputedStyle(mapCol).minHeight)).toBe(420);
+
+        const openRect = container.getBoundingClientRect();
+        expect(openRect.height).toBeGreaterThanOrEqual(380);
+
+        const openerBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+        expect(openerBtn instanceof HTMLButtonElement).toBe(true);
+        if (openerBtn instanceof HTMLButtonElement) {
+          const openerRect = openerBtn.getBoundingClientRect();
+          expect(openerRect.bottom).toBeLessThanOrEqual(openRect.bottom + 0.5);
+        }
+
+        // Verify OL viewport child containment
+        const olViewport = container.querySelector('.ol-viewport');
+        expect(olViewport instanceof HTMLElement).toBe(true);
+        if (olViewport instanceof HTMLElement) {
+          expect(container.contains(olViewport)).toBe(true);
+        }
+
+        // Close legend: restores base usable canvas without replacing OL viewport instance
+        component.isLegendOpen.set(false);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(container.classList.contains('has-legend-open')).toBe(false);
+        expect(parseFloat(getComputedStyle(container).minHeight)).toBe(380);
+
+        const restoredRect = container.getBoundingClientRect();
+        expect(restoredRect.height).toBeGreaterThanOrEqual(380);
+        expect(container.querySelector('.ol-viewport')).toBe(olViewport);
+      } finally {
+        try {
+          await page.viewport(originalViewportWidth, originalViewportHeight);
+        } finally {
+          window.scrollTo(originalScrollX, originalScrollY);
+          if (originalParent) {
+            if (originalNextSibling && originalNextSibling.parentElement === originalParent) {
+              originalParent.insertBefore(hostEl, originalNextSibling);
+            } else {
+              originalParent.appendChild(hostEl);
+            }
+          } else if (document.body.contains(hostEl)) {
+            document.body.removeChild(hostEl);
+          }
+          hostEl.style.cssText = originalHostStyle;
+          component.isLegendOpen.set(false);
+          fixture.detectChanges();
+        }
+      }
+    });
+
+    it('should restore focus to legend toggle button on collapse only if focus was inside legend', () => {
+      componentRef.setInput('showLayerControlsDock', true);
+      component.isLegendOpen.set(true);
+      fixture.detectChanges();
+
+      const btn = component.legendToggleBtn()?.nativeElement;
+      const legendPanel = component.legendPanel()?.nativeElement;
+      expect(btn).toBeDefined();
+      expect(legendPanel).toBeDefined();
+
+      if (!btn || !legendPanel) {
+        throw new Error('Expected legend elements');
+      }
+
+      // 1. Focus inside legend panel
+      const closeBtn = legendPanel.querySelector('button');
+      closeBtn?.focus();
+      expect(document.activeElement).toBe(closeBtn);
+
+      component.onLegendToggleClick();
+      fixture.detectChanges();
+      expect(component.isLegendOpen()).toBe(false);
+      expect(document.activeElement).toBe(btn);
+
+      // 2. Focus outside legend panel (e.g. an external input)
+      const externalInput = document.createElement('input');
+      document.body.appendChild(externalInput);
+      externalInput.focus();
+      expect(document.activeElement).toBe(externalInput);
+
+      component.isLegendOpen.set(true);
+      fixture.detectChanges();
+
+      // Close legend via method while focus is on externalInput
+      component.onLegendToggleClick();
+      fixture.detectChanges();
+      // External focus must NOT be stolen
+      expect(document.activeElement).toBe(externalInput);
+
+      document.body.removeChild(externalInput);
+    });
+
+    it('should render map viewport sizing chain hierarchy from host to viewport with flex-fill carrier classes', () => {
+      const hostEl = fixture.nativeElement;
+      const editorContainer = hostEl.querySelector('.map-editor-container');
+      const mapCol = hostEl.querySelector('.map-column');
+      const viewportWrapper = hostEl.querySelector('.viewport-wrapper');
+      const canvasContainer = hostEl.querySelector('.map-canvas-container');
+      const mapViewport = hostEl.querySelector('.map-viewport');
+
+      expect(editorContainer).toBeTruthy();
+      expect(mapCol).toBeTruthy();
+      expect(viewportWrapper).toBeTruthy();
+      expect(canvasContainer).toBeTruthy();
+      expect(mapViewport).toBeTruthy();
+
+      expect(hostEl.contains(editorContainer)).toBe(true);
+      expect(editorContainer?.contains(mapCol)).toBe(true);
+      expect(mapCol?.contains(viewportWrapper)).toBe(true);
+      expect(viewportWrapper?.contains(canvasContainer)).toBe(true);
+      expect(canvasContainer?.contains(mapViewport)).toBe(true);
+      expect(mapViewport?.getAttribute('role')).toBe('region');
+
+      // Non-vacuous sizing chain carrier assertions
+      expect(editorContainer?.classList.contains('flex-1')).toBe(true);
+      expect(editorContainer?.classList.contains('h-full')).toBe(true);
+      expect(editorContainer?.classList.contains('min-h-0')).toBe(true);
+
+      expect(mapCol?.classList.contains('flex-1')).toBe(true);
+      expect(mapCol?.classList.contains('self-stretch')).toBe(true);
+      expect(mapCol?.classList.contains('h-full')).toBe(true);
+      expect(mapCol?.classList.contains('min-h-[350px]')).toBe(true);
+      expect(mapCol?.classList.contains('sm:min-h-[420px]')).toBe(true);
+
+      expect(viewportWrapper?.classList.contains('flex-1')).toBe(true);
+      expect(viewportWrapper?.classList.contains('h-full')).toBe(true);
+      expect(viewportWrapper?.classList.contains('flex-col')).toBe(true);
+
+      expect(canvasContainer?.classList.contains('flex-1')).toBe(true);
+      expect(canvasContainer?.classList.contains('h-full')).toBe(true);
+      expect(canvasContainer?.classList.contains('min-h-[320px]')).toBe(true);
+      expect(canvasContainer?.classList.contains('sm:min-h-[380px]')).toBe(true);
+      expect(canvasContainer?.classList.contains('shrink-0')).toBe(false);
+
+      expect(mapViewport?.classList.contains('flex-1')).toBe(true);
+      expect(mapViewport?.classList.contains('h-full')).toBe(true);
+      expect(mapViewport?.classList.contains('min-h-0')).toBe(true);
+    });
+
+    it('should establish flex formatting context on map-viewport and contain OpenLayers ol-viewport child', () => {
+      const hostEl = fixture.nativeElement;
+      const viewportEl = hostEl.querySelector('.map-viewport');
+      expect(viewportEl instanceof HTMLElement).toBe(true);
+      if (viewportEl instanceof HTMLElement) {
+        expect(viewportEl.classList.contains('flex')).toBe(true);
+        expect(viewportEl.classList.contains('flex-col')).toBe(true);
+        expect(viewportEl.classList.contains('w-full')).toBe(true);
+        expect(viewportEl.classList.contains('h-full')).toBe(true);
+        expect(viewportEl.classList.contains('flex-1')).toBe(true);
+        expect(viewportEl.classList.contains('min-h-0')).toBe(true);
+
+        const olViewport = viewportEl.querySelector('.ol-viewport');
+        expect(olViewport instanceof HTMLElement).toBe(true);
+        if (olViewport instanceof HTMLElement) {
+          expect(viewportEl.contains(olViewport)).toBe(true);
+        }
+      }
+    });
+  });
+
+  describe('R22: OpenLayers Installed Vector Geometry Renderer Conformance', () => {
+    const polygonWithHoleCoords: PolygonCoordinates = [
+      [
+        [106.68, 10.77],
+        [106.69, 10.77],
+        [106.69, 10.78],
+        [106.68, 10.78],
+        [106.68, 10.77],
+      ],
+      [
+        [106.682, 10.772],
+        [106.688, 10.772],
+        [106.688, 10.778],
+        [106.682, 10.778],
+        [106.682, 10.772],
+      ],
+    ];
+
+    interface StyleRenderVerification {
+      geometryType: string;
+      isImageStyle: boolean;
+      builderTypes: string[];
+      instructionCount: number;
+    }
+
+    /**
+     * Verifies that the resolved geometry of a feature-style pair is supported by
+     * OpenLayers GEOMETRY_RENDERERS (never LinearRing) and executes cleanly through
+     * the installed renderFeature pipeline onto an active BuilderGroup without throwing.
+     * Separates vector replay verification from Image/handle styles without fake builder keys.
+     *
+     * @param {Feature} feature - Target OpenLayers Feature.
+     * @param {Style} style - Target OpenLayers Style.
+     * @returns {StyleRenderVerification} Geometry metadata, image style flag, builder types, and draw instruction count.
+     */
+    function verifyFeatureStyleWithInstalledRenderer(
+      feature: Feature,
+      style: Style,
+    ): StyleRenderVerification {
+      const geomFn = style.getGeometryFunction();
+      const geom = geomFn ? geomFn(feature) : feature.getGeometry();
+      if (!geom) {
+        throw new Error('Expected resolved geometry from style or feature');
+      }
+      const geomType = geom.getType();
+      expect(geomType).not.toBe('LinearRing');
+      expect([
+        'Point',
+        'LineString',
+        'Polygon',
+        'MultiPoint',
+        'MultiLineString',
+        'MultiPolygon',
+        'GeometryCollection',
+        'Circle',
+      ]).toContain(geomType);
+
+      // In jsdom test environment, HTMLCanvasElement.prototype.getContext('2d') is uninstalled,
+      // which causes ImageBuilder rasterization for CircleStyle to throw.
+      // Image/handle styles are inspected for geometry and style metadata separately without fake builder keys.
+      if (style.getImage()) {
+        return {
+          geometryType: geomType,
+          isImageStyle: true,
+          builderTypes: [],
+          instructionCount: 0,
+        };
+      }
+
+      // Compute extent encompassing the resolved geometry with a positive buffer
+      const [minX, minY, maxX, maxY] = geom.getExtent();
+      const buffer = 1000;
+      const renderExtent: [number, number, number, number] = [
+        minX - buffer,
+        minY - buffer,
+        maxX + buffer,
+        maxY + buffer,
+      ];
+
+      const builderGroup = new BuilderGroup(0.5, renderExtent, 1, 1);
+      const noopTransform = vi.fn();
+      expect(() => {
+        renderFeature(builderGroup, feature, style, 0.25, noopTransform, undefined, false, 0);
+      }).not.toThrow();
+
+      const finished = builderGroup.finish();
+      const builderTypes: string[] = [];
+      let instructionCount = 0;
+      for (const zKey of Object.keys(finished)) {
+        const zBuilders = finished[zKey];
+        for (const bType of Object.keys(zBuilders)) {
+          builderTypes.push(bType);
+          instructionCount += zBuilders[bType].instructions.length;
+        }
+      }
+
+      return {
+        geometryType: geomType,
+        isImageStyle: false,
+        builderTypes,
+        instructionCount,
+      };
+    }
+
+    it('should confirm OpenLayers installed vector renderer throws on raw LinearRing and succeeds on LineString', () => {
+      const testPoly = new Polygon([
+        [
+          [0, 0],
+          [10, 0],
+          [10, 10],
+          [0, 10],
+          [0, 0],
+        ],
+      ]);
+      const rawRing = testPoly.getLinearRings()[0];
+      const strokeStyleRaw = new Style({
+        geometry: rawRing,
+        stroke: new Stroke({ color: '#15803d', width: 2 }),
+      });
+      const groupRaw = new BuilderGroup(0.5, [-100, -100, 100, 100], 1, 1);
+      const noopTransform = vi.fn();
+      expect(() => {
+        renderFeature(
+          groupRaw,
+          new Feature({ geometry: testPoly }),
+          strokeStyleRaw,
+          0.25,
+          noopTransform,
+        );
+      }).toThrowError(/geometryRenderer is not a function/);
+
+      const lineGeom = new LineString(rawRing.getCoordinates());
+      const strokeStyleFixed = new Style({
+        geometry: lineGeom,
+        stroke: new Stroke({ color: '#15803d', width: 2 }),
+      });
+      const groupFixed = new BuilderGroup(0.5, [-100, -100, 100, 100], 1, 1);
+      expect(() => {
+        renderFeature(
+          groupFixed,
+          new Feature({ geometry: testPoly }),
+          strokeStyleFixed,
+          0.25,
+          noopTransform,
+        );
+      }).not.toThrow();
+      const finished = groupFixed.finish();
+      const builderTypes: string[] = [];
+      let instructionCount = 0;
+      for (const zKey of Object.keys(finished)) {
+        const zBuilders = finished[zKey];
+        for (const bType of Object.keys(zBuilders)) {
+          builderTypes.push(bType);
+          instructionCount += zBuilders[bType].instructions.length;
+        }
+      }
+      expect(builderTypes).toContain('LineString');
+      expect(instructionCount).toBeGreaterThan(0);
+    });
+
+    it('should replay all background boundary styles through installed vector renderer without throwing', () => {
+      componentRef.setInput('backgroundCoordinates', polygonWithHoleCoords);
+      fixture.detectChanges();
+
+      const bgLayer = component.getBackgroundBoundaryLayer();
+      expect(bgLayer).toBeTruthy();
+      const bgSource = bgLayer?.getSource();
+      const features = bgSource?.getFeatures() ?? [];
+      expect(features.length).toBe(1);
+
+      const bgFeature = features[0];
+      const styleFn = bgLayer?.getStyleFunction();
+      expect(styleFn).toBeDefined();
+
+      const styles = getStylesArray(styleFn?.(bgFeature, 1));
+      // Exterior fill (Polygon), exterior stroke (LineString), hole interior fill (Polygon), hole stroke (LineString)
+      expect(styles.length).toBe(4);
+
+      const results = styles.map((s) => verifyFeatureStyleWithInstalledRenderer(bgFeature, s));
+      expect(results.map((r) => r.geometryType)).toEqual([
+        'Polygon',
+        'LineString',
+        'Polygon',
+        'LineString',
+      ]);
+      for (const r of results) {
+        expect(r.isImageStyle).toBe(false);
+        expect(r.builderTypes.length).toBeGreaterThan(0);
+        expect(r.instructionCount).toBeGreaterThan(0);
+      }
+    });
+
+    it('should replay all active boundary styles through installed vector renderer in view and edit modes', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', polygonWithHoleCoords);
+      componentRef.setInput('mode', 'view');
+      componentRef.setInput('readOnly', false);
+      fixture.detectChanges();
+
+      const vecLayer = component.getVectorLayer();
+      expect(vecLayer).toBeTruthy();
+      const vecFeature = vecLayer?.getSource()?.getFeatures()[0];
+      if (!vecFeature) {
+        throw new Error('Expected active boundary vector feature');
+      }
+
+      const styleFn = vecLayer?.getStyleFunction();
+      expect(styleFn).toBeDefined();
+
+      // View mode: exterior fill + 2 exterior strokes + hole fill cue + 2 hole dashed strokes = 6 styles
+      const viewStyles = getStylesArray(styleFn?.(vecFeature, 1));
+      expect(viewStyles.length).toBe(6);
+
+      const viewResults = viewStyles.map((s) =>
+        verifyFeatureStyleWithInstalledRenderer(vecFeature, s),
+      );
+      expect(viewResults.map((r) => r.geometryType)).toEqual([
+        'Polygon',
+        'LineString',
+        'LineString',
+        'Polygon',
+        'LineString',
+        'LineString',
+      ]);
+      for (const r of viewResults) {
+        expect(r.isImageStyle).toBe(false);
+        expect(r.builderTypes.length).toBeGreaterThan(0);
+        expect(r.instructionCount).toBeGreaterThan(0);
+      }
+
+      // Edit / modify mode: adds vertex handles MultiPoint = 7 styles
+      componentRef.setInput('mode', 'modify');
+      fixture.detectChanges();
+
+      const editFeature = vecLayer?.getSource()?.getFeatures()[0];
+      if (!editFeature) {
+        throw new Error('Expected active boundary vector feature in modify mode');
+      }
+
+      const editStyles = getStylesArray(styleFn?.(editFeature, 1));
+      expect(editStyles.length).toBe(7);
+
+      const editResults = editStyles.map((s) =>
+        verifyFeatureStyleWithInstalledRenderer(editFeature, s),
+      );
+      // First 6 styles are vector outline/fill styles
+      for (let i = 0; i < 6; i++) {
+        expect(editResults[i].isImageStyle).toBe(false);
+        expect(editResults[i].builderTypes.length).toBeGreaterThan(0);
+        expect(editResults[i].instructionCount).toBeGreaterThan(0);
+      }
+      // 7th style is vertex handle image style
+      expect(editResults[6].isImageStyle).toBe(true);
+      expect(editResults[6].geometryType).toBe('MultiPoint');
+      expect(editStyles[6].getImage()).toBeInstanceOf(CircleStyle);
+    });
+
+    it('should replay all active zone styles through installed vector renderer in view and edit modes', () => {
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('coordinates', polygonWithHoleCoords);
+      componentRef.setInput('mode', 'view');
+      componentRef.setInput('readOnly', false);
+      fixture.detectChanges();
+
+      const vecLayer = component.getVectorLayer();
+      expect(vecLayer).toBeTruthy();
+      const vecFeature = vecLayer?.getSource()?.getFeatures()[0];
+      if (!vecFeature) {
+        throw new Error('Expected active zone vector feature');
+      }
+
+      const styleFn = vecLayer?.getStyleFunction();
+      expect(styleFn).toBeDefined();
+
+      // View mode: zone amber fill + 2 exterior strokes + 1 hole dashed stroke = 4 styles
+      const viewStyles = getStylesArray(styleFn?.(vecFeature, 1));
+      expect(viewStyles.length).toBe(4);
+
+      const viewResults = viewStyles.map((s) =>
+        verifyFeatureStyleWithInstalledRenderer(vecFeature, s),
+      );
+      expect(viewResults.map((r) => r.geometryType)).toEqual([
+        'Polygon',
+        'LineString',
+        'LineString',
+        'LineString',
+      ]);
+      for (const r of viewResults) {
+        expect(r.isImageStyle).toBe(false);
+        expect(r.builderTypes.length).toBeGreaterThan(0);
+        expect(r.instructionCount).toBeGreaterThan(0);
+      }
+
+      // Edit mode: adds vertex handles MultiPoint = 5 styles
+      componentRef.setInput('mode', 'modify');
+      fixture.detectChanges();
+
+      const editFeature = vecLayer?.getSource()?.getFeatures()[0];
+      if (!editFeature) {
+        throw new Error('Expected active zone vector feature in modify mode');
+      }
+
+      const editStyles = getStylesArray(styleFn?.(editFeature, 1));
+      expect(editStyles.length).toBe(5);
+
+      const editResults = editStyles.map((s) =>
+        verifyFeatureStyleWithInstalledRenderer(editFeature, s),
+      );
+      // First 4 styles are vector outline/fill styles
+      for (let i = 0; i < 4; i++) {
+        expect(editResults[i].isImageStyle).toBe(false);
+        expect(editResults[i].builderTypes.length).toBeGreaterThan(0);
+        expect(editResults[i].instructionCount).toBeGreaterThan(0);
+      }
+      // 5th style is vertex handle image style
+      expect(editResults[4].isImageStyle).toBe(true);
+      expect(editResults[4].geometryType).toBe('MultiPoint');
+      expect(editStyles[4].getImage()).toBeInstanceOf(CircleStyle);
+    });
+
+    it('should replay selected-ring highlight features through installed vector renderer on exterior and hole rings', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', polygonWithHoleCoords);
+      componentRef.setInput('mode', 'view');
+      fixture.detectChanges();
+
+      const highlightLayer = Reflect.get(component, 'highlightLayer');
+      if (!(highlightLayer instanceof VectorLayer)) {
+        throw new Error('Expected highlightLayer to be an instance of VectorLayer');
+      }
+      const highlightSource = highlightLayer.getSource();
+      if (!(highlightSource instanceof VectorSource)) {
+        throw new Error('Expected highlightSource to be an instance of VectorSource');
+      }
+
+      const rawStyle = highlightLayer.getStyle();
+      if (!(rawStyle instanceof Style)) {
+        throw new Error('Expected highlight style to be an instance of Style');
+      }
+      const hlStyle = rawStyle;
+
+      // Exterior ring selection (index 0)
+      component.selectedRingIndex.set(0);
+      fixture.detectChanges();
+
+      const hlFeatures0 = highlightSource.getFeatures();
+      expect(hlFeatures0.length).toBe(1);
+      const hlFeat0 = hlFeatures0[0];
+      expect(hlFeat0.getGeometry()?.getType()).toBe('LineString');
+
+      const res0 = verifyFeatureStyleWithInstalledRenderer(hlFeat0, hlStyle);
+      expect(res0.geometryType).toBe('LineString');
+      expect(res0.isImageStyle).toBe(false);
+      expect(res0.builderTypes).toContain('LineString');
+      expect(res0.instructionCount).toBeGreaterThan(0);
+
+      // Hole ring selection (index 1)
+      component.selectedRingIndex.set(1);
+      fixture.detectChanges();
+
+      const hlFeatures1 = highlightSource.getFeatures();
+      expect(hlFeatures1.length).toBe(1);
+      const hlFeat1 = hlFeatures1[0];
+      expect(hlFeat1.getGeometry()?.getType()).toBe('LineString');
+
+      const res1 = verifyFeatureStyleWithInstalledRenderer(hlFeat1, hlStyle);
+      expect(res1.geometryType).toBe('LineString');
+      expect(res1.isImageStyle).toBe(false);
+      expect(res1.builderTypes).toContain('LineString');
+      expect(res1.instructionCount).toBeGreaterThan(0);
+    });
+  });
+
+  describe('Delta UX: MultiSelect Layer Controls, Hit Priority, and Hover Highlighting', () => {
+    it('should render p-multiselect in .map-layer-controls-dock with touch target min-h-[49px] min-w-[49px]', () => {
+      componentRef.setInput('showLayerControlsDock', true);
+      fixture.detectChanges();
+
+      const stack = fixture.nativeElement.querySelector('.map-controls-stack');
+      expect(stack).toBeTruthy();
+      expect(stack.classList.contains('top-2')).toBe(true);
+      expect(stack.classList.contains('left-2')).toBe(true);
+      expect(stack.classList.contains('z-20')).toBe(true);
+
+      const dock = fixture.nativeElement.querySelector('.map-layer-controls-dock');
+      expect(dock).toBeTruthy();
+
+      const multiSelect = dock.querySelector('p-multiselect');
+      expect(multiSelect).toBeTruthy();
+      expect(multiSelect.classList.contains('min-h-[49px]')).toBe(true);
+      expect(multiSelect.classList.contains('min-w-[49px]')).toBe(true);
+    });
+
+    it('should emit layer toggle events and update effective visibility when layers are toggled', () => {
+      let boundaryToggled = false;
+      let zonesToggled = false;
+      let rowsToggled = false;
+      component.boundaryLayerToggle.subscribe(() => {
+        boundaryToggled = true;
+      });
+      component.zonesLayerToggle.subscribe(() => {
+        zonesToggled = true;
+      });
+      component.rowsLayerToggle.subscribe(() => {
+        rowsToggled = true;
+      });
+
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('showBoundaryLayer', true);
+      componentRef.setInput('showZonesLayer', true);
+      componentRef.setInput('showRowsLayer', true);
+      fixture.detectChanges();
+
+      expect(component.effectivePolygonVisibility()).toBe(true);
+      expect(component.effectiveRowsVisibility()).toBe(true);
+
+      // Deselect rows
+      component.onSelectedLayersChange(['boundary', 'zones']);
+      fixture.detectChanges();
+      expect(rowsToggled).toBe(true);
+
+      // Deselect all
+      component.onSelectedLayersChange([]);
+      fixture.detectChanges();
+      expect(boundaryToggled).toBe(true);
+      expect(zonesToggled).toBe(true);
+    });
+
+    it('should configure hoverHighlightLayer with stroke #f97316 (3.5px) and no fill', () => {
+      const hlLayer = component.getHoverHighlightLayer();
+      expect(hlLayer).toBeTruthy();
+      if (hlLayer) {
+        expect(hlLayer.getZIndex()).toBe(100);
+
+        const style = hlLayer.getStyle();
+        expect(style instanceof Style).toBe(true);
+        if (style instanceof Style) {
+          const stroke = style.getStroke();
+          expect(stroke).toBeTruthy();
+          expect(stroke?.getColor()).toBe('#f97316');
+          expect(stroke?.getWidth()).toBe(3.5);
+
+          const fill = style.getFill();
+          expect(fill).toBeNull();
+        }
+      }
+    });
+
+    it('should evaluate hit priority: Row > Zone > Boundary when multiple features overlap', () => {
+      const mapCandidate = Reflect.get(component, 'mapInstance');
+      if (!(mapCandidate instanceof Map)) throw new Error('Expected map instance');
+      const map = mapCandidate;
+
+      const origin = fromLonLat([106.0, 10.0]);
+      vi.spyOn(map, 'getCoordinateFromPixel').mockImplementation((px) => [
+        origin[0] + px[0],
+        origin[1] + px[1],
+      ]);
+      vi.spyOn(map, 'getPixelFromCoordinate').mockImplementation((coord) => [
+        coord[0] - origin[0],
+        coord[1] - origin[1],
+      ]);
+
+      const clickPixel = [100, 100];
+      const toPt = (x: number, y: number): [number, number] => {
+        const coord = toLonLat([origin[0] + x, origin[1] + y]);
+        return [coord[0] ?? 0, coord[1] ?? 0];
+      };
+
+      // Set inputs first so effects populate sources cleanly
+      const boundaryCoords = [
+        [toPt(50, 50), toPt(200, 50), toPt(200, 200), toPt(50, 200), toPt(50, 50)],
+      ];
+      componentRef.setInput('showBoundaryLayer', true);
+      componentRef.setInput('showZonesLayer', true);
+      componentRef.setInput('showRowsLayer', true);
+      componentRef.setInput('coordinates', boundaryCoords);
+      componentRef.setInput('backgroundCoordinates', boundaryCoords);
+      componentRef.setInput('completeZones', [
+        {
+          id: 'zone-42',
+          orchardId: 'orchard-1',
+          zoneCode: 'Z-42',
+          zoneName: 'Zone 42',
+          zonePolygon: {
+            type: 'Polygon',
+            coordinates: [
+              [toPt(80, 80), toPt(150, 80), toPt(150, 150), toPt(80, 150), toPt(80, 80)],
+            ],
+          },
+          rowVersion: 'v1',
+        },
+      ]);
+      componentRef.setInput('pageRows', [
+        {
+          id: 'row-99',
+          zoneId: 'zone-42',
+          rowCode: 'R-99',
+          rowName: 'Row 99',
+          coordinates: [toPt(90, 100), toPt(110, 100)],
+          rowVersion: 'v1',
+        },
+      ]);
+      fixture.detectChanges();
+
+      // Case A: Row layer visible & hit at [100, 100] (0px distance <= 8px) -> Priority 1: Row wins
+      const topWithRow = component.findTopFeatureAtPixel(clickPixel);
+      expect(topWithRow).toBeTruthy();
+      expect(topWithRow?.type).toBe('row');
+      expect(topWithRow?.id).toBe('row-99');
+
+      // Case B: Row layer hidden -> Priority 2: Zone wins over Boundary
+      componentRef.setInput('showRowsLayer', false);
+      fixture.detectChanges();
+
+      const topWithZone = component.findTopFeatureAtPixel(clickPixel);
+      expect(topWithZone).toBeTruthy();
+      expect(topWithZone?.type).toBe('zone');
+      expect(topWithZone?.id).toBe('zone-42');
+
+      // Case C: Zones layer hidden -> Priority 3: Fall-through to Boundary
+      componentRef.setInput('showZonesLayer', false);
+      fixture.detectChanges();
+
+      const topWithBoundary = component.findTopFeatureAtPixel(clickPixel);
+      expect(topWithBoundary).toBeTruthy();
+      expect(topWithBoundary?.type).toBe('boundary');
+    });
+
+    it('should fall through to boundary when click is inside a zone hole > 4px from edge', () => {
+      const mapCandidate = Reflect.get(component, 'mapInstance');
+      if (!(mapCandidate instanceof Map)) throw new Error('Expected map instance');
+      const map = mapCandidate;
+
+      const origin = fromLonLat([106.0, 10.0]);
+      vi.spyOn(map, 'getCoordinateFromPixel').mockImplementation((px) => [
+        origin[0] + px[0],
+        origin[1] + px[1],
+      ]);
+      vi.spyOn(map, 'getPixelFromCoordinate').mockImplementation((coord) => [
+        coord[0] - origin[0],
+        coord[1] - origin[1],
+      ]);
+
+      const clickPixel = [100, 100];
+      const toPt = (x: number, y: number): [number, number] => {
+        const coord = toLonLat([origin[0] + x, origin[1] + y]);
+        return [coord[0] ?? 0, coord[1] ?? 0];
+      };
+
+      const boundaryCoords = [[toPt(0, 0), toPt(200, 0), toPt(200, 200), toPt(0, 200), toPt(0, 0)]];
+      componentRef.setInput('showBoundaryLayer', true);
+      componentRef.setInput('showZonesLayer', true);
+      componentRef.setInput('showRowsLayer', false);
+      componentRef.setInput('coordinates', boundaryCoords);
+      componentRef.setInput('backgroundCoordinates', boundaryCoords);
+      componentRef.setInput('completeZones', [
+        {
+          id: 'zone-hole-1',
+          orchardId: 'orchard-1',
+          zoneCode: 'Z-01',
+          zoneName: 'Zone Hole',
+          zonePolygon: {
+            type: 'Polygon',
+            coordinates: [
+              // Exterior ring
+              [toPt(50, 50), toPt(150, 50), toPt(150, 150), toPt(50, 150), toPt(50, 50)],
+              // Interior hole ring: [80, 80] to [120, 120]
+              [toPt(80, 80), toPt(120, 80), toPt(120, 120), toPt(80, 120), toPt(80, 80)],
+            ],
+          },
+          rowVersion: 'v1',
+        },
+      ]);
+      fixture.detectChanges();
+
+      // Click is at [100, 100]: inside hole ring, 20px from edge (> 4px).
+      // Zone is NOT hit; falls through to Boundary enclosing [0, 0] to [200, 200].
+      const topFeature = component.findTopFeatureAtPixel(clickPixel);
+      expect(topFeature).toBeTruthy();
+      expect(topFeature?.type).toBe('boundary');
+    });
+
+    it('should break ties for overlapping zones by smaller area first, then alphanumeric ID', () => {
+      const mapCandidate = Reflect.get(component, 'mapInstance');
+      if (!(mapCandidate instanceof Map)) throw new Error('Expected map instance');
+      const map = mapCandidate;
+
+      const origin = fromLonLat([106.0, 10.0]);
+      vi.spyOn(map, 'getCoordinateFromPixel').mockImplementation((px) => [
+        origin[0] + px[0],
+        origin[1] + px[1],
+      ]);
+      vi.spyOn(map, 'getPixelFromCoordinate').mockImplementation((coord) => [
+        coord[0] - origin[0],
+        coord[1] - origin[1],
+      ]);
+
+      const clickPixel = [100, 100];
+      const toPt = (x: number, y: number): [number, number] => {
+        const coord = toLonLat([origin[0] + x, origin[1] + y]);
+        return [coord[0] ?? 0, coord[1] ?? 0];
+      };
+
+      // Zone A (larger area: 100 x 100 = 10,000)
+      // Zone B (smaller area: 20 x 20 = 400)
+      componentRef.setInput('showZonesLayer', true);
+      componentRef.setInput('showRowsLayer', false);
+      componentRef.setInput('completeZones', [
+        {
+          id: 'zone-large',
+          orchardId: 'orchard-1',
+          zoneCode: 'Z-01',
+          zoneName: 'Zone Large',
+          zonePolygon: {
+            type: 'Polygon',
+            coordinates: [
+              [toPt(50, 50), toPt(150, 50), toPt(150, 150), toPt(50, 150), toPt(50, 50)],
+            ],
+          },
+          rowVersion: 'v1',
+        },
+        {
+          id: 'zone-small',
+          orchardId: 'orchard-1',
+          zoneCode: 'Z-02',
+          zoneName: 'Zone Small',
+          zonePolygon: {
+            type: 'Polygon',
+            coordinates: [
+              [toPt(90, 90), toPt(110, 90), toPt(110, 110), toPt(90, 110), toPt(90, 90)],
+            ],
+          },
+          rowVersion: 'v1',
+        },
+      ]);
+      fixture.detectChanges();
+
+      const winner = component.findTopFeatureAtPixel(clickPixel);
+      expect(winner).toBeTruthy();
+      expect(winner?.id).toBe('zone-small');
+    });
+
+    it('should suppress duplicate hover outlines and clean up highlight on pointerleave and movestart', () => {
+      const map = Reflect.get(component, 'mapInstance');
+      if (!map) throw new Error('Expected map instance');
+
+      const zoneGeom = new Polygon([
+        [
+          [106.68, 10.77],
+          [106.7, 10.77],
+          [106.7, 10.79],
+          [106.68, 10.79],
+          [106.68, 10.77],
+        ],
+      ]);
+
+      // Same zone present in completeZonesSource AND vectorSource (duplicate representation)
+      const featComplete = new Feature({ id: 'zone-dup', geometry: zoneGeom });
+      const featVector = new Feature({ id: 'zone-dup', geometry: zoneGeom });
+
+      const completeZonesSource = Reflect.get(component, 'completeZonesSource');
+      completeZonesSource.addFeature(featComplete);
+      const vectorSource = Reflect.get(component, 'vectorSource');
+      vectorSource.addFeature(featVector);
+
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('showZonesLayer', true);
+      fixture.detectChanges();
+
+      vi.spyOn(component, 'findTopFeatureAtPixel').mockReturnValue({
+        type: 'zone',
+        id: 'zone-dup',
+        feature: featComplete,
+      });
+
+      // Simulate pointermove over feature
+      const pointerEvent = { pixel: [100, 100], dragging: false };
+      Reflect.get(component, 'handleMapPointerMove').call(component, pointerEvent);
+
+      const hlSource = component.getHoverHighlightSource();
+      expect(hlSource).toBeTruthy();
+      // Exactly 1 outline feature in hover source (duplicate outline suppressed)
+      expect(hlSource?.getFeatures().length).toBe(1);
+
+      // Verify completeZonesLayer suppressed its own stroke during hover
+      const completeLayer = component.getCompleteZonesLayer();
+      const styleFn = completeLayer?.getStyleFunction();
+      if (styleFn) {
+        const renderedStyles = styleFn(featComplete, 1);
+        const styles = Array.isArray(renderedStyles) ? renderedStyles : [renderedStyles];
+        expect(styles.length).toBe(1);
+        const firstStyle = styles[0];
+        expect(firstStyle instanceof Style).toBe(true);
+        if (firstStyle instanceof Style) {
+          expect(firstStyle.getFill()).toBeTruthy();
+          expect(firstStyle.getStroke()).toBeNull();
+        }
+      }
+
+      // Movestart clears highlight
+      map.dispatchEvent('movestart');
+      expect(hlSource?.getFeatures().length).toBe(0);
+
+      // Pointermove again
+      Reflect.get(component, 'handleMapPointerMove').call(component, pointerEvent);
+      expect(hlSource?.getFeatures().length).toBe(1);
+
+      // Pointerleave on viewport clears highlight
+      const viewportEl = map.getViewport();
+      viewportEl.dispatchEvent(new Event('pointerleave'));
+      expect(hlSource?.getFeatures().length).toBe(0);
+    });
+
+    it('should suppress inner hole duplicate strokes on underlying layer when hovered and preserve hole fill cue across Boundary and Zone layers', () => {
+      const map = Reflect.get(component, 'mapInstance');
+      if (!map) throw new Error('Expected map instance');
+
+      const coordInsidePoly = [106.02, 10.02];
+      const coordOutside = [105.0, 9.0];
+
+      // Create a polygon with an exterior ring and a hole ring
+      const polyWithHole = new Polygon([
+        // Exterior
+        [
+          [106.0, 10.0],
+          [106.2, 10.0],
+          [106.2, 10.2],
+          [106.0, 10.2],
+          [106.0, 10.0],
+        ],
+        // Hole (inner ring)
+        [
+          [106.05, 10.05],
+          [106.15, 10.05],
+          [106.15, 10.15],
+          [106.05, 10.15],
+          [106.05, 10.05],
+        ],
+      ]);
+
+      const hlSource = Reflect.get(component, 'hoverHighlightSource');
+      expect(hlSource).toBeTruthy();
+
+      // 1. BOUNDARY LAYER LIFECYCLE (vectorLayer)
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('showBoundaryLayer', true);
+      componentRef.setInput('showZonesLayer', false);
+      componentRef.setInput('showRowsLayer', false);
+      fixture.detectChanges();
+
+      const boundaryFeature = new Feature({
+        id: 'boundary-feat',
+        geometry: polyWithHole,
+      });
+      const vectorSource = Reflect.get(component, 'vectorSource');
+      vectorSource.clear();
+      vectorSource.addFeature(boundaryFeature);
+
+      const vectorLayer = Reflect.get(component, 'vectorLayer');
+      expect(vectorLayer).toBeTruthy();
+      const styleFnBoundary = vectorLayer.getStyleFunction();
+      expect(styleFnBoundary).toBeTruthy();
+      if (typeof styleFnBoundary !== 'function') {
+        throw new Error('styleFnBoundary is not a function');
+      }
+
+      // 1.A. Unhovered: pointer outside geometry
+      const getCoordSpy = vi.spyOn(map, 'getCoordinateFromPixel').mockReturnValue(coordOutside);
+      component.handleMapPointerMove({ pixel: [0, 0] });
+      expect(component['currentHoverWinner']).toBeNull();
+      expect(hlSource.getFeatures().length).toBe(0);
+
+      const unhoveredStylesB = styleFnBoundary(boundaryFeature, 1);
+      const unhoveredArrB = Array.isArray(unhoveredStylesB) ? unhoveredStylesB : [unhoveredStylesB];
+      const hasHoleStrokeUnhoveredB = unhoveredArrB.some(
+        (s: unknown) =>
+          s instanceof Style && s.getStroke() !== null && s.getStroke()?.getLineDash() !== null,
+      );
+      expect(hasHoleStrokeUnhoveredB).toBe(true);
+
+      // 1.B. Hover-in: pointer over solid boundary geometry (outside hole)
+      getCoordSpy.mockReturnValue(coordInsidePoly);
+      component.handleMapPointerMove({ pixel: [100, 100] });
+
+      expect(component['currentHoverWinner']).toBeTruthy();
+      expect(component['currentHoverWinner']?.type).toBe('boundary');
+      expect(hlSource.getFeatures().length).toBe(1);
+
+      const hoveredStylesB = styleFnBoundary(boundaryFeature, 1);
+      const hoveredArrB = Array.isArray(hoveredStylesB) ? hoveredStylesB : [hoveredStylesB];
+
+      // Hole fill cue MUST remain present
+      const hasHoleFillB = hoveredArrB.some(
+        (s: unknown) =>
+          s instanceof Style && s.getFill()?.getColor() === 'rgba(255, 255, 255, 0.55)',
+      );
+      expect(hasHoleFillB).toBe(true);
+
+      // Strokes on vectorLayer suppressed to prevent duplicate outline with hover layer
+      const hasAnyStrokeHoveredB = hoveredArrB.some(
+        (s: unknown) => s instanceof Style && s.getStroke() !== null,
+      );
+      expect(hasAnyStrokeHoveredB).toBe(false);
+
+      // 1.C. Hover-out: pointer moves outside
+      getCoordSpy.mockReturnValue(coordOutside);
+      component.handleMapPointerMove({ pixel: [0, 0] });
+
+      expect(component['currentHoverWinner']).toBeNull();
+      expect(hlSource.getFeatures().length).toBe(0);
+
+      const restoredStylesB = styleFnBoundary(boundaryFeature, 1);
+      const restoredArrB = Array.isArray(restoredStylesB) ? restoredStylesB : [restoredStylesB];
+      const hasHoleStrokeRestoredB = restoredArrB.some(
+        (s: unknown) =>
+          s instanceof Style && s.getStroke() !== null && s.getStroke()?.getLineDash() !== null,
+      );
+      expect(hasHoleStrokeRestoredB).toBe(true);
+
+      // 2. ZONE LAYER LIFECYCLE (completeZonesLayer)
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('showBoundaryLayer', false);
+      componentRef.setInput('showZonesLayer', true);
+      fixture.detectChanges();
+
+      const zoneFeature = new Feature({
+        id: 'zone-with-hole',
+        geometry: polyWithHole.clone(),
+      });
+      const completeZonesSource = Reflect.get(component, 'completeZonesSource');
+      completeZonesSource.clear();
+      completeZonesSource.addFeature(zoneFeature);
+
+      const completeZonesLayer = Reflect.get(component, 'completeZonesLayer');
+      expect(completeZonesLayer).toBeTruthy();
+      const styleFnZone = completeZonesLayer.getStyleFunction();
+      expect(styleFnZone).toBeTruthy();
+      if (typeof styleFnZone !== 'function') {
+        throw new Error('styleFnZone is not a function');
+      }
+
+      // 2.A. Hover-in on zone
+      getCoordSpy.mockReturnValue(coordInsidePoly);
+      component.handleMapPointerMove({ pixel: [100, 100] });
+
+      expect(component['currentHoverWinner']).toBeTruthy();
+      expect(component['currentHoverWinner']?.type).toBe('zone');
+      expect(component['currentHoverWinner']?.id).toBe('zone-with-hole');
+      expect(hlSource.getFeatures().length).toBe(1);
+
+      const hoveredStylesZ = styleFnZone(zoneFeature, 1);
+      const hoveredArrZ = Array.isArray(hoveredStylesZ) ? hoveredStylesZ : [hoveredStylesZ];
+
+      // Hole fill cue preserved
+      const hasHoleFillZ = hoveredArrZ.some(
+        (s: unknown) =>
+          s instanceof Style && s.getFill()?.getColor() === 'rgba(255, 255, 255, 0.55)',
+      );
+      expect(hasHoleFillZ).toBe(true);
+
+      // Strokes on completeZonesLayer suppressed
+      const hasAnyStrokeHoveredZ = hoveredArrZ.some(
+        (s: unknown) => s instanceof Style && s.getStroke() !== null,
+      );
+      expect(hasAnyStrokeHoveredZ).toBe(false);
+
+      // 2.B. Hover-out from zone
+      getCoordSpy.mockReturnValue(coordOutside);
+      component.handleMapPointerMove({ pixel: [0, 0] });
+
+      expect(component['currentHoverWinner']).toBeNull();
+      expect(hlSource.getFeatures().length).toBe(0);
+
+      const restoredStylesZ = styleFnZone(zoneFeature, 1);
+      const restoredArrZ = Array.isArray(restoredStylesZ) ? restoredStylesZ : [restoredStylesZ];
+      const hasHoleStrokeRestoredZ = restoredArrZ.some(
+        (s: unknown) =>
+          s instanceof Style && s.getStroke() !== null && s.getStroke()?.getLineDash() !== null,
+      );
+      expect(hasHoleStrokeRestoredZ).toBe(true);
+    });
+
+    it('should emit boundarySelect on map click when Boundary is the top feature', () => {
+      let boundarySelected = false;
+      component.boundarySelect.subscribe(() => {
+        boundarySelected = true;
+      });
+
+      const boundaryFeat = new Feature({
+        id: 'boundary-hit',
+        geometry: new Polygon([
+          [
+            [0, 0],
+            [10, 0],
+            [10, 10],
+            [0, 10],
+            [0, 0],
+          ],
+        ]),
+      });
+
+      vi.spyOn(component, 'findTopFeatureAtPixel').mockReturnValue({
+        type: 'boundary',
+        feature: boundaryFeat,
+      });
+
+      const map = Reflect.get(component, 'mapInstance');
+      map?.dispatchEvent({
+        type: 'singleclick',
+        pixel: [50, 50],
+        coordinate: [5, 5],
+      });
+
+      expect(boundarySelected).toBe(true);
+    });
+  });
+
+  describe('R58 Visual & Functional Repairs', () => {
+    it('should not mark userHasInteracted on programmatic movestart and should auto-fit once map getSize() and geometry are ready', () => {
+      const map = Reflect.get(component, 'mapInstance');
+      if (!(map instanceof Map)) {
+        throw new Error('Expected mapInstance to be an instance of Map');
+      }
+      const view = map.getView();
+      const fitSpy = vi.spyOn(view, 'fit');
+      const container = fixture.nativeElement.querySelector('.map-viewport');
+      if (container) {
+        Object.defineProperty(container, 'clientWidth', { configurable: true, value: 800 });
+        Object.defineProperty(container, 'clientHeight', { configurable: true, value: 600 });
+      }
+
+      const getSizeSpy = vi.spyOn(map, 'getSize').mockReturnValue([0, 0]);
+      vi.spyOn(map, 'updateSize').mockImplementation(() => undefined);
+
+      componentRef.setInput('contextEpoch', 10);
+      componentRef.setInput('isDataReady', true);
+      componentRef.setInput('initialFitCoordinates', null);
+      componentRef.setInput('coordinates', []);
+      fixture.detectChanges();
+
+      // Zero getSize() must prevent premature fit and must not lock lastFittedEpoch
+      expect(fitSpy).not.toHaveBeenCalled();
+      expect(Reflect.get(component, 'lastFittedEpoch')).toBeNull();
+
+      // Non-interacting movestart must NOT block subsequent authoritative auto-fit
+      vi.spyOn(view, 'getInteracting').mockReturnValue(false);
+      map.dispatchEvent('movestart');
+      expect(Reflect.get(component, 'userHasInteracted')).toBe(false);
+
+      // Once positive getSize() and geometry arrive in the same epoch, fit effect triggers automatically
+      getSizeSpy.mockReturnValue([800, 600]);
+      componentRef.setInput('initialFitCoordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      expect(fitSpy).toHaveBeenCalledTimes(1);
+      expect(Reflect.get(component, 'lastFittedEpoch')).toBe(10);
+
+      // Interacting movestart DOES mark userHasInteracted
+      vi.spyOn(view, 'getInteracting').mockReturnValue(true);
+      map.dispatchEvent('movestart');
+      expect(Reflect.get(component, 'userHasInteracted')).toBe(true);
+    });
+
+    it('should prefix hole keyboard buffer errors with Hole #N: and render localized Vietnamese messages via formatGeometryError pipe', () => {
+      translate.setTranslation(
+        'vi',
+        {
+          'Exterior ring requires at least 3 distinct vertices and must be closed.':
+            'Đường biên ranh giới cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
+          'Hole #{{ringIndex}} requires at least 3 distinct vertices and must be closed.':
+            'Vùng loại trừ #{{ringIndex}} cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
+        },
+        true,
+      );
+
+      // Case 1: New hole #1 when polygon has only exterior ring
+      componentRef.setInput('coordinates', [validPolygonCoords[0]]);
+      componentRef.setInput('readOnly', false);
+      fixture.detectChanges();
+
+      component.startKeyboardRing(-1, true);
+      component.keyboardBuffer.set({
+        ringIndex: -1,
+        isHole: true,
+        vertices: [
+          [106.682, 10.772],
+          [106.683, 10.772],
+        ],
+        errors: [],
+      });
+      component.commitKeyboardBuffer();
+      fixture.detectChanges();
+
+      const hole1Errors = component.keyboardBuffer()?.errors ?? [];
+      expect(hole1Errors.length).toBeGreaterThan(0);
+      expect(hole1Errors.every((e) => e.startsWith('Hole #1: '))).toBe(true);
+      const alertText1 =
+        fixture.nativeElement.querySelector('p-message[role="alert"]')?.textContent ?? '';
+      expect(alertText1).toContain(
+        'Vùng loại trừ #1 cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
+      );
+
+      // Case 2: New hole #2 when polygon already has 1 exterior + 1 hole
+      component.cancelKeyboardBuffer();
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      component.startKeyboardRing(-1, true);
+      component.keyboardBuffer.set({
+        ringIndex: -1,
+        isHole: true,
+        vertices: [
+          [106.684, 10.774],
+          [106.685, 10.774],
+        ],
+        errors: [],
+      });
+      component.commitKeyboardBuffer();
+      fixture.detectChanges();
+
+      const hole2Errors = component.keyboardBuffer()?.errors ?? [];
+      expect(hole2Errors.every((e) => e.startsWith('Hole #2: '))).toBe(true);
+      const alertText2 =
+        fixture.nativeElement.querySelector('p-message[role="alert"]')?.textContent ?? '';
+      expect(alertText2).toContain(
+        'Vùng loại trừ #2 cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
+      );
+
+      // Case 3: Exterior ring buffer error formatted via pipe
+      component.cancelKeyboardBuffer();
+      component.startKeyboardRing(0, false);
+      component.keyboardBuffer.set({
+        ringIndex: 0,
+        isHole: false,
+        vertices: [[106.68, 10.77]],
+        errors: [],
+      });
+      component.commitKeyboardBuffer();
+      fixture.detectChanges();
+
+      const alertTextExt =
+        fixture.nativeElement.querySelector('p-message[role="alert"]')?.textContent ?? '';
+      expect(alertTextExt).toContain(
+        'Đường biên ranh giới cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
+      );
+    });
+
+    it('should reset selectedRingIndex on selectedZoneId change and clamp to 0 when coordinates ring count shrinks', () => {
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('selectedZoneId', 'zone-1');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      component.selectedRingIndex.set(1);
+      fixture.detectChanges();
+      expect(component.selectedRingIndex()).toBe(1);
+
+      // Switching selectedZoneId must reset selectedRingIndex to 0
+      componentRef.setInput('selectedZoneId', 'zone-2');
+      fixture.detectChanges();
+      expect(component.selectedRingIndex()).toBe(0);
+
+      // Shrinking coordinates below selectedRingIndex must clamp back to 0
+      component.selectedRingIndex.set(1);
+      fixture.detectChanges();
+      expect(component.selectedRingIndex()).toBe(1);
+
+      componentRef.setInput('coordinates', [validPolygonCoords[0]]);
+      fixture.detectChanges();
+      expect(component.selectedRingIndex()).toBe(0);
+    });
+
+    it('should not render ring selection controls when ringCount is <= 1', () => {
+      // 0 rings
+      componentRef.setInput('coordinates', []);
+      component.openPanel();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.panel-column [role="group"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="ring-select-btn-0"]')).toBeNull();
+
+      // 1 ring (exterior only)
+      componentRef.setInput('coordinates', [validPolygonCoords[0]]);
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.panel-column [role="group"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="ring-select-btn-0"]')).toBeNull();
+    });
+
+    it('should render accessible native button group for ring selection when ringCount > 1', async () => {
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('readOnly', false);
+      component.selectedRingIndex.set(0);
+      component.openPanel();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const groupEl = fixture.nativeElement.querySelector('[role="group"]');
+      expect(groupEl).toBeTruthy();
+      expect(groupEl?.getAttribute('aria-label')).toBeTruthy();
+
+      const btn0 = fixture.nativeElement.querySelector('[data-testid="ring-select-btn-0"]');
+      const btn1 = fixture.nativeElement.querySelector('[data-testid="ring-select-btn-1"]');
+      expect(btn0).toBeTruthy();
+      expect(btn1).toBeTruthy();
+
+      expect(btn0?.getAttribute('aria-pressed')).toBe('true');
+      expect(btn1?.getAttribute('aria-pressed')).toBe('false');
+
+      // Exterior ring selected -> Delete Hole button not visible
+      expect(fixture.nativeElement.querySelector('[data-testid="delete-hole-btn"]')).toBeNull();
+
+      // Switch to hole ring
+      btn1?.click();
+      fixture.detectChanges();
+
+      expect(component.selectedRingIndex()).toBe(1);
+      expect(btn0?.getAttribute('aria-pressed')).toBe('false');
+      expect(btn1?.getAttribute('aria-pressed')).toBe('true');
+
+      // Delete Hole button now visible
+      const deleteBtn = fixture.nativeElement.querySelector('[data-testid="delete-hole-btn"]');
+      expect(deleteBtn).toBeTruthy();
+    });
+
+    it('should support native keyboard focus navigation and activation on ring buttons', async () => {
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.openPanel();
+      fixture.detectChanges();
+
+      const btn0: HTMLButtonElement | null = fixture.nativeElement.querySelector(
+        '[data-testid="ring-select-btn-0"]',
+      );
+      const btn1: HTMLButtonElement | null = fixture.nativeElement.querySelector(
+        '[data-testid="ring-select-btn-1"]',
+      );
+      expect(btn0).toBeTruthy();
+      expect(btn1).toBeTruthy();
+
+      // Native buttons must be naturally focusable with tabIndex === 0
+      expect(btn0?.tabIndex).toBe(0);
+      expect(btn1?.tabIndex).toBe(0);
+
+      btn0?.focus();
+      expect(document.activeElement).toBe(btn0);
+
+      // Use userEvent.tab() to navigate to next ring button
+      await userEvent.tab();
+      expect(document.activeElement).toBe(btn1);
+
+      // Press Enter to activate ring button 1
+      await userEvent.keyboard('{Enter}');
+      fixture.detectChanges();
+      expect(component.selectedRingIndex()).toBe(1);
+
+      // Tab back with Shift+Tab and press Space to activate ring button 0
+      await userEvent.tab({ shift: true });
+      expect(document.activeElement).toBe(btn0);
+
+      await userEvent.keyboard(' ');
+      fixture.detectChanges();
+      expect(component.selectedRingIndex()).toBe(0);
+    });
+
+    it('NAV58 should preserve real row priority near a multi-ring exterior edge in view mode', () => {
+      const mapCandidate = Reflect.get(component, 'mapInstance');
+      if (!(mapCandidate instanceof Map)) throw new Error('Expected map');
+      const map = mapCandidate;
+      const origin = fromLonLat([106, 10]);
+      const toPt = (x: number, y: number): [number, number] => {
+        const p = toLonLat([origin[0] + x, origin[1] + y]);
+        return [p[0], p[1]];
+      };
+      vi.spyOn(map, 'getCoordinateFromPixel').mockImplementation((px: number[]) => [
+        origin[0] + px[0],
+        origin[1] + px[1],
+      ]);
+      vi.spyOn(map, 'getPixelFromCoordinate').mockImplementation((p: number[]) => [
+        p[0] - origin[0],
+        p[1] - origin[1],
+      ]);
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('readOnly', true);
+      componentRef.setInput('coordinates', [
+        [toPt(0, 0), toPt(200, 0), toPt(200, 200), toPt(0, 200), toPt(0, 0)],
+        [toPt(80, 80), toPt(120, 80), toPt(120, 120), toPt(80, 120), toPt(80, 80)],
+      ]);
+      componentRef.setInput('showRowsLayer', true);
+      componentRef.setInput('pageRows', [
+        {
+          id: 'nav-row',
+          zoneId: 'nav-zone',
+          rowCode: 'R',
+          rowName: 'Row',
+          coordinates: [toPt(5, 40), toPt(5, 80)],
+          rowVersion: 'v1',
+        },
+      ]);
+      component.mode.set('view');
+      fixture.detectChanges();
+      map.getView().setResolution(1);
+      const pixel = [5, 60];
+      const hit = component.findTopFeatureAtPixel(pixel);
+      expect(hit?.type).toBe('row');
+      expect(hit?.id).toBe('nav-row');
+      const selected = vi.fn();
+      component.rowSelect.subscribe(selected);
+      const evt = new MapBrowserEvent('singleclick', map, new PointerEvent('pointerdown'));
+      evt.coordinate = [origin[0] + 5, origin[1] + 60];
+      evt.pixel = pixel;
+      map.dispatchEvent(evt);
+      fixture.detectChanges();
+      expect(selected).toHaveBeenCalledWith('nav-row');
+    });
+
+    it('should select ring and highlight amber on map singleclick in view and modify modes with exact geometry and table sync', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.mode.set('view');
+      component.openPanel();
+      fixture.detectChanges();
+
+      const map = Reflect.get(component, 'mapInstance');
+      map.getView().setResolution(1);
+      const holeCoord = fromLonLat([106.69, 10.78]); // Inside interior hole ring
+      const extCoord = fromLonLat([106.6805, 10.7705]); // Inside exterior ring, outside hole
+
+      // 1. Single click inside hole in view mode
+      const browserEvent = new PointerEvent('pointerdown');
+      const holeClickEvent = new MapBrowserEvent('singleclick', map, browserEvent);
+      holeClickEvent.coordinate = holeCoord;
+      holeClickEvent.pixel = [100, 100];
+      map.dispatchEvent(holeClickEvent);
+      fixture.detectChanges();
+
+      expect(component.selectedRingIndex()).toBe(1);
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.currentRingVertices()).toEqual(validPolygonCoords[1]);
+      expect(component.displayRingVertices()).toEqual(validPolygonCoords[1].slice(0, 4));
+
+      const highlightSource = Reflect.get(component, 'highlightSource');
+      const highlightFeatures = highlightSource.getFeatures();
+      expect(highlightFeatures.length).toBe(1);
+      const geom1 = highlightFeatures[0].getGeometry();
+      expect(geom1 instanceof LineString).toBe(true);
+      if (geom1 instanceof LineString) {
+        const expectedHoleCoords = validPolygonCoords[1].map((pt) => fromLonLat(pt));
+        expect(geom1.getCoordinates()).toEqual(expectedHoleCoords);
+      }
+
+      // 2. Single click on exterior in view mode
+      const extClickEvent = new MapBrowserEvent('singleclick', map, browserEvent);
+      extClickEvent.coordinate = extCoord;
+      extClickEvent.pixel = [20, 20];
+      map.dispatchEvent(extClickEvent);
+      fixture.detectChanges();
+
+      expect(component.selectedRingIndex()).toBe(0);
+      expect(component.currentRingVertices()).toEqual(validPolygonCoords[0]);
+      expect(component.displayRingVertices()).toEqual(validPolygonCoords[0].slice(0, 4));
+      const geom0 = highlightSource.getFeatures()[0]?.getGeometry();
+      expect(geom0 instanceof LineString).toBe(true);
+      if (geom0 instanceof LineString) {
+        const expectedExtCoords = validPolygonCoords[0].map((pt) => fromLonLat(pt));
+        expect(geom0.getCoordinates()).toEqual(expectedExtCoords);
+      }
+
+      // 3. Single click inside hole in modify mode (preserves current entity context)
+      component.mode.set('modify');
+      fixture.detectChanges();
+
+      map.dispatchEvent(holeClickEvent);
+      fixture.detectChanges();
+
+      expect(component.selectedRingIndex()).toBe(1);
+      expect(component.currentRingVertices()).toEqual(validPolygonCoords[1]);
+      expect(component.displayRingVertices()).toEqual(validPolygonCoords[1].slice(0, 4));
+
+      // 4. Negative control: click while keyboardBuffer is active does not change ring
+      component.keyboardBuffer.set({
+        ringIndex: 0,
+        isHole: false,
+        vertices: [[106.68, 10.77]],
+        errors: [],
+      });
+      component.selectedRingIndex.set(0);
+      fixture.detectChanges();
+
+      map.dispatchEvent(holeClickEvent);
+      fixture.detectChanges();
+      expect(component.selectedRingIndex()).toBe(0);
+    });
+
+    it('should support readOnly inspection of multi-ring polygons without delete or keyboard modification actions', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('readOnly', true);
+      component.openPanel();
+      fixture.detectChanges();
+
+      // Exterior ring selected by default
+      expect(component.selectedRingIndex()).toBe(0);
+      expect(fixture.nativeElement.querySelector('[data-testid="delete-hole-btn"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-testid="ring-select-btn-0"]')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('[data-testid="ring-select-btn-1"]')).toBeTruthy();
+
+      // Inspect hole ring (read-only mode)
+      component.onRingSelectChange(1);
+      fixture.detectChanges();
+
+      expect(component.selectedRingIndex()).toBe(1);
+      expect(component.currentRingVertices()).toEqual(validPolygonCoords[1]);
+      expect(component.displayRingVertices()).toEqual(validPolygonCoords[1].slice(0, 4));
+
+      // In readOnly mode, Delete Hole button must NOT be present
+      expect(fixture.nativeElement.querySelector('[data-testid="delete-hole-btn"]')).toBeNull();
+
+      // Calling deleteSelectedHole in readOnly mode is a safe no-op
+      const coordsChangeSpy = vi.fn();
+      component.coordinatesChange.subscribe(coordsChangeSpy);
+      component.deleteSelectedHole();
+      expect(coordsChangeSpy).not.toHaveBeenCalled();
+      expect(component.selectedRingIndex()).toBe(1);
+    });
+
+    it('should delete selected hole ring, update coordinates, reset selectedRingIndex to 0 and remove delete button', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('coordinates', validPolygonCoords);
+      componentRef.setInput('readOnly', false);
+      component.openPanel();
+      fixture.detectChanges();
+
+      component.onRingSelectChange(1);
+      fixture.detectChanges();
+      expect(component.selectedRingIndex()).toBe(1);
+
+      const deleteBtn = fixture.nativeElement.querySelector('[data-testid="delete-hole-btn"]');
+      expect(deleteBtn).toBeTruthy();
+
+      const coordsChangeSpy = vi.fn();
+      component.coordinatesChange.subscribe(coordsChangeSpy);
+
+      if (deleteBtn instanceof HTMLButtonElement) {
+        deleteBtn.click();
+        fixture.detectChanges();
+      }
+
+      expect(coordsChangeSpy).toHaveBeenCalledWith([validPolygonCoords[0]]);
+      expect(component.selectedRingIndex()).toBe(0);
+    });
+  });
+
+  describe('R61 Map Panel Transitions and Legend Positioning', () => {
+    let originalViewportWidth: number;
+    let originalViewportHeight: number;
+    let originalScrollX: number;
+    let originalScrollY: number;
+
+    beforeEach(() => {
+      originalViewportWidth = window.innerWidth;
+      originalViewportHeight = window.innerHeight;
+      originalScrollX = window.scrollX;
+      originalScrollY = window.scrollY;
+    });
+
+    afterEach(async () => {
+      await page.viewport(originalViewportWidth, originalViewportHeight);
+      window.scrollTo(originalScrollX, originalScrollY);
+    });
+
+    /**
+     * Asserts that two bounding rectangles are disjoint (do not intersect along any axis).
+     *
+     * @param {DOMRect} a - First DOMRect.
+     * @param {DOMRect} b - Second DOMRect.
+     * @returns {boolean} True if disjoint.
+     */
+    const isDisjoint = (a: DOMRect, b: DOMRect): boolean => {
+      return a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom;
+    };
+
+    interface TransitionGeometrySample {
+      readonly timestamp: number;
+      readonly docScrollHeight: number;
+      readonly docClientHeight: number;
+      readonly panelWidth: number;
+      readonly panelOpacity: number;
+      readonly mapHeight: number;
+    }
+
+    interface FaithfulShell {
+      readonly layoutContainer: HTMLElement;
+      readonly cleanup: () => void;
+    }
+
+    /**
+     * Mounts component host into faithful shell ancestor chain matching app-layout and workspace.
+     *
+     * @param {HTMLElement} hostEl - Host element.
+     * @returns {FaithfulShell} Shell and cleanup function.
+     */
+    const mountFaithfulShell = (hostEl: HTMLElement): FaithfulShell => {
+      const originalHostStyle = hostEl.style.cssText;
+      const originalParent = hostEl.parentElement;
+      const originalNextSibling = hostEl.nextSibling;
+
+      const layoutContainer = document.createElement('div');
+      layoutContainer.className =
+        'layout-container min-h-screen flex bg-surface-50 dark:bg-surface-950 text-color';
+      layoutContainer.style.cssText =
+        'min-height: 897px; display: flex; width: 100%; box-sizing: border-box;';
+
+      const layoutMain = document.createElement('div');
+      layoutMain.className = 'layout-main flex-1 flex flex-col min-w-0';
+      layoutMain.style.cssText =
+        'flex: 1 1 0%; display: flex; flex-direction: column; min-width: 0; box-sizing: border-box;';
+
+      const topbar = document.createElement('header');
+      topbar.className =
+        'layout-header layout-topbar sticky top-0 z-20 shrink-0 border-b border-surface bg-surface-0';
+      topbar.style.cssText = 'height: 70px; flex-shrink: 0; box-sizing: border-box;';
+
+      const layoutContent = document.createElement('main');
+      layoutContent.className = 'layout-content flex-1 p-3 sm:p-4 md:p-6 overflow-y-auto';
+      layoutContent.style.cssText =
+        'flex: 1 1 0%; padding: 24px; overflow-y: auto; box-sizing: border-box;';
+
+      const workspaceHost = document.createElement('div');
+      workspaceHost.className = 'app-orchard-map-workspace';
+      workspaceHost.style.cssText =
+        'height: 100%; display: flex; flex-direction: column; flex: 1 1 0%; box-sizing: border-box;';
+
+      const workspaceContainer = document.createElement('div');
+      workspaceContainer.className =
+        'workspace-container isolate flex flex-col w-full h-full min-h-full flex-1 box-border p-2 sm:p-4';
+      workspaceContainer.style.cssText =
+        'display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 100%; flex: 1 1 0%; padding: 16px; box-sizing: border-box;';
+
+      const workspaceMapSection = document.createElement('div');
+      workspaceMapSection.className =
+        'workspace-map-section flex flex-col w-full gap-4 flex-1 min-h-0 lg:flex-row lg:items-stretch lg:h-full';
+      workspaceMapSection.style.cssText =
+        'display: flex; flex-direction: row; align-items: stretch; height: 100%; width: 100%; min-height: 0; flex: 1 1 0%; gap: 16px; box-sizing: border-box;';
+
+      const workspaceMapViewport = document.createElement('div');
+      workspaceMapViewport.className =
+        'workspace-map-viewport relative flex flex-col flex-1 lg:min-h-[650px] lg:h-full min-w-0 w-full min-h-[520px] h-auto';
+      workspaceMapViewport.style.cssText =
+        'position: relative; display: flex; flex-direction: column; flex: 1 1 0%; min-height: 650px; height: 100%; min-width: 0; width: 100%; box-sizing: border-box;';
+
+      layoutContainer.appendChild(layoutMain);
+      layoutMain.appendChild(topbar);
+      layoutMain.appendChild(layoutContent);
+      layoutContent.appendChild(workspaceHost);
+      workspaceHost.appendChild(workspaceContainer);
+      workspaceContainer.appendChild(workspaceMapSection);
+      workspaceMapSection.appendChild(workspaceMapViewport);
+      workspaceMapViewport.appendChild(hostEl);
+
+      document.body.appendChild(layoutContainer);
+      hostEl.style.cssText = ''; // Allow native host bindings to govern sizing
+
+      // Mount faithful workspace presenter & action footer into panel slots to reflect true production payload
+      const panelCol = hostEl.querySelector('.panel-column');
+      const panelBody = hostEl.querySelector('.panel-body');
+      let mockPresenter: HTMLElement | null = null;
+      let mockFooter: HTMLElement | null = null;
+      if (panelBody && panelCol) {
+        mockPresenter = document.createElement('div');
+        mockPresenter.setAttribute('editor-body', '');
+        mockPresenter.className = 'flex flex-col gap-3 p-3 text-sm';
+        mockPresenter.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-medium text-muted-color">Trạng thái</span>
+            <span class="p-tag p-tag-success">Đã cấu hình</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="p-2 border border-surface rounded">
+              <span class="text-muted-color block">Tổng số đỉnh</span>
+              <span class="font-semibold text-sm block">35</span>
+            </div>
+            <div class="p-2 border border-surface rounded">
+              <span class="text-muted-color block">Vùng loại trừ</span>
+              <span class="font-semibold text-sm block">1</span>
+            </div>
+          </div>
+          <div class="p-message p-message-info w-full shrink-0">
+            <div class="flex items-center gap-2 text-xs">
+              <span class="font-semibold">Chưa cấu hình ranh giới:</span>
+              <span>Nhấp và kéo trên bản đồ hoặc thêm các đỉnh vào bảng bên dưới để cấu hình ranh giới.</span>
+            </div>
+          </div>
+        `;
+        panelBody.insertBefore(mockPresenter, panelBody.firstChild);
+
+        mockFooter = document.createElement('div');
+        mockFooter.setAttribute('editor-footer', '');
+        mockFooter.className = 'p-3 border-t border-surface flex flex-wrap gap-2 shrink-0';
+        mockFooter.innerHTML = `
+          <button type="button" class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5 p-button p-button-secondary">
+            <span>Chỉnh sửa ranh giới</span>
+          </button>
+          <button type="button" class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5 p-button p-button-primary">
+            <span>Tạo vùng từ ranh giới</span>
+          </button>
+        `;
+        const innerContainer = panelCol.querySelector('.panel-inner') ?? panelCol;
+        innerContainer.appendChild(mockFooter);
+      }
+
+      const cleanup = () => {
+        mockPresenter?.remove();
+        mockFooter?.remove();
+        layoutContainer.remove();
+        if (originalParent) {
+          if (originalNextSibling) {
+            originalParent.insertBefore(hostEl, originalNextSibling);
+          } else {
+            originalParent.appendChild(hostEl);
+          }
+        }
+        hostEl.style.cssText = originalHostStyle;
+      };
+
+      return { layoutContainer, cleanup };
+    };
+
+    /**
+     * Samples DOM geometry during CSS transitions using native requestAnimationFrame until settled.
+     * Arms sampling immediately prior to native interaction.
+     *
+     * @param {HTMLElement} panelEl - Side panel element.
+     * @param {HTMLElement} mapEl - Map column element.
+     * @param {number} [maxDurationMs=800] - Maximum sampling duration in ms.
+     * @returns {{ samples: TransitionGeometrySample[]; settled: Promise<TransitionGeometrySample[]> }} Sampling controller.
+     */
+    const sampleTransitionsUntilSettled = (
+      panelEl: HTMLElement,
+      mapEl: HTMLElement,
+      maxDurationMs = 800,
+    ): {
+      samples: TransitionGeometrySample[];
+      settled: Promise<TransitionGeometrySample[]>;
+    } => {
+      const samples: TransitionGeometrySample[] = [];
+      const start = performance.now();
+      let lastWidth = -1;
+      let lastOpacity = -1;
+      let stableFrames = 0;
+      let widthTransitionEnded = false;
+      let opacityTransitionEnded = false;
+
+      const onTransitionEnd = (e: TransitionEvent) => {
+        if (e.target === panelEl) {
+          if (e.propertyName === 'width' || e.propertyName === 'max-width') {
+            widthTransitionEnded = true;
+          }
+          if (e.propertyName === 'opacity') {
+            opacityTransitionEnded = true;
+          }
+        }
+      };
+      panelEl.addEventListener('transitionend', onTransitionEnd);
+
+      const settled = new Promise<TransitionGeometrySample[]>((resolve) => {
+        const step = (now: number) => {
+          const docEl = document.documentElement;
+          const panelRect = panelEl.getBoundingClientRect();
+          const mapRect = mapEl.getBoundingClientRect();
+          const panelStyle = getComputedStyle(panelEl);
+          const currentWidth = panelRect.width;
+          const currentOpacity = parseFloat(panelStyle.opacity) || 0;
+
+          samples.push({
+            timestamp: now - start,
+            docScrollHeight: docEl.scrollHeight,
+            docClientHeight: docEl.clientHeight,
+            panelWidth: currentWidth,
+            panelOpacity: currentOpacity,
+            mapHeight: mapRect.height,
+          });
+
+          if (
+            samples.length > 5 &&
+            Math.abs(currentWidth - lastWidth) < 0.5 &&
+            Math.abs(currentOpacity - lastOpacity) < 0.01
+          ) {
+            stableFrames++;
+          } else {
+            stableFrames = 0;
+          }
+
+          lastWidth = currentWidth;
+          lastOpacity = currentOpacity;
+
+          const elapsed = now - start;
+          const isTimedOut = elapsed >= maxDurationMs;
+          // Settled if both width and opacity completed transitions and stabilized, or hard bounded deadline reached
+          const isSettled =
+            (widthTransitionEnded && opacityTransitionEnded && stableFrames >= 2) ||
+            (isTimedOut && stableFrames >= 2) ||
+            elapsed >= maxDurationMs + 200; // Hard bounded stop: prevents indefinite RAF loop
+
+          if (isSettled) {
+            panelEl.removeEventListener('transitionend', onTransitionEnd);
+            resolve(samples);
+          } else {
+            requestAnimationFrame(step);
+          }
+        };
+        requestAnimationFrame(step);
+      });
+
+      return { samples, settled };
+    };
+
+    it('should eliminate transient document overflow and map height jumps during panel open/close transitions on desktop 1920x897', async () => {
+      await page.viewport(1920, 897);
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const shell = mountFaithfulShell(hostEl);
+
+      try {
+        componentRef.setInput('entityType', 'boundary');
+        componentRef.setInput('coordinates', validPolygonCoords);
+        component.closePanel();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const mapCol = hostEl.querySelector('.map-column');
+        const panelCol = hostEl.querySelector('.panel-column');
+        const toggleBtn = hostEl.querySelector('.map-panel-toggle button');
+        if (
+          !(mapCol instanceof HTMLElement) ||
+          !(panelCol instanceof HTMLElement) ||
+          !(toggleBtn instanceof HTMLButtonElement)
+        ) {
+          throw new Error('Expected desktop layout elements');
+        }
+
+        // Baseline before open
+        const baselineDocScrollH = document.documentElement.scrollHeight;
+        const baselineDocClientH = document.documentElement.clientHeight;
+        expect(baselineDocScrollH).toBeLessThanOrEqual(baselineDocClientH + 1);
+
+        const baselineMapH = mapCol.getBoundingClientRect().height;
+        expect(baselineMapH).toBeGreaterThan(600);
+
+        // Arm RAF sampler BEFORE native click
+        const openRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
+        await userEvent.click(toggleBtn);
+        const openSamples = await openRun.settled;
+        expect(openSamples.length).toBeGreaterThan(5);
+
+        // All intermediate frames must maintain document containment (no transient overflow to 1005px)
+        for (const s of openSamples) {
+          expect(
+            s.docScrollHeight,
+            `open frame at ${Math.round(s.timestamp)}ms docScrollHeight`,
+          ).toBeLessThanOrEqual(s.docClientHeight + 1);
+          expect(
+            Math.abs(s.mapHeight - baselineMapH),
+            `open frame at ${Math.round(s.timestamp)}ms mapHeight jump`,
+          ).toBeLessThanOrEqual(2);
+        }
+
+        // Verify intermediate frames captured the 300ms CSS width AND opacity transition in opening direction
+        const intermediateOpen = openSamples.filter(
+          (s) =>
+            s.panelWidth > 15 &&
+            s.panelWidth < 400 &&
+            s.panelOpacity > 0.05 &&
+            s.panelOpacity < 0.95,
+        );
+        expect(intermediateOpen.length).toBeGreaterThan(0);
+        expect(openSamples[0].panelWidth).toBeLessThan(
+          openSamples[openSamples.length - 1].panelWidth,
+        );
+        expect(openSamples[openSamples.length - 1].panelWidth).toBeGreaterThanOrEqual(418);
+        expect(openSamples[openSamples.length - 1].panelOpacity).toBeCloseTo(1, 1);
+
+        // Now close the panel and verify the closing transition (arm sampler BEFORE click)
+        const closeRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
+        await userEvent.click(toggleBtn);
+        const closeSamples = await closeRun.settled;
+
+        for (const s of closeSamples) {
+          expect(
+            s.docScrollHeight,
+            `close frame at ${Math.round(s.timestamp)}ms docScrollHeight`,
+          ).toBeLessThanOrEqual(s.docClientHeight + 1);
+          expect(
+            Math.abs(s.mapHeight - baselineMapH),
+            `close frame at ${Math.round(s.timestamp)}ms mapHeight jump`,
+          ).toBeLessThanOrEqual(2);
+        }
+
+        // Verify intermediate closing frames captured transition in closing direction
+        const intermediateClose = closeSamples.filter(
+          (s) =>
+            s.panelWidth > 15 &&
+            s.panelWidth < 400 &&
+            s.panelOpacity > 0.05 &&
+            s.panelOpacity < 0.95,
+        );
+        expect(intermediateClose.length).toBeGreaterThan(0);
+        expect(closeSamples[0].panelWidth).toBeGreaterThan(
+          closeSamples[closeSamples.length - 1].panelWidth,
+        );
+        expect(closeSamples[closeSamples.length - 1].panelWidth).toBeLessThanOrEqual(1);
+        expect(closeSamples[closeSamples.length - 1].panelOpacity).toBeLessThanOrEqual(0.05);
+
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(component.isPanelOpen()).toBe(false);
+        expect(component.isPanelCollapsed()).toBe(true);
+        expect(document.activeElement).toBe(toggleBtn);
+      } finally {
+        shell.cleanup();
+      }
+    });
+
+    it('should preserve baseline scrollHeight without transient inflation on short desktop 1280x600', async () => {
+      await page.viewport(1280, 600);
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const shell = mountFaithfulShell(hostEl);
+
+      try {
+        componentRef.setInput('entityType', 'boundary');
+        componentRef.setInput('coordinates', validPolygonCoords);
+        component.closePanel();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const mapCol = hostEl.querySelector('.map-column');
+        const panelCol = hostEl.querySelector('.panel-column');
+        const toggleBtn = hostEl.querySelector('.map-panel-toggle button');
+        if (
+          !(mapCol instanceof HTMLElement) ||
+          !(panelCol instanceof HTMLElement) ||
+          !(toggleBtn instanceof HTMLButtonElement)
+        ) {
+          throw new Error('Expected short desktop elements');
+        }
+
+        const baselineScrollH = document.documentElement.scrollHeight;
+
+        const openRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
+        await userEvent.click(toggleBtn);
+        const openSamples = await openRun.settled;
+
+        for (const s of openSamples) {
+          expect(
+            Math.abs(s.docScrollHeight - baselineScrollH),
+            `short desktop frame docScrollHeight inflation at ${Math.round(s.timestamp)}ms`,
+          ).toBeLessThanOrEqual(1.5);
+        }
+
+        const closeRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
+        await userEvent.click(toggleBtn);
+        const closeSamples = await closeRun.settled;
+
+        for (const s of closeSamples) {
+          expect(
+            Math.abs(s.docScrollHeight - baselineScrollH),
+            `short desktop close frame docScrollHeight inflation at ${Math.round(s.timestamp)}ms`,
+          ).toBeLessThanOrEqual(1.5);
+        }
+      } finally {
+        shell.cleanup();
+      }
+    });
+
+    it('should cleanly reverse panel transition when toggled rapidly mid-flight without synthetic completion', async () => {
+      await page.viewport(1920, 897);
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const shell = mountFaithfulShell(hostEl);
+
+      try {
+        componentRef.setInput('entityType', 'boundary');
+        componentRef.setInput('coordinates', validPolygonCoords);
+        component.closePanel();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const mapCol = hostEl.querySelector('.map-column');
+        const panelCol = hostEl.querySelector('.panel-column');
+        const toggleBtn = hostEl.querySelector('.map-panel-toggle button');
+        if (
+          !(mapCol instanceof HTMLElement) ||
+          !(panelCol instanceof HTMLElement) ||
+          !(toggleBtn instanceof HTMLButtonElement)
+        ) {
+          throw new Error('Expected reversal test elements');
+        }
+
+        // Arm sampler before initial native click to open
+        const reversalRun = sampleTransitionsUntilSettled(panelCol, mapCol, 1200);
+        await userEvent.click(toggleBtn);
+
+        // Wait until transition is actively mid-flight (intermediate width and opacity) with bounded deadline
+        await new Promise<void>((resolve, reject) => {
+          const startTime = performance.now();
+          const maxWaitMs = 1200;
+          const checkMidFlight = () => {
+            const w = panelCol.getBoundingClientRect().width;
+            const op = parseFloat(getComputedStyle(panelCol).opacity) || 0;
+            if (w > 25 && w < 380 && op > 0.05 && op < 0.95) {
+              resolve();
+            } else if (performance.now() - startTime > maxWaitMs) {
+              reject(
+                new Error(
+                  `Timed out waiting for mid-flight transition: w=${w}, op=${op} after ${maxWaitMs}ms`,
+                ),
+              );
+            } else {
+              requestAnimationFrame(checkMidFlight);
+            }
+          };
+          requestAnimationFrame(checkMidFlight);
+        });
+
+        // Trigger native reverse click mid-flight without awaiting animation stability
+        await userEvent.click(toggleBtn, { force: true });
+
+        const reversalSamples = await reversalRun.settled;
+
+        expect(reversalSamples.length).toBeGreaterThan(5);
+        for (const s of reversalSamples) {
+          expect(s.docScrollHeight).toBeLessThanOrEqual(s.docClientHeight + 1);
+        }
+
+        // Peak width must be strictly intermediate (reversed before reaching full 418px)
+        const peakWidth = Math.max(...reversalSamples.map((s) => s.panelWidth));
+        expect(peakWidth).toBeGreaterThan(25);
+        expect(peakWidth).toBeLessThan(418);
+
+        // Final settled sample must collapse to closed width <= 2px
+        const finalSample = reversalSamples[reversalSamples.length - 1];
+        expect(finalSample.panelWidth).toBeLessThanOrEqual(2);
+
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(component.isPanelOpen()).toBe(false);
+        expect(component.isPanelCollapsed()).toBe(true);
+        expect(document.activeElement).toBe(toggleBtn);
+      } finally {
+        shell.cleanup();
+      }
+    });
+
+    it('should position Map Legend immediately adjacent to toggle button without layout inflation and allow pointer hits through empty rail space', async () => {
+      await page.viewport(1280, 800);
+      const hostEl: HTMLElement = fixture.nativeElement;
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.closePanel();
+      if (component.isLegendOpen()) {
+        component.onLegendToggleClick();
+      }
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const container = hostEl.querySelector('.map-editor-container');
+      const mapCol = hostEl.querySelector('.map-column');
+      const rightRail = hostEl.querySelector('.map-right-controls-rail');
+      const zoomDock = hostEl.querySelector('.map-zoom-dock');
+      const canvasContainer = hostEl.querySelector('.map-canvas-container');
+      const legendToggleBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+
+      if (
+        !(container instanceof HTMLElement) ||
+        !(mapCol instanceof HTMLElement) ||
+        !(rightRail instanceof HTMLElement) ||
+        !(zoomDock instanceof HTMLElement) ||
+        !(canvasContainer instanceof HTMLElement) ||
+        !(legendToggleBtn instanceof HTMLButtonElement)
+      ) {
+        throw new Error('Expected legend positioning elements');
+      }
+
+      const containerHeightClosed = container.getBoundingClientRect().height;
+      const mapColHeightClosed = mapCol.getBoundingClientRect().height;
+
+      // Toggle legend open
+      legendToggleBtn.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(true);
+
+      const containerHeightOpen = container.getBoundingClientRect().height;
+      const mapColHeightOpen = mapCol.getBoundingClientRect().height;
+
+      // Pure overlay: no inflation of container or column
+      expect(Math.abs(containerHeightOpen - containerHeightClosed)).toBeLessThanOrEqual(1);
+      expect(Math.abs(mapColHeightOpen - mapColHeightClosed)).toBeLessThanOrEqual(1);
+
+      const legendPanel = hostEl.querySelector('.map-legend-panel');
+      if (!(legendPanel instanceof HTMLElement)) {
+        throw new Error('Expected legendPanel to be HTMLElement');
+      }
+
+      const legendRect = legendPanel.getBoundingClientRect();
+      const toggleRect = legendToggleBtn.getBoundingClientRect();
+      const zoomRect = zoomDock.getBoundingClientRect();
+
+      // Adjacent: gap between 0 and 12px
+      const verticalGap = toggleRect.top - legendRect.bottom;
+      expect(verticalGap).toBeGreaterThanOrEqual(0);
+      expect(verticalGap).toBeLessThanOrEqual(12);
+
+      // Top separation >= 4px from zoom dock
+      expect(legendRect.top).toBeGreaterThanOrEqual(zoomRect.bottom + 4);
+
+      // Opener touch target >= 49px
+      expect(legendToggleBtn.offsetWidth).toBeGreaterThanOrEqual(49);
+      expect(legendToggleBtn.offsetHeight).toBeGreaterThanOrEqual(49);
+
+      // Pointer-events transparency: click in empty space between zoom dock and legend panel passes through to canvas
+      const railRect = rightRail.getBoundingClientRect();
+      const testX = Math.floor(railRect.left + 5);
+      const testY = Math.floor(zoomRect.bottom + (legendRect.top - zoomRect.bottom) / 2);
+      const hitElement = document.elementFromPoint(testX, testY);
+      expect(hitElement).toBeTruthy();
+      if (hitElement) {
+        expect(legendPanel.contains(hitElement)).toBe(false);
+        expect(hitElement === rightRail).toBe(false);
+        expect(canvasContainer.contains(hitElement)).toBe(true);
+      }
+    });
+
+    it('should support internal scrolling for legend items and restore focus to toggle button when closed', async () => {
+      await page.viewport(390, 600);
+      const hostEl: HTMLElement = fixture.nativeElement;
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.closePanel();
+      if (!component.isLegendOpen()) {
+        component.onLegendToggleClick();
+      }
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const legendPanel = hostEl.querySelector('.map-legend-panel');
+      const itemsList = hostEl.querySelector('.map-legend-items-list');
+      const closeBtn = hostEl.querySelector('[data-testid="map-legend-close-btn"]');
+      const toggleBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+
+      if (
+        !(legendPanel instanceof HTMLElement) ||
+        !(itemsList instanceof HTMLElement) ||
+        !(closeBtn instanceof HTMLButtonElement) ||
+        !(toggleBtn instanceof HTMLButtonElement)
+      ) {
+        throw new Error('Expected legend scroll elements');
+      }
+
+      // On constrained 390x600 rail, items list has internal scroll
+      expect(itemsList.scrollHeight).toBeGreaterThan(itemsList.clientHeight);
+      itemsList.scrollTop = 30;
+      expect(itemsList.scrollTop).toBeGreaterThan(0);
+
+      // Focus close button and click to close
+      closeBtn.focus();
+      expect(document.activeElement).toBe(closeBtn);
+
+      closeBtn.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(document.activeElement).toBe(toggleBtn);
+    });
+
+    it('should position attribution in internal footer below canvas with 4-edge AABB non-intersection across languages and narrow viewports', async () => {
+      const testViewports = [
+        { w: 390, h: 844 },
+        { w: 320, h: 568 },
+      ];
+
+      for (const vp of testViewports) {
+        await page.viewport(vp.w, vp.h);
+        const hostEl: HTMLElement = fixture.nativeElement;
+
+        componentRef.setInput('entityType', 'boundary');
+        componentRef.setInput('showLayerControlsDock', true);
+        componentRef.setInput('coordinates', validPolygonCoords);
+        if (component.isTilesEnabled()) {
+          component.toggleTiles();
+        }
+        component.confirmTilePrivacy();
+        await waitForTileLayerAttached();
+        component.closePanel();
+        if (component.isLegendOpen()) {
+          component.onLegendToggleClick();
+        }
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const attrEl = hostEl.querySelector('.map-attribution');
+        const toggleBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+        const canvasContainer = hostEl.querySelector('.map-canvas-container');
+        const rightRail = hostEl.querySelector('.map-right-controls-rail');
+
+        if (
+          !(attrEl instanceof HTMLElement) ||
+          !(toggleBtn instanceof HTMLButtonElement) ||
+          !(canvasContainer instanceof HTMLElement) ||
+          !(rightRail instanceof HTMLElement)
+        ) {
+          throw new Error('Expected attribution test elements');
+        }
+
+        const attrRect = attrEl.getBoundingClientRect();
+        const toggleRect = toggleBtn.getBoundingClientRect();
+        const canvasRect = canvasContainer.getBoundingClientRect();
+        const railRect = rightRail.getBoundingClientRect();
+
+        // Attribution and toggle button are disjoint
+        expect(
+          isDisjoint(attrRect, toggleRect),
+          `attribution vs toggle disjoint at ${vp.w}x${vp.h}`,
+        ).toBe(true);
+
+        // Vertical footer hierarchy: rail.bottom <= canvas.bottom <= attr.top
+        expect(railRect.bottom).toBeLessThanOrEqual(canvasRect.bottom + 1);
+        expect(canvasRect.bottom).toBeLessThanOrEqual(attrRect.top + 1);
+
+        // Links bounds, text wrapping, hit testing, and focus without external navigation
+        const links = attrEl.querySelectorAll('a');
+        expect(links.length).toBeGreaterThan(0);
+
+        // Prevent real external navigation during click hit tests
+        const preventNavigation = (e: MouseEvent) => {
+          e.preventDefault();
+          e.stopPropagation();
+        };
+        attrEl.addEventListener('click', preventNavigation, true);
+
+        try {
+          for (const link of Array.from(links)) {
+            expect(link.getAttribute('href')).toBeTruthy();
+            const linkRect = link.getBoundingClientRect();
+            expect(linkRect.width).toBeGreaterThan(0);
+            expect(linkRect.height).toBeGreaterThan(0);
+            expect(linkRect.left).toBeGreaterThanOrEqual(attrRect.left - 1);
+            expect(linkRect.right).toBeLessThanOrEqual(attrRect.right + 1);
+            expect(linkRect.top).toBeGreaterThanOrEqual(attrRect.top - 1);
+            expect(linkRect.bottom).toBeLessThanOrEqual(attrRect.bottom + 1);
+
+            // Native hit test (navigation intercepted and prevented)
+            await userEvent.click(link);
+            expect(document.activeElement).toBe(link);
+          }
+        } finally {
+          attrEl.removeEventListener('click', preventNavigation, true);
+        }
+
+        // Now open legend and verify disjointness
+        toggleBtn.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const legendPanel = hostEl.querySelector('.map-legend-panel');
+        if (!(legendPanel instanceof HTMLElement)) {
+          throw new Error('Expected legendPanel in attribution test');
+        }
+        const legendRect = legendPanel.getBoundingClientRect();
+        expect(
+          isDisjoint(attrRect, legendRect),
+          `attribution vs legend disjoint at ${vp.w}x${vp.h}`,
+        ).toBe(true);
+      }
+    });
+
+    it('should support entity types boundary, zone, and row across responsive viewports and legend states', async () => {
+      const hostEl: HTMLElement = fixture.nativeElement;
+      componentRef.setInput('showLayerControlsDock', true);
+
+      const matrixViewports = [
+        { w: 1920, h: 897 },
+        { w: 1280, h: 600 },
+        { w: 390, h: 844 },
+        { w: 390, h: 600 },
+        { w: 320, h: 568 },
+      ];
+
+      for (const vp of matrixViewports) {
+        await page.viewport(vp.w, vp.h);
+
+        // 1. Boundary mode
+        componentRef.setInput('entityType', 'boundary');
+        fixture.detectChanges();
+        expect(hostEl.querySelector('.map-panel-toggle')).toBeTruthy();
+
+        // 2. Zone mode
+        componentRef.setInput('entityType', 'zone');
+        fixture.detectChanges();
+        expect(hostEl.querySelector('.map-panel-toggle')).toBeTruthy();
+
+        // 3. Row mode: no side panel, but legend dock and toggle function seamlessly
+        componentRef.setInput('entityType', 'row');
+        fixture.detectChanges();
+        expect(hostEl.querySelector('.map-panel-toggle')).toBeNull();
+        expect(hostEl.querySelector('.panel-column')).toBeNull();
+
+        const toggleBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+        if (!(toggleBtn instanceof HTMLButtonElement)) {
+          throw new Error('Expected legend toggle button in row mode');
+        }
+
+        if (!component.isLegendOpen()) {
+          toggleBtn.click();
+          fixture.detectChanges();
+          await fixture.whenStable();
+        }
+        expect(component.isLegendOpen()).toBe(true);
+        const legendPanel = hostEl.querySelector('.map-legend-panel');
+        expect(legendPanel).toBeTruthy();
+
+        toggleBtn.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(component.isLegendOpen()).toBe(false);
+      }
+    });
+
+    it('should immediately set panel collapsed state in controller when prefers-reduced-motion is matched', () => {
+      const origMatchMedia = window.matchMedia;
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes('prefers-reduced-motion: reduce'),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      try {
+        component.closePanel();
+        fixture.detectChanges();
+        expect(component.isPanelOpen()).toBe(false);
+        expect(component.isPanelCollapsed()).toBe(true);
+
+        component.openPanel();
+        fixture.detectChanges();
+        expect(component.isPanelOpen()).toBe(true);
+        expect(component.isPanelCollapsed()).toBe(false);
+
+        component.closePanel();
+        fixture.detectChanges();
+        // Under reduced motion, isPanelCollapsed becomes true immediately without waiting for transitionend
+        expect(component.isPanelOpen()).toBe(false);
+        expect(component.isPanelCollapsed()).toBe(true);
+      } finally {
+        window.matchMedia = origMatchMedia;
+      }
+    });
+
+    it('should prioritize closing legend over side panel on native Escape key press and restore focus', async () => {
+      await page.viewport(1920, 897);
+      const hostEl: HTMLElement = fixture.nativeElement;
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('coordinates', validPolygonCoords);
+
+      // Scenario A: Only legend open, focus inside legend (close button) -> Escape closes legend, focus restores to legend toggle button
+      component.closePanel();
+      if (!component.isLegendOpen()) {
+        component.onLegendToggleClick();
+      }
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(true);
+      expect(component.isPanelOpen()).toBe(false);
+
+      const legendCloseBtn = hostEl.querySelector<HTMLButtonElement>(
+        '[data-testid="map-legend-close-btn"]',
+      );
+      const legendToggleBtn = hostEl.querySelector<HTMLButtonElement>(
+        '[data-testid="map-legend-toggle-btn"]',
+      );
+      expect(legendCloseBtn).toBeTruthy();
+      expect(legendToggleBtn).toBeTruthy();
+
+      legendCloseBtn?.focus();
+      expect(document.activeElement).toBe(legendCloseBtn);
+
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(component.isPanelOpen()).toBe(false);
+      expect(document.activeElement).toBe(legendToggleBtn);
+
+      // Scenario B: Both panel and legend are open:
+      // 1st Escape -> closes legend, panel remains open
+      // 2nd Escape -> closes panel, focus restores to panel toggle button
+      component.openPanel();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      component.onLegendToggleClick();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isPanelOpen()).toBe(true);
+      expect(component.isLegendOpen()).toBe(true);
+
+      const panelToggleBtn = component.panelToggleBtn()?.nativeElement;
+      expect(panelToggleBtn).toBeTruthy();
+
+      // Re-query fresh close button rendered for Scenario B
+      const freshLegendCloseBtn = hostEl.querySelector<HTMLButtonElement>(
+        '[data-testid="map-legend-close-btn"]',
+      );
+      expect(freshLegendCloseBtn).toBeTruthy();
+
+      // Focus inside legend close button
+      freshLegendCloseBtn?.focus();
+      expect(document.activeElement).toBe(freshLegendCloseBtn);
+
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(component.isPanelOpen()).toBe(true);
+      expect(document.activeElement).toBe(legendToggleBtn);
+
+      // Second Escape while panel is open and legend is closed
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(component.isPanelOpen()).toBe(false);
+      expect(document.activeElement).toBe(panelToggleBtn);
+
+      // Scenario C: Focus directly on legend toggle opener when legend is open
+      component.onLegendToggleClick();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(component.isLegendOpen()).toBe(true);
+
+      legendToggleBtn?.focus();
+      expect(document.activeElement).toBe(legendToggleBtn);
+
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(document.activeElement).toBe(legendToggleBtn);
+
+      // Scenario D: Invisible hit test - when legend is closed, legend panel is not in DOM
+      expect(hostEl.querySelector('.map-legend-panel')).toBeNull();
+
+      // Scenario E: Escape priority order (legend -> privacy dialog -> side panel)
+      component.openPanel();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      component.onLegendToggleClick();
+      component.showTilePrivacyNotice.set(true);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(true);
+      expect(component.showTilePrivacyNotice()).toBe(true);
+      expect(component.isPanelOpen()).toBe(true);
+
+      legendToggleBtn?.focus();
+      expect(document.activeElement).toBe(legendToggleBtn);
+
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(component.showTilePrivacyNotice()).toBe(true);
+      expect(component.isPanelOpen()).toBe(true);
+
+      legendToggleBtn?.focus();
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(component.showTilePrivacyNotice()).toBe(false);
+      expect(component.isTilesEnabled()).toBe(false);
+      expect(component.isPanelOpen()).toBe(true);
+
+      await userEvent.keyboard('{Escape}');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(component.isPanelOpen()).toBe(false);
+    });
+
+    it('should render map panel with real VI catalog strings without synthetic overrides and verify font-ready root styles', async () => {
+      // Scoped actual catalog setup for real VI verification
+      translate.setTranslation('vi', viCatalog, true);
+      translate.use('vi');
+
+      // Assert document.fonts.ready and root font size
+      if (typeof document !== 'undefined' && 'fonts' in document) {
+        await document.fonts.ready;
+        const computedBody = window.getComputedStyle(document.body);
+        expect(computedBody.fontSize).toBe('14px');
+      }
+
+      componentRef.setInput('coordinates', []);
+      componentRef.setInput('entityType', 'boundary');
+      component.openPanel();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const textContent = hostEl.textContent || '';
+      const container = hostEl.querySelector('.map-editor-container');
+
+      // Representative actual VI catalog assertions:
+      // "Geometry Map" -> "Bản đồ hình học" (not synthetic "Bản đồ vườn")
+      expect(container?.getAttribute('aria-label')).toBe(viCatalog['Geometry Map']);
+      expect(viCatalog['Geometry Map']).toBe('Bản đồ hình học');
+
+      // "No coordinates defined" -> "Chưa có tọa độ đỉnh nào" (not synthetic "Chưa có tọa độ")
+      expect(textContent).toContain(viCatalog['No coordinates defined']);
+      expect(viCatalog['No coordinates defined']).toBe('Chưa có tọa độ đỉnh nào');
+
+      // Verify "Delete Hole" catalog value is "Xóa vùng loại trừ" (not synthetic "Xóa lỗ thủng này")
+      expect(viCatalog['Delete Hole']).toBe('Xóa vùng loại trừ');
     });
   });
 });

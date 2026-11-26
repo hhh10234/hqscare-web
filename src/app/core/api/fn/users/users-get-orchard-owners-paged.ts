@@ -12,6 +12,7 @@ import { PaginatedListOfOrchardOwnerDto } from '../../models/paginated-list-of-o
 export interface UsersGetOrchardOwnersPaged$Params {
   PageNumber?: number;
   PageSize?: number;
+  AvailableOnly?: boolean;
 }
 
 export function usersGetOrchardOwnersPaged(http: HttpClient, rootUrl: string, params?: UsersGetOrchardOwnersPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfOrchardOwnerDto>> {
@@ -19,6 +20,7 @@ export function usersGetOrchardOwnersPaged(http: HttpClient, rootUrl: string, pa
   if (params) {
     rb.query('PageNumber', params.PageNumber, {});
     rb.query('PageSize', params.PageSize, {});
+    rb.query('AvailableOnly', params.AvailableOnly, {});
   }
 
   return http.request(

@@ -71,6 +71,7 @@ describe('AppLayout', () => {
     'Close navigation drawer': 'Đóng menu điều hướng',
     Home: 'Trang chủ',
     Demo: 'Trang mẫu',
+    'Orchard owner accounts': 'Tài khoản chủ vườn',
     Login: 'Đăng nhập',
     Logout: 'Đăng xuất',
     'Log out': 'Đăng xuất',
@@ -497,14 +498,17 @@ describe('AppLayout', () => {
       '/home',
       '/demo',
       '/member-orchards',
+      '/orchard-owners',
       '/catalogs/fruit-types',
       '/catalogs/varieties',
       '/catalogs/units',
       '/input-products',
       '/input-campaigns',
+      '/monitoring/cooperative',
+      '/notifications',
     ]);
-    // All eight cooperative links appear once; logout remains in the account footer.
-    expect(menuItems).toHaveLength(8);
+    // All eleven cooperative links appear once; logout remains in the account footer.
+    expect(menuItems).toHaveLength(11);
     expect(menuItems[0]?.label).toBe('Trang chủ');
     expect(menuItems[1]?.label).toBe('Trang mẫu');
     expect(menuItems.filter((item) => item.routerLink === '/input-products')).toHaveLength(1);

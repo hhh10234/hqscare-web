@@ -269,6 +269,60 @@ describe('RoutesRegistry', () => {
     });
   });
 
+  it('should register notifications route as protected in nav for OrchardOwner and CooperativeRepresentative', () => {
+    expect(ROUTES_REGISTRY.notifications).toEqual({
+      path: 'notifications',
+      router: '/notifications',
+      title: 'Notifications',
+      displayInNav: true,
+      icon: 'pi pi-bell',
+      protected: true,
+      role: ['OrchardOwner', 'CooperativeRepresentative'],
+    });
+  });
+
+  it('should register monitoring routes for owner, cooperative, compare, and production summary', () => {
+    expect(ROUTES_REGISTRY.monitoringOwner).toEqual({
+      path: 'monitoring/owner',
+      router: '/monitoring/owner',
+      title: 'Owner Operational Monitoring',
+      displayInNav: false,
+      icon: 'pi pi-chart-line',
+      protected: true,
+      role: ['OrchardOwner'],
+    });
+
+    expect(ROUTES_REGISTRY.monitoringCooperative).toEqual({
+      path: 'monitoring/cooperative',
+      router: '/monitoring/cooperative',
+      title: 'Cooperative Coordination Monitoring',
+      displayInNav: true,
+      icon: 'pi pi-chart-bar',
+      protected: true,
+      role: ['CooperativeRepresentative'],
+    });
+
+    expect(ROUTES_REGISTRY.monitoringCompare).toEqual({
+      path: 'monitoring/compare',
+      router: '/monitoring/compare',
+      title: 'Season Compare',
+      displayInNav: false,
+      icon: 'pi pi-sliders-h',
+      protected: true,
+      role: ['OrchardOwner'],
+    });
+
+    expect(ROUTES_REGISTRY.monitoringProductionSummary).toEqual({
+      path: 'monitoring/production-summary',
+      router: '/monitoring/production-summary',
+      title: 'Production Summary',
+      displayInNav: false,
+      icon: 'pi pi-file',
+      protected: true,
+      role: ['OrchardOwner', 'CooperativeRepresentative'],
+    });
+  });
+
   it('should fail validateRegistryI18nKeys when a title key is missing in vi.json', () => {
     const allKeys = [
       'Home',
@@ -289,6 +343,7 @@ describe('RoutesRegistry', () => {
 describe('UC-010–013 registry permissions', () => {
   it('restricts orchard pages to representatives and exposes catalog reads to both business roles', () => {
     for (const item of [
+      ROUTES_REGISTRY.ownerAccounts,
       ROUTES_REGISTRY.orchards,
       ROUTES_REGISTRY.orchardRegister,
       ROUTES_REGISTRY.orchardDetail,

@@ -147,8 +147,27 @@ jobs:
         # The Angular builder runs Vitest with isolate=false, so each worker keeps every module it has
         # loaded; on the hosted runner the default V8 heap (about a quarter of RAM) ran out mid-suite.
         env:
-          NODE_OPTIONS: --max-old-space-size=4096
-        run: npm test -- --watch=false
+          NODE_OPTIONS: '--max-old-space-size=4096'
+        run: |
+          CHROME_CMD=""
+          for candidate in google-chrome google-chrome-stable chromium-browser chromium; do
+            if command -v "$candidate" >/dev/null 2>&1; then
+              CHROME_CMD="$(command -v "$candidate")"
+              break
+            fi
+          done
+          if [ -z "$CHROME_CMD" ]; then
+            echo "::error::No pre-installed Chrome/Chromium binary found (checked google-chrome, google-chrome-stable, chromium-browser, chromium)."
+            exit 1
+          fi
+          CHROME_PATH="$(readlink -f "$CHROME_CMD")"
+          if [ ! -f "$CHROME_PATH" ] || [ -L "$CHROME_PATH" ]; then
+            echo "::error::Resolved Chrome binary is not a regular non-symlink file: $CHROME_PATH"
+            exit 1
+          fi
+          echo "Using system Chrome binary: $CHROME_PATH"
+          "$CHROME_PATH" --version
+          CHROME_BIN="$CHROME_PATH" npm test -- --watch=false
 
       - name: Build production bundle
         run: npm run build

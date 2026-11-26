@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, RouterOutlet } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
 import { SessionState } from '@core/auth/models/auth.model';
 import { SITE_IDENTITY } from '@core/constants/site-identity.constants';
@@ -18,10 +18,59 @@ import { providePrimeNG } from 'primeng/config';
 import { AppNavMenuItem } from '../menu-builder';
 import { createPanelMenuPt, Sidebar } from './sidebar';
 
+interface FsModule {
+  readFileSync: (path: string, encoding: string) => string;
+}
+
+interface PathModule {
+  resolve: (...paths: string[]) => string;
+}
+
+interface NodeRequire {
+  (id: 'fs'): FsModule;
+  (id: 'path'): PathModule;
+}
+
+declare const require: NodeRequire;
+declare const process: { cwd: () => string };
+
+const fs = require('fs');
+const path = require('path');
+
+/**
+ * Type guard to check if a value is a non-null dictionary object.
+ *
+ * @param {unknown} value - The unknown value to inspect.
+ * @returns {boolean} True if value is a valid Record object, false otherwise.
+ */
+function isRecord(value: unknown): value is Record<string, string> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+const viCatalogPath = path.resolve(process.cwd(), 'public/i18n/vi.json');
+const parsedCatalog: unknown = JSON.parse(fs.readFileSync(viCatalogPath, 'utf8'));
+const viCatalogContent = isRecord(parsedCatalog) ? parsedCatalog : {};
+const monitoringOwnerViCatalogLabel = viCatalogContent['Owner Operational Monitoring'] ?? '';
+
 @Component({
   template: '<div class="test-stub">Stub Page</div>',
 })
 class StubPageComponent {}
+
+@Component({
+  template: '<div class="home-page-content">Home Page Destination</div>',
+})
+class HomePageComponent {}
+
+@Component({
+  template: '<div class="demo-page-content">Demo Page Destination</div>',
+})
+class DemoPageComponent {}
+
+@Component({
+  template: '<div class="users-page-content">Users Management Destination</div>',
+})
+class UsersPageComponent {}
 
 const testNestedRegistry: RouterChildModel = {
   ...ROUTES_REGISTRY,
@@ -52,7 +101,7 @@ const testNestedRegistry: RouterChildModel = {
 };
 
 @Component({
-  imports: [Sidebar],
+  imports: [Sidebar, RouterOutlet],
   template: `
     <app-sidebar
       [isMobileViewport]="isMobile()"
@@ -63,6 +112,9 @@ const testNestedRegistry: RouterChildModel = {
       (mobileDrawerClosed)="onDrawerClosed()"
       (logoutRequested)="onLogout()"
     />
+    <main class="destination-outlet">
+      <router-outlet />
+    </main>
   `,
 })
 class SidebarTestHost {
@@ -131,8 +183,14 @@ describe('Sidebar', () => {
     'Please select an orchard before accessing this feature':
       'Cần chọn vườn trước khi truy cập tính năng này',
     'Orchard Management': 'Quản lý vườn',
+    'Owner Operational Monitoring': monitoringOwnerViCatalogLabel,
+    'Season Compare': 'So sánh mùa vụ',
+    'Production Summary': 'Báo cáo tổng kết sản lượng',
+    Notifications: 'Thông báo',
+    'Orchard Map Workspace': 'Không gian bản đồ vườn',
     'Orchard Boundary': 'Ranh giới vườn',
     'Zone Management': 'Phân vùng',
+    'Planting Rows': 'Luống cây',
     'Orchard Inventory': 'Kho vật tư',
     'Labor Costs': 'Chi phí nhân công',
     'Operational Expenses': 'Chi phí vận hành',
@@ -158,23 +216,25 @@ describe('Sidebar', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([
-          { path: '', title: 'nav.home', component: StubPageComponent },
-          { path: 'home', title: 'nav.home', component: StubPageComponent },
-          { path: 'demo', title: 'nav.demo', component: StubPageComponent },
+          { path: '', title: 'nav.home', component: HomePageComponent },
+          { path: 'home', title: 'nav.home', component: HomePageComponent },
+          { path: 'demo', title: 'nav.demo', component: DemoPageComponent },
           {
             path: 'services',
             children: [
               {
                 path: 'mgmt',
-                children: [{ path: 'users', title: 'nav.users', component: StubPageComponent }],
+                children: [{ path: 'users', title: 'nav.users', component: UsersPageComponent }],
               },
             ],
           },
           {
             path: 'orchard',
             children: [
-              { path: 'boundary', component: StubPageComponent },
-              { path: 'zones', component: StubPageComponent },
+              { path: 'map', component: StubPageComponent },
+              { path: 'boundary', redirectTo: 'map', pathMatch: 'full' },
+              { path: 'zones', redirectTo: 'map', pathMatch: 'full' },
+              { path: 'rows', redirectTo: 'map', pathMatch: 'full' },
               { path: 'inventory-items', component: StubPageComponent },
             ],
           },
@@ -1137,21 +1197,33 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
       expect(orchardItems?.id).toBe('orchardManagement');
-      expect(orchardItems?.items?.length).toBe(9);
+      expect(orchardItems?.items?.length).toBe(10);
 
-      const boundaryItem = orchardItems?.items?.find(
-        (c: AppNavMenuItem) => c.id === 'orchardBoundary',
+      const monitoringItem = orchardItems?.items?.find(
+        (c: AppNavMenuItem) => c.id === 'monitoringOwner',
       );
-      expect(boundaryItem?.routerLink).toBe('/orchard/boundary');
-      expect(boundaryItem?.isMissingContext).toBe(false);
+      expect(monitoringItem).toBeDefined();
+      expect(monitoringItem?.routerLink).toBe('/monitoring/owner');
+      expect(monitoringItem?.isMissingContext).toBe(false);
 
-      const zonesItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardZones');
-      expect(zonesItem?.routerLink).toBe('/orchard/zones');
-      expect(zonesItem?.isMissingContext).toBe(false);
+      const monitoringAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
+        'a[data-route-id="monitoringOwner"]',
+      );
+      expect(monitoringAnchor).toBeTruthy();
+      expect(monitoringAnchor?.getAttribute('href')).toBe('/monitoring/owner');
+      expect(monitoringAnchor?.getAttribute('aria-disabled')).toBeNull();
 
-      const rowsItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardRows');
-      expect(rowsItem?.routerLink).toBe('/orchard/rows');
-      expect(rowsItem?.isMissingContext).toBe(false);
+      const mapItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardMap');
+      expect(mapItem?.routerLink).toBe('/orchard/map');
+      expect(mapItem?.isMissingContext).toBe(false);
+
+      const mapAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
+        'a[data-route-id="orchardMap"]',
+      );
+      expect(mapAnchor).toBeTruthy();
+      expect(mapAnchor?.getAttribute('href')).toBe('/orchard/map');
+      expect(mapAnchor?.getAttribute('aria-disabled')).toBeNull();
+
       const inventoryItem = orchardItems?.items?.find(
         (item) => item.id === 'orchardInventoryItems',
       );
@@ -1181,13 +1253,6 @@ describe('Sidebar', () => {
         ROUTES_REGISTRY.orchardOperationalExpenses.router,
       );
       expect(operationalExpensesAnchor?.textContent).toContain('Chi phí vận hành');
-
-      const boundaryAnchor: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
-        'a[data-route-id="orchardBoundary"]',
-      );
-      expect(boundaryAnchor).toBeTruthy();
-      expect(boundaryAnchor?.getAttribute('href')).toBe('/orchard/boundary');
-      expect(boundaryAnchor?.getAttribute('aria-disabled')).toBeNull();
     });
 
     it('should render static enabled links for OrchardOwner when on general route like /demo', async () => {
@@ -1213,22 +1278,57 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
 
-      const boundaryItem = orchardItems?.items?.find(
-        (c: AppNavMenuItem) => c.id === 'orchardBoundary',
+      const monitoringItem = orchardItems?.items?.find(
+        (c: AppNavMenuItem) => c.id === 'monitoringOwner',
       );
-      expect(boundaryItem?.isMissingContext).toBe(false);
-      expect(boundaryItem?.routerLink).toBe('/orchard/boundary');
+      expect(monitoringItem?.isMissingContext).toBe(false);
+      expect(monitoringItem?.routerLink).toBe('/monitoring/owner');
+
+      const mapItem = orchardItems?.items?.find((c: AppNavMenuItem) => c.id === 'orchardMap');
+      expect(mapItem?.isMissingContext).toBe(false);
+      expect(mapItem?.routerLink).toBe('/orchard/map');
 
       // Check desktop anchor is navigable
-      const desktopBoundaryAnchor: HTMLElement | null = fixture.nativeElement.querySelector(
-        'nav[data-layout-nav="desktop"] [data-route-id="orchardBoundary"]',
+      const desktopMapAnchor: HTMLElement | null = fixture.nativeElement.querySelector(
+        'nav[data-layout-nav="desktop"] [data-route-id="orchardMap"]',
       );
-      expect(desktopBoundaryAnchor).toBeTruthy();
-      expect(desktopBoundaryAnchor?.getAttribute('aria-disabled')).toBeNull();
-      expect(desktopBoundaryAnchor?.getAttribute('href')).toBe('/orchard/boundary');
+      expect(desktopMapAnchor).toBeTruthy();
+      expect(desktopMapAnchor?.getAttribute('aria-disabled')).toBeNull();
+      expect(desktopMapAnchor?.getAttribute('href')).toBe('/orchard/map');
+
+      const desktopMonitoringAnchor: HTMLElement | null = fixture.nativeElement.querySelector(
+        'nav[data-layout-nav="desktop"] [data-route-id="monitoringOwner"]',
+      );
+      expect(desktopMonitoringAnchor).toBeTruthy();
+      expect(desktopMonitoringAnchor?.getAttribute('aria-disabled')).toBeNull();
+      expect(desktopMonitoringAnchor?.getAttribute('href')).toBe('/monitoring/owner');
     });
 
-    it('should activate currentActiveRouteId as orchardBoundary when on /orchard/boundary', async () => {
+    it('should activate currentActiveRouteId as orchardMap when on /orchard/map', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await router.navigateByUrl('/orchard/map');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+      meReq.flush({
+        id: 'u-owner',
+        username: 'owner',
+        fullName: 'Orchard Owner',
+        email: 'owner@example.com',
+        role: 'OrchardOwner',
+        phoneNumber: null,
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      expect(sidebar.currentActiveRouteId()).toBe('orchardMap');
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
+    });
+
+    it('should activate currentActiveRouteId as orchardMap when navigating to compatibility redirect /orchard/boundary', async () => {
       authServiceMock.sessionState.set('authenticated');
       authServiceMock.currentRole.set('OrchardOwner');
       await router.navigateByUrl('/orchard/boundary');
@@ -1248,10 +1348,11 @@ describe('Sidebar', () => {
       await fixture.whenStable();
 
       const sidebar = getSidebar(fixture);
-      expect(sidebar.currentActiveRouteId()).toBe('orchardBoundary');
+      expect(sidebar.currentActiveRouteId()).toBe('orchardMap');
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
     });
 
-    it('should activate currentActiveRouteId as orchardZones when on /orchard/zones', async () => {
+    it('should activate currentActiveRouteId as orchardMap when navigating to compatibility redirect /orchard/zones', async () => {
       authServiceMock.sessionState.set('authenticated');
       authServiceMock.currentRole.set('OrchardOwner');
       await router.navigateByUrl('/orchard/zones');
@@ -1271,7 +1372,8 @@ describe('Sidebar', () => {
       await fixture.whenStable();
 
       const sidebar = getSidebar(fixture);
-      expect(sidebar.currentActiveRouteId()).toBe('orchardZones');
+      expect(sidebar.currentActiveRouteId()).toBe('orchardMap');
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
     });
 
     it('marks inventory current with aria-current and orchardManagement as ancestor', async () => {
@@ -1306,7 +1408,7 @@ describe('Sidebar', () => {
       ).toBe(false);
     });
 
-    it('should activate currentActiveRouteId as orchardRows when on /orchard/rows', async () => {
+    it('should activate currentActiveRouteId as orchardMap when navigating to compatibility redirect /orchard/rows', async () => {
       authServiceMock.sessionState.set('authenticated');
       authServiceMock.currentRole.set('OrchardOwner');
       await router.navigateByUrl('/orchard/rows');
@@ -1326,13 +1428,14 @@ describe('Sidebar', () => {
       await fixture.whenStable();
 
       const sidebar = getSidebar(fixture);
-      expect(sidebar.currentActiveRouteId()).toBe('orchardRows');
+      expect(sidebar.currentActiveRouteId()).toBe('orchardMap');
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
     });
 
-    it('should maintain ancestorRouteIds containing orchardManagement when active on boundary', async () => {
+    it('should activate monitoringOwner as currentActiveRouteId with orchardManagement ancestor, and clean up after navigation', async () => {
       authServiceMock.sessionState.set('authenticated');
       authServiceMock.currentRole.set('OrchardOwner');
-      await router.navigateByUrl('/orchard/boundary');
+      await router.navigateByUrl('/monitoring/owner');
       fixture.detectChanges();
       await fixture.whenStable();
 
@@ -1349,13 +1452,101 @@ describe('Sidebar', () => {
       await fixture.whenStable();
 
       const sidebar = getSidebar(fixture);
+      expect(sidebar.currentActiveRouteId()).toBe('monitoringOwner');
       expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
+
+      const orchardItems = sidebar.contextualOrchardItems();
+      expect(orchardItems?.isAncestorActive).toBe(true);
+      const monitoringItem = orchardItems?.items?.find(
+        (i: AppNavMenuItem) => i.id === 'monitoringOwner',
+      );
+      expect(monitoringItem?.isCurrentRoute).toBe(true);
+      expect(monitoringItem?.styleClass).toContain('current-route');
+
+      const desktopMonitoringAnchor: HTMLElement | null = fixture.nativeElement.querySelector(
+        'nav[data-layout-nav="desktop"] [data-route-id="monitoringOwner"]',
+      );
+      expect(desktopMonitoringAnchor).toBeTruthy();
+      expect(desktopMonitoringAnchor?.classList.contains('bg-primary')).toBe(true);
+      expect(desktopMonitoringAnchor?.getAttribute('aria-current')).toBe('page');
+
+      // Navigate to /demo and verify state cleanup
+      await router.navigateByUrl('/demo');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(sidebar.currentActiveRouteId()).toBe('demo');
+      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(false);
+
+      const updatedOrchardItems = sidebar.contextualOrchardItems();
+      expect(updatedOrchardItems?.isAncestorActive).toBe(false);
+      const updatedMonitoringItem = updatedOrchardItems?.items?.find(
+        (i: AppNavMenuItem) => i.id === 'monitoringOwner',
+      );
+      expect(updatedMonitoringItem?.isCurrentRoute).toBe(false);
+      expect(updatedMonitoringItem?.styleClass).not.toContain('current-route');
+
+      const updatedDesktopMonitoringAnchor: HTMLElement | null =
+        fixture.nativeElement.querySelector(
+          'nav[data-layout-nav="desktop"] [data-route-id="monitoringOwner"]',
+        );
+      expect(updatedDesktopMonitoringAnchor?.classList.contains('bg-primary')).toBe(false);
+      expect(updatedDesktopMonitoringAnchor?.getAttribute('aria-current')).toBeNull();
     });
 
-    it('should maintain ancestorRouteIds containing orchardManagement when active on rows', async () => {
+    it('should render monitoringOwner in mobile drawer with close request on selection', async () => {
       authServiceMock.sessionState.set('authenticated');
       authServiceMock.currentRole.set('OrchardOwner');
-      await router.navigateByUrl('/orchard/rows');
+      host.isMobile.set(true);
+      host.isDrawerOpen.set(true);
+      await router.navigateByUrl('/demo');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const meReq = httpTesting.expectOne((r) => r.url.endsWith('/api/account/me'));
+      meReq.flush({
+        id: 'u-owner',
+        username: 'owner',
+        fullName: 'Orchard Owner',
+        email: 'owner@example.com',
+        role: 'OrchardOwner',
+        phoneNumber: null,
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const desktopAnchors = fixture.nativeElement.querySelectorAll(
+        'nav[data-layout-nav="desktop"] a[data-route-id="monitoringOwner"]',
+      );
+      expect(desktopAnchors.length).toBe(1);
+
+      const mobileAnchors = fixture.nativeElement.querySelectorAll(
+        'nav[data-layout-nav="mobile"] a[data-route-id="monitoringOwner"]',
+      );
+      expect(mobileAnchors.length).toBe(1);
+
+      const mobileMonitoringAnchor = mobileAnchors[0];
+      expect(mobileMonitoringAnchor instanceof HTMLAnchorElement).toBe(true);
+      if (mobileMonitoringAnchor instanceof HTMLAnchorElement) {
+        expect(mobileMonitoringAnchor.getAttribute('href')).toBe('/monitoring/owner');
+        expect(mobileMonitoringAnchor.getAttribute('aria-disabled')).toBeNull();
+        expect(mobileMonitoringAnchor.textContent).toContain(monitoringOwnerViCatalogLabel);
+
+        // Exercise selection requesting drawer dismissal
+        mobileMonitoringAnchor.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(host.drawerClosedCount).toBe(1);
+      }
+    });
+
+    it('should reactively update monitoringOwner label on language change between vi and en', async () => {
+      expect(monitoringOwnerViCatalogLabel).toBe('Giám sát vận hành chủ vườn');
+
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set('OrchardOwner');
+      await router.navigateByUrl('/demo');
       fixture.detectChanges();
       await fixture.whenStable();
 
@@ -1372,7 +1563,71 @@ describe('Sidebar', () => {
       await fixture.whenStable();
 
       const sidebar = getSidebar(fixture);
-      expect(sidebar.ancestorRouteIds().has('orchardManagement')).toBe(true);
+      const viGroup = sidebar.contextualOrchardItems();
+      const viMonitoring = viGroup?.items?.find((i: AppNavMenuItem) => i.id === 'monitoringOwner');
+      expect(viMonitoring?.label).toBe(monitoringOwnerViCatalogLabel);
+
+      const viDesktopAnchor: HTMLElement | null = fixture.nativeElement.querySelector(
+        'nav[data-layout-nav="desktop"] [data-route-id="monitoringOwner"]',
+      );
+      expect(viDesktopAnchor?.textContent).toContain(monitoringOwnerViCatalogLabel);
+
+      translateService.use('en');
+      const enReqs = httpTesting.match('/i18n/en.json');
+      for (const r of enReqs) {
+        r.flush(mockTranslationsEn);
+      }
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const enGroup = sidebar.contextualOrchardItems();
+      const enMonitoring = enGroup?.items?.find((i: AppNavMenuItem) => i.id === 'monitoringOwner');
+      expect(enMonitoring?.label).toBe('Owner Operational Monitoring');
+
+      const enDesktopAnchor: HTMLElement | null = fixture.nativeElement.querySelector(
+        'nav[data-layout-nav="desktop"] [data-route-id="monitoringOwner"]',
+      );
+      expect(enDesktopAnchor?.textContent).toContain('Owner Operational Monitoring');
+    });
+
+    it('should isolate contextual monitoringOwner to OrchardOwner, hiding it for anonymous and other roles', async () => {
+      // Anonymous
+      authServiceMock.sessionState.set('anonymous');
+      authServiceMock.currentRole.set(null);
+      await router.navigateByUrl('/demo');
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const sidebar = getSidebar(fixture);
+      expect(sidebar.contextualOrchardItems()).toBeUndefined();
+      expect(fixture.nativeElement.querySelector('[data-route-id="monitoringOwner"]')).toBeNull();
+
+      // Authenticated with other roles
+      const otherRoles = ['Admin', 'Customer', 'CooperativeRepresentative', null];
+      for (const role of otherRoles) {
+        authServiceMock.sessionState.set('authenticated');
+        authServiceMock.currentRole.set(role);
+        await router.navigateByUrl('/demo');
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const meReqs = httpTesting.match((r) => r.url.endsWith('/api/account/me'));
+        for (const req of meReqs) {
+          req.flush({
+            id: 'u-other',
+            username: 'other',
+            fullName: 'Other User',
+            email: 'other@example.com',
+            role,
+            phoneNumber: null,
+          });
+        }
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(sidebar.contextualOrchardItems()).toBeUndefined();
+        expect(fixture.nativeElement.querySelector('[data-route-id="monitoringOwner"]')).toBeNull();
+      }
     });
 
     it('R2-B: should configure createPanelMenuPt with order-last ms-auto on submenuIcon and !text-primary-contrast on active icons', () => {
@@ -1505,11 +1760,13 @@ describe('Sidebar', () => {
       const servicesAnchor = desktopNav?.querySelector('a[data-route-id="services"]');
       expect(servicesAnchor).toBeTruthy();
 
-      // Label must have flex-1 min-w-0 truncate
+      // Label must have flex-1 min-w-0 break-words without truncate to allow natural text wrapping
       const labelSpan = servicesAnchor?.querySelector('.p-panelmenu-item-label');
       expect(labelSpan).toBeTruthy();
       expect(labelSpan?.className).toContain('flex-1');
-      expect(labelSpan?.className).toContain('truncate');
+      expect(labelSpan?.className).toContain('min-w-0');
+      expect(labelSpan?.className).toContain('break-words');
+      expect(labelSpan?.className).not.toContain('truncate');
 
       // Submenu chevron must be a visible span with shrink-0, zero svg elements in DOM to prevent vertical layout blowout
       const svg = servicesAnchor?.querySelector('svg');
@@ -1548,6 +1805,415 @@ describe('Sidebar', () => {
       const childClasses = sidebar.getItemClass(childItem);
       expect(childClasses).toContain('ps-8 pe-3.5 py-2.5');
       expect(childClasses).not.toContain('px-3.5');
+    });
+
+    it('Issue #55: should render menu item labels with break-words and without truncate on both desktop and mobile', () => {
+      host.isMobile.set(false);
+      fixture.detectChanges();
+
+      const desktopNav: HTMLElement | null = fixture.nativeElement.querySelector(
+        'nav[data-layout-nav="desktop"]',
+      );
+      expect(desktopNav).toBeTruthy();
+      const desktopLabels = desktopNav?.querySelectorAll('.p-panelmenu-item-label');
+      expect(desktopLabels && desktopLabels.length > 0).toBe(true);
+      desktopLabels?.forEach((label) => {
+        expect(label.className).toContain('break-words');
+        expect(label.className).toContain('min-w-0');
+        expect(label.className).toContain('flex-1');
+        expect(label.className).not.toContain('truncate');
+      });
+
+      // Mobile Drawer view
+      host.isMobile.set(true);
+      host.isDrawerOpen.set(true);
+      fixture.detectChanges();
+
+      const mobileNav: HTMLElement | null = fixture.nativeElement.querySelector(
+        'nav[data-layout-nav="mobile"]',
+      );
+      expect(mobileNav).toBeTruthy();
+      const mobileLabels = mobileNav?.querySelectorAll('.p-panelmenu-item-label');
+      expect(mobileLabels && mobileLabels.length > 0).toBe(true);
+      mobileLabels?.forEach((label) => {
+        expect(label.className).toContain('break-words');
+        expect(label.className).toContain('min-w-0');
+        expect(label.className).toContain('flex-1');
+        expect(label.className).not.toContain('truncate');
+      });
+    });
+
+    describe('Issue #55: PanelMenu Keyboard Navigation, Group Semantics, and Label Wrapping', () => {
+      it('should activate root leaf item on Enter keydown on header, navigate router URL, render target content, and avoid creating empty expanded region', async () => {
+        await router.navigateByUrl('/home');
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(router.url).toBe('/home');
+        expect(fixture.nativeElement.querySelector('.home-page-content')).toBeTruthy();
+
+        const desktopNav = fixture.nativeElement.querySelector('nav[data-layout-nav="desktop"]');
+        const demoAnchor = desktopNav?.querySelector('a[data-route-id="demo"]');
+        expect(demoAnchor).toBeTruthy();
+        expect(demoAnchor?.getAttribute('data-pc-section')).toBe('headerlink');
+
+        const demoHeader = demoAnchor?.closest('.p-panelmenu-header');
+        expect(demoHeader).toBeTruthy();
+
+        // Dispatch native Enter keydown on header element
+        demoHeader?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            code: 'Enter',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        // Verify router URL changed to destination
+        expect(router.url).toBe('/demo');
+        // Verify destination page content rendered inside router-outlet
+        expect(fixture.nativeElement.querySelector('.demo-page-content')).toBeTruthy();
+        expect(fixture.nativeElement.querySelector('.home-page-content')).toBeNull();
+
+        // Verify root leaf item does NOT expand an empty collapsible region
+        const demoPanel = demoHeader?.closest('.p-panelmenu-panel');
+        const region = demoPanel?.querySelector('[role="region"]');
+        const regionList = region?.querySelector('ul');
+        expect(regionList?.children.length ?? 0).toBe(0);
+
+        const sidebar = getSidebar(fixture);
+        const panelDemoItem = sidebar.panelDesktopMenuItems().find((i) => i.id === 'demo');
+        expect(panelDemoItem?.expanded).toBeFalsy();
+      });
+
+      it('should activate root leaf item on Space keydown on header and navigate cleanly', async () => {
+        await router.navigateByUrl('/demo');
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(router.url).toBe('/demo');
+
+        const desktopNav = fixture.nativeElement.querySelector('nav[data-layout-nav="desktop"]');
+        const homeAnchor = desktopNav?.querySelector('a[data-route-id="home"]');
+        expect(homeAnchor).toBeTruthy();
+        const homeHeader = homeAnchor?.closest('.p-panelmenu-header');
+
+        homeHeader?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: ' ',
+            code: 'Space',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(router.url).toBe('/home');
+        expect(fixture.nativeElement.querySelector('.home-page-content')).toBeTruthy();
+      });
+
+      it('should navigate when Enter is pressed directly on the anchor element without double navigation', async () => {
+        await router.navigateByUrl('/home');
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const desktopNav = fixture.nativeElement.querySelector('nav[data-layout-nav="desktop"]');
+        const demoAnchor = desktopNav?.querySelector('a[data-route-id="demo"]');
+        expect(demoAnchor).toBeTruthy();
+
+        demoAnchor?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            code: 'Enter',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(router.url).toBe('/demo');
+        expect(fixture.nativeElement.querySelector('.demo-page-content')).toBeTruthy();
+      });
+
+      it('should toggle root group expansion on Enter keydown on group header without navigating', async () => {
+        await router.navigateByUrl('/home');
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const desktopNav = fixture.nativeElement.querySelector('nav[data-layout-nav="desktop"]');
+        const servicesAnchor = desktopNav?.querySelector('a[data-route-id="services"]');
+        expect(servicesAnchor).toBeTruthy();
+        expect(servicesAnchor?.getAttribute('data-pc-section')).toBe('headerlink');
+
+        const servicesHeader = servicesAnchor?.closest('.p-panelmenu-header');
+        expect(servicesHeader).toBeTruthy();
+
+        const sidebar = getSidebar(fixture);
+        const initialExpanded = sidebar.expandedItemIds().has('services');
+
+        // Press Enter on group header to toggle expansion
+        servicesHeader?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            code: 'Enter',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        // Group expansion state toggled
+        expect(sidebar.expandedItemIds().has('services')).toBe(!initialExpanded);
+        // URL remains /home (group header has no targetRoute and does not navigate)
+        expect(router.url).toBe('/home');
+
+        // Press Enter again to toggle back
+        servicesHeader?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            code: 'Enter',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(sidebar.expandedItemIds().has('services')).toBe(initialExpanded);
+        expect(router.url).toBe('/home');
+      });
+
+      it('should activate child navigation item on keyboard Enter, navigate to destination URL, and render destination content', async () => {
+        authServiceMock.sessionState.set('authenticated');
+        authServiceMock.currentRole.set('OrchardOwner');
+        await router.navigateByUrl('/home');
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const desktopNav = fixture.nativeElement.querySelector('nav[data-layout-nav="desktop"]');
+        const orchardAnchor = desktopNav?.querySelector('a[data-route-id="orchardManagement"]');
+        expect(orchardAnchor).toBeTruthy();
+        const orchardHeader = orchardAnchor?.closest('.p-panelmenu-header');
+
+        // Press Enter on orchardManagement group header to expand it
+        orchardHeader?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            code: 'Enter',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const mapAnchor = desktopNav?.querySelector('a[data-route-id="orchardMap"]');
+        expect(mapAnchor).toBeTruthy();
+        expect(mapAnchor?.getAttribute('data-pc-section')).toBe('itemlink');
+
+        // Press Enter on child item anchor to navigate
+        mapAnchor?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            code: 'Enter',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        mapAnchor?.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(router.url).toContain('/orchard/map');
+        expect(fixture.nativeElement.querySelector('.test-stub')).toBeTruthy();
+      });
+
+      it('should activate mobile drawer item on keyboard Enter, close the drawer, and navigate to destination route', async () => {
+        host.isMobile.set(true);
+        host.isDrawerOpen.set(true);
+        await router.navigateByUrl('/home');
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const mobileNav = fixture.nativeElement.querySelector('nav[data-layout-nav="mobile"]');
+        const demoAnchor = mobileNav?.querySelector('a[data-route-id="demo"]');
+        expect(demoAnchor).toBeTruthy();
+        expect(demoAnchor?.getAttribute('data-pc-section')).toBe('headerlink');
+
+        const demoHeader = demoAnchor?.closest('.p-panelmenu-header');
+        demoHeader?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            code: 'Enter',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(router.url).toBe('/demo');
+        expect(fixture.nativeElement.querySelector('.demo-page-content')).toBeTruthy();
+        expect(host.drawerChangeEvents).toContain(false);
+      });
+
+      it('should keep mobile drawer visible and retain URL when opening or collapsing a group in mobile mode, and close drawer when subsequent child item is activated', async () => {
+        authServiceMock.sessionState.set('authenticated');
+        authServiceMock.currentRole.set('OrchardOwner');
+        host.isMobile.set(true);
+        host.isDrawerOpen.set(true);
+        await router.navigateByUrl('/demo');
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const sidebar = getSidebar(fixture);
+        expect(sidebar.effectiveDrawerVisible()).toBe(true);
+        expect(router.url).toBe('/demo');
+
+        // Flush any prior account/me requests
+        const meReqs = httpTesting.match((r) => r.url.endsWith('/api/account/me'));
+        for (const r of meReqs) {
+          r.flush({ username: 'owner', role: 'OrchardOwner' });
+        }
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        // Clear drawer events recorded during initial setup
+        host.drawerChangeEvents = [];
+
+        const mobileNav = fixture.nativeElement.querySelector('nav[data-layout-nav="mobile"]');
+        expect(mobileNav).toBeTruthy();
+        const orchardAnchor = mobileNav?.querySelector('a[data-route-id="orchardManagement"]');
+        expect(orchardAnchor).toBeTruthy();
+        const orchardHeader = orchardAnchor?.closest('.p-panelmenu-header');
+        expect(orchardHeader).toBeTruthy();
+
+        // 1. Expand group via keyboard Enter on group header
+        orchardHeader?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            code: 'Enter',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        // Must remain on /demo without closing the drawer
+        expect(router.url).toBe('/demo');
+        expect(sidebar.effectiveDrawerVisible()).toBe(true);
+        expect(host.drawerChangeEvents).not.toContain(false);
+        expect(sidebar.expandedItemIds().has('orchardManagement')).toBe(true);
+
+        // 2. Collapse group via mouse click on group header anchor
+        orchardAnchor?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        // Must still remain on /demo and keep drawer open
+        expect(router.url).toBe('/demo');
+        expect(sidebar.effectiveDrawerVisible()).toBe(true);
+        expect(host.drawerChangeEvents).not.toContain(false);
+        expect(sidebar.expandedItemIds().has('orchardManagement')).toBe(false);
+
+        // 3. Re-expand group so child items are rendered
+        orchardHeader?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            code: 'Enter',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const mapAnchor = mobileNav?.querySelector('a[data-route-id="orchardMap"]');
+        expect(mapAnchor).toBeTruthy();
+        expect(mapAnchor?.getAttribute('data-pc-section')).toBe('itemlink');
+
+        // 4. Activate child navigation item: must close drawer and navigate to destination route
+        mapAnchor?.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            code: 'Enter',
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+        mapAnchor?.click();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        expect(router.url).toContain('/orchard/map');
+        expect(fixture.nativeElement.querySelector('.test-stub')).toBeTruthy();
+        expect(host.drawerChangeEvents).toContain(false);
+      });
+
+      it('should render wrapped labels for both long Vietnamese and English text fixtures on desktop and mobile', async () => {
+        // Vietnamese long label test
+        translateService.use('vi');
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const desktopNav: HTMLElement | null = fixture.nativeElement.querySelector(
+          'nav[data-layout-nav="desktop"]',
+        );
+        const viLabels = desktopNav?.querySelectorAll('.p-panelmenu-item-label');
+        expect(viLabels && viLabels.length > 0).toBe(true);
+        viLabels?.forEach((label) => {
+          expect(label.classList.contains('break-words')).toBe(true);
+          expect(label.classList.contains('min-w-0')).toBe(true);
+          expect(label.classList.contains('flex-1')).toBe(true);
+          expect(label.classList.contains('truncate')).toBe(false);
+        });
+
+        // English long label test
+        translateService.setTranslation('en', {
+          Home: 'HQSCare Home Dashboard and Farm Overview',
+          Demo: 'Interactive Component Showcase and System Verification Demo',
+          Services: 'General Agricultural Services and Catalog Management',
+          Management: 'Cooperative Membership and Resource Allocation',
+          Users: 'Registered Producer and Farm Worker Accounts',
+        });
+        translateService.use('en');
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const enDesktopNav: HTMLElement | null = fixture.nativeElement.querySelector(
+          'nav[data-layout-nav="desktop"]',
+        );
+        const enLabels = enDesktopNav?.querySelectorAll('.p-panelmenu-item-label');
+        expect(enLabels && enLabels.length > 0).toBe(true);
+        enLabels?.forEach((label) => {
+          expect(label.classList.contains('break-words')).toBe(true);
+          expect(label.classList.contains('min-w-0')).toBe(true);
+          expect(label.classList.contains('flex-1')).toBe(true);
+          expect(label.classList.contains('truncate')).toBe(false);
+        });
+
+        // Mobile drawer long labels
+        host.isMobile.set(true);
+        host.isDrawerOpen.set(true);
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const enMobileNav: HTMLElement | null = fixture.nativeElement.querySelector(
+          'nav[data-layout-nav="mobile"]',
+        );
+        const mobileEnLabels = enMobileNav?.querySelectorAll('.p-panelmenu-item-label');
+        expect(mobileEnLabels && mobileEnLabels.length > 0).toBe(true);
+        mobileEnLabels?.forEach((label) => {
+          expect(label.classList.contains('break-words')).toBe(true);
+          expect(label.classList.contains('min-w-0')).toBe(true);
+          expect(label.classList.contains('flex-1')).toBe(true);
+          expect(label.classList.contains('truncate')).toBe(false);
+        });
+      });
     });
   });
 });

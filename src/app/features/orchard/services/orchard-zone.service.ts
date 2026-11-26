@@ -4,6 +4,7 @@ import { firstValueFrom, Subscription } from 'rxjs';
 import { Api } from '@api/api';
 import { orchardsCreateZone } from '@api/fn/orchards/orchards-create-zone';
 import { orchardsDeleteZone } from '@api/fn/orchards/orchards-delete-zone';
+import { orchardsGetAllZones } from '@api/fn/orchards/orchards-get-all-zones';
 import { orchardsGetZone } from '@api/fn/orchards/orchards-get-zone';
 import { orchardsGetZones } from '@api/fn/orchards/orchards-get-zones';
 import { orchardsUpdateZone } from '@api/fn/orchards/orchards-update-zone';
@@ -11,10 +12,18 @@ import { CreateZoneRequest } from '@api/models/create-zone-request';
 import { PaginatedListOfZoneDto } from '@api/models/paginated-list-of-zone-dto';
 import { UpdateZoneRequest } from '@api/models/update-zone-request';
 import { ZoneDto } from '@api/models/zone-dto';
+import { ZoneMapListDto } from '@api/models/zone-map-list-dto';
 import { AuthService } from '@core/auth/auth.service';
 import { PageSize } from '@shared/components/app-pagination/models/pagination.model';
 import { PolygonCoordinates, SafeSaveState } from '../models/orchard-geo.model';
 import { parseOrchardError, resolveValidationErrorText } from '../utils/orchard-error.util';
+
+/**
+ * Options for zone mutation operations to control background list refresh behavior.
+ */
+export interface ZoneMutationOptions {
+  refreshPolicy?: 'paged' | 'none';
+}
 
 /**
  * Service managing Zone CRUD operations, pagination, server-side search/sorting,
@@ -29,9 +38,12 @@ export class OrchardZoneService implements OnDestroy {
   private readonly authService = inject(AuthService);
 
   private activeLoadSub: Subscription | null = null;
+  private activeAllZonesSub: Subscription | null = null;
   private currentRequestToken = 0;
   private detailRequestToken = 0;
   private mutationRequestToken = 0;
+  private allZonesRequestToken = 0;
+  private pendingAllZonesReject: ((reason?: unknown) => void) | null = null;
   private contextGeneration = 0;
   private activeEpoch = this.authService.sessionEpoch();
 
@@ -99,7 +111,8 @@ export class OrchardZoneService implements OnDestroy {
         if (
           this._zones().length > 0 ||
           this._selectedZone() !== null ||
-          this._currentOrchardId() !== null
+          this._currentOrchardId() !== null ||
+          this.activeAllZonesSub !== null
         ) {
           this.resetState(null);
         }
@@ -108,7 +121,8 @@ export class OrchardZoneService implements OnDestroy {
         if (
           this._zones().length > 0 ||
           this._selectedZone() !== null ||
-          this._currentOrchardId() !== null
+          this._currentOrchardId() !== null ||
+          this.activeAllZonesSub !== null
         ) {
           this.resetState(null);
         }
@@ -118,6 +132,7 @@ export class OrchardZoneService implements OnDestroy {
 
   ngOnDestroy(): void {
     this.cancelPendingLoad();
+    this.cancelPendingAllZonesLoad();
   }
 
   /**
@@ -127,10 +142,12 @@ export class OrchardZoneService implements OnDestroy {
    */
   resetState(orchardId: string | null = null): void {
     this.cancelPendingLoad();
+    this.cancelPendingAllZonesLoad();
     this.contextGeneration++;
     this.currentRequestToken++;
     this.detailRequestToken++;
     this.mutationRequestToken++;
+    this.allZonesRequestToken++;
     this.activeEpoch = this.authService.sessionEpoch();
     this._currentOrchardId.set(orchardId);
     this._zones.set([]);
@@ -188,6 +205,104 @@ export class OrchardZoneService implements OnDestroy {
    */
   setSelectedZone(zone: ZoneDto | null): void {
     this._selectedZone.set(zone);
+  }
+
+  /**
+   * Loads all zones of an orchard for map spatial visualization (UC-034).
+   * Independent loader without pagination, caching, or mutation state coupling.
+   *
+   * @param {string} orchardId - Target orchard UUID.
+   * @returns {Promise<ZoneMapListDto>} Complete list of zones with full geometries.
+   */
+  loadAllZones(orchardId: string): Promise<ZoneMapListDto> {
+    if (
+      this.authService.sessionState() !== 'authenticated' ||
+      this.authService.currentRole() !== 'OrchardOwner'
+    ) {
+      return Promise.reject(new Error('UNAUTHORIZED_ORCHARD_CONTEXT'));
+    }
+
+    const activeOrchard = this._currentOrchardId();
+    if (activeOrchard !== null && activeOrchard !== orchardId) {
+      return Promise.reject(new Error('ORCHARD_CONTEXT_MISMATCH'));
+    }
+
+    this.cancelPendingAllZonesLoad();
+
+    const token = ++this.allZonesRequestToken;
+    const contextGen = this.contextGeneration;
+    const capturedEpoch = this.authService.sessionEpoch();
+    const capturedOrchardId = activeOrchard;
+
+    let isSynchronous = true;
+    let subscription: Subscription | null = null;
+
+    return new Promise<ZoneMapListDto>((resolve, reject) => {
+      this.pendingAllZonesReject = reject;
+
+      subscription = orchardsGetAllZones(this.http, this.api.rootUrl, {
+        orchardId,
+      }).subscribe({
+        next: (response) => {
+          if (!isSynchronous && this.activeAllZonesSub === subscription) {
+            this.activeAllZonesSub = null;
+            this.pendingAllZonesReject = null;
+          }
+
+          const currentOrchard = this._currentOrchardId();
+          const isOrchardMismatch =
+            (capturedOrchardId !== null && currentOrchard !== capturedOrchardId) ||
+            (currentOrchard !== null && currentOrchard !== orchardId);
+
+          if (
+            contextGen !== this.contextGeneration ||
+            token !== this.allZonesRequestToken ||
+            capturedEpoch !== this.authService.sessionEpoch() ||
+            this.authService.sessionState() !== 'authenticated' ||
+            this.authService.currentRole() !== 'OrchardOwner' ||
+            isOrchardMismatch
+          ) {
+            reject(new Error('STALE_REQUEST'));
+            return;
+          }
+
+          resolve(response.body);
+        },
+        error: (err: unknown) => {
+          if (!isSynchronous && this.activeAllZonesSub === subscription) {
+            this.activeAllZonesSub = null;
+            this.pendingAllZonesReject = null;
+          }
+
+          const currentOrchard = this._currentOrchardId();
+          const isOrchardMismatch =
+            (capturedOrchardId !== null && currentOrchard !== capturedOrchardId) ||
+            (currentOrchard !== null && currentOrchard !== orchardId);
+
+          if (
+            contextGen !== this.contextGeneration ||
+            token !== this.allZonesRequestToken ||
+            capturedEpoch !== this.authService.sessionEpoch() ||
+            this.authService.sessionState() !== 'authenticated' ||
+            this.authService.currentRole() !== 'OrchardOwner' ||
+            isOrchardMismatch
+          ) {
+            reject(new Error('STALE_REQUEST'));
+            return;
+          }
+
+          reject(err);
+        },
+      });
+
+      isSynchronous = false;
+      if (subscription && !subscription.closed) {
+        this.activeAllZonesSub = subscription;
+      } else {
+        this.activeAllZonesSub = null;
+        this.pendingAllZonesReject = null;
+      }
+    });
   }
 
   /**
@@ -334,12 +449,14 @@ export class OrchardZoneService implements OnDestroy {
    * Creates a new zone in the orchard.
    *
    * @param {string} orchardId - Target orchard UUID.
-   * @param {object} draft - New zone data including code, name, and polygon coordinates.
+   * @param {object} draft - New zone data including name and polygon coordinates.
+   * @param {ZoneMutationOptions} [options] - Optional mutation options such as refresh policy.
    * @returns {Promise<ZoneDto>} Created ZoneDto.
    */
   async createZone(
     orchardId: string,
-    draft: { zoneCode: string; zoneName: string; coordinates: PolygonCoordinates },
+    draft: { zoneName: string; coordinates: PolygonCoordinates },
+    options?: ZoneMutationOptions,
   ): Promise<ZoneDto> {
     if (this._saveState() === 'SAVING_LOCKED' || this._saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
       throw new Error('Zone mutation operation is currently locked.');
@@ -355,7 +472,6 @@ export class OrchardZoneService implements OnDestroy {
     this._traceId.set(null);
 
     const body: CreateZoneRequest = {
-      zoneCode: draft.zoneCode.trim(),
       zoneName: draft.zoneName.trim(),
       zonePolygon: {
         type: 'Polygon',
@@ -399,8 +515,10 @@ export class OrchardZoneService implements OnDestroy {
       throw err;
     }
 
-    // Refresh list to include newly created zone if active orchard matches
+    // Refresh list to include newly created zone if active orchard matches and refreshPolicy is paged
+    const refreshPolicy = options?.refreshPolicy ?? 'paged';
     if (
+      refreshPolicy === 'paged' &&
       contextGen === this.contextGeneration &&
       this._currentOrchardId() === orchardId &&
       mutationToken === this.mutationRequestToken
@@ -422,12 +540,14 @@ export class OrchardZoneService implements OnDestroy {
    * @param {string} orchardId - Orchard UUID.
    * @param {string} zoneId - Target Zone UUID.
    * @param {object} draft - Updated zone data with name, coordinates, and rowVersion.
+   * @param {ZoneMutationOptions} [options] - Optional mutation options such as refresh policy.
    * @returns {Promise<ZoneDto>} Updated ZoneDto.
    */
   async updateZone(
     orchardId: string,
     zoneId: string,
     draft: { zoneName: string; coordinates: PolygonCoordinates; rowVersion: string },
+    options?: ZoneMutationOptions,
   ): Promise<ZoneDto> {
     if (this._saveState() === 'SAVING_LOCKED' || this._saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
       throw new Error('Zone mutation operation is currently locked.');
@@ -488,8 +608,10 @@ export class OrchardZoneService implements OnDestroy {
       throw err;
     }
 
-    // Refresh list to update displayed list row if active orchard matches
+    // Refresh list to update displayed list row if active orchard matches and refreshPolicy is paged
+    const refreshPolicy = options?.refreshPolicy ?? 'paged';
     if (
+      refreshPolicy === 'paged' &&
       contextGen === this.contextGeneration &&
       this._currentOrchardId() === orchardId &&
       mutationToken === this.mutationRequestToken
@@ -510,10 +632,16 @@ export class OrchardZoneService implements OnDestroy {
    *
    * @param {string} orchardId - Orchard UUID.
    * @param {string} zoneId - Zone UUID.
-   * @param {string} rowVersion - Concurrency rowVersion token.
+   * @param {string} [rowVersion] - Concurrency rowVersion token.
+   * @param {ZoneMutationOptions} [options] - Optional mutation options such as refresh policy.
    * @returns {Promise<void>}
    */
-  async deleteZone(orchardId: string, zoneId: string, rowVersion?: string): Promise<void> {
+  async deleteZone(
+    orchardId: string,
+    zoneId: string,
+    rowVersion?: string,
+    options?: ZoneMutationOptions,
+  ): Promise<void> {
     if (this._saveState() === 'SAVING_LOCKED' || this._saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
       throw new Error('Zone mutation operation is currently locked.');
     }
@@ -570,8 +698,10 @@ export class OrchardZoneService implements OnDestroy {
       throw err;
     }
 
-    // Reconcile pagination if active orchard matches
+    // Reconcile pagination if active orchard matches and refreshPolicy is paged
+    const refreshPolicy = options?.refreshPolicy ?? 'paged';
     if (
+      refreshPolicy === 'paged' &&
       contextGen === this.contextGeneration &&
       this._currentOrchardId() === orchardId &&
       mutationToken === this.mutationRequestToken
@@ -645,6 +775,75 @@ export class OrchardZoneService implements OnDestroy {
     }
   }
 
+  /**
+   * Reconciles unknown save outcome by attempting to fetch the complete authoritative zones list from server.
+   * Unlocks state to IDLE_PRISTINE upon success; preserves UNKNOWN_OUTCOME_LOCKED upon failure.
+   *
+   * @param {string} orchardId - Active orchard ID.
+   * @returns {Promise<ZoneMapListDto>} Complete list response from server.
+   */
+  async reconcileUnknownAll(orchardId: string): Promise<ZoneMapListDto> {
+    if (this._saveState() !== 'UNKNOWN_OUTCOME_LOCKED') {
+      throw new Error('Zone mutation operation is not locked in unknown outcome.');
+    }
+    if (
+      !orchardId ||
+      this._currentOrchardId() !== orchardId ||
+      this.activeEpoch !== this.authService.sessionEpoch() ||
+      this.authService.sessionState() !== 'authenticated' ||
+      this.authService.currentRole() !== 'OrchardOwner'
+    ) {
+      throw new Error('Zone reconcile rejected: invalid owner or session context.');
+    }
+
+    const contextGen = this.contextGeneration;
+    const token = ++this.mutationRequestToken;
+    const capturedEpoch = this.activeEpoch;
+
+    try {
+      const response = await firstValueFrom(
+        orchardsGetAllZones(this.http, this.api.rootUrl, { orchardId }),
+      );
+      if (
+        contextGen !== this.contextGeneration ||
+        token !== this.mutationRequestToken ||
+        this._currentOrchardId() !== orchardId ||
+        capturedEpoch !== this.activeEpoch ||
+        capturedEpoch !== this.authService.sessionEpoch() ||
+        this.authService.sessionState() !== 'authenticated' ||
+        this.authService.currentRole() !== 'OrchardOwner'
+      ) {
+        throw new Error('STALE_REQUEST');
+      }
+      this._saveState.set('IDLE_PRISTINE');
+      this._saveError.set(null);
+      this._fieldErrors.set({});
+      this._unmappedErrors.set([]);
+      this._traceId.set(null);
+      return response.body;
+    } catch (err: unknown) {
+      if (err instanceof Error && err.message === 'STALE_REQUEST') {
+        throw err;
+      }
+      if (
+        contextGen !== this.contextGeneration ||
+        token !== this.mutationRequestToken ||
+        this._currentOrchardId() !== orchardId ||
+        capturedEpoch !== this.activeEpoch ||
+        capturedEpoch !== this.authService.sessionEpoch() ||
+        this.authService.sessionState() !== 'authenticated' ||
+        this.authService.currentRole() !== 'OrchardOwner'
+      ) {
+        throw err;
+      }
+      const parsed = parseOrchardError(err);
+      if (parsed.isSessionDiscarded) {
+        this.resetState();
+      }
+      throw err;
+    }
+  }
+
   private handleMutationError(err: unknown): void {
     const parsed = parseOrchardError(err);
     if (parsed.isSessionDiscarded) {
@@ -666,6 +865,9 @@ export class OrchardZoneService implements OnDestroy {
         this._saveError.set(
           'The zone was updated by another session. Please reload to review the latest state.',
         );
+      } else if (parsed.errorCode === 'Zone.ZoneCodeAllocationFailed') {
+        this._saveState.set('BUSINESS_ERROR_409');
+        this._saveError.set('Failed to allocate a unique zone code. Please try saving again.');
       } else {
         this._saveState.set('BUSINESS_ERROR_409');
         this._saveError.set(parsed.errorCode || 'Conflict while mutating zone.');
@@ -700,6 +902,18 @@ export class OrchardZoneService implements OnDestroy {
     if (this.activeLoadSub) {
       this.activeLoadSub.unsubscribe();
       this.activeLoadSub = null;
+    }
+  }
+
+  private cancelPendingAllZonesLoad(): void {
+    if (this.activeAllZonesSub) {
+      this.activeAllZonesSub.unsubscribe();
+      this.activeAllZonesSub = null;
+    }
+    if (this.pendingAllZonesReject) {
+      const reject = this.pendingAllZonesReject;
+      this.pendingAllZonesReject = null;
+      reject(new Error('STALE_REQUEST'));
     }
   }
 }

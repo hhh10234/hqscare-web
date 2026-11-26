@@ -15,6 +15,39 @@ describe('Member orchard generated transport', () => {
   });
   afterEach(() => http.verify());
   const id = '11111111-1111-4111-8111-111111111111';
+  it('encodes availableOnly only for the owner picker and sends account creation without orchardId', async () => {
+    const lookup = service.owners({ AvailableOnly: true, PageNumber: 2, PageSize: 20 });
+    const request = http.expectOne((req) => req.url === '/api/orchard-owners');
+    expect(request.request.params.get('AvailableOnly')).toBe('true');
+    expect(request.request.params.get('PageNumber')).toBe('2');
+    expect(request.request.params.get('PageSize')).toBe('20');
+    expect(request.request.context.get(FEATURE_FORM_ERRORS)).toBe(true);
+    request.flush({ items: [], metadata: {} });
+    await lookup;
+    const all = service.owners({ PageNumber: 1, PageSize: 20 });
+    const list = http.expectOne((req) => req.url === '/api/orchard-owners');
+    expect(list.request.params.has('AvailableOnly')).toBe(false);
+    list.flush({ items: [], metadata: {} });
+    await all;
+    const body = {
+      username: 'owner_01',
+      email: 'owner@example.com',
+      fullName: 'Example Owner',
+      phoneNumber: '0912345678',
+      initialPassword: 'Example123!',
+    };
+    const create = service.createOwner({ body });
+    const post = http.expectOne('/api/orchard-owners');
+    expect(post.request.method).toBe('POST');
+    expect(post.request.body).toEqual(body);
+    expect(post.request.body).not.toHaveProperty('orchardId');
+    expect(post.request.context.get(FEATURE_FORM_ERRORS)).toBe(true);
+    post.flush(
+      { id, orchardId: null },
+      { status: 201, statusText: 'Created', headers: { Location: `/api/orchard-owners/${id}` } },
+    );
+    await expect(create).resolves.toEqual({ id, orchardId: null });
+  });
   it('reads a single orchard page with generated query encoding and form-owned errors', async () => {
     const result = service.list({
       PageNumber: 2,
@@ -93,6 +126,7 @@ describe('Member orchard generated transport', () => {
       address: 'Address',
       approximateArea: 12.5,
       contactInformation: null,
+      targetOwnerId: id,
     };
     const result = service.register({ body });
     const request = http.expectOne(`/api/member-orchards-register`);

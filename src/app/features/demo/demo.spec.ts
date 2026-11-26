@@ -338,11 +338,12 @@ describe('Demo', () => {
     const fixture = TestBed.createComponent(Demo);
     const demo = fixture.componentInstance;
     expect(demo).toBeTruthy();
+    fixture.destroy();
   });
 
   it('should render initial count as 0 zoneless', async () => {
     const fixture = TestBed.createComponent(Demo);
-    TestBed.tick();
+    fixture.detectChanges();
     await fixture.whenStable();
     const compiled: HTMLElement = fixture.nativeElement;
     const countDisplay = compiled.querySelector('.count-display');
@@ -833,7 +834,7 @@ describe('Demo', () => {
       let fixture: ComponentFixture<Demo> | undefined;
       try {
         fixture = TestBed.createComponent(Demo);
-        TestBed.tick();
+        fixture.detectChanges();
         await fixture.whenStable();
         const compiled: HTMLElement = fixture.nativeElement;
 
@@ -843,7 +844,7 @@ describe('Demo', () => {
         const openBtn = compiled.querySelector<HTMLButtonElement>('#open-dialog-button button');
         expect(openBtn).toBeTruthy();
         openBtn?.click();
-        TestBed.tick();
+        fixture.detectChanges();
         await fixture.whenStable();
 
         expect(fixture.componentInstance['dialogVisible']()).toBe(true);
@@ -854,7 +855,7 @@ describe('Demo', () => {
         const cancelBtn = document.querySelector<HTMLButtonElement>('#dialog-cancel-button button');
         expect(cancelBtn).toBeTruthy();
         cancelBtn?.click();
-        TestBed.tick();
+        fixture.detectChanges();
         await fixture.whenStable();
 
         expect(fixture.componentInstance['dialogVisible']()).toBe(false);
@@ -863,7 +864,7 @@ describe('Demo', () => {
 
         // Open again and close via native confirm button inside dialog footer
         openBtn?.click();
-        TestBed.tick();
+        fixture.detectChanges();
         await fixture.whenStable();
         expect(fixture.componentInstance['dialogVisible']()).toBe(true);
         expect(document.querySelector('.p-dialog')).toBeTruthy();
@@ -873,7 +874,7 @@ describe('Demo', () => {
         );
         expect(confirmBtn).toBeTruthy();
         confirmBtn?.click();
-        TestBed.tick();
+        fixture.detectChanges();
         await fixture.whenStable();
 
         expect(fixture.componentInstance['dialogVisible']()).toBe(false);
@@ -882,7 +883,7 @@ describe('Demo', () => {
 
         // Open again and close via header close 'X' button
         openBtn?.click();
-        TestBed.tick();
+        fixture.detectChanges();
         await fixture.whenStable();
         expect(fixture.componentInstance['dialogVisible']()).toBe(true);
         expect(document.querySelector('.p-dialog')).toBeTruthy();
@@ -890,7 +891,7 @@ describe('Demo', () => {
         const closeXBtn = document.querySelector<HTMLButtonElement>('.p-dialog-close-button');
         expect(closeXBtn).toBeTruthy();
         closeXBtn?.click();
-        TestBed.tick();
+        fixture.detectChanges();
         await fixture.whenStable();
 
         expect(fixture.componentInstance['dialogVisible']()).toBe(false);
@@ -899,6 +900,7 @@ describe('Demo', () => {
 
         // Open again and close via Escape key press
         openBtn?.click();
+        fixture.detectChanges();
         await fixture.whenStable();
         expect(fixture.componentInstance['dialogVisible']()).toBe(true);
         expect(document.querySelector('.p-dialog')).toBeTruthy();
@@ -911,6 +913,7 @@ describe('Demo', () => {
             cancelable: true,
           }),
         );
+        fixture.detectChanges();
         await fixture.whenStable();
 
         expect(fixture.componentInstance['dialogVisible']()).toBe(false);

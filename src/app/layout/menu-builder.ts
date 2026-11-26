@@ -278,17 +278,13 @@ function convertTreeToMenuItems(
 }
 
 /**
- * Builds the contextual "Orchard Management" navigation group.
- * Strictly checks that userRole is 'OrchardOwner'; returns undefined for other roles or anonymous users.
- * Renders static links to Orchard Boundary, Zone Management, Planting Rows, Orchard Inventory, Labor Costs (UC-074), Operational Expenses (UC-075), Operational Cost Summary (UC-076), Material Consumption (UC-077) and Harvest Grades (UC-078) from the route registry.
- *
- * @param {ContextualOrchardMenuOptions} options - Options configuring the contextual menu.
- * @returns {AppNavMenuItem | undefined} The orchard group menu item, or undefined if not OrchardOwner.
+ * Static descriptors for the OrchardOwner contextual navigation group.
  */
 export const ORCHARD_CHILD_DESCRIPTORS = [
-  ['orchardBoundary', 'map-marker'],
-  ['orchardZones', 'th-large'],
-  ['orchardRows', 'bars'],
+  ['monitoringOwner', 'chart-line'],
+  ['monitoringCompare', 'sliders-h'],
+  ['monitoringProductionSummary', 'file'],
+  ['orchardMap', 'map'],
   ['orchardInventoryItems', 'warehouse'],
   ['orchardLaborCosts', 'wallet'],
   ['orchardOperationalExpenses', 'receipt'],
@@ -296,6 +292,17 @@ export const ORCHARD_CHILD_DESCRIPTORS = [
   ['orchardMaterialConsumption', 'chart-pie'],
   ['orchardHarvestGrades', 'tags'],
 ] as const;
+
+/**
+ * Builds the contextual "Orchard Management" navigation group.
+ * Strictly checks that userRole is 'OrchardOwner'; returns undefined for other roles or anonymous users.
+ * Renders static links to Monitoring (UC-083/084/086), Orchard Map Workspace (UC-033/034/035), Orchard Inventory (UC-068),
+ * Labor Costs (UC-074), Operational Expenses (UC-075), Operational Cost Summary (UC-076),
+ * Material Consumption (UC-077) and Harvest Grades (UC-078) from the route registry.
+ *
+ * @param {ContextualOrchardMenuOptions} options - Options configuring the contextual menu.
+ * @returns {AppNavMenuItem | undefined} The orchard group menu item, or undefined if not OrchardOwner.
+ */
 
 export function buildContextualOrchardMenuItems(
   options: ContextualOrchardMenuOptions,
@@ -370,7 +377,7 @@ export function buildMenuItems(
     'navLabels' | 'isRouteActive' | 'onItemSelect' | 'expandedItemIds' | 'onToggleExpand'
   >,
 ): AppNavMenuItem[] {
-  const tree = buildNavTree(registry, isAuthenticated, orchardOptions?.userRole);
+  const tree = buildNavTree(registry, isAuthenticated, orchardOptions?.userRole ?? null);
   const analysis = analyzeActiveRouteFromTree(tree, isRouteActive);
 
   const items = convertTreeToMenuItems(

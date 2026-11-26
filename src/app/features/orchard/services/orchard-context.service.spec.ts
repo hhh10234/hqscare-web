@@ -1,11 +1,21 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Api } from '@api/api';
+import { provideApiConfiguration } from '@api/api-configuration';
 import { OrchardMapDto } from '@api/models/orchard-map-dto';
 import { AuthService } from '@core/auth/auth.service';
 import { SessionState } from '@core/auth/models/auth.model';
+import { TokenStorageService } from '@core/auth/token-storage.service';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
+import { errorInterceptor } from '@core/http/error.interceptor';
+import { LanguageService } from '@core/i18n/language.service';
+import { SettlementState } from '@core/i18n/models/language.model';
+import { environment } from '@env/environment';
+import { TranslateService } from '@ngx-translate/core';
+import { MessageService } from 'primeng/api';
+import { of, Subject } from 'rxjs';
 import { OrchardContextService } from './orchard-context.service';
 
 describe('OrchardContextService', () => {
@@ -446,5 +456,214 @@ describe('OrchardContextService', () => {
     });
     const result2 = await promise2;
     expect(result2?.orchardId).toBe('33333333-3333-3333-3333-333333333333');
+  });
+});
+
+describe('Real errorInterceptor integration with OrchardContextService (Issue #57)', () => {
+  let integrationService: OrchardContextService;
+  let integrationHttpTesting: HttpTestingController;
+  let mockMessageService: { add: ReturnType<typeof vi.fn> };
+  let mockLanguageService: { waitForSettlement: ReturnType<typeof vi.fn> };
+  let settlementSubject: Subject<SettlementState>;
+
+  const mockIntegrationSessionState = signal<SessionState>('authenticated');
+  const mockIntegrationCurrentRole = signal<string | null>('OrchardOwner');
+  const mockIntegrationSessionEpoch = signal<number>(1);
+
+  const mockIntegrationAuthService = {
+    sessionState: mockIntegrationSessionState.asReadonly(),
+    currentRole: mockIntegrationCurrentRole.asReadonly(),
+    sessionEpoch: mockIntegrationSessionEpoch.asReadonly(),
+  };
+
+  beforeEach(() => {
+    mockIntegrationSessionState.set('authenticated');
+    mockIntegrationCurrentRole.set('OrchardOwner');
+    mockIntegrationSessionEpoch.set(1);
+
+    settlementSubject = new Subject<SettlementState>();
+    mockMessageService = { add: vi.fn() };
+    mockLanguageService = {
+      waitForSettlement: vi.fn().mockReturnValue(settlementSubject.asObservable()),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(withInterceptors([errorInterceptor])),
+        provideHttpClientTesting(),
+        Api,
+        provideApiConfiguration(environment.apiBaseUrl),
+        OrchardContextService,
+        { provide: AuthService, useValue: mockIntegrationAuthService },
+        { provide: MessageService, useValue: mockMessageService },
+        { provide: LanguageService, useValue: mockLanguageService },
+        {
+          provide: TranslateService,
+          useValue: {
+            instant: (k: string) => k,
+          },
+        },
+        {
+          provide: TokenStorageService,
+          useValue: {
+            getSharedEpoch: () => 1,
+            getTombstone: () => null,
+            getRevokedEpoch: () => null,
+            isRevoked: () => false,
+          },
+        },
+      ],
+    });
+
+    integrationService = TestBed.inject(OrchardContextService);
+    integrationHttpTesting = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    integrationHttpTesting.verify();
+  });
+
+  it('should transition to NO_ORCHARD without error toast on real interceptor when API returns 404 MemberOrchard.NotFoundForOwner', async () => {
+    const promise = integrationService.ensureInitialized();
+    expect(integrationService.state()).toBe('LOADING');
+
+    const req = integrationHttpTesting.expectOne((r) => r.url.endsWith('/api/orchardmap'));
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('Layers')).toBe('Boundary');
+
+    req.flush(
+      {
+        type: 'https://tools.ietf.org/html/rfc9110#section-15.5.5',
+        title: 'Not Found',
+        status: 404,
+        errorCode: API_ERROR_CODES.MemberOrchard_NotFoundForOwner,
+        detail: 'No member orchard is assigned to the current owner.',
+        traceId: 'trc-no-orchard-int',
+      },
+      {
+        status: 404,
+        statusText: 'Not Found',
+        headers: { 'Content-Type': 'application/problem+json' },
+      },
+    );
+
+    const result = await promise;
+    expect(result).toBeNull();
+    expect(integrationService.state()).toBe('NO_ORCHARD');
+    expect(integrationService.isNoOrchard()).toBe(true);
+    expect(integrationService.errorCode()).toBe(API_ERROR_CODES.MemberOrchard_NotFoundForOwner);
+    expect(integrationService.data()).toBeNull();
+    expect(integrationService.errorMessage()).toBeNull();
+    expect(integrationService.traceId()).toBe('trc-no-orchard-int');
+
+    // Crucial: Global toast was NOT emitted
+    expect(mockMessageService.add).not.toHaveBeenCalled();
+
+    // Trigger delayed i18n settlement: toast must still never be emitted
+    settlementSubject.next({ status: 'target-success', lang: 'vi', requestId: 1 });
+    settlementSubject.complete();
+    expect(mockMessageService.add).not.toHaveBeenCalled();
+  });
+
+  it('should transition to ERROR state and display global error toast when 404 has different errorCode (negative control)', async () => {
+    // Immediate settlement for error toast
+    mockLanguageService.waitForSettlement.mockReturnValue(
+      of<SettlementState>({ status: 'target-success', lang: 'vi', requestId: 1 }),
+    );
+
+    const promise = integrationService.ensureInitialized();
+    const req = integrationHttpTesting.expectOne((r) => r.url.endsWith('/api/orchardmap'));
+
+    req.flush(
+      {
+        type: 'https://tools.ietf.org/html/rfc9110#section-15.5.5',
+        title: 'Not Found',
+        status: 404,
+        errorCode: 'Common.NotFound',
+        detail: 'Endpoint not found.',
+        traceId: 'trc-diff-404',
+      },
+      {
+        status: 404,
+        statusText: 'Not Found',
+        headers: { 'Content-Type': 'application/problem+json' },
+      },
+    );
+
+    const result = await promise;
+    expect(result).toBeNull();
+    expect(integrationService.state()).toBe('ERROR');
+    expect(integrationService.isError()).toBe(true);
+    expect(integrationService.errorCode()).toBe('Common.NotFound');
+    expect(integrationService.traceId()).toBe('trc-diff-404');
+
+    // Global toast was emitted
+    expect(mockMessageService.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+      }),
+    );
+  });
+
+  it('should transition to ERROR state and display error toast when errorCode is MemberOrchard.NotFoundForOwner but status is 500 (negative control)', async () => {
+    mockLanguageService.waitForSettlement.mockReturnValue(
+      of<SettlementState>({ status: 'target-success', lang: 'vi', requestId: 1 }),
+    );
+
+    const promise = integrationService.ensureInitialized();
+    const req = integrationHttpTesting.expectOne((r) => r.url.endsWith('/api/orchardmap'));
+
+    req.flush(
+      {
+        type: 'https://tools.ietf.org/html/rfc9110#section-15.6.1',
+        title: 'Internal Server Error',
+        status: 500,
+        errorCode: API_ERROR_CODES.MemberOrchard_NotFoundForOwner,
+        detail: 'Database error',
+        traceId: 'trc-500-code-mismatch',
+      },
+      {
+        status: 500,
+        statusText: 'Internal Server Error',
+        headers: { 'Content-Type': 'application/problem+json' },
+      },
+    );
+
+    const result = await promise;
+    expect(result).toBeNull();
+    expect(integrationService.state()).toBe('ERROR');
+    expect(integrationService.isError()).toBe(true);
+    expect(integrationService.errorCode()).toBe(API_ERROR_CODES.MemberOrchard_NotFoundForOwner);
+    expect(integrationService.traceId()).toBe('trc-500-code-mismatch');
+
+    // Global toast was emitted for 500
+    expect(mockMessageService.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+      }),
+    );
+  });
+
+  it('should transition to ERROR state and display network error toast on status 0 network failure (negative control)', async () => {
+    mockLanguageService.waitForSettlement.mockReturnValue(
+      of<SettlementState>({ status: 'target-success', lang: 'vi', requestId: 1 }),
+    );
+
+    const promise = integrationService.ensureInitialized();
+    const req = integrationHttpTesting.expectOne((r) => r.url.endsWith('/api/orchardmap'));
+
+    req.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+
+    const result = await promise;
+    expect(result).toBeNull();
+    expect(integrationService.state()).toBe('ERROR');
+    expect(integrationService.isError()).toBe(true);
+
+    // Global toast was emitted for status 0
+    expect(mockMessageService.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'error',
+      }),
+    );
   });
 });
