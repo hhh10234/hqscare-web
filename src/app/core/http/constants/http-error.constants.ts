@@ -38,6 +38,32 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.User_Identifier_TooShort]: 'Username or email is too short.',
   [API_ERROR_CODES.User_Identifier_TooLong]: 'Username or email is too long.',
   [API_ERROR_CODES.User_Identifier_InvalidFormat]: 'Enter a valid username or email address.',
+  [API_ERROR_CODES.User_EmailChangeCooldown]:
+    'Please wait before requesting another verification code.',
+  [API_ERROR_CODES.User_InvalidEmailChangeCode]: 'The verification code is invalid or has expired.',
+  [API_ERROR_CODES.User_Code_Required]: 'This field is required.',
+  [API_ERROR_CODES.User_Code_InvalidFormat]: 'Enter the 6-digit code.',
+  [API_ERROR_CODES.User_PhoneNumber_Required]: 'This field is required.',
+  [API_ERROR_CODES.User_PhoneNumberAlreadyExists]: 'This phone number is already in use.',
+  [API_ERROR_CODES.User_OrchardId_Required]: 'Select an orchard.',
+  [API_ERROR_CODES.User_CurrentPassword_Required]: 'This field is required.',
+  [API_ERROR_CODES.User_InvalidCurrentPassword]: 'The current password is incorrect.',
+  [API_ERROR_CODES.User_Reason_Required]: 'This field is required.',
+  [API_ERROR_CODES.User_Reason_TooLong]: 'This value is too long.',
+  [API_ERROR_CODES.User_RowVersion_Required]: 'Reload the record before saving again.',
+  [API_ERROR_CODES.User_IdentityVerified_Required]:
+    "Confirm that you have verified the owner's identity.",
+  [API_ERROR_CODES.User_NotFound]: 'Requested resource not found.',
+  [API_ERROR_CODES.User_StatusAlreadySet]: 'The status has already changed. Reload the record.',
+  [API_ERROR_CODES.User_AccountNotLocked]: 'This account is not locked. Reload the record.',
+  [API_ERROR_CODES.User_AccountInactive]: 'Activate this account before continuing.',
+  [API_ERROR_CODES.User_CannotModifyNonOrchardOwner]:
+    'Only orchard owner accounts can be managed here.',
+  [API_ERROR_CODES.User_CannotDeactivateSelf]: 'You cannot change the status of your own account.',
+  [API_ERROR_CODES.MemberOrchard_AlreadyHasOwner]:
+    'This orchard already has an owner. Choose another orchard.',
+  [API_ERROR_CODES.MemberOrchard_OrchardInactive]:
+    'This orchard is inactive. Choose an active orchard.',
   [API_ERROR_CODES.InputDemand_DemandAlreadySubmitted]:
     'Demand already exists. Load the current demand before editing it.',
   [API_ERROR_CODES.InputDemand_NotFound]:

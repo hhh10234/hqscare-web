@@ -1,0 +1,414 @@
+<section class="flex w-full min-w-0 flex-col gap-6" aria-labelledby="owner-detail-heading">
+  <a
+    [routerLink]="registry.orchardOwners.router"
+    queryParamsHandling="preserve"
+    class="inline-flex w-fit items-center gap-2 text-sm font-medium text-primary hover:underline"
+    ><i class="pi pi-arrow-left text-xs" aria-hidden="true"></i
+    >{{ 'Orchard owner accounts' | translate }}</a
+  >
+
+  @if (notice()) {
+    <p-message severity="success" size="small" [closable]="true" (onClose)="notice.set('')">{{
+      notice() | translate
+    }}</p-message>
+  }
+  @if (error(); as failure) {
+    <div class="flex flex-wrap items-center gap-3">
+      <p-message severity="error" size="small"
+        >{{ failure.key | translate }}
+        @if (failure.traceId) {
+          {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+        }
+      </p-message>
+      <p-button
+        [label]="(failure.conflict ? 'Load latest version' : 'Retry') | translate"
+        icon="pi pi-refresh"
+        severity="secondary"
+        [outlined]="true"
+        size="small"
+        [disabled]="loading() || saving()"
+        (onClick)="load()"
+      />
+    </div>
+  }
+
+  @if (loading() && !item()) {
+    <p role="status" class="text-sm text-muted-color">{{ 'Loading…' | translate }}</p>
+  }
+
+  @if (item(); as owner) {
+    <header
+      class="flex flex-wrap items-center gap-5 rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900 sm:p-6"
+    >
+      <span
+        class="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-highlight text-xl font-semibold text-primary"
+        aria-hidden="true"
+        >{{ initials(owner.fullName) }}</span
+      >
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-3">
+          <h1
+            id="owner-detail-heading"
+            class="m-0 break-words text-2xl font-semibold tracking-tight"
+          >
+            {{ owner.fullName }}
+          </h1>
+          <p-tag
+            [value]="statusLabel(owner.effectiveStatus) | translate"
+            [rounded]="true"
+            [severity]="severity(owner.effectiveStatus)"
+            [icon]="isLocked() ? 'pi pi-lock' : undefined"
+          />
+        </div>
+        <p class="m-0 mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-color">
+          <span class="font-mono">{{ owner.username }}</span>
+          <span class="flex items-center gap-1"
+            ><i class="pi pi-map-marker text-xs" aria-hidden="true"></i
+            >{{ owner.orchardName ?? ('No linked orchard' | translate) }}</span
+          >
+          <span
+            >{{ 'Created {{date}}' | translate: { date: (owner.createdAt | date: 'dd/MM/yyyy') }
+            }}</span
+          >
+        </p>
+      </div>
+      <p-button
+        icon="pi pi-refresh"
+        severity="secondary"
+        [text]="true"
+        [rounded]="true"
+        [ariaLabel]="'Reload record' | translate"
+        [disabled]="loading() || saving()"
+        (onClick)="load()"
+      />
+    </header>
+
+    <div class="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <section
+        class="min-w-0 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
+        aria-labelledby="owner-contact-heading"
+      >
+        <header class="border-b border-surface px-5 py-4 sm:px-6">
+          <h2 id="owner-contact-heading" class="font-semibold">
+            {{ 'Owner information' | translate }}
+          </h2>
+          <p class="mt-1 text-sm text-muted-color">
+            {{ 'Username and linked orchard cannot be changed.' | translate }}
+          </p>
+        </header>
+        <form
+          [formGroup]="form"
+          (ngSubmit)="save()"
+          class="grid gap-5 p-5 sm:grid-cols-2 sm:p-6"
+          [attr.data-form-state]="formTick()"
+          novalidate
+        >
+          <div class="flex min-w-0 flex-col gap-2">
+            <app-form-label for="detail-username">{{ 'Username' | translate }}</app-form-label>
+            <input pInputText id="detail-username" [value]="owner.username" readonly disabled />
+          </div>
+          <div class="flex min-w-0 flex-col gap-2">
+            <app-form-label for="detail-orchard">{{ 'Linked orchard' | translate }}</app-form-label>
+            <input
+              pInputText
+              id="detail-orchard"
+              [value]="owner.orchardName ?? ''"
+              readonly
+              disabled
+            />
+          </div>
+          <div class="flex min-w-0 flex-col gap-2 sm:col-span-2">
+            <app-form-label for="detail-full-name" required>{{
+              'Full name' | translate
+            }}</app-form-label>
+            <input
+              pInputText
+              id="detail-full-name"
+              formControlName="fullName"
+              maxlength="100"
+              [readonly]="saving()"
+              [invalid]="!!fieldError('fullName')"
+              [attr.aria-invalid]="!!fieldError('fullName')"
+              [attr.aria-describedby]="fieldError('fullName') ? 'detail-full-name-error' : null"
+            />
+            @if (fieldError('fullName'); as message) {
+              <p-message
+                id="detail-full-name-error"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ message | translate }}</p-message
+              >
+            }
+          </div>
+          <div class="flex min-w-0 flex-col gap-2">
+            <app-form-label for="detail-email" required>{{ 'Email' | translate }}</app-form-label>
+            <input
+              pInputText
+              id="detail-email"
+              type="email"
+              [value]="owner.email"
+              readonly
+            />
+            <p-tag [severity]="owner.emailVerified ? 'success' : 'warn'" [value]="(owner.emailVerified ? 'Email verified' : 'Email not verified') | translate" />
+            <p-button type="button" [label]="'Change contact email' | translate" (onClick)="openEmailChange()" [disabled]="saving() || !isActive()" />
+          </div>
+          <div class="flex min-w-0 flex-col gap-2">
+            <app-form-label for="detail-phone" required>{{
+              'Phone number' | translate
+            }}</app-form-label>
+            <input
+              pInputText
+              id="detail-phone"
+              type="tel"
+              inputmode="tel"
+              formControlName="phoneNumber"
+              maxlength="20"
+              [readonly]="saving()"
+              [invalid]="!!fieldError('phoneNumber')"
+              [attr.aria-invalid]="!!fieldError('phoneNumber')"
+              [attr.aria-describedby]="fieldError('phoneNumber') ? 'detail-phone-error' : null"
+            />
+            @if (fieldError('phoneNumber'); as message) {
+              <p-message id="detail-phone-error" severity="error" variant="simple" size="small">{{
+                message | translate
+              }}</p-message>
+            }
+          </div>
+          <div class="flex flex-wrap justify-end gap-3 sm:col-span-2">
+            <p-button
+              type="button"
+              severity="secondary"
+              [text]="true"
+              [label]="'Discard changes' | translate"
+              [disabled]="saving() || !form.dirty"
+              (onClick)="discard()"
+            />
+            <p-button
+              type="submit"
+              icon="pi pi-save"
+              [label]="'Save changes' | translate"
+              [loading]="saving() && !action()"
+              [disabled]="saving() || loading() || !!error()?.conflict"
+            />
+          </div>
+        </form>
+      </section>
+
+      <section
+        class="flex min-w-0 flex-col rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
+        aria-labelledby="owner-access-heading"
+      >
+        <header class="border-b border-surface px-5 py-4">
+          <h2 id="owner-access-heading" class="font-semibold">
+            {{ 'Account access' | translate }}
+          </h2>
+        </header>
+        <div class="flex flex-col divide-y divide-surface">
+          <div class="flex flex-col gap-3 p-5">
+            <div class="flex items-start gap-3">
+              <i
+                class="pi mt-1"
+                [class.pi-check-circle]="isActive()"
+                [class.pi-ban]="!isActive()"
+                [class.text-primary]="isActive()"
+                [class.text-muted-color]="!isActive()"
+                aria-hidden="true"
+              ></i>
+              <div>
+                <h3 class="m-0 text-sm font-semibold">{{ 'Account status' | translate }}</h3>
+                <p class="m-0 mt-1 text-xs leading-relaxed text-muted-color">
+                  {{
+                    (isActive()
+                      ? 'Deactivating signs the owner out immediately and blocks sign-in.'
+                      : 'The account is inactive and cannot sign in.'
+                    ) | translate
+                  }}
+                </p>
+              </div>
+            </div>
+            <p-button
+              [label]="(isActive() ? 'Deactivate account' : 'Activate account') | translate"
+              [icon]="isActive() ? 'pi pi-ban' : 'pi pi-check'"
+              [severity]="isActive() ? 'danger' : 'success'"
+              [outlined]="true"
+              styleClass="w-full"
+              [disabled]="saving() || loading() || form.dirty"
+              (onClick)="open(isActive() ? 'deactivate' : 'activate')"
+            />
+          </div>
+          <div class="flex flex-col gap-3 p-5">
+            <div class="flex items-start gap-3">
+              <i
+                class="pi mt-1"
+                [class.pi-lock]="isLocked()"
+                [class.pi-lock-open]="!isLocked()"
+                [class.text-muted-color]="!isLocked()"
+                aria-hidden="true"
+              ></i>
+              <div>
+                <h3 class="m-0 text-sm font-semibold">{{ 'Sign-in lock' | translate }}</h3>
+                <p class="m-0 mt-1 text-xs leading-relaxed text-muted-color">
+                  {{
+                    (isLocked()
+                      ? 'Locked for 30 minutes after five failed sign-ins. Unlocking keeps the current password.'
+                      : 'The account is not locked.'
+                    ) | translate
+                  }}
+                </p>
+              </div>
+            </div>
+            <p-button
+              [label]="'Unlock account' | translate"
+              icon="pi pi-lock-open"
+              severity="secondary"
+              [outlined]="true"
+              styleClass="w-full"
+              [disabled]="!isLocked() || saving() || loading()"
+              (onClick)="open('unlock')"
+            />
+          </div>
+          <div class="flex flex-col gap-3 p-5">
+            <div class="flex items-start gap-3">
+              <i class="pi pi-key mt-1 text-muted-color" aria-hidden="true"></i>
+              <div>
+                <h3 class="m-0 text-sm font-semibold">{{ 'Reset access' | translate }}</h3>
+                <p class="m-0 mt-1 text-xs leading-relaxed text-muted-color">
+                  {{
+                    'Issues a one-time temporary password, signs the owner out everywhere and requires a password change.'
+                      | translate
+                  }}
+                </p>
+              </div>
+            </div>
+            <p-button
+              [label]="'Reset access' | translate"
+              icon="pi pi-key"
+              severity="warn"
+              [outlined]="true"
+              styleClass="w-full"
+              [disabled]="!isActive() || saving() || loading() || form.dirty"
+              (onClick)="open('reset')"
+            />
+          </div>
+          @if (form.dirty) {
+            <p class="m-0 p-5 text-xs text-muted-color">
+              {{ 'Save or discard your changes before changing account access.' | translate }}
+            </p>
+          }
+        </div>
+      </section>
+    </div>
+  }
+
+  <p-dialog [header]="'Change contact email' | translate" [visible]="emailDialog()" (visibleChange)="emailDialog.set($event)" [modal]="true" [closable]="!saving()">
+    <div class="flex flex-col gap-3">
+      <label for="new-owner-email">{{ 'New contact email' | translate }}</label>
+      <input pInputText id="new-owner-email" type="email" [formControl]="newEmail" />
+      <label for="email-change-reason">{{ 'Reason' | translate }}</label>
+      <textarea pTextarea id="email-change-reason" [formControl]="reason" maxlength="500"></textarea>
+      @if (actionError(); as failure) { <p-message severity="error">{{ failure.key | translate }}</p-message> }
+      <p-button [label]="'Send verification code' | translate" [loading]="saving()" [disabled]="saving()" (onClick)="requestEmailChange()" />
+    </div>
+  </p-dialog>
+  <p-dialog
+    [header]="dialogTitle() | translate"
+    [visible]="action() !== null"
+    (visibleChange)="$event ? null : close()"
+    [modal]="true"
+    [closable]="!saving()"
+    [closeOnEscape]="!saving()"
+    [draggable]="false"
+    styleClass="w-full max-w-lg mx-4"
+  >
+    @if (action()) {
+      <div class="flex flex-col gap-4" [attr.data-form-state]="formTick()">
+        <p class="m-0 text-sm leading-relaxed">
+          @switch (action()) {
+            @case ('deactivate') {
+              {{
+                'The owner will be signed out and cannot sign in until the account is activated again.'
+                  | translate
+              }}
+            }
+            @case ('activate') {
+              {{ 'The owner can sign in again with the current password.' | translate }}
+            }
+            @case ('unlock') {
+              {{ 'The failed sign-in counter and the temporary lock will be cleared.' | translate }}
+            }
+            @case ('reset') {
+              {{
+                'Verify the owner’s identity before resetting. All current sessions will be revoked.'
+                  | translate
+              }}
+            }
+          }
+        </p>
+        @if (actionError(); as failure) {
+          <p-message severity="error" size="small"
+            >{{ failure.key | translate }}
+            @if (failure.traceId) {
+              {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+            }
+          </p-message>
+        }
+        @if (action() === 'reset') {
+          <div class="flex items-start gap-2">
+            <p-checkbox
+              inputId="identity-verified"
+              [formControl]="identityVerified"
+              [binary]="true"
+              [invalid]="identityVerified.touched && !identityVerified.value"
+            />
+            <label for="identity-verified" class="text-sm leading-relaxed">{{
+              'I have verified the identity of this orchard owner.' | translate
+            }}</label>
+          </div>
+          @if (identityVerified.touched && !identityVerified.value) {
+            <p-message severity="error" variant="simple" size="small">{{
+              "Confirm that you have verified the owner's identity." | translate
+            }}</p-message>
+          }
+        }
+        <div class="flex flex-col gap-2">
+          <app-form-label for="action-reason" [required]="true">{{
+            'Reason' | translate
+          }}</app-form-label>
+          <textarea
+            pTextarea
+            id="action-reason"
+            rows="3"
+            maxlength="500"
+            [formControl]="reason"
+            [readonly]="saving()"
+            [invalid]="!!reasonError()"
+            [attr.aria-invalid]="!!reasonError()"
+            [attr.aria-describedby]="reasonError() ? 'action-reason-error' : null"
+          ></textarea>
+          @if (reasonError(); as message) {
+            <p-message id="action-reason-error" severity="error" variant="simple" size="small">{{
+              message | translate
+            }}</p-message>
+          }
+        </div>
+        <div class="flex flex-wrap justify-end gap-3">
+          <p-button
+            [label]="'Cancel' | translate"
+            severity="secondary"
+            [text]="true"
+            [disabled]="saving()"
+            (onClick)="close()"
+          />
+          <p-button
+            [label]="'Confirm' | translate"
+            [severity]="action() === 'deactivate' ? 'danger' : 'primary'"
+            [loading]="saving()"
+            [disabled]="saving()"
+            (onClick)="confirm()"
+          />
+        </div>
+      </div>
+    }
+  </p-dialog>
+</section>

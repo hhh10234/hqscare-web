@@ -44,6 +44,10 @@ export const AUTH_ROUTES: Routes = [
       import('./password-recovery/reset-password/reset-password').then((m) => m.ResetPassword),
   }),
 
+  routeFor(ROUTES_REGISTRY.resetAccess, {
+    loadComponent: () => import('./reset-access/reset-access').then((m) => m.ResetAccess),
+  }),
+
   // 5. Technical redirect for backward compatibility (/login)
   {
     path: 'login',

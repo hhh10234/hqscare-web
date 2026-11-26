@@ -1,0 +1,21 @@
+<main class="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-5 px-4 py-8">
+  <h1 class="text-2xl font-semibold">{{ 'Reset account access' | translate }}</h1>
+  @if (success()) {
+    <p-message severity="success">{{ 'Your password has been reset. Sign in with your new password.' | translate }}</p-message>
+  } @else if (!validLink()) {
+    <p-message severity="error">{{ 'This access reset link is missing or invalid. Ask the cooperative for a new link.' | translate }}</p-message>
+  } @else {
+    <p>{{ 'Choose a new password for your account.' | translate }}</p>
+    <form [formGroup]="form" (ngSubmit)="submit()" class="flex flex-col gap-4">
+      <label for="access-new-password">{{ 'New password' | translate }}</label>
+      <p-password inputId="access-new-password" formControlName="newPassword" [toggleMask]="true" [feedback]="false" [fluid]="true" autocomplete="new-password" />
+      @if (form.controls.newPassword.touched && form.controls.newPassword.invalid) { <p-message severity="error">{{ 'The password does not meet the policy.' | translate }}</p-message> }
+      <small>{{ 'At least 8 characters, including uppercase, lowercase, a digit and a special character.' | translate }}</small>
+      <label for="access-confirm-password">{{ 'Confirm new password' | translate }}</label>
+      <p-password inputId="access-confirm-password" formControlName="confirmPassword" [toggleMask]="true" [feedback]="false" [fluid]="true" autocomplete="new-password" />
+      @if (error(); as failure) { <p-message severity="error">{{ failure.key | translate }} @if (failure.traceId) { {{ 'Trace ID: {{traceId}}' | translate:{ traceId: failure.traceId } }} </p-message> }
+      <p-button type="submit" [label]="'Reset password' | translate" [loading]="saving()" [disabled]="saving()" />
+    </form>
+  }
+  <a [routerLink]="loginUrl" class="text-primary">{{ 'Back to sign in' | translate }}</a>
+</main>

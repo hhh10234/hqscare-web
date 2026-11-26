@@ -9,6 +9,18 @@
  */
 export const API_ERROR_CODES = {
   /**
+   * Access reset token format is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Token is not an account id and a 43-character base64url secret separated by a dot.
+   */
+  Auth_AccessResetToken_InvalidFormat: 'Auth.AccessResetToken.InvalidFormat',
+  /**
+   * Access reset token is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Body parameter token is missing, null, or empty.
+   */
+  Auth_AccessResetToken_Required: 'Auth.AccessResetToken.Required',
+  /**
    * The authenticated client does not have permission to access this resource.
    * HTTP 403 | Default location hint: errorCode
    * Conditions: Caller possesses valid authentication credentials but lacks the required role or authorization policy.
@@ -2655,6 +2667,18 @@ export const API_ERROR_CODES = {
    */
   MemberOrchard_OrchardName_TooLong: 'MemberOrchard.OrchardName.TooLong',
   /**
+   * The selected owner already has an orchard.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Registering an orchard for an owner already linked to an active or inactive orchard.
+   */
+  MemberOrchard_OwnerAlreadyAssigned: 'MemberOrchard.OwnerAlreadyAssigned',
+  /**
+   * The selected orchard owner account is inactive.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Registering an orchard for an inactive owner account.
+   */
+  MemberOrchard_OwnerInactive: 'MemberOrchard.OwnerInactive',
+  /**
    * A reason is required when deactivating an orchard.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: IsActive is false and reason is missing, null, empty, or whitespace.
@@ -2690,6 +2714,12 @@ export const API_ERROR_CODES = {
    * Conditions: The supplied status is not Active or Inactive.
    */
   MemberOrchard_Status_InvalidValue: 'MemberOrchard.Status.InvalidValue',
+  /**
+   * Target orchard owner identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Target owner ID is missing or an empty GUID when registering an orchard.
+   */
+  MemberOrchard_TargetOwnerId_Required: 'MemberOrchard.TargetOwnerId.Required',
   /**
    * The corrected orchard boundary does not cover all existing zones.
    * HTTP 400 | Default location hint: errorCode
@@ -4246,9 +4276,15 @@ export const API_ERROR_CODES = {
    */
   Unit_Status_InvalidValue: 'Unit.Status.InvalidValue',
   /**
-   * The account must be activated before it can be unlocked.
+   * The access reset link could not be delivered.
+   * HTTP 503 | Default location hint: errorCode
+   * Conditions: The SMTP server rejected or could not accept the reset email; the link was discarded and nothing changed.
+   */
+  User_AccessResetDeliveryFailed: 'User.AccessResetDeliveryFailed',
+  /**
+   * The account must be active for this operation.
    * HTTP 409 | Default location hint: errorCode
-   * Conditions: Administrative unlock attempt on an inactive orchard owner account.
+   * Conditions: Administrative unlock or email change initiated for an inactive orchard owner account.
    */
   User_AccountInactive: 'User.AccountInactive',
   /**
@@ -4300,6 +4336,12 @@ export const API_ERROR_CODES = {
    */
   User_Code_Required: 'User.Code.Required',
   /**
+   * The account email has not been verified.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: A representative requested an access reset for an orchard owner whose current email was never verified.
+   */
+  User_ContactEmailNotVerified: 'User.ContactEmailNotVerified',
+  /**
    * Current password is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Current password field is missing, null, or empty string.
@@ -4330,11 +4372,29 @@ export const API_ERROR_CODES = {
    */
   User_EmailAlreadyExists: 'User.EmailAlreadyExists',
   /**
+   * The current email is already verified.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The account email has a recorded verification and has not changed since.
+   */
+  User_EmailAlreadyVerified: 'User.EmailAlreadyVerified',
+  /**
    * Please wait before requesting another recovery email change code.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: The account has requested a code within the cooldown period or a newer challenge replaced the pending send.
    */
   User_EmailChangeCooldown: 'User.EmailChangeCooldown',
+  /**
+   * The requested email is already the account email.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: A representative initiated an email change to the email the orchard owner already uses (case-insensitive).
+   */
+  User_EmailUnchanged: 'User.EmailUnchanged',
+  /**
+   * Please wait before requesting another email verification code.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The account has requested a verification code within the cooldown period.
+   */
+  User_EmailVerificationCooldown: 'User.EmailVerificationCooldown',
   /**
    * Full name is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -4384,6 +4444,12 @@ export const API_ERROR_CODES = {
    */
   User_IdentityVerified_Required: 'User.IdentityVerified.Required',
   /**
+   * The access reset link is invalid or expired.
+   * HTTP 400 | Default location hint: both
+   * Conditions: The link is unknown, expired, already used, replaced by a newer reset, no longer matches the account password, or the account is inactive.
+   */
+  User_InvalidAccessResetToken: 'User.InvalidAccessResetToken',
+  /**
    * Invalid username or password.
    * HTTP 401 | Default location hint: errorCode
    * Conditions: Authentication failed due to incorrect username or password combination.
@@ -4401,6 +4467,12 @@ export const API_ERROR_CODES = {
    * Conditions: The challenge is missing, expired, exhausted, already consumed, or does not match the current account version and new email.
    */
   User_InvalidEmailChangeCode: 'User.InvalidEmailChangeCode',
+  /**
+   * The email verification code is invalid or expired.
+   * HTTP 400 | Default location hint: both
+   * Conditions: The challenge is missing, expired, exhausted, already consumed, or does not match the account, its current email and version.
+   */
+  User_InvalidEmailVerificationCode: 'User.InvalidEmailVerificationCode',
   /**
    * Active status is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -5302,6 +5374,8 @@ export const ROOT_ERROR_CODES = {
   MemberOrchard_NotFound: 'MemberOrchard.NotFound',
   MemberOrchard_NotFoundForOwner: 'MemberOrchard.NotFoundForOwner',
   MemberOrchard_OrchardInactive: 'MemberOrchard.OrchardInactive',
+  MemberOrchard_OwnerAlreadyAssigned: 'MemberOrchard.OwnerAlreadyAssigned',
+  MemberOrchard_OwnerInactive: 'MemberOrchard.OwnerInactive',
   MemberOrchard_ReasonRequired: 'MemberOrchard.ReasonRequired',
   MemberOrchard_ZonesOutsideCorrectedBoundary: 'MemberOrchard.ZonesOutsideCorrectedBoundary',
   Notification_NotFound: 'Notification.NotFound',
@@ -5453,6 +5527,7 @@ export const ROOT_ERROR_CODES = {
   Unit_CodeAlreadyExists: 'Unit.CodeAlreadyExists',
   Unit_NameAlreadyExists: 'Unit.NameAlreadyExists',
   Unit_NotFound: 'Unit.NotFound',
+  User_AccessResetDeliveryFailed: 'User.AccessResetDeliveryFailed',
   User_AccountInactive: 'User.AccountInactive',
   User_AccountLocked: 'User.AccountLocked',
   User_AccountLockedTemporarily: 'User.AccountLockedTemporarily',
@@ -5460,11 +5535,17 @@ export const ROOT_ERROR_CODES = {
   User_CannotDeactivateSelf: 'User.CannotDeactivateSelf',
   User_CannotDeleteSelf: 'User.CannotDeleteSelf',
   User_CannotModifyNonOrchardOwner: 'User.CannotModifyNonOrchardOwner',
+  User_ContactEmailNotVerified: 'User.ContactEmailNotVerified',
   User_EmailAlreadyExists: 'User.EmailAlreadyExists',
+  User_EmailAlreadyVerified: 'User.EmailAlreadyVerified',
   User_EmailChangeCooldown: 'User.EmailChangeCooldown',
+  User_EmailUnchanged: 'User.EmailUnchanged',
+  User_EmailVerificationCooldown: 'User.EmailVerificationCooldown',
+  User_InvalidAccessResetToken: 'User.InvalidAccessResetToken',
   User_InvalidCredentials: 'User.InvalidCredentials',
   User_InvalidCurrentPassword: 'User.InvalidCurrentPassword',
   User_InvalidEmailChangeCode: 'User.InvalidEmailChangeCode',
+  User_InvalidEmailVerificationCode: 'User.InvalidEmailVerificationCode',
   User_NotFound: 'User.NotFound',
   User_PhoneNumberAlreadyExists: 'User.PhoneNumberAlreadyExists',
   User_StatusAlreadySet: 'User.StatusAlreadySet',
@@ -5511,6 +5592,8 @@ export const ROOT_ERROR_CODES = {
  * NOTE: Location is a catalog hint, not a runtime allowlist. Actual response contract governs.
  */
 export const VALIDATION_ERROR_CODES = {
+  Auth_AccessResetToken_InvalidFormat: 'Auth.AccessResetToken.InvalidFormat',
+  Auth_AccessResetToken_Required: 'Auth.AccessResetToken.Required',
   Auth_PasswordResetCode_InvalidFormat: 'Auth.PasswordResetCode.InvalidFormat',
   Auth_PasswordResetCode_Required: 'Auth.PasswordResetCode.Required',
   Auth_RefreshToken_Required: 'Auth.RefreshToken.Required',
@@ -5760,6 +5843,7 @@ export const VALIDATION_ERROR_CODES = {
   MemberOrchard_RowVersion_InvalidFormat: 'MemberOrchard.RowVersion.InvalidFormat',
   MemberOrchard_RowVersion_Required: 'MemberOrchard.RowVersion.Required',
   MemberOrchard_Status_InvalidValue: 'MemberOrchard.Status.InvalidValue',
+  MemberOrchard_TargetOwnerId_Required: 'MemberOrchard.TargetOwnerId.Required',
   Notification_Id_Required: 'Notification.Id.Required',
   OperationalCostSummary_FromDate_OutOfRange: 'OperationalCostSummary.FromDate.OutOfRange',
   OperationalCostSummary_FromDate_Required: 'OperationalCostSummary.FromDate.Required',
@@ -5906,8 +5990,10 @@ export const VALIDATION_ERROR_CODES = {
   User_Identifier_TooLong: 'User.Identifier.TooLong',
   User_Identifier_TooShort: 'User.Identifier.TooShort',
   User_IdentityVerified_Required: 'User.IdentityVerified.Required',
+  User_InvalidAccessResetToken: 'User.InvalidAccessResetToken',
   User_InvalidCurrentPassword: 'User.InvalidCurrentPassword',
   User_InvalidEmailChangeCode: 'User.InvalidEmailChangeCode',
+  User_InvalidEmailVerificationCode: 'User.InvalidEmailVerificationCode',
   User_IsActive_Required: 'User.IsActive.Required',
   User_NewPassword_MissingDigit: 'User.NewPassword.MissingDigit',
   User_NewPassword_MissingLowercase: 'User.NewPassword.MissingLowercase',

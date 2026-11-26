@@ -3,6 +3,11 @@
 
 export interface UserProfileDto {
   email: string;
+
+  /**
+   * True when the current email has been proven by a mailbox code; cleared whenever the email changes.
+   */
+  emailVerified: boolean;
   fullName: string;
   id: string;
 

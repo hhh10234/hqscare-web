@@ -9,6 +9,10 @@ export type { AccountRequestRecoveryEmailChange$Params as AccountRequestRecovery
 export { accountRequestRecoveryEmailChange as accountRequestRecoveryEmailChange } from './fn/account/account-request-recovery-email-change';
 export type { AccountConfirmRecoveryEmailChange$Params as AccountConfirmRecoveryEmailChange$Params } from './fn/account/account-confirm-recovery-email-change';
 export { accountConfirmRecoveryEmailChange as accountConfirmRecoveryEmailChange } from './fn/account/account-confirm-recovery-email-change';
+export type { AccountRequestEmailVerification$Params as AccountRequestEmailVerification$Params } from './fn/account/account-request-email-verification';
+export { accountRequestEmailVerification as accountRequestEmailVerification } from './fn/account/account-request-email-verification';
+export type { AccountConfirmEmailVerification$Params as AccountConfirmEmailVerification$Params } from './fn/account/account-confirm-email-verification';
+export { accountConfirmEmailVerification as accountConfirmEmailVerification } from './fn/account/account-confirm-email-verification';
 export type { AccountChangePassword$Params as AccountChangePassword$Params } from './fn/account/account-change-password';
 export { accountChangePassword as accountChangePassword } from './fn/account/account-change-password';
 export type { AuthLogin$Params as AuthLogin$Params } from './fn/auth/auth-login';
@@ -19,6 +23,8 @@ export type { AuthLogout$Params as AuthLogout$Params } from './fn/auth/auth-logo
 export { authLogout as authLogout } from './fn/auth/auth-logout';
 export type { AuthRequestPasswordReset$Params as AuthRequestPasswordReset$Params } from './fn/auth/auth-request-password-reset';
 export { authRequestPasswordReset as authRequestPasswordReset } from './fn/auth/auth-request-password-reset';
+export type { AuthConfirmAccessReset$Params as AuthConfirmAccessReset$Params } from './fn/auth/auth-confirm-access-reset';
+export { authConfirmAccessReset as authConfirmAccessReset } from './fn/auth/auth-confirm-access-reset';
 export type { AuthConfirmPasswordReset$Params as AuthConfirmPasswordReset$Params } from './fn/auth/auth-confirm-password-reset';
 export { authConfirmPasswordReset as authConfirmPasswordReset } from './fn/auth/auth-confirm-password-reset';
 export type { CareTasksGetPaged$Params as CareTasksGetPaged$Params } from './fn/care-tasks/care-tasks-get-paged';
@@ -253,6 +259,8 @@ export type { UsersGetOrchardOwnerById$Params as UsersGetOrchardOwnerById$Params
 export { usersGetOrchardOwnerById as usersGetOrchardOwnerById } from './fn/users/users-get-orchard-owner-by-id';
 export type { UsersUpdateOrchardOwner$Params as UsersUpdateOrchardOwner$Params } from './fn/users/users-update-orchard-owner';
 export { usersUpdateOrchardOwner as usersUpdateOrchardOwner } from './fn/users/users-update-orchard-owner';
+export type { UsersRequestOrchardOwnerEmailChange$Params as UsersRequestOrchardOwnerEmailChange$Params } from './fn/users/users-request-orchard-owner-email-change';
+export { usersRequestOrchardOwnerEmailChange as usersRequestOrchardOwnerEmailChange } from './fn/users/users-request-orchard-owner-email-change';
 export type { UsersToggleOrchardOwnerStatus$Params as UsersToggleOrchardOwnerStatus$Params } from './fn/users/users-toggle-orchard-owner-status';
 export { usersToggleOrchardOwnerStatus as usersToggleOrchardOwnerStatus } from './fn/users/users-toggle-orchard-owner-status';
 export type { UsersResetOrchardOwnerAccess$Params as UsersResetOrchardOwnerAccess$Params } from './fn/users/users-reset-orchard-owner-access';

@@ -5,7 +5,7 @@ export interface CreateOrchardOwnerResponseDto {
   email: string;
   fullName: string;
   id: string;
-  orchardId: string;
+  orchardId: (string | null);
   phoneNumber: (string | null);
   role: string;
   username: string;

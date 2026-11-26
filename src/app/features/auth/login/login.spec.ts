@@ -165,7 +165,7 @@ describe('Login', () => {
     const component = fixture.componentInstance;
     const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
-    authServiceMock.login.mockResolvedValue(undefined);
+    authServiceMock.login.mockResolvedValue({ mustChangePassword: false });
 
     component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
@@ -181,6 +181,23 @@ describe('Login', () => {
     expect(component['errorMessage']()).toBeNull();
   });
 
+  it('should send a user with a temporary password to the profile page instead of returnUrl', async () => {
+    const route = TestBed.inject(ActivatedRoute);
+    route.snapshot.queryParams = { returnUrl: '/member-orchards' };
+    const fixture = await createAndInitComponent();
+    const component = fixture.componentInstance;
+    const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    authServiceMock.login.mockResolvedValue({ mustChangePassword: true });
+
+    component['loginForm'].controls.identifier.setValue('newowner');
+    component['loginForm'].controls.password.setValue('Temp#1234');
+    await component['onSubmit']();
+
+    expect(navigateSpy).toHaveBeenCalledTimes(1);
+    expect(navigateSpy).toHaveBeenCalledWith('/profile');
+    expect(component['isSubmitting']()).toBe(false);
+  });
+
   it('should redirect to safe returnUrl including query parameters upon successful login', async () => {
     const route = TestBed.inject(ActivatedRoute);
     route.snapshot.queryParams = { returnUrl: '/account/profile?tab=security' };
@@ -189,7 +206,7 @@ describe('Login', () => {
     const component = fixture.componentInstance;
     const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
-    authServiceMock.login.mockResolvedValue(undefined);
+    authServiceMock.login.mockResolvedValue({ mustChangePassword: false });
 
     component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
@@ -207,7 +224,7 @@ describe('Login', () => {
     const component = fixture.componentInstance;
     const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
-    authServiceMock.login.mockResolvedValue(undefined);
+    authServiceMock.login.mockResolvedValue({ mustChangePassword: false });
 
     component['loginForm'].controls.identifier.setValue('validuser');
     component['loginForm'].controls.password.setValue('password123');
@@ -876,7 +893,7 @@ describe('Login', () => {
       const fixture = await createAndInitComponent();
       const component = fixture.componentInstance;
       vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
-      authServiceMock.login.mockResolvedValue(undefined);
+      authServiceMock.login.mockResolvedValue({ mustChangePassword: false });
       component['loginForm'].setValue({
         identifier: '  ' + identifier + '  ',
         password: ' example password ',
