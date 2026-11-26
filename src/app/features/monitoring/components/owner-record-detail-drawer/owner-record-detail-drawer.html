@@ -9,12 +9,16 @@
   (onHide)="onDrawerHide()"
 >
   <ng-template #header>
-    <div class="flex items-center gap-2">
-      <h3 class="text-lg font-semibold text-surface-900 dark:text-surface-0 m-0">
+    <div class="flex items-center flex-wrap gap-2 min-w-0 pr-6">
+      <h3 class="text-lg font-semibold text-surface-900 dark:text-surface-0 m-0 shrink-0">
         {{ 'Record Detail' | translate }}
       </h3>
       @if (detail(); as d) {
-        <p-tag [value]="d.recordType" severity="info" />
+        @if (isRecordTypeMapped(d.recordType)) {
+          <p-tag [value]="formatRecordType(d.recordType) | translate" severity="info" />
+        } @else {
+          <p-tag [value]="formatRecordType(d.recordType)" severity="info" />
+        }
       }
     </div>
   </ng-template>
@@ -43,7 +47,14 @@
         </h4>
         <div class="flex items-center gap-2 text-sm text-surface-600 dark:text-surface-400">
           <span>{{ 'Status' | translate }}:</span>
-          <p-tag [value]="d.status" severity="secondary" />
+          @if (isStatusMapped(d.status, d.recordType)) {
+            <p-tag
+              [value]="formatStatus(d.status, d.recordType) | translate"
+              severity="secondary"
+            />
+          } @else {
+            <p-tag [value]="formatStatus(d.status, d.recordType)" severity="secondary" />
+          }
         </div>
       </div>
 

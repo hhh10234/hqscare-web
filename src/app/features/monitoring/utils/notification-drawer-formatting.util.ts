@@ -63,6 +63,154 @@ export function formatDrawerDateTime(isoString: string | null | undefined): stri
 }
 
 /**
+ * Formats percentage numeric amounts using reactive locale representation, preserving numeric 0.
+ *
+ * @param val - Numerical percentage value to format (e.g. 66.67 or 0).
+ * @param currentLang - Active language code ('en' or 'vi').
+ * @returns {string} Formatted localized percentage string (e.g. '66,67%' or '66.67%') or '—'.
+ */
+export function formatDrawerPercentage(
+  val: number | null | undefined,
+  currentLang: string,
+): string {
+  if (val === null || val === undefined) {
+    return '—';
+  }
+  const locale = currentLang === 'en' ? 'en-US' : 'vi-VN';
+  return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(val)}%`;
+}
+
+/**
+ * Checks whether record type discriminant maps to a known English translation key.
+ *
+ * @param recordType - The record type candidate string.
+ * @returns {boolean} True if known mapped record type, false otherwise.
+ */
+export function isDrawerRecordTypeMapped(recordType: string | null | undefined): boolean {
+  if (!recordType) {
+    return false;
+  }
+  switch (recordType) {
+    case 'InputCampaign':
+    case 'OutputContract':
+    case 'SupplementaryRequest':
+    case 'SeasonProductionSummary':
+    case 'CareTask':
+    case 'ExpectedCare':
+    case 'Finding':
+    case 'InventoryItem':
+    case 'CropSeason':
+      return true;
+    default:
+      return false;
+  }
+}
+
+/**
+ * Maps record type discriminants to English translation keys.
+ * Falls back to raw wire string for unknown types.
+ *
+ * @param recordType - The record type candidate string.
+ * @returns {string} Translation key or raw fallback string.
+ */
+export function formatDrawerRecordType(recordType: string | null | undefined): string {
+  if (!recordType) {
+    return '—';
+  }
+  switch (recordType) {
+    case 'InputCampaign':
+      return 'Input Campaign';
+    case 'OutputContract':
+      return 'Output Contract';
+    case 'SupplementaryRequest':
+      return 'Supplementary Request';
+    case 'SeasonProductionSummary':
+      return 'Season Production Summary';
+    case 'CareTask':
+      return 'Care Task';
+    case 'ExpectedCare':
+      return 'Expected Care';
+    case 'Finding':
+      return 'Finding';
+    case 'InventoryItem':
+      return 'Inventory Item';
+    case 'CropSeason':
+      return 'Crop Season';
+    default:
+      return recordType;
+  }
+}
+
+/**
+ * Checks whether status candidate maps to a known contextual translation key.
+ *
+ * @param status - Candidate status string.
+ * @param recordType - Contextual record type discriminator.
+ * @returns {boolean} True if known mapped contextual status, false otherwise.
+ */
+export function isDrawerStatusMapped(
+  status: string | null | undefined,
+  recordType?: string | null,
+): boolean {
+  if (!status) {
+    return false;
+  }
+  if (recordType === 'SeasonProductionSummary' && status === 'Published') {
+    return true;
+  }
+  if (recordType === 'CareTask') {
+    switch (status) {
+      case 'Scheduled':
+      case 'InProgress':
+      case 'Completed':
+      case 'Verified':
+      case 'Cancelled':
+        return true;
+      default:
+        return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Maps known contextual entity statuses to English translation keys.
+ * Preserves raw fallback for unmapped statuses.
+ *
+ * @param status - Candidate status string.
+ * @param recordType - Contextual record type discriminator.
+ * @returns {string} Translation key or raw fallback string.
+ */
+export function formatDrawerStatus(
+  status: string | null | undefined,
+  recordType?: string | null,
+): string {
+  if (!status) {
+    return '—';
+  }
+  if (recordType === 'SeasonProductionSummary' && status === 'Published') {
+    return 'Published';
+  }
+  if (recordType === 'CareTask') {
+    switch (status) {
+      case 'Scheduled':
+        return 'Scheduled';
+      case 'InProgress':
+        return 'In Progress';
+      case 'Completed':
+        return 'Completed';
+      case 'Verified':
+        return 'Verified';
+      case 'Cancelled':
+        return 'Cancelled';
+      default:
+        return status;
+    }
+  }
+  return status;
+}
+
+/**
  * Maps safe error variant to user-facing translation key or fallback for detail drawer.
  *
  * @param error - The notification error descriptor.
