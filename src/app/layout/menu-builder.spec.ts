@@ -75,8 +75,9 @@ describe('menu-builder', () => {
       '/catalogs/units',
       '/input-products',
       '/input-campaigns',
+      '/output-contracts',
     ]);
-    expect(items).toHaveLength(9);
+    expect(items).toHaveLength(10);
 
     const homeItem = items.find((i) => i.routerLink === '/home');
     expect(homeItem).toBeDefined();
@@ -133,6 +134,10 @@ describe('menu-builder', () => {
             '/input-products',
             '/input-campaigns',
           ]
+        : []),
+      ...(memberOrchards ? ['/output-contracts'] : []),
+      ...(userRole === 'OrchardOwner'
+        ? ['/supply-requests', '/my-delivery-lots', '/my-supply-contributions']
         : []),
     ]);
     expect(items.some((item) => item.id === 'orchardManagement')).toBe(ownerGroup);
