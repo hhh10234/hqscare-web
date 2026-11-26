@@ -407,6 +407,7 @@ export class Sidebar {
       targetRoute: item.targetRoute || item.routerLink,
       routerLink: isRoot ? undefined : item.routerLink,
       isChild: !isRoot,
+      expanded: item.items?.length ? item.expanded : false,
       items: item.items?.map((c) => adapt(c, false)),
     });
     return items.map((item) => adapt(item, true));
@@ -439,13 +440,24 @@ export class Sidebar {
   );
 
   /**
-   * Handles user click on a navigation menu item link, closing the mobile drawer if open.
+   * Handles user click on a navigation menu item link.
+   * Stops event propagation on leaf items to prevent PrimeNG's header container from
+   * erroneously expanding an empty collapsible region on non-group items, and requests
+   * mobile drawer dismissal only when a navigable leaf item is selected.
+   * Pure group items (with children) preserve event bubbling for PrimeNG header toggle
+   * and leave the mobile drawer open so users can view and select child items.
    *
+   * @param {MouseEvent} [event] - The click event.
+   * @param {AppNavMenuItem} [item] - The menu item clicked.
    * @returns {void}
    */
-  protected onItemClick(): void {
-    if (this.isMobileDrawerOpen()) {
-      this.requestCloseDrawer();
+  protected onItemClick(event?: MouseEvent, item?: AppNavMenuItem): void {
+    const isGroup = !!item?.items?.length;
+    if (!isGroup) {
+      event?.stopPropagation();
+      if (this.isMobileDrawerOpen()) {
+        this.requestCloseDrawer();
+      }
     }
   }
 

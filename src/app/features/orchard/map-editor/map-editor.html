@@ -1,19 +1,19 @@
 <div
-  class="map-editor-container flex flex-col lg:flex-row w-full flex-1 min-h-0 relative"
+  class="map-editor-container flex flex-col lg:flex-row lg:items-stretch w-full min-w-0 flex-1 min-h-0 h-full overflow-y-auto lg:min-h-[650px] lg:h-full lg:overflow-y-hidden relative"
   [class.gap-0]="!isPanelOpen()"
   [class.gap-3]="isPanelOpen()"
   [attr.aria-label]="title() || ('Geometry Map' | translate)"
 >
   <!-- Left Column: Map Viewport with integrated title header and toolbar -->
   <div
-    class="map-column h-auto sm:h-auto lg:h-full flex-1 min-w-0 relative flex flex-col border-surface bg-surface-0 dark:bg-surface-900"
+    class="map-column flex flex-col flex-1 min-w-0 self-stretch w-full min-h-[350px] sm:min-h-[420px] h-full lg:min-h-[650px] lg:h-full relative border border-surface bg-surface-0 dark:bg-surface-900 rounded-lg overflow-hidden"
   >
     <!-- Map Frame Top Border with Integrated Tab/Legend -->
     @if (title() || (entityType() !== 'row' && shouldShowValidation())) {
-      <div class="map-title-bar min-w-0">
-        <div class="title-bar-leading border-surface"></div>
+      <div class="map-title-bar flex items-center w-full shrink-0 select-none min-w-0">
+        <div class="title-bar-leading w-3 border-t border-surface rounded-tl-lg shrink-0"></div>
         <div
-          class="map-title-tab inline-flex flex-wrap items-center gap-1.5 px-2 py-1 border border-surface rounded-md shadow-xs text-xs font-semibold text-color min-w-0"
+          class="map-title-tab inline-flex flex-wrap items-center gap-1.5 px-1 py-0.5 text-xs font-semibold text-color min-w-0"
         >
           @if (title()) {
             <div class="inline-flex items-center gap-1.5 min-w-0">
@@ -36,7 +36,7 @@
             }
           }
         </div>
-        <div class="title-bar-trailing border-surface"></div>
+        <div class="title-bar-trailing flex-1 min-w-0 border-t border-surface rounded-tr-lg"></div>
       </div>
     } @else {
       <div class="w-full border-t border-surface rounded-t-lg shrink-0"></div>
@@ -66,6 +66,47 @@
       </div>
     }
 
+    <!-- MapTiler Configuration Status Banner -->
+    @if (showTileConfigBanner()) {
+      <div class="w-full z-20">
+        <p-message
+          class="tile-config-banner w-full block"
+          [severity]="mapConfigState() === 'absent' ? 'info' : 'warn'"
+          size="small"
+          role="status"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2 w-full">
+            <span>{{ tileConfigBannerMessageKey() | translate }}</span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                pButton
+                type="button"
+                severity="secondary"
+                size="small"
+                icon="pi pi-refresh"
+                [label]="'Retry configuration' | translate"
+                (click)="retryMapConfig()"
+                [disabled]="mapConfigState() === 'loading'"
+                [attr.aria-label]="'Retry configuration' | translate"
+                data-testid="tile-config-retry-btn"
+              ></button>
+              <button
+                pButton
+                type="button"
+                severity="secondary"
+                size="small"
+                [text]="true"
+                [label]="'Dismiss' | translate"
+                (click)="showTileConfigBanner.set(false)"
+                [attr.aria-label]="'Dismiss' | translate"
+                data-testid="tile-config-dismiss-btn"
+              ></button>
+            </div>
+          </div>
+        </p-message>
+      </div>
+    }
+
     <!-- Extreme Latitude Warning Banner -->
     @if (hasExtremeCoordinates()) {
       <div class="w-full z-20">
@@ -82,32 +123,87 @@
     }
 
     <!-- Map Viewport -->
-    <div class="viewport-wrapper relative w-full min-h-0 flex flex-col lg:block">
+    <div
+      class="viewport-wrapper relative w-full flex-1 h-full min-h-0 flex flex-col rounded-b-lg overflow-hidden"
+    >
       <!-- Canvas and In-Canvas Docks -->
-      <div class="map-canvas-container relative w-full min-h-0 flex-1">
+      <div
+        class="map-canvas-container relative w-full flex flex-col flex-1 h-full min-h-[320px] sm:min-h-[380px] rounded-b-lg overflow-hidden"
+        [class.has-legend-open]="isLegendOpen()"
+      >
         <div
           #mapElement
-          class="map-viewport w-full h-full relative bg-surface-50 dark:bg-surface-900"
+          class="map-viewport flex flex-col w-full h-full flex-1 min-h-0 relative rounded-b-lg overflow-hidden bg-surface-50 dark:bg-surface-900 [&>.ol-viewport]:flex-1 [&>.ol-viewport]:min-h-0 [&>.ol-viewport]:w-full [&>.ol-viewport]:!h-full [&>.ol-viewport]:rounded-b-lg"
           [class.offline-grid]="!isTilesEnabled()"
           tabindex="0"
           role="region"
           [attr.aria-label]="'Interactive map viewport' | translate"
         ></div>
 
+        <!-- Layer Controls & Shared Legend Stack (Top-Left Inside Map) -->
+        @if (showLayerControlsDock()) {
+          <div
+            class="map-controls-stack absolute top-2 left-2 z-20 max-w-[calc(100%-9rem)] max-h-[calc(100%-88px)] flex flex-col gap-2 pointer-events-none [&>*]:pointer-events-auto"
+            [class.lg:top-[4.25rem]]="hasActionToolbar()"
+            [class.lg:max-h-[calc(100%-4.25rem-80px)]]="hasActionToolbar()"
+            [class.has-action-toolbar]="hasActionToolbar()"
+          >
+            <!-- Layer Controls Dock -->
+            <div
+              class="map-layer-controls-dock flex flex-wrap items-center p-0.5 bg-surface-0/95 dark:bg-surface-900/95 rounded-lg border border-surface shadow-xs"
+              [class.has-action-toolbar]="hasActionToolbar()"
+              role="toolbar"
+              [attr.aria-label]="'Layer controls' | translate"
+            >
+              <!-- MultiSelect Layer Visibility Control -->
+              <p-multiselect
+                [options]="layerOptions()"
+                [ngModel]="selectedLayers()"
+                (ngModelChange)="onSelectedLayersChange($event)"
+                optionLabel="label"
+                optionValue="value"
+                optionDisabled="disabled"
+                [placeholder]="'Layers' | translate"
+                [selectedItemsLabel]="'{0} ' + ('Layers' | translate)"
+                [maxSelectedLabels]="1"
+                class="min-h-[49px] min-w-[49px] flex items-center"
+                styleClass="min-h-[49px] min-w-[49px] flex items-center !border-0 !shadow-none bg-transparent"
+                data-testid="map-layer-multiselect"
+                [attr.aria-label]="'Layers' | translate"
+              ></p-multiselect>
+            </div>
+
+            <!-- Screen reader accessible lock descriptions -->
+            <div class="sr-only">
+              <span [id]="boundaryLockDescriptionId()">{{
+                'Boundary layer cannot be hidden while boundary is actively being edited'
+                  | translate
+              }}</span>
+              <span [id]="zoneLockDescriptionId()">{{
+                'Zones layer cannot be hidden while zones are actively being edited' | translate
+              }}</span>
+              <span [id]="rowLockDescriptionId()">{{
+                'Planting rows layer cannot be hidden while rows are actively being edited'
+                  | translate
+              }}</span>
+            </div>
+          </div>
+        }
+
         <!-- Base Map Toggle Control (Bottom-Left Inside Map) -->
         <div
-          class="map-tiles-dock absolute bottom-1.5 left-1.5 z-20 flex items-center p-1 bg-surface-0 dark:bg-surface-900 rounded-lg border border-surface shadow-sm"
+          class="map-tiles-dock absolute bottom-2 left-2 z-20 flex items-center"
           role="group"
           [attr.aria-label]="'Base map controls' | translate"
         >
           <button
+            #tileToggleBtn
             pButton
             type="button"
             icon="pi pi-map"
-            [severity]="isTilesEnabled() ? 'primary' : 'secondary'"
+            severity="primary"
             size="small"
-            [text]="!isTilesEnabled()"
-            class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+            class="min-w-14 min-h-14 !p-0 flex items-center justify-center rounded-lg shadow-sm"
             (click)="toggleTiles()"
             [pTooltip]="
               (isTilesEnabled() ? 'Base map is enabled' : 'Base map is disabled') | translate
@@ -119,140 +215,293 @@
           ></button>
         </div>
 
-        <!-- Map Viewport Controls (Top-Right Inside Map, Stacked Vertically) -->
+        <!-- Right Controls & Legend Rail (Top-Right to Bottom-Right) -->
         <div
-          class="map-viewport-controls absolute top-2 right-2 z-20 flex flex-col gap-2"
-          role="toolbar"
-          [attr.aria-label]="'Map viewport controls' | translate"
+          class="map-right-controls-rail absolute top-2 bottom-2 right-2 z-20 flex flex-col items-end max-w-[calc(100%-1rem)] pointer-events-none"
         >
-          <!-- Map Zoom Controls -->
+          <!-- Top: Map Viewport Controls (Side panel toggle + Zoom dock) -->
           <div
-            class="map-zoom-dock flex flex-col gap-1.5 p-1 bg-surface-0 dark:bg-surface-900 rounded-lg border border-surface shadow-sm"
-            role="group"
-            [attr.aria-label]="'Zoom controls' | translate"
+            class="map-viewport-controls flex flex-row items-start gap-1.5 shrink-0 pointer-events-auto"
+            role="toolbar"
+            [attr.aria-label]="'Map viewport controls' | translate"
           >
-            <button
-              pButton
-              type="button"
-              icon="pi pi-plus"
-              severity="secondary"
-              size="small"
-              [text]="true"
-              class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-              (click)="zoomIn()"
-              [pTooltip]="'Zoom In' | translate"
-              tooltipPosition="left"
-              [title]="'Zoom In' | translate"
-              [attr.aria-label]="'Zoom In' | translate"
-            ></button>
+            <!-- Side Panel Toggle Control -->
+            @if (entityType() !== 'row') {
+              <div
+                class="map-panel-toggle flex items-center p-0.5 bg-surface-0/95 dark:bg-surface-900/95 rounded-lg border border-surface shadow-xs"
+                role="group"
+                [attr.aria-label]="'Side panel controls' | translate"
+              >
+                <button
+                  #panelToggleBtn
+                  pButton
+                  type="button"
+                  [icon]="isPanelOpen() ? 'pi pi-chevron-right' : 'pi pi-list'"
+                  severity="secondary"
+                  size="small"
+                  [text]="true"
+                  class="min-w-14 min-h-14 !p-0 flex items-center justify-center rounded-lg"
+                  (click)="togglePanel()"
+                  [pTooltip]="(isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate"
+                  tooltipPosition="left"
+                  [title]="(isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate"
+                  [attr.aria-label]="
+                    (isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate
+                  "
+                  [attr.aria-expanded]="isPanelOpen()"
+                ></button>
+              </div>
+            }
 
-            <button
-              pButton
-              type="button"
-              icon="pi pi-minus"
-              severity="secondary"
-              size="small"
-              [text]="true"
-              class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-              (click)="zoomOut()"
-              [pTooltip]="'Zoom Out' | translate"
-              tooltipPosition="left"
-              [title]="'Zoom Out' | translate"
-              [attr.aria-label]="'Zoom Out' | translate"
-            ></button>
-
-            <button
-              pButton
-              type="button"
-              icon="pi pi-expand"
-              severity="secondary"
-              size="small"
-              [text]="true"
-              class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-              (click)="fitExtent()"
-              [pTooltip]="'Fit to Extent' | translate"
-              tooltipPosition="left"
-              [title]="'Fit to Extent' | translate"
-              [attr.aria-label]="'Fit to Extent' | translate"
-            ></button>
-          </div>
-
-          <!-- Side Panel Toggle Control -->
-          @if (entityType() !== 'row') {
+            <!-- Map Zoom Controls -->
             <div
-              class="map-panel-toggle flex items-center p-1 bg-surface-0 dark:bg-surface-900 rounded-lg border border-surface shadow-sm"
+              class="map-zoom-dock flex flex-col gap-1 p-0.5 bg-surface-0/95 dark:bg-surface-900/95 rounded-lg border border-surface shadow-xs"
               role="group"
-              [attr.aria-label]="'Side panel controls' | translate"
+              [attr.aria-label]="'Zoom controls' | translate"
             >
               <button
-                #panelToggleBtn
                 pButton
                 type="button"
-                [icon]="isPanelOpen() ? 'pi pi-chevron-right' : 'pi pi-list'"
+                icon="pi pi-plus"
                 severity="secondary"
                 size="small"
                 [text]="true"
                 class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-                (click)="togglePanel()"
-                [pTooltip]="(isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate"
+                (click)="zoomIn()"
+                [pTooltip]="'Zoom In' | translate"
                 tooltipPosition="left"
-                [title]="(isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate"
-                [attr.aria-label]="(isPanelOpen() ? 'Collapse panel' : 'Expand panel') | translate"
-                [attr.aria-expanded]="isPanelOpen()"
+                [title]="'Zoom In' | translate"
+                [attr.aria-label]="'Zoom In' | translate"
+              ></button>
+
+              <button
+                pButton
+                type="button"
+                icon="pi pi-minus"
+                severity="secondary"
+                size="small"
+                [text]="true"
+                class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+                (click)="zoomOut()"
+                [pTooltip]="'Zoom Out' | translate"
+                tooltipPosition="left"
+                [title]="'Zoom Out' | translate"
+                [attr.aria-label]="'Zoom Out' | translate"
+              ></button>
+
+              <button
+                pButton
+                type="button"
+                icon="pi pi-expand"
+                severity="secondary"
+                size="small"
+                [text]="true"
+                class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+                (click)="fitExtent()"
+                [pTooltip]="'Fit to Extent' | translate"
+                tooltipPosition="left"
+                [title]="'Fit to Extent' | translate"
+                [attr.aria-label]="'Fit to Extent' | translate"
+              ></button>
+            </div>
+          </div>
+
+          <!-- Bottom: Shared Legend Controls Dock & Toggle Button -->
+          @if (showLayerControlsDock()) {
+            <div
+              class="map-legend-dock flex-1 min-h-0 w-full flex flex-col items-end justify-end gap-1.5 pt-1 pointer-events-none"
+              role="toolbar"
+              [attr.aria-label]="'Legend controls' | translate"
+            >
+              @if (isLegendOpen()) {
+                <div
+                  #legendPanel
+                  class="map-legend-panel pointer-events-auto select-none w-56 max-w-full flex-1 min-h-0 max-h-72 my-0 bg-surface-0 dark:bg-surface-900 border border-surface rounded-lg shadow-md flex flex-col overflow-hidden"
+                  role="region"
+                  [attr.aria-label]="'Map Legend' | translate"
+                >
+                  <!-- Non-scrolling Header -->
+                  <div
+                    class="flex items-center justify-between p-2.5 pb-2 border-b border-surface shrink-0 bg-surface-0 dark:bg-surface-900"
+                  >
+                    <span class="font-semibold text-xs text-color">{{
+                      'Map Legend' | translate
+                    }}</span>
+                    <button
+                      pButton
+                      type="button"
+                      icon="pi pi-times"
+                      severity="secondary"
+                      size="small"
+                      [text]="true"
+                      class="w-6 h-6 !p-0 flex items-center justify-center rounded"
+                      (click)="onLegendToggleClick($event)"
+                      [attr.aria-label]="'Close map legend' | translate"
+                      data-testid="map-legend-close-btn"
+                    ></button>
+                  </div>
+
+                  <!-- Scrollable Items List -->
+                  <div
+                    class="map-legend-items-list flex flex-col gap-2 p-2.5 pt-2 text-xs text-color overflow-y-auto [scrollbar-width:thin] flex-1 min-h-0"
+                  >
+                    <!-- Outer Boundary -->
+                    <div class="flex items-center gap-2">
+                      <span
+                        class="w-6 h-4 rounded-xs border-[3px] border-[#15803d] bg-[#15803d]/15 shadow-xs ring-1 ring-white shrink-0"
+                      ></span>
+                      <span>{{ 'Outer Boundary' | translate }}</span>
+                    </div>
+
+                    <!-- Exclusion Hole -->
+                    <div class="flex items-center gap-2">
+                      <span
+                        class="w-6 h-4 rounded-xs border-2 border-dashed border-[#15803d] bg-white/60 dark:bg-white/20 shrink-0"
+                      ></span>
+                      <span>{{ 'Exclusion Hole' | translate }}</span>
+                    </div>
+
+                    <!-- Boundary Reference -->
+                    <div class="flex items-center gap-2">
+                      <span
+                        class="w-6 h-4 rounded-xs border-2 border-solid border-[#15803d]/60 bg-[#15803d]/5 shrink-0"
+                      ></span>
+                      <span>{{ 'Boundary Reference' | translate }}</span>
+                    </div>
+
+                    <!-- Zones Unselected -->
+                    <div class="flex items-center gap-2">
+                      <span
+                        class="w-6 h-4 rounded-xs border-2 border-[#16a34a] bg-[#16a34a]/10 shrink-0"
+                      ></span>
+                      <span>{{ 'Zones (Unselected)' | translate }}</span>
+                    </div>
+
+                    <!-- Selected Zone / Ring -->
+                    <div class="flex items-center gap-2">
+                      <span
+                        class="w-6 h-4 rounded-xs border-[3.5px] border-[#f59e0b] bg-[#f59e0b]/20 shadow-xs ring-1 ring-white shrink-0"
+                      ></span>
+                      <span>{{ 'Selected Zone / Ring' | translate }}</span>
+                    </div>
+
+                    <!-- Planting Rows Current Page -->
+                    <div class="flex items-center gap-2">
+                      <span class="w-6 h-0.5 bg-[#64748b] shrink-0 my-1.5"></span>
+                      <span>{{ 'Planting Rows (Current Page)' | translate }}</span>
+                    </div>
+
+                    <!-- Selected Row -->
+                    <div class="flex items-center gap-2">
+                      <span class="w-6 h-1 bg-[#f59e0b] shrink-0 my-1.5"></span>
+                      <span>{{ 'Selected Row' | translate }}</span>
+                    </div>
+
+                    <!-- Active Draft Row -->
+                    <div class="flex items-center gap-2">
+                      <span class="w-6 flex items-center justify-center shrink-0">
+                        <span
+                          class="w-full h-[3px] bg-[#15803d] relative flex items-center justify-center"
+                        >
+                          <span
+                            class="w-2.5 h-2.5 rounded-full bg-[#15803d] border-2 border-white absolute"
+                          ></span>
+                        </span>
+                      </span>
+                      <span>{{ 'Active Draft Row' | translate }}</span>
+                    </div>
+
+                    <!-- Far Plant Position -->
+                    <div class="flex items-center gap-2">
+                      <span class="w-6 flex items-center justify-center shrink-0">
+                        <span
+                          class="w-3 h-3 rounded-full bg-[#ef4444] border-2 border-white"
+                        ></span>
+                      </span>
+                      <span>{{ 'Far Plant Position (> 1.5m)' | translate }}</span>
+                    </div>
+
+                    <!-- Active Vertex Handle -->
+                    <div class="flex items-center gap-2">
+                      <span class="w-6 flex items-center justify-center shrink-0">
+                        <span
+                          class="w-2.5 h-2.5 rounded-full bg-[#15803d] border-2 border-white"
+                        ></span>
+                      </span>
+                      <span>{{ 'Active Vertex Handle' | translate }}</span>
+                    </div>
+
+                    <!-- Active Modified Vertex -->
+                    <div class="flex items-center gap-2">
+                      <span class="w-6 flex items-center justify-center shrink-0">
+                        <span
+                          class="w-3 h-3 rounded-full bg-[#f59e0b] border-2 border-white"
+                        ></span>
+                      </span>
+                      <span>{{ 'Active Modified Vertex' | translate }}</span>
+                    </div>
+                  </div>
+                </div>
+              }
+
+              <button
+                #legendToggleBtn
+                pButton
+                type="button"
+                icon="pi pi-info-circle"
+                severity="primary"
+                size="small"
+                class="min-w-14 min-h-14 !p-0 flex items-center justify-center shrink-0 rounded-lg shadow-sm pointer-events-auto"
+                (click)="onLegendToggleClick($event)"
+                [attr.aria-expanded]="isLegendOpen()"
+                [attr.aria-label]="
+                  (isLegendOpen() ? 'Close map legend' : 'Open map legend') | translate
+                "
+                [pTooltip]="(isLegendOpen() ? 'Close map legend' : 'Open map legend') | translate"
+                tooltipPosition="left"
+                data-testid="map-legend-toggle-btn"
               ></button>
             </div>
           }
         </div>
-
-        <!-- Permanent OpenTopoMap & OpenStreetMap Attribution -->
-        @if (isTilesEnabled()) {
-          <div
-            class="map-attribution absolute bottom-1.5 left-20 right-20 z-20 text-xs text-muted-color text-center px-2 py-1 bg-surface-50 dark:bg-surface-900 border border-surface rounded shadow-sm flex flex-wrap justify-center gap-1"
-          >
-            <span>
-              &copy;
-              <a
-                href="https://www.openstreetmap.org/copyright"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-primary hover:underline"
-                >OpenStreetMap</a
-              >
-              {{ 'contributors,' | translate }}
-              <a
-                href="https://viewfinderpanoramas.org/"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-primary hover:underline"
-                >SRTM</a
-              >
-            </span>
-            <span>|</span>
-            <span>
-              {{ 'map style:' | translate }} &copy;
-              <a
-                href="https://opentopomap.org"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-primary hover:underline"
-                >OpenTopoMap</a
-              >
-              (<a
-                href="https://creativecommons.org/licenses/by-sa/3.0/"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="text-primary hover:underline"
-                >CC-BY-SA</a
-              >)
-            </span>
-          </div>
-        }
       </div>
+
+      <!-- MapTiler Satellite Attribution & Free-Plan Logo: Footer nội bộ -->
+      @if (isTilesEnabled() && verifiedSatelliteAttribution().length > 0) {
+        <div
+          class="map-attribution w-full px-2 py-1 bg-surface-50/95 dark:bg-surface-900/95 border-t border-surface text-xs text-muted-color text-center shrink-0 flex flex-wrap justify-center items-center gap-x-2 gap-y-0.5 z-10 pointer-events-auto select-none"
+          [attr.aria-label]="'Satellite attribution' | translate"
+        >
+          <a
+            [href]="mapTilerSiteUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center shrink-0 rounded px-1 py-0.5 bg-surface-900/80 dark:bg-transparent focus-visible:outline-2 focus-visible:outline-primary"
+            [attr.aria-label]="'MapTiler' | translate"
+            data-testid="maptiler-logo-link"
+          >
+            <img [src]="mapTilerLogoSrc" [alt]="'MapTiler' | translate" class="h-4 w-auto block" />
+          </a>
+          @for (segment of verifiedSatelliteAttribution(); track segment.id) {
+            @if (segment.kind === 'link' && segment.href) {
+              <a
+                [href]="segment.href"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="text-primary hover:underline"
+                >{{ segment.text }}</a
+              >
+            } @else {
+              <span>{{ segment.text }}</span>
+            }
+          }
+        </div>
+      }
 
       <!-- Action Toolbar: Dedicated container below canvas on mobile, floating inside map on desktop -->
       @if (!readOnly() && entityType() !== 'row') {
         <div
-          class="map-action-toolbar relative z-10 w-full p-1 sm:p-1.5 flex flex-wrap items-center gap-1 sm:gap-1.5 bg-surface-0 dark:bg-surface-900 border-t border-surface overflow-x-auto pointer-events-auto shrink-0"
+          class="map-action-toolbar relative z-10 w-full p-1 sm:p-1.5 flex flex-wrap items-center gap-1 sm:gap-1.5 bg-surface-0 dark:bg-surface-900 border-t border-surface overflow-x-auto pointer-events-auto shrink-0 rounded-b-lg lg:absolute lg:top-2 lg:left-2 lg:z-20 lg:w-auto lg:max-w-[calc(100%-9.5rem)] lg:rounded-lg lg:border lg:border-surface lg:shadow-xs"
           role="toolbar"
           [attr.aria-label]="'Map toolbar' | translate"
         >
@@ -399,242 +648,89 @@
   <!-- Right Column: Side Panel (Figma 2:405, 12:2507, 12:2993) -->
   @if (entityType() !== 'row') {
     <div
-      class="panel-column flex flex-col border border-surface rounded-lg bg-surface-0 dark:bg-surface-900 shadow-sm overflow-hidden"
+      #panelColumn
+      class="panel-column rounded-lg bg-surface-0 dark:bg-surface-900 shadow-sm overflow-hidden lg:self-stretch lg:h-full lg:min-h-0 lg:max-h-full transition-[width,max-width,opacity,border-color,border-width] transition-discrete duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] will-change-[width,opacity] motion-reduce:transition-none"
+      [class.flex]="!isPanelCollapsed()"
+      [class.flex-col]="!isPanelCollapsed()"
+      [class.hidden]="isPanelCollapsed()"
       [class.panel-open]="isPanelOpen()"
       [class.panel-closed]="!isPanelOpen()"
       [class.panel-collapsed-hidden]="isPanelCollapsed()"
+      [class.opacity-100]="isPanelOpen()"
+      [class.pointer-events-auto]="isPanelOpen()"
+      [class.border]="isPanelOpen()"
+      [class.border-surface]="isPanelOpen()"
+      [class.w-full]="!isPanelCollapsed()"
+      [class.max-w-full]="!isPanelCollapsed()"
+      [class.min-w-0]="!isPanelCollapsed()"
+      [class.min-h-64]="!isPanelCollapsed()"
+      [class.max-h-screen]="!isPanelCollapsed()"
+      [class.lg:w-[420px]]="isPanelOpen()"
+      [class.lg:max-w-[480px]]="isPanelOpen()"
+      [class.lg:shrink-0]="isPanelOpen()"
+      [class.starting:opacity-0]="isPanelOpen()"
+      [class.lg:starting:w-0]="isPanelOpen()"
+      [class.lg:starting:max-w-0]="isPanelOpen()"
+      [class.opacity-0]="!isPanelOpen()"
+      [class.border-0]="!isPanelOpen()"
+      [class.border-transparent]="!isPanelOpen()"
+      [class.pointer-events-none]="!isPanelOpen()"
+      [class.lg:w-0]="!isPanelOpen()"
+      [class.lg:max-w-0]="!isPanelOpen()"
       [attr.inert]="!isPanelOpen() ? '' : null"
       [attr.aria-hidden]="!isPanelOpen()"
       (transitionend)="onPanelTransitionEnd($event)"
     >
       <div
-        class="panel-top-bar flex items-center justify-between px-3 py-1.5 border-b border-surface bg-surface-50 dark:bg-surface-900 text-xs font-semibold text-color shrink-0"
+        class="panel-inner w-full lg:w-[418px] lg:min-w-[418px] lg:max-w-[418px] h-full flex flex-col flex-1 min-h-0 box-border"
       >
-        <span class="truncate">{{
-          (entityType() === 'zone' ? 'Zone Details' : 'Boundary Coordinates') | translate
-        }}</span>
-        <button
-          pButton
-          type="button"
-          icon="pi pi-chevron-right"
-          severity="secondary"
-          size="small"
-          [text]="true"
-          class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
-          (click)="closePanel()"
-          [pTooltip]="'Close panel' | translate"
-          tooltipPosition="left"
-          [title]="'Close panel' | translate"
-          [attr.aria-label]="'Close panel' | translate"
-        ></button>
-      </div>
+        <div
+          class="panel-top-bar flex items-center justify-between px-3.5 py-2.5 border-b border-surface bg-surface-50 dark:bg-surface-900 text-base font-semibold text-color shrink-0"
+        >
+          <span class="truncate">{{
+            (entityType() === 'zone' ? 'Zone Details' : 'Boundary Coordinates') | translate
+          }}</span>
+          <button
+            pButton
+            type="button"
+            icon="pi pi-chevron-right"
+            severity="secondary"
+            size="small"
+            [text]="true"
+            class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+            (click)="closePanel()"
+            [pTooltip]="'Close panel' | translate"
+            tooltipPosition="left"
+            [title]="'Close panel' | translate"
+            [attr.aria-label]="'Close panel' | translate"
+          ></button>
+        </div>
 
-      <ng-content select="[editor-header]"></ng-content>
+        <ng-content select="[editor-header]"></ng-content>
 
-      <div class="panel-body flex-1 min-h-0 overflow-y-auto">
-        <ng-content select="[editor-body]"></ng-content>
+        <div class="panel-body flex-1 min-h-0 overflow-y-auto">
+          <ng-content select="[editor-body]"></ng-content>
 
-        @if (showCoordinates()) {
-          <!-- Coordinate Table & Ring Manager (Accessible manual editing) -->
-          <div class="p-3">
-            @if (keyboardBuffer(); as buf) {
-              <!-- Dedicated Keyboard Buffer Editor -->
-              <div
-                class="flex flex-col gap-3 p-3 bg-surface-50 dark:bg-surface-900 rounded border border-surface"
-              >
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="flex items-center gap-2">
-                    <span class="font-semibold text-sm text-color">
-                      {{ (buf.isHole ? 'Hole' : 'Exterior Ring') | translate }} -
-                      {{ 'Keyboard Buffer' | translate }}
-                    </span>
-                    <p-tag
-                      severity="info"
-                      [value]="buf.vertices.length + ' ' + ('points' | translate)"
-                    ></p-tag>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <button
-                      pButton
-                      type="button"
-                      severity="secondary"
-                      size="small"
-                      icon="pi pi-plus"
-                      [label]="'Add Vertex' | translate"
-                      [disabled]="readOnly()"
-                      (click)="addBufferVertex()"
-                      [attr.aria-label]="'Add Vertex' | translate"
-                    ></button>
-                    <button
-                      pButton
-                      type="button"
-                      severity="primary"
-                      size="small"
-                      icon="pi pi-check"
-                      [label]="'Commit Ring' | translate"
-                      [disabled]="readOnly()"
-                      (click)="commitKeyboardBuffer()"
-                      [attr.aria-label]="'Commit Ring' | translate"
-                    ></button>
-                    <button
-                      pButton
-                      type="button"
-                      severity="secondary"
-                      size="small"
-                      [label]="'Cancel' | translate"
-                      [disabled]="readOnly()"
-                      (click)="cancelKeyboardBuffer()"
-                      [attr.aria-label]="'Cancel' | translate"
-                    ></button>
-                  </div>
-                </div>
-
-                @if (buf.errors.length > 0) {
-                  <p-message severity="error" size="small" role="alert" class="w-full">
-                    <div class="flex flex-col gap-1">
-                      @for (err of buf.errors; track err) {
-                        <span>{{ err }}</span>
-                      }
-                    </div>
-                  </p-message>
-                }
-
+          @if (showCoordinates()) {
+            <!-- Coordinate Table & Ring Manager (Accessible manual editing) -->
+            <div class="p-3">
+              @if (keyboardBuffer(); as buf) {
+                <!-- Dedicated Keyboard Buffer Editor -->
                 <div
-                  class="overflow-x-auto max-h-48 overflow-y-auto border border-surface rounded bg-surface-0 dark:bg-surface-900"
+                  class="flex flex-col gap-3 p-3 bg-surface-50 dark:bg-surface-900 rounded border border-surface"
                 >
-                  <table class="w-full text-xs">
-                    <thead>
-                      <tr class="bg-surface-50 dark:bg-surface-900 sticky top-0 text-muted-color">
-                        <th scope="col" class="text-center p-1 w-6">#</th>
-                        <th scope="col" class="p-1 w-28">
-                          {{ 'Longitude' | translate }}
-                        </th>
-                        <th scope="col" class="p-1 w-28">
-                          {{ 'Latitude' | translate }}
-                        </th>
-                        <th scope="col" class="text-center p-1">
-                          {{ 'Actions' | translate }}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (vertex of buf.vertices; track $index) {
-                        <tr class="border-t border-surface">
-                          <td class="text-center font-mono p-1 text-muted-color">
-                            {{ $index + 1 }}
-                          </td>
-                          <td class="p-1 w-28">
-                            <input
-                              type="number"
-                              step="0.000001"
-                              pInputText
-                              class="w-full font-mono text-xs p-1"
-                              [value]="vertex[0]"
-                              [disabled]="readOnly()"
-                              (change)="updateBufferVertexCoordinate($index, 0, $event)"
-                              [attr.aria-label]="('Longitude' | translate) + ' ' + ($index + 1)"
-                            />
-                          </td>
-                          <td class="p-1 w-28">
-                            <input
-                              type="number"
-                              step="0.000001"
-                              pInputText
-                              class="w-full font-mono text-xs p-1"
-                              [value]="vertex[1]"
-                              [disabled]="readOnly()"
-                              (change)="updateBufferVertexCoordinate($index, 1, $event)"
-                              [attr.aria-label]="('Latitude' | translate) + ' ' + ($index + 1)"
-                            />
-                          </td>
-                          <td class="text-center p-1">
-                            <button
-                              pButton
-                              type="button"
-                              severity="danger"
-                              [text]="true"
-                              [rounded]="true"
-                              size="small"
-                              class="min-w-14 min-h-14 !p-0 inline-flex items-center justify-center"
-                              icon="pi pi-times"
-                              [disabled]="readOnly()"
-                              (click)="removeBufferVertex($index)"
-                              [attr.aria-label]="('Delete Vertex' | translate) + ' ' + ($index + 1)"
-                            ></button>
-                          </td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            } @else {
-              <!-- Standard Ring Manager & Vertices View -->
-              <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-                <div class="flex items-center gap-2">
-                  <label for="ringSelect" class="text-xs font-semibold text-muted-color">
-                    {{ 'Select ring' | translate }}:
-                  </label>
-                  <p-select
-                    id="ringSelect"
-                    [options]="ringOptions()"
-                    optionLabel="label"
-                    optionValue="index"
-                    [ngModel]="selectedRingIndex()"
-                    (ngModelChange)="onRingSelectChange($event)"
-                    [attr.aria-label]="'Select ring' | translate"
-                  ></p-select>
-                </div>
-
-                @if (!readOnly()) {
-                  <div class="flex flex-wrap items-center gap-1">
-                    @if (ringCount() === 0) {
-                      <button
-                        pButton
-                        type="button"
-                        severity="primary"
-                        size="small"
-                        icon="pi pi-pencil"
-                        [label]="'Add Exterior Ring (Keyboard)' | translate"
-                        (click)="startKeyboardRing(0, false)"
-                        [attr.aria-label]="'Add Exterior Ring (Keyboard)' | translate"
-                      ></button>
-                    } @else {
-                      <button
-                        pButton
-                        type="button"
-                        severity="secondary"
-                        size="small"
-                        icon="pi pi-pencil"
-                        [label]="'Edit Ring (Keyboard)' | translate"
-                        (click)="startKeyboardRing(selectedRingIndex(), selectedRingIndex() > 0)"
-                        [attr.aria-label]="'Edit Ring (Keyboard)' | translate"
-                      ></button>
-
-                      <button
-                        pButton
-                        type="button"
-                        severity="secondary"
-                        size="small"
-                        icon="pi pi-plus"
-                        [label]="'Add Hole (Keyboard)' | translate"
-                        (click)="startKeyboardRing(-1, true)"
-                        [attr.aria-label]="'Add Hole (Keyboard)' | translate"
-                      ></button>
-
-                      @if (selectedRingIndex() > 0) {
-                        <button
-                          pButton
-                          type="button"
-                          severity="danger"
-                          size="small"
-                          icon="pi pi-trash"
-                          [label]="'Delete Hole' | translate"
-                          (click)="deleteSelectedHole()"
-                          [attr.aria-label]="'Delete Hole' | translate"
-                        ></button>
-                      }
-
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                      <span class="font-semibold text-sm text-color">
+                        {{ (buf.isHole ? 'Hole' : 'Exterior Ring') | translate }} -
+                        {{ 'Keyboard Buffer' | translate }}
+                      </span>
+                      <p-tag
+                        severity="info"
+                        [value]="buf.vertices.length + ' ' + ('points' | translate)"
+                      ></p-tag>
+                    </div>
+                    <div class="flex items-center gap-2">
                       <button
                         pButton
                         type="button"
@@ -643,75 +739,91 @@
                         icon="pi pi-plus"
                         [label]="'Add Vertex' | translate"
                         [disabled]="readOnly()"
-                        (click)="addVertexToSelectedRing()"
+                        (click)="addBufferVertex()"
                         [attr.aria-label]="'Add Vertex' | translate"
                       ></button>
-                    }
+                      <button
+                        pButton
+                        type="button"
+                        severity="primary"
+                        size="small"
+                        icon="pi pi-check"
+                        [label]="'Commit Ring' | translate"
+                        [disabled]="readOnly()"
+                        (click)="commitKeyboardBuffer()"
+                        [attr.aria-label]="'Commit Ring' | translate"
+                      ></button>
+                      <button
+                        pButton
+                        type="button"
+                        severity="secondary"
+                        size="small"
+                        [label]="'Cancel' | translate"
+                        [disabled]="readOnly()"
+                        (click)="cancelKeyboardBuffer()"
+                        [attr.aria-label]="'Cancel' | translate"
+                      ></button>
+                    </div>
                   </div>
-                }
-              </div>
 
-              <!-- Vertices Table -->
-              @if (currentRingVertices().length > 0) {
-                <div class="overflow-x-auto max-h-48 overflow-y-auto border border-surface rounded">
-                  <table class="w-full text-xs">
-                    <thead>
-                      <tr class="bg-surface-50 dark:bg-surface-900 sticky top-0 text-muted-color">
-                        <th scope="col" class="text-center p-1 w-6">#</th>
-                        <th scope="col" class="p-1 w-28">
-                          {{ 'Longitude' | translate }}
-                        </th>
-                        <th scope="col" class="p-1 w-28">
-                          {{ 'Latitude' | translate }}
-                        </th>
-                        @if (!readOnly()) {
-                          <th scope="col" class="text-center p-1">
+                  @if (buf.errors.length > 0) {
+                    <p-message severity="error" size="small" role="alert" class="w-full">
+                      <div class="flex flex-col gap-1">
+                        @for (err of buf.errors; track err) {
+                          <span>{{ err | formatGeometryError }}</span>
+                        }
+                      </div>
+                    </p-message>
+                  }
+
+                  <div
+                    class="overflow-x-auto min-h-[180px] max-h-[380px] overflow-y-auto border border-surface rounded bg-surface-0 dark:bg-surface-900"
+                  >
+                    <table class="w-full text-xs">
+                      <thead>
+                        <tr class="bg-surface-50 dark:bg-surface-900 sticky top-0 text-muted-color">
+                          <th scope="col" class="text-center p-1.5 w-8">#</th>
+                          <th scope="col" class="p-1.5 min-w-[125px]">
+                            {{ 'Longitude' | translate }}
+                          </th>
+                          <th scope="col" class="p-1.5 min-w-[125px]">
+                            {{ 'Latitude' | translate }}
+                          </th>
+                          <th scope="col" class="text-center p-1.5 w-14">
                             {{ 'Actions' | translate }}
                           </th>
-                        }
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (vertex of currentRingVertices(); track $index) {
-                        <tr class="border-t border-surface">
-                          <td class="text-center font-mono p-1 text-muted-color">
-                            {{ $index + 1 }}
-                          </td>
-                          <td class="p-1 w-28">
-                            @if (readOnly()) {
-                              <span class="font-mono text-color">
-                                {{ formatCoord(vertex ? vertex[0] : null) }}
-                              </span>
-                            } @else {
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (vertex of buf.vertices; track $index) {
+                          <tr class="border-t border-surface">
+                            <td class="text-center font-mono p-1 text-muted-color">
+                              {{ $index + 1 }}
+                            </td>
+                            <td class="p-1 min-w-[125px]">
                               <input
                                 type="number"
                                 step="0.000001"
                                 pInputText
-                                class="w-full font-mono text-xs p-1"
-                                [value]="vertex ? vertex[0] : ''"
-                                (change)="updateVertexCoordinate($index, 0, $event)"
+                                class="w-full font-mono text-xs px-2 py-1"
+                                [value]="vertex[0]"
+                                [disabled]="readOnly()"
+                                (change)="updateBufferVertexCoordinate($index, 0, $event)"
                                 [attr.aria-label]="('Longitude' | translate) + ' ' + ($index + 1)"
                               />
-                            }
-                          </td>
-                          <td class="p-1 w-28">
-                            @if (readOnly()) {
-                              <span class="font-mono text-color">
-                                {{ formatCoord(vertex ? vertex[1] : null) }}
-                              </span>
-                            } @else {
+                            </td>
+                            <td class="p-1 min-w-[125px]">
                               <input
                                 type="number"
                                 step="0.000001"
                                 pInputText
-                                class="w-full font-mono text-xs p-1"
-                                [value]="vertex ? vertex[1] : ''"
-                                (change)="updateVertexCoordinate($index, 1, $event)"
+                                class="w-full font-mono text-xs px-2 py-1"
+                                [value]="vertex[1]"
+                                [disabled]="readOnly()"
+                                (change)="updateBufferVertexCoordinate($index, 1, $event)"
                                 [attr.aria-label]="('Latitude' | translate) + ' ' + ($index + 1)"
                               />
-                            }
-                          </td>
-                          @if (!readOnly()) {
+                            </td>
                             <td class="text-center p-1">
                               <button
                                 pButton
@@ -720,32 +832,219 @@
                                 [text]="true"
                                 [rounded]="true"
                                 size="small"
-                                class="min-w-14 min-h-14 !p-0 inline-flex items-center justify-center"
+                                class="min-w-10 min-h-10 !p-0 inline-flex items-center justify-center"
                                 icon="pi pi-times"
-                                (click)="removeVertex($index)"
-                                [disabled]="currentRingVertices().length <= 3"
+                                [disabled]="readOnly()"
+                                (click)="removeBufferVertex($index)"
                                 [attr.aria-label]="
                                   ('Delete Vertex' | translate) + ' ' + ($index + 1)
                                 "
                               ></button>
                             </td>
-                          }
-                        </tr>
-                      }
-                    </tbody>
-                  </table>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               } @else {
-                <div class="text-center p-4 text-xs text-muted-color">
-                  {{ 'No coordinates defined' | translate }}
-                </div>
-              }
-            }
-          </div>
-        }
-      </div>
+                <!-- Standard Ring Manager & Vertices View -->
+                <div class="flex flex-col gap-2.5 mb-3">
+                  @if (ringCount() > 1) {
+                    <div class="flex flex-col gap-1.5">
+                      <span class="text-xs font-semibold text-muted-color whitespace-nowrap">
+                        {{ 'Select ring' | translate }}:
+                      </span>
+                      <div
+                        role="group"
+                        class="flex flex-wrap items-center gap-1.5"
+                        [attr.aria-label]="'Select ring' | translate"
+                      >
+                        @for (opt of ringOptions(); track opt.index) {
+                          <button
+                            pButton
+                            type="button"
+                            [attr.aria-pressed]="selectedRingIndex() === opt.index"
+                            [severity]="selectedRingIndex() === opt.index ? 'primary' : 'secondary'"
+                            [text]="selectedRingIndex() !== opt.index"
+                            size="small"
+                            [icon]="opt.index === 0 ? 'pi pi-map' : 'pi pi-minus-circle'"
+                            [label]="opt.label"
+                            (click)="onRingSelectChange(opt.index)"
+                            class="text-xs"
+                            [attr.aria-label]="opt.label"
+                            [attr.data-testid]="'ring-select-btn-' + opt.index"
+                          ></button>
+                        }
 
-      <ng-content select="[editor-footer]"></ng-content>
+                        @if (!readOnly() && selectedRingIndex() > 0) {
+                          <button
+                            pButton
+                            type="button"
+                            severity="danger"
+                            size="small"
+                            icon="pi pi-trash"
+                            [label]="'Delete Hole' | translate"
+                            (click)="deleteSelectedHole()"
+                            class="shrink-0"
+                            [attr.aria-label]="'Delete Hole' | translate"
+                            data-testid="delete-hole-btn"
+                          ></button>
+                        }
+                      </div>
+                    </div>
+                  }
+
+                  @if (!readOnly()) {
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      @if (ringCount() === 0) {
+                        <button
+                          pButton
+                          type="button"
+                          severity="primary"
+                          size="small"
+                          icon="pi pi-pencil"
+                          [label]="'Add Exterior Ring (Keyboard)' | translate"
+                          (click)="startKeyboardRing(0, false)"
+                          [attr.aria-label]="'Add Exterior Ring (Keyboard)' | translate"
+                        ></button>
+                      } @else {
+                        <button
+                          pButton
+                          type="button"
+                          severity="secondary"
+                          size="small"
+                          icon="pi pi-plus"
+                          [label]="'Add Vertex' | translate"
+                          [disabled]="readOnly()"
+                          (click)="addVertexToSelectedRing()"
+                          [attr.aria-label]="'Add Vertex' | translate"
+                        ></button>
+
+                        <button
+                          pButton
+                          type="button"
+                          severity="secondary"
+                          size="small"
+                          icon="pi pi-pencil"
+                          [label]="'Edit Ring (Keyboard)' | translate"
+                          (click)="startKeyboardRing(selectedRingIndex(), selectedRingIndex() > 0)"
+                          [attr.aria-label]="'Edit Ring (Keyboard)' | translate"
+                        ></button>
+
+                        <button
+                          pButton
+                          type="button"
+                          severity="secondary"
+                          size="small"
+                          icon="pi pi-plus"
+                          [label]="'Add Hole (Keyboard)' | translate"
+                          (click)="startKeyboardRing(-1, true)"
+                          [attr.aria-label]="'Add Hole (Keyboard)' | translate"
+                        ></button>
+                      }
+                    </div>
+                  }
+                </div>
+
+                <!-- Vertices Table -->
+                @if (displayRingVertices().length > 0) {
+                  <div
+                    class="overflow-x-auto min-h-[200px] max-h-[380px] overflow-y-auto border border-surface rounded bg-surface-0 dark:bg-surface-900"
+                  >
+                    <table class="w-full text-xs">
+                      <thead>
+                        <tr class="bg-surface-50 dark:bg-surface-900 sticky top-0 text-muted-color">
+                          <th scope="col" class="text-center p-1.5 w-8">#</th>
+                          <th scope="col" class="p-1.5 min-w-[125px]">
+                            {{ 'Longitude' | translate }}
+                          </th>
+                          <th scope="col" class="p-1.5 min-w-[125px]">
+                            {{ 'Latitude' | translate }}
+                          </th>
+                          @if (!readOnly()) {
+                            <th scope="col" class="text-center p-1.5 w-14">
+                              {{ 'Actions' | translate }}
+                            </th>
+                          }
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (vertex of displayRingVertices(); track $index) {
+                          <tr class="border-t border-surface">
+                            <td class="text-center font-mono p-1 text-muted-color">
+                              {{ $index + 1 }}
+                            </td>
+                            <td class="p-1 min-w-[125px]">
+                              @if (readOnly()) {
+                                <span class="font-mono text-color px-2 py-1 block">
+                                  {{ formatCoord(vertex ? vertex[0] : null) }}
+                                </span>
+                              } @else {
+                                <input
+                                  type="number"
+                                  step="0.000001"
+                                  pInputText
+                                  class="w-full font-mono text-xs px-2 py-1"
+                                  [value]="vertex ? vertex[0] : ''"
+                                  (change)="updateVertexCoordinate($index, 0, $event)"
+                                  [attr.aria-label]="('Longitude' | translate) + ' ' + ($index + 1)"
+                                />
+                              }
+                            </td>
+                            <td class="p-1 min-w-[125px]">
+                              @if (readOnly()) {
+                                <span class="font-mono text-color px-2 py-1 block">
+                                  {{ formatCoord(vertex ? vertex[1] : null) }}
+                                </span>
+                              } @else {
+                                <input
+                                  type="number"
+                                  step="0.000001"
+                                  pInputText
+                                  class="w-full font-mono text-xs px-2 py-1"
+                                  [value]="vertex ? vertex[1] : ''"
+                                  (change)="updateVertexCoordinate($index, 1, $event)"
+                                  [attr.aria-label]="('Latitude' | translate) + ' ' + ($index + 1)"
+                                />
+                              }
+                            </td>
+                            @if (!readOnly()) {
+                              <td class="text-center p-1">
+                                <button
+                                  pButton
+                                  type="button"
+                                  severity="danger"
+                                  [text]="true"
+                                  [rounded]="true"
+                                  size="small"
+                                  class="min-w-14 min-h-14 !p-0 inline-flex items-center justify-center"
+                                  icon="pi pi-times"
+                                  (click)="removeVertex($index)"
+                                  [disabled]="displayRingVertices().length <= 3"
+                                  [attr.aria-label]="
+                                    ('Delete Vertex' | translate) + ' ' + ($index + 1)
+                                  "
+                                ></button>
+                              </td>
+                            }
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                } @else {
+                  <div class="text-center p-4 text-xs text-muted-color">
+                    {{ 'No coordinates defined' | translate }}
+                  </div>
+                }
+              }
+            </div>
+          }
+        </div>
+
+        <ng-content select="[editor-footer]"></ng-content>
+      </div>
     </div>
   }
 </div>
@@ -753,45 +1052,46 @@
 <!-- Base Map Privacy Notice Dialog -->
 <p-dialog
   [visible]="showTilePrivacyNotice()"
-  (visibleChange)="showTilePrivacyNotice.set($event)"
+  (visibleChange)="onTilePrivacyVisibleChange($event)"
   [modal]="true"
   [draggable]="false"
   [resizable]="false"
   [closable]="true"
+  appendTo="body"
   [header]="'Base Map Privacy Notice' | translate"
   [style]="{ width: '90vw', maxWidth: '540px' }"
-  (onHide)="cancelTilePrivacy()"
+  (onHide)="onTilePrivacyDialogHide()"
 >
   <div class="flex flex-col gap-3 py-2 text-sm text-surface-700 dark:text-surface-300">
     <p>
       {{
-        'The base map uses OpenTopoMap tile services. When enabled, your browser sends your IP address and viewport tile coordinates (X, Y, Z) to OpenTopoMap servers, disclosing your approximate viewing area. No garden polygons, zone names, orchard IDs, user profiles, or credentials are sent.'
+        'The base map uses MapTiler Satellite Free raster tile services. When enabled, your browser sends your IP address, client API key, HTTP Origin/Referer, and viewport tile coordinates (X, Y, Z) to MapTiler servers (api.maptiler.com), disclosing your approximate viewing area. No garden polygons, zone names, orchard IDs, user profiles, or account credentials are sent.'
           | translate
       }}
       {{ 'Only enable for non-sensitive locations.' | translate }}
     </p>
     <p>
       {{
-        'Tile services are provided on a best-effort basis without service level guarantees or SLA. Log and IP retention policies are unverified. Upstream raster tiles are deprecated and transitioning to vector tiles. Do you want to enable the base map?'
+        'MapTiler processes access logs under its own Privacy Policy, which HQSCare does not control or guarantee. Satellite imagery resolution, capture date, and viewing angle vary by region and are provided for visual reference only—they do not establish legal boundaries or cadastral measurements. Do you want to enable the satellite base map?'
           | translate
       }}
     </p>
     <div class="flex flex-wrap gap-3 text-xs">
       <a
-        href="https://opentopomap.org/about"
+        [href]="mapTilerPrivacyUrl"
         target="_blank"
         rel="noopener noreferrer"
         class="text-primary hover:underline"
       >
-        {{ 'About OpenTopoMap' | translate }}
+        {{ 'MapTiler Privacy Policy' | translate }}
       </a>
       <a
-        href="https://opentopomap.org/credits"
+        [href]="mapTilerCopyrightUrl"
         target="_blank"
         rel="noopener noreferrer"
         class="text-primary hover:underline"
       >
-        {{ 'Credits' | translate }}
+        {{ 'MapTiler Copyright' | translate }}
       </a>
     </div>
   </div>

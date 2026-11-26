@@ -19,3 +19,4 @@ coverage
 *.p12
 *.log
 npm-debug.log*
+/public/config/map-config.json

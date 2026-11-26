@@ -1,0 +1,323 @@
+<section class="flex min-w-0 flex-col gap-6" aria-labelledby="owner-accounts-heading">
+  <header class="flex flex-wrap items-start justify-between gap-4">
+    <div class="flex min-w-0 gap-4">
+      <span
+        class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-highlight text-primary"
+        aria-hidden="true"
+        ><i class="pi pi-users text-xl"></i
+      ></span>
+      <div>
+        <p class="mb-1 text-sm font-medium text-muted-color">
+          {{ 'Cooperative members' | translate }}
+        </p>
+        <h1 id="owner-accounts-heading" class="text-2xl font-semibold tracking-tight">
+          {{ 'Orchard owner accounts' | translate }}
+        </h1>
+        <p class="mt-2 max-w-2xl text-sm leading-relaxed text-muted-color">
+          {{ 'Create owner accounts and view their orchard assignments.' | translate }}
+        </p>
+      </div>
+    </div>
+    <a pButton severity="secondary" [outlined]="true" [routerLink]="registry.orchardRegister.router"
+      ><i class="pi pi-map" aria-hidden="true"></i
+      ><span>{{ 'Register orchard' | translate }}</span></a
+    >
+  </header>
+  @if (created()) {
+    <p-message severity="success" size="small">{{
+      'Owner account created. The owner must change the initial password at first login. You can now register an orchard for this account.'
+        | translate
+    }}</p-message>
+  }
+  @if (error(); as failure) {
+    <p-message severity="error" size="small"
+      >{{ failure.key | translate }}
+      @if (failure.traceId) {
+        {{ 'Trace ID: {{traceId}}' | translate: {traceId: failure.traceId} }}
+      }
+    </p-message>
+  }
+
+  <div class="grid items-start gap-6 xl:grid-cols-3">
+    <section
+      class="min-w-0 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 xl:col-span-2"
+      aria-labelledby="owner-create-heading"
+    >
+      <header class="flex items-center gap-3 border-b border-surface px-5 py-4 sm:px-6">
+        <span
+          class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-highlight text-primary"
+          aria-hidden="true"
+          ><i class="pi pi-user-plus"></i
+        ></span>
+        <div>
+          <h2 id="owner-create-heading" class="font-semibold">
+            {{ 'Create owner account' | translate }}
+          </h2>
+          <p class="mt-1 text-sm text-muted-color">
+            {{ 'Enter the account and contact details of the orchard owner.' | translate }}
+          </p>
+        </div>
+      </header>
+      <form
+        [formGroup]="form"
+        (ngSubmit)="submit()"
+        class="grid gap-x-6 gap-y-5 p-5 sm:grid-cols-2 sm:p-6"
+        [attr.data-form-state]="formTick()"
+      >
+        @for (field of fields; track field.key) {
+          <div class="flex flex-col gap-2">
+            <label [for]="'owner-' + field.key"
+              >{{ field.label | translate }}
+              <span class="text-primary" aria-hidden="true">*</span></label
+            >
+            <input
+              pInputText
+              [id]="'owner-' + field.key"
+              [type]="field.type"
+              [formControlName]="field.key"
+              class="w-full"
+              [attr.aria-required]="true"
+              [readonly]="saving()"
+              [invalid]="!!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]"
+              [attr.aria-invalid]="
+                !!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]
+              "
+              [attr.aria-describedby]="
+                (field.hint ? 'owner-' + field.key + '-hint ' : '') +
+                (controlError(form.controls[field.key]) || error()?.fields?.[field.key]
+                  ? 'owner-' + field.key + '-error'
+                  : '')
+              "
+            />
+            @if (field.hint) {
+              <span [id]="'owner-' + field.key + '-hint'" class="text-sm text-muted-color">{{
+                field.hint | translate
+              }}</span>
+            }
+            @if (
+              error()?.fields?.[field.key] || controlError(form.controls[field.key]);
+              as message
+            ) {
+              <p-message
+                [id]="'owner-' + field.key + '-error'"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ message | translate }}</p-message
+              >
+            }
+          </div>
+        }
+        <div class="flex flex-col gap-2 sm:col-span-2">
+          <label for="owner-initial-password"
+            >{{ 'Initial password' | translate }}
+            <span class="text-primary" aria-hidden="true">*</span></label
+          >
+          <p-password
+            inputId="owner-initial-password"
+            formControlName="initialPassword"
+            autocomplete="new-password"
+            [feedback]="false"
+            class="w-full"
+            inputStyleClass="w-full"
+            [invalid]="
+              !!controlError(form.controls.initialPassword) ||
+              !!error()?.fields?.['initialPassword']
+            "
+            [pt]="{
+              pcInputText: {
+                root: {
+                  'aria-required': 'true',
+                  'aria-describedby':
+                    controlError(form.controls.initialPassword) ||
+                    error()?.fields?.['initialPassword']
+                      ? 'owner-password-hint owner-password-error'
+                      : 'owner-password-hint',
+                  'aria-invalid':
+                    !!controlError(form.controls.initialPassword) ||
+                    !!error()?.fields?.['initialPassword'],
+                },
+              },
+            }"
+          />
+          <span id="owner-password-hint" class="text-sm text-muted-color">{{
+            'Use at least 8 characters with uppercase, lowercase, a digit and one of ! ? * . @ # $ % ^ & + =.'
+              | translate
+          }}</span>
+          @if (
+            error()?.fields?.['initialPassword'] || controlError(form.controls.initialPassword);
+            as message
+          ) {
+            <p-message id="owner-password-error" severity="error" variant="simple" size="small">{{
+              message | translate
+            }}</p-message>
+          }
+        </div>
+        <div
+          class="flex flex-col gap-3 border-t border-surface pt-5 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span class="text-sm text-muted-color">{{ 'All fields are required.' | translate }}</span>
+          <p-button
+            type="submit"
+            icon="pi pi-user-plus"
+            [label]="'Create owner account' | translate"
+            [loading]="saving()"
+            [disabled]="saving()"
+            styleClass="w-full sm:w-auto"
+          />
+        </div>
+      </form>
+    </section>
+    <aside
+      class="min-w-0 rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900 sm:p-6"
+      aria-labelledby="owner-flow-heading"
+    >
+      <h2 id="owner-flow-heading" class="font-semibold">
+        {{ 'Set up an owner and orchard' | translate }}
+      </h2>
+      <ol class="mt-5 flex flex-col gap-5">
+        <li class="flex gap-3">
+          <span
+            class="flex size-8 shrink-0 items-center justify-center rounded-full bg-highlight text-sm font-semibold text-primary"
+            aria-hidden="true"
+            >1</span
+          >
+          <div>
+            <h3 class="font-medium">{{ 'Create owner account' | translate }}</h3>
+            <p class="mt-1 text-sm leading-relaxed text-muted-color">
+              {{ 'Create the account first. An orchard is not required at this step.' | translate }}
+            </p>
+          </div>
+        </li>
+        <li class="flex gap-3">
+          <span
+            class="flex size-8 shrink-0 items-center justify-center rounded-full bg-emphasis text-sm font-semibold text-muted-color"
+            aria-hidden="true"
+            >2</span
+          >
+          <div>
+            <h3 class="font-medium">{{ 'Register orchard' | translate }}</h3>
+            <p class="mt-1 text-sm leading-relaxed text-muted-color">
+              {{
+                'Select the newly created owner account when registering the orchard.' | translate
+              }}
+            </p>
+          </div>
+        </li>
+      </ol>
+      <div
+        class="mt-5 flex gap-3 border-t border-surface pt-5 text-sm leading-relaxed text-muted-color"
+      >
+        <i class="pi pi-shield mt-1 text-primary" aria-hidden="true"></i>
+        <p>{{ 'The owner must change the initial password at first login.' | translate }}</p>
+      </div>
+    </aside>
+  </div>
+  <section
+    class="min-w-0 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
+    aria-labelledby="owner-directory-heading"
+  >
+    <header
+      class="flex flex-wrap items-center justify-between gap-3 border-b border-surface px-5 py-4 sm:px-6"
+    >
+      <div class="flex flex-wrap items-center gap-3">
+        <h2 id="owner-directory-heading" class="font-semibold">
+          {{ 'Owner account directory' | translate }}
+        </h2>
+        @if (page(); as current) {
+          <span class="rounded-full bg-emphasis px-3 py-1 text-xs font-medium text-muted-color"
+            >{{ 'Records: {{count}}' | translate: {count: current.totalCount} }}</span
+          >
+        }
+      </div>
+      <p-button
+        type="button"
+        icon="pi pi-refresh"
+        severity="secondary"
+        [text]="true"
+        [label]="'Refresh owner accounts' | translate"
+        [loading]="loading()"
+        [disabled]="loading()"
+        (onClick)="load(page()?.pageNumber ?? 1)"
+      />
+    </header>
+    @if (loadError(); as failure) {
+      <div class="p-5 sm:px-6">
+        <p-message severity="error" size="small"
+          >{{ failure.key | translate }}
+          @if (failure.traceId) {
+            {{ 'Trace ID: {{traceId}}' | translate: {traceId: failure.traceId} }}
+          }
+        </p-message>
+      </div>
+    }
+    <app-table
+      [data]="rows()"
+      [columns]="[
+        { kind: 'custom', key: 'identity', name: ('Orchard owner account' | translate) },
+        { kind: 'custom', key: 'contact', name: ('Contact information' | translate) },
+        { kind: 'custom', key: 'orchard', name: ('Orchard name' | translate) },
+        { kind: 'custom', key: 'status', name: ('Status' | translate) },
+      ]"
+      rowKey="id"
+      [loading]="loading()"
+      [ariaLabel]="'Owner account directory' | translate"
+      [emptyMessage]="
+        (loadFailed() ? 'The list could not be loaded.' : 'No owner accounts found.') | translate
+      "
+    >
+      <ng-template appTableCell="identity" [appTableCellType]="rows()" let-row>
+        <div class="flex min-w-48 items-center gap-3 py-2">
+          <span
+            class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-highlight text-primary"
+            aria-hidden="true"
+            ><i class="pi pi-user"></i
+          ></span>
+          <div class="min-w-0">
+            <p class="max-w-xs break-words font-semibold">{{ row.fullName }}</p>
+            <p class="mt-1 max-w-xs break-all text-sm text-muted-color">{{ row.username }}</p>
+          </div>
+        </div>
+      </ng-template>
+      <ng-template appTableCell="contact" [appTableCellType]="rows()" let-row>
+        <div class="min-w-48 py-2">
+          <p class="max-w-xs break-all">{{ row.email }}</p>
+          <p class="mt-1 text-sm text-muted-color">{{ row.phoneNumber }}</p>
+        </div>
+      </ng-template>
+      <ng-template appTableCell="orchard" [appTableCellType]="rows()" let-row>
+        @if (row.orchardId; as orchardId) {
+          <a
+            class="inline-flex max-w-xs items-center gap-2 font-medium text-primary hover:underline"
+            [routerLink]="detailUrl(orchardId)"
+            ><i class="pi pi-map-marker shrink-0" aria-hidden="true"></i
+            ><span class="break-words">{{
+              row.orchardName || ('Orchard details' | translate)
+            }}</span></a
+          >
+        } @else {
+          <span
+            class="inline-flex items-center gap-2 rounded-md bg-emphasis px-3 py-1 text-sm text-muted-color"
+            ><i class="pi pi-minus-circle" aria-hidden="true"></i
+            >{{ 'No orchard assigned' | translate }}</span
+          >
+        }
+      </ng-template>
+      <ng-template appTableCell="status" [appTableCellType]="rows()" let-row
+        ><p-tag
+          [value]="(row.isActive ? 'Active' : 'Inactive') | translate"
+          [rounded]="true"
+          [severity]="row.isActive ? 'success' : 'secondary'"
+      /></ng-template>
+    </app-table>
+    <footer class="border-t border-surface px-4 py-2 sm:px-6">
+      <app-pagination
+        [pageIndex]="(page()?.pageNumber ?? 1) - 1"
+        [pageSize]="pageSize()"
+        [totalRecords]="page()?.totalCount ?? 0"
+        [listName]="'Owner account directory' | translate"
+        (pageChange)="paginate($event)"
+      />
+    </footer>
+  </section>
+</section>

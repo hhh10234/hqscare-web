@@ -71,6 +71,7 @@ describe('AppLayout', () => {
     'Close navigation drawer': 'Đóng menu điều hướng',
     Home: 'Trang chủ',
     Demo: 'Trang mẫu',
+    'Orchard owner accounts': 'Tài khoản chủ vườn',
     Login: 'Đăng nhập',
     Logout: 'Đăng xuất',
     'Log out': 'Đăng xuất',

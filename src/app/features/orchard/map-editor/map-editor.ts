@@ -21,11 +21,13 @@ import { ButtonDirective } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
-import { Select } from 'primeng/select';
+import { MultiSelect } from 'primeng/multiselect';
 import { Tag } from 'primeng/tag';
 import { Tooltip } from 'primeng/tooltip';
 import type { EventsKey } from 'ol/events.js';
 import Feature from 'ol/Feature';
+import LineString from 'ol/geom/LineString';
+import MultiPoint from 'ol/geom/MultiPoint';
 import Polygon from 'ol/geom/Polygon';
 import ImageTile from 'ol/ImageTile';
 import Draw, { DrawEvent } from 'ol/interaction/Draw';
@@ -41,6 +43,9 @@ import XYZ from 'ol/source/XYZ';
 import { Circle as CircleStyle, Fill, Stroke, Style } from 'ol/style';
 import TileState from 'ol/TileState';
 import View from 'ol/View';
+import { ZoneDto } from '@api/models/zone-dto';
+import { MapConfigState } from '@core/config/map-config.model';
+import { MapConfigService } from '@core/config/map-config.service';
 import {
   CanonicalVertex,
   FarPlantPosition,
@@ -64,7 +69,28 @@ import {
   validateLinearRing,
   validatePolygonCoordinates,
 } from '../utils/orchard-geo.util';
+import { GeometryErrorFormatPipe } from '../workspace/geometry-error-format.pipe';
+import {
+  MapTilerTileSize,
+  SafeAttributionSegment,
+  ValidatedTileJsonMetadata,
+} from './models/maptiler-satellite.model';
 import { PlantingRowLineController } from './planting-row-line.controller';
+import {
+  MAPTILER_COPYRIGHT_URL,
+  MAPTILER_LOGO_ASSET_PATH,
+  MAPTILER_METADATA_MAX_CHARS,
+  MAPTILER_PRIVACY_POLICY_URL,
+  MAPTILER_SITE_URL,
+  buildMapTilerMetadataUrl,
+  buildProbeTileUrl,
+  isValidMapTilerMetadataUrl,
+  isValidMapTilerTileUrl,
+  parseSafeAttributionSegments,
+  validateTileJsonMetadata,
+} from './utils/maptiler-satellite.util';
+
+const MAPTILER_METADATA_TIMEOUT_MS = 5000;
 
 /**
  * Interface representing a selectable ring in the polygon (exterior or hole).
@@ -444,23 +470,31 @@ export function deduplicateChangedCoincidentRing(
     ButtonDirective,
     InputText,
     Message,
-    Select,
+    MultiSelect,
     Tag,
     FormsModule,
     Tooltip,
     Dialog,
+    GeometryErrorFormatPipe,
   ],
   templateUrl: './map-editor.html',
-  styleUrl: './map-editor.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    class: 'w-full flex-1 min-h-0 flex flex-col',
+    class: 'w-full flex-1 flex flex-col lg:min-h-[650px] lg:h-full',
+    '[class.min-h-0]': '!isLegendOpen()',
+    '[class.h-full]': '!isLegendOpen()',
+    '[class.h-auto]': 'isLegendOpen()',
   },
 })
 export class MapEditorComponent implements AfterViewInit, OnDestroy {
   private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('mapElement');
   readonly panelToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('panelToggleBtn');
+  readonly tileToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('tileToggleBtn');
+  readonly legendToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('legendToggleBtn');
+  readonly legendPanel = viewChild<ElementRef<HTMLDivElement>>('legendPanel');
+  readonly panelColumn = viewChild<ElementRef<HTMLDivElement>>('panelColumn');
   private readonly translate = inject(TranslateService);
+  private readonly mapConfigService = inject(MapConfigService);
 
   // Inputs & Model
   readonly coordinates = input<PolygonCoordinates>([]);
@@ -485,13 +519,33 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly contextEpoch = input<number>(0);
   readonly isDataReady = input<boolean>(false);
   readonly initialFitCoordinates = input<PolygonCoordinates | null>(null);
+  readonly completeZones = input<readonly ZoneDto[] | null>(null);
+  readonly selectedZoneId = input<string | null>(null);
+
+  // Controlled Layer Visibilities and Toggle Locks
+  readonly showBoundaryLayer = input<boolean>(true);
+  readonly showZonesLayer = input<boolean>(true);
+  readonly showRowsLayer = input<boolean>(true);
+  readonly showLayerControlsDock = input<boolean>(false);
+  readonly isBoundaryToggleDisabled = input<boolean>(false);
+  readonly isZoneToggleDisabled = input<boolean>(false);
+  readonly isRowToggleDisabled = input<boolean>(false);
+  readonly boundaryLockDescriptionId = input<string>('');
+  readonly zoneLockDescriptionId = input<string>('');
+  readonly rowLockDescriptionId = input<string>('');
+  readonly isLegendOpen = model<boolean>(false);
 
   // Outputs
   readonly coordinatesChange = output<PolygonCoordinates>();
   readonly validationChange = output<GeometryValidationResult>();
+  readonly zoneSelect = output<string>();
   readonly rowSelect = output<string>();
   readonly rowDraftChange = output<LineStringCoordinates>();
   readonly canonicalUpdate = output<CanonicalVertex[]>();
+  readonly boundaryLayerToggle = output<void>();
+  readonly zonesLayerToggle = output<void>();
+  readonly rowsLayerToggle = output<void>();
+  readonly boundarySelect = output<void>();
 
   // Planting Row Line Controller
   readonly rowLineController = new PlantingRowLineController();
@@ -500,9 +554,60 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly selectedRingIndex = signal<number>(0);
   readonly isTilesEnabled = signal<boolean>(false);
   readonly showTilePrivacyNotice = signal<boolean>(false);
-  readonly hasConsentedTilePrivacy = signal<boolean>(false);
+  readonly hasConsentedMaptilerSatellite = signal<boolean>(false);
   readonly tileError = signal<boolean>(false);
+  readonly showTileConfigBanner = signal<boolean>(false);
+  readonly verifiedSatelliteAttribution = signal<SafeAttributionSegment[]>([]);
   readonly keyboardBuffer = signal<KeyboardRingBuffer | null>(null);
+
+  readonly mapConfigState = this.mapConfigService.configState;
+  readonly isMapKeyConfigured = this.mapConfigService.isKeyConfigured;
+  readonly tileConfigBannerMessageKey = computed<string>(() => {
+    const state = this.mapConfigState();
+    if (state === 'invalid') {
+      return 'Local map configuration file is invalid. Check public/config/map-config.json against public/config/map-config.json.example; vector editing remains fully functional.';
+    }
+    if (state === 'error') {
+      return 'Unable to load local map configuration. Retry configuration or continue editing geometry without the satellite base map.';
+    }
+    return 'MapTiler API key is not configured locally. Add your localhost-restricted key in public/config/map-config.json to enable the satellite base map; vector drawing and editing remain fully functional.';
+  });
+
+  protected readonly mapTilerLogoSrc = MAPTILER_LOGO_ASSET_PATH;
+  protected readonly mapTilerSiteUrl = MAPTILER_SITE_URL;
+  protected readonly mapTilerPrivacyUrl = MAPTILER_PRIVACY_POLICY_URL;
+  protected readonly mapTilerCopyrightUrl = MAPTILER_COPYRIGHT_URL;
+
+  // Active Edit Predicates & Effective Visibility Pipeline
+  readonly isEditingPolygon = computed<boolean>(() => {
+    return (
+      (this.entityType() === 'boundary' || this.entityType() === 'zone') &&
+      (this.mode() !== 'view' || this.hasActiveDraft() === true)
+    );
+  });
+
+  readonly isEditingRow = computed<boolean>(() => {
+    return (
+      this.entityType() === 'row' && (this.rowMode() !== 'view' || this.hasActiveDraft() === true)
+    );
+  });
+
+  readonly effectivePolygonVisibility = computed<boolean>(() => {
+    if (this.entityType() === 'boundary') {
+      return this.isEditingPolygon() || this.showBoundaryLayer();
+    } else if (this.entityType() === 'zone') {
+      return this.isEditingPolygon() || this.showZonesLayer();
+    }
+    return true;
+  });
+
+  readonly effectiveRowsVisibility = computed<boolean>(() => {
+    return this.isEditingRow() || this.showRowsLayer();
+  });
+
+  readonly hasActionToolbar = computed<boolean>(() => {
+    return !this.readOnly() && this.entityType() !== 'row';
+  });
 
   readonly configureActionLabel = computed<string>(() => {
     return this.entityType() === 'zone' ? 'Draw Zone' : 'Configure Boundary';
@@ -578,6 +683,26 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   });
 
   /**
+   * Computed display vertices for the currently selected ring in the table.
+   * If the ring is a closed polygon linear ring [A, B, C, A], hides the duplicate closing position [A]
+   * from the display table while preserving full closure in the underlying model and payload.
+   */
+  readonly displayRingVertices = computed<Position2D[]>(() => {
+    const rawRing = this.currentRingVertices();
+    if (
+      Array.isArray(rawRing) &&
+      rawRing.length >= 4 &&
+      rawRing[0] &&
+      rawRing[rawRing.length - 1] &&
+      rawRing[0][0] === rawRing[rawRing.length - 1][0] &&
+      rawRing[0][1] === rawRing[rawRing.length - 1][1]
+    ) {
+      return rawRing.slice(0, rawRing.length - 1);
+    }
+    return rawRing;
+  });
+
+  /**
    * Safely formats numerical coordinate values without throwing TypeError on raw null/undefined.
    *
    * @param val - Coordinate value of unknown type.
@@ -590,18 +715,39 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     return '';
   }
 
+  public static readonly HOLE_EDGE_TOLERANCE_PX = 4;
+
   // OpenLayers instance references
   private mapInstance: Map | null = null;
   private vectorSource: VectorSource | null = null;
   private vectorLayer: VectorLayer<VectorSource> | null = null;
   private highlightSource: VectorSource | null = null;
   private highlightLayer: VectorLayer<VectorSource> | null = null;
-  private backgroundSource: VectorSource | null = null;
-  private backgroundLayer: VectorLayer<VectorSource> | null = null;
+  private hoverHighlightSource: VectorSource | null = null;
+  private hoverHighlightLayer: VectorLayer<VectorSource> | null = null;
+  private currentHoverFeature: Feature | null = null;
+  private currentHoverWinner: {
+    type: 'row' | 'zone' | 'boundary';
+    id?: string;
+    feature: Feature;
+  } | null = null;
+  private backgroundBoundarySource: VectorSource | null = null;
+  private backgroundBoundaryLayer: VectorLayer<VectorSource> | null = null;
+  private backgroundZoneSource: VectorSource | null = null;
+  private backgroundZoneLayer: VectorLayer<VectorSource> | null = null;
+  private completeZonesSource: VectorSource | null = null;
+  private completeZonesLayer: VectorLayer<VectorSource> | null = null;
   private tileLayer: TileLayer<XYZ> | null = null;
   private tileGeneration = 0;
   private readonly activeTileLoads = new Set<ActiveTileLoad>();
   private tileSourceErrorKey: EventsKey | null = null;
+  private isDestroyed = false;
+  private activeMetadataController: AbortController | null = null;
+  private activeProbeImage: HTMLImageElement | null = null;
+  private activeProbeObjectUrl: string | null = null;
+  private activeProbeLoadListener: (() => void) | null = null;
+  private activeProbeErrorListener: (() => void) | null = null;
+  private lastObservedConfigEpoch: number | null = null;
   private activeDrawInteraction: Draw | null = null;
   private activeModifyInteraction: Modify | null = null;
   private activeSnapInteraction: Snap | null = null;
@@ -611,13 +757,18 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   private userHasInteracted = false;
   private resizeObserver: ResizeObserver | null = null;
   private moveStartKey: EventsKey | null = null;
+  private pointerMoveKey: EventsKey | null = null;
   private pointerDragKey: EventsKey | null = null;
   private viewportWheelHandler: ((event: WheelEvent) => void) | null = null;
   private viewportPointerDownHandler: ((event: PointerEvent) => void) | null = null;
+  private viewportPointerLeaveHandler: (() => void) | null = null;
   private viewportKeyDownHandler: ((event: KeyboardEvent) => void) | null = null;
   private singleClickKey: EventsKey | null = null;
   private preEditDraft: PolygonCoordinates = [];
   private preEditProjected: number[][][] = [];
+  private polygonInteractionGeneration = 0;
+  private previousEntity: 'boundary' | 'zone' | 'row' | null = null;
+  private previousZoneId: string | null | undefined = undefined;
 
   constructor() {
     this.rowLineController.setOnRowSelect((rowId) => {
@@ -630,15 +781,44 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.canonicalUpdate.emit(vertices);
     });
 
-    // Reset user interaction and attempt authoritative fit on context epoch changes
+    // Reset user interaction, invalidates interactions, and clears transient geometry on context epoch changes
     effect(() => {
       this.contextEpoch();
-      this.userHasInteracted = false;
-      this.lastFittedEpoch = null;
-      this.selectedRingIndex.set(0);
+
       untracked(() => {
+        this.userHasInteracted = false;
+        this.lastFittedEpoch = null;
+        this.selectedRingIndex.set(0);
+
+        this.clearInteractions();
+        this.preEditDraft = [];
+        this.preEditProjected = [];
+        this.projectedBaseline = [];
+        if (this.keyboardBuffer() !== null) {
+          this.keyboardBuffer.set(null);
+        }
+        if (this.vectorSource) {
+          this.vectorSource.clear();
+        }
+
+        this.rowLineController.resetContext();
+
         this.updateHighlightFeature(null);
+        this.clearHighlight();
+        if (this.completeZonesSource) {
+          this.completeZonesSource.clear();
+        }
         this.tryAuthoritativeFit();
+
+        // Restore active entity interaction for unchanged mode
+        if (this.entityType() === 'row') {
+          const effectiveRowMode = this.readOnly() ? 'view' : this.rowMode();
+          this.rowLineController.setInteractionMode(effectiveRowMode);
+        } else {
+          if (!this.readOnly()) {
+            this.updateInteractions(this.mode());
+          }
+        }
       });
     });
 
@@ -651,16 +831,30 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.updateHighlightFeature(ringIdx);
     });
 
-    // Attempt authoritative fit when data becomes ready
+    // Attempt authoritative fit when data becomes ready or geometry arrives for the active epoch
     effect(() => {
-      if (this.isDataReady()) {
+      const ready = this.isDataReady();
+      this.initialFitCoordinates();
+      this.coordinates();
+      this.backgroundCoordinates();
+      this.backgroundZoneCoordinates();
+      this.rowLineCoordinates();
+      if (ready) {
         untracked(() => {
           this.tryAuthoritativeFit();
         });
       }
     });
 
-    // React to coordinates input changes and update map feature
+    // React to legend toggle to update map size on layout changes
+    effect(() => {
+      this.isLegendOpen();
+      untracked(() => {
+        this.mapInstance?.updateSize();
+      });
+    });
+
+    // React to coordinates input changes, clamp ring index, and update map feature
     effect(() => {
       if (this.entityType() === 'row') {
         return;
@@ -669,9 +863,14 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       const val = this.validationResult();
       this.validationChange.emit(val);
 
-      if (!this.isInternalMapUpdate) {
-        this.renderPolygonFeature(coords);
-      }
+      untracked(() => {
+        if (this.selectedRingIndex() > 0 && this.selectedRingIndex() >= coords.length) {
+          this.selectedRingIndex.set(0);
+        }
+        if (!this.isInternalMapUpdate) {
+          this.renderPolygonFeature(coords);
+        }
+      });
     });
 
     // React to backgroundCoordinates / backgroundZoneCoordinates input changes and update read-only reference features
@@ -681,71 +880,206 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.renderBackgroundFeatures();
     });
 
-    // React to mode and readOnly changes and update active OpenLayers interactions
+    // React to completeZones input changes and render vector features
     effect(() => {
-      if (this.entityType() === 'row') {
-        return;
+      this.completeZones();
+      this.renderCompleteZones();
+    });
+
+    // React to selectedZoneId input changes, reset selectedRingIndex on zone change, and update completeZones layer styling
+    effect(() => {
+      const currentZoneId = this.selectedZoneId();
+      if (this.previousZoneId === undefined) {
+        this.previousZoneId = currentZoneId;
+      } else if (this.previousZoneId !== currentZoneId) {
+        this.previousZoneId = currentZoneId;
+        untracked(() => {
+          this.selectedRingIndex.set(0);
+        });
       }
-      const currentMode = this.mode();
-      const isReadOnly = this.readOnly();
-      if (isReadOnly) {
-        this.clearInteractions();
-        if (this.keyboardBuffer() !== null) {
-          this.keyboardBuffer.set(null);
-        }
-      } else {
-        this.updateInteractions(currentMode);
+      if (this.completeZonesLayer) {
+        this.completeZonesLayer.changed();
       }
     });
 
-    // React to row inputs when entityType is 'row'
+    // React to entityType, mode, and readOnly changes and update active interactions
     effect(() => {
-      if (this.entityType() !== 'row') {
-        return;
-      }
+      const entity = this.entityType();
+      const isReadOnly = this.readOnly();
+      const currentMode = this.mode();
+      const currentRowMode = this.rowMode();
+
+      untracked(() => {
+        const prevEntity = this.previousEntity;
+        this.previousEntity = entity;
+
+        const isEntitySwitch = prevEntity !== null && prevEntity !== entity;
+
+        if (entity === 'row') {
+          if (isEntitySwitch) {
+            this.clearInteractions();
+            if (this.vectorSource) {
+              this.vectorSource.clear();
+            }
+            this.preEditDraft = [];
+            this.preEditProjected = [];
+            this.projectedBaseline = [];
+            if (this.keyboardBuffer() !== null) {
+              this.keyboardBuffer.set(null);
+            }
+            this.selectedRingIndex.set(0);
+            this.updateHighlightFeature(null);
+
+            this.rowLineController.setActive(true);
+            this.rowLineController.updatePageRows(this.pageRows(), this.selectedRowId());
+            this.rowLineController.updateActiveDraft(
+              this.rowLineCoordinates(),
+              this.canonicalVertices(),
+            );
+            this.rowLineController.updateFarPositions(this.farPositions());
+          } else {
+            this.rowLineController.setActive(true);
+          }
+
+          const effectiveRowMode = isReadOnly ? 'view' : currentRowMode;
+          this.rowLineController.setInteractionMode(effectiveRowMode);
+        } else {
+          this.rowLineController.setActive(false);
+          this.rowLineController.clearDraftSources();
+
+          if (isEntitySwitch) {
+            this.clearInteractions();
+            if (this.keyboardBuffer() !== null) {
+              this.keyboardBuffer.set(null);
+            }
+            this.selectedRingIndex.set(0);
+            this.updateHighlightFeature(null);
+            this.preEditDraft = [];
+            this.preEditProjected = [];
+            this.projectedBaseline = [];
+            this.renderPolygonFeature(this.coordinates());
+            this.updateHighlightFeature(this.selectedRingIndex());
+          }
+
+          if (isReadOnly) {
+            this.clearInteractions();
+            if (this.keyboardBuffer() !== null) {
+              this.keyboardBuffer.set(null);
+            }
+          } else {
+            this.updateInteractions(currentMode);
+          }
+        }
+      });
+    });
+
+    // React to row inputs - keep page rows updated for passive reference rendering across all modes
+    effect(() => {
       const rows = this.pageRows();
       const selId = this.selectedRowId();
-      this.rowLineController.updatePageRows(rows, selId);
+      untracked(() => {
+        this.clearHighlight();
+        this.rowLineController.updatePageRows(rows, selId);
+      });
     });
 
     effect(() => {
-      if (this.entityType() !== 'row') {
-        return;
-      }
       const coords = this.rowLineCoordinates();
       const canonical = this.canonicalVertices();
-      this.rowLineController.updateActiveDraft(coords, canonical);
+      const entity = this.entityType();
+      if (entity === 'row') {
+        untracked(() => {
+          this.rowLineController.updateActiveDraft(coords, canonical);
+        });
+      }
     });
 
     effect(() => {
-      if (this.entityType() !== 'row') {
-        return;
-      }
       const far = this.farPositions();
-      this.rowLineController.updateFarPositions(far);
-    });
-
-    effect(() => {
-      if (this.entityType() !== 'row') {
-        return;
+      const entity = this.entityType();
+      if (entity === 'row') {
+        untracked(() => {
+          this.rowLineController.updateFarPositions(far);
+        });
       }
-      const mode = this.rowMode();
-      this.rowLineController.setInteractionMode(mode);
     });
 
     // React to isPanelOpen changes to coordinate collapsed layout state
     effect(() => {
       const open = this.isPanelOpen();
       if (open) {
+        if (untracked(() => this.isLegendOpen())) {
+          this.isLegendOpen.set(false);
+          this.restoreLegendFocusIfInside();
+        }
         this.isPanelCollapsed.set(false);
       } else if (this.prefersReducedMotion()) {
         this.isPanelCollapsed.set(true);
       }
     });
+
+    // Single effective visibility pipeline effect across layers
+    effect(() => {
+      const showBoundary = this.showBoundaryLayer();
+      const showZones = this.showZonesLayer();
+      const effPolygon = this.effectivePolygonVisibility();
+      const effRows = this.effectiveRowsVisibility();
+      const ringIdx = this.selectedRingIndex();
+
+      this.clearHighlight();
+
+      if (this.backgroundBoundaryLayer) {
+        this.backgroundBoundaryLayer.setVisible(showBoundary);
+      }
+      if (this.backgroundZoneLayer) {
+        this.backgroundZoneLayer.setVisible(showZones);
+      }
+      if (this.completeZonesLayer) {
+        this.completeZonesLayer.setVisible(showZones);
+      }
+      if (this.vectorLayer) {
+        this.vectorLayer.setVisible(effPolygon);
+      }
+      if (this.highlightLayer) {
+        this.highlightLayer.setVisible(effPolygon);
+        if (effPolygon) {
+          this.updateHighlightFeature(ringIdx);
+        } else if (this.highlightSource) {
+          this.highlightSource.clear();
+        }
+      }
+      this.rowLineController.setRowsVisibility(effRows);
+    });
+
+    // Revoke satellite consent and clean up active tile resources whenever effective MapConfig changes
+    effect(() => {
+      const currentEpoch = this.mapConfigService.configEpoch();
+      const currentState = this.mapConfigService.configState();
+
+      untracked(() => {
+        if (this.isDestroyed) {
+          return;
+        }
+        if (currentState === 'loaded' && this.showTileConfigBanner()) {
+          this.showTileConfigBanner.set(false);
+        }
+        if (this.lastObservedConfigEpoch === null) {
+          this.lastObservedConfigEpoch = currentEpoch;
+          return;
+        }
+        if (currentEpoch !== this.lastObservedConfigEpoch) {
+          this.lastObservedConfigEpoch = currentEpoch;
+          this.revokeSatelliteConsentAndCleanup();
+        }
+      });
+    });
   }
 
   ngAfterViewInit(): void {
     this.initMap();
+    if (!this.isDestroyed) {
+      void this.mapConfigService.ensureLoaded();
+    }
   }
 
   ngOnDestroy(): void {
@@ -771,6 +1105,10 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     if (this.isPanelOpen()) {
       return;
     }
+    if (this.isLegendOpen()) {
+      this.isLegendOpen.set(false);
+      this.restoreLegendFocusIfInside();
+    }
     this.isPanelCollapsed.set(false);
     this.isPanelOpen.set(true);
     if (this.prefersReducedMotion()) {
@@ -780,8 +1118,10 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
   /**
    * Closes the side panel.
+   *
+   * @param {boolean} [forceRestore=false] - Whether this close was triggered directly by user action.
    */
-  closePanel(): void {
+  closePanel(forceRestore = false): void {
     if (!this.isPanelOpen()) {
       return;
     }
@@ -790,7 +1130,136 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.isPanelCollapsed.set(true);
       this.mapInstance?.updateSize();
     }
-    this.panelToggleBtn()?.nativeElement?.focus();
+    this.restoreFocusIfInsidePanel(forceRestore);
+  }
+
+  private restoreFocusIfInsidePanel(forceRestore = false): void {
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    const panelEl = this.panelColumn()?.nativeElement;
+    if (forceRestore || (panelEl && active && panelEl.contains(active))) {
+      this.panelToggleBtn()?.nativeElement?.focus();
+    }
+  }
+
+  /**
+   * Options available in the MultiSelect layer visibility control.
+   */
+  public readonly layerOptions = computed(() => [
+    {
+      label: this.translate.instant('Boundary'),
+      value: 'boundary',
+      disabled: this.isBoundaryToggleDisabled(),
+    },
+    {
+      label: this.translate.instant('Zones'),
+      value: 'zones',
+      disabled: this.isZoneToggleDisabled(),
+    },
+    {
+      label: this.translate.instant('Planting Rows'),
+      value: 'rows',
+      disabled: this.isRowToggleDisabled(),
+    },
+  ]);
+
+  /**
+   * Currently active selected layer values for the MultiSelect control.
+   */
+  public readonly selectedLayers = computed(() => {
+    const list: string[] = [];
+    if (this.showBoundaryLayer()) {
+      list.push('boundary');
+    }
+    if (this.showZonesLayer()) {
+      list.push('zones');
+    }
+    if (this.showRowsLayer()) {
+      list.push('rows');
+    }
+    return list;
+  });
+
+  /**
+   * Handles layer selection changes from the MultiSelect component.
+   *
+   * @param {string[]} values - Array of selected layer values.
+   */
+  public onSelectedLayersChange(values: string[]): void {
+    const nextBoundary = values.includes('boundary') || this.isBoundaryToggleDisabled();
+    const nextZones = values.includes('zones') || this.isZoneToggleDisabled();
+    const nextRows = values.includes('rows') || this.isRowToggleDisabled();
+
+    if (this.showBoundaryLayer() !== nextBoundary) {
+      this.boundaryLayerToggle.emit();
+    }
+    if (this.showZonesLayer() !== nextZones) {
+      this.zonesLayerToggle.emit();
+    }
+    if (this.showRowsLayer() !== nextRows) {
+      this.rowsLayerToggle.emit();
+    }
+    this.clearHighlight();
+  }
+
+  /**
+   * Handles user click on boundary layer toggle button.
+   *
+   * @param {Event} [event] - Optional mouse or keyboard event.
+   */
+  public onBoundaryToggleClick(event?: Event): void {
+    event?.stopPropagation();
+    if (this.isBoundaryToggleDisabled()) {
+      return;
+    }
+    this.boundaryLayerToggle.emit();
+  }
+
+  /**
+   * Handles user click on zones layer toggle button.
+   *
+   * @param {Event} [event] - Optional mouse or keyboard event.
+   */
+  public onZonesToggleClick(event?: Event): void {
+    event?.stopPropagation();
+    if (this.isZoneToggleDisabled()) {
+      return;
+    }
+    this.zonesLayerToggle.emit();
+  }
+
+  /**
+   * Handles user click on planting rows layer toggle button.
+   *
+   * @param {Event} [event] - Optional mouse or keyboard event.
+   */
+  public onRowsToggleClick(event?: Event): void {
+    event?.stopPropagation();
+    if (this.isRowToggleDisabled()) {
+      return;
+    }
+    this.rowsLayerToggle.emit();
+  }
+
+  /**
+   * Handles user click on map legend toggle button.
+   *
+   * @param {Event} [event] - Optional mouse or keyboard event.
+   */
+  public onLegendToggleClick(event?: Event): void {
+    event?.stopPropagation();
+    const nextState = !this.isLegendOpen();
+    this.isLegendOpen.set(nextState);
+    if (!nextState) {
+      this.restoreLegendFocusIfInside();
+    }
+  }
+
+  private restoreLegendFocusIfInside(): void {
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    const legendEl = this.legendPanel()?.nativeElement;
+    if (legendEl && active && legendEl.contains(active)) {
+      this.legendToggleBtn()?.nativeElement?.focus();
+    }
   }
 
   /**
@@ -798,7 +1267,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    */
   togglePanel(): void {
     if (this.isPanelOpen()) {
-      this.closePanel();
+      this.closePanel(true);
     } else {
       this.openPanel();
     }
@@ -831,16 +1300,29 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Handles Escape key press to close the side panel and restore focus to toggle button.
+   * Handles Escape key press with deterministic overlay priority:
+   * legend -> privacy notice dialog -> side panel.
    *
    * @param {Event} event - Keyboard event.
    */
   @HostListener('keydown.escape', ['$event'])
   handleEscapeKey(event: Event): void {
+    if (this.isLegendOpen()) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.onLegendToggleClick();
+      return;
+    }
+    if (this.showTilePrivacyNotice()) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.cancelTilePrivacy();
+      return;
+    }
     if (this.isPanelOpen()) {
       event.preventDefault();
       event.stopPropagation();
-      this.closePanel();
+      this.closePanel(true);
     }
   }
 
@@ -863,6 +1345,12 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
 
     if (!this.isDataReady()) {
+      return;
+    }
+
+    this.mapInstance.updateSize();
+    const size = this.mapInstance.getSize();
+    if (!size || size[0] <= 0 || size[1] <= 0) {
       return;
     }
 
@@ -954,48 +1442,150 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Toggles the OpenTopoMap raster base tile layer.
-   * If the user has not yet consented to the privacy disclosure, opens the privacy notice dialog.
+   * Toggles the MapTiler Satellite raster base tile layer.
+   * Ensures local runtime configuration is settled; when key configuration is absent/invalid/error,
+   * displays the non-blocking configuration banner with Retry while keeping tiles OFF and vector tools active.
+   * When configured without prior session consent, opens the privacy notice dialog.
    *
-   * @returns {void}
+   * @returns {Promise<void> | void} Promise if waiting on initial config settlement, otherwise void.
    */
-  toggleTiles(): void {
+  toggleTiles(): Promise<void> | void {
+    if (this.isDestroyed) {
+      return;
+    }
     if (this.isTilesEnabled()) {
       this.isTilesEnabled.set(false);
+      this.verifiedSatelliteAttribution.set([]);
       this.updateTileLayer(false);
+      return;
+    }
+    const state = this.mapConfigService.configState();
+    if (state === 'idle' || state === 'loading') {
+      return this.completeToggleAfterConfigLoad();
+    }
+    this.applyEnableTileBranch(state);
+  }
+
+  /**
+   * Awaits single-flight runtime config loading before evaluating consent or configuration error UX.
+   *
+   * @returns {Promise<void>} Resolves once the toggle branch has settled.
+   */
+  private async completeToggleAfterConfigLoad(): Promise<void> {
+    const snapshot = await this.mapConfigService.ensureLoaded();
+    if (this.isDestroyed || this.isTilesEnabled()) {
+      return;
+    }
+    this.applyEnableTileBranch(snapshot.state);
+  }
+
+  /**
+   * Evaluates whether satellite basemap activation may proceed to consent/tiles or show config status.
+   *
+   * @param {MapConfigState} state - Resolved MapConfigService state.
+   */
+  private applyEnableTileBranch(state: MapConfigState): void {
+    if (state !== 'loaded' || !this.mapConfigService.isKeyConfigured()) {
+      this.showTilePrivacyNotice.set(false);
+      this.isTilesEnabled.set(false);
+      this.showTileConfigBanner.set(true);
+      return;
+    }
+    this.showTileConfigBanner.set(false);
+    if (this.hasConsentedMaptilerSatellite()) {
+      this.isTilesEnabled.set(true);
+      this.updateTileLayer(true);
     } else {
-      if (this.hasConsentedTilePrivacy()) {
-        this.isTilesEnabled.set(true);
-        this.updateTileLayer(true);
-      } else {
-        this.showTilePrivacyNotice.set(true);
-      }
+      this.showTilePrivacyNotice.set(true);
     }
   }
 
   /**
-   * Confirms the base map privacy notice, records session consent, and enables the tile layer.
+   * Reloads local runtime map configuration explicitly on user retry without auto-enabling tiles.
    *
-   * @returns {void}
+   * @returns {Promise<void>} Resolves once reload completes or component is destroyed.
+   */
+  async retryMapConfig(): Promise<void> {
+    if (this.isDestroyed) {
+      return;
+    }
+    const snapshot = await this.mapConfigService.reload();
+    if (this.isDestroyed) {
+      return;
+    }
+    this.showTileConfigBanner.set(snapshot.state !== 'loaded');
+  }
+
+  /**
+   * Confirms the base map privacy notice, records maptiler-satellite-v1 session consent,
+   * and enables the satellite tile layer when a valid API key is loaded.
    */
   confirmTilePrivacy(): void {
-    this.hasConsentedTilePrivacy.set(true);
+    if (this.isDestroyed || !this.mapConfigService.isKeyConfigured()) {
+      this.hasConsentedMaptilerSatellite.set(false);
+      this.showTilePrivacyNotice.set(false);
+      this.isTilesEnabled.set(false);
+      this.showTileConfigBanner.set(true);
+      this.tileToggleBtn()?.nativeElement?.focus();
+      return;
+    }
+    this.showTileConfigBanner.set(false);
+    this.tileError.set(false);
+    this.hasConsentedMaptilerSatellite.set(true);
     this.showTilePrivacyNotice.set(false);
     this.isTilesEnabled.set(true);
     this.updateTileLayer(true);
+    this.tileToggleBtn()?.nativeElement?.focus();
+  }
+
+  /**
+   * Handles visibility changes from the base map privacy notice dialog (e.g. Escape or close icon).
+   *
+   * @param {boolean} visible - Whether the dialog is visible.
+   */
+  onTilePrivacyVisibleChange(visible: boolean): void {
+    if (!visible) {
+      this.cancelTilePrivacy();
+    } else if (!this.isDestroyed) {
+      this.showTilePrivacyNotice.set(true);
+    }
+  }
+
+  /**
+   * Handles PrimeNG dialog onHide idempotently without stealing focus if already dismissed or revoked.
+   */
+  onTilePrivacyDialogHide(): void {
+    if (!this.showTilePrivacyNotice()) {
+      return;
+    }
+    this.cancelTilePrivacy();
   }
 
   /**
    * Cancels or dismisses the base map privacy notice without enabling tiles.
-   *
-   * @returns {void}
+   * Restores keyboard focus to the base map trigger button.
    */
   cancelTilePrivacy(): void {
     this.showTilePrivacyNotice.set(false);
-    if (!this.hasConsentedTilePrivacy()) {
+    if (!this.hasConsentedMaptilerSatellite()) {
       this.isTilesEnabled.set(false);
+      this.verifiedSatelliteAttribution.set([]);
       this.updateTileLayer(false);
     }
+    this.tileToggleBtn()?.nativeElement?.focus();
+  }
+
+  /**
+   * Revokes MapTiler satellite session consent, closes any open privacy dialog, disables tiles,
+   * clears attribution, and cancels all pending metadata, probe, and tile requests.
+   */
+  private revokeSatelliteConsentAndCleanup(): void {
+    this.hasConsentedMaptilerSatellite.set(false);
+    this.showTilePrivacyNotice.set(false);
+    this.isTilesEnabled.set(false);
+    this.tileError.set(false);
+    this.verifiedSatelliteAttribution.set([]);
+    this.cleanupTileResources();
   }
 
   /**
@@ -1122,7 +1712,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    * If polygon is empty, activates the dedicated keyboard editing buffer without injecting dummy coordinates.
    */
   addVertexToSelectedRing(): void {
-    if (this.readOnly()) {
+    if (this.readOnly() || this.entityType() === 'row') {
       return;
     }
     const current = this.coordinates();
@@ -1155,7 +1745,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    * @param {boolean} isHole - Whether the ring is an interior exclusion hole.
    */
   startKeyboardRing(ringIndex: number, isHole: boolean): void {
-    if (this.readOnly()) {
+    if (this.readOnly() || this.entityType() === 'row') {
       return;
     }
     const coords = this.coordinates();
@@ -1175,7 +1765,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    * Adds a new vertex entry to the uncommitted keyboard buffer.
    */
   addBufferVertex(): void {
-    if (this.readOnly()) {
+    if (this.readOnly() || this.entityType() === 'row') {
       return;
     }
     const buf = this.keyboardBuffer();
@@ -1204,7 +1794,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    * @param {Event} event - HTML input change event.
    */
   updateBufferVertexCoordinate(vertexIndex: number, coordIndex: 0 | 1, event: Event): void {
-    if (this.readOnly()) {
+    if (this.readOnly() || this.entityType() === 'row') {
       return;
     }
     const buf = this.keyboardBuffer();
@@ -1238,7 +1828,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    * @param {number} vertexIndex - Index to remove.
    */
   removeBufferVertex(vertexIndex: number): void {
-    if (this.readOnly()) {
+    if (this.readOnly() || this.entityType() === 'row') {
       return;
     }
     const buf = this.keyboardBuffer();
@@ -1257,7 +1847,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    * Validates and commits the keyboard buffer to canonical polygon coordinates.
    */
   commitKeyboardBuffer(): void {
-    if (this.readOnly()) {
+    if (this.readOnly() || this.entityType() === 'row') {
       return;
     }
     const buf = this.keyboardBuffer();
@@ -1267,9 +1857,15 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
     const valResult = validateLinearRing(buf.vertices, buf.isHole);
     if (!valResult.isValid) {
+      const holeNumber = buf.ringIndex > 0 ? buf.ringIndex : Math.max(1, this.coordinates().length);
+      const formattedErrors = buf.isHole
+        ? valResult.errors.map((err) =>
+            /^Hole\s*#\d+:/i.test(err) ? err : `Hole #${holeNumber}: ${err}`,
+          )
+        : valResult.errors;
       this.keyboardBuffer.set({
         ...buf,
-        errors: valResult.errors,
+        errors: formattedErrors,
       });
       return;
     }
@@ -1297,7 +1893,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    * Cancels and discards the keyboard buffer without making any modifications.
    */
   cancelKeyboardBuffer(): void {
-    if (this.readOnly()) {
+    if (this.readOnly() || this.entityType() === 'row') {
       return;
     }
     this.keyboardBuffer.set(null);
@@ -1309,7 +1905,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    * @param {number} vertexIndex - Index of vertex to remove.
    */
   removeVertex(vertexIndex: number): void {
-    if (this.readOnly()) {
+    if (this.readOnly() || this.entityType() === 'row') {
       return;
     }
     const nextCoords = deepCloneCoordinates(this.coordinates());
@@ -1359,38 +1955,333 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       return;
     }
 
-    this.backgroundSource = new VectorSource();
-    this.backgroundLayer = new VectorLayer({
-      source: this.backgroundSource,
+    this.backgroundBoundarySource = new VectorSource();
+    this.backgroundBoundaryLayer = new VectorLayer({
+      source: this.backgroundBoundarySource,
+      style: (feature) => {
+        const isHovered = this.currentHoverWinner?.type === 'boundary';
+        const geom = feature.getGeometry();
+        if (geom instanceof Polygon) {
+          const rings = geom.getLinearRings();
+          if (rings.length === 0) {
+            return [];
+          }
+          const styles: Style[] = [
+            new Style({
+              fill: new Fill({
+                color: 'rgba(21, 128, 61, 0.05)',
+              }),
+            }),
+          ];
+          if (!isHovered) {
+            styles.push(
+              new Style({
+                geometry: new LineString(rings[0].getCoordinates()),
+                stroke: new Stroke({
+                  color: '#15803d',
+                  width: 2,
+                }),
+              }),
+            );
+          }
+          for (let i = 1; i < rings.length; i++) {
+            styles.push(
+              new Style({
+                geometry: new Polygon([rings[i].getCoordinates()]),
+                fill: new Fill({
+                  color: 'rgba(255, 255, 255, 0.55)',
+                }),
+              }),
+            );
+            if (!isHovered) {
+              styles.push(
+                new Style({
+                  geometry: new LineString(rings[i].getCoordinates()),
+                  stroke: new Stroke({
+                    color: '#15803d',
+                    width: 2,
+                    lineDash: [4, 4],
+                  }),
+                }),
+              );
+            }
+          }
+          return styles;
+        }
+        if (isHovered) {
+          return new Style({
+            fill: new Fill({ color: 'rgba(21, 128, 61, 0.05)' }),
+          });
+        }
+        return new Style({
+          fill: new Fill({ color: 'rgba(21, 128, 61, 0.05)' }),
+          stroke: new Stroke({ color: '#15803d', width: 2 }),
+        });
+      },
+    });
+
+    this.backgroundZoneSource = new VectorSource();
+    this.backgroundZoneLayer = new VectorLayer({
+      source: this.backgroundZoneSource,
       style: new Style({
         fill: new Fill({
-          color: 'rgba(100, 116, 139, 0.08)',
+          color: 'rgba(22, 163, 74, 0.05)',
         }),
         stroke: new Stroke({
-          color: '#64748b',
+          color: '#16a34a',
           width: 2,
           lineDash: [4, 4],
         }),
       }),
     });
 
+    this.completeZonesSource = new VectorSource();
+    this.completeZonesLayer = new VectorLayer({
+      source: this.completeZonesSource,
+      style: (feature) => {
+        const id = feature.getId() ?? feature.get('id');
+        const isHovered =
+          this.currentHoverWinner?.type === 'zone' &&
+          (id === this.currentHoverWinner.id || feature === this.currentHoverWinner.feature);
+        const isSelected = Boolean(this.selectedZoneId() && id === this.selectedZoneId());
+
+        const geom = feature.getGeometry();
+        if (geom instanceof Polygon) {
+          const rings = geom.getLinearRings();
+          if (rings.length > 1) {
+            const styles: Style[] = [];
+            const fillColor = isSelected ? 'rgba(245, 158, 11, 0.2)' : 'rgba(22, 163, 74, 0.12)';
+            styles.push(new Style({ fill: new Fill({ color: fillColor }) }));
+            if (!isHovered) {
+              if (isSelected) {
+                styles.push(
+                  new Style({
+                    geometry: new LineString(rings[0].getCoordinates()),
+                    stroke: new Stroke({ color: '#ffffff', width: 5.5 }),
+                  }),
+                  new Style({
+                    geometry: new LineString(rings[0].getCoordinates()),
+                    stroke: new Stroke({ color: '#f59e0b', width: 3.5 }),
+                  }),
+                );
+              } else {
+                styles.push(
+                  new Style({
+                    geometry: new LineString(rings[0].getCoordinates()),
+                    stroke: new Stroke({ color: '#16a34a', width: 2 }),
+                  }),
+                );
+              }
+            }
+            for (let i = 1; i < rings.length; i++) {
+              styles.push(
+                new Style({
+                  geometry: new Polygon([rings[i].getCoordinates()]),
+                  fill: new Fill({ color: 'rgba(255, 255, 255, 0.55)' }),
+                }),
+              );
+              if (!isHovered) {
+                styles.push(
+                  new Style({
+                    geometry: new LineString(rings[i].getCoordinates()),
+                    stroke: new Stroke({
+                      color: isSelected ? '#f59e0b' : '#16a34a',
+                      width: 2,
+                      lineDash: [4, 4],
+                    }),
+                  }),
+                );
+              }
+            }
+            return styles;
+          }
+        }
+
+        if (isSelected) {
+          if (isHovered) {
+            return new Style({
+              fill: new Fill({
+                color: 'rgba(245, 158, 11, 0.2)',
+              }),
+            });
+          }
+          return [
+            new Style({
+              stroke: new Stroke({
+                color: '#ffffff',
+                width: 5.5,
+              }),
+            }),
+            new Style({
+              fill: new Fill({
+                color: 'rgba(245, 158, 11, 0.2)',
+              }),
+              stroke: new Stroke({
+                color: '#f59e0b',
+                width: 3.5,
+              }),
+            }),
+          ];
+        }
+        if (isHovered) {
+          return new Style({
+            fill: new Fill({
+              color: 'rgba(22, 163, 74, 0.12)',
+            }),
+          });
+        }
+        return new Style({
+          fill: new Fill({
+            color: 'rgba(22, 163, 74, 0.12)',
+          }),
+          stroke: new Stroke({
+            color: '#16a34a',
+            width: 2,
+          }),
+        });
+      },
+    });
+
     this.vectorSource = new VectorSource();
     this.vectorLayer = new VectorLayer({
       source: this.vectorSource,
-      style: new Style({
-        fill: new Fill({
-          color: 'rgba(59, 130, 246, 0.25)', // Primary translucent fill
-        }),
-        stroke: new Stroke({
-          color: '#2563eb', // Primary solid border
-          width: 2.5,
-        }),
-        image: new CircleStyle({
-          radius: 5,
-          fill: new Fill({ color: '#2563eb' }),
-          stroke: new Stroke({ color: '#ffffff', width: 2 }),
-        }),
-      }),
+      style: (feature) => {
+        const geom = feature.getGeometry();
+        if (!(geom instanceof Polygon)) {
+          return [];
+        }
+        const rings = geom.getLinearRings();
+        if (rings.length === 0) {
+          return [];
+        }
+
+        const isZone = this.entityType() === 'zone' || Boolean(this.selectedZoneId());
+        const isEditMode = this.mode() !== 'view' && !this.readOnly();
+        const styles: Style[] = [];
+
+        if (isZone) {
+          const isHovered =
+            this.currentHoverWinner?.type === 'zone' &&
+            (this.selectedZoneId() === this.currentHoverWinner.id ||
+              feature === this.currentHoverWinner.feature);
+          styles.push(
+            new Style({
+              fill: new Fill({
+                color: 'rgba(245, 158, 11, 0.2)',
+              }),
+            }),
+          );
+          if (!isHovered) {
+            styles.push(
+              new Style({
+                geometry: new LineString(rings[0].getCoordinates()),
+                stroke: new Stroke({
+                  color: '#ffffff',
+                  width: 5.5,
+                }),
+              }),
+              new Style({
+                geometry: new LineString(rings[0].getCoordinates()),
+                stroke: new Stroke({
+                  color: '#f59e0b',
+                  width: 3.5,
+                }),
+              }),
+            );
+            for (let i = 1; i < rings.length; i++) {
+              styles.push(
+                new Style({
+                  geometry: new LineString(rings[i].getCoordinates()),
+                  stroke: new Stroke({
+                    color: '#f59e0b',
+                    width: 2,
+                    lineDash: [4, 4],
+                  }),
+                }),
+              );
+            }
+          }
+        } else {
+          const isHovered = this.currentHoverWinner?.type === 'boundary';
+          styles.push(
+            new Style({
+              fill: new Fill({
+                color: 'rgba(21, 128, 61, 0.15)',
+              }),
+            }),
+          );
+          if (!isHovered) {
+            styles.push(
+              new Style({
+                geometry: new LineString(rings[0].getCoordinates()),
+                stroke: new Stroke({
+                  color: '#ffffff',
+                  width: 5,
+                }),
+              }),
+              new Style({
+                geometry: new LineString(rings[0].getCoordinates()),
+                stroke: new Stroke({
+                  color: '#15803d',
+                  width: 3,
+                }),
+              }),
+            );
+          }
+          for (let i = 1; i < rings.length; i++) {
+            styles.push(
+              new Style({
+                geometry: new Polygon([rings[i].getCoordinates()]),
+                fill: new Fill({
+                  color: 'rgba(255, 255, 255, 0.55)',
+                }),
+              }),
+            );
+            if (!isHovered) {
+              styles.push(
+                new Style({
+                  geometry: new LineString(rings[i].getCoordinates()),
+                  stroke: new Stroke({
+                    color: 'rgba(255, 255, 255, 0.8)',
+                    width: 3,
+                    lineDash: [4, 4],
+                  }),
+                }),
+                new Style({
+                  geometry: new LineString(rings[i].getCoordinates()),
+                  stroke: new Stroke({
+                    color: '#15803d',
+                    width: 2,
+                    lineDash: [4, 4],
+                  }),
+                }),
+              );
+            }
+          }
+        }
+
+        // Active vertex handles: ONLY when in edit/modify/draw mode, NOT in view mode
+        if (isEditMode) {
+          styles.push(
+            new Style({
+              geometry: (f) => {
+                const g = f.getGeometry();
+                if (g instanceof Polygon) {
+                  return new MultiPoint(g.getCoordinates().flat());
+                }
+                return undefined;
+              },
+              image: new CircleStyle({
+                radius: 5,
+                fill: new Fill({ color: '#15803d' }),
+                stroke: new Stroke({ color: '#ffffff', width: 2 }),
+              }),
+            }),
+          );
+        }
+
+        return styles;
+      },
     });
 
     this.highlightSource = new VectorSource();
@@ -1404,10 +2295,25 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       }),
     });
 
+    this.hoverHighlightSource = new VectorSource();
+    this.hoverHighlightLayer = new VectorLayer({
+      source: this.hoverHighlightSource,
+      style: new Style({
+        stroke: new Stroke({
+          color: '#f97316', // Tailwind orange-500
+          width: 3.5,
+        }),
+      }),
+      zIndex: 100,
+    });
+
     const layers = [];
-    layers.push(this.backgroundLayer);
+    layers.push(this.backgroundBoundaryLayer);
+    layers.push(this.backgroundZoneLayer);
+    layers.push(this.completeZonesLayer);
     layers.push(this.vectorLayer);
     layers.push(this.highlightLayer);
+    layers.push(this.hoverHighlightLayer);
 
     this.mapInstance = new Map({
       target: container,
@@ -1419,8 +2325,27 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       controls: [], // We provide fully accessible custom controls
     });
 
+    // Apply unified initial visibility pipeline
+    this.backgroundBoundaryLayer.setVisible(this.showBoundaryLayer());
+    this.backgroundZoneLayer.setVisible(this.showZonesLayer());
+    this.completeZonesLayer.setVisible(this.showZonesLayer());
+    this.vectorLayer.setVisible(this.effectivePolygonVisibility());
+    this.highlightLayer.setVisible(this.effectivePolygonVisibility());
+    this.rowLineController.setRowsVisibility(this.effectiveRowsVisibility());
+
     this.pointerDragKey = this.mapInstance.on('pointerdrag', () => {
       this.userHasInteracted = true;
+    });
+
+    this.moveStartKey = this.mapInstance.on('movestart', () => {
+      if (this.mapInstance?.getView().getInteracting() === true) {
+        this.userHasInteracted = true;
+      }
+      this.clearHighlight();
+    });
+
+    this.pointerMoveKey = this.mapInstance.on('pointermove', (evt) => {
+      this.handleMapPointerMove(evt);
     });
 
     const viewport = this.mapInstance.getViewport();
@@ -1431,34 +2356,35 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.viewportPointerDownHandler = () => {
         this.userHasInteracted = true;
       };
+      this.viewportPointerLeaveHandler = () => {
+        this.clearHighlight();
+      };
       this.viewportKeyDownHandler = () => {
         this.userHasInteracted = true;
       };
       viewport.addEventListener('wheel', this.viewportWheelHandler, { passive: true });
       viewport.addEventListener('pointerdown', this.viewportPointerDownHandler, { passive: true });
+      viewport.addEventListener('pointerleave', this.viewportPointerLeaveHandler);
       viewport.addEventListener('keydown', this.viewportKeyDownHandler, { passive: true });
     }
 
     this.singleClickKey = this.mapInstance.on('singleclick', (evt) => {
-      if (this.entityType() === 'row') {
-        this.rowLineController.handleMapClick(evt);
-        return;
-      }
-      if (this.readOnly()) {
-        return;
-      }
-      const currentMode = this.mode();
-      if (currentMode !== 'view') {
-        return;
-      }
       if (this.keyboardBuffer() !== null) {
         return;
       }
-      if (!this.mapInstance || !this.vectorLayer) {
+      if (this.activeDrawInteraction) {
         return;
       }
-      const currentCoords = this.coordinates();
-      if (!currentCoords || currentCoords.length === 0) {
+      if (!this.mapInstance) {
+        return;
+      }
+
+      if (this.entityType() === 'row' && this.rowMode() !== 'view') {
+        this.rowLineController.handleMapClick(evt);
+        return;
+      }
+
+      if (this.mode() !== 'view' && this.mode() !== 'modify') {
         return;
       }
 
@@ -1468,46 +2394,107 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         return;
       }
 
-      let nearestRingIndex: number | null = null;
-      let minDistance = Infinity;
+      // Priority 1: In view mode, Planting Row always wins over all other features and rings
+      const topHit = this.mode() === 'view' ? this.findTopFeatureAtPixel(pixel) : null;
+      if (topHit?.type === 'row' && topHit.id) {
+        this.rowSelect.emit(topHit.id);
+        return;
+      }
 
-      this.mapInstance.forEachFeatureAtPixel(
-        pixel,
-        (feature, layer) => {
-          if (layer !== this.vectorLayer) {
-            return undefined;
-          }
-          const geom = feature.getGeometry();
+      let nearestRingIndex: number | null = null;
+      const currentCoords = this.coordinates();
+
+      // Multi-ring polygon inspection and selection (supports both view and modify modes)
+      if (
+        (this.entityType() === 'boundary' || this.entityType() === 'zone') &&
+        this.vectorLayer &&
+        this.vectorLayer.getVisible() &&
+        currentCoords &&
+        currentCoords.length > 1
+      ) {
+        const features = this.vectorSource?.getFeatures();
+        if (features && features.length > 0) {
+          const geom = features[0].getGeometry();
           if (geom instanceof Polygon) {
             const linearRings = geom.getLinearRings();
             const view = this.mapInstance?.getView();
             const resolution = view?.getResolution() ?? 1;
 
-            for (let i = 0; i < linearRings.length; i++) {
+            // 1. Hole-first check (index 1..n): interior containment or edge proximity within 14px
+            let minHoleDistance = Infinity;
+            for (let i = 1; i < linearRings.length; i++) {
               const ring = linearRings[i];
+              const holePoly = new Polygon([ring.getCoordinates()]);
+              if (holePoly.intersectsCoordinate(coord)) {
+                nearestRingIndex = i;
+                break;
+              }
               const closestPoint = ring.getClosestPoint(coord);
-              const dx = coord[0] - closestPoint[0];
-              const dy = coord[1] - closestPoint[1];
-              const distProj = Math.hypot(dx, dy);
+              const distProj = Math.hypot(coord[0] - closestPoint[0], coord[1] - closestPoint[1]);
               const distPx = distProj / resolution;
 
-              if (distPx <= 14 && distPx < minDistance) {
-                minDistance = distPx;
+              if (distPx <= 14 && distPx < minHoleDistance) {
+                minHoleDistance = distPx;
                 nearestRingIndex = i;
               }
             }
-          }
-          return undefined;
-        },
-        {
-          layerFilter: (l) => l === this.vectorLayer,
-          hitTolerance: 14,
-        },
-      );
 
-      if (nearestRingIndex !== null) {
-        this.selectedRingIndex.set(nearestRingIndex);
-        this.isPanelOpen.set(true);
+            // If a hole was not hit, check if click in view mode hit a foreign zone (Priority 2)
+            if (
+              nearestRingIndex === null &&
+              this.mode() === 'view' &&
+              topHit?.type === 'zone' &&
+              topHit.id &&
+              (this.entityType() !== 'zone' || topHit.id !== this.selectedZoneId())
+            ) {
+              this.zoneSelect.emit(topHit.id);
+              return;
+            }
+
+            // 2. Exterior ring check (index 0): edge proximity or containment if no higher-priority feature hit
+            if (nearestRingIndex === null && linearRings.length > 0) {
+              const extRing = linearRings[0];
+              const closestPoint = extRing.getClosestPoint(coord);
+              const distProj = Math.hypot(coord[0] - closestPoint[0], coord[1] - closestPoint[1]);
+              const distPx = distProj / resolution;
+
+              if (distPx <= 14) {
+                nearestRingIndex = 0;
+              } else {
+                const extPoly = new Polygon([extRing.getCoordinates()]);
+                if (extPoly.intersectsCoordinate(coord)) {
+                  if (
+                    !topHit ||
+                    topHit.type === 'boundary' ||
+                    (topHit.type === 'zone' &&
+                      this.entityType() === 'zone' &&
+                      topHit.id === this.selectedZoneId())
+                  ) {
+                    nearestRingIndex = 0;
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        if (nearestRingIndex !== null) {
+          this.selectedRingIndex.set(nearestRingIndex);
+          this.isPanelOpen.set(true);
+          return;
+        }
+      }
+
+      // Unified Multi-Layer Map Selection Fall-Through (view mode only, preserving modify-mode context)
+      if (this.mode() === 'view' && topHit) {
+        if (topHit.type === 'zone' && topHit.id) {
+          this.zoneSelect.emit(topHit.id);
+          return;
+        }
+        if (topHit.type === 'boundary') {
+          this.boundarySelect.emit();
+          return;
+        }
       }
     });
 
@@ -1522,63 +2509,125 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     });
     this.resizeObserver.observe(container);
 
-    if (this.isTilesEnabled()) {
+    if (this.isTilesEnabled() && this.hasConsentedMaptilerSatellite()) {
       this.updateTileLayer(true);
     }
 
+    // Attach row line controller once for ALL initial entities
+    this.rowLineController.attach(this.mapInstance);
+
+    this.renderBackgroundFeatures();
+    this.renderCompleteZones();
+
     if (this.entityType() === 'row') {
-      this.rowLineController.attach(this.mapInstance);
-      this.renderBackgroundFeatures();
+      this.rowLineController.setActive(true);
+      this.rowLineController.updatePageRows(this.pageRows(), this.selectedRowId());
+      this.rowLineController.updateActiveDraft(this.rowLineCoordinates(), this.canonicalVertices());
+      this.rowLineController.updateFarPositions(this.farPositions());
+      const effectiveRowMode = this.readOnly() ? 'view' : this.rowMode();
+      this.rowLineController.setInteractionMode(effectiveRowMode);
       this.tryAuthoritativeFit();
     } else {
-      this.renderBackgroundFeatures();
+      this.rowLineController.setActive(false);
       this.renderPolygonFeature(this.coordinates());
       this.tryAuthoritativeFit();
-      this.updateInteractions(this.mode());
+      if (!this.readOnly()) {
+        this.updateInteractions(this.mode());
+      }
     }
   }
 
   private renderBackgroundFeatures(): void {
-    if (!this.backgroundSource) {
+    this.clearHighlight();
+    if (this.backgroundBoundarySource) {
+      this.backgroundBoundarySource.clear();
+      const bgCoords = this.backgroundCoordinates();
+      if (
+        bgCoords &&
+        isStructurallyValidPolygon(bgCoords) &&
+        bgCoords.length > 0 &&
+        bgCoords[0].length >= 3 &&
+        !hasExtremeWebMercatorCoordinates(bgCoords)
+      ) {
+        const olCoords = bgCoords.map((ring) => ring.map((pt) => fromLonLat(pt)));
+        const polyGeom = new Polygon(olCoords);
+        const feature = new Feature({
+          geometry: polyGeom,
+        });
+        this.backgroundBoundarySource.addFeature(feature);
+      }
+    }
+
+    if (this.backgroundZoneSource) {
+      this.backgroundZoneSource.clear();
+      const zoneCoords = this.backgroundZoneCoordinates();
+      if (
+        zoneCoords &&
+        isStructurallyValidPolygon(zoneCoords) &&
+        zoneCoords.length > 0 &&
+        zoneCoords[0].length >= 3 &&
+        !hasExtremeWebMercatorCoordinates(zoneCoords)
+      ) {
+        const olCoords = zoneCoords.map((ring) => ring.map((pt) => fromLonLat(pt)));
+        const polyGeom = new Polygon(olCoords);
+        const feature = new Feature({
+          geometry: polyGeom,
+        });
+        this.backgroundZoneSource.addFeature(feature);
+      }
+    }
+  }
+
+  /**
+   * Renders additive complete zones collection on the completeZonesSource.
+   * If completeZones is null or empty, the source is cleared.
+   * Features use ZoneDto.id as feature ID and geometry from zone.zonePolygon?.coordinates.
+   *
+   * @returns {void}
+   */
+  private renderCompleteZones(): void {
+    this.clearHighlight();
+    if (!this.completeZonesSource) {
       return;
     }
 
-    this.backgroundSource.clear();
+    this.completeZonesSource.clear();
 
-    const bgCoords = this.backgroundCoordinates();
-    if (
-      bgCoords &&
-      isStructurallyValidPolygon(bgCoords) &&
-      bgCoords.length > 0 &&
-      bgCoords[0].length >= 3 &&
-      !hasExtremeWebMercatorCoordinates(bgCoords)
-    ) {
-      const olCoords = bgCoords.map((ring) => ring.map((pt) => fromLonLat(pt)));
-      const polyGeom = new Polygon(olCoords);
-      const feature = new Feature({
-        geometry: polyGeom,
-      });
-      this.backgroundSource.addFeature(feature);
+    const zones = this.completeZones();
+    if (!zones || zones.length === 0) {
+      return;
     }
 
-    const zoneCoords = this.backgroundZoneCoordinates();
-    if (
-      zoneCoords &&
-      isStructurallyValidPolygon(zoneCoords) &&
-      zoneCoords.length > 0 &&
-      zoneCoords[0].length >= 3 &&
-      !hasExtremeWebMercatorCoordinates(zoneCoords)
-    ) {
-      const olCoords = zoneCoords.map((ring) => ring.map((pt) => fromLonLat(pt)));
+    for (const zone of zones) {
+      if (!zone || typeof zone.id !== 'string') {
+        continue;
+      }
+      const coords = zone.zonePolygon?.coordinates;
+      if (
+        !coords ||
+        !isStructurallyValidPolygon(coords) ||
+        coords.length === 0 ||
+        coords[0].length < 3 ||
+        hasExtremeWebMercatorCoordinates(coords)
+      ) {
+        continue;
+      }
+
+      const olCoords = coords.map((ring) => ring.map((pt) => fromLonLat(pt)));
       const polyGeom = new Polygon(olCoords);
       const feature = new Feature({
         geometry: polyGeom,
+        id: zone.id,
+        zoneCode: zone.zoneCode,
+        zoneName: zone.zoneName,
       });
-      this.backgroundSource.addFeature(feature);
+      feature.setId(zone.id);
+      this.completeZonesSource.addFeature(feature);
     }
   }
 
   private renderPolygonFeature(coordinates: PolygonCoordinates): void {
+    this.clearHighlight();
     if (!this.vectorSource) {
       return;
     }
@@ -1589,7 +2638,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       !isStructurallyValidPolygon(coordinates) ||
       coordinates.length === 0 ||
       coordinates[0].length < 3 ||
-      this.hasExtremeCoordinates()
+      untracked(() => this.hasExtremeCoordinates())
     ) {
       this.projectedBaseline = [];
       this.preEditProjected = [];
@@ -1605,12 +2654,22 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     this.preEditDraft = deepCloneCoordinates(coordinates);
 
     const polyGeom = new Polygon(olCoords);
-    const feature = new Feature({
+    const featureProps: Record<string, unknown> = {
       geometry: polyGeom,
-    });
+    };
+    const zoneId = this.entityType() === 'zone' ? (this.selectedZoneId() ?? undefined) : undefined;
+    if (zoneId) {
+      featureProps['id'] = zoneId;
+    }
+    const feature = new Feature(featureProps);
+    if (zoneId) {
+      feature.setId(zoneId);
+    }
 
     this.vectorSource.addFeature(feature);
-    this.updateHighlightFeature(this.selectedRingIndex());
+    untracked(() => {
+      this.updateHighlightFeature(this.selectedRingIndex());
+    });
   }
 
   private updateHighlightFeature(ringIndex: number | null): void {
@@ -1635,12 +2694,19 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
     const targetRing = linearRings[ringIndex];
     const hlFeature = new Feature({
-      geometry: targetRing.clone(),
+      geometry: new LineString(targetRing.getCoordinates()),
     });
     this.highlightSource.addFeature(hlFeature);
   }
 
+  /**
+   * Removes active polygon draw, modify, and snap interactions from the map instance
+   * and increments the polygon interaction generation token.
+   *
+   * @returns {void}
+   */
   private clearInteractions(): void {
+    this.polygonInteractionGeneration++;
     if (!this.mapInstance) {
       return;
     }
@@ -1658,6 +2724,12 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
   }
 
+  /**
+   * Updates polygon map interactions based on current edit mode and activation state.
+   *
+   * @param {MapInteractionMode} currentMode - Target map interaction mode.
+   * @returns {void}
+   */
   private updateInteractions(currentMode: MapInteractionMode): void {
     if (!this.mapInstance || !this.vectorSource) {
       return;
@@ -1665,19 +2737,31 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
     // Clear existing interactions
     this.clearInteractions();
+    this.clearHighlight();
 
-    if (this.readOnly() || currentMode === 'view') {
+    if (this.readOnly() || this.entityType() === 'row' || currentMode === 'view') {
       return;
     }
 
+    const currentGeneration = this.polygonInteractionGeneration;
+    const currentEntity = this.entityType();
+    const currentEpoch = this.contextEpoch();
+
     if (currentMode === 'draw-exterior') {
-      this.activeDrawInteraction = new Draw({
+      const draw = new Draw({
         source: this.vectorSource,
         type: 'Polygon',
       });
+      this.activeDrawInteraction = draw;
 
-      this.activeDrawInteraction.on('drawend', (evt: DrawEvent) => {
-        if (this.readOnly()) {
+      draw.on('drawend', (evt: DrawEvent) => {
+        if (
+          this.readOnly() ||
+          this.polygonInteractionGeneration !== currentGeneration ||
+          this.activeDrawInteraction !== draw ||
+          this.entityType() !== currentEntity ||
+          this.contextEpoch() !== currentEpoch
+        ) {
           return;
         }
         const feature = evt.feature;
@@ -1708,12 +2792,19 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.mapInstance.addInteraction(this.activeDrawInteraction);
     } else if (currentMode === 'draw-hole') {
       // Drawing interior exclusion hole
-      this.activeDrawInteraction = new Draw({
+      const draw = new Draw({
         type: 'Polygon',
       });
+      this.activeDrawInteraction = draw;
 
-      this.activeDrawInteraction.on('drawend', (evt: DrawEvent) => {
-        if (this.readOnly()) {
+      draw.on('drawend', (evt: DrawEvent) => {
+        if (
+          this.readOnly() ||
+          this.polygonInteractionGeneration !== currentGeneration ||
+          this.activeDrawInteraction !== draw ||
+          this.entityType() !== currentEntity ||
+          this.contextEpoch() !== currentEpoch
+        ) {
           return;
         }
         const feature = evt.feature;
@@ -1745,11 +2836,28 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
       this.mapInstance.addInteraction(this.activeDrawInteraction);
     } else if (currentMode === 'modify') {
-      this.activeModifyInteraction = new Modify({
+      const modify = new Modify({
         source: this.vectorSource,
+        style: new Style({
+          image: new CircleStyle({
+            radius: 6,
+            fill: new Fill({ color: '#f59e0b' }),
+            stroke: new Stroke({ color: '#ffffff', width: 2 }),
+          }),
+        }),
       });
+      this.activeModifyInteraction = modify;
 
-      this.activeModifyInteraction.on('modifystart', () => {
+      modify.on('modifystart', () => {
+        if (
+          this.readOnly() ||
+          this.polygonInteractionGeneration !== currentGeneration ||
+          this.activeModifyInteraction !== modify ||
+          this.entityType() !== currentEntity ||
+          this.contextEpoch() !== currentEpoch
+        ) {
+          return;
+        }
         this.preEditDraft = deepCloneCoordinates(this.coordinates());
         const features = this.vectorSource?.getFeatures();
         if (features && features.length > 0) {
@@ -1762,8 +2870,14 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         }
       });
 
-      this.activeModifyInteraction.on('modifyend', () => {
-        if (this.readOnly()) {
+      modify.on('modifyend', () => {
+        if (
+          this.readOnly() ||
+          this.polygonInteractionGeneration !== currentGeneration ||
+          this.activeModifyInteraction !== modify ||
+          this.entityType() !== currentEntity ||
+          this.contextEpoch() !== currentEpoch
+        ) {
           return;
         }
         const features = this.vectorSource?.getFeatures();
@@ -1839,9 +2953,14 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    *
    * @param {ActiveTileLoad} load - The active tile load record to settle.
    * @param {boolean} markError - True to transition tile to ERROR state; false to transition to EMPTY state.
+   * @param {boolean} [forceErrorState=false] - Force ERROR even if OpenLayers marked LOADED before dimension rejection.
    * @returns {void}
    */
-  private settleAndDisposeTileLoad(load: ActiveTileLoad, markError: boolean): void {
+  private settleAndDisposeTileLoad(
+    load: ActiveTileLoad,
+    markError: boolean,
+    forceErrorState = false,
+  ): void {
     try {
       load.controller.abort();
     } catch {
@@ -1849,7 +2968,10 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
 
     if (markError) {
-      if (load.tile.getState() !== TileState.LOADED && load.tile.getState() !== TileState.ERROR) {
+      if (
+        forceErrorState ||
+        (load.tile.getState() !== TileState.LOADED && load.tile.getState() !== TileState.ERROR)
+      ) {
         load.tile.setState(TileState.ERROR);
       }
     } else {
@@ -1895,14 +3017,49 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Cleans up all tile loaders, settles pending tiles to EMPTY via OpenLayers public API,
+   * Aborts and clears any active TileJSON tileSize probe image, listeners, and Object URL.
+   */
+  private cleanupActiveProbe(): void {
+    if (this.activeProbeImage) {
+      if (this.activeProbeLoadListener) {
+        this.activeProbeImage.removeEventListener('load', this.activeProbeLoadListener);
+        this.activeProbeLoadListener = null;
+      }
+      if (this.activeProbeErrorListener) {
+        this.activeProbeImage.removeEventListener('error', this.activeProbeErrorListener);
+        this.activeProbeErrorListener = null;
+      }
+      this.activeProbeImage.src = '';
+      this.activeProbeImage = null;
+    }
+
+    if (this.activeProbeObjectUrl) {
+      try {
+        URL.revokeObjectURL(this.activeProbeObjectUrl);
+      } catch {
+        // Ignore revocation errors
+      }
+      this.activeProbeObjectUrl = null;
+    }
+  }
+
+  /**
+   * Cleans up all tile metadata/probe/tile loaders, settles pending tiles to EMPTY via OpenLayers public API,
    * revokes active object URLs, detaches image event listeners, unlistens source error events,
    * and detaches the tile layer by exact reference without disturbing vector layers.
-   *
-   * @returns {void}
    */
   private cleanupTileResources(): void {
     this.tileGeneration++;
+
+    if (this.activeMetadataController) {
+      try {
+        this.activeMetadataController.abort();
+      } catch {
+        // Ignore abort errors
+      }
+      this.activeMetadataController = null;
+    }
+    this.cleanupActiveProbe();
 
     if (this.tileSourceErrorKey) {
       unByKey(this.tileSourceErrorKey);
@@ -1933,119 +3090,320 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Validates that a tile request URL strictly matches the approved OpenTopoMap HTTPS endpoint.
-   * Ensures protocol is https:, hostname is strictly a.tile.opentopomap.org, standard port (empty or 443),
-   * no credentials/username/password, and pathname strictly follows the numeric /{z}/{x}/{y}.png pattern.
+   * Returns true when the given tile generation remains active, un-destroyed, consented, and bound to apiKey.
    *
-   * @param {string} src - The URL string to validate.
-   * @returns {boolean} True if the URL is valid and approved; false otherwise.
+   * @param {number} generation - Captured tile generation counter.
+   * @param {string} apiKey - Captured MapTiler API key.
+   * @returns {boolean} True when async tile work belongs to the live layer generation.
    */
-  private isValidOpenTopoMapUrl(src: string): boolean {
-    try {
-      const parsed = new URL(src);
-      if (parsed.protocol !== 'https:') {
-        return false;
+  private isActiveTileGeneration(generation: number, apiKey: string): boolean {
+    return (
+      !this.isDestroyed &&
+      this.tileGeneration === generation &&
+      this.isTilesEnabled() &&
+      this.hasConsentedMaptilerSatellite() &&
+      this.mapConfigService.configState() === 'loaded' &&
+      this.mapConfigService.apiKey() === apiKey
+    );
+  }
+
+  /**
+   * Checks whether an unknown error represents an intentional AbortError cancellation.
+   *
+   * @param {unknown} err - Caught rejection value.
+   * @returns {boolean} True when err is an AbortError.
+   */
+  private isAbortError(err: unknown): boolean {
+    return (
+      (err instanceof DOMException && err.name === 'AbortError') ||
+      (err instanceof Error && err.name === 'AbortError')
+    );
+  }
+
+  /**
+   * Disposes and transitions a non-started OpenLayers tile safely to EMPTY without throwing.
+   *
+   * @param {unknown} tile - Candidate OpenLayers tile instance.
+   */
+  private disposeUnloadedTileToEmpty(tile: unknown): void {
+    if (
+      tile instanceof ImageTile &&
+      tile.getState() !== TileState.LOADED &&
+      tile.getState() !== TileState.ERROR
+    ) {
+      if (typeof tile.dispose === 'function') {
+        try {
+          tile.dispose();
+        } catch {
+          // Ignore dispose errors
+        }
       }
-      if (parsed.hostname !== 'a.tile.opentopomap.org') {
-        return false;
+      if (tile.getState() !== TileState.EMPTY) {
+        tile.setState(TileState.EMPTY);
       }
-      if (parsed.port !== '' && parsed.port !== '443') {
-        return false;
-      }
-      if (parsed.username !== '' || parsed.password !== '') {
-        return false;
-      }
-      const pathPattern = /^\/\d+\/\d+\/\d+\.png$/;
-      return pathPattern.test(parsed.pathname);
-    } catch {
-      return false;
     }
   }
 
   /**
-   * Updates the tile layer state on the map instance.
-   * When enabled, creates an OpenTopoMap XYZ raster layer with fetch-based AbortController support
-   * and inserts it at index 0 (underneath vector layers).
-   * When disabled, cleanly detaches and disposes the layer.
+   * Probes exactly one root tile (z=minzoom, x=0, y=0) when TileJSON omits tileSize,
+   * decoding the image safely to verify natural square dimensions (256x256 or 512x512).
    *
-   * @param {boolean} enabled - Whether base map tiles should be active.
-   * @returns {void}
+   * @param {ValidatedTileJsonMetadata} metadata - Validated TileJSON metadata.
+   * @param {string} apiKey - Configured MapTiler API key.
+   * @param {number} currentGeneration - Active tile generation counter.
+   * @param {AbortController} controller - Shared cancellable metadata controller.
+   * @returns {Promise<MapTilerTileSize | null | 'aborted'>} Verified tile size, null on fail-closed error, or 'aborted'.
    */
-  private updateTileLayer(enabled: boolean): void {
-    if (!this.mapInstance) {
-      return;
+  private async probeTileDimensions(
+    metadata: ValidatedTileJsonMetadata,
+    apiKey: string,
+    currentGeneration: number,
+    controller: AbortController,
+  ): Promise<MapTilerTileSize | null | 'aborted'> {
+    const probeUrl = buildProbeTileUrl(metadata.tileUrlTemplate, metadata.minzoom);
+    if (
+      !isValidMapTilerTileUrl(
+        probeUrl,
+        apiKey,
+        metadata.minzoom,
+        metadata.maxzoom,
+        metadata.extension,
+      )
+    ) {
+      return null;
     }
 
-    if (!enabled) {
-      this.cleanupTileResources();
-      return;
-    }
-
-    // Prevent duplicate layer attachments
-    if (this.tileLayer && this.mapInstance.getLayers().getArray().includes(this.tileLayer)) {
-      return;
-    }
-
-    // Clean up any existing resources before creating a new generation
-    this.cleanupTileResources();
-
-    const currentGeneration = this.tileGeneration;
-    const opentopoSource = new XYZ({
-      url: 'https://a.tile.opentopomap.org/{z}/{x}/{y}.png',
-      maxZoom: 17,
-      crossOrigin: 'anonymous',
+    const response = await window.fetch(probeUrl, {
+      method: 'GET',
+      signal: controller.signal,
+      credentials: 'omit',
+      mode: 'cors',
+      redirect: 'error',
       referrerPolicy: 'origin',
-      attributions: [
-        'Map data: &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors, <a href="https://viewfinderpanoramas.org/" target="_blank" rel="noopener noreferrer">SRTM</a>',
-        'Map style: &copy; <a href="https://opentopomap.org" target="_blank" rel="noopener noreferrer">OpenTopoMap</a> (<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC-BY-SA</a>)',
-      ],
     });
 
-    this.tileSourceErrorKey = opentopoSource.on('tileloaderror', () => {
-      if (this.tileGeneration === currentGeneration && this.isTilesEnabled()) {
+    if (controller.signal.aborted || !this.isActiveTileGeneration(currentGeneration, apiKey)) {
+      return 'aborted';
+    }
+    if (!response.ok) {
+      return null;
+    }
+
+    const blob = await response.blob();
+    if (controller.signal.aborted || !this.isActiveTileGeneration(currentGeneration, apiKey)) {
+      return 'aborted';
+    }
+
+    const objectUrl = URL.createObjectURL(blob);
+    const img = new Image();
+    this.cleanupActiveProbe();
+    this.activeProbeObjectUrl = objectUrl;
+    this.activeProbeImage = img;
+
+    return new Promise<MapTilerTileSize | null | 'aborted'>((resolve) => {
+      let settled = false;
+      const finish = (result: MapTilerTileSize | null | 'aborted'): void => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        controller.signal.removeEventListener('abort', onAbort);
+        this.cleanupActiveProbe();
+        resolve(result);
+      };
+
+      const onAbort = (): void => {
+        finish('aborted');
+      };
+
+      const onLoad = (): void => {
+        const w = img.naturalWidth;
+        const h = img.naturalHeight;
+        if (w === h && (w === 256 || w === 512)) {
+          finish(w);
+        } else {
+          finish(null);
+        }
+      };
+
+      const onError = (): void => {
+        finish(null);
+      };
+
+      this.activeProbeLoadListener = onLoad;
+      this.activeProbeErrorListener = onError;
+      controller.signal.addEventListener('abort', onAbort, { once: true });
+      img.addEventListener('load', onLoad, { once: true });
+      img.addEventListener('error', onError, { once: true });
+      img.crossOrigin = 'anonymous';
+      img.referrerPolicy = 'origin';
+      img.src = objectUrl;
+    });
+  }
+
+  /**
+   * Fetches and strictly validates MapTiler Satellite-v2 TileJSON metadata and tileSize post-consent,
+   * attaching the XYZ layer only when every check succeeds (fail-closed otherwise).
+   *
+   * @param {number} currentGeneration - Active tile generation counter.
+   * @param {string} apiKey - Validated MapTiler API key.
+   * @returns {Promise<void>} Resolves once metadata verification and attachment settle.
+   */
+  private async loadSatelliteMetadataAndAttachLayer(
+    currentGeneration: number,
+    apiKey: string,
+  ): Promise<void> {
+    const metadataUrl = buildMapTilerMetadataUrl(apiKey);
+    if (!isValidMapTilerMetadataUrl(metadataUrl, apiKey)) {
+      if (this.isActiveTileGeneration(currentGeneration, apiKey)) {
+        this.tileError.set(true);
+      }
+      return;
+    }
+
+    const controller = new AbortController();
+    this.activeMetadataController = controller;
+    const timeoutId = setTimeout(() => {
+      controller.abort();
+    }, MAPTILER_METADATA_TIMEOUT_MS);
+
+    try {
+      const response = await window.fetch(metadataUrl, {
+        method: 'GET',
+        signal: controller.signal,
+        credentials: 'omit',
+        mode: 'cors',
+        redirect: 'error',
+        referrerPolicy: 'origin',
+      });
+
+      if (!this.isActiveTileGeneration(currentGeneration, apiKey)) {
+        return;
+      }
+
+      if (!response.ok) {
+        this.tileError.set(true);
+        return;
+      }
+
+      const rawContentLength = response.headers.get('Content-Length');
+      if (rawContentLength !== null && rawContentLength.trim().length > 0) {
+        const trimmedLen = rawContentLength.trim();
+        if (!/^\d+$/.test(trimmedLen) || Number(trimmedLen) > MAPTILER_METADATA_MAX_CHARS) {
+          this.tileError.set(true);
+          return;
+        }
+      }
+
+      const rawText = await response.text();
+      if (!this.isActiveTileGeneration(currentGeneration, apiKey)) {
+        return;
+      }
+
+      if (rawText.length > MAPTILER_METADATA_MAX_CHARS) {
+        this.tileError.set(true);
+        return;
+      }
+
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawText);
+      } catch {
+        this.tileError.set(true);
+        return;
+      }
+
+      const metadata = validateTileJsonMetadata(parsedJson, apiKey);
+      if (!metadata) {
+        this.tileError.set(true);
+        return;
+      }
+
+      let verifiedTileSize: MapTilerTileSize | null = metadata.tileSize;
+      if (verifiedTileSize === null) {
+        const probed = await this.probeTileDimensions(
+          metadata,
+          apiKey,
+          currentGeneration,
+          controller,
+        );
+        if (!this.isActiveTileGeneration(currentGeneration, apiKey) || probed === 'aborted') {
+          return;
+        }
+        if (probed === null) {
+          this.tileError.set(true);
+          return;
+        }
+        verifiedTileSize = probed;
+      }
+
+      this.attachVerifiedSatelliteLayer(metadata, verifiedTileSize, apiKey, currentGeneration);
+    } catch (err: unknown) {
+      if (
+        !this.isActiveTileGeneration(currentGeneration, apiKey) ||
+        controller.signal.aborted ||
+        this.isAbortError(err)
+      ) {
+        return;
+      }
+      this.tileError.set(true);
+    } finally {
+      clearTimeout(timeoutId);
+      if (this.activeMetadataController === controller) {
+        this.activeMetadataController = null;
+      }
+    }
+  }
+
+  /**
+   * Attaches the verified MapTiler Satellite-v2 XYZ layer at index 0 underneath vector layers
+   * with strict per-tile URL validation, AbortController cancellation, and runtime dimension checks.
+   *
+   * @param {ValidatedTileJsonMetadata} metadata - Validated TileJSON metadata.
+   * @param {MapTilerTileSize} verifiedTileSize - Verified square tile dimension (256 or 512).
+   * @param {string} apiKey - Validated MapTiler API key.
+   * @param {number} currentGeneration - Active tile generation counter.
+   */
+  private attachVerifiedSatelliteLayer(
+    metadata: ValidatedTileJsonMetadata,
+    verifiedTileSize: MapTilerTileSize,
+    apiKey: string,
+    currentGeneration: number,
+  ): void {
+    if (!this.mapInstance || !this.isActiveTileGeneration(currentGeneration, apiKey)) {
+      return;
+    }
+
+    const safeSegments = parseSafeAttributionSegments(metadata.attributionHtml);
+    this.verifiedSatelliteAttribution.set(safeSegments);
+
+    // Fetch sets the Origin header automatically for CORS requests; referrerPolicy: 'origin'
+    // limits the Referer header to the app origin (e.g. http://localhost:4200/) without leaking paths.
+    const satelliteSource = new XYZ({
+      url: metadata.tileUrlTemplate,
+      minZoom: metadata.minzoom,
+      maxZoom: metadata.maxzoom,
+      tileSize: verifiedTileSize,
+      crossOrigin: 'anonymous',
+      referrerPolicy: 'origin',
+    });
+
+    this.tileSourceErrorKey = satelliteSource.on('tileloaderror', () => {
+      if (this.isActiveTileGeneration(currentGeneration, apiKey)) {
         this.tileError.set(true);
       }
     });
 
-    // Custom loader utilizing fetch with AbortController for cancelable network requests
-    opentopoSource.setTileLoadFunction((tile, src) => {
-      if (this.tileGeneration !== currentGeneration || !this.isTilesEnabled()) {
-        if (
-          tile instanceof ImageTile &&
-          tile.getState() !== TileState.LOADED &&
-          tile.getState() !== TileState.ERROR
-        ) {
-          if (typeof tile.dispose === 'function') {
-            try {
-              tile.dispose();
-            } catch {
-              // Ignore dispose errors
-            }
-          }
-          if (tile.getState() !== TileState.EMPTY) {
-            tile.setState(TileState.EMPTY);
-          }
-        }
+    satelliteSource.setTileLoadFunction((tile, src) => {
+      if (!this.isActiveTileGeneration(currentGeneration, apiKey)) {
+        this.disposeUnloadedTileToEmpty(tile);
         return;
       }
 
-      if (!this.isValidOpenTopoMapUrl(src)) {
-        if (
-          tile instanceof ImageTile &&
-          tile.getState() !== TileState.LOADED &&
-          tile.getState() !== TileState.ERROR
-        ) {
-          if (typeof tile.dispose === 'function') {
-            try {
-              tile.dispose();
-            } catch {
-              // Ignore dispose errors
-            }
-          }
-          if (tile.getState() !== TileState.EMPTY) {
-            tile.setState(TileState.EMPTY);
-          }
-        }
+      if (
+        !isValidMapTilerTileUrl(src, apiKey, metadata.minzoom, metadata.maxzoom, metadata.extension)
+      ) {
+        this.disposeUnloadedTileToEmpty(tile);
         return;
       }
 
@@ -2054,18 +3412,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       }
       const img = tile.getImage();
       if (!(img instanceof HTMLImageElement)) {
-        if (tile.getState() !== TileState.LOADED && tile.getState() !== TileState.ERROR) {
-          if (typeof tile.dispose === 'function') {
-            try {
-              tile.dispose();
-            } catch {
-              // Ignore dispose errors
-            }
-          }
-          if (tile.getState() !== TileState.EMPTY) {
-            tile.setState(TileState.EMPTY);
-          }
-        }
+        this.disposeUnloadedTileToEmpty(tile);
         return;
       }
 
@@ -2081,12 +3428,14 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       };
       this.activeTileLoads.add(loadRecord);
 
-      fetch(src, {
-        signal: controller.signal,
-        credentials: 'omit',
-        referrerPolicy: 'origin',
-        mode: 'cors',
-      })
+      window
+        .fetch(src, {
+          signal: controller.signal,
+          credentials: 'omit',
+          referrerPolicy: 'origin',
+          mode: 'cors',
+          redirect: 'error',
+        })
         .then(async (response) => {
           if (!response.ok) {
             throw new Error(`Tile HTTP error ${response.status}`);
@@ -2094,7 +3443,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
           return response.blob();
         })
         .then((blob) => {
-          if (this.tileGeneration !== currentGeneration || !this.isTilesEnabled()) {
+          if (!this.isActiveTileGeneration(currentGeneration, apiKey)) {
             this.activeTileLoads.delete(loadRecord);
             this.settleAndDisposeTileLoad(loadRecord, false);
             return;
@@ -2103,7 +3452,19 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
           loadRecord.objectUrl = objectUrl;
 
           const onLoad = () => {
+            const isCurrent = this.isActiveTileGeneration(currentGeneration, apiKey);
+            const isDimensionValid =
+              img.naturalWidth === verifiedTileSize && img.naturalHeight === verifiedTileSize;
             this.activeTileLoads.delete(loadRecord);
+
+            if (!isDimensionValid) {
+              this.settleAndDisposeTileLoad(loadRecord, isCurrent, true);
+              if (isCurrent) {
+                this.tileError.set(true);
+              }
+              return;
+            }
+
             if (loadRecord.imgLoadListener && loadRecord.img) {
               loadRecord.img.removeEventListener('load', loadRecord.imgLoadListener);
             }
@@ -2120,7 +3481,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
           const onError = () => {
             this.activeTileLoads.delete(loadRecord);
-            const isCurrent = this.tileGeneration === currentGeneration && this.isTilesEnabled();
+            const isCurrent = this.isActiveTileGeneration(currentGeneration, apiKey);
             this.settleAndDisposeTileLoad(loadRecord, isCurrent);
             if (isCurrent) {
               this.tileError.set(true);
@@ -2138,11 +3499,8 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         })
         .catch((err: unknown) => {
           this.activeTileLoads.delete(loadRecord);
-          const isAborted =
-            controller.signal.aborted ||
-            (err instanceof DOMException && err.name === 'AbortError') ||
-            (err instanceof Error && err.name === 'AbortError');
-          const isCurrent = this.tileGeneration === currentGeneration && this.isTilesEnabled();
+          const isAborted = controller.signal.aborted || this.isAbortError(err);
+          const isCurrent = this.isActiveTileGeneration(currentGeneration, apiKey);
 
           if (isAborted || !isCurrent) {
             this.settleAndDisposeTileLoad(loadRecord, false);
@@ -2155,11 +3513,53 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     });
 
     this.tileLayer = new TileLayer({
-      source: opentopoSource,
+      source: satelliteSource,
     });
 
     // Insert tile layer beneath background and vector layers (at index 0)
     this.mapInstance.getLayers().insertAt(0, this.tileLayer);
+  }
+
+  /**
+   * Updates the satellite tile layer state on the map instance.
+   * Enforces consent and loaded API key before initiating metadata verification.
+   *
+   * @param {boolean} enabled - Whether base map tiles should be active.
+   */
+  private updateTileLayer(enabled: boolean): void {
+    if (!this.mapInstance || this.isDestroyed) {
+      return;
+    }
+
+    if (!enabled) {
+      this.verifiedSatelliteAttribution.set([]);
+      this.cleanupTileResources();
+      return;
+    }
+
+    const apiKey = this.mapConfigService.apiKey();
+    if (
+      !this.hasConsentedMaptilerSatellite() ||
+      this.mapConfigService.configState() !== 'loaded' ||
+      apiKey.length === 0
+    ) {
+      this.isTilesEnabled.set(false);
+      this.verifiedSatelliteAttribution.set([]);
+      this.cleanupTileResources();
+      return;
+    }
+
+    // Prevent duplicate layer attachments
+    if (this.tileLayer && this.mapInstance.getLayers().getArray().includes(this.tileLayer)) {
+      return;
+    }
+
+    // Clean up any existing resources before creating a new generation
+    this.cleanupTileResources();
+    this.verifiedSatelliteAttribution.set([]);
+
+    const currentGeneration = this.tileGeneration;
+    void this.loadSatelliteMetadataAndAttachLayer(currentGeneration, apiKey);
   }
 
   /**
@@ -2177,6 +3577,8 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    * @returns {void}
    */
   private disposeMap(): void {
+    this.isDestroyed = true;
+    this.clearInteractions();
     this.cleanupTileResources();
     this.rowLineController.dispose();
 
@@ -2187,6 +3589,10 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     if (this.moveStartKey) {
       unByKey(this.moveStartKey);
       this.moveStartKey = null;
+    }
+    if (this.pointerMoveKey) {
+      unByKey(this.pointerMoveKey);
+      this.pointerMoveKey = null;
     }
     if (this.pointerDragKey) {
       unByKey(this.pointerDragKey);
@@ -2208,6 +3614,10 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
           viewport.removeEventListener('pointerdown', this.viewportPointerDownHandler);
           this.viewportPointerDownHandler = null;
         }
+        if (this.viewportPointerLeaveHandler) {
+          viewport.removeEventListener('pointerleave', this.viewportPointerLeaveHandler);
+          this.viewportPointerLeaveHandler = null;
+        }
         if (this.viewportKeyDownHandler) {
           viewport.removeEventListener('keydown', this.viewportKeyDownHandler);
           this.viewportKeyDownHandler = null;
@@ -2217,17 +3627,394 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.mapInstance.dispose();
       this.mapInstance = null;
     }
-    if (this.backgroundSource) {
-      this.backgroundSource.clear();
-      this.backgroundSource = null;
+    if (this.backgroundBoundarySource) {
+      this.backgroundBoundarySource.clear();
+      this.backgroundBoundarySource = null;
     }
-    this.backgroundLayer = null;
+    this.backgroundBoundaryLayer = null;
+    if (this.backgroundZoneSource) {
+      this.backgroundZoneSource.clear();
+      this.backgroundZoneSource = null;
+    }
+    this.backgroundZoneLayer = null;
     if (this.highlightSource) {
       this.highlightSource.clear();
       this.highlightSource = null;
     }
     this.highlightLayer = null;
+    if (this.hoverHighlightSource) {
+      this.hoverHighlightSource.clear();
+      this.hoverHighlightSource = null;
+    }
+    this.hoverHighlightLayer = null;
+    this.currentHoverFeature = null;
+    if (this.completeZonesSource) {
+      this.completeZonesSource.clear();
+      this.completeZonesSource = null;
+    }
+    this.completeZonesLayer = null;
     this.vectorSource = null;
     this.vectorLayer = null;
+  }
+
+  /**
+   * Returns the vector layer displaying boundary reference features.
+   *
+   * @returns {VectorLayer<VectorSource> | null} Boundary reference vector layer or null.
+   */
+  public getBackgroundBoundaryLayer(): VectorLayer<VectorSource> | null {
+    return this.backgroundBoundaryLayer;
+  }
+
+  /**
+   * Returns the vector layer displaying zone reference features.
+   *
+   * @returns {VectorLayer<VectorSource> | null} Zone reference vector layer or null.
+   */
+  public getBackgroundZoneLayer(): VectorLayer<VectorSource> | null {
+    return this.backgroundZoneLayer;
+  }
+
+  /**
+   * Returns the vector layer displaying complete reference zones.
+   *
+   * @returns {VectorLayer<VectorSource> | null} Complete zones vector layer or null.
+   */
+  public getCompleteZonesLayer(): VectorLayer<VectorSource> | null {
+    return this.completeZonesLayer;
+  }
+
+  /**
+   * Returns the vector source holding complete reference zones features.
+   *
+   * @returns {VectorSource | null} Complete zones vector source or null.
+   */
+  public getCompleteZonesSource(): VectorSource | null {
+    return this.completeZonesSource;
+  }
+
+  /**
+   * Returns the vector layer used for active polygon rendering.
+   *
+   * @returns {VectorLayer<VectorSource> | null} Vector layer or null if unmounted.
+   */
+  public getVectorLayer(): VectorLayer<VectorSource> | null {
+    return this.vectorLayer;
+  }
+
+  /**
+   * Returns the vector layer displaying hover highlight features.
+   *
+   * @returns {VectorLayer<VectorSource> | null} Hover highlight vector layer or null if unmounted.
+   */
+  public getHoverHighlightLayer(): VectorLayer<VectorSource> | null {
+    return this.hoverHighlightLayer;
+  }
+
+  /**
+   * Returns the vector source holding hover highlight features.
+   *
+   * @returns {VectorSource | null} Hover highlight vector source or null.
+   */
+  public getHoverHighlightSource(): VectorSource | null {
+    return this.hoverHighlightSource;
+  }
+
+  /**
+   * Clears the active hover highlight feature from the hoverHighlightSource.
+   *
+   * @returns {void}
+   */
+  public clearHighlight(): void {
+    if (this.hoverHighlightSource) {
+      this.hoverHighlightSource.clear();
+    }
+    const prevWinner = this.currentHoverWinner;
+    this.currentHoverWinner = null;
+    this.currentHoverFeature = null;
+
+    if (prevWinner) {
+      if (prevWinner.type === 'row') {
+        this.rowLineController.setHoveredRowId(null);
+      } else if (prevWinner.type === 'zone') {
+        if (this.completeZonesLayer) {
+          this.completeZonesLayer.changed();
+        }
+        if (this.vectorLayer && this.entityType() === 'zone') {
+          this.vectorLayer.changed();
+        }
+      } else if (prevWinner.type === 'boundary') {
+        if (this.backgroundBoundaryLayer) {
+          this.backgroundBoundaryLayer.changed();
+        }
+        if (this.vectorLayer && this.entityType() === 'boundary') {
+          this.vectorLayer.changed();
+        }
+      }
+    }
+  }
+
+  /**
+   * Evaluates feature hit-testing at the given pixel across multi-layer hierarchy
+   * following strict priority: Row (8px tolerance) > Zone (Polygon interior with
+   * hole-edge tolerance) > Boundary (Polygon fall-through).
+   *
+   * Tie-break rules:
+   * - LineString (rows): smaller CSS pixel distance, then alphanumeric ID.
+   * - Polygon (zones/boundary): smaller area, then alphanumeric ID.
+   *
+   * @param {number[]} pixel - Coordinates [x, y] in CSS pixels.
+   * @returns {{ type: 'row' | 'zone' | 'boundary'; id?: string; feature: Feature } | null} Hit target or null.
+   */
+  public findTopFeatureAtPixel(pixel: number[]): {
+    type: 'row' | 'zone' | 'boundary';
+    id?: string;
+    feature: Feature;
+  } | null {
+    if (!this.mapInstance) {
+      return null;
+    }
+
+    // 1. Planting Row (Priority 1: Row > Zone > Boundary)
+    if (this.effectiveRowsVisibility()) {
+      const rowFeature = this.rowLineController.findHitRowFeature({ pixel });
+      if (rowFeature) {
+        const rawId = rowFeature.get('id') ?? rowFeature.getId();
+        return {
+          type: 'row',
+          id: rawId !== undefined && rawId !== null ? String(rawId) : undefined,
+          feature: rowFeature,
+        };
+      }
+    }
+
+    const mapCoord = this.mapInstance.getCoordinateFromPixel(pixel);
+
+    // 2. Zone Polygons (Priority 2: Zone > Boundary)
+    const zonesVisible =
+      this.showZonesLayer() || (this.entityType() === 'zone' && this.isEditingPolygon());
+    if (zonesVisible) {
+      const candidateZoneFeatures: Feature[] = [];
+      const seenZoneIds = new Set<string>();
+
+      // Collect from completeZonesSource (reference source)
+      if (this.completeZonesSource) {
+        for (const feat of this.completeZonesSource.getFeatures()) {
+          const rawId = String(feat.get('id') ?? feat.getId() ?? '');
+          if (rawId && !seenZoneIds.has(rawId)) {
+            seenZoneIds.add(rawId);
+            candidateZoneFeatures.push(feat);
+          } else if (!rawId) {
+            candidateZoneFeatures.push(feat);
+          }
+        }
+      }
+
+      // Collect from vectorSource if entityType is zone (active draft/selected)
+      if (this.entityType() === 'zone' && this.vectorSource) {
+        for (const feat of this.vectorSource.getFeatures()) {
+          const rawId = String(feat.get('id') ?? feat.getId() ?? this.selectedZoneId() ?? '');
+          if (rawId && !seenZoneIds.has(rawId)) {
+            seenZoneIds.add(rawId);
+            candidateZoneFeatures.push(feat);
+          } else if (!rawId && !candidateZoneFeatures.includes(feat)) {
+            candidateZoneFeatures.push(feat);
+          }
+        }
+      }
+
+      const matchingZones: { feature: Feature; area: number; id: string }[] = [];
+
+      for (const feat of candidateZoneFeatures) {
+        const geom = feat.getGeometry();
+        if (geom instanceof Polygon && mapCoord) {
+          const isHit = this.isCoordinateHittingPolygon(geom, mapCoord, pixel);
+          if (isHit) {
+            const area = geom.getArea();
+            const rawId = String(
+              feat.get('id') ??
+                feat.getId() ??
+                (this.entityType() === 'zone' ? (this.selectedZoneId() ?? '') : ''),
+            );
+            matchingZones.push({ feature: feat, area, id: rawId });
+          }
+        }
+      }
+
+      if (matchingZones.length > 0) {
+        matchingZones.sort((a, b) => {
+          const diff = a.area - b.area;
+          if (Math.abs(diff) >= 0.001) {
+            return diff;
+          }
+          if (a.id && !b.id) {
+            return -1;
+          }
+          if (!a.id && b.id) {
+            return 1;
+          }
+          return a.id.localeCompare(b.id);
+        });
+
+        const winner = matchingZones[0];
+        return {
+          type: 'zone',
+          id: winner.id || undefined,
+          feature: winner.feature,
+        };
+      }
+    }
+
+    // 3. Boundary Polygon (Priority 3: Fall-through when no row or zone is hit)
+    const boundaryVisible =
+      this.showBoundaryLayer() || (this.entityType() === 'boundary' && this.isEditingPolygon());
+    if (boundaryVisible) {
+      let boundaryFeature: Feature | null = null;
+
+      if (this.entityType() === 'boundary' && this.vectorSource) {
+        const features = this.vectorSource.getFeatures();
+        if (features.length > 0) {
+          boundaryFeature = features[0];
+        }
+      } else if (this.backgroundBoundarySource) {
+        const features = this.backgroundBoundarySource.getFeatures();
+        if (features.length > 0) {
+          boundaryFeature = features[0];
+        }
+      }
+
+      if (boundaryFeature && mapCoord) {
+        const geom = boundaryFeature.getGeometry();
+        if (geom instanceof Polygon) {
+          const isHit = this.isCoordinateHittingPolygon(geom, mapCoord, pixel);
+          if (isHit) {
+            return {
+              type: 'boundary',
+              feature: boundaryFeature,
+            };
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Determines if a map coordinate hits a polygon, accounting for interior holes
+   * and HOLE_EDGE_TOLERANCE_PX (4 CSS pixels). Points inside hole interiors (> 4px)
+   * return false to allow fall-through to underlying layers.
+   *
+   * @param {Polygon} geom - OpenLayers polygon geometry.
+   * @param {number[]} mapCoord - Coordinate in map projection.
+   * @param {number[]} clickPixel - Screen coordinate in CSS pixels.
+   * @returns {boolean} True if coordinate hits the polygon; false otherwise.
+   */
+  private isCoordinateHittingPolygon(
+    geom: Polygon,
+    mapCoord: number[],
+    clickPixel: number[],
+  ): boolean {
+    if (geom.intersectsCoordinate(mapCoord)) {
+      return true;
+    }
+
+    const linearRings = geom.getLinearRings();
+    if (linearRings.length <= 1) {
+      return false;
+    }
+
+    // Check if coordinate is inside the exterior ring
+    const exteriorPoly = new Polygon([linearRings[0].getCoordinates()]);
+    if (!exteriorPoly.intersectsCoordinate(mapCoord)) {
+      return false;
+    }
+
+    // Inside exterior ring, but intersectsCoordinate returned false -> point is in a hole
+    for (let i = 1; i < linearRings.length; i++) {
+      const holeRing = linearRings[i];
+      const holePoly = new Polygon([holeRing.getCoordinates()]);
+      if (holePoly.intersectsCoordinate(mapCoord)) {
+        if (!this.mapInstance) {
+          return false;
+        }
+        const closestPoint = holeRing.getClosestPoint(mapCoord);
+        const closestPixel = this.mapInstance.getPixelFromCoordinate(closestPoint);
+        if (closestPixel) {
+          const distPx = Math.hypot(
+            clickPixel[0] - closestPixel[0],
+            clickPixel[1] - closestPixel[1],
+          );
+          if (distPx <= MapEditorComponent.HOLE_EDGE_TOLERANCE_PX) {
+            return true;
+          }
+        }
+        return false;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Handles map pointermove events to render a single winning orange stroke hover highlight
+   * across layers (Row > Zone > Boundary) while preserving polygon fill color and opacity 100%.
+   *
+   * @param {{ pixel: number[] }} evt - Map event containing pixel coordinates.
+   * @returns {void}
+   */
+  public handleMapPointerMove(evt: { pixel: number[] }): void {
+    if (!this.mapInstance) {
+      return;
+    }
+    if (this.mode() !== 'view' || (this.entityType() === 'row' && this.rowMode() !== 'view')) {
+      this.clearHighlight();
+      return;
+    }
+
+    const hit = this.findTopFeatureAtPixel(evt.pixel);
+    if (!hit) {
+      this.clearHighlight();
+      return;
+    }
+
+    if (
+      this.currentHoverWinner &&
+      this.currentHoverWinner.type === hit.type &&
+      this.currentHoverWinner.id === hit.id &&
+      this.currentHoverWinner.feature === hit.feature
+    ) {
+      return;
+    }
+
+    this.clearHighlight();
+    this.currentHoverWinner = hit;
+    this.currentHoverFeature = hit.feature;
+
+    if (hit.type === 'row' && hit.id) {
+      this.rowLineController.setHoveredRowId(hit.id);
+    } else if (hit.type === 'zone') {
+      if (this.completeZonesLayer) {
+        this.completeZonesLayer.changed();
+      }
+      if (this.vectorLayer && this.entityType() === 'zone') {
+        this.vectorLayer.changed();
+      }
+    } else if (hit.type === 'boundary') {
+      if (this.backgroundBoundaryLayer) {
+        this.backgroundBoundaryLayer.changed();
+      }
+      if (this.vectorLayer && this.entityType() === 'boundary') {
+        this.vectorLayer.changed();
+      }
+    }
+
+    const geom = hit.feature.getGeometry();
+    if (geom && this.hoverHighlightSource) {
+      const highlightClone = new Feature({
+        geometry: geom.clone(),
+      });
+      this.hoverHighlightSource.addFeature(highlightClone);
+    }
   }
 }
