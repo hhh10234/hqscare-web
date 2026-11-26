@@ -35,7 +35,11 @@ export class MyAccountService {
    * @returns {Promise<void>} Completion of the request.
    */
   requestVerification(rowVersion: string): Promise<void> {
-    return this.api.invoke(accountRequestEmailVerification, { body: { rowVersion } }, this.context());
+    return this.api.invoke(
+      accountRequestEmailVerification,
+      { body: { rowVersion } },
+      this.context(),
+    );
   }
   /**
    * Verifies the current mailbox using its separate challenge.
@@ -44,7 +48,11 @@ export class MyAccountService {
    * @returns {Promise<void>} Completion of verification.
    */
   confirmVerification(code: string, rowVersion: string): Promise<void> {
-    return this.api.invoke(accountConfirmEmailVerification, { body: { code, rowVersion } }, this.context());
+    return this.api.invoke(
+      accountConfirmEmailVerification,
+      { body: { code, rowVersion } },
+      this.context(),
+    );
   }
 
   /**

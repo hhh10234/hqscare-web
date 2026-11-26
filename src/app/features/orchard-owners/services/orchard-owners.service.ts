@@ -1,4 +1,7 @@
-import { usersRequestOrchardOwnerEmailChange, UsersRequestOrchardOwnerEmailChange$Params } from '@api/fn/users/users-request-orchard-owner-email-change';
+import {
+  usersRequestOrchardOwnerEmailChange,
+  UsersRequestOrchardOwnerEmailChange$Params,
+} from '@api/fn/users/users-request-orchard-owner-email-change';
 import { Injectable, inject } from '@angular/core';
 import { HttpContext } from '@angular/common/http';
 import { Api } from '@api/api';
@@ -6,7 +9,6 @@ import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
 import {
   CreateOrchardOwnerResponseDto,
   OrchardOwnerDto,
-  PaginatedListOfMemberOrchardDto,
   PaginatedListOfOrchardOwnerDto,
 } from '@api/models';
 import {
@@ -37,10 +39,6 @@ import {
   usersResetOrchardOwnerAccess,
   UsersResetOrchardOwnerAccess$Params,
 } from '@api/fn/users/users-reset-orchard-owner-access';
-import {
-  memberOrchardsGetAvailable,
-  MemberOrchardsGetAvailable$Params,
-} from '@api/fn/member-orchards/member-orchards-get-available';
 
 /**
  * Feature gateway for orchard owner account management (UC-006 to UC-009).
@@ -124,20 +122,7 @@ export class OrchardOwnersService {
    * @param params - Owner ID, identity confirmation, reason and row version.
    * @returns {Promise<ResetOrchardOwnerAccessResponseDto>} Temporary password to hand over once.
    */
-  resetAccess(
-    params: UsersResetOrchardOwnerAccess$Params,
-  ): Promise<void> {
+  resetAccess(params: UsersResetOrchardOwnerAccess$Params): Promise<void> {
     return this.api.invoke(usersResetOrchardOwnerAccess, params, this.context());
-  }
-
-  /**
-   * Lists active orchards that do not have an owner yet.
-   * @param params - Pagination parameters.
-   * @returns {Promise<PaginatedListOfMemberOrchardDto>} Available orchards.
-   */
-  availableOrchards(
-    params: MemberOrchardsGetAvailable$Params,
-  ): Promise<PaginatedListOfMemberOrchardDto> {
-    return this.api.invoke(memberOrchardsGetAvailable, params, this.context());
   }
 }

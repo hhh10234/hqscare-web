@@ -44,14 +44,15 @@ export const AUTH_ROUTES: Routes = [
       import('./password-recovery/reset-password/reset-password').then((m) => m.ResetPassword),
   }),
 
-  routeFor(ROUTES_REGISTRY.resetAccess, {
-    loadComponent: () => import('./reset-access/reset-access').then((m) => m.ResetAccess),
-  }),
-
   // 5. Technical redirect for backward compatibility (/login)
   {
     path: 'login',
     pathMatch: 'full',
     redirectTo: createPreservingRedirect(ROUTES_REGISTRY.login.router),
   },
+
+  // 6. UC-009 one-time access reset link from email (public, not guest-only so an open session does not swallow the token).
+  routeFor(ROUTES_REGISTRY.resetAccess, {
+    loadComponent: () => import('./reset-access/reset-access').then((m) => m.ResetAccess),
+  }),
 ];

@@ -129,8 +129,8 @@ describe('api-error-codes contract and type parity', () => {
     const rootExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'errorCode' || e.defaultLocation === 'both',
     );
-    expect(rootExpected.length).toBe(385);
-    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(385);
+    expect(rootExpected.length).toBe(392);
+    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(392);
     const rootCodesRecord: Record<string, string> = ROOT_ERROR_CODES;
     const generatedRootKeys = Object.keys(ROOT_ERROR_CODES);
     const expectedRootKeys = rootExpected.map((e) => e.code.replace(/\./g, '_'));
@@ -148,8 +148,8 @@ describe('api-error-codes contract and type parity', () => {
     const validationExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'validationErrorItem' || e.defaultLocation === 'both',
     );
-    expect(validationExpected.length).toBe(462);
-    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(462);
+    expect(validationExpected.length).toBe(466);
+    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(466);
     const validationCodesRecord: Record<string, string> = VALIDATION_ERROR_CODES;
     const generatedValidationKeys = Object.keys(VALIDATION_ERROR_CODES);
     const expectedValidationKeys = validationExpected.map((e) => e.code.replace(/\./g, '_'));
@@ -177,8 +177,10 @@ describe('api-error-codes contract and type parity', () => {
     expect(intersection).toEqual([
       'User.CannotDeactivateSelf',
       'User.CannotDeleteSelf',
+      'User.InvalidAccessResetToken',
       'User.InvalidCurrentPassword',
       'User.InvalidEmailChangeCode',
+      'User.InvalidEmailVerificationCode',
     ]);
 
     const errorCodeOnly = catalogEntries

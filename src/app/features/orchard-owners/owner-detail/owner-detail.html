@@ -143,15 +143,17 @@
           </div>
           <div class="flex min-w-0 flex-col gap-2">
             <app-form-label for="detail-email" required>{{ 'Email' | translate }}</app-form-label>
-            <input
-              pInputText
-              id="detail-email"
-              type="email"
-              [value]="owner.email"
-              readonly
+            <input pInputText id="detail-email" type="email" [value]="owner.email" readonly />
+            <p-tag
+              [severity]="owner.emailVerified ? 'success' : 'warn'"
+              [value]="(owner.emailVerified ? 'Email verified' : 'Email not verified') | translate"
             />
-            <p-tag [severity]="owner.emailVerified ? 'success' : 'warn'" [value]="(owner.emailVerified ? 'Email verified' : 'Email not verified') | translate" />
-            <p-button type="button" [label]="'Change contact email' | translate" (onClick)="openEmailChange()" [disabled]="saving() || !isActive()" />
+            <p-button
+              type="button"
+              [label]="'Change contact email' | translate"
+              (onClick)="openEmailChange()"
+              [disabled]="saving() || !isActive()"
+            />
           </div>
           <div class="flex min-w-0 flex-col gap-2">
             <app-form-label for="detail-phone" required>{{
@@ -301,14 +303,32 @@
     </div>
   }
 
-  <p-dialog [header]="'Change contact email' | translate" [visible]="emailDialog()" (visibleChange)="emailDialog.set($event)" [modal]="true" [closable]="!saving()">
+  <p-dialog
+    [header]="'Change contact email' | translate"
+    [visible]="emailDialog()"
+    (visibleChange)="emailDialog.set($event)"
+    [modal]="true"
+    [closable]="!saving()"
+  >
     <div class="flex flex-col gap-3">
       <label for="new-owner-email">{{ 'New contact email' | translate }}</label>
       <input pInputText id="new-owner-email" type="email" [formControl]="newEmail" />
       <label for="email-change-reason">{{ 'Reason' | translate }}</label>
-      <textarea pTextarea id="email-change-reason" [formControl]="reason" maxlength="500"></textarea>
-      @if (actionError(); as failure) { <p-message severity="error">{{ failure.key | translate }}</p-message> }
-      <p-button [label]="'Send verification code' | translate" [loading]="saving()" [disabled]="saving()" (onClick)="requestEmailChange()" />
+      <textarea
+        pTextarea
+        id="email-change-reason"
+        [formControl]="reason"
+        maxlength="500"
+      ></textarea>
+      @if (actionError(); as failure) {
+        <p-message severity="error">{{ failure.key | translate }}</p-message>
+      }
+      <p-button
+        [label]="'Send verification code' | translate"
+        [loading]="saving()"
+        [disabled]="saving()"
+        (onClick)="requestEmailChange()"
+      />
     </div>
   </p-dialog>
   <p-dialog

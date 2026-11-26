@@ -83,7 +83,10 @@ export class OwnerDetail {
   protected readonly notice = signal('');
   protected readonly action = signal<OwnerAction | null>(null);
   protected readonly emailDialog = signal(false);
-  protected readonly newEmail = new FormControl('', { nonNullable: true, validators: trimmedField({ max: 256, required: true, pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ }) });
+  protected readonly newEmail = new FormControl('', {
+    nonNullable: true,
+    validators: trimmedField({ max: 256, required: true, pattern: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ }),
+  });
   protected readonly formTick = signal(0);
   protected readonly severity = ownerStatusSeverity;
   protected readonly statusLabel = ownerStatusLabel;
@@ -321,16 +324,28 @@ export class OwnerDetail {
   protected async requestEmailChange(): Promise<void> {
     const current = this.item();
     if (!current || this.saving()) return;
-    this.newEmail.markAsTouched(); this.reason.markAsTouched();
+    this.newEmail.markAsTouched();
+    this.reason.markAsTouched();
     if (this.newEmail.invalid || this.reason.invalid) return;
     this.saving.set(true);
     try {
-      await this.service.requestEmailChange({ id: current.id, body: { email: this.newEmail.value.trim().toLowerCase(), reason: this.reason.value.trim(), rowVersion: current.rowVersion } });
+      await this.service.requestEmailChange({
+        id: current.id,
+        body: {
+          email: this.newEmail.value.trim().toLowerCase(),
+          reason: this.reason.value.trim(),
+          rowVersion: current.rowVersion,
+        },
+      });
       if (this.destroy.destroyed) return;
       this.emailDialog.set(false);
-      this.notice.set('A code has been sent to the new email. The owner must confirm it in their profile.');
+      this.notice.set(
+        'A code has been sent to the new email. The owner must confirm it in their profile.',
+      );
     } catch (error: unknown) {
       if (!this.destroy.destroyed) this.actionError.set(featureError(error, OWNER_FIELD_ERRORS));
-    } finally { if (!this.destroy.destroyed) this.saving.set(false); }
+    } finally {
+      if (!this.destroy.destroyed) this.saving.set(false);
+    }
   }
 }

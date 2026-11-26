@@ -26,6 +26,12 @@ class ProfileHarness extends Profile {
     startEmailChange: this.startEmailChange.bind(this),
     requestEmailCode: this.requestEmailCode.bind(this),
     confirmEmail: this.confirmEmail.bind(this),
+    verificationCode: this.verificationCode,
+    verificationRequested: this.verificationRequested,
+    verificationError: this.verificationError,
+    requestVerification: this.requestVerification.bind(this),
+    confirmVerification: this.confirmVerification.bind(this),
+    confirmExistingEmailCode: this.confirmExistingEmailCode.bind(this),
     fieldError: this.fieldError.bind(this),
   };
 }
@@ -34,6 +40,7 @@ const owner = {
   id: '11111111-1111-4111-8111-111111111111',
   username: 'owner01',
   email: 'a@example.com',
+  emailVerified: false,
   fullName: 'Nguyen Van A',
   phoneNumber: '0912345678',
   role: 'OrchardOwner',
@@ -61,6 +68,8 @@ describe('Profile (UC-005)', () => {
     changePassword: vi.fn(),
     requestEmailChange: vi.fn(),
     confirmEmailChange: vi.fn(),
+    requestVerification: vi.fn(),
+    confirmVerification: vi.fn(),
   };
   const shared = { reload: vi.fn() };
   const auth = { logout: vi.fn() };
@@ -73,6 +82,8 @@ describe('Profile (UC-005)', () => {
     service.changePassword.mockResolvedValue(undefined);
     service.requestEmailChange.mockResolvedValue(undefined);
     service.confirmEmailChange.mockResolvedValue(undefined);
+    service.requestVerification.mockResolvedValue(undefined);
+    service.confirmVerification.mockResolvedValue(undefined);
     auth.logout.mockResolvedValue(undefined);
     TestBed.configureTestingModule({
       providers: [
@@ -220,5 +231,51 @@ describe('Profile (UC-005)', () => {
     expect(view.emailStep()).toBe('idle');
     expect(view.emailNotice()).toBe('Your recovery email has been changed.');
     expect(shared.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('verifies the current email with only the read version, then reloads the profile', async () => {
+    const view = await create();
+    await view.requestVerification();
+    expect(service.requestVerification).toHaveBeenCalledWith(owner.rowVersion);
+    expect(service.requestEmailChange).not.toHaveBeenCalled();
+    expect(view.verificationRequested()).toBe(true);
+    view.verificationCode.setValue('12345');
+    await view.confirmVerification();
+    expect(service.confirmVerification).not.toHaveBeenCalled();
+    const reads = service.get.mock.calls.length;
+    view.verificationCode.setValue('123456');
+    await view.confirmVerification();
+    expect(service.confirmVerification).toHaveBeenCalledWith('123456', owner.rowVersion);
+    expect(service.get).toHaveBeenCalledTimes(reads + 1);
+    expect(shared.reload).toHaveBeenCalledTimes(1);
+    expect(view.verificationRequested()).toBe(false);
+  });
+
+  it('keeps the verification step open with the server error when the code is wrong', async () => {
+    service.confirmVerification.mockRejectedValue(
+      new HttpErrorResponse({
+        status: 400,
+        error: { status: 400, errorCode: 'User.InvalidEmailVerificationCode' },
+      }),
+    );
+    const view = await create();
+    await view.requestVerification();
+    view.verificationCode.setValue('123456');
+    await view.confirmVerification();
+    expect(view.verificationError()).not.toBeNull();
+    expect(view.verificationRequested()).toBe(true);
+  });
+
+  it('confirms a code sent by the cooperative without requesting a new one', async () => {
+    const view = await create();
+    view.confirmExistingEmailCode();
+    expect(view.emailStep()).toBe('confirm');
+    view.email.controls.email.setValue('new@example.com');
+    view.email.controls.code.setValue('654321');
+    await view.confirmEmail();
+    expect(service.requestEmailChange).not.toHaveBeenCalled();
+    expect(service.confirmEmailChange).toHaveBeenCalledWith({
+      body: { email: 'new@example.com', code: '654321', rowVersion: owner.rowVersion },
+    });
   });
 });

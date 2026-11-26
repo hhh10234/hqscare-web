@@ -18,9 +18,6 @@ export const OWNER_FIELD_ERRORS: Readonly<Record<string, string>> = {
   [API_ERROR_CODES.User_UsernameAlreadyExists]: 'username',
   [API_ERROR_CODES.User_EmailAlreadyExists]: 'email',
   [API_ERROR_CODES.User_PhoneNumberAlreadyExists]: 'phoneNumber',
-  [API_ERROR_CODES.MemberOrchard_AlreadyHasOwner]: 'orchardId',
-  [API_ERROR_CODES.MemberOrchard_OrchardInactive]: 'orchardId',
-  [API_ERROR_CODES.MemberOrchard_NotFound]: 'orchardId',
 };
 
 /**

@@ -1800,5 +1800,6 @@
   "Set up an owner and orchard": "Thiết lập chủ vườn và vườn",
   "Create the account first. An orchard is not required at this step.": "Tạo tài khoản trước. Bạn chưa cần có vườn ở bước này.",
   "Select the newly created owner account when registering the orchard.": "Chọn tài khoản chủ vườn vừa tạo khi đăng ký vườn.",
-  "The owner must change the initial password at first login.": "Chủ vườn phải đổi mật khẩu ban đầu khi đăng nhập lần đầu."
+  "The owner must change the initial password at first login.": "Chủ vườn phải đổi mật khẩu ban đầu khi đăng nhập lần đầu.",
+  "Reset account access": "Đặt lại quyền truy cập tài khoản"
 }

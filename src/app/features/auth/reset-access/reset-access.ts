@@ -37,7 +37,12 @@ export class ResetAccess {
     this.validLink.set(/^[a-fA-F0-9]{32}\.[A-Za-z0-9_-]{43}$/.test(value));
     if (this.validLink()) this.token = value;
     // Do not persist the mailbox secret in browser history, logs, title or storage.
-    void router.navigate([], { relativeTo: route, queryParams: { token: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    void router.navigate([], {
+      relativeTo: route,
+      queryParams: { token: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   /**
@@ -53,13 +58,18 @@ export class ResetAccess {
       this.error.set({ key: 'Passwords do not match.', fields: {}, conflict: false });
       return;
     }
-    this.saving.set(true); this.error.set(null);
+    this.saving.set(true);
+    this.error.set(null);
     try {
       await this.service.confirm(this.token, value.newPassword);
       if (this.destroy.destroyed) return;
-      this.token = ''; this.form.reset(); this.success.set(true);
+      this.token = '';
+      this.form.reset();
+      this.success.set(true);
     } catch (error: unknown) {
       if (!this.destroy.destroyed) this.error.set(featureError(error));
-    } finally { if (!this.destroy.destroyed) this.saving.set(false); }
+    } finally {
+      if (!this.destroy.destroyed) this.saving.set(false);
+    }
   }
 }

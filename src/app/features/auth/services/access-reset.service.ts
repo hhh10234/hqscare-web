@@ -14,6 +14,10 @@ export class AccessResetService {
    * @returns {Promise<void>} Completion of reset.
    */
   confirm(token: string, newPassword: string): Promise<void> {
-    return this.api.invoke(authConfirmAccessReset, { body: { token, newPassword } }, new HttpContext().set(FEATURE_FORM_ERRORS, true));
+    return this.api.invoke(
+      authConfirmAccessReset,
+      { body: { token, newPassword } },
+      new HttpContext().set(FEATURE_FORM_ERRORS, true),
+    );
   }
 }

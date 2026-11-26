@@ -47,20 +47,47 @@
       </div>
     </header>
 
-    <section class="flex flex-col gap-3 rounded-xl border border-surface p-5" aria-labelledby="email-verification-title">
+    <section
+      class="flex flex-col gap-3 rounded-xl border border-surface p-5"
+      aria-labelledby="email-verification-title"
+    >
       <h2 id="email-verification-title">{{ 'Contact email verification' | translate }}</h2>
       <span>{{ me.email }}</span>
-      <p-tag [severity]="me.emailVerified ? 'success' : 'warn'" [value]="(me.emailVerified ? 'Email verified' : 'Email not verified') | translate" />
+      <p-tag
+        [severity]="me.emailVerified ? 'success' : 'warn'"
+        [value]="(me.emailVerified ? 'Email verified' : 'Email not verified') | translate"
+      />
       @if (!me.emailVerified) {
-        <p-button [label]="'Verify current email' | translate" [loading]="verifying()" [disabled]="verifying() || mustChangePassword()" (onClick)="requestVerification()" />
+        <p-button
+          [label]="'Verify current email' | translate"
+          [loading]="verifying()"
+          [disabled]="verifying() || mustChangePassword()"
+          (onClick)="requestVerification()"
+        />
         @if (verificationRequested()) {
           <label for="current-email-code">{{ 'Verification code' | translate }}</label>
-          <input pInputText id="current-email-code" [formControl]="verificationCode" inputmode="numeric" maxlength="6" />
-          <p-button [label]="'Confirm email verification' | translate" [disabled]="verifying()" (onClick)="confirmVerification()" />
+          <input
+            pInputText
+            id="current-email-code"
+            [formControl]="verificationCode"
+            inputmode="numeric"
+            maxlength="6"
+          />
+          <p-button
+            [label]="'Confirm email verification' | translate"
+            [disabled]="verifying()"
+            (onClick)="confirmVerification()"
+          />
         }
       }
-      <p-button [label]="'I already have an email change code' | translate" [disabled]="mustChangePassword()" (onClick)="confirmExistingEmailCode()" />
-      @if (verificationError(); as failure) { <p-message severity="error">{{ failure.key | translate }}</p-message> }
+      <p-button
+        [label]="'I already have an email change code' | translate"
+        [disabled]="mustChangePassword()"
+        (onClick)="confirmExistingEmailCode()"
+      />
+      @if (verificationError(); as failure) {
+        <p-message severity="error">{{ failure.key | translate }}</p-message>
+      }
     </section>
     @if (mustChangePassword() && !passwordChanged()) {
       <p-message severity="warn">

@@ -18,7 +18,6 @@ describe('owner form utilities', () => {
       email: ' Owner@Example.COM ',
       phoneNumber: ' 0912345678 ',
       initialPassword: ' Temp#123',
-      orchardId: '11111111-1111-4111-8111-111111111111',
     });
     expect(form.valid).toBe(true);
     expect(createOwnerPayload(form)).toEqual({
@@ -27,7 +26,6 @@ describe('owner form utilities', () => {
       email: 'owner@example.com',
       phoneNumber: '0912345678',
       initialPassword: ' Temp#123',
-      orchardId: '11111111-1111-4111-8111-111111111111',
     });
   });
 
@@ -58,10 +56,9 @@ describe('owner form utilities', () => {
 
   it('sends only editable fields with the row version on update', () => {
     const form = editOwnerForm();
-    form.setValue({ fullName: ' B ', email: ' B@X.VN ', phoneNumber: ' +84912345678 ' });
+    form.setValue({ fullName: ' B ', phoneNumber: ' +84912345678 ' });
     expect(updateOwnerPayload(form, 'AAAAAAAAAAE=')).toEqual({
       fullName: 'B',
-      email: 'b@x.vn',
       phoneNumber: '+84912345678',
       rowVersion: 'AAAAAAAAAAE=',
     });

@@ -60,7 +60,10 @@ export class Profile {
   private readonly router = inject(Router);
   private readonly destroy = inject(DestroyRef);
   private sequence = 0;
-  protected readonly verificationCode = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^\d{6}$/)] });
+  protected readonly verificationCode = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.required, Validators.pattern(/^\d{6}$/)],
+  });
   protected readonly verificationRequested = signal(false);
   protected readonly verifying = signal(false);
   protected readonly verificationError = signal<FeatureError | null>(null);
@@ -259,13 +262,16 @@ export class Profile {
   protected async requestVerification(): Promise<void> {
     const current = this.profile();
     if (!current || this.verifying() || this.mustChangePassword()) return;
-    this.verifying.set(true); this.verificationError.set(null);
+    this.verifying.set(true);
+    this.verificationError.set(null);
     try {
       await this.service.requestVerification(current.rowVersion);
       if (!this.destroy.destroyed) this.verificationRequested.set(true);
     } catch (error: unknown) {
       if (!this.destroy.destroyed) this.verificationError.set(featureError(error));
-    } finally { if (!this.destroy.destroyed) this.verifying.set(false); }
+    } finally {
+      if (!this.destroy.destroyed) this.verifying.set(false);
+    }
   }
   /**
    * Confirms the current mailbox and refreshes the verified status and version.
@@ -274,21 +280,29 @@ export class Profile {
   protected async confirmVerification(): Promise<void> {
     const current = this.profile();
     this.verificationCode.markAsTouched();
-    if (!current || this.verifying() || this.verificationCode.invalid || this.mustChangePassword()) return;
-    this.verifying.set(true); this.verificationError.set(null);
+    if (!current || this.verifying() || this.verificationCode.invalid || this.mustChangePassword())
+      return;
+    this.verifying.set(true);
+    this.verificationError.set(null);
     try {
       await this.service.confirmVerification(this.verificationCode.value, current.rowVersion);
       if (this.destroy.destroyed) return;
-      this.verificationRequested.set(false); this.verificationCode.reset('');
-      await this.load(); this.sharedProfile.reload();
+      this.verificationRequested.set(false);
+      this.verificationCode.reset('');
+      await this.load();
+      this.sharedProfile.reload();
     } catch (error: unknown) {
       if (!this.destroy.destroyed) this.verificationError.set(featureError(error));
-    } finally { if (!this.destroy.destroyed) this.verifying.set(false); }
+    } finally {
+      if (!this.destroy.destroyed) this.verifying.set(false);
+    }
   }
   /** Opens confirmation of an email code already sent by the cooperative. */
   protected confirmExistingEmailCode(): void {
     this.externalEmailCode.set(true);
-    this.email.reset(); this.emailError.set(null); this.emailStep.set('confirm');
+    this.email.reset();
+    this.emailError.set(null);
+    this.emailStep.set('confirm');
   }
 
   /**

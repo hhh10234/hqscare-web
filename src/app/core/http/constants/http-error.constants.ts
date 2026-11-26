@@ -187,10 +187,6 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'This owner account is inactive. Select another owner.',
   [API_ERROR_CODES.MemberOrchard_OwnerAlreadyAssigned]:
     'This owner already has an orchard. Select another owner.',
-  [API_ERROR_CODES.User_NotFound]:
-    'The owner account is no longer available. Select another owner.',
-  [API_ERROR_CODES.User_PhoneNumberAlreadyExists]: 'This phone number is already in use.',
-  [API_ERROR_CODES.User_PhoneNumber_Required]: 'Phone number is required.',
   [API_ERROR_CODES.Common_UniqueConstraintViolation]:
     'Data conflict. Refresh the data and review your selection before trying again.',
   'User.UsernameAlreadyExists': 'This username is already in use.',

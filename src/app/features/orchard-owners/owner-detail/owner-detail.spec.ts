@@ -16,7 +16,10 @@ class DetailHarness extends OwnerDetail {
     actionError: this.actionError,
     notice: this.notice,
     action: this.action,
-    temporaryPassword: this.temporaryPassword,
+    newEmail: this.newEmail,
+    emailDialog: this.emailDialog,
+    openEmailChange: this.openEmailChange.bind(this),
+    requestEmailChange: this.requestEmailChange.bind(this),
     isLocked: this.isLocked,
     load: this.load.bind(this),
     save: this.save.bind(this),
@@ -31,6 +34,7 @@ const owner = {
   username: 'owner01',
   fullName: 'Nguyen Van A',
   email: 'a@example.com',
+  emailVerified: true,
   phoneNumber: '0912345678',
   role: 'OrchardOwner',
   isActive: true,
@@ -59,6 +63,7 @@ describe('OwnerDetail (UC-007/008/009)', () => {
     setStatus: vi.fn(),
     unlock: vi.fn(),
     resetAccess: vi.fn(),
+    requestEmailChange: vi.fn(),
   };
 
   beforeEach(() => {
@@ -67,7 +72,8 @@ describe('OwnerDetail (UC-007/008/009)', () => {
     service.update.mockResolvedValue(undefined);
     service.setStatus.mockResolvedValue(undefined);
     service.unlock.mockResolvedValue(undefined);
-    service.resetAccess.mockResolvedValue({ temporaryPassword: 'Tmp-Pass#1' });
+    service.resetAccess.mockResolvedValue(undefined);
+    service.requestEmailChange.mockResolvedValue(undefined);
     TestBed.configureTestingModule({
       providers: [
         { provide: OrchardOwnersService, useValue: service },
@@ -102,7 +108,6 @@ describe('OwnerDetail (UC-007/008/009)', () => {
       id: owner.id,
       body: {
         fullName: 'Nguyen Van B',
-        email: 'a@example.com',
         phoneNumber: '0912345678',
         rowVersion: owner.rowVersion,
       },
@@ -182,8 +187,9 @@ describe('OwnerDetail (UC-007/008/009)', () => {
     });
   });
 
-  it('requires identity confirmation, then shows the temporary password once', async () => {
+  it('requires identity confirmation, then reports that a reset link was sent without any credential', async () => {
     const view = await create();
+    const reads = service.get.mock.calls.length;
     view.open('reset');
     view.reason.setValue('Forgot password');
     await view.confirm();
@@ -194,10 +200,40 @@ describe('OwnerDetail (UC-007/008/009)', () => {
       id: owner.id,
       body: { identityVerified: true, reason: 'Forgot password', rowVersion: owner.rowVersion },
     });
-    expect(view.temporaryPassword()).toBe('Tmp-Pass#1');
+    expect(view.action()).toBeNull();
+    expect(view.notice()).toBe('A reset link has been sent to the verified contact email.');
+    expect(service.get).toHaveBeenCalledTimes(reads + 1);
+  });
+
+  it('keeps the reset dialog open when the contact email is not verified', async () => {
+    service.resetAccess.mockRejectedValue(problem(409, 'User.ContactEmailNotVerified'));
+    const view = await create();
+    view.open('reset');
+    view.reason.setValue('Forgot password');
+    view.identityVerified.setValue(true);
+    await view.confirm();
     expect(view.action()).toBe('reset');
-    view.open('unlock');
-    expect(view.temporaryPassword()).toBeNull();
+    expect(view.actionError()).not.toBeNull();
+    expect(view.notice()).toBe('');
+  });
+
+  it('requests an email change by code and keeps the current email until the owner confirms', async () => {
+    const view = await create();
+    view.openEmailChange();
+    await view.requestEmailChange();
+    expect(service.requestEmailChange).not.toHaveBeenCalled();
+    view.newEmail.setValue(' New@Example.COM ');
+    view.reason.setValue(' Owner asked ');
+    await view.requestEmailChange();
+    expect(service.requestEmailChange).toHaveBeenCalledWith({
+      id: owner.id,
+      body: { email: 'new@example.com', reason: 'Owner asked', rowVersion: owner.rowVersion },
+    });
+    expect(view.emailDialog()).toBe(false);
+    expect(view.item()?.email).toBe('a@example.com');
+    expect(view.notice()).toBe(
+      'A code has been sent to the new email. The owner must confirm it in their profile.',
+    );
   });
 
   it('closes the dialog and reloads when the state already changed on the server', async () => {
