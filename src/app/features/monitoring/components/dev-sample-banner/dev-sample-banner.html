@@ -1,0 +1,39 @@
+@if (isDev) {
+  @if (isSampleActive()) {
+    <div
+      class="p-3 bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs shadow-sm data-sample-active-banner"
+    >
+      <div class="flex items-center gap-2">
+        <i class="pi pi-exclamation-triangle text-amber-600 dark:text-amber-400 text-base"></i>
+        <span>
+          <strong class="font-semibold">{{ 'DEV-ONLY SAMPLE MODE' | translate }}:</strong>
+          {{
+            'Displaying synthetic preview data. Live API calls and publication mutations are suspended.'
+              | translate
+          }}
+        </span>
+      </div>
+      <button
+        pButton
+        type="button"
+        class="p-button-outlined p-button-warning p-button-sm self-start sm:self-auto data-exit-sample-btn"
+        (click)="exitSampleMode()"
+      >
+        <i class="pi pi-times mr-1"></i>
+        {{ 'Exit Sample Mode' | translate }}
+      </button>
+    </div>
+  } @else {
+    <div class="flex justify-end data-sample-trigger">
+      <button
+        pButton
+        type="button"
+        class="p-button-text p-button-secondary p-button-xs text-[11px] text-surface-500 hover:text-surface-700 dark:hover:text-surface-300"
+        (click)="toggleMode()"
+      >
+        <i class="pi pi-sparkles mr-1"></i>
+        {{ 'Preview Sample Data (DEV)' | translate }}
+      </button>
+    </div>
+  }
+}

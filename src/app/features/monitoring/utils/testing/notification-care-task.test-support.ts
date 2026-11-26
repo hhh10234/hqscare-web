@@ -12,7 +12,7 @@ export function createCareTaskBranch(
   overrides?: Partial<SafeCareTaskDetailDto>,
 ): SafeCareTaskDetailDto {
   return {
-    detailCollectionLimit: 50,
+    detailCollectionLimit: 100,
     executionDate: '2026-11-10T08:00:00Z',
     id,
     materials: [],
@@ -23,7 +23,7 @@ export function createCareTaskBranch(
     targetPlantIds: [],
     targetPlantsCount: 0,
     targetRowId: null,
-    targetScope: 'Zone',
+    targetScope: 'WholeOrchard',
     targetZoneId: null,
     taskName: 'Pruning Apple Trees',
     totalLaborCost: 150000,

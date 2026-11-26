@@ -1,0 +1,396 @@
+import { DATE_PIPE_DEFAULT_OPTIONS, registerLocaleData } from '@angular/common';
+import localeVi from '@angular/common/locales/vi';
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, ParamMap, provideRouter } from '@angular/router';
+import { CropSeasonDetailDto } from '@api/models/crop-season-detail-dto';
+import { SeasonProductionSummaryDto } from '@api/models/season-production-summary-dto';
+import { VarietyLifecycleDetailDto } from '@api/models/variety-lifecycle-detail-dto';
+import { AuthService } from '@core/auth/auth.service';
+import { provideTranslateService } from '@ngx-translate/core';
+import { MessageService } from 'primeng/api';
+import { BehaviorSubject } from 'rxjs';
+import { CropSeasonOrchardState } from '../models/crop-season.model';
+import { CropSeasonService } from '../services/crop-season.service';
+import { CropSeasonDetail } from './crop-season-detail';
+
+registerLocaleData(localeVi, 'vi');
+
+const SEASON_ID = '11111111-1111-4111-8111-111111111111';
+const BASELINE_ID = '22222222-2222-4222-8222-222222222222';
+const GS_ID = '33333333-3333-4333-8333-333333333333';
+const SS_INIT_ID = '44444444-4444-4444-8444-444444444444';
+const SS_SECOND_ID = '55555555-5555-4555-8555-555555555555';
+const ONE_TIME_ACTION_ID = '66666666-6666-4666-8666-666666666666';
+const RECURRING_ACTION_ID = '77777777-7777-4777-8777-777777777777';
+
+/**
+ * Builds a complete CropSeasonDetailDto fixture for pending/applied/closed tests.
+ *
+ * @param overrides - Partial fields overriding defaults.
+ * @returns {CropSeasonDetailDto} Crop season detail DTO.
+ */
+function buildSeasonFixture(overrides?: Partial<CropSeasonDetailDto>): CropSeasonDetailDto {
+  return {
+    id: SEASON_ID,
+    memberOrchardId: 'orch-1',
+    zoneId: 'zone-1',
+    zoneName: 'Zone Alpha',
+    varietyId: 'var-1',
+    varietyName: 'Ri6 Durian',
+    baselineLifecycleId: BASELINE_ID,
+    baselineLifecycleVersion: 2,
+    currentLifecycleStageId: GS_ID,
+    currentLifecycleStageName: 'Fruiting',
+    initialSeasonalStageId: SS_INIT_ID,
+    seasonName: 'Winter-Spring 2026',
+    startDate: '2026-11-01',
+    endDate: '2027-02-28',
+    status: 'Active',
+    hasCarePlan: false,
+    rowVersion: 'rv-initial',
+    stages: [],
+    ...overrides,
+  };
+}
+
+const BASELINE_TEMPLATE: VarietyLifecycleDetailDto = {
+  id: BASELINE_ID,
+  version: 2,
+  stages: [
+    {
+      id: GS_ID,
+      stageOrder: 1,
+      stageName: 'Fruiting',
+      seasonalStages: [
+        {
+          id: SS_INIT_ID,
+          stageOrder: 1,
+          stageName: 'Fruit Set',
+          careActions: [
+            {
+              id: RECURRING_ACTION_ID,
+              careType: 'Irrigation',
+              recurrence: 'Recurring',
+              cycleIntervalDays: 5,
+            },
+            {
+              id: ONE_TIME_ACTION_ID,
+              careType: 'Basal Fertilizer',
+              recurrence: 'OneTime',
+              milestone: 'Day 7',
+              instructions: 'Apply around trunk',
+            },
+          ],
+        },
+        {
+          id: SS_SECOND_ID,
+          stageOrder: 2,
+          stageName: 'Maturation',
+          careActions: [
+            {
+              id: '88888888-8888-4888-8888-888888888888',
+              careType: 'Should NOT appear in oneTimeDates',
+              recurrence: 'OneTime',
+              milestone: 'Later stage',
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+const PUBLISHED_SUMMARY: SeasonProductionSummaryDto = {
+  id: 'sum-1',
+  cropSeasonId: SEASON_ID,
+  isPublished: true,
+  orchardId: 'orch-1',
+  orchardName: 'Sun Orchard',
+  publicationDate: '2026-11-26',
+  publishedAt: '2026-11-26T05:00:00Z',
+  publishedByUserId: 'u-1',
+  seasonName: 'Winter-Spring 2026',
+  totalYield: 1850,
+  zoneId: 'zone-1',
+  zoneName: 'Zone Alpha',
+  summaryGrades: [
+    { id: 'sg-1', harvestGradeId: 'g-1', gradeName: 'Grade A', quantity: 1480, percentage: 80 },
+  ],
+};
+
+describe('CropSeasonDetail', () => {
+  let fixture: ComponentFixture<CropSeasonDetail>;
+  let paramMap$: BehaviorSubject<ParamMap>;
+  let orchardState: ReturnType<typeof signal<CropSeasonOrchardState>>;
+  let getByIdSpy: ReturnType<typeof vi.fn>;
+  let getLifecycleByIdSpy: ReturnType<typeof vi.fn>;
+  let applyCarePlanSpy: ReturnType<typeof vi.fn>;
+  let getPublishedSummarySpy: ReturnType<typeof vi.fn>;
+  let getPreviewSpy: ReturnType<typeof vi.fn>;
+  let publishSummarySpy: ReturnType<typeof vi.fn>;
+  let messageAddSpy: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    paramMap$ = new BehaviorSubject<ParamMap>(convertToParamMap({ id: SEASON_ID }));
+    orchardState = signal<CropSeasonOrchardState>('ready');
+    getByIdSpy = vi.fn();
+    getLifecycleByIdSpy = vi.fn();
+    applyCarePlanSpy = vi.fn();
+    getPublishedSummarySpy = vi.fn();
+    getPreviewSpy = vi.fn();
+    publishSummarySpy = vi.fn();
+    messageAddSpy = vi.fn();
+
+    await TestBed.configureTestingModule({
+      imports: [CropSeasonDetail],
+      providers: [
+        provideRouter([]),
+        provideTranslateService(),
+        {
+          provide: DATE_PIPE_DEFAULT_OPTIONS,
+          useValue: { timezone: '+0700', dateFormat: 'dd/MM/yyyy HH:mm' },
+        },
+        { provide: ActivatedRoute, useValue: { paramMap: paramMap$.asObservable() } },
+        {
+          provide: AuthService,
+          useValue: {
+            sessionEpoch: signal(1),
+            sessionState: signal('authenticated'),
+            currentRole: signal('OrchardOwner'),
+          },
+        },
+        { provide: MessageService, useValue: { add: messageAddSpy } },
+        {
+          provide: CropSeasonService,
+          useValue: {
+            orchardState,
+            ensureOrchardReady: vi.fn().mockResolvedValue('orch-1'),
+            getById: getByIdSpy,
+            getLifecycleById: getLifecycleByIdSpy,
+            applyCarePlan: applyCarePlanSpy,
+            getPublishedProductionSummary: getPublishedSummarySpy,
+            getProductionSummaryPreview: getPreviewSpy,
+            publishProductionSummary: publishSummarySpy,
+          },
+        },
+      ],
+    }).compileComponents();
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+  });
+
+  it('rejects malformed :id without calling service APIs', async () => {
+    paramMap$.next(convertToParamMap({ id: 'invalid-id' }));
+    fixture = TestBed.createComponent(CropSeasonDetail);
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).toContain('Invalid crop season ID');
+    expect(getByIdSpy).not.toHaveBeenCalled();
+  });
+
+  it('builds dynamic oneTimeDates (initialSeasonalStage OneTime only) and optional expectedReviewDates, enforces season bounds, displays warnings, and refreshes detail', async () => {
+    getByIdSpy.mockResolvedValueOnce({ ok: true, value: buildSeasonFixture() });
+    getPublishedSummarySpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'summaryNotFound',
+        messageKey: 'Production summary has not been published for this crop season yet.',
+        fieldErrors: {},
+        oneTimeDateErrors: {},
+        expectedReviewDateErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    });
+    getLifecycleByIdSpy.mockResolvedValueOnce({ ok: true, value: BASELINE_TEMPLATE });
+
+    fixture = TestBed.createComponent(CropSeasonDetail);
+    await fixture.whenStable();
+
+    const comp = fixture.componentInstance;
+    expect(Object.keys(comp['oneTimeDatesGroup'].controls)).toEqual([ONE_TIME_ACTION_ID]);
+    expect(Object.keys(comp['expectedReviewDatesGroup'].controls)).toEqual([
+      SS_INIT_ID,
+      SS_SECOND_ID,
+    ]);
+
+    // Out-of-bounds date before season startDate is rejected client-side
+    comp['oneTimeDatesGroup'].controls[ONE_TIME_ACTION_ID].setValue(new Date(2026, 9, 15));
+    await comp['submitApplyCarePlan']();
+    await fixture.whenStable();
+    expect(applyCarePlanSpy).not.toHaveBeenCalled();
+
+    // Valid date inside season range submits ApplySeasonalCarePlanRequestDto
+    comp['oneTimeDatesGroup'].controls[ONE_TIME_ACTION_ID].setValue(new Date(2026, 10, 8));
+    comp['expectedReviewDatesGroup'].controls[SS_INIT_ID].setValue(new Date(2026, 11, 20));
+    comp['carePlanForm'].markAsDirty();
+    expect(comp.hasUnsavedChanges()).toBe(true);
+
+    applyCarePlanSpy.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        cropSeasonId: SEASON_ID,
+        rowVersion: 'rv-applied',
+        warnings: ['Adjusted initial scheduled date to match active stage window.'],
+      },
+    });
+    getByIdSpy.mockResolvedValueOnce({
+      ok: true,
+      value: buildSeasonFixture({
+        hasCarePlan: true,
+        rowVersion: 'rv-applied',
+        stages: [
+          {
+            stageId: SS_INIT_ID,
+            stageOrder: 1,
+            stageName: 'Fruit Set',
+            status: 'Active',
+            startDate: '2026-11-01',
+            expectedReviewDate: '2026-12-20',
+            expectedCares: [
+              {
+                expectedCareId: 'ec-1',
+                careActionId: ONE_TIME_ACTION_ID,
+                careType: 'Basal Fertilizer',
+                recurrence: 'OneTime',
+                expectedDate: '2026-11-08',
+              },
+            ],
+          },
+        ],
+      }),
+    });
+
+    await comp['submitApplyCarePlan']();
+    await fixture.whenStable();
+
+    expect(applyCarePlanSpy).toHaveBeenCalledTimes(1);
+    expect(applyCarePlanSpy.mock.calls[0]?.[1]).toEqual({
+      rowVersion: 'rv-initial',
+      oneTimeDates: { [ONE_TIME_ACTION_ID]: '2026-11-08' },
+      expectedReviewDates: { [SS_INIT_ID]: '2026-12-20' },
+    });
+    expect(comp.hasUnsavedChanges()).toBe(false);
+    expect(fixture.nativeElement.textContent).toContain(
+      'Adjusted initial scheduled date to match active stage window.',
+    );
+    expect(fixture.nativeElement.textContent).toContain('Basal Fertilizer');
+    expect(fixture.nativeElement.textContent).toContain('08/11/2026');
+  });
+
+  it('handles 409 Common.ConcurrencyConflict and 409 CropSeason.CarePlanAlreadyApplied cleanly', async () => {
+    getByIdSpy.mockResolvedValueOnce({ ok: true, value: buildSeasonFixture() });
+    getPublishedSummarySpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'summaryNotFound',
+        messageKey: 'Production summary has not been published for this crop season yet.',
+        fieldErrors: {},
+        oneTimeDateErrors: {},
+        expectedReviewDateErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    });
+    getLifecycleByIdSpy.mockResolvedValueOnce({ ok: true, value: BASELINE_TEMPLATE });
+
+    fixture = TestBed.createComponent(CropSeasonDetail);
+    await fixture.whenStable();
+
+    const comp = fixture.componentInstance;
+    comp['oneTimeDatesGroup'].controls[ONE_TIME_ACTION_ID].setValue(new Date(2026, 10, 8));
+
+    applyCarePlanSpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'conflict',
+        messageKey:
+          'This crop season was updated by another session. Reload the latest data before saving.',
+        fieldErrors: {},
+        oneTimeDateErrors: {},
+        expectedReviewDateErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    });
+
+    await comp['submitApplyCarePlan']();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Reload latest crop season');
+
+    applyCarePlanSpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'carePlanAlreadyApplied',
+        messageKey: 'A seasonal care plan has already been applied to this crop season.',
+        fieldErrors: {},
+        oneTimeDateErrors: {},
+        expectedReviewDateErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    });
+    getByIdSpy.mockResolvedValueOnce({
+      ok: true,
+      value: buildSeasonFixture({ hasCarePlan: true, stages: [] }),
+    });
+
+    await comp['submitApplyCarePlan']();
+    await fixture.whenStable();
+    expect(comp['detail']()?.hasCarePlan).toBe(true);
+    expect(fixture.nativeElement.textContent).toContain('Seasonal stages & expected care schedule');
+  });
+
+  it('transitions UC-087 from unpublished (404 summaryNotFound) through preview and handles 409 AlreadyPublished by reloading published summary', async () => {
+    getByIdSpy.mockResolvedValueOnce({
+      ok: true,
+      value: buildSeasonFixture({ status: 'Closed', hasCarePlan: false }),
+    });
+    getPublishedSummarySpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'summaryNotFound',
+        messageKey: 'Production summary has not been published for this crop season yet.',
+        fieldErrors: {},
+        oneTimeDateErrors: {},
+        expectedReviewDateErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    });
+
+    fixture = TestBed.createComponent(CropSeasonDetail);
+    await fixture.whenStable();
+
+    const comp = fixture.componentInstance;
+    expect(comp['summaryState']()).toBe('unpublished');
+    expect(fixture.nativeElement.textContent).toContain('Not published yet');
+    expect(fixture.nativeElement.textContent).not.toContain('Apply seasonal care plan');
+
+    publishSummarySpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'alreadyPublished',
+        messageKey: 'Production summary has already been published for this crop season.',
+        fieldErrors: {},
+        oneTimeDateErrors: {},
+        expectedReviewDateErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    });
+    getPublishedSummarySpy.mockResolvedValueOnce({ ok: true, value: PUBLISHED_SUMMARY });
+
+    await comp['onConfirmPublish']();
+    await fixture.whenStable();
+
+    expect(getPublishedSummarySpy).toHaveBeenCalledTimes(2);
+    expect(comp['summaryState']()).toBe('published');
+    expect(fixture.nativeElement.textContent).toContain('26/11/2026');
+    expect(fixture.nativeElement.textContent).toContain('Grade A');
+  });
+});
