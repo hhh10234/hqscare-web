@@ -201,7 +201,9 @@
       </div>
     </section>
 
-    <p-message severity="info">{{ 'Create the account first, then select this owner when registering an orchard.' | translate }}</p-message>
+    <p-message severity="info">{{
+      'Create the account first, then select this owner when registering an orchard.' | translate
+    }}</p-message>
 
     <div class="flex flex-wrap justify-end gap-3">
       <a pButton severity="secondary" [text]="true" [routerLink]="registry.orchardOwners.router">{{

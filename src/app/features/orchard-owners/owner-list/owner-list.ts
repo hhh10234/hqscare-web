@@ -4,7 +4,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { OrchardOwnerDto, PaginationMetadata } from '@api/models';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
-import { orchardOwnerUrl } from '@core/routing/utils/route-url.util';
+import { orchardOwnerUrl, orchardUrl } from '@core/routing/utils/route-url.util';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
@@ -52,6 +52,7 @@ export class OwnerList {
   protected readonly loadFailed = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly detailUrl = orchardOwnerUrl;
+  protected readonly orchardDetailUrl = orchardUrl;
   protected readonly severity = ownerStatusSeverity;
   protected readonly statusLabel = ownerStatusLabel;
   protected readonly initials = initials;

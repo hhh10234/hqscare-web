@@ -115,7 +115,15 @@
       >
       <ng-template appTableCell="orchard" [appTableCellType]="rows()" let-row
         ><div class="min-w-40">
-          <p class="m-0 font-medium">{{ row.orchardName ?? '—' }}</p>
+          @if (row.orchardId) {
+            <a
+              class="font-medium text-primary hover:underline"
+              [routerLink]="orchardDetailUrl(row.orchardId)"
+              >{{ row.orchardName || ('Orchard details' | translate) }}</a
+            >
+          } @else {
+            <p class="m-0 text-muted-color">{{ 'No linked orchard' | translate }}</p>
+          }
           @if (row.orchardAddress) {
             <p class="m-0 max-w-xs whitespace-normal text-xs text-muted-color">
               {{ row.orchardAddress }}

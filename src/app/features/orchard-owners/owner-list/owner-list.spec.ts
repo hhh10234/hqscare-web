@@ -1,6 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject } from 'rxjs';
+import { OrchardOwnerDto } from '@api/models';
+import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { OrchardOwnersService } from '../services/orchard-owners.service';
 import { OwnerList } from './owner-list';
 
@@ -39,6 +42,13 @@ describe('OwnerList', () => {
         provideRouter([]),
         { provide: OrchardOwnersService, useValue: service },
         { provide: ActivatedRoute, useValue: { queryParamMap: query } },
+        provideTranslateService({
+          lang: 'en',
+          missingTranslationHandler: {
+            provide: MissingTranslationHandler,
+            useClass: AppMissingTranslationHandler,
+          },
+        }),
       ],
     });
     router = TestBed.inject(Router);
@@ -72,5 +82,43 @@ describe('OwnerList', () => {
       [],
       expect.objectContaining({ queryParams: { PageNumber: 1, PageSize: 50 } }),
     );
+  });
+
+  it('lists owners without an orchard and links only linked orchards to their detail page', async () => {
+    const orchardId = '22222222-2222-4222-8222-222222222222';
+    const owner: OrchardOwnerDto = {
+      id: '11111111-1111-4111-8111-111111111111',
+      username: 'owner01',
+      fullName: 'Nguyen Van A',
+      email: 'a@example.com',
+      emailVerified: false,
+      phoneNumber: '0912345678',
+      role: 'OrchardOwner',
+      isActive: true,
+      effectiveStatus: 'Active',
+      orchardId: null,
+      orchardName: null,
+      orchardAddress: null,
+      createdAt: '2026-11-26T00:00:00Z',
+      rowVersion: 'AAAAAAAAB9E=',
+    };
+    service.list.mockResolvedValue({
+      items: [
+        owner,
+        { ...owner, id: '33333333-3333-4333-8333-333333333333', orchardId, orchardName: 'Vuon A' },
+      ],
+      metadata: { ...metadata, totalCount: 2, totalPages: 1 },
+    });
+    const fixture = TestBed.createComponent(OwnerList);
+    await fixture.whenStable();
+    const root: unknown = fixture.nativeElement;
+    if (!(root instanceof HTMLElement)) throw new Error('Missing owner list');
+    await vi.waitFor(() => expect(root.querySelectorAll('tbody tr')).toHaveLength(2));
+    const links = Array.from(root.querySelectorAll('a')).filter((a) =>
+      a.getAttribute('href')?.startsWith('/member-orchards/'),
+    );
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([`/member-orchards/${orchardId}`]);
+    expect(links[0]?.textContent).toContain('Vuon A');
+    expect(root.textContent).toContain('No linked orchard');
   });
 });
