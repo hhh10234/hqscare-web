@@ -1,0 +1,144 @@
+import { TestBed } from '@angular/core/testing';
+import { OutputCommitmentDetailDto, SupplyRequestDetailDto } from '@api/models';
+import { NoOrchardError, OutputSupplyService } from '../services/output-supply.service';
+import { SupplyBoard } from './supply-board';
+
+class SupplyBoardHarness extends SupplyBoard {
+  readonly testing = {
+    requests: this.requests,
+    activeCommitments: this.activeCommitments,
+    noOrchard: this.noOrchard,
+    form: this.form,
+    load: this.load.bind(this),
+    option: this.option.bind(this),
+    open: this.open.bind(this),
+    save: this.save.bind(this),
+  };
+}
+
+const orchardId = '10000000-0000-4000-8000-000000000001';
+const request: SupplyRequestDetailDto = {
+  id: '20000000-0000-4000-8000-000000000002',
+  outputContractId: '30000000-0000-4000-8000-000000000003',
+  requestCode: 'SR-01',
+  status: 'Published',
+  publishedDate: '2026-11-20',
+  notes: null,
+  rowVersion: 'AAAAAAAAB9E=',
+  items: [
+    {
+      id: '40000000-0000-4000-8000-000000000004',
+      contractItemId: '50000000-0000-4000-8000-000000000005',
+      quantityNeeded: 100,
+      qualityCriteria: 'Grade A',
+      responseDeadline: '2099-12-01',
+      deliveryDeadline: '2099-12-31',
+      fruitTypeId: 'f0000000-0000-4000-8000-00000000000f',
+      fruitTypeName: 'Mango',
+      varietyId: null,
+      varietyName: null,
+      unitId: 'u0000000-0000-4000-8000-00000000000a',
+      unitName: 'kg',
+      unitCode: 'KG',
+      grade: null,
+    },
+  ],
+};
+const commitment: OutputCommitmentDetailDto = {
+  id: '60000000-0000-4000-8000-000000000006',
+  memberOrchardId: orchardId,
+  supplyRequestItemId: '40000000-0000-4000-8000-000000000004',
+  committedQuantity: 40,
+  commitmentDate: '2026-11-21',
+  committedAt: '2026-11-21T01:00:00Z',
+  notes: null,
+  deletedAt: null,
+  rowVersion: 'AAAAAAAAB9I=',
+};
+
+describe('SupplyBoard', () => {
+  let service: Record<string, ReturnType<typeof vi.fn>>;
+
+  beforeEach(() => {
+    service = {
+      orchardId: vi.fn().mockResolvedValue(orchardId),
+      publishedRequests: vi.fn().mockResolvedValue([request]),
+      commitments: vi.fn().mockResolvedValue([]),
+      submitCommitments: vi.fn().mockResolvedValue({ items: [] }),
+      reviseCommitment: vi.fn().mockResolvedValue({}),
+      withdrawCommitment: vi.fn().mockResolvedValue({}),
+    };
+    TestBed.configureTestingModule({
+      providers: [{ provide: OutputSupplyService, useValue: service }],
+    });
+  });
+
+  /**
+   * Creates the board and waits for its first load.
+   * @returns {Promise<SupplyBoardHarness['testing']>} Exposed protected members.
+   */
+  async function create(): Promise<SupplyBoardHarness['testing']> {
+    const board = TestBed.runInInjectionContext(() => new SupplyBoardHarness()).testing;
+    await vi.waitFor(() => expect(board.requests()).toHaveLength(1));
+    return board;
+  }
+
+  it('submits a new commitment for the owner orchard', async () => {
+    const board = await create();
+    const option = board.option(request, 0);
+    expect(option).not.toBeNull();
+    if (!option) return;
+    board.open({ kind: 'submit', item: option });
+    board.form.controls.quantity.setValue('55.5');
+    board.form.controls.notes.setValue(' Early harvest ');
+    await board.save();
+    expect(service['submitCommitments']).toHaveBeenCalledWith(orchardId, [
+      { supplyRequestItemId: option.id, quantity: 55.5, notes: 'Early harvest' },
+    ]);
+  });
+
+  it('names the product and grade of an item for the owner', async () => {
+    const board = await create();
+    const graded: SupplyRequestDetailDto = {
+      ...request,
+      items: request.items.map((i) => ({ ...i, varietyName: 'Cat Hoa Loc', grade: 'A' })),
+    };
+    const option = board.option(graded, 0);
+    expect(option?.product).toBe('Mango · Cat Hoa Loc · kg');
+    expect(option?.grade).toBe('A');
+  });
+
+  it('does not submit an invalid quantity', async () => {
+    const board = await create();
+    const option = board.option(request, 0);
+    if (!option) throw new Error('missing option');
+    board.open({ kind: 'submit', item: option });
+    board.form.controls.quantity.setValue('1.23456');
+    await board.save();
+    expect(service['submitCommitments']).not.toHaveBeenCalled();
+  });
+
+  it('withdraws an active commitment with its row version', async () => {
+    service['commitments']?.mockResolvedValue([commitment]);
+    const board = await create();
+    await vi.waitFor(() => expect(board.activeCommitments().size).toBe(1));
+    const option = board.option(request, 0);
+    if (!option) throw new Error('missing option');
+    board.open({ kind: 'withdraw', item: option, commitment });
+    board.form.controls.reason.setValue(' Weather ');
+    await board.save();
+    expect(service['withdrawCommitment']).toHaveBeenCalledWith(
+      orchardId,
+      commitment.id,
+      'Weather',
+      commitment.rowVersion,
+    );
+  });
+
+  it('shows the unlinked state when the account has no orchard', async () => {
+    service['orchardId']?.mockRejectedValue(new NoOrchardError());
+    const board = TestBed.runInInjectionContext(() => new SupplyBoardHarness()).testing;
+    await vi.waitFor(() => expect(board.noOrchard()).toBe(true));
+    expect(service['publishedRequests']).not.toHaveBeenCalled();
+  });
+});
