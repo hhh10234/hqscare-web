@@ -8,6 +8,7 @@ import type { NotificationQueryIntent } from '../models/notification-intent.mode
 import type { NotificationFilter } from '../models/notification-query.model';
 import type { NotificationStateSnapshot } from '../models/notification-state.model';
 import { resolveNotificationQueryIntent } from '../utils/notification-intent.util';
+import { buildNotificationsQueryParams } from '../utils/notification-query.util';
 import {
   createIdleNotificationSnapshot,
   transitionToError,
@@ -15,7 +16,11 @@ import {
   transitionToSuccess,
 } from '../utils/notification-state.util';
 import { NotificationReadBarrier } from './notification-read-barrier';
-import type { SettleOutcome } from './notifications-refresh-cycle.executor';
+import type {
+  BeginRefreshOutcome,
+  RefreshRequestTicket,
+  SettleOutcome,
+} from './notifications-refresh-cycle.executor';
 
 /**
  * Ticket tracking state for an in-flight notification load request.
@@ -39,7 +44,7 @@ export type BeginLoadOutcome =
   | { readonly kind: 'discarded' }
   | { readonly kind: 'unauthorized' };
 
-export type { SettleOutcome };
+export type { BeginRefreshOutcome, RefreshRequestTicket, SettleOutcome };
 
 /**
  * Detailed outcome of settling a load request with an error.
@@ -50,8 +55,8 @@ export type SettleRawErrorOutcome =
   | { readonly kind: 'unauthorized' };
 
 /**
- * Reactive load store managing notification queries, pagination, loading, error, and read confirmation barrier states
- * for the notifications feature.
+ * Reactive load store managing notification queries, pagination, loading, error, read confirmation barrier,
+ * and background refresh success lifecycle states for the notifications feature.
  */
 @Injectable()
 export class NotificationsLoadStore implements OnDestroy {
@@ -75,6 +80,14 @@ export class NotificationsLoadStore implements OnDestroy {
     },
   });
 
+  private readonly _refreshLoading = linkedSignal<
+    { state: string; role: string | null; epoch: number },
+    boolean
+  >({
+    source: () => this._authTuple(),
+    computation: () => false,
+  });
+
   private _requestGeneration = 0;
   private _isDestroyed = false;
 
@@ -90,6 +103,10 @@ export class NotificationsLoadStore implements OnDestroy {
   readonly filter: Signal<NotificationFilter> = computed(() => this._snapshot().filter);
   readonly pageNumber: Signal<number> = computed(() => this._snapshot().pageNumber);
   readonly pageSize: Signal<number> = computed(() => this._snapshot().pageSize);
+
+  readonly refreshLoading: Signal<boolean> = computed(() =>
+    this.isAuthorized() ? this._refreshLoading() : false,
+  );
 
   /**
    * Initiates a load request lifecycle transition for the supplied query intent if authorized and not destroyed.
@@ -114,6 +131,7 @@ export class NotificationsLoadStore implements OnDestroy {
     const dispatchRevision = this._readBarrier.confirmationRevision;
     const ticket: LoadRequestTicket = { contextToken, generation, dispatchRevision };
 
+    this._refreshLoading.set(false);
     this._readBarrier.beginDispatch(dispatchRevision);
 
     this._snapshot.set(
@@ -125,6 +143,52 @@ export class NotificationsLoadStore implements OnDestroy {
       ),
     );
     return { kind: 'proceed', ticket, params: intentResult.params };
+  }
+
+  /**
+   * Initiates an internal refresh query without altering user pagination or resetting existing data.
+   *
+   * @param userQueryEpoch - User query epoch captured at cycle start.
+   * @param cycleId - Refresh cycle identifier.
+   * @param targetPage - Target page override or undefined to use current page number.
+   * @returns Outcome discriminant with refresh ticket and query parameters.
+   */
+  beginInternalRefresh(
+    userQueryEpoch: number,
+    cycleId: number,
+    targetPage?: number,
+  ): BeginRefreshOutcome {
+    if (this._isDestroyed) {
+      return { kind: 'discarded' };
+    }
+    if (!this.isAuthorized()) {
+      return { kind: 'unauthorized' };
+    }
+
+    const snapshot = this._snapshot();
+    const effectivePage = targetPage !== undefined ? targetPage : snapshot.pageNumber;
+    const params = buildNotificationsQueryParams(snapshot.filter, effectivePage, snapshot.pageSize);
+    if (params === null) {
+      return { kind: 'discarded' };
+    }
+
+    this._refreshLoading.set(true);
+
+    const contextToken = snapshot.contextToken;
+    const generation = ++this._requestGeneration;
+    const dispatchRevision = this._readBarrier.confirmationRevision;
+    this._readBarrier.beginDispatch(dispatchRevision);
+
+    const ticket: RefreshRequestTicket = {
+      contextToken,
+      generation,
+      dispatchRevision,
+      userQueryEpoch,
+      cycleId,
+      targetPage: effectivePage,
+    };
+
+    return { kind: 'proceed', ticket, params };
   }
 
   /**
@@ -146,10 +210,57 @@ export class NotificationsLoadStore implements OnDestroy {
       return 'unauthorized';
     }
 
+    this._refreshLoading.set(false);
+
     const overlayedPage = this._readBarrier.applyOverlay(page, ticket.dispatchRevision);
     this._readBarrier.clearActiveDispatch(ticket.dispatchRevision);
 
     this._snapshot.set(transitionToSuccess(this._snapshot(), overlayedPage));
+    return 'accepted';
+  }
+
+  /**
+   * Settles an internal refresh query with successful response data and preserves current pagination.
+   *
+   * @param ticket - The immutable refresh ticket created during beginInternalRefresh.
+   * @param page - Paginated notification payload returned by the server.
+   * @param currentEpoch - Current user query epoch from facade coordinator.
+   * @param activeCycleId - Active refresh cycle ID from facade coordinator.
+   * @returns Settle outcome: 'accepted', 'discarded', or 'unauthorized'.
+   */
+  settleRefreshSuccess(
+    ticket: RefreshRequestTicket,
+    page: PaginatedListOfNotificationDto,
+    currentEpoch: number,
+    activeCycleId: number | null,
+  ): SettleOutcome {
+    if (
+      this._isDestroyed ||
+      this._snapshot().contextToken !== ticket.contextToken ||
+      this._requestGeneration !== ticket.generation ||
+      ticket.userQueryEpoch !== currentEpoch ||
+      ticket.cycleId !== activeCycleId
+    ) {
+      return 'discarded';
+    }
+    if (!this.isAuthorized()) {
+      return 'unauthorized';
+    }
+
+    this._refreshLoading.set(false);
+
+    const overlayedPage = this._readBarrier.applyOverlay(page, ticket.dispatchRevision);
+    this._readBarrier.clearActiveDispatch(ticket.dispatchRevision);
+
+    const currentSnapshot = this._snapshot();
+    this._snapshot.set({
+      ...currentSnapshot,
+      pageNumber: ticket.targetPage,
+      notificationsPage: overlayedPage,
+      loading: false,
+      error: null,
+    });
+
     return 'accepted';
   }
 
@@ -244,6 +355,7 @@ export class NotificationsLoadStore implements OnDestroy {
     }
     this._readBarrier.reset();
     this._requestGeneration++;
+    this._refreshLoading.set(false);
     this._snapshot.set({
       ...this._snapshot(),
       loading: false,
@@ -253,7 +365,7 @@ export class NotificationsLoadStore implements OnDestroy {
   }
 
   /**
-   * Lifecycle cleanup hook marking the store as destroyed and invalidating in-flight tickets.
+   * Lifecycle cleanup hook marking the store as destroyed, resetting refresh loading and invalidating in-flight tickets.
    */
   ngOnDestroy(): void {
     if (this._isDestroyed) {
@@ -262,6 +374,7 @@ export class NotificationsLoadStore implements OnDestroy {
     this._readBarrier.reset();
     this._isDestroyed = true;
     this._requestGeneration++;
+    this._refreshLoading.set(false);
   }
 
   /**
