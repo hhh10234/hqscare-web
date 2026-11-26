@@ -4,11 +4,49 @@ import {
   formatNotificationPageDateTime,
   getNotificationEventTypeName,
   getNotificationPageErrorMessage,
+  isNotificationEventTypeMapped,
   isNotificationPageRetryableError,
   NOTIFICATION_EVENT_TYPE_MAP,
 } from './notification-page-presentation.util';
 
 describe('notification-page-presentation.util', () => {
+  describe('isNotificationEventTypeMapped', () => {
+    it('returns true for all 6 standard event mappings and 3 catalog-supported aliases', () => {
+      // 6 standard event mappings
+      expect(isNotificationEventTypeMapped('SystemAlert')).toBe(true);
+      expect(isNotificationEventTypeMapped('CareTaskAssigned')).toBe(true);
+      expect(isNotificationEventTypeMapped('CareTaskUpdated')).toBe(true);
+      expect(isNotificationEventTypeMapped('CampaignPublished')).toBe(true);
+      expect(isNotificationEventTypeMapped('FindingReported')).toBe(true);
+      expect(isNotificationEventTypeMapped('ContractUpdated')).toBe(true);
+
+      // 3 catalog-supported aliases
+      expect(isNotificationEventTypeMapped('CareTaskOverdue')).toBe(true);
+      expect(isNotificationEventTypeMapped('CareTaskDue')).toBe(true);
+      expect(isNotificationEventTypeMapped('SummaryPublished')).toBe(true);
+    });
+
+    it('returns false for falsy values, prototype properties, unknown strings, and collision candidates', () => {
+      expect(isNotificationEventTypeMapped(null)).toBe(false);
+      expect(isNotificationEventTypeMapped(undefined)).toBe(false);
+      expect(isNotificationEventTypeMapped('')).toBe(false);
+
+      // Prototype names must not evaluate to true
+      expect(isNotificationEventTypeMapped('toString')).toBe(false);
+      expect(isNotificationEventTypeMapped('constructor')).toBe(false);
+      expect(isNotificationEventTypeMapped('valueOf')).toBe(false);
+
+      // Unmapped and custom types
+      expect(isNotificationEventTypeMapped('CropSeasonStatusChanged')).toBe(false);
+      expect(isNotificationEventTypeMapped('UnknownCustomType')).toBe(false);
+
+      // Dictionary collision candidates must evaluate to false
+      expect(isNotificationEventTypeMapped('Pending')).toBe(false);
+      expect(isNotificationEventTypeMapped('Revenue')).toBe(false);
+      expect(isNotificationEventTypeMapped('Active')).toBe(false);
+    });
+  });
+
   describe('getNotificationEventTypeName', () => {
     it('safely maps event types including prototype property names and unknown strings', () => {
       expect(getNotificationEventTypeName(null)).toBe('');
@@ -20,6 +58,11 @@ describe('notification-page-presentation.util', () => {
       expect(getNotificationEventTypeName('CampaignPublished')).toBe('Campaign Published');
       expect(getNotificationEventTypeName('FindingReported')).toBe('Finding Reported');
       expect(getNotificationEventTypeName('ContractUpdated')).toBe('Contract Updated');
+
+      // Preserved catalog aliases
+      expect(getNotificationEventTypeName('CareTaskOverdue')).toBe('CareTaskOverdue');
+      expect(getNotificationEventTypeName('CareTaskDue')).toBe('CareTaskDue');
+      expect(getNotificationEventTypeName('SummaryPublished')).toBe('SummaryPublished');
 
       // Prototype names must not crash or resolve prototype methods
       expect(getNotificationEventTypeName('toString')).toBe('toString');
@@ -34,6 +77,9 @@ describe('notification-page-presentation.util', () => {
       expect(NOTIFICATION_EVENT_TYPE_MAP.get('CampaignPublished')).toBe('Campaign Published');
       expect(NOTIFICATION_EVENT_TYPE_MAP.get('FindingReported')).toBe('Finding Reported');
       expect(NOTIFICATION_EVENT_TYPE_MAP.get('ContractUpdated')).toBe('Contract Updated');
+      expect(NOTIFICATION_EVENT_TYPE_MAP.get('CareTaskOverdue')).toBe('CareTaskOverdue');
+      expect(NOTIFICATION_EVENT_TYPE_MAP.get('CareTaskDue')).toBe('CareTaskDue');
+      expect(NOTIFICATION_EVENT_TYPE_MAP.get('SummaryPublished')).toBe('SummaryPublished');
     });
   });
 

@@ -275,7 +275,9 @@ describe('CooperativeRecordDetailDrawer', () => {
 
     expect(compiled.textContent).toContain('Record Detail');
     expect(compiled.textContent).toContain('Season Production Summary');
-    expect(compiled.textContent).toContain('Published');
+    expect(compiled.textContent).toContain('Already published');
+    const statusTagEn = compiled.querySelector('.flex.items-center.justify-between p-tag');
+    expect(statusTagEn?.textContent?.trim()).toBe('Already published');
     expect(compiled.textContent).toContain('66.67%');
     expect(compiled.textContent).not.toContain('Chi tiết bản ghi');
     expect(compiled.textContent).not.toContain('Báo cáo tổng kết mùa vụ');

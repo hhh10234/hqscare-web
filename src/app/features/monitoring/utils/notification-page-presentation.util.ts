@@ -10,12 +10,28 @@ export const NOTIFICATION_EVENT_TYPE_MAP: ReadonlyMap<string, string> = new Map<
   ['CampaignPublished', 'Campaign Published'],
   ['FindingReported', 'Finding Reported'],
   ['ContractUpdated', 'Contract Updated'],
+  ['CareTaskOverdue', 'CareTaskOverdue'],
+  ['CareTaskDue', 'CareTaskDue'],
+  ['SummaryPublished', 'SummaryPublished'],
 ]);
+
+/**
+ * Checks whether wire event type maps to a known/intentionally mapped translatable notification event label.
+ *
+ * @param {string | null | undefined} eventType - The raw wire event type identifier.
+ * @returns {boolean} True if known/intentionally mapped event type, false otherwise.
+ */
+export function isNotificationEventTypeMapped(eventType: string | null | undefined): boolean {
+  if (!eventType) {
+    return false;
+  }
+  return NOTIFICATION_EVENT_TYPE_MAP.has(eventType);
+}
 
 /**
  * Maps wire event type to user-facing display label with fallback to raw string.
  *
- * @param eventType - The raw wire event type identifier.
+ * @param {string | null | undefined} eventType - The raw wire event type identifier.
  * @returns {string} Mapped event label or raw string.
  */
 export function getNotificationEventTypeName(eventType: string | null | undefined): string {
