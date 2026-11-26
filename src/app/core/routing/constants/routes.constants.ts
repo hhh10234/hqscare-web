@@ -218,6 +218,28 @@ export const ROUTES_REGISTRY = {
   orchardOperationalExpenses: orchardRoute('operational-expenses', 'Operational Expenses'),
   orchardCostSummary: orchardRoute('cost-summary', 'Operational Cost Summary'),
   orchardMaterialConsumption: orchardRoute('material-consumption', 'Material Consumption'),
+  orchardVarietyLifecycles: orchardRoute('variety-lifecycles', 'Variety Lifecycles'),
+  orchardVarietyLifecycleCreate: orchardRoute(
+    'variety-lifecycles/create',
+    'Create Variety Lifecycle',
+  ),
+  orchardVarietyLifecycleDetail: orchardRoute(
+    'variety-lifecycles/:id',
+    'Variety Lifecycle Details',
+  ),
+  orchardCropSeasons: orchardRoute('crop-seasons', 'Crop Seasons'),
+  orchardCropSeasonCreate: orchardRoute('crop-seasons/create', 'Create Crop Season'),
+  orchardCropSeasonDetail: orchardRoute('crop-seasons/:id', 'Crop Season Details'),
+  orchardCareTasks: orchardRoute('care-tasks', 'Care Tasks'),
+  orchardCareTaskCreate: orchardRoute('care-tasks/create', 'Create Care Task'),
+  orchardCareTaskDetail: orchardRoute('care-tasks/:id', 'Care Task Details'),
+  orchardPlants: orchardRoute('plants', 'Orchard Plants'),
+  orchardPlantRegister: orchardRoute('plants/register', 'Register Plants'),
+  orchardPlantPositionHistory: orchardRoute(
+    'plants/positions/:positionId',
+    'Plant Position History',
+  ),
+  orchardPlantDetail: orchardRoute('plants/:id', 'Plant Details'),
   monitoringOwner: {
     path: 'monitoring/owner',
     router: '/monitoring/owner',

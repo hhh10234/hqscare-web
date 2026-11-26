@@ -56,6 +56,116 @@ describe('OrchardErrorUtil', () => {
       const res = resolveValidationErrorText({ code: 'Unknown.PlantingRow.ErrorCode' });
       expect(res).toBe('Submitted data is invalid.');
     });
+
+    it('should resolve VarietyLifecycle domain validation and conflict codes', () => {
+      expect(
+        resolveValidationErrorText({ code: 'VarietyLifecycle.ActiveLifecycleAlreadyExists' }),
+      ).toBe('An active lifecycle template already exists for this variety in the orchard.');
+      expect(
+        resolveValidationErrorText({ code: 'VarietyLifecycle.CannotUpdateHistoricalVersion' }),
+      ).toBe('Historical lifecycle versions are read-only and cannot be updated.');
+      expect(
+        resolveValidationErrorText({ code: 'VarietyLifecycle.EffectiveDatePrecedesCurrent' }),
+      ).toBe('New version effective date must be on or after the current version effective date.');
+      expect(resolveValidationErrorText({ code: 'VarietyLifecycle.OneTimeRule.Invalid' })).toBe(
+        'One-time care actions require a milestone (up to 150 characters) and must not set a cycle interval.',
+      );
+      expect(resolveValidationErrorText({ code: 'VarietyLifecycle.RecurringRule.Invalid' })).toBe(
+        'Recurring care actions require a positive cycle interval (days) and must not set a milestone.',
+      );
+      expect(
+        resolveValidationErrorText({ code: 'VarietyLifecycle.DefaultQuantity.ScalePrecision' }),
+      ).toBe('Default quantity must have at most 4 decimal places.');
+      expect(resolveValidationErrorText({ code: 'VarietyLifecycle.StageOrder.Duplicate' })).toBe(
+        'Growth stage order must be unique within the lifecycle.',
+      );
+      expect(
+        resolveValidationErrorText({ code: 'VarietyLifecycle.SeasonalStageOrder.Duplicate' }),
+      ).toBe('Seasonal stage order must be unique within the growth stage.');
+    });
+
+    it('should resolve CropSeason and SeasonProductionSummary domain codes', () => {
+      expect(resolveValidationErrorText({ code: 'CropSeason.ActiveSeasonAlreadyExists' })).toBe(
+        'An active crop season already exists for this zone and variety.',
+      );
+      expect(resolveValidationErrorText({ code: 'CropSeason.InitialSeasonalStageMismatch' })).toBe(
+        'Initial seasonal stage does not belong to the selected growth stage.',
+      );
+      expect(resolveValidationErrorText({ code: 'CropSeason.CarePlanAlreadyApplied' })).toBe(
+        'A seasonal care plan has already been applied to this crop season.',
+      );
+      expect(resolveValidationErrorText({ code: 'CropSeason.OneTimeExpectedDateRequired' })).toBe(
+        'Provide an expected date for every one-time care action in the initial seasonal stage.',
+      );
+      expect(resolveValidationErrorText({ code: 'SeasonProductionSummary.NotFound' })).toBe(
+        'Production summary has not been published for this crop season yet.',
+      );
+      expect(resolveValidationErrorText({ code: 'SeasonProductionSummary.AlreadyPublished' })).toBe(
+        'Production summary has already been published for this crop season.',
+      );
+      expect(resolveValidationErrorText({ code: 'SeasonProductionSummary.NoHarvestRecords' })).toBe(
+        'No harvest records exist for this crop season yet.',
+      );
+    });
+
+    it('should resolve CareTask domain validation, conflict, and transition codes', () => {
+      expect(resolveValidationErrorText({ code: 'CareTask.TargetZoneId.Required' })).toBe(
+        'Target zone is required.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.SpecificPlantIds.Required' })).toBe(
+        'Select at least one active plant.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.SpecificPlantIds.DuplicateItem' })).toBe(
+        'Specific plants cannot contain duplicate selections.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.PlannedResources.DuplicateItem' })).toBe(
+        'Each planned inventory item can only be added once.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.PastExecutionDateNotAllowed' })).toBe(
+        'Execution date cannot be earlier than today.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.DetailsLockedAfterStart' })).toBe(
+        'This care task is no longer scheduled, so details and schedule changes are locked.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.InvalidStatusTransition' })).toBe(
+        'This operation is not allowed in the current care task status.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.CancellationReason.Required' })).toBe(
+        'Cancellation reason is required.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareTask.FromDate.GreaterThanToDate' })).toBe(
+        'The end date must be on or after the start date.',
+      );
+    });
+
+    it('should resolve Plant, PlantPosition, Variety.Inactive, and MemberOrchard.OrchardInactive codes', () => {
+      expect(
+        resolveValidationErrorText({ code: 'Plant.OccupiedPositionsConfirmationRequired' }),
+      ).toBe(
+        'Some selected positions are already occupied. Confirm skipping them to plant the remaining empty positions.',
+      );
+      expect(resolveValidationErrorText({ code: 'Plant.PositionRequiresReplacement' })).toBe(
+        'One or more positions previously had plants and must be handled via the plant replacement workflow.',
+      );
+      expect(resolveValidationErrorText({ code: 'Plant.OpenTasksNotConfirmed' })).toBe(
+        'This plant has open care or corrective tasks that must be confirmed before continuing.',
+      );
+      expect(resolveValidationErrorText({ code: 'Plant.NewStatus.InvalidValue' })).toBe(
+        'New plant status must be Dead or Removed.',
+      );
+      expect(resolveValidationErrorText({ code: 'Plant.RowVersion.NotAllowed' })).toBe(
+        'Plant version token must be omitted when replacing at a position without an active plant.',
+      );
+      expect(resolveValidationErrorText({ code: 'PlantPosition.NotFound' })).toBe(
+        'Plant position was not found.',
+      );
+      expect(resolveValidationErrorText({ code: 'Variety.Inactive' })).toBe(
+        'The selected variety is inactive. Choose an active variety.',
+      );
+      expect(resolveValidationErrorText({ code: 'MemberOrchard.OrchardInactive' })).toBe(
+        'This orchard is inactive and cannot be modified.',
+      );
+    });
   });
 
   describe('normalizeValidationErrors', () => {

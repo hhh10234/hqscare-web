@@ -1,0 +1,159 @@
+@if (sortedStages().length === 0) {
+  <div
+    class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-6 text-center text-muted-color"
+  >
+    {{ emptyMessageKey() | translate }}
+  </div>
+} @else {
+  <p-accordion [value]="expandedPanelKeys()" [multiple]="true" class="flex flex-col gap-3">
+    @for (stage of sortedStages(); track stage.id ?? $index; let stageIdx = $index) {
+      <p-accordion-panel [value]="stagePanelKey(stageIdx, stage)">
+        <p-accordion-header>
+          <div class="flex flex-wrap items-center justify-between gap-2 w-full pr-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <p-tag severity="secondary" [value]="'#' + (stage.stageOrder ?? stageIdx + 1)" />
+              <h3 class="text-base font-semibold text-color m-0">
+                {{ stage.stageName || ('Untitled growth stage' | translate) }}
+              </h3>
+            </div>
+            <span class="text-xs text-muted-color">
+              {{ seasonalCountKey | translate: { count: stage.seasonalStages?.length ?? 0 } }}
+            </span>
+          </div>
+        </p-accordion-header>
+
+        <p-accordion-content>
+          <div class="flex flex-col gap-4 pt-2">
+            @if (stage.technicalGuidance) {
+              <div class="rounded-md bg-surface-50 dark:bg-surface-800 border border-surface p-3">
+                <div class="text-xs font-semibold uppercase text-muted-color mb-1">
+                  {{ 'Technical guidance' | translate }}
+                </div>
+                <p class="text-sm text-color m-0 whitespace-pre-line">
+                  {{ stage.technicalGuidance }}
+                </p>
+              </div>
+            }
+
+            @if ((stage.seasonalStages?.length ?? 0) === 0) {
+              <p class="text-sm text-muted-color m-0">
+                {{ 'No seasonal stages defined under this growth stage.' | translate }}
+              </p>
+            } @else {
+              <div class="flex flex-col gap-3">
+                @for (
+                  seasonal of stage.seasonalStages ?? [];
+                  track seasonal.id ?? $index;
+                  let seasonalIdx = $index
+                ) {
+                  <section
+                    class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-4 flex flex-col gap-3"
+                  >
+                    <div class="flex flex-wrap items-center gap-2">
+                      <p-tag
+                        severity="info"
+                        [value]="'#' + (seasonal.stageOrder ?? seasonalIdx + 1)"
+                      />
+                      <h4 class="text-sm font-semibold text-color m-0">
+                        {{ seasonal.stageName || ('Untitled seasonal stage' | translate) }}
+                      </h4>
+                    </div>
+
+                    @if ((seasonal.careActions?.length ?? 0) === 0) {
+                      <p class="text-sm text-muted-color m-0">
+                        {{ 'No care actions configured for this seasonal stage.' | translate }}
+                      </p>
+                    } @else {
+                      <div class="grid gap-3">
+                        @for (action of seasonal.careActions ?? []; track action.id ?? $index) {
+                          <div
+                            class="rounded-md border border-surface bg-surface-50 dark:bg-surface-800 p-3 flex flex-col gap-2"
+                          >
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                              <span class="font-medium text-sm text-color">
+                                {{ action.careType }}
+                              </span>
+                              <p-tag
+                                [severity]="
+                                  action.recurrence === 'OneTime' ? 'secondary' : 'success'
+                                "
+                                [value]="
+                                  (action.recurrence === 'OneTime' ? 'One-time' : 'Recurring')
+                                    | translate
+                                "
+                              />
+                            </div>
+
+                            <div class="flex flex-wrap gap-x-6 gap-y-1 text-sm text-color">
+                              @if (action.recurrence === 'OneTime') {
+                                @if (action.milestone) {
+                                  <span>
+                                    {{ milestoneKey | translate: { milestone: action.milestone } }}
+                                  </span>
+                                }
+                              } @else {
+                                @if (
+                                  action.cycleIntervalDays !== null &&
+                                  action.cycleIntervalDays !== undefined
+                                ) {
+                                  <span>
+                                    {{
+                                      intervalDaysKey
+                                        | translate: { days: action.cycleIntervalDays }
+                                    }}
+                                  </span>
+                                }
+                              }
+
+                              @if (action.defaultItemName || action.defaultInventoryItemId) {
+                                <span>
+                                  {{ 'Default material' | translate }}:
+                                  <strong>{{
+                                    action.defaultItemName ?? action.defaultInventoryItemId
+                                  }}</strong>
+                                </span>
+                              }
+
+                              @if (
+                                action.defaultQuantity !== null &&
+                                action.defaultQuantity !== undefined
+                              ) {
+                                <span>
+                                  @if (action.unitName || action.unitCode) {
+                                    {{
+                                      defaultQtyWithUnitKey
+                                        | translate
+                                          : {
+                                              quantity: action.defaultQuantity,
+                                              unit: action.unitName ?? action.unitCode,
+                                            }
+                                    }}
+                                  } @else {
+                                    {{
+                                      defaultQtyKey
+                                        | translate: { quantity: action.defaultQuantity }
+                                    }}
+                                  }
+                                </span>
+                              }
+                            </div>
+
+                            @if (action.instructions) {
+                              <p class="text-xs text-muted-color m-0 whitespace-pre-line">
+                                {{ action.instructions }}
+                              </p>
+                            }
+                          </div>
+                        }
+                      </div>
+                    }
+                  </section>
+                }
+              </div>
+            }
+          </div>
+        </p-accordion-content>
+      </p-accordion-panel>
+    }
+  </p-accordion>
+}
