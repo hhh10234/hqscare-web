@@ -1,0 +1,321 @@
+<div class="flex flex-col gap-4 p-1 sm:p-2">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <p class="m-0 max-w-2xl text-sm text-muted-color">
+      {{
+        'Draft a supply request from the contract items, then publish it so every member orchard can commit volumes. Prices and buyer details are never shown to orchards.'
+          | translate
+      }}
+    </p>
+    <div class="flex gap-2">
+      <p-button
+        icon="pi pi-refresh"
+        severity="secondary"
+        [text]="true"
+        [ariaLabel]="'Refresh' | translate"
+        [disabled]="loading()"
+        (onClick)="load()"
+      />
+      @if (context().open) {
+        <p-button
+          icon="pi pi-plus"
+          [label]="'New supply request' | translate"
+          (onClick)="create()"
+        />
+      }
+    </div>
+  </div>
+
+  @if (notice(); as key) {
+    <p-message severity="success" size="small">{{ key | translate }}</p-message>
+  }
+  @if (error(); as failure) {
+    <p-message severity="error" size="small"
+      >{{ failure.key | translate }}
+      @if (failure.traceId) {
+        {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+      }
+    </p-message>
+  }
+
+  @for (request of requests(); track request.id) {
+    <article class="rounded-xl border border-surface">
+      <header
+        class="flex flex-wrap items-center justify-between gap-3 border-b border-surface px-4 py-3"
+      >
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="font-mono font-semibold">{{ request.requestCode }}</span>
+          <p-tag
+            [value]="statusLabel(request.status) | translate"
+            [severity]="statusSeverity(request.status)"
+            [rounded]="true"
+          />
+          @if (request.publishedDate) {
+            <span class="text-xs text-muted-color"
+              ><span
+                [textContent]="
+                  'Published {{date}}'
+                    | translate: { date: (request.publishedDate | date: 'dd/MM/yyyy') }
+                "
+              ></span
+            ></span>
+          }
+        </div>
+        @if (request.status === 'Draft' && context().open) {
+          <div class="flex gap-2">
+            <p-button
+              icon="pi pi-pencil"
+              severity="secondary"
+              [outlined]="true"
+              size="small"
+              [label]="'Edit' | translate"
+              (onClick)="edit(request)"
+            />
+            <p-button
+              icon="pi pi-send"
+              size="small"
+              [label]="'Publish' | translate"
+              (onClick)="dialogError.set(null); publishing.set(request)"
+            />
+          </div>
+        }
+      </header>
+      @if (request.notes) {
+        <p class="m-0 whitespace-pre-line px-4 pt-3 text-sm text-muted-color">
+          {{ request.notes }}
+        </p>
+      }
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[40rem] text-sm">
+          <thead>
+            <tr class="text-left text-xs text-muted-color">
+              <th class="px-4 py-2 font-medium">{{ 'Product' | translate }}</th>
+              <th class="px-4 py-2 text-right font-medium">{{ 'Quantity needed' | translate }}</th>
+              <th class="px-4 py-2 font-medium">{{ 'Respond by' | translate }}</th>
+              <th class="px-4 py-2 font-medium">{{ 'Deliver by' | translate }}</th>
+              <th class="px-4 py-2 font-medium">{{ 'Quality criteria' | translate }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of request.items; track item.id) {
+              <tr class="border-t border-surface">
+                <td class="px-4 py-2 font-medium">{{ itemLabel(item.contractItemId) }}</td>
+                <td class="px-4 py-2 text-right">
+                  {{ item.quantityNeeded | number: '1.0-4' }} {{ unitLabel(item.contractItemId) }}
+                </td>
+                <td class="px-4 py-2">{{ item.responseDeadline | date: 'dd/MM/yyyy' }}</td>
+                <td class="px-4 py-2">{{ item.deliveryDeadline | date: 'dd/MM/yyyy' }}</td>
+                <td class="max-w-xs px-4 py-2 text-muted-color">{{ item.qualityCriteria }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </article>
+  } @empty {
+    <div
+      class="flex flex-col items-center gap-2 rounded-xl border border-dashed border-surface px-6 py-10 text-center"
+    >
+      <i class="pi pi-megaphone text-2xl text-muted-color" aria-hidden="true"></i>
+      <p class="m-0 font-medium">
+        {{ (loading() ? 'Loading…' : 'No supply requests for this contract yet.') | translate }}
+      </p>
+    </div>
+  }
+</div>
+
+<p-dialog
+  [header]="(editing() === 'new' ? 'New supply request' : 'Edit draft supply request') | translate"
+  [visible]="!!editing()"
+  (visibleChange)="closeEditor($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="w-full max-w-4xl mx-4"
+>
+  <form [formGroup]="form" (ngSubmit)="save()" class="flex flex-col gap-4" novalidate>
+    <div class="grid gap-4 md:grid-cols-2">
+      <div class="flex flex-col gap-2">
+        <label for="sr-code">{{ 'Request code' | translate }} *</label>
+        <input pInputText id="sr-code" formControlName="requestCode" maxlength="50" />
+        @if (form.controls.requestCode.touched && form.controls.requestCode.invalid) {
+          <p-message severity="error" variant="simple" size="small">{{
+            'Enter a request code of at most 50 characters.' | translate
+          }}</p-message>
+        }
+      </div>
+      <div class="flex flex-col gap-2">
+        <label for="sr-notes">{{ 'Notes' | translate }}</label>
+        <input pInputText id="sr-notes" formControlName="notes" maxlength="500" />
+      </div>
+    </div>
+    <ol class="m-0 flex list-none flex-col gap-3 p-0" formArrayName="items">
+      @for (row of form.controls.items.controls; track row; let i = $index) {
+        <li
+          class="grid gap-3 rounded-lg border border-surface p-4 md:grid-cols-2 lg:grid-cols-4"
+          [formGroupName]="i"
+        >
+          <div class="flex flex-col gap-2 md:col-span-2">
+            <label [for]="'sr-item-' + i">{{ 'Contract item' | translate }} *</label>
+            <p-select
+              [inputId]="'sr-item-' + i"
+              formControlName="contractItemId"
+              [options]="itemOptions()"
+              optionLabel="label"
+              optionValue="id"
+              class="w-full"
+            />
+          </div>
+          <div class="flex flex-col gap-2">
+            <label [for]="'sr-qty-' + i">{{ 'Quantity needed' | translate }} *</label>
+            <input
+              pInputText
+              [id]="'sr-qty-' + i"
+              formControlName="quantityNeeded"
+              inputmode="decimal"
+            />
+            @if (row.controls.quantityNeeded.touched && row.controls.quantityNeeded.invalid) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'Enter a positive quantity with at most four decimal places.' | translate
+              }}</p-message>
+            }
+          </div>
+          <div class="flex items-end justify-end">
+            <p-button
+              icon="pi pi-trash"
+              severity="danger"
+              [text]="true"
+              [ariaLabel]="'Remove item' | translate"
+              [disabled]="form.controls.items.length === 1"
+              (onClick)="removeItem(i)"
+            />
+          </div>
+          <div class="flex flex-col gap-2">
+            <label [for]="'sr-resp-' + i">{{ 'Respond by' | translate }} *</label>
+            <p-datepicker
+              [inputId]="'sr-resp-' + i"
+              formControlName="responseDeadline"
+              dateFormat="dd/mm/yy"
+              [minDate]="today"
+              [showIcon]="true"
+              appendTo="body"
+              class="w-full"
+            />
+          </div>
+          <div class="flex flex-col gap-2">
+            <label [for]="'sr-deliv-' + i">{{ 'Deliver by' | translate }} *</label>
+            <p-datepicker
+              [inputId]="'sr-deliv-' + i"
+              formControlName="deliveryDeadline"
+              dateFormat="dd/mm/yy"
+              [minDate]="today"
+              [showIcon]="true"
+              appendTo="body"
+              class="w-full"
+            />
+          </div>
+          <div class="flex flex-col gap-2 md:col-span-2">
+            <label [for]="'sr-criteria-' + i">{{ 'Quality criteria' | translate }} *</label>
+            <textarea
+              pTextarea
+              [id]="'sr-criteria-' + i"
+              formControlName="qualityCriteria"
+              rows="1"
+              maxlength="1000"
+            ></textarea>
+          </div>
+          @if (
+            (row.controls.responseDeadline.touched || row.controls.deliveryDeadline.touched) &&
+            (row.invalid || row.hasError('responseAfterDelivery'))
+          ) {
+            <p-message
+              class="md:col-span-2 lg:col-span-4"
+              severity="error"
+              variant="simple"
+              size="small"
+              >{{
+                'Choose both deadlines; the response deadline cannot be after the delivery deadline.'
+                  | translate
+              }}</p-message
+            >
+          }
+        </li>
+      }
+    </ol>
+    <div>
+      <p-button
+        icon="pi pi-plus"
+        severity="secondary"
+        [text]="true"
+        [label]="'Add item row' | translate"
+        (onClick)="addItem()"
+      />
+    </div>
+    @if (dialogError(); as failure) {
+      <p-message severity="error" size="small"
+        >{{ failure.key | translate }}
+        @if (failure.traceId) {
+          {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+        }
+      </p-message>
+    }
+    <div class="flex justify-end gap-2">
+      <p-button
+        severity="secondary"
+        [outlined]="true"
+        [label]="'Cancel' | translate"
+        [disabled]="saving()"
+        (onClick)="closeEditor(false)"
+      />
+      <p-button
+        type="submit"
+        icon="pi pi-check"
+        [label]="'Save draft' | translate"
+        [loading]="saving()"
+      />
+    </div>
+  </form>
+</p-dialog>
+
+<p-dialog
+  [header]="'Publish supply request' | translate"
+  [visible]="!!publishing()"
+  (visibleChange)="!$event && !saving() ? publishing.set(null) : null"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="w-full max-w-lg mx-4"
+>
+  @if (publishing(); as target) {
+    <p>
+      <span
+        [textContent]="
+          'Publish {{code}}? Every member orchard will be notified and the request can no longer be edited.'
+            | translate: { code: target.requestCode }
+        "
+      ></span>
+    </p>
+  }
+  @if (dialogError(); as failure) {
+    <p-message severity="error" size="small"
+      >{{ failure.key | translate }}
+      @if (failure.traceId) {
+        {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+      }
+    </p-message>
+  }
+  <div class="mt-4 flex justify-end gap-2">
+    <p-button
+      severity="secondary"
+      [outlined]="true"
+      [label]="'Cancel' | translate"
+      [disabled]="saving()"
+      (onClick)="publishing.set(null)"
+    />
+    <p-button
+      icon="pi pi-send"
+      [label]="'Publish' | translate"
+      [loading]="saving()"
+      (onClick)="publish()"
+    />
+  </div>
+</p-dialog>
