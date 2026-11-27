@@ -318,7 +318,7 @@
         </div>
         <label
           class="p-button p-button-outlined p-button-secondary cursor-pointer"
-          [class.p-disabled]="uploading()"
+          [class.p-disabled]="uploading() || saving()"
           for="contract-docs-input"
           ><i class="pi pi-upload mr-2" aria-hidden="true"></i
           >{{ (uploading() ? 'Uploading…' : 'Attach documents') | translate }}</label
@@ -329,7 +329,7 @@
           type="file"
           multiple
           [accept]="accept"
-          [disabled]="uploading()"
+          [disabled]="uploading() || saving()"
           (change)="upload($event)"
         />
       </div>
@@ -355,6 +355,7 @@
                 [text]="true"
                 size="small"
                 [ariaLabel]="'Remove document' | translate"
+                [disabled]="uploading() || saving()"
                 (onClick)="removeDocument(doc.id)"
               />
             </li>
@@ -387,7 +388,7 @@
         icon="pi pi-check"
         [label]="'Create contract' | translate"
         [loading]="saving()"
-        [disabled]="uploading()"
+        [disabled]="uploading() || saving()"
       />
     </div>
   </form>

@@ -103,6 +103,8 @@ export class OwnerList {
       this.metadata.set(result.metadata);
     } catch (error: unknown) {
       if (!this.destroy.destroyed && ticket === this.sequence) {
+        this.rows.set([]);
+        this.metadata.set(null);
         this.loadFailed.set(true);
         this.error.set(featureError(error));
       }

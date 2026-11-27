@@ -100,7 +100,7 @@ export class CompleteContractDialog {
 
   constructor() {
     effect(() => {
-      if (!this.visible()) return;
+      this.visible();
       const lines = this.lines();
       untracked(() => this.reset(lines));
     });

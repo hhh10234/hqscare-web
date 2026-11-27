@@ -87,6 +87,14 @@
       />
       @if (verificationError(); as failure) {
         <p-message severity="error">{{ failure.key | translate }}</p-message>
+        @if (failure.conflict) {
+          <p-button
+            [label]="'Load latest version' | translate"
+            severity="secondary"
+            [disabled]="loading() || verifying() || savingEmail()"
+            (onClick)="reloadEmailVersion()"
+          />
+        }
       }
     </section>
     @if (mustChangePassword() && !passwordChanged()) {
@@ -438,6 +446,14 @@
             <p-message severity="success" size="small">{{ emailNotice() | translate }}</p-message>
           }
           @if (emailError(); as failure) {
+            @if (failure.conflict) {
+              <p-button
+                [label]="'Load latest version' | translate"
+                severity="secondary"
+                [disabled]="loading() || verifying() || savingEmail()"
+                (onClick)="reloadEmailVersion()"
+              />
+            }
             @if (!failure.fields['email'] && !failure.fields['code']) {
               <p-message severity="error" size="small"
                 >{{ failure.key | translate }}

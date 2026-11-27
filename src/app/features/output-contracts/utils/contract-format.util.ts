@@ -24,7 +24,8 @@ export async function collectPages<T>(
   for (let page = 1; page <= maxPages; page++) {
     const result = await fetch(page);
     items.push(...result.items);
-    if (!result.metadata.hasNextPage) break;
+    if (!result.metadata.hasNextPage) return items;
+    if (page === maxPages) throw new Error('The list exceeds the supported page limit.');
   }
   return items;
 }
@@ -54,6 +55,7 @@ export function contractItemLabel(
   const parts = [labelOf(lookups.fruitTypes, item.fruitTypeId)];
   if (item.varietyId) parts.push(labelOf(lookups.varieties, item.varietyId));
   if (item.grade) parts.push(item.grade);
+  parts.push(item.qualityCriteria, item.deliveryDeadline, item.id);
   return parts.join(' · ');
 }
 

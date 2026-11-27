@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  collectPages,
   isOnOrBefore,
   lotStatusLabel,
   lotStatusSeverity,
@@ -9,6 +10,24 @@ import {
 } from './supply-format.util';
 
 describe('supply-format.util', () => {
+  it('rejects incomplete owner lists at the configured page limit', async () => {
+    await expect(
+      collectPages(
+        async (pageNumber) => ({
+          items: [pageNumber],
+          metadata: {
+            pageNumber,
+            pageSize: 1,
+            totalCount: 3,
+            totalPages: 3,
+            hasPreviousPage: pageNumber > 1,
+            hasNextPage: true,
+          },
+        }),
+        2,
+      ),
+    ).rejects.toThrow('The list exceeds the supported page limit.');
+  });
   it('flattens published requests into labelled item options', () => {
     const options = supplyItemOptions([
       {
@@ -40,7 +59,7 @@ describe('supply-format.util', () => {
       },
     ]);
     expect(options).toHaveLength(1);
-    expect(options[0]?.label).toBe('SR-01 · Mango · kg');
+    expect(options[0]?.label).toBe('SR-01 · Mango · kg · Grade A mango · 2026-12-10 · i');
     expect(options[0]?.product).toBe('Mango · kg');
     expect(options[0]?.contractItemId).toBe('ci');
   });

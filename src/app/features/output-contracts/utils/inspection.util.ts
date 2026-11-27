@@ -15,6 +15,11 @@ export function massBalanced(
   rejected: number | null,
 ): boolean {
   if (accepted === null || rejected === null || accepted < 0 || rejected < 0) return false;
+  /**
+   * Converts a validated four-decimal quantity to its integer units.
+   * @param value - Validated quantity.
+   * @returns {number} Quantity in ten-thousandths.
+   */
   const toUnits = (value: number): number => Math.round(value * QUANTITY_SCALE);
   return toUnits(accepted) + toUnits(rejected) === toUnits(delivered);
 }

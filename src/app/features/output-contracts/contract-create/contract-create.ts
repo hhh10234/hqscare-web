@@ -189,6 +189,7 @@ export class ContractCreate {
    * @returns {Promise<void>} Completion of all uploads.
    */
   protected async upload(event: Event): Promise<void> {
+    if (this.saving() || this.uploading()) return;
     const input = event.target;
     if (!(input instanceof HTMLInputElement) || !input.files) return;
     const files = Array.from(input.files);
@@ -220,6 +221,7 @@ export class ContractCreate {
    * @returns {void}
    */
   protected removeDocument(id: string): void {
+    if (this.saving() || this.uploading()) return;
     this.documents.update((list) => list.filter((doc) => doc.id !== id));
   }
 

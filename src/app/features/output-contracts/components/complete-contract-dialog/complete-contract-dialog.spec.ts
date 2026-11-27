@@ -118,6 +118,16 @@ describe('CompleteContractDialog', () => {
     return fixture.componentInstance.testing;
   }
 
+  it('initializes quantity controls while the dialog is closed', () => {
+    const fixture = TestBed.createComponent(CompleteContractDialogHarness);
+    fixture.componentRef.setInput('contractId', contractId);
+    fixture.componentRef.setInput('rowVersion', 'AAAAAAAAB9E=');
+    fixture.componentRef.setInput('lines', lines);
+    fixture.detectChanges();
+    expect(fixture.componentInstance.visible()).toBe(false);
+    expect(fixture.componentInstance.testing.quantity(firstId).value).toBe('100');
+  });
+
   it('prefills each buyer quantity with the accepted quantity', () => {
     const dialog = open();
     expect(dialog.quantity(firstId).value).toBe('100');

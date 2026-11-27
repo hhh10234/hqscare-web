@@ -54,7 +54,8 @@ export async function collectPages<T>(
   for (let page = 1; page <= maxPages; page++) {
     const result = await fetch(page);
     items.push(...result.items);
-    if (!result.metadata.hasNextPage) break;
+    if (!result.metadata.hasNextPage) return items;
+    if (page === maxPages) throw new Error('The list exceeds the supported page limit.');
   }
   return items;
 }
@@ -87,7 +88,7 @@ export function supplyItemOptions(requests: readonly SupplyRequestDetailDto[]): 
       deliveryDeadline: item.deliveryDeadline,
       product: productLabel(item),
       grade: item.grade,
-      label: `${request.requestCode} · ${productLabel(item)}`,
+      label: `${request.requestCode} · ${productLabel(item)} · ${item.qualityCriteria} · ${item.deliveryDeadline} · ${item.id}`,
     })),
   );
 }

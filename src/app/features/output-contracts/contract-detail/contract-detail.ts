@@ -93,7 +93,7 @@ export class ContractDetail {
   protected readonly context = computed<ContractContext | null>(() => {
     const contract = this.contract();
     const id = this.contractId();
-    if (!contract || !id) return null;
+    if (!contract || !id || contract.id !== id) return null;
     return {
       contractId: id,
       open: contract.status === 'Open',
@@ -132,6 +132,11 @@ export class ContractDetail {
   constructor() {
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe((params) => {
       const id = params.get('id') ?? '';
+      this.sequence++;
+      this.contract.set(null);
+      this.summary.set(null);
+      this.completing.set(false);
+      this.loading.set(false);
       if (!isRecordId(id)) {
         this.contractId.set(null);
         this.error.set({ key: 'Requested resource not found.', fields: {}, conflict: false });

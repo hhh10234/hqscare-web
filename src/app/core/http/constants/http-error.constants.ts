@@ -8,6 +8,12 @@ import { API_ERROR_CODES } from '../api-error-codes';
  * Partial mapping from backend error codes to standard English text translation keys.
  */
 export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
+  [API_ERROR_CODES.User_InvalidAccessResetToken]:
+    'This reset link has expired or was already used. Ask the cooperative for a new link.',
+  [API_ERROR_CODES.User_InvalidEmailVerificationCode]:
+    'The verification code is invalid or expired. Request a new code.',
+  [API_ERROR_CODES.User_EmailVerificationCooldown]:
+    'Please wait before requesting another verification code.',
   // FE-02 output contract fulfillment (UC-023 to UC-032).
   [API_ERROR_CODES.OutputContract_CodeAlreadyExists]: 'This contract code is already in use.',
   [API_ERROR_CODES.OutputContract_NotFound]: 'The output contract was not found.',

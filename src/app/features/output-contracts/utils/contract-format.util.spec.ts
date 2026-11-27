@@ -31,11 +31,14 @@ describe('contract-format.util', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('stops at the page bound even when more pages are reported', async () => {
+  it('rejects an incomplete list instead of silently returning the page bound', async () => {
     const fetch = vi.fn((page: number) =>
       Promise.resolve({ items: [page], metadata: meta(page, true) }),
     );
-    await expect(collectPages(fetch, 3)).resolves.toEqual([1, 2, 3]);
+    await expect(collectPages(fetch, 3)).rejects.toThrow(
+      'The list exceeds the supported page limit.',
+    );
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it('labels lookup records and falls back to a dash', () => {
@@ -64,8 +67,10 @@ describe('contract-format.util', () => {
       deliveryDeadline: '2026-12-01',
       quantityDeliveredToBuyer: 0,
     };
-    expect(contractItemLabel(item, lookups)).toBe('Mango · Cat Chu · A');
-    expect(contractItemLabel({ ...item, varietyId: null, grade: null }, lookups)).toBe('Mango');
+    expect(contractItemLabel(item, lookups)).toBe('Mango · Cat Chu · A · Q · 2026-12-01 · i');
+    expect(contractItemLabel({ ...item, varietyId: null, grade: null }, lookups)).toBe(
+      'Mango · Q · 2026-12-01 · i',
+    );
     expect(contractItemLabel(undefined, lookups)).toBe('—');
   });
 

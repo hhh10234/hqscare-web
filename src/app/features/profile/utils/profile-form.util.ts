@@ -4,6 +4,7 @@ import {
   FormGroup,
   ValidationErrors,
   ValidatorFn,
+  Validators,
 } from '@angular/forms';
 import { UpdateProfileCommand } from '@api/models';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
@@ -87,7 +88,7 @@ export function passwordForm() {
     {
       currentPassword: new FormControl('', {
         nonNullable: true,
-        validators: trimmedField({ max: 256, required: true }),
+        validators: Validators.required,
       }),
       newPassword: new FormControl('', {
         nonNullable: true,
@@ -95,7 +96,7 @@ export function passwordForm() {
       }),
       confirmPassword: new FormControl('', {
         nonNullable: true,
-        validators: trimmedField({ max: 256, required: true }),
+        validators: Validators.required,
       }),
     },
     { validators: passwordMatch },

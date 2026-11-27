@@ -208,11 +208,21 @@ export class AllocationPanel {
       this.commitments.set(commitments);
       this.contributions.set(contributions);
       this.supplyRequests.set(requests.filter((r) => r.outputContractId === id));
-      this.rows.set(
-        commitments.map((c) =>
-          this.row(c.supplyRequestItemId, c.contractItemId, c.memberOrchardId, c.committedQuantity),
-        ),
+      const rows = commitments.map((c) =>
+        this.row(c.supplyRequestItemId, c.contractItemId, c.memberOrchardId, c.committedQuantity),
       );
+      for (const contribution of contributions) {
+        if (contribution.totalAllocated <= 0) continue;
+        for (const request of requests.filter((r) => r.outputContractId === id)) {
+          for (const item of request.items) {
+            if (item.contractItemId !== contribution.contractItemId) continue;
+            const key = `${item.id}:${contribution.memberOrchardId}`;
+            if (rows.some((row) => row.key === key)) continue;
+            rows.push(this.row(item.id, item.contractItemId, contribution.memberOrchardId, null));
+          }
+        }
+      }
+      this.rows.set(rows);
       this.preview.set(null);
     } catch (error: unknown) {
       if (!this.destroy.destroyed && ticket === this.sequence) this.error.set(featureError(error));
@@ -222,7 +232,7 @@ export class AllocationPanel {
   }
 
   /**
-   * Builds an editable row prefilled with the current allocation, or the commitment when none.
+   * Builds an explicit allocation edit without guessing a per-request value from aggregate totals.
    * @param supplyRequestItemId - Supply request item UUID.
    * @param contractItemId - Contract item UUID.
    * @param memberOrchardId - Orchard UUID.
@@ -235,9 +245,9 @@ export class AllocationPanel {
     memberOrchardId: string,
     committed: number | null,
   ): AllocationRow {
-    const current = this.currentAllocation(contractItemId, memberOrchardId);
-    const start = current > 0 ? current : (committed ?? 0);
-    const control = new FormControl(String(start), {
+    // The available read model aggregates across supply requests, so it cannot safely
+    // prefill an exact request-item/orchard allocation. Require an explicit quantity.
+    const control = new FormControl('', {
       nonNullable: true,
       validators: [Validators.required, decimalValidator({ scale: 4, allowZero: true })],
     });
@@ -276,7 +286,7 @@ export class AllocationPanel {
    * @returns {AllocationPair[] | null} Allocation pairs.
    */
   private pairs(): AllocationPair[] | null {
-    const rows = this.rows();
+    const rows = this.rows().filter((row) => row.control.value !== '');
     rows.forEach((r) => r.control.markAsTouched());
     if (!rows.length || rows.some((r) => r.control.invalid)) return null;
     return rows.map((r) => ({
@@ -302,6 +312,7 @@ export class AllocationPanel {
         body: { pairs },
       });
       if (this.destroy.destroyed) return;
+      if (JSON.stringify(this.pairs()) !== JSON.stringify(pairs)) return;
       this.confirmBelowTarget.set(false);
       this.confirmAboveCommitment.set(false);
       this.reason.reset();

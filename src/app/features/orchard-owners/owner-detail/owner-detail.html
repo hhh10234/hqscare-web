@@ -266,7 +266,7 @@
               severity="secondary"
               [outlined]="true"
               styleClass="w-full"
-              [disabled]="!isLocked() || saving() || loading()"
+              [disabled]="!isLocked() || saving() || loading() || form.dirty"
               (onClick)="open('unlock')"
             />
           </div>
@@ -277,7 +277,7 @@
                 <h3 class="m-0 text-sm font-semibold">{{ 'Reset access' | translate }}</h3>
                 <p class="m-0 mt-1 text-xs leading-relaxed text-muted-color">
                   {{
-                    'Issues a one-time temporary password, signs the owner out everywhere and requires a password change.'
+                    'Sends a one-time password reset link to the owner’s email. Existing sessions end after the owner resets the password.'
                       | translate
                   }}
                 </p>

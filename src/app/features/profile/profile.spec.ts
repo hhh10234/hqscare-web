@@ -32,6 +32,7 @@ class ProfileHarness extends Profile {
     requestVerification: this.requestVerification.bind(this),
     confirmVerification: this.confirmVerification.bind(this),
     confirmExistingEmailCode: this.confirmExistingEmailCode.bind(this),
+    reloadEmailVersion: this.reloadEmailVersion.bind(this),
     fieldError: this.fieldError.bind(this),
   };
 }
@@ -156,6 +157,19 @@ describe('Profile (UC-005)', () => {
     expect(shared.reload).not.toHaveBeenCalled();
   });
 
+  it('reloads the profile version and resets old mailbox challenges', async () => {
+    const view = await create();
+    view.verificationRequested.set(true);
+    view.verificationCode.setValue('123456');
+    view.startEmailChange();
+    service.get.mockResolvedValue({ ...owner, rowVersion: 'LATEST=' });
+    await view.reloadEmailVersion();
+    expect(view.profile()?.rowVersion).toBe('LATEST=');
+    expect(view.emailStep()).toBe('idle');
+    expect(view.verificationRequested()).toBe(false);
+    expect(view.verificationCode.value).toBe('');
+  });
+
   it('flags mismatched confirmation and does not call the API', async () => {
     const view = await create();
     view.password.setValue({
@@ -181,9 +195,20 @@ describe('Profile (UC-005)', () => {
       body: { currentPassword: 'Old#12345', newPassword: 'New#12345' },
     });
     expect(view.passwordChanged()).toBe(true);
-    await view.signInAgain();
     expect(auth.logout).toHaveBeenCalledTimes(1);
     expect(router.navigateByUrl).toHaveBeenCalledWith('/auth/login');
+  });
+
+  it('preserves policy-compliant passwords beyond 256 characters', async () => {
+    const view = await create();
+    const currentPassword = ` Old#1${'a'.repeat(257)} `;
+    const newPassword = `New#1${'b'.repeat(257)}`;
+    view.password.setValue({ currentPassword, newPassword, confirmPassword: newPassword });
+    await view.changePassword();
+    expect(service.changePassword).toHaveBeenCalledWith({
+      body: { currentPassword, newPassword },
+    });
+    expect(auth.logout).toHaveBeenCalledTimes(1);
   });
 
   it('shows a wrong current password on its field', async () => {

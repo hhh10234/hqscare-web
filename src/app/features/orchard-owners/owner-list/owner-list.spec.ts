@@ -13,6 +13,7 @@ class ListHarness extends OwnerList {
     error: this.error,
     loadFailed: this.loadFailed,
     pageSize: this.pageSize,
+    metadata: this.metadata,
     load: this.load.bind(this),
     paginate: this.paginate.bind(this),
     retry: this.retry.bind(this),
@@ -59,6 +60,18 @@ describe('OwnerList', () => {
     const view = TestBed.runInInjectionContext(() => new ListHarness()).testing;
     await view.load();
     expect(service.list).toHaveBeenCalledWith({ PageNumber: 1, PageSize: 25 });
+  });
+
+  it('clears stale pagination metadata when the next request fails', async () => {
+    service.list.mockResolvedValue({ items: [], metadata: { ...metadata, totalCount: 50 } });
+    const view = TestBed.runInInjectionContext(() => new ListHarness()).testing;
+    await view.load();
+    expect(view.metadata()?.totalCount).toBe(50);
+    service.list.mockRejectedValue(new Error('Network unavailable'));
+    await view.load();
+    expect(view.rows()).toEqual([]);
+    expect(view.metadata()).toBeNull();
+    expect(view.loadFailed()).toBe(true);
   });
 
   it('rejects an invalid page query without calling the API, and retry resets it', async () => {

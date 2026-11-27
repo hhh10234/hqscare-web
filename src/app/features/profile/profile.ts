@@ -238,6 +238,7 @@ export class Profile {
       if (this.destroy.destroyed) return;
       this.password.reset();
       this.passwordChanged.set(true);
+      await this.signInAgain();
     } catch (error: unknown) {
       if (!this.destroy.destroyed)
         this.passwordError.set(featureError(error, PROFILE_FIELD_ERRORS));
@@ -297,6 +298,21 @@ export class Profile {
       if (!this.destroy.destroyed) this.verifying.set(false);
     }
   }
+  /**
+   * Reloads a stale profile and invalidates challenges tied to its old version.
+   * @returns {Promise<void>} Completion of the latest profile read.
+   */
+  protected async reloadEmailVersion(): Promise<void> {
+    if (this.loading() || this.savingEmail() || this.verifying()) return;
+    this.email.reset();
+    this.emailStep.set('idle');
+    this.emailError.set(null);
+    this.verificationCode.reset('');
+    this.verificationRequested.set(false);
+    this.verificationError.set(null);
+    await this.load();
+  }
+
   /** Opens confirmation of an email code already sent by the cooperative. */
   protected confirmExistingEmailCode(): void {
     this.externalEmailCode.set(true);

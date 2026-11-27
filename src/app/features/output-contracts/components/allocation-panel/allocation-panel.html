@@ -69,6 +69,12 @@
 
   <section aria-labelledby="allocation-plan-heading" class="flex flex-col gap-3">
     <h3 id="allocation-plan-heading" class="font-semibold">{{ 'Allocation plan' | translate }}</h3>
+    <p class="text-sm text-muted-color">
+      {{
+        'Enter only the allocations you want to change. Blank quantities stay unchanged. Totals include all supply requests for this contract item.'
+          | translate
+      }}
+    </p>
     <div class="overflow-x-auto rounded-lg border border-surface">
       <table class="w-full min-w-[48rem] text-sm">
         <thead>
@@ -77,7 +83,7 @@
             <th class="px-4 py-2 font-medium">{{ 'Product' | translate }}</th>
             <th class="px-4 py-2 text-right font-medium">{{ 'Committed' | translate }}</th>
             <th class="px-4 py-2 text-right font-medium">
-              {{ 'Current allocation' | translate }}
+              {{ 'Total allocation for this contract item' | translate }}
             </th>
             <th class="px-4 py-2 font-medium">{{ 'New allocation' | translate }}</th>
           </tr>

@@ -390,6 +390,14 @@ export class OutputContractsService {
         ),
       ),
     ]);
+    /**
+     * Creates one catalog lookup entry without an absent parent property.
+     * @param id - Catalog record ID.
+     * @param label - Display label.
+     * @param active - Whether the record is available for selection.
+     * @param parentId - Optional parent catalog ID.
+     * @returns {LookupOption} Selectable lookup entry.
+     */
     const option = (id: string, label: string, active: boolean, parentId?: string): LookupOption =>
       parentId === undefined ? { id, label, active } : { id, label, active, parentId };
     return {
