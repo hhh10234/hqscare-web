@@ -380,4 +380,11 @@ export const ROUTES_REGISTRY = {
     protected: true,
     role: ['OrchardOwner', 'CooperativeRepresentative'],
   },
+  workerPortal: {
+    path: 'worker-portal',
+    router: '/worker-portal',
+    title: 'Worker Portal',
+    displayInNav: false,
+    protected: false,
+  },
 } satisfies RouterChildModel;

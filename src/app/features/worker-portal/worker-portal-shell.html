@@ -1,0 +1,139 @@
+<div class="min-h-screen bg-surface-ground text-color">
+  <header class="border-b border-surface bg-surface-card">
+    <div class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <span
+          class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+        >
+          <i class="pi pi-briefcase text-lg" aria-hidden="true"></i>
+        </span>
+        <div class="min-w-0">
+          <p class="truncate text-base font-semibold leading-tight">
+            {{ 'HQSCare' | translate }} — {{ 'Worker Portal' | translate }}
+          </p>
+          @if (formattedRemaining(); as timeLabel) {
+            <p class="text-xs text-muted-color">
+              {{ remainingTimeKey | translate: { time: timeLabel } }}
+            </p>
+          }
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <p-tag [value]="phaseBadgeKey() | translate" severity="info" />
+        @if (hasActiveSession()) {
+          <p-button
+            [label]="'Leave session' | translate"
+            icon="pi pi-sign-out"
+            severity="secondary"
+            variant="outlined"
+            styleClass="control-worker"
+            (onClick)="onExitPortal()"
+          />
+        }
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-4xl px-3 py-5 sm:px-6">
+    @if (facade.globalError(); as globalErr) {
+      <div class="mb-4">
+        <p-message severity="error" size="small">
+          {{ globalErr.messageKey | translate }}
+          @if (globalErr.traceId) {
+            <span> {{ traceIdKey | translate: { traceId: globalErr.traceId } }}</span>
+          }
+        </p-message>
+      </div>
+    }
+
+    @switch (facade.session.phase()) {
+      @case ('entry') {
+        <section class="rounded-xl border border-surface bg-surface-card p-5 space-y-3">
+          <p-skeleton width="60%" height="1.5rem" />
+          <p-skeleton width="100%" height="4rem" />
+        </section>
+      }
+      @case ('bootstrapping') {
+        <section
+          class="rounded-xl border border-surface bg-surface-card p-5 space-y-3"
+          aria-busy="true"
+        >
+          <p class="text-sm font-medium text-muted-color">
+            {{ 'Verifying your worker invitation link...' | translate }}
+          </p>
+          <p-skeleton width="55%" height="1.5rem" />
+          <p-skeleton width="100%" height="5rem" />
+        </section>
+      }
+      @case ('join') {
+        <app-worker-join-panel />
+      }
+      @case ('recovery') {
+        <app-worker-recovery-panel />
+      }
+      @case ('task') {
+        <app-worker-task-workspace />
+      }
+      @case ('expired') {
+        <section class="rounded-xl border border-surface bg-surface-card p-5 space-y-4">
+          <h1 class="text-lg font-semibold">
+            @if (facade.recoveryTerminalStatus() === 'Expired') {
+              {{ 'Rejoin request has expired' | translate }}
+            } @else {
+              {{ 'Worker session has expired' | translate }}
+            }
+          </h1>
+          <p class="text-sm text-muted-color">
+            @if (facade.recoveryTerminalStatus() === 'Expired') {
+              {{
+                'Your 15-minute recovery request expired before approval. Scan or open the invitation link from your orchard owner to request access again.'
+                  | translate
+              }}
+            } @else {
+              {{
+                'Your worker access window has ended (worker task sessions do not auto-refresh). Ask the orchard owner for an active invitation link to reopen this task.'
+                  | translate
+              }}
+            }
+          </p>
+        </section>
+      }
+      @case ('invalid') {
+        <section class="rounded-xl border border-surface bg-surface-card p-5 space-y-4">
+          @if (facade.recoveryTerminalStatus() === 'Denied') {
+            <h1 class="text-lg font-semibold">
+              {{ 'Rejoin request denied' | translate }}
+            </h1>
+            <p class="text-sm text-muted-color">
+              {{
+                'The orchard owner denied your rejoin request. Contact the orchard owner directly before trying a new invitation link.'
+                  | translate
+              }}
+            </p>
+          } @else if (facade.locationTokenStatus() === 'malformed') {
+            <h1 class="text-lg font-semibold">
+              {{ 'Invalid invitation link format' | translate }}
+            </h1>
+            <p class="text-sm text-muted-color">
+              {{
+                'The invitation link is malformed or incomplete. Please open the full QR code link shared by the orchard owner.'
+                  | translate
+              }}
+            </p>
+          } @else {
+            <h1 class="text-lg font-semibold">
+              {{ 'Open a valid worker invitation link' | translate }}
+            </h1>
+            <p class="text-sm text-muted-color">
+              {{
+                'No active worker invitation token was found. Scan the QR code or open the invitation link sent by your orchard owner.'
+                  | translate
+              }}
+            </p>
+          }
+        </section>
+      }
+    }
+  </main>
+</div>

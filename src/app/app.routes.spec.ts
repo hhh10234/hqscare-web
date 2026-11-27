@@ -16,6 +16,8 @@ import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { ThemeService } from '@core/theme/theme.service';
 import { AUTH_ROUTES } from '@features/auth/auth.routes';
 import { ORCHARD_ROUTES } from '@features/orchard/orchard.routes';
+import { WORKER_PORTAL_ROUTES } from '@features/worker-portal/worker-portal.routes';
+import { WorkerPortalShell } from '@features/worker-portal/worker-portal-shell';
 import { Login } from '@features/auth/login/login';
 import { Forbidden } from '@features/forbidden/forbidden';
 import { NotFound } from '@features/not-found/not-found';
@@ -1926,5 +1928,43 @@ describe('AppRoutes', () => {
     expect(component).toBeInstanceOf(Forbidden);
     const router = TestBed.inject(Router);
     expect(router.url).toBe('/403');
+  });
+
+  it('should render standalone WorkerPortalShell outside AppLayout across anonymous, authenticated, and checking User states without blocking', async () => {
+    expect(WORKER_PORTAL_ROUTES).toHaveLength(1);
+    const workerPortalRoute = WORKER_PORTAL_ROUTES[0];
+    expect(workerPortalRoute.canActivate).toBeUndefined();
+    expect(workerPortalRoute.path).toBe('worker-portal');
+
+    authServiceMock.bootstrap.mockImplementation(() => new Promise<void>(() => undefined));
+    authServiceMock.sessionState.set('checking');
+    authServiceMock.role.set(null);
+
+    const harness = await RouterTestingHarness.create();
+    const checkingComponent = await harness.navigateByUrl('/worker-portal', WorkerPortalShell);
+    for (const req of httpTesting.match('/i18n/vi.json')) {
+      req.flush(mockTranslations);
+    }
+    expect(checkingComponent).toBeInstanceOf(WorkerPortalShell);
+    expect(checkingComponent).not.toBeInstanceOf(AppLayout);
+    expect(harness.routeNativeElement?.querySelector('main')).toBeTruthy();
+    expect(harness.routeNativeElement?.closest('app-layout')).toBeNull();
+    expect(TestBed.inject(Router).url).toBe('/worker-portal');
+
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('OrchardOwner');
+    const authComponent = await harness.navigateByUrl('/worker-portal', WorkerPortalShell);
+    expect(authComponent).toBeInstanceOf(WorkerPortalShell);
+    expect(TestBed.inject(Router).url).toBe('/worker-portal');
+
+    authServiceMock.sessionState.set('anonymous');
+    authServiceMock.role.set(null);
+    const anonComponent = await harness.navigateByUrl('/worker-portal', WorkerPortalShell);
+    expect(anonComponent).toBeInstanceOf(WorkerPortalShell);
+    expect(TestBed.inject(Router).url).toBe('/worker-portal');
+
+    const unknownSubComponent = await harness.navigateByUrl('/worker-portal/unknown', NotFound);
+    expect(unknownSubComponent).toBeInstanceOf(NotFound);
+    expect(TestBed.inject(Router).url).toBe('/404');
   });
 });

@@ -45,3 +45,23 @@ export const ATTACHED_BEARER_TOKEN = new HttpContextToken<string | null>(() => n
  * Evaluated before displaying deferred toast errors to ensure caller context is still mounted and current.
  */
 export const RESET_REQUEST_OWNERSHIP = new HttpContextToken<(() => boolean) | null>(() => null);
+
+/**
+ * Allowed authentication schemes for Worker Portal requests (`ADR-FE-009` `R1`).
+ * `'bootstrap'` requires zero Authorization headers; each token scheme matches strictly its phase endpoints.
+ */
+export type WorkerPortalAuthScheme = 'bootstrap' | 'WorkerJoin' | 'WorkerRecovery' | 'WorkerTask';
+
+/**
+ * Context token declaring the mandatory Worker Portal authentication scheme for an outgoing HTTP request.
+ * Any non-null value strictly isolates the request from User `AuthService` and `TokenStorageService`.
+ */
+export const WORKER_PORTAL_REQUIRED_SCHEME = new HttpContextToken<WorkerPortalAuthScheme | null>(
+  () => null,
+);
+
+/**
+ * Context token carrying the per-request Worker Portal Bearer token supplied by `WorkerPortalApiService`.
+ * Never falls back to User `TokenStorageService.accessToken()`.
+ */
+export const WORKER_PORTAL_BEARER_TOKEN = new HttpContextToken<string | null>(() => null);
