@@ -197,6 +197,7 @@ describe('Sidebar', () => {
     'Operational Cost Summary': 'Tổng hợp chi phí',
     'Material Consumption': 'Tiêu hao vật tư',
     'Harvest Grades': 'Hạng thu hoạch',
+    Harvests: 'Thu hoạch',
   };
 
   const mockTranslationsEn = {};
@@ -1197,7 +1198,7 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
       expect(orchardItems?.id).toBe('orchardManagement');
-      expect(orchardItems?.items?.length).toBe(10);
+      expect(orchardItems?.items?.length).toBe(11);
 
       const monitoringItem = orchardItems?.items?.find(
         (c: AppNavMenuItem) => c.id === 'monitoringOwner',

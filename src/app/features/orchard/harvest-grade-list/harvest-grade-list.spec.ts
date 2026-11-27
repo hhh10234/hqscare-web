@@ -800,7 +800,7 @@ describe('HarvestGradeList', () => {
       'Grade active',
       'Grade order',
       'Grade name',
-      'Description',
+      'Grade description',
       'Usage',
       'Used in harvests',
       'Not used yet',
@@ -842,5 +842,14 @@ describe('HarvestGradeList', () => {
       expect(viCatalog[key], `Missing translation for key: "${key}"`).toBeDefined();
       expect(viCatalog[key].length).toBeGreaterThan(0);
     }
+  });
+
+  it('uses the Grade description label for the description column', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const headers = fixture.debugElement.queryAll(By.css('th'));
+    expect(headers.length).toBeGreaterThanOrEqual(3);
+    expect(headers[2]?.nativeElement.textContent?.trim()).toBe('Mô tả');
   });
 });

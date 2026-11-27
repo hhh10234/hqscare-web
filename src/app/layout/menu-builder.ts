@@ -291,6 +291,7 @@ export const ORCHARD_CHILD_DESCRIPTORS = [
   ['orchardCostSummary', 'chart-bar'],
   ['orchardMaterialConsumption', 'chart-pie'],
   ['orchardHarvestGrades', 'tags'],
+  ['orchardHarvests', 'box'],
 ] as const;
 
 /**
@@ -298,7 +299,7 @@ export const ORCHARD_CHILD_DESCRIPTORS = [
  * Strictly checks that userRole is 'OrchardOwner'; returns undefined for other roles or anonymous users.
  * Renders static links to Monitoring (UC-083/084/086), Orchard Map Workspace (UC-033/034/035), Orchard Inventory (UC-068),
  * Labor Costs (UC-074), Operational Expenses (UC-075), Operational Cost Summary (UC-076),
- * Material Consumption (UC-077) and Harvest Grades (UC-078) from the route registry.
+ * Material Consumption (UC-077), Harvest Grades (UC-078) and Harvests (UC-079) from the route registry.
  *
  * @param {ContextualOrchardMenuOptions} options - Options configuring the contextual menu.
  * @returns {AppNavMenuItem | undefined} The orchard group menu item, or undefined if not OrchardOwner.

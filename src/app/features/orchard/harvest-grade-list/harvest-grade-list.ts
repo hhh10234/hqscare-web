@@ -36,7 +36,7 @@ import { harvestGradeActions } from '../utils/harvest-grade.util';
 const COLUMN_KEYS = [
   'Grade order',
   'Grade name',
-  'Description',
+  'Grade description',
   'Status',
   'Usage',
   'Actions',
@@ -122,7 +122,7 @@ export class HarvestGradeList implements OnInit {
       },
       {
         kind: 'custom',
-        name: this.labelFor(labels, 'Description'),
+        name: this.labelFor(labels, 'Grade description'),
         key: 'description',
       },
       {

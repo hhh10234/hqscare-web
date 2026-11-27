@@ -750,7 +750,7 @@ describe('menu-builder', () => {
     });
   });
 
-  describe('buildContextualOrchardMenuItems (UC-033/034/035/068/074/075/078/Issue15)', () => {
+  describe('buildContextualOrchardMenuItems (UC-033/034/035/068/074/075/078/079/Issue15)', () => {
     const orchardLabels: Record<string, string> = {
       'Orchard Management': 'Quản lý vườn',
       'Owner Operational Monitoring': 'Giám sát vận hành chủ vườn',
@@ -763,6 +763,7 @@ describe('menu-builder', () => {
       'Operational Cost Summary': 'Tổng hợp chi phí',
       'Material Consumption': 'Tiêu hao vật tư',
       'Harvest Grades': 'Hạng thu hoạch',
+      Harvests: 'Thu hoạch',
       'Please select an orchard before accessing this feature':
         'Cần chọn vườn trước khi truy cập tính năng này',
     };
@@ -808,6 +809,7 @@ describe('menu-builder', () => {
         expect(items.find((item) => item.id === 'orchardCostSummary')).toBeUndefined();
         expect(items.find((item) => item.id === 'orchardMaterialConsumption')).toBeUndefined();
         expect(items.find((item) => item.id === 'orchardHarvestGrades')).toBeUndefined();
+        expect(items.find((item) => item.id === 'orchardHarvests')).toBeUndefined();
       },
     );
 
@@ -840,7 +842,7 @@ describe('menu-builder', () => {
       expect(groupItem).toBeDefined();
       expect(groupItem?.id).toBe('orchardManagement');
       expect(groupItem?.label).toBe('Quản lý vườn');
-      expect(groupItem?.items).toHaveLength(10);
+      expect(groupItem?.items).toHaveLength(11);
       expect(groupItem?.items?.map((i) => i.id)).toEqual([
         'monitoringOwner',
         'monitoringCompare',
@@ -852,6 +854,7 @@ describe('menu-builder', () => {
         'orchardCostSummary',
         'orchardMaterialConsumption',
         'orchardHarvestGrades',
+        'orchardHarvests',
       ]);
 
       const monitoringItem = groupItem?.items?.find((i) => i.id === 'monitoringOwner');
@@ -917,6 +920,12 @@ describe('menu-builder', () => {
       expect(harvestGradesItem?.icon).toBe('pi pi-tags');
       expect(harvestGradesItem?.routerLink).toBe(ROUTES_REGISTRY.orchardHarvestGrades.router);
       expect(harvestGradesItem?.isMissingContext).toBe(false);
+
+      const harvestsItem = groupItem?.items?.find((i) => i.id === 'orchardHarvests');
+      expect(harvestsItem?.label).toBe('Thu hoạch');
+      expect(harvestsItem?.icon).toBe('pi pi-box');
+      expect(harvestsItem?.routerLink).toBe(ROUTES_REGISTRY.orchardHarvests.router);
+      expect(harvestsItem?.isMissingContext).toBe(false);
     });
 
     it('should build enabled static links for OrchardOwner even when orchardId is null', () => {
@@ -928,7 +937,7 @@ describe('menu-builder', () => {
       });
 
       expect(groupItem).toBeDefined();
-      expect(groupItem?.items).toHaveLength(10);
+      expect(groupItem?.items).toHaveLength(11);
 
       const monitoringItem = groupItem?.items?.find((i) => i.id === 'monitoringOwner');
       expect(monitoringItem).toBeDefined();
@@ -975,7 +984,7 @@ describe('menu-builder', () => {
       expect(group?.isAncestorActive).toBe(true);
       expect(group?.styleClass).toContain('ancestor-active');
       expect(group?.expanded).toBe(true);
-      expect(group?.items).toHaveLength(10);
+      expect(group?.items).toHaveLength(11);
       expect(group?.items?.filter((item) => item.isCurrentRoute)).toHaveLength(1);
       const inventoryItem = group?.items?.find((item) => item.id === 'orchardInventoryItems');
       expect(inventoryItem?.isCurrentRoute).toBe(true);
@@ -986,6 +995,7 @@ describe('menu-builder', () => {
       expect(items.filter((item) => item.id === 'orchardLaborCosts')).toHaveLength(0);
       expect(items.filter((item) => item.id === 'orchardOperationalExpenses')).toHaveLength(0);
       expect(items.filter((item) => item.id === 'orchardHarvestGrades')).toHaveLength(0);
+      expect(items.filter((item) => item.id === 'orchardHarvests')).toHaveLength(0);
     });
 
     it('preserves manual collapse of the orchard ancestor on the inventory URL', () => {

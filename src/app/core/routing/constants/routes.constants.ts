@@ -219,6 +219,7 @@ export const ROUTES_REGISTRY = {
   orchardCostSummary: orchardRoute('cost-summary', 'Operational Cost Summary'),
   orchardMaterialConsumption: orchardRoute('material-consumption', 'Material Consumption'),
   orchardHarvestGrades: orchardRoute('harvest-grades', 'Harvest Grades'),
+  orchardHarvests: orchardRoute('harvests', 'Harvests'),
   monitoringOwner: {
     path: 'monitoring/owner',
     router: '/monitoring/owner',
