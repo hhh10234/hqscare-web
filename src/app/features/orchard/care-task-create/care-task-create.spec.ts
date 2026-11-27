@@ -407,4 +407,18 @@ describe('CareTaskCreate', () => {
     expect(fixture.nativeElement.textContent).toContain('trace-create-400');
     expect(comp.hasUnsavedChanges()).toBe(true);
   });
+
+  it('prefills optional ?cropSeasonStageId= and ?expectedCareId= from ExpectedCare schedule link cleanly (UC-051)', async () => {
+    await mountCreate({
+      cropSeasonId: SEASON_ID,
+      cropSeasonStageId: STAGE_1_ID,
+      expectedCareId: EXP_1_ID,
+    });
+    const comp = fixture.componentInstance;
+
+    expect(comp.form.controls.cropSeasonId.value).toBe(SEASON_ID);
+    expect(comp.form.controls.cropSeasonStageId.value).toBe(STAGE_1_ID);
+    expect(comp.form.controls.expectedCareId.value).toBe(EXP_1_ID);
+    expect(comp.hasUnsavedChanges()).toBe(false);
+  });
 });

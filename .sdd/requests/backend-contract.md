@@ -27,6 +27,12 @@
 > - **BE dừng ngay khi khởi động nếu cấu hình rate limit hoặc `ForwardedHeaders:KnownProxies` sai:** chỉ ảnh hưởng vận
 >   hành, FE không cần làm gì.
 
+## Tiếp nhận FE04-5 (Issue #87) — 2026-11-27
+
+- **Bổ sung 14 mã `CareTask.PhotoAttachment.*` vào `x-error-catalog`:** Trên OpenAPI `CareTasks_UploadPhoto` và `CareTasks_Complete` đã tài liệu hóa 14 mã sau nhưng chưa xuất hiện trong `x-error-catalog.codes` (`src/app/core/http/api-error-codes.ts`): `CareTask.PhotoAttachment.AnimatedImagesNotAllowed`, `DecodeFailed`, `DecodeTimeout`, `DimensionsExceeded`, `IdempotencyKeyPayloadMismatch`, `InvalidAttachment`, `InvalidBinaryFormat`, `InvalidImageEnvelope`, `LeaseExpired`, `LeaseFencedOut`, `ReusedHistoricPhoto`, `StagingQuotaExceeded`, `UnexpectedMultipartSection`, `UploadInProgress`. Đề nghị BE đưa đủ 14 mã này vào `x-error-catalog` ở lần phát hành hợp đồng kế tiếp; tạm thời FE định nghĩa tập hằng số nội bộ giới hạn đúng 14 mã tại `CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES`.
+- **Endpoint danh bạ worker toàn vườn cho `UC-056 O6` (`CareTasks_ApproveWorkerRejoinRequest`):** Hiện tại OpenAPI chưa có endpoint liệt kê worker thuộc vườn (chỉ có `CareTasks_GetLaborCost` trả `workers[]` đã tham gia riêng công việc đó). Đề nghị BE bổ sung endpoint read-only (ví dụ `GET /api/orchards/{orchardId}/workers`) trả danh sách `{ workerId, name, phone?, status }` để Chủ vườn chọn `selectedWorkerId` thuận tiện cho thợ chưa xuất hiện trong `TaskLaborCostDto.workers[]` mà không phải nhập UUID thủ công.
+- **CORS `Access-Control-Expose-Headers: X-Task-RowVersion` trên `GET /api/care-tasks/{id}/worker-rejoin-requests`:** `CareTasks_GetWorkerRejoinRequests` trả concurrency token bắt buộc qua header phản hồi `X-Task-RowVersion`. Cần bảo đảm backend cấu hình `Access-Control-Expose-Headers: X-Task-RowVersion` để trình duyệt cross-origin đọc được header này ngay cả khi `items` rỗng `[]` trước khi gọi `CareTasks_ReserveWorkerRejoinAdmission`.
+
 ## Tiếp nhận CLEAN-01 — 2026-10-10
 
 - Đã đọc entry **BREAKING** trong `D:/HQSCare_Server/API-CHANGELOG.md` mục `[Chưa phát hành]` và mục
@@ -114,3 +120,7 @@ Frontend dùng Angular21 + ng-openapi-gen1.1.0. Xin phía backend rà các mục
 - Lịch sử 2026-09-29: khi đó FE chưa chốt storage/cookie. Cập nhật 2026-10-06: người dùng chọn FE tự ghi
   cookie không HttpOnly từ JSON BE, SPEC auth FE APPROVED; chưa yêu cầu BE chuyển sang Set-Cookie hoặc đổi
   `AllowCredentials`. Trình chi tiết CORS/credentials trong plan, kiểm browser runtime trước khi yêu cầu BE thay đổi.
+
+## Tiếp nhận FE04-6 (Issue #88) — 2026-11-27
+
+- Đề xuất bổ sung endpoint tra cứu danh mục hoạt động chăm sóc dự kiến theo vườn (ví dụ `GET /api/orchards/{orchardId}/care-actions`) trả về tối thiểu `{ careActionId, careActionName, scheduledDate?, stageName? }` độc lập với lịch tổng hợp `Orchards_GetCareSchedule` (có thể có `503`), giúp `Inspections_Create` (`plannedCareActionId`) chọn trực tiếp thay vì phụ thuộc ứng viên lọc trùng từ `care-schedule` hoặc nhập UUID thủ công.

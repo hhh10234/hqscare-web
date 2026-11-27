@@ -5,6 +5,7 @@ import {
   DestroyRef,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -40,7 +41,9 @@ import {
   CROP_SEASON_DATE_BOUNDS,
   CROP_SEASON_SKELETON_ROWS,
 } from '../constants/crop-season.constants';
+import { CropSeasonCarePlan } from '../crop-season-care-plan/crop-season-care-plan';
 import { CropSeasonProductionSummary } from '../crop-season-production-summary/crop-season-production-summary';
+import { CropSeasonStageReviewDialog } from '../crop-season-stage-review-dialog/crop-season-stage-review-dialog';
 import {
   ApplyCarePlanPromptModel,
   CropSeasonDetailViewState,
@@ -80,7 +83,9 @@ type CarePlanDateControlsGroup = FormGroup<Record<string, FormControl<Date | nul
     Skeleton,
     Tag,
     AppFormLabelComponent,
+    CropSeasonCarePlan,
     CropSeasonProductionSummary,
+    CropSeasonStageReviewDialog,
   ],
   templateUrl: './crop-season-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -99,6 +104,9 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   private loadGeneration = 0;
   private discardResolve: ((accept: boolean) => void) | null = null;
 
+  private readonly carePlanPanel = viewChild(CropSeasonCarePlan);
+  private readonly stageReviewDialog = viewChild(CropSeasonStageReviewDialog);
+
   protected readonly registry = ROUTES_REGISTRY;
   protected readonly dateBounds = CROP_SEASON_DATE_BOUNDS;
   protected readonly skeletonRows = CROP_SEASON_SKELETON_ROWS;
@@ -108,6 +116,8 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   protected readonly viewState = signal<CropSeasonDetailViewState>('loading');
   protected readonly detail = signal<CropSeasonDetailDto | null>(null);
   protected readonly loadFailure = signal<CropSeasonFailure | null>(null);
+  protected readonly carePlanRefreshTick = signal(0);
+  protected readonly stageReviewDialogVisible = signal(false);
 
   // UC-048: Care plan application state
   protected readonly baselineLoading = signal(false);
@@ -170,6 +180,37 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   /** Sorted crop season stages for read-only display when `hasCarePlan === true`. */
   protected readonly sortedStages = computed<CropSeasonStageDto[]>(() =>
     sortCropSeasonStages(this.detail()?.stages),
+  );
+
+  /** Currently active seasonal stage eligible for `UC-050` stage review, if any. */
+  protected readonly activeStage = computed<CropSeasonStageDto | null>(
+    () => this.sortedStages().find((stage) => stage.status === 'Active') ?? null,
+  );
+
+  /** True when crop season is Active, has a care plan applied, and has an active stage to review (`UC-050`). */
+  protected readonly canReviewActiveStage = computed<boolean>(() => {
+    const current = this.detail();
+    return (
+      current !== null &&
+      current.status === 'Active' &&
+      current.hasCarePlan === true &&
+      this.activeStage() !== null
+    );
+  });
+
+  /** Query parameters deep-linking from crop season details to the seasonal care schedule timeline (`UC-051`). */
+  protected readonly timelineQueryParams = computed<Record<string, string>>(() => {
+    const params: Record<string, string> = { view: 'timeline' };
+    const seasonId = this.detail()?.id ?? this.routeId();
+    if (seasonId) {
+      params['cropSeasonId'] = seasonId;
+    }
+    return params;
+  });
+
+  /** Latest `rowVersion` token preferring loaded `SeasonalCarePlanDetailDto` over cached `CropSeasonDetailDto`. */
+  protected readonly carePlanRowVersion = computed<string | null>(
+    () => this.carePlanPanel()?.getLatestRowVersion() ?? this.detail()?.rowVersion ?? null,
   );
 
   /** Lower calendar bound for `oneTimeDates` and `expectedReviewDates` DatePickers. */
@@ -335,6 +376,7 @@ export class CropSeasonDetail implements HasUnsavedChanges {
 
     this.viewState.set('loading');
     this.loadFailure.set(null);
+    this.stageReviewDialogVisible.set(false);
     if (!options?.preserveApplyFailure) {
       this.applyFailure.set(null);
     }
@@ -537,8 +579,8 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   }
 
   /**
-   * Checks whether leaving this detail page risks losing unsaved care-plan draft dates
-   * or interrupting an active write request.
+   * Checks whether leaving this detail page risks losing unsaved care-plan draft dates,
+   * active adjustment/review edits, or interrupting an active write request.
    *
    * @returns {boolean} True when route deactivation should request confirmation.
    */
@@ -546,7 +588,9 @@ export class CropSeasonDetail implements HasUnsavedChanges {
     return (
       this.owns() &&
       ((this.canApplyCarePlan() && (this.applyingCarePlan() || this.carePlanForm.dirty)) ||
-        this.publishingSummary())
+        this.publishingSummary() ||
+        (this.carePlanPanel()?.hasUnsavedChanges() ?? false) ||
+        (this.stageReviewDialog()?.hasUnsavedChanges() ?? false))
     );
   }
 
@@ -872,6 +916,76 @@ export class CropSeasonDetail implements HasUnsavedChanges {
         this.carePlanPrompts.set(null);
         this.rebuildCarePlanForm(null);
       }
+    }
+  }
+
+  /**
+   * Opens the stage review modal (`UC-050`) when the season is active, has a care plan, and has an active stage.
+   *
+   * @returns {void}
+   */
+  protected openStageReviewDialog(): void {
+    if (this.canReviewActiveStage()) {
+      this.stageReviewDialogVisible.set(true);
+    }
+  }
+
+  /**
+   * Closes the stage review modal without completing a stage review.
+   *
+   * @returns {void}
+   */
+  protected closeStageReviewDialog(): void {
+    this.stageReviewDialogVisible.set(false);
+  }
+
+  /**
+   * Refreshes `CropSeasonDetailDto` in place after an adjustment mutation or conflict reload inside `UC-049`.
+   *
+   * @returns {Promise<void>} Completes once season detail reload settles.
+   */
+  protected async onCarePlanMutated(): Promise<void> {
+    const id = this.routeId();
+    const generation = this.loadGeneration;
+    if (!this.owns() || !isRecordId(id)) {
+      return;
+    }
+    await this.refreshSeasonDetailOnly(id, generation);
+  }
+
+  /**
+   * Handles stage review completion (`UC-050`) by closing the modal and reloading season details,
+   * seasonal care plan overview, and adjustment history.
+   *
+   * @returns {Promise<void>} Completes once post-review refreshes finish.
+   */
+  protected async onStageReviewCompleted(): Promise<void> {
+    this.stageReviewDialogVisible.set(false);
+    const id = this.routeId();
+    const generation = this.loadGeneration;
+    if (!this.owns() || !isRecordId(id)) {
+      return;
+    }
+    await this.refreshSeasonDetailOnly(id, generation);
+    if (this.owns() && generation === this.loadGeneration && this.routeId() === id) {
+      this.carePlanRefreshTick.update((count) => count + 1);
+    }
+  }
+
+  /**
+   * Reloads latest crop season and care plan state after `409 ConcurrencyConflict` in the stage review modal.
+   *
+   * @returns {Promise<void>} Completes once latest concurrency tokens are refreshed.
+   */
+  protected async onStageReviewReloadRequested(): Promise<void> {
+    const id = this.routeId();
+    const generation = this.loadGeneration;
+    if (!this.owns() || !isRecordId(id)) {
+      return;
+    }
+    await this.refreshSeasonDetailOnly(id, generation);
+    if (this.owns() && generation === this.loadGeneration && this.routeId() === id) {
+      this.carePlanRefreshTick.update((count) => count + 1);
     }
   }
 

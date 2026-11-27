@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { HandledHttpError } from '@core/http/utils/http-error.util';
-import { parseCareTaskError } from './care-task-error.util';
+import { parseCareTaskBlobError, parseCareTaskError } from './care-task-error.util';
 
 describe('care-task-error.util', () => {
   const snapshot = [{ uid: 'row-uid-0' }, { uid: 'row-uid-1' }] as const;
@@ -170,5 +170,137 @@ describe('care-task-error.util', () => {
       }),
     );
     expect(forbidden.kind).toBe('forbidden');
+  });
+
+  it('classifies 503 CareSchedule.ConsistentReadUnavailable and CareSchedule filter errors cleanly (UC-051)', () => {
+    const unavailable = parseCareTaskError(
+      new HttpErrorResponse({
+        status: 503,
+        error: {
+          status: 503,
+          errorCode: 'CareSchedule.ConsistentReadUnavailable',
+          traceId: 'trace-503',
+          detail: 'RAW SNAPSHOT DETAIL',
+        },
+      }),
+    );
+    expect(unavailable.kind).toBe('consistentReadUnavailable');
+    expect(unavailable.traceId).toBe('trace-503');
+    expect(unavailable.uncertain).toBe(true);
+    expect(unavailable.messageKey).toBe(
+      'Care schedule snapshot read is temporarily unavailable. No data was changed; try again.',
+    );
+
+    const badFilter = parseCareTaskError(
+      new HttpErrorResponse({
+        status: 400,
+        error: {
+          status: 400,
+          errorCode: 'Common.ValidationFailed',
+          validationErrors: [
+            { field: 'dateRange', code: 'CareSchedule.DateRange.Invalid' },
+            { field: 'status', code: 'CareSchedule.Status.Invalid' },
+            { field: 'operationalState', code: 'CareSchedule.OperationalState.Invalid' },
+          ],
+        },
+      }),
+    );
+    expect(badFilter.kind).toBe('validation');
+    expect(badFilter.fieldErrors['dateRange']).toBe('Start date must be on or before end date.');
+    expect(badFilter.fieldErrors['status']).toBe('Select valid care schedule statuses.');
+    expect(badFilter.fieldErrors['operationalState']).toBe('Select valid operational states.');
+  });
+
+  it('classifies WorkerPortal invitation/rejoin states, photo upload errors, verify fields, and Blob errors cleanly', async () => {
+    const invNotFound = parseCareTaskError(
+      new HttpErrorResponse({
+        status: 404,
+        error: { status: 404, errorCode: 'WorkerPortal.InvitationNotFound' },
+      }),
+    );
+    expect(invNotFound.kind).toBe('invitationNotFound');
+
+    const seatBusy = parseCareTaskError(
+      new HttpErrorResponse({
+        status: 409,
+        error: { status: 409, errorCode: 'WorkerPortal.AdmissionSeatBusy', traceId: 't-seat' },
+      }),
+    );
+    expect(seatBusy.kind).toBe('admissionBusy');
+    expect(seatBusy.traceId).toBe('t-seat');
+
+    const expiredReq = parseCareTaskError(
+      new HttpErrorResponse({
+        status: 409,
+        error: { status: 409, errorCode: 'WorkerPortal.RequestExpired' },
+      }),
+    );
+    expect(expiredReq.kind).toBe('requestNotPending');
+
+    const leaseExpired = parseCareTaskError(
+      new HttpErrorResponse({
+        status: 410,
+        error: { status: 410, errorCode: 'CareTask.PhotoAttachment.LeaseExpired' },
+      }),
+    );
+    expect(leaseExpired.kind).toBe('photoAttachmentError');
+    expect(leaseExpired.errorCode).toBe('CareTask.PhotoAttachment.LeaseExpired');
+
+    const verifyErr = parseCareTaskError(
+      new HttpErrorResponse({
+        status: 400,
+        error: {
+          status: 400,
+          errorCode: 'Common.ValidationFailed',
+          validationErrors: [
+            {
+              field: 'resourceVerifications[0].damagedQuantity',
+              code: 'CareTask.ResourceVerifications.ItemInvalid',
+            },
+            {
+              field: 'totalLaborCost',
+              code: 'CareTask.TotalLaborCost.Invalid',
+            },
+            {
+              field: 'actualVerifiedDate',
+              code: 'CareTask.ActualVerifiedDate.FutureDate',
+            },
+          ],
+        },
+      }),
+      { verifiedResourceIds: ['item-tool-1'] },
+    );
+    expect(verifyErr.kind).toBe('validation');
+    expect(verifyErr.resourceErrors['item-tool-1']?.['damagedQuantity']).toBe(
+      'Resource verification quantities are invalid or exceed allowed decimal precision.',
+    );
+    expect(verifyErr.fieldErrors['totalLaborCost']).toBe(
+      'Total labor cost must be 0 or more with at most 2 decimal places.',
+    );
+    expect(verifyErr.fieldErrors['actualVerifiedDate']).toBe(
+      'Actual verified date cannot be in the future.',
+    );
+
+    const blobErr = new HttpErrorResponse({
+      status: 503,
+      error: new Blob(
+        [
+          JSON.stringify({
+            status: 503,
+            errorCode: 'Storage.BlobUnavailable',
+            traceId: 'trace-blob-503',
+            detail: 'RAW INTERNAL STORAGE PATH',
+          }),
+        ],
+        { type: 'application/problem+json' },
+      ),
+    });
+    const parsedBlob = await parseCareTaskBlobError(blobErr);
+    expect(parsedBlob.kind).toBe('storageUnavailable');
+    expect(parsedBlob.traceId).toBe('trace-blob-503');
+    expect(parsedBlob.messageKey).toBe(
+      'Photo storage service is temporarily unavailable. Try again.',
+    );
+    expect(parsedBlob.messageKey).not.toContain('RAW INTERNAL');
   });
 });

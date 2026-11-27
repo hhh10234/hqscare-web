@@ -294,6 +294,8 @@ export const ORCHARD_CHILD_DESCRIPTORS = [
   ['orchardCropSeasons', 'calendar'],
   ['orchardCareTasks', 'check-square'],
   ['orchardPlants', 'sun'],
+  ['orchardInspections', 'search'],
+  ['orchardFindings', 'exclamation-triangle'],
 ] as const;
 
 /**
@@ -302,7 +304,8 @@ export const ORCHARD_CHILD_DESCRIPTORS = [
  * Renders static links to Monitoring (UC-083/084/086), Orchard Map Workspace (UC-033/034/035), Orchard Inventory (UC-068),
  * Labor Costs (UC-074), Operational Expenses (UC-075), Operational Cost Summary (UC-076),
  * Material Consumption (UC-077), Variety Lifecycles (UC-045/046), Crop Seasons (UC-047/048/087),
- * Care Tasks (UC-051..055), and Plants (UC-037..040/043) from the route registry.
+ * Care Tasks (UC-051..055), Plants (UC-037..040/043), Field Inspections (UC-063), and Abnormal Findings (UC-064..066)
+ * from the route registry.
  *
  * @param {ContextualOrchardMenuOptions} options - Options configuring the contextual menu.
  * @returns {AppNavMenuItem | undefined} The orchard group menu item, or undefined if not OrchardOwner.

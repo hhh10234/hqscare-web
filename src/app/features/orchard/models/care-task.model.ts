@@ -1,5 +1,7 @@
 import { CareTaskStatus } from '@api/models/care-task-status';
 import { CareTaskType } from '@api/models/care-task-type';
+import { InventoryItemType } from '@api/models/inventory-item-type';
+import { PaginatedListOfWorkerRejoinRequestItemDto } from '@api/models/paginated-list-of-worker-rejoin-request-item-dto';
 import { TaskResourceShortageWarningDto } from '@api/models/task-resource-shortage-warning-dto';
 import { InventoryOrchardState } from './inventory-item.model';
 
@@ -15,6 +17,65 @@ export type CareTaskListViewState =
   | 'empty'
   | 'emptyFiltered'
   | 'data';
+
+/**
+ * Active view mode toggled inside `CareTaskList` (`UC-051`).
+ */
+export type CareTaskListViewMode = 'list' | 'timeline';
+
+/**
+ * Supported recurrence filter values on `Orchards_GetCareSchedule` / `CropSeasons_GetCareSchedule` (`UC-051`).
+ */
+export type CareScheduleCareType = 'Recurring' | 'OneTime';
+
+/**
+ * Supported status filter tokens accepted by the Care Schedule timeline endpoints (`UC-051`).
+ */
+export type CareScheduleStatusToken =
+  'Scheduled' | 'InProgress' | 'Completed' | 'Verified' | 'Cancelled' | 'Planned';
+
+/**
+ * Supported operational state filter tokens accepted by the Care Schedule timeline endpoints (`UC-051`).
+ */
+export type CareScheduleOperationalStateToken =
+  'WaitingVerification' | 'Overdue' | 'Due' | 'Normal';
+
+/**
+ * Composite view state for the consolidated `CareScheduleTimeline` workspace (`UC-051`),
+ * including the dedicated `503 CareSchedule.ConsistentReadUnavailable` recovery screen.
+ */
+export type CareScheduleTimelineViewState =
+  | 'loading'
+  | 'noOrchard'
+  | 'orchardNotFound'
+  | 'orchardError'
+  | 'consistentReadUnavailable'
+  | 'scheduleError'
+  | 'empty'
+  | 'emptyFiltered'
+  | 'data';
+
+/**
+ * Normalized timeline filters bound to `Orchards_GetCareSchedule` & `CropSeasons_GetCareSchedule` (`UC-051`).
+ */
+export interface CareScheduleFilterState {
+  /** Optional crop season UUID filter (`CropSeasons_GetCareSchedule` when set). */
+  readonly cropSeasonId: string | null;
+  /** Optional orchard zone UUID filter. */
+  readonly zoneId: string | null;
+  /** Optional seasonal stage UUID filter (relevant when `cropSeasonId` is selected). */
+  readonly stageId: string | null;
+  /** Optional care recurrence filter (`Recurring` or `OneTime`). */
+  readonly careType: CareScheduleCareType | null;
+  /** Selected status tokens serialized as comma-separated query value when non-empty. */
+  readonly statuses: readonly CareScheduleStatusToken[];
+  /** Selected operational state tokens serialized as comma-separated query value when non-empty. */
+  readonly operationalStates: readonly CareScheduleOperationalStateToken[];
+  /** Optional inclusive lower scheduled date (`YYYY-MM-DD`). */
+  readonly fromDate: string | null;
+  /** Optional inclusive upper scheduled date (`YYYY-MM-DD`). */
+  readonly toDate: string | null;
+}
 
 /**
  * View state for the orchard care task detail and lifecycle actions page (`UC-053`..`UC-055`).
@@ -174,7 +235,7 @@ export interface PlannedResourceSnapshotKey {
 export type PlannedResourceRowErrors = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
 /**
- * Discriminated classification for care task endpoint failures.
+ * Discriminated classification for care task and care schedule endpoint failures.
  */
 export type CareTaskFailureKind =
   | 'discarded'
@@ -184,6 +245,15 @@ export type CareTaskFailureKind =
   | 'invalidTransition'
   | 'cropSeasonNotActive'
   | 'duplicateAssignment'
+  | 'consistentReadUnavailable'
+  | 'invitationNotFound'
+  | 'invitationNotAllowed'
+  | 'requestNotPending'
+  | 'admissionBusy'
+  | 'toolQuantityMismatch'
+  | 'insufficientSourcePool'
+  | 'storageUnavailable'
+  | 'photoAttachmentError'
   | 'orchardNotFound'
   | 'notFound'
   | 'forbidden'
@@ -203,7 +273,7 @@ export interface CareTaskFailure {
   readonly traceId?: string;
   /** Top-level form field errors mapped to localized translation keys. */
   readonly fieldErrors: Readonly<Record<string, string>>;
-  /** Per-row planned resource validation errors keyed by stable row `uid`. */
+  /** Per-row planned or verified resource validation errors keyed by stable row key. */
   readonly resourceErrors: PlannedResourceRowErrors;
   /** Additional form-level or unmapped validation error keys. */
   readonly unmappedErrors: readonly string[];
@@ -224,4 +294,118 @@ export type CareTaskResult<T> =
 export interface CareTaskNavigationState {
   /** Inventory shortage warnings returned upon routine care task creation. */
   readonly shortageWarnings?: readonly TaskResourceShortageWarningDto[];
+}
+
+/**
+ * Supported completion photo MIME types accepted by `CareTasks_UploadPhoto` (`UC-057`).
+ */
+export type CareTaskPhotoMimeType = 'image/jpeg' | 'image/png' | 'image/webp';
+
+/**
+ * Client-side pre-upload validation failure reason for completion photos (`UC-057`).
+ */
+export type PhotoValidationFailureReason = 'empty' | 'unsupportedType' | 'tooLarge';
+
+/**
+ * Result returned by synchronous client-side file validation prior to uploading completion photos.
+ */
+export type PhotoValidationResult =
+  | { readonly valid: true; readonly contentType: CareTaskPhotoMimeType }
+  | {
+      readonly valid: false;
+      readonly reason: PhotoValidationFailureReason;
+      readonly errorKey: string;
+    };
+
+/**
+ * Upload lifecycle status for a staged completion photo item in `CareTaskExecutionPanel` (`UC-057`).
+ */
+export type PhotoUploadDraftStatus = 'uploading' | 'uploaded' | 'error';
+
+/**
+ * Staged photo draft tracked before submitting `CareTasks_Complete` (`UC-057`).
+ */
+export interface PhotoUploadDraftItem {
+  /** Stable client-generated UID for `@for` tracking. */
+  readonly uid: string;
+  /** Selected browser File instance retained for retry without re-picking. */
+  readonly file: File;
+  /** Original client filename. */
+  readonly fileName: string;
+  /** File byte size. */
+  readonly fileSize: number;
+  /** Normalized supported MIME content type (`image/jpeg | image/png | image/webp`). */
+  readonly contentType: CareTaskPhotoMimeType;
+  /** Local object URL created for thumbnail preview (must be revoked on removal/unmount). */
+  readonly localPreviewUrl: string;
+  /** UUIDv4 `Idempotency-Key` header sent on upload attempts. */
+  readonly idempotencyKey: string;
+  /** Current upload status for this item. */
+  readonly status: PhotoUploadDraftStatus;
+  /** Server-assigned `AttachmentDto.id` once staged upload succeeds, else null. */
+  readonly attachmentId: string | null;
+  /** Localized error translation key when upload fails, else null. */
+  readonly errorKey: string | null;
+  /**
+   * True when retry must rotate to a fresh UUIDv4 `Idempotency-Key`
+   * (after `410 LeaseExpired` or `422 IdempotencyKeyPayloadMismatch`).
+   */
+  readonly rotateIdempotencyKeyOnRetry: boolean;
+}
+
+/**
+ * State of an authenticated private completion photo fetched as a `Blob` (`UC-058`).
+ */
+export interface PhotoBlobLoadEntry {
+  /** Photo attachment UUID. */
+  readonly photoId: string;
+  /** Current Blob fetch state. */
+  readonly status: 'loading' | 'ready' | 'error';
+  /** Managed `URL.createObjectURL(blob)` when `status === 'ready'`, else null. */
+  readonly objectUrl: string | null;
+  /** Localized error key when `status === 'error'`, else null. */
+  readonly errorKey: string | null;
+}
+
+/**
+ * Paginated worker rejoin requests payload enriched with the HTTP `X-Task-RowVersion`
+ * header returned by `CareTasks_GetWorkerRejoinRequests` (`UC-056`).
+ */
+export interface WorkerRejoinRequestsPageResult {
+  /** Paginated list response body. */
+  readonly page: PaginatedListOfWorkerRejoinRequestItemDto;
+  /** Concurrency token extracted from `X-Task-RowVersion` header or item/detail fallback. */
+  readonly taskRowVersion: string | null;
+}
+
+/**
+ * Selectable worker candidate entry sourced from `TaskLaborCostDto.workers[]` (`UC-056`).
+ */
+export interface WorkerCandidateOption {
+  /** Worker UUID (`selectedWorkerId`). */
+  readonly value: string;
+  /** Combined display label for PrimeNG `p-select`. */
+  readonly label: string;
+  /** Worker full name. */
+  readonly name: string;
+  /** ISO timestamp when worker joined this care task. */
+  readonly joinedAt: string;
+  /** Optional ISO timestamp when worker reported completion. */
+  readonly completedAt: string | null;
+}
+
+/**
+ * Metadata paired with each reactive verification row built from `CareTaskDetailDto.resources` (`UC-058`).
+ */
+export interface ResourceVerificationRowMeta {
+  /** Inventory item UUID. */
+  readonly inventoryItemId: string;
+  /** Inventory item display name. */
+  readonly inventoryItemName: string;
+  /** Inventory item category (`ConsumableMaterial` or `ReusableTool`). */
+  readonly itemType: InventoryItemType;
+  /** Measurement unit display name. */
+  readonly unitName: string;
+  /** Originally planned quantity against which tools reconcile (`returned + damaged + lost`). */
+  readonly plannedQuantity: number;
 }

@@ -250,6 +250,40 @@ describe('api-error-codes contract and type parity', () => {
     expect(VALIDATION_ERROR_CODES.MemberOrchard_RowVersion_Required).toBe(
       'MemberOrchard.RowVersion.Required',
     );
+
+    // UC-049/UC-050/UC-051 anchor codes
+    expect(ROOT_ERROR_CODES.CropSeason_NoCarePlan).toBe('CropSeason.NoCarePlan');
+    expect(ROOT_ERROR_CODES.CropSeason_CarePlanReadLimitExceeded).toBe(
+      'CropSeason.CarePlanReadLimitExceeded',
+    );
+    expect(ROOT_ERROR_CODES.CropSeason_AdjustmentAlreadyExistsForDate).toBe(
+      'CropSeason.AdjustmentAlreadyExistsForDate',
+    );
+    expect(ROOT_ERROR_CODES.CropSeason_BackdatedAdjustmentConflict).toBe(
+      'CropSeason.BackdatedAdjustmentConflict',
+    );
+    expect(ROOT_ERROR_CODES.CropSeason_AdjustmentChainBlocked).toBe(
+      'CropSeason.AdjustmentChainBlocked',
+    );
+    expect(ROOT_ERROR_CODES.CropSeason_AdjustmentBacklogPending).toBe(
+      'CropSeason.AdjustmentBacklogPending',
+    );
+    expect(ROOT_ERROR_CODES.CropSeason_UnfinishedTasksRemain).toBe(
+      'CropSeason.UnfinishedTasksRemain',
+    );
+    expect(ROOT_ERROR_CODES.CareSchedule_ConsistentReadUnavailable).toBe(
+      'CareSchedule.ConsistentReadUnavailable',
+    );
+    expect(VALIDATION_ERROR_CODES.CropSeason_ReviewReason_Required).toBe(
+      'CropSeason.ReviewReason.Required',
+    );
+    expect(VALIDATION_ERROR_CODES.CropSeason_AdjustedRule_Required).toBe(
+      'CropSeason.AdjustedRule.Required',
+    );
+    expect(VALIDATION_ERROR_CODES.CareSchedule_Status_Invalid).toBe('CareSchedule.Status.Invalid');
+    expect(VALIDATION_ERROR_CODES.CareSchedule_OperationalState_Invalid).toBe(
+      'CareSchedule.OperationalState.Invalid',
+    );
   });
 
   it('should be seamlessly compatible with open string DTO properties on ProblemDetails', () => {

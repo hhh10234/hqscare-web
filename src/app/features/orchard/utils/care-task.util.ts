@@ -9,28 +9,52 @@ import {
   Validators,
 } from '@angular/forms';
 import { CareTasksGetPaged$Params } from '@api/fn/care-tasks/care-tasks-get-paged';
+import { CropSeasonsGetCareSchedule$Params } from '@api/fn/crop-seasons/crop-seasons-get-care-schedule';
+import { OrchardsGetCareSchedule$Params } from '@api/fn/orchards/orchards-get-care-schedule';
 import { CancelCareTaskRequestDto } from '@api/models/cancel-care-task-request-dto';
+import { CareScheduleItemDto } from '@api/models/care-schedule-item-dto';
 import { CareTaskExecutionMethod } from '@api/models/care-task-execution-method';
 import { CareTaskStatus } from '@api/models/care-task-status';
 import { CareTaskTargetScope } from '@api/models/care-task-target-scope';
 import { CareTaskType } from '@api/models/care-task-type';
+import { CompleteCareTaskRequestDto } from '@api/models/complete-care-task-request-dto';
 import { CreateRoutineCareTaskRequestDto } from '@api/models/create-routine-care-task-request-dto';
 import { CropSeasonDetailDto } from '@api/models/crop-season-detail-dto';
 import { CropSeasonSummaryDto } from '@api/models/crop-season-summary-dto';
+import { InventoryItemType } from '@api/models/inventory-item-type';
 import { MapSearchPlantDto } from '@api/models/map-search-plant-dto';
 import { PlannedResourceInputDto } from '@api/models/planned-resource-input-dto';
 import { PlantingRowDto } from '@api/models/planting-row-dto';
+import { RequestCareTaskReworkRequestDto } from '@api/models/request-care-task-rework-request-dto';
 import { RescheduleCareTaskRequestDto } from '@api/models/reschedule-care-task-request-dto';
 import { ResourceDto } from '@api/models/resource-dto';
+import { ResourceVerificationItemDto } from '@api/models/resource-verification-item-dto';
+import { TaskLaborCostDto } from '@api/models/task-labor-cost-dto';
 import { UpdateCareTaskDetailsRequestDto } from '@api/models/update-care-task-details-request-dto';
 import { UpdateCareTaskNotesRequestDto } from '@api/models/update-care-task-notes-request-dto';
+import { VerifyCareTaskRequestDto } from '@api/models/verify-care-task-request-dto';
+import { WorkerRejoinRequestItemDto } from '@api/models/worker-rejoin-request-item-dto';
 import {
   compareCalendarDates,
   formatLocalDate,
   isValidCalendarDateString,
   parseLocalDate,
 } from '@shared/utils/calendar-date.util';
-import { CARE_TASK_LIMITS, CARE_TASK_TARGET_SCOPE_LABELS } from '../constants/care-task.constants';
+import {
+  CARE_SCHEDULE_OPERATIONAL_STATE_LABELS,
+  CARE_SCHEDULE_OPERATIONAL_STATE_SEVERITY,
+  CARE_SCHEDULE_STATUS_LABELS,
+  CARE_SCHEDULE_STATUS_SEVERITY,
+  CARE_TASK_EXECUTION_LIMITS,
+  CARE_TASK_LIMITS,
+  CARE_TASK_PHOTO_ALLOWED_EXTENSIONS,
+  CARE_TASK_PHOTO_ALLOWED_MIME_TYPES,
+  CARE_TASK_REJOIN_SEAT_CLASS_LABELS,
+  CARE_TASK_REJOIN_STATUS_LABELS,
+  CARE_TASK_REJOIN_STATUS_SEVERITY,
+  CARE_TASK_RESERVATION_STATUS_LABELS,
+  CARE_TASK_TARGET_SCOPE_LABELS,
+} from '../constants/care-task.constants';
 import {
   CARE_RECURRENCE_LABEL_KEYS,
   CROP_SEASON_STAGE_STATUS_LABEL_KEYS,
@@ -43,7 +67,9 @@ import {
   EXECUTION_METHOD_LABELS,
 } from '../constants/labor-cost.constants';
 import {
+  CareScheduleFilterState,
   CareTaskFilterState,
+  CareTaskPhotoMimeType,
   CareTaskTagSeverity,
   CropSeasonLookupOption,
   CropSeasonStageLookupOption,
@@ -52,6 +78,9 @@ import {
   PlantLookupOption,
   PlannedResourceRowDraft,
   PlannedResourceSnapshotKey,
+  PhotoValidationResult,
+  ResourceVerificationRowMeta,
+  WorkerCandidateOption,
 } from '../models/care-task.model';
 import { InventoryItemLookupOption } from '../models/variety-lifecycle.model';
 import { normalizeOptionalText } from './labor-cost.util';
@@ -213,6 +242,210 @@ export function hasActiveCareTaskFilters(filters: CareTaskFilterState): boolean 
     filters.toDate !== null ||
     filters.isOverdueOnly
   );
+}
+
+/**
+ * Determines whether any Care Schedule timeline filter is currently active (`UC-051`).
+ *
+ * @param filters - Current consolidated schedule timeline filter state.
+ * @returns {boolean} True when at least one filter criterion is populated.
+ */
+export function hasActiveCareScheduleFilters(filters: CareScheduleFilterState): boolean {
+  return (
+    filters.cropSeasonId !== null ||
+    filters.zoneId !== null ||
+    filters.stageId !== null ||
+    filters.careType !== null ||
+    filters.statuses.length > 0 ||
+    filters.operationalStates.length > 0 ||
+    filters.fromDate !== null ||
+    filters.toDate !== null
+  );
+}
+
+/**
+ * Builds shared Care Schedule timeline query parameters and omits blank/empty list tokens
+ * so backend enum list validation never receives empty strings (`CareSchedule.*.Invalid`).
+ *
+ * @param filters - Normalized Care Schedule filter state.
+ * @param pageIndex - Zero-based UI pagination page index.
+ * @param pageSize - Requested page size.
+ * @returns {Omit<OrchardsGetCareSchedule$Params, 'orchardId'>} Query object compatible with both orchard and season endpoints.
+ */
+function buildCommonCareScheduleParams(
+  filters: CareScheduleFilterState,
+  pageIndex: number,
+  pageSize: number,
+): Omit<OrchardsGetCareSchedule$Params, 'orchardId' | 'cropSeasonId'> {
+  const query: Omit<OrchardsGetCareSchedule$Params, 'orchardId' | 'cropSeasonId'> = {
+    pageNumber: pageIndex + 1,
+    pageSize,
+  };
+
+  if (typeof filters.zoneId === 'string' && filters.zoneId.trim().length > 0) {
+    query.zoneId = filters.zoneId.trim();
+  }
+  if (typeof filters.stageId === 'string' && filters.stageId.trim().length > 0) {
+    query.stageId = filters.stageId.trim();
+  }
+  if (isValidCalendarDateString(filters.fromDate)) {
+    query.fromDate = filters.fromDate;
+  }
+  if (isValidCalendarDateString(filters.toDate)) {
+    query.toDate = filters.toDate;
+  }
+  if (filters.careType === 'Recurring' || filters.careType === 'OneTime') {
+    query.careType = filters.careType;
+  }
+  if (filters.statuses.length > 0) {
+    query.status = filters.statuses.join(',');
+  }
+  if (filters.operationalStates.length > 0) {
+    query.operationalState = filters.operationalStates.join(',');
+  }
+
+  return query;
+}
+
+/**
+ * Builds API query parameters for orchard-wide Care Schedule timeline (`Orchards_GetCareSchedule`).
+ *
+ * @param orchardId - Active member orchard UUID.
+ * @param filters - Normalized Care Schedule filter state.
+ * @param pageIndex - Zero-based UI pagination index.
+ * @param pageSize - Requested items per page.
+ * @returns {OrchardsGetCareSchedule$Params} Query parameters for `orchardsGetCareSchedule`.
+ */
+export function buildOrchardCareScheduleQuery(
+  orchardId: string,
+  filters: CareScheduleFilterState,
+  pageIndex: number,
+  pageSize: number,
+): OrchardsGetCareSchedule$Params {
+  const query: OrchardsGetCareSchedule$Params = {
+    orchardId,
+    ...buildCommonCareScheduleParams(filters, pageIndex, pageSize),
+  };
+  if (typeof filters.cropSeasonId === 'string' && filters.cropSeasonId.trim().length > 0) {
+    query.cropSeasonId = filters.cropSeasonId.trim();
+  }
+  return query;
+}
+
+/**
+ * Builds API query parameters for season-scoped Care Schedule timeline (`CropSeasons_GetCareSchedule`).
+ *
+ * @param cropSeasonId - Selected crop season UUID.
+ * @param filters - Normalized Care Schedule filter state.
+ * @param pageIndex - Zero-based UI pagination index.
+ * @param pageSize - Requested items per page.
+ * @returns {CropSeasonsGetCareSchedule$Params} Query parameters for `cropSeasonsGetCareSchedule`.
+ */
+export function buildCropSeasonCareScheduleQuery(
+  cropSeasonId: string,
+  filters: CareScheduleFilterState,
+  pageIndex: number,
+  pageSize: number,
+): CropSeasonsGetCareSchedule$Params {
+  return {
+    cropSeasonId,
+    ...buildCommonCareScheduleParams(filters, pageIndex, pageSize),
+  };
+}
+
+/**
+ * Determines whether a Care Schedule timeline row represents an uninstantiated `ExpectedCare`
+ * item rather than a created `CareTask` (`UC-051`).
+ *
+ * @param item - Timeline entry returned by Care Schedule endpoint.
+ * @returns {boolean} True when row represents a planned expected care action awaiting task creation.
+ */
+export function isExpectedCareScheduleItem(item: CareScheduleItemDto): boolean {
+  return item.itemKind === 'ExpectedCare' || item.status === 'Planned';
+}
+
+/**
+ * Builds router query parameters to prefill `CareTaskCreate` from an `ExpectedCare` timeline row (`UC-051`).
+ *
+ * @param item - ExpectedCare timeline entry from `CareScheduleResponseDto`.
+ * @returns {Record<string, string>} Non-empty query parameters for `/orchard/care-tasks/create`.
+ */
+export function buildCreateTaskQueryFromExpectedCare(
+  item: CareScheduleItemDto,
+): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (typeof item.cropSeasonId === 'string' && item.cropSeasonId.trim().length > 0) {
+    params['cropSeasonId'] = item.cropSeasonId.trim();
+  }
+  if (typeof item.cropSeasonStageId === 'string' && item.cropSeasonStageId.trim().length > 0) {
+    params['cropSeasonStageId'] = item.cropSeasonStageId.trim();
+  }
+  const expectedCareId =
+    typeof item.expectedCareId === 'string' && item.expectedCareId.trim().length > 0
+      ? item.expectedCareId.trim()
+      : isExpectedCareScheduleItem(item) && typeof item.id === 'string' && item.id.trim().length > 0
+        ? item.id.trim()
+        : null;
+  if (expectedCareId !== null) {
+    params['expectedCareId'] = expectedCareId;
+  }
+  return params;
+}
+
+/**
+ * Resolves localized label key and PrimeNG Tag severity for a Care Schedule status (`UC-051`).
+ *
+ * @param status - Schedule status string (`Scheduled | InProgress | Completed | Verified | Cancelled | Planned`).
+ * @returns {{ labelKey: string; severity: CareTaskTagSeverity }} Localized status display metadata.
+ */
+export function resolveCareScheduleStatusDisplay(status: string | null | undefined): {
+  labelKey: string;
+  severity: CareTaskTagSeverity;
+} {
+  if (
+    status === 'Scheduled' ||
+    status === 'InProgress' ||
+    status === 'Completed' ||
+    status === 'Verified' ||
+    status === 'Cancelled' ||
+    status === 'Planned'
+  ) {
+    return {
+      labelKey: CARE_SCHEDULE_STATUS_LABELS[status],
+      severity: CARE_SCHEDULE_STATUS_SEVERITY[status],
+    };
+  }
+  return {
+    labelKey: status && status.trim().length > 0 ? status : '—',
+    severity: 'secondary',
+  };
+}
+
+/**
+ * Resolves localized label key and PrimeNG Tag severity for a Care Schedule operational state (`UC-051`).
+ *
+ * @param state - Operational state string (`WaitingVerification | Overdue | Due | Normal`).
+ * @returns {{ labelKey: string; severity: CareTaskTagSeverity }} Localized operational state display metadata.
+ */
+export function resolveOperationalStateDisplay(state: string | null | undefined): {
+  labelKey: string;
+  severity: CareTaskTagSeverity;
+} {
+  if (
+    state === 'WaitingVerification' ||
+    state === 'Overdue' ||
+    state === 'Due' ||
+    state === 'Normal'
+  ) {
+    return {
+      labelKey: CARE_SCHEDULE_OPERATIONAL_STATE_LABELS[state],
+      severity: CARE_SCHEDULE_OPERATIONAL_STATE_SEVERITY[state],
+    };
+  }
+  return {
+    labelKey: state && state.trim().length > 0 ? state : '—',
+    severity: 'secondary',
+  };
 }
 
 /**
@@ -907,4 +1140,626 @@ export function resolveTargetScopeLabelKey(
     return CARE_TASK_TARGET_SCOPE_LABELS[scope];
   }
   return scope && scope.trim().length > 0 ? scope : '—';
+}
+
+/**
+ * Strongly typed reactive form group for a single resource verification row (`UC-058`).
+ */
+export type VerifyResourceFormGroup = FormGroup<{
+  inventoryItemId: FormControl<string>;
+  itemType: FormControl<InventoryItemType>;
+  plannedQuantity: FormControl<number>;
+  actualQuantityUsed: FormControl<number | null>;
+  returnedQuantity: FormControl<number | null>;
+  damagedQuantity: FormControl<number | null>;
+  lostQuantity: FormControl<number | null>;
+}>;
+
+/**
+ * Returns true when the care task is `Scheduled` and can transition to `InProgress` (`UC-057`).
+ *
+ * @param status - Care task status string.
+ * @returns {boolean} True when starting execution is permitted.
+ */
+export function canStartCareTask(status: CareTaskStatus | string | null | undefined): boolean {
+  return status === 'Scheduled';
+}
+
+/**
+ * Returns true when the care task is `InProgress` and accepts completion photo uploads (`UC-057`).
+ *
+ * @param status - Care task status string.
+ * @returns {boolean} True when uploading completion photos is permitted.
+ */
+export function canUploadCareTaskPhoto(
+  status: CareTaskStatus | string | null | undefined,
+): boolean {
+  return status === 'InProgress';
+}
+
+/**
+ * Returns true when the care task is `InProgress` and can submit a completion report (`UC-057`).
+ *
+ * @param status - Care task status string.
+ * @returns {boolean} True when reporting completion is permitted.
+ */
+export function canCompleteCareTask(status: CareTaskStatus | string | null | undefined): boolean {
+  return status === 'InProgress';
+}
+
+/**
+ * Returns true when the care task is `Completed` and awaits owner rework request (`UC-058`).
+ *
+ * @param status - Care task status string.
+ * @returns {boolean} True when requesting rework is permitted.
+ */
+export function canRequestCareTaskRework(
+  status: CareTaskStatus | string | null | undefined,
+): boolean {
+  return status === 'Completed';
+}
+
+/**
+ * Returns true when the care task is `Completed` and awaits owner verification (`UC-058`).
+ *
+ * @param status - Care task status string.
+ * @returns {boolean} True when verifying the task is permitted.
+ */
+export function canVerifyCareTask(status: CareTaskStatus | string | null | undefined): boolean {
+  return status === 'Completed';
+}
+
+/**
+ * Returns true when a worker invitation can be created or returned (`Scheduled | InProgress` on `Worker` tasks).
+ *
+ * @param status - Care task status string.
+ * @param executionMethod - Care task execution method (`Personal` or `Worker`).
+ * @returns {boolean} True when worker invitation creation is allowed.
+ */
+export function canManageWorkerInvitation(
+  status: CareTaskStatus | string | null | undefined,
+  executionMethod: CareTaskExecutionMethod | string | null | undefined,
+): boolean {
+  return executionMethod === 'Worker' && (status === 'Scheduled' || status === 'InProgress');
+}
+
+/**
+ * Validates a candidate completion photo on the client prior to uploading via `CareTasks_UploadPhoto`.
+ * Checks non-empty size, allowed static MIME type/extension (`JPEG`, `PNG`, `WEBP`), and max 10 MB ceiling.
+ *
+ * @param file - Selected `File` object from input picker.
+ * @returns {PhotoValidationResult} Discriminated validation result with normalized content type.
+ */
+export function validatePhotoUploadFile(file: File): PhotoValidationResult {
+  if (!Number.isFinite(file.size) || file.size <= 0) {
+    return {
+      valid: false,
+      reason: 'empty',
+      errorKey: 'The selected photo file is empty.',
+    };
+  }
+
+  const normalizedMime = resolveMimeFromFile(file);
+  if (!normalizedMime) {
+    return {
+      valid: false,
+      reason: 'unsupportedType',
+      errorKey: 'Only static JPEG, PNG, and WEBP photos are supported.',
+    };
+  }
+
+  if (file.size > CARE_TASK_EXECUTION_LIMITS.photoMaxBytes) {
+    return {
+      valid: false,
+      reason: 'tooLarge',
+      errorKey: 'Selected photo exceeds the maximum allowed size of 10 MB.',
+    };
+  }
+
+  return {
+    valid: true,
+    contentType: normalizedMime,
+  };
+}
+
+/**
+ * Resolves a supported MIME content type (`image/jpeg`, `image/png`, `image/webp`) from `File.type`
+ * or filename extension fallback when `File.type` is empty.
+ *
+ * @param file - Browser `File` instance.
+ * @returns {CareTaskPhotoMimeType | null} Supported MIME type, or null when unsupported.
+ */
+function resolveMimeFromFile(file: File): CareTaskPhotoMimeType | null {
+  const rawType = file.type.trim().toLowerCase();
+  if (rawType.length > 0) {
+    for (const allowed of CARE_TASK_PHOTO_ALLOWED_MIME_TYPES) {
+      if (rawType === allowed) {
+        return allowed;
+      }
+    }
+    return null;
+  }
+
+  const lowerName = file.name.trim().toLowerCase();
+  const matchedExt = CARE_TASK_PHOTO_ALLOWED_EXTENSIONS.find((ext) => lowerName.endsWith(ext));
+  if (!matchedExt) {
+    return null;
+  }
+  if (matchedExt === '.png') {
+    return 'image/png';
+  }
+  if (matchedExt === '.webp') {
+    return 'image/webp';
+  }
+  return 'image/jpeg';
+}
+
+/**
+ * Generates a unique UUIDv4 string for upload `Idempotency-Key` headers using `crypto.randomUUID`
+ * or `crypto.getRandomValues` fallback.
+ *
+ * @returns {string} UUIDv4 identifier string (36 characters, under 64-char API ceiling).
+ */
+export function generatePhotoIdempotencyKey(): string {
+  if (typeof globalThis.crypto !== 'undefined') {
+    if (typeof globalThis.crypto.randomUUID === 'function') {
+      return globalThis.crypto.randomUUID();
+    }
+    if (typeof globalThis.crypto.getRandomValues === 'function') {
+      const bytes = new Uint8Array(16);
+      globalThis.crypto.getRandomValues(bytes);
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+  }
+  const timestampHex = Date.now().toString(16).padStart(12, '0').slice(-12);
+  const randHex = Math.floor(Math.random() * 0xffffffff)
+    .toString(16)
+    .padStart(8, '0');
+  return `${randHex}-0000-4000-8000-${timestampHex}`;
+}
+
+/**
+ * Maps a completion photo attachment MIME content type to one of the 3 OpenAPI Accept headers.
+ *
+ * @param contentType - Attachment `contentType` string from `CareTaskPhotoAttachmentDto`.
+ * @returns {CareTaskPhotoMimeType} Supported photo MIME type (`image/jpeg` fallback).
+ */
+export function resolvePhotoAcceptContentType(
+  contentType: string | null | undefined,
+): CareTaskPhotoMimeType {
+  const normalized = contentType?.trim().toLowerCase() ?? '';
+  if (normalized === 'image/png') {
+    return 'image/png';
+  }
+  if (normalized === 'image/webp') {
+    return 'image/webp';
+  }
+  return 'image/jpeg';
+}
+
+/**
+ * Formats a byte size into a compact human-readable label (`B`, `KB`, `MB`).
+ *
+ * @param bytes - File size in bytes.
+ * @returns {string} Compact formatted file size string.
+ */
+export function formatFileSizeBytes(bytes: number | null | undefined): string {
+  if (typeof bytes !== 'number' || !Number.isFinite(bytes) || bytes < 0) {
+    return '—';
+  }
+  if (bytes < 1024) {
+    return `${Math.round(bytes)} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${Math.round(bytes / 1024)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Builds the `CompleteCareTaskRequestDto` body with deduplicated attachment IDs and trimmed optional notes.
+ *
+ * @param photoAttachmentIds - Staged attachment UUIDs (`1..10`).
+ * @param completionNotes - Optional completion summary (`<= 500` chars).
+ * @param rowVersion - Latest task concurrency token.
+ * @returns {CompleteCareTaskRequestDto} API completion payload.
+ */
+export function toCompleteCareTaskRequest(
+  photoAttachmentIds: readonly string[],
+  completionNotes: string | null | undefined,
+  rowVersion: string,
+): CompleteCareTaskRequestDto {
+  return {
+    photoAttachmentIds: deduplicateStringIds(photoAttachmentIds),
+    completionNotes: normalizeOptionalText(completionNotes ?? ''),
+    rowVersion,
+  };
+}
+
+/**
+ * Builds the `RequestCareTaskReworkRequestDto` payload with trimmed required rework reason.
+ *
+ * @param reworkReason - Mandatory owner feedback (`<= 500` chars).
+ * @param rowVersion - Latest task concurrency token.
+ * @returns {RequestCareTaskReworkRequestDto} API rework request payload.
+ */
+export function toRequestReworkRequest(
+  reworkReason: string,
+  rowVersion: string,
+): RequestCareTaskReworkRequestDto {
+  return {
+    reworkReason: reworkReason.trim(),
+    rowVersion,
+  };
+}
+
+/**
+ * Checks whether a calendar `Date` is on or before today in Vietnam timezone (`UTC+7`).
+ *
+ * @param date - Selected `Date` value.
+ * @param now - Optional reference instant (defaults to current clock time).
+ * @returns {boolean} True when date is valid and not in the future in Vietnam (`UTC+7`).
+ */
+export function isCalendarDateNotFutureVietnam(date: Date, now: Date = new Date()): boolean {
+  const formatted = formatLocalDate(date);
+  if (!formatted) {
+    return false;
+  }
+  return compareCalendarDates(formatted, todayVietnamCalendarDate(now)) <= 0;
+}
+
+/**
+ * Validates that a verification labor cost amount is finite, `>= 0`, `<= LABOR_COST_MAX`,
+ * and uses at most 2 decimal places (`UC-058`).
+ *
+ * @param value - Candidate numeric value.
+ * @returns {boolean} True when valid for `VerifyCareTaskRequestDto.totalLaborCost`.
+ */
+export function isValidVerificationLaborCost(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= CARE_TASK_EXECUTION_LIMITS.laborCostMax &&
+    hasAtMostDecimals(value, CARE_TASK_EXECUTION_LIMITS.laborCostDecimals)
+  );
+}
+
+/**
+ * Angular validator enforcing optional `totalLaborCost >= 0`, `<= LABOR_COST_MAX`,
+ * and at most 2 decimal places.
+ *
+ * @param control - Control containing `number | null`.
+ * @returns {ValidationErrors | null} `{ invalidLaborCost: true }` when invalid, else null.
+ */
+export function verificationLaborCostValidator(control: AbstractControl): ValidationErrors | null {
+  const value: unknown = control.value;
+  if (value === null || value === undefined || value === '') {
+    return null;
+  }
+  return isValidVerificationLaborCost(value) ? null : { invalidLaborCost: true };
+}
+
+/**
+ * Validates that a consumable material actual used quantity is `>= 0`, `< 1e14`,
+ * and has at most 4 decimal places (`UC-058`).
+ *
+ * @param value - Candidate quantity value.
+ * @returns {boolean} True when valid for `ResourceVerificationItemDto.actualQuantityUsed`.
+ */
+export function isValidActualConsumableQuantity(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value < CARE_TASK_LIMITS.quantityExclusiveMax &&
+    hasAtMostDecimals(value, CARE_TASK_LIMITS.quantityDecimals)
+  );
+}
+
+/**
+ * Angular validator enforcing required `actualQuantityUsed >= 0` with at most 4 decimal places.
+ *
+ * @param control - Form control holding consumable actual quantity.
+ * @returns {ValidationErrors | null} `{ required: true }`, `{ invalidQuantity: true }`, or null.
+ */
+export function consumableActualQuantityValidator(
+  control: AbstractControl,
+): ValidationErrors | null {
+  const value: unknown = control.value;
+  if (value === null || value === undefined || value === '') {
+    return { required: true };
+  }
+  return isValidActualConsumableQuantity(value) ? null : { invalidQuantity: true };
+}
+
+/**
+ * Validates that a reusable tool verification count is a whole non-negative integer (`>= 0`, `< 1e14`).
+ *
+ * @param value - Candidate tool count.
+ * @returns {boolean} True when value is a whole integer within allowed bounds.
+ */
+export function isWholeNonNegativeToolQuantity(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value < CARE_TASK_LIMITS.quantityExclusiveMax
+  );
+}
+
+/**
+ * Angular validator enforcing required whole non-negative integer quantities for tool verification.
+ *
+ * @param control - Form control holding tool return/damaged/lost count.
+ * @returns {ValidationErrors | null} `{ required: true }`, `{ invalidToolQuantity: true }`, or null.
+ */
+export function wholeNonNegativeToolQuantityValidator(
+  control: AbstractControl,
+): ValidationErrors | null {
+  const value: unknown = control.value;
+  if (value === null || value === undefined || value === '') {
+    return { required: true };
+  }
+  return isWholeNonNegativeToolQuantity(value) ? null : { invalidToolQuantity: true };
+}
+
+/**
+ * Group-level Angular validator verifying `returnedQuantity + damagedQuantity + lostQuantity === plannedQuantity`
+ * for a `ReusableTool` row (`UC-058` / `CareTask.ToolQuantityMismatch`).
+ *
+ * @param plannedQuantity - Originally planned tool quantity from `ResourceDto`.
+ * @returns {ValidatorFn} Group validator emitting `{ toolQuantityMismatch: true }` on sum mismatch.
+ */
+export function reconcileToolQuantitiesValidator(plannedQuantity: number): ValidatorFn {
+  return (group: AbstractControl): ValidationErrors | null => {
+    const returned: unknown = group.get('returnedQuantity')?.value;
+    const damaged: unknown = group.get('damagedQuantity')?.value;
+    const lost: unknown = group.get('lostQuantity')?.value;
+
+    if (
+      !isWholeNonNegativeToolQuantity(returned) ||
+      !isWholeNonNegativeToolQuantity(damaged) ||
+      !isWholeNonNegativeToolQuantity(lost)
+    ) {
+      return null;
+    }
+
+    const total = returned + damaged + lost;
+    return total === plannedQuantity ? null : { toolQuantityMismatch: true };
+  };
+}
+
+/**
+ * Builds a typed reactive `FormGroup` for reconciling a single task resource during verification (`UC-058`).
+ *
+ * @param fb - Angular `NonNullableFormBuilder`.
+ * @param resource - Planned resource entry from `CareTaskDetailDto.resources`.
+ * @returns {VerifyResourceFormGroup} Configured reactive form group for Material or Tool verification.
+ */
+export function buildVerifyResourceFormGroup(
+  fb: NonNullableFormBuilder,
+  resource: ResourceDto,
+): VerifyResourceFormGroup {
+  const isTool = resource.itemType === 'ReusableTool';
+  return fb.group(
+    {
+      inventoryItemId: fb.control(resource.inventoryItemId),
+      itemType: fb.control<InventoryItemType>(resource.itemType),
+      plannedQuantity: fb.control(resource.plannedQuantity),
+      actualQuantityUsed: fb.control<number | null>(
+        isTool ? null : resource.plannedQuantity,
+        isTool ? [] : [consumableActualQuantityValidator],
+      ),
+      returnedQuantity: fb.control<number | null>(
+        isTool ? resource.plannedQuantity : null,
+        isTool ? [wholeNonNegativeToolQuantityValidator] : [],
+      ),
+      damagedQuantity: fb.control<number | null>(
+        isTool ? 0 : null,
+        isTool ? [wholeNonNegativeToolQuantityValidator] : [],
+      ),
+      lostQuantity: fb.control<number | null>(
+        isTool ? 0 : null,
+        isTool ? [wholeNonNegativeToolQuantityValidator] : [],
+      ),
+    },
+    isTool
+      ? { validators: [reconcileToolQuantitiesValidator(resource.plannedQuantity)] }
+      : undefined,
+  );
+}
+
+/**
+ * Extracts immutable display metadata from `CareTaskDetailDto.resources` matching `VerifyResourceFormGroup` rows.
+ *
+ * @param resources - Planned resources from `CareTaskDetailDto.resources`.
+ * @returns {ResourceVerificationRowMeta[]} Row display metadata list.
+ */
+export function toResourceVerificationRowMeta(
+  resources: readonly ResourceDto[] | undefined,
+): ResourceVerificationRowMeta[] {
+  return (resources ?? []).map((resource) => ({
+    inventoryItemId: resource.inventoryItemId,
+    inventoryItemName: resource.inventoryItemName,
+    itemType: resource.itemType,
+    unitName: resource.unitName,
+    plannedQuantity: resource.plannedQuantity,
+  }));
+}
+
+/**
+ * Builds the `VerifyCareTaskRequestDto` payload from verified form values and resource rows.
+ *
+ * @param params - Verified form inputs and latest `rowVersion`.
+ * @returns {VerifyCareTaskRequestDto} API verification request payload.
+ */
+export function toVerifyCareTaskRequest(params: {
+  readonly actualVerifiedDate: Date | null;
+  readonly totalLaborCost: number | null;
+  readonly rows: readonly {
+    readonly inventoryItemId: string;
+    readonly itemType: InventoryItemType;
+    readonly actualQuantityUsed: number | null;
+    readonly returnedQuantity: number | null;
+    readonly damagedQuantity: number | null;
+    readonly lostQuantity: number | null;
+  }[];
+  readonly rowVersion: string;
+}): VerifyCareTaskRequestDto {
+  const actualVerifiedDate = params.actualVerifiedDate
+    ? formatLocalDate(params.actualVerifiedDate) || null
+    : null;
+  const totalLaborCost =
+    typeof params.totalLaborCost === 'number' && Number.isFinite(params.totalLaborCost)
+      ? params.totalLaborCost
+      : null;
+
+  const resourceVerifications: ResourceVerificationItemDto[] = params.rows.map((row) =>
+    row.itemType === 'ReusableTool'
+      ? {
+          inventoryItemId: row.inventoryItemId,
+          actualQuantityUsed: null,
+          returnedQuantity: row.returnedQuantity ?? 0,
+          damagedQuantity: row.damagedQuantity ?? 0,
+          lostQuantity: row.lostQuantity ?? 0,
+        }
+      : {
+          inventoryItemId: row.inventoryItemId,
+          actualQuantityUsed: row.actualQuantityUsed ?? 0,
+          returnedQuantity: null,
+          damagedQuantity: null,
+          lostQuantity: null,
+        },
+  );
+
+  return {
+    actualVerifiedDate,
+    totalLaborCost,
+    resourceVerifications,
+    rowVersion: params.rowVersion,
+  };
+}
+
+/**
+ * Resolves the authoritative care task `rowVersion` returned with `CareTasks_GetWorkerRejoinRequests` (`UC-056`),
+ * preferring the required HTTP `X-Task-RowVersion` response header (even when `items` is empty)
+ * before falling back to item-level tokens or the caller's latest detail `rowVersion`.
+ *
+ * @param headers - HTTP response headers accessor.
+ * @param items - Returned rejoin queue page items.
+ * @param fallbackDetailRowVersion - Caller's latest known `CareTaskDetailDto.rowVersion`.
+ * @returns {string | null} Authoritative `taskRowVersion` or null if unavailable.
+ */
+export function extractTaskRowVersionFromRejoinResponse(
+  headers: { get(name: string): string | null } | null | undefined,
+  items: readonly WorkerRejoinRequestItemDto[] | undefined,
+  fallbackDetailRowVersion?: string | null,
+): string | null {
+  const headerToken =
+    headers?.get('X-Task-RowVersion') ?? headers?.get('x-task-rowversion') ?? null;
+  if (typeof headerToken === 'string' && headerToken.trim().length > 0) {
+    return headerToken.trim();
+  }
+  const itemToken = items?.[0]?.taskRowVersion;
+  if (typeof itemToken === 'string' && itemToken.trim().length > 0) {
+    return itemToken.trim();
+  }
+  if (typeof fallbackDetailRowVersion === 'string' && fallbackDetailRowVersion.trim().length > 0) {
+    return fallbackDetailRowVersion.trim();
+  }
+  return null;
+}
+
+/**
+ * Converts `TaskLaborCostDto.workers[]` into deduplicated `WorkerCandidateOption` entries
+ * for `CareTasks_ApproveWorkerRejoinRequest` (`selectedWorkerId`).
+ *
+ * @param laborCost - Loaded `TaskLaborCostDto` payload.
+ * @returns {WorkerCandidateOption[]} Deduplicated selectable worker options.
+ */
+export function toWorkerCandidateOptions(
+  laborCost: TaskLaborCostDto | null | undefined,
+): WorkerCandidateOption[] {
+  const seen = new Set<string>();
+  const result: WorkerCandidateOption[] = [];
+  for (const worker of laborCost?.workers ?? []) {
+    if (!worker.workerId || seen.has(worker.workerId)) {
+      continue;
+    }
+    seen.add(worker.workerId);
+    const shortId = worker.workerId.slice(0, 8);
+    result.push({
+      value: worker.workerId,
+      name: worker.name,
+      joinedAt: worker.joinedAt,
+      completedAt: worker.completedAt,
+      label: `${worker.name} (${shortId})`,
+    });
+  }
+  return result;
+}
+
+/**
+ * Returns true when a worker rejoin request is in `'Pending'` status and eligible for approve/deny actions.
+ *
+ * @param item - Worker rejoin request item DTO.
+ * @returns {boolean} True when status equals `'Pending'`.
+ */
+export function isPendingWorkerRejoinRequest(item: WorkerRejoinRequestItemDto): boolean {
+  return item.status === 'Pending';
+}
+
+/**
+ * Resolves localized label key and PrimeNG Tag severity for a worker rejoin request status (`UC-056`).
+ *
+ * @param status - Rejoin request status token.
+ * @returns {{ labelKey: string; severity: CareTaskTagSeverity }} Status display metadata.
+ */
+export function resolveRejoinStatusDisplay(status: string | null | undefined): {
+  labelKey: string;
+  severity: CareTaskTagSeverity;
+} {
+  if (status && Object.prototype.hasOwnProperty.call(CARE_TASK_REJOIN_STATUS_LABELS, status)) {
+    return {
+      labelKey: CARE_TASK_REJOIN_STATUS_LABELS[status],
+      severity: CARE_TASK_REJOIN_STATUS_SEVERITY[status] ?? 'secondary',
+    };
+  }
+  return {
+    labelKey: status && status.trim().length > 0 ? status : '—',
+    severity: 'secondary',
+  };
+}
+
+/**
+ * Resolves localized label key for a worker rejoin request seat class (`OwnerReserved | Standard`).
+ *
+ * @param seatClass - Seat class token from `WorkerRejoinRequestItemDto.seatClass`.
+ * @returns {string} Localized seat class label key.
+ */
+export function resolveRejoinSeatClassLabelKey(seatClass: string | null | undefined): string {
+  if (
+    seatClass &&
+    Object.prototype.hasOwnProperty.call(CARE_TASK_REJOIN_SEAT_CLASS_LABELS, seatClass)
+  ) {
+    return CARE_TASK_REJOIN_SEAT_CLASS_LABELS[seatClass];
+  }
+  return seatClass && seatClass.trim().length > 0 ? seatClass : '—';
+}
+
+/**
+ * Resolves localized label key for a worker rejoin admission reservation status.
+ *
+ * @param status - Reservation status token from `WorkerRejoinAdmissionReservationDto.status`.
+ * @returns {string} Localized reservation status label key.
+ */
+export function resolveReservationStatusLabelKey(status: string | null | undefined): string {
+  if (status && Object.prototype.hasOwnProperty.call(CARE_TASK_RESERVATION_STATUS_LABELS, status)) {
+    return CARE_TASK_RESERVATION_STATUS_LABELS[status];
+  }
+  return status && status.trim().length > 0 ? status : '—';
 }

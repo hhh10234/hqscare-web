@@ -138,6 +138,33 @@ describe('OrchardErrorUtil', () => {
       );
     });
 
+    it('should resolve UC-049, UC-050, and UC-051 error catalog codes safely', () => {
+      expect(resolveValidationErrorText({ code: 'CropSeason.CarePlanReadLimitExceeded' })).toBe(
+        'This seasonal care plan exceeds the display read limit of 200 expected care items.',
+      );
+      expect(resolveValidationErrorText({ code: 'CropSeason.NoCarePlan' })).toBe(
+        'Seasonal care plan has not been applied to this crop season yet.',
+      );
+      expect(
+        resolveValidationErrorText({ code: 'CropSeason.AdjustmentAlreadyExistsForDate' }),
+      ).toBe('An adjustment already exists for this care action on the selected effective date.');
+      expect(resolveValidationErrorText({ code: 'CropSeason.BackdatedAdjustmentConflict' })).toBe(
+        'Effective date cannot be on or before an adjustment that has already been applied.',
+      );
+      expect(resolveValidationErrorText({ code: 'CropSeason.ReviewReason.Required' })).toBe(
+        'Reason is required when keeping the current stage.',
+      );
+      expect(resolveValidationErrorText({ code: 'CropSeason.UnfinishedTasksRemain' })).toBe(
+        'All care tasks in the current stage must be verified or cancelled before transitioning stages.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareSchedule.ConsistentReadUnavailable' })).toBe(
+        'Care schedule snapshot read is temporarily unavailable. No data was changed; try again.',
+      );
+      expect(resolveValidationErrorText({ code: 'CareSchedule.Status.Invalid' })).toBe(
+        'Select valid care schedule statuses.',
+      );
+    });
+
     it('should resolve Plant, PlantPosition, Variety.Inactive, and MemberOrchard.OrchardInactive codes', () => {
       expect(
         resolveValidationErrorText({ code: 'Plant.OccupiedPositionsConfirmationRequired' }),
@@ -164,6 +191,19 @@ describe('OrchardErrorUtil', () => {
       );
       expect(resolveValidationErrorText({ code: 'MemberOrchard.OrchardInactive' })).toBe(
         'This orchard is inactive and cannot be modified.',
+      );
+      expect(
+        resolveValidationErrorText({
+          code: 'CareTask.PhotoAttachment.IdempotencyKeyPayloadMismatch',
+        }),
+      ).toBe(
+        'Upload retry key did not match the previous file. Retry with a fresh upload attempt.',
+      );
+      expect(resolveValidationErrorText({ code: 'WorkerPortal.AdmissionSeatBusy' })).toBe(
+        'The owner-reserved admission seat is currently occupied.',
+      );
+      expect(resolveValidationErrorText({ code: 'Storage.BlobUnavailable' })).toBe(
+        'Photo storage service is temporarily unavailable. Try again.',
       );
     });
   });

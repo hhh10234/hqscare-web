@@ -1,0 +1,575 @@
+<div class="flex flex-col gap-5 w-full max-w-4xl">
+  <!-- Breadcrumb & Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-col gap-1">
+      <a
+        [routerLink]="registry.orchardFindings.router"
+        class="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline no-underline"
+      >
+        <i class="pi pi-arrow-left text-xs" aria-hidden="true"></i>
+        <span>{{ 'Back to abnormal findings' | translate }}</span>
+      </a>
+      <h1 class="text-2xl font-bold m-0 text-color">
+        {{ 'Report Finding' | translate }}
+      </h1>
+      <p class="text-sm text-muted-color m-0">
+        {{
+          'Document an orchard abnormality to monitor its progression, upload photos, and schedule corrective care.'
+            | translate
+        }}
+      </p>
+    </div>
+  </header>
+
+  @switch (service.orchardState()) {
+    @case ('idle') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-3"
+      >
+        <p-skeleton width="40%" height="1.5rem" />
+        <p-skeleton width="100%" height="2.5rem" />
+        <p-skeleton width="100%" height="2.5rem" />
+      </section>
+    }
+    @case ('loading') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-3"
+      >
+        <p-skeleton width="40%" height="1.5rem" />
+        <p-skeleton width="100%" height="2.5rem" />
+        <p-skeleton width="100%" height="2.5rem" />
+      </section>
+    }
+    @case ('noOrchard') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ 'No orchard assigned yet' | translate }}
+        </div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{
+            'Your account is not assigned to an orchard. Contact the cooperative representative.'
+              | translate
+          }}
+        </p>
+      </section>
+    }
+    @case ('orchardNotFound') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">{{ 'Orchard not found' | translate }}</div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'The orchard does not exist or you do not manage it.' | translate }}
+        </p>
+      </section>
+    }
+    @case ('error') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ "Couldn't load your orchard" | translate }}
+        </div>
+        <p-button
+          type="button"
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetryOrchard()"
+        />
+      </section>
+    }
+    @case ('ready') {
+      <form [formGroup]="form" (ngSubmit)="onSubmit()" class="flex flex-col gap-5">
+        @if (submitErrorKey(); as errKey) {
+          <p-message severity="error" size="small">
+            <div class="flex flex-col gap-1">
+              <span>{{ errKey | translate }}</span>
+              @for (extraErr of unmappedErrors(); track $index) {
+                <span class="text-xs">{{ extraErr | translate }}</span>
+              }
+              @if (submitTraceId(); as traceId) {
+                <span class="text-xs opacity-80">
+                  {{ traceIdKey | translate: { traceId: traceId } }}
+                </span>
+              }
+            </div>
+          </p-message>
+        }
+
+        <!-- Optional Linked Inspection Section (prefilled or selectable from recent AbnormalityFound checks) -->
+        <section
+          class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+        >
+          <h2 class="m-0 text-lg font-semibold text-color">
+            {{ 'Source field inspection (optional)' | translate }}
+          </h2>
+
+          @if (linkedInspection(); as linked) {
+            <p-message severity="info" size="small">
+              <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+                <div class="flex flex-col gap-1">
+                  <span class="font-medium">
+                    {{ 'Linked to field inspection from' | translate }}
+                    {{ formatDate(linked.inspectionDate) }}
+                  </span>
+                  <span class="text-xs opacity-90">
+                    {{ formatLinkedTarget(linked) }}
+                  </span>
+                </div>
+                <p-button
+                  type="button"
+                  severity="secondary"
+                  [outlined]="true"
+                  size="small"
+                  [label]="'Unlink inspection' | translate"
+                  (onClick)="unlinkInspection()"
+                />
+              </div>
+            </p-message>
+          } @else {
+            <div class="flex flex-col gap-1">
+              <app-form-label for="finding-create-inspection">
+                {{ 'Linked abnormal inspection' | translate }}
+              </app-form-label>
+              <p-select
+                inputId="finding-create-inspection"
+                formControlName="inspectionResultId"
+                [options]="abnormalInspectionOptions()"
+                optionLabel="label"
+                optionValue="id"
+                [filter]="true"
+                filterBy="targetDisplayName,label"
+                [showClear]="true"
+                [loading]="service.abnormalInspections().loading || prefillLoading()"
+                appendTo="body"
+                [placeholder]="'Optional: choose an Abnormality found inspection' | translate"
+                [emptyMessage]="'No Abnormality found inspections available.' | translate"
+                [invalid]="!!getFieldErrorKey('inspectionResultId')"
+                class="w-full"
+                (onChange)="onLinkedInspectionChange($event.value)"
+              />
+              @if (getFieldErrorKey('inspectionResultId'); as inspErr) {
+                <p-message severity="error" variant="simple" size="small">
+                  {{ inspErr | translate }}
+                </p-message>
+              }
+            </div>
+          }
+        </section>
+
+        <!-- Section 2: Affected Scope & Cascading Target -->
+        <section
+          class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+        >
+          <h2 class="m-0 text-lg font-semibold text-color">
+            {{ 'Affected scope & target' | translate }}
+          </h2>
+
+          <div class="flex flex-col gap-2">
+            <span id="finding-create-scope-label" class="text-sm font-medium text-color">
+              {{ 'Scope' | translate }}
+              <span class="text-red-500" aria-hidden="true">*</span>
+            </span>
+            <p-selectbutton
+              ariaLabelledBy="finding-create-scope-label"
+              formControlName="affectedScope"
+              [options]="scopeOptions()"
+              optionLabel="label"
+              optionValue="value"
+              [allowEmpty]="false"
+              (onChange)="onScopeChange($event.value)"
+            />
+            @if (getFieldErrorKey('affectedScope'); as scopeErr) {
+              <p-message severity="error" variant="simple" size="small">
+                {{ scopeErr | translate }}
+              </p-message>
+            }
+          </div>
+
+          @if (service.zones().failed) {
+            <p-message severity="error" size="small">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span>{{ 'Unable to load orchard zones.' | translate }}</span>
+                <p-button
+                  type="button"
+                  [label]="'Retry' | translate"
+                  severity="secondary"
+                  [text]="true"
+                  size="small"
+                  (onClick)="onRetryZones()"
+                />
+              </div>
+            </p-message>
+          }
+
+          @switch (selectedScope()) {
+            @case ('Zone') {
+              <div class="flex flex-col gap-1">
+                <app-form-label for="finding-create-zone" [required]="true">
+                  {{ 'Zone' | translate }}
+                </app-form-label>
+                <p-select
+                  inputId="finding-create-zone"
+                  formControlName="affectedZoneId"
+                  [options]="zoneOptions()"
+                  optionLabel="label"
+                  optionValue="id"
+                  [filter]="true"
+                  filterBy="label"
+                  [loading]="service.zones().loading"
+                  appendTo="body"
+                  [placeholder]="'Select a zone' | translate"
+                  [emptyMessage]="'No zones found.' | translate"
+                  [invalid]="!!getFieldErrorKey('affectedZoneId')"
+                  class="w-full"
+                  (onChange)="onZoneChange($event.value)"
+                />
+                @if (getFieldErrorKey('affectedZoneId'); as zoneErr) {
+                  <p-message severity="error" variant="simple" size="small">
+                    {{ zoneErr | translate }}
+                  </p-message>
+                }
+              </div>
+            }
+
+            @case ('Row') {
+              <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div class="flex flex-col gap-1">
+                  <app-form-label for="finding-create-row-zone" [required]="true">
+                    {{ 'Zone' | translate }}
+                  </app-form-label>
+                  <p-select
+                    inputId="finding-create-row-zone"
+                    formControlName="affectedZoneId"
+                    [options]="zoneOptions()"
+                    optionLabel="label"
+                    optionValue="id"
+                    [filter]="true"
+                    filterBy="label"
+                    [loading]="service.zones().loading"
+                    appendTo="body"
+                    [placeholder]="'Select a zone to load rows' | translate"
+                    [invalid]="!!getFieldErrorKey('affectedZoneId')"
+                    class="w-full"
+                    (onChange)="onZoneChange($event.value)"
+                  />
+                  @if (getFieldErrorKey('affectedZoneId'); as zoneErr) {
+                    <p-message severity="error" variant="simple" size="small">
+                      {{ zoneErr | translate }}
+                    </p-message>
+                  }
+                </div>
+
+                <div class="flex flex-col gap-1">
+                  <app-form-label for="finding-create-row" [required]="true">
+                    {{ 'Row' | translate }}
+                  </app-form-label>
+                  <p-select
+                    inputId="finding-create-row"
+                    formControlName="affectedRowId"
+                    [options]="mutableRowOptions()"
+                    optionLabel="label"
+                    optionValue="id"
+                    [filter]="true"
+                    filterBy="label"
+                    [loading]="rowsLoading()"
+                    appendTo="body"
+                    [placeholder]="'Select a planting row' | translate"
+                    [emptyMessage]="'No planting rows found in the selected zone.' | translate"
+                    [invalid]="!!getFieldErrorKey('affectedRowId')"
+                    class="w-full"
+                    (onChange)="onRowChange($event.value)"
+                  />
+                  @if (getFieldErrorKey('affectedRowId'); as rowErr) {
+                    <p-message severity="error" variant="simple" size="small">
+                      {{ rowErr | translate }}
+                    </p-message>
+                  }
+                </div>
+              </div>
+
+              @if (rowsErrorKey(); as rowsErr) {
+                <p-message severity="error" size="small">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span>{{ rowsErr | translate }}</span>
+                    <p-button
+                      type="button"
+                      [label]="'Retry' | translate"
+                      severity="secondary"
+                      [text]="true"
+                      size="small"
+                      (onClick)="onRetryRows()"
+                    />
+                  </div>
+                </p-message>
+              } @else if (rowsTruncated()) {
+                <p-message severity="warn" size="small">
+                  {{
+                    'Row options exceeded the maximum page size and may be incomplete.' | translate
+                  }}
+                </p-message>
+              }
+            }
+
+            @case ('Plant') {
+              <div class="flex flex-col gap-3">
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  <div class="flex flex-col gap-1">
+                    <app-form-label for="finding-create-plant-zone">
+                      {{ 'Filter by zone' | translate }}
+                    </app-form-label>
+                    <p-select
+                      inputId="finding-create-plant-zone"
+                      formControlName="affectedZoneId"
+                      [options]="zoneOptions()"
+                      optionLabel="label"
+                      optionValue="id"
+                      [filter]="true"
+                      filterBy="label"
+                      [showClear]="true"
+                      appendTo="body"
+                      [placeholder]="'All zones' | translate"
+                      class="w-full"
+                      (onChange)="onZoneChange($event.value)"
+                    />
+                  </div>
+
+                  <div class="flex flex-col gap-1">
+                    <app-form-label for="finding-create-plant-row">
+                      {{ 'Filter by row' | translate }}
+                    </app-form-label>
+                    <p-select
+                      inputId="finding-create-plant-row"
+                      formControlName="affectedRowId"
+                      [options]="mutableRowOptions()"
+                      optionLabel="label"
+                      optionValue="id"
+                      [filter]="true"
+                      filterBy="label"
+                      [showClear]="true"
+                      [loading]="rowsLoading()"
+                      appendTo="body"
+                      [placeholder]="'All rows' | translate"
+                      class="w-full"
+                      (onChange)="onRowChange($event.value)"
+                    />
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-end gap-2">
+                  <div class="flex flex-col gap-1 flex-1 min-w-60">
+                    <app-form-label for="finding-create-plant-search">
+                      {{ 'Search active plants' | translate }}
+                    </app-form-label>
+                    <input
+                      pInputText
+                      id="finding-create-plant-search"
+                      type="text"
+                      [maxLength]="limits.plantSearchMaxLength"
+                      [value]="plantSearchTerm()"
+                      [placeholder]="'Search by variety, row code, or position' | translate"
+                      class="w-full"
+                      (input)="onPlantSearchInput($event)"
+                      (keydown.enter)="$event.preventDefault(); onSearchPlants()"
+                    />
+                  </div>
+                  <p-button
+                    type="button"
+                    icon="pi pi-search"
+                    [label]="'Search' | translate"
+                    severity="secondary"
+                    [outlined]="true"
+                    [loading]="plantsLoading()"
+                    (onClick)="onSearchPlants()"
+                  />
+                </div>
+
+                @if (plantsErrorKey(); as plantLoadErr) {
+                  <p-message severity="error" size="small">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span>{{ plantLoadErr | translate }}</span>
+                      <p-button
+                        type="button"
+                        [label]="'Retry' | translate"
+                        severity="secondary"
+                        [text]="true"
+                        size="small"
+                        (onClick)="onSearchPlants()"
+                      />
+                    </div>
+                  </p-message>
+                } @else if (plantsTruncated()) {
+                  <p-message severity="warn" size="small">
+                    {{
+                      'Active plant results were truncated. Filter by zone, row, or search keyword to narrow down.'
+                        | translate
+                    }}
+                  </p-message>
+                }
+
+                <div class="flex flex-col gap-1">
+                  <app-form-label for="finding-create-plant" [required]="true">
+                    {{ 'Single plant' | translate }}
+                  </app-form-label>
+                  <p-select
+                    inputId="finding-create-plant"
+                    formControlName="affectedPlantId"
+                    [options]="mutablePlantOptions()"
+                    optionLabel="label"
+                    optionValue="id"
+                    [filter]="true"
+                    filterBy="label,varietyName,rowCode,zoneCode"
+                    [loading]="plantsLoading()"
+                    appendTo="body"
+                    [placeholder]="'Select an active plant' | translate"
+                    [emptyMessage]="'No matching active plants found.' | translate"
+                    [invalid]="!!getFieldErrorKey('affectedPlantId')"
+                    class="w-full"
+                    (onChange)="onFieldEdited('affectedPlantId')"
+                  />
+                  @if (getFieldErrorKey('affectedPlantId'); as plantErr) {
+                    <p-message severity="error" variant="simple" size="small">
+                      {{ plantErr | translate }}
+                    </p-message>
+                  }
+                </div>
+              </div>
+            }
+          }
+        </section>
+
+        <!-- Section 3: Recorded Date, Description & Notes -->
+        <section
+          class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+        >
+          <h2 class="m-0 text-lg font-semibold text-color">
+            {{ 'Finding details' | translate }}
+          </h2>
+
+          <div class="flex flex-col gap-1 max-w-sm">
+            <app-form-label for="finding-create-date" [required]="true">
+              {{ 'Recorded date' | translate }}
+            </app-form-label>
+            <p-datepicker
+              inputId="finding-create-date"
+              formControlName="recordedDate"
+              dateFormat="dd/mm/yy"
+              [minDate]="dateBounds.min"
+              [maxDate]="maxRecordedDate()"
+              [showIcon]="true"
+              [showClear]="true"
+              appendTo="body"
+              [placeholder]="'Select recorded date' | translate"
+              [invalid]="!!getFieldErrorKey('recordedDate')"
+              class="w-full"
+              inputStyleClass="w-full"
+              (onSelect)="onFieldEdited('recordedDate')"
+              (onClear)="onFieldEdited('recordedDate')"
+            />
+            @if (getFieldErrorKey('recordedDate'); as dateErr) {
+              <p-message severity="error" variant="simple" size="small">
+                {{ dateErr | translate }}
+              </p-message>
+            }
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <app-form-label for="finding-create-description" [required]="true">
+              {{ 'Description' | translate }}
+            </app-form-label>
+            <textarea
+              pTextarea
+              id="finding-create-description"
+              formControlName="description"
+              [rows]="3"
+              [maxlength]="limits.descriptionMaxLength"
+              [placeholder]="'Describe the symptoms or abnormality observed' | translate"
+              [invalid]="!!getFieldErrorKey('description')"
+              class="w-full"
+              (input)="onFieldEdited('description')"
+            ></textarea>
+            @if (getFieldErrorKey('description'); as descErr) {
+              <p-message severity="error" variant="simple" size="small">
+                {{ descErr | translate }}
+              </p-message>
+            }
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <app-form-label for="finding-create-notes">{{ 'Notes' | translate }}</app-form-label>
+            <textarea
+              pTextarea
+              id="finding-create-notes"
+              formControlName="notes"
+              [rows]="2"
+              [maxlength]="limits.notesMaxLength"
+              [placeholder]="'Optional additional context' | translate"
+              [invalid]="!!getFieldErrorKey('notes')"
+              class="w-full"
+              (input)="onFieldEdited('notes')"
+            ></textarea>
+            @if (getFieldErrorKey('notes'); as notesErr) {
+              <p-message severity="error" variant="simple" size="small">
+                {{ notesErr | translate }}
+              </p-message>
+            }
+          </div>
+        </section>
+
+        <!-- Footer Actions -->
+        <div class="flex flex-wrap items-center justify-end gap-3">
+          <a
+            pButton
+            severity="secondary"
+            [outlined]="true"
+            [routerLink]="registry.orchardFindings.router"
+          >
+            {{ 'Cancel' | translate }}
+          </a>
+          <p-button
+            type="submit"
+            icon="pi pi-check"
+            [label]="'Save Finding' | translate"
+            [loading]="service.saving()"
+            [disabled]="service.saving()"
+          />
+        </div>
+      </form>
+    }
+  }
+
+  <!-- Discard Unsaved Changes Dialog -->
+  <p-dialog
+    [visible]="discardVisible()"
+    [modal]="true"
+    [draggable]="false"
+    [header]="'Discard unsaved changes?' | translate"
+    (visibleChange)="onDiscardVisibleChange($event)"
+    class="w-full max-w-md"
+  >
+    <p class="mb-5 mt-0 text-color">
+      {{ 'Your finding report has unsaved changes. Leaving will discard them.' | translate }}
+    </p>
+    <div class="flex justify-end gap-3">
+      <p-button
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        [label]="'Stay on page' | translate"
+        (onClick)="resolveDiscard(false)"
+      />
+      <p-button
+        type="button"
+        severity="danger"
+        [label]="'Discard and leave' | translate"
+        (onClick)="resolveDiscard(true)"
+      />
+    </div>
+  </p-dialog>
+</div>

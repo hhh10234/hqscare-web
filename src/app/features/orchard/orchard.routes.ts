@@ -130,4 +130,27 @@ export const ORCHARD_ROUTES: Routes = [
     loadComponent: () => import('./plant-detail/plant-detail').then((m) => m.PlantDetail),
     canDeactivate: [dirtyNavigationGuard],
   }),
+  routeFor(ROUTES_REGISTRY.orchardInspections, {
+    loadComponent: () => import('./inspection-list/inspection-list').then((m) => m.InspectionList),
+  }),
+  routeFor(ROUTES_REGISTRY.orchardInspectionCreate, {
+    loadComponent: () =>
+      import('./inspection-create/inspection-create').then((m) => m.InspectionCreate),
+    canDeactivate: [dirtyNavigationGuard],
+  }),
+  routeFor(ROUTES_REGISTRY.orchardInspectionDetail, {
+    loadComponent: () =>
+      import('./inspection-detail/inspection-detail').then((m) => m.InspectionDetail),
+  }),
+  routeFor(ROUTES_REGISTRY.orchardFindings, {
+    loadComponent: () => import('./finding-list/finding-list').then((m) => m.FindingList),
+  }),
+  routeFor(ROUTES_REGISTRY.orchardFindingCreate, {
+    loadComponent: () => import('./finding-create/finding-create').then((m) => m.FindingCreate),
+    canDeactivate: [dirtyNavigationGuard],
+  }),
+  routeFor(ROUTES_REGISTRY.orchardFindingDetail, {
+    loadComponent: () => import('./finding-detail/finding-detail').then((m) => m.FindingDetail),
+    canDeactivate: [dirtyNavigationGuard],
+  }),
 ];
