@@ -240,6 +240,12 @@ export const ROUTES_REGISTRY = {
     'Plant Position History',
   ),
   orchardPlantDetail: orchardRoute('plants/:id', 'Plant Details'),
+  orchardInspections: orchardRoute('inspections', 'Field Inspections'),
+  orchardInspectionCreate: orchardRoute('inspections/create', 'Record Inspection'),
+  orchardInspectionDetail: orchardRoute('inspections/:id', 'Inspection Details'),
+  orchardFindings: orchardRoute('findings', 'Abnormal Findings'),
+  orchardFindingCreate: orchardRoute('findings/create', 'Report Finding'),
+  orchardFindingDetail: orchardRoute('findings/:id', 'Finding Details'),
   monitoringOwner: {
     path: 'monitoring/owner',
     router: '/monitoring/owner',

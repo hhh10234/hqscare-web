@@ -120,3 +120,7 @@ Frontend dùng Angular21 + ng-openapi-gen1.1.0. Xin phía backend rà các mục
 - Lịch sử 2026-09-29: khi đó FE chưa chốt storage/cookie. Cập nhật 2026-10-06: người dùng chọn FE tự ghi
   cookie không HttpOnly từ JSON BE, SPEC auth FE APPROVED; chưa yêu cầu BE chuyển sang Set-Cookie hoặc đổi
   `AllowCredentials`. Trình chi tiết CORS/credentials trong plan, kiểm browser runtime trước khi yêu cầu BE thay đổi.
+
+## Tiếp nhận FE04-6 (Issue #88) — 2026-11-27
+
+- Đề xuất bổ sung endpoint tra cứu danh mục hoạt động chăm sóc dự kiến theo vườn (ví dụ `GET /api/orchards/{orchardId}/care-actions`) trả về tối thiểu `{ careActionId, careActionName, scheduledDate?, stageName? }` độc lập với lịch tổng hợp `Orchards_GetCareSchedule` (có thể có `503`), giúp `Inspections_Create` (`plannedCareActionId`) chọn trực tiếp thay vì phụ thuộc ứng viên lọc trùng từ `care-schedule` hoặc nhập UUID thủ công.

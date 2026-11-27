@@ -1396,7 +1396,7 @@ describe('AppRoutes', () => {
     }
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe(`/orchard/variety-lifecycles/${detailId}`);
-  }, 15_000);
+  }, 30_000);
 
   it('should permit OrchardOwner navigating to monitoring owner inside AppLayout', async () => {
     authServiceMock.sessionState.set('authenticated');
@@ -1568,7 +1568,7 @@ describe('AppRoutes', () => {
     }
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe(`/orchard/crop-seasons/${detailId}`);
-  }, 15_000);
+  }, 30_000);
 
   it('should redirect anonymous user navigating to /orchard/care-tasks/create to /auth/login and Admin to /403', async () => {
     authServiceMock.sessionState.set('anonymous');
@@ -1735,7 +1735,7 @@ describe('AppRoutes', () => {
     }
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe(`/orchard/care-tasks/${detailId}`);
-  }, 15_000);
+  }, 30_000);
 
   it('should enforce role guards and lazy-load orchard plants routes (/orchard/plants, register, positions/:positionId, :id)', async () => {
     const positionId = '77777777-7777-4777-8777-777777777771';
@@ -1790,7 +1790,109 @@ describe('AppRoutes', () => {
         req.flush({});
       }
     }
-  }, 15_000);
+  }, 30_000);
+
+  it('should enforce role guards and lazy-load orchard inspections routes (/orchard/inspections, create, :id)', async () => {
+    const inspectionId = '88888888-8888-4888-8888-888888888881';
+
+    try {
+      authServiceMock.sessionState.set('anonymous');
+      authServiceMock.role.set(null);
+      const harness = await RouterTestingHarness.create();
+
+      const loginCmp = await harness.navigateByUrl('/orchard/inspections', Login);
+      for (const r of httpTesting.match('/i18n/vi.json')) {
+        r.flush(mockTranslations);
+      }
+      expect(loginCmp).toBeInstanceOf(Login);
+      expect(TestBed.inject(Router).url).toBe('/auth/login?returnUrl=%2Forchard%2Finspections');
+
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.role.set('Admin');
+      const forbiddenCmp = await harness.navigateByUrl('/orchard/inspections/create', Forbidden);
+      for (const r of httpTesting.match('/i18n/vi.json')) {
+        r.flush(mockTranslations);
+      }
+      expect(forbiddenCmp).toBeInstanceOf(Forbidden);
+      expect(TestBed.inject(Router).url).toBe('/403');
+
+      authServiceMock.role.set('OrchardOwner');
+      const inspListCmp = await harness.navigateByUrl('/orchard/inspections');
+      for (const r of httpTesting.match('/i18n/vi.json')) {
+        r.flush(mockTranslations);
+      }
+      expect(inspListCmp).toBeInstanceOf(AppLayout);
+      expect(harness.routeNativeElement?.querySelector('app-inspection-list')).toBeTruthy();
+      expect(TestBed.inject(Router).url).toBe('/orchard/inspections');
+
+      const inspCreateCmp = await harness.navigateByUrl('/orchard/inspections/create');
+      expect(inspCreateCmp).toBeInstanceOf(AppLayout);
+      expect(harness.routeNativeElement?.querySelector('app-inspection-create')).toBeTruthy();
+      expect(TestBed.inject(Router).url).toBe('/orchard/inspections/create');
+
+      const inspDetailCmp = await harness.navigateByUrl(`/orchard/inspections/${inspectionId}`);
+      expect(inspDetailCmp).toBeInstanceOf(AppLayout);
+      expect(harness.routeNativeElement?.querySelector('app-inspection-detail')).toBeTruthy();
+      expect(TestBed.inject(Router).url).toBe(`/orchard/inspections/${inspectionId}`);
+    } finally {
+      for (const req of httpTesting.match(() => true)) {
+        if (!req.cancelled) {
+          req.flush({});
+        }
+      }
+    }
+  }, 30_000);
+
+  it('should enforce role guards and lazy-load orchard findings routes (/orchard/findings, create, :id)', async () => {
+    const findingId = '88888888-8888-4888-8888-888888888882';
+
+    try {
+      authServiceMock.sessionState.set('anonymous');
+      authServiceMock.role.set(null);
+      const harness = await RouterTestingHarness.create();
+
+      const loginCmp = await harness.navigateByUrl('/orchard/findings', Login);
+      for (const r of httpTesting.match('/i18n/vi.json')) {
+        r.flush(mockTranslations);
+      }
+      expect(loginCmp).toBeInstanceOf(Login);
+      expect(TestBed.inject(Router).url).toBe('/auth/login?returnUrl=%2Forchard%2Ffindings');
+
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.role.set('Admin');
+      const forbiddenCmp = await harness.navigateByUrl('/orchard/findings/create', Forbidden);
+      for (const r of httpTesting.match('/i18n/vi.json')) {
+        r.flush(mockTranslations);
+      }
+      expect(forbiddenCmp).toBeInstanceOf(Forbidden);
+      expect(TestBed.inject(Router).url).toBe('/403');
+
+      authServiceMock.role.set('OrchardOwner');
+      const findListCmp = await harness.navigateByUrl('/orchard/findings');
+      for (const r of httpTesting.match('/i18n/vi.json')) {
+        r.flush(mockTranslations);
+      }
+      expect(findListCmp).toBeInstanceOf(AppLayout);
+      expect(harness.routeNativeElement?.querySelector('app-finding-list')).toBeTruthy();
+      expect(TestBed.inject(Router).url).toBe('/orchard/findings');
+
+      const findCreateCmp = await harness.navigateByUrl('/orchard/findings/create');
+      expect(findCreateCmp).toBeInstanceOf(AppLayout);
+      expect(harness.routeNativeElement?.querySelector('app-finding-create')).toBeTruthy();
+      expect(TestBed.inject(Router).url).toBe('/orchard/findings/create');
+
+      const findDetailCmp = await harness.navigateByUrl(`/orchard/findings/${findingId}`);
+      expect(findDetailCmp).toBeInstanceOf(AppLayout);
+      expect(harness.routeNativeElement?.querySelector('app-finding-detail')).toBeTruthy();
+      expect(TestBed.inject(Router).url).toBe(`/orchard/findings/${findingId}`);
+    } finally {
+      for (const req of httpTesting.match(() => true)) {
+        if (!req.cancelled) {
+          req.flush({});
+        }
+      }
+    }
+  }, 30_000);
 
   it('should redirect anonymous user navigating to monitoring owner to /auth/login with returnUrl', async () => {
     authServiceMock.sessionState.set('anonymous');

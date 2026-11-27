@@ -350,9 +350,10 @@ describe('CareTaskWorkerInvitationPanel', () => {
 
   it('copies invitation link safely and revokes invitation after confirmation', async () => {
     const writeTextSpy = vi.fn().mockResolvedValue(undefined);
-    const originalClipboard = navigator.clipboard;
+    const originalDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
+      writable: true,
       value: { writeText: writeTextSpy },
     });
 
@@ -374,10 +375,11 @@ describe('CareTaskWorkerInvitationPanel', () => {
       fixture.detectChanges();
       expect(fixture.nativeElement.textContent).toContain('Create worker invitation');
     } finally {
-      Object.defineProperty(navigator, 'clipboard', {
-        configurable: true,
-        value: originalClipboard,
-      });
+      if (originalDescriptor) {
+        Object.defineProperty(navigator, 'clipboard', originalDescriptor);
+      } else {
+        Reflect.deleteProperty(navigator, 'clipboard');
+      }
     }
   });
 });

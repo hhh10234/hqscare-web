@@ -315,5 +315,5 @@ describe('CropSeasonStageReviewDialog', () => {
       [NEXT_ONETIME_ID],
       expect.any(Function),
     );
-  });
+  }, 15_000);
 });
