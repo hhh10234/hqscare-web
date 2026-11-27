@@ -26,6 +26,7 @@ import { CostSummary } from './cost-summary/cost-summary';
 import { MaterialConsumption } from './material-consumption/material-consumption';
 import { HarvestGradeList } from './harvest-grade-list/harvest-grade-list';
 import { HarvestRecordList } from './harvest-record-list/harvest-record-list';
+import { SeasonResults } from './season-results/season-results';
 import { ORCHARD_ROUTES } from './orchard.routes';
 import { InventoryItemService } from './services/inventory-item.service';
 import { LaborCostService } from './services/labor-cost.service';
@@ -62,8 +63,8 @@ describe('ORCHARD_ROUTES', () => {
     globalThis.ResizeObserver = MockResizeObserver;
   });
 
-  it('should define exactly 11 routes: 1 canonical workspace route, 3 compatibility redirects, and 7 orchard management lazy routes', () => {
-    expect(ORCHARD_ROUTES).toHaveLength(11);
+  it('should define exactly 12 routes: 1 canonical workspace route, 3 compatibility redirects, and 8 orchard management lazy routes', () => {
+    expect(ORCHARD_ROUTES).toHaveLength(12);
   });
 
   it('configures the protected inventory leaf from the registry without canDeactivate', () => {
@@ -159,6 +160,7 @@ describe('ORCHARD_ROUTES', () => {
     ],
     ['orchardHarvestGrades', 'orchard/harvest-grades', '/orchard/harvest-grades', 'Harvest Grades'],
     ['orchardHarvests', 'orchard/harvests', '/orchard/harvests', 'Harvests'],
+    ['orchardSeasonResults', 'orchard/season-results', '/orchard/season-results', 'Season Results'],
   ] as const)(
     'configures the protected %s leaf from the registry for OrchardOwner only',
     (key, routePath, router, title) => {
@@ -209,6 +211,17 @@ describe('ORCHARD_ROUTES', () => {
       throw new Error('Harvests route must define a lazy component loader.');
     }
     expect(await loadComponent()).toBe(HarvestRecordList);
+  });
+
+  it('lazy loads SeasonResults', async () => {
+    const loadComponent = ORCHARD_ROUTES.find(
+      (route) => route.path === 'orchard/season-results',
+    )?.loadComponent;
+    expect(loadComponent).toBeTypeOf('function');
+    if (typeof loadComponent !== 'function') {
+      throw new Error('Season results route must define a lazy component loader.');
+    }
+    expect(await loadComponent()).toBe(SeasonResults);
   });
 
   describe('inventory real Router role navigation', () => {

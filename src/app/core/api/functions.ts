@@ -69,6 +69,8 @@ export type { ContractDocumentUploadsUpload$Params as ContractDocumentUploadsUpl
 export { contractDocumentUploadsUpload as contractDocumentUploadsUpload } from './fn/contract-document-uploads/contract-document-uploads-upload';
 export type { ContractDocumentUploadsGetReceipt$Params as ContractDocumentUploadsGetReceipt$Params } from './fn/contract-document-uploads/contract-document-uploads-get-receipt';
 export { contractDocumentUploadsGetReceipt as contractDocumentUploadsGetReceipt } from './fn/contract-document-uploads/contract-document-uploads-get-receipt';
+export type { CropSeasonResultsGet$Params as CropSeasonResultsGet$Params } from './fn/crop-season-results/crop-season-results-get';
+export { cropSeasonResultsGet as cropSeasonResultsGet } from './fn/crop-season-results/crop-season-results-get';
 export type { CropSeasonsGetPaged$Params as CropSeasonsGetPaged$Params } from './fn/crop-seasons/crop-seasons-get-paged';
 export { cropSeasonsGetPaged as cropSeasonsGetPaged } from './fn/crop-seasons/crop-seasons-get-paged';
 export type { CropSeasonsCreate$Params as CropSeasonsCreate$Params } from './fn/crop-seasons/crop-seasons-create';

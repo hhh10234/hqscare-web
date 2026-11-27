@@ -1198,7 +1198,7 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
       expect(orchardItems?.id).toBe('orchardManagement');
-      expect(orchardItems?.items?.length).toBe(11);
+      expect(orchardItems?.items?.length).toBe(12);
 
       const monitoringItem = orchardItems?.items?.find(
         (c: AppNavMenuItem) => c.id === 'monitoringOwner',
