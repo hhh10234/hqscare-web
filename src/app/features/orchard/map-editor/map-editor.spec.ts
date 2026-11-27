@@ -8508,29 +8508,75 @@ describe('MapEditorComponent', () => {
 
         // Arm sampler before initial native click to open
         const reversalRun = sampleTransitionsUntilSettled(panelCol, mapCol, 1200);
-        await userEvent.click(toggleBtn);
 
-        // Wait until transition is actively mid-flight (intermediate width and opacity) with bounded deadline
-        await new Promise<void>((resolve, reject) => {
-          const startTime = performance.now();
-          const maxWaitMs = 1200;
-          const checkMidFlight = () => {
-            const w = panelCol.getBoundingClientRect().width;
-            const op = parseFloat(getComputedStyle(panelCol).opacity) || 0;
-            if (w > 25 && w < 380 && op > 0.05 && op < 0.95) {
-              resolve();
-            } else if (performance.now() - startTime > maxWaitMs) {
-              reject(
-                new Error(
-                  `Timed out waiting for mid-flight transition: w=${w}, op=${op} after ${maxWaitMs}ms`,
-                ),
-              );
-            } else {
-              requestAnimationFrame(checkMidFlight);
-            }
-          };
-          requestAnimationFrame(checkMidFlight);
-        });
+        let observerRafId = 0;
+        const earlyObserverPromise = new Promise<{ width: number; opacity: number }>(
+          (resolve, reject) => {
+            const observerStartTime = performance.now();
+            const maxObserverWaitMs = 1200;
+
+            /**
+             * Inspects panel geometry on each animation frame until early transition bounds are reached.
+             *
+             * @param now - Timestamp supplied by requestAnimationFrame.
+             */
+            const checkEarlyTransitionWindow = (now: number): void => {
+              try {
+                const currentWidth = panelCol.getBoundingClientRect().width;
+                const currentOpacity = parseFloat(getComputedStyle(panelCol).opacity) || 0;
+                if (
+                  currentWidth > 25 &&
+                  currentWidth < 260 &&
+                  currentOpacity > 0.05 &&
+                  currentOpacity < 0.85
+                ) {
+                  resolve({ width: currentWidth, opacity: currentOpacity });
+                  return;
+                }
+                if (now - observerStartTime > maxObserverWaitMs) {
+                  reject(
+                    new Error(
+                      `Timed out waiting for early transition window: width=${currentWidth}, opacity=${currentOpacity} after ${maxObserverWaitMs}ms`,
+                    ),
+                  );
+                  return;
+                }
+                observerRafId = requestAnimationFrame(checkEarlyTransitionWindow);
+              } catch (err) {
+                reject(err instanceof Error ? err : new Error(String(err)));
+              }
+            };
+
+            observerRafId = requestAnimationFrame(checkEarlyTransitionWindow);
+          },
+        );
+
+        let observedGeometry = { width: 0, opacity: 0 };
+        try {
+          const openClickPromise = userEvent.click(toggleBtn);
+
+          const [, observed] = await Promise.all([openClickPromise, earlyObserverPromise]);
+          observedGeometry = observed;
+        } finally {
+          if (observerRafId !== 0) {
+            cancelAnimationFrame(observerRafId);
+            observerRafId = 0;
+          }
+        }
+
+        // Check actual geometry immediately before requesting reverse and fail with contextual diagnostics if outside bounds
+        const preReverseWidth = panelCol.getBoundingClientRect().width;
+        const preReverseOpacity = parseFloat(getComputedStyle(panelCol).opacity) || 0;
+        if (
+          preReverseWidth <= 25 ||
+          preReverseWidth >= 380 ||
+          preReverseOpacity <= 0.05 ||
+          preReverseOpacity >= 0.95
+        ) {
+          throw new Error(
+            `Panel geometry outside intermediate bounds before reverse click: preReverseWidth=${preReverseWidth}, preReverseOpacity=${preReverseOpacity}, observedWidth=${observedGeometry.width}, observedOpacity=${observedGeometry.opacity}`,
+          );
+        }
 
         // Trigger native reverse click mid-flight without awaiting animation stability
         await userEvent.click(toggleBtn, { force: true });

@@ -361,5 +361,104 @@ export function registerPageLifecycleTests(getContext: () => NotificationsPageTe
       component.onTeardownComplete({ closeCycle: 1 });
       expect(component.closeReason).toBe('user-dismiss');
     });
+
+    it('TC-Focus-03: closing drawer via Escape key from close control completes teardown, restores trigger focus, and emits 0 extra POST requests', async () => {
+      const { component, fixture, httpTesting } = getContext();
+      fixture.detectChanges();
+      const req1 = httpTesting.expectOne(
+        (r) => r.method === 'GET' && r.url.includes('/api/notifications'),
+      );
+      req1.flush(createSampleNotificationsPage(1));
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      const rowBtn = fixture.nativeElement.querySelector('button.notification-item-button');
+      expect(rowBtn).toBeInstanceOf(HTMLElement);
+      if (rowBtn instanceof HTMLElement) {
+        rowBtn.focus();
+        rowBtn.click();
+      }
+      fixture.detectChanges();
+
+      const post1 = httpTesting.expectOne((r) => r.method === 'POST' && r.url.endsWith('/open'));
+      post1.flush({ targetAvailability: 'Unavailable' });
+      await Promise.resolve();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      const drawerDebug = fixture.debugElement.query(By.directive(NotificationDetailDrawer));
+      expect(drawerDebug).toBeTruthy();
+      const rawComp = drawerDebug.componentInstance;
+      expect(rawComp instanceof NotificationDetailDrawer).toBe(true);
+      if (!(rawComp instanceof NotificationDetailDrawer)) {
+        throw new Error('Expected NotificationDetailDrawer');
+      }
+      const drawerComp = rawComp;
+
+      const container = document.body.querySelector(
+        `.app-notif-detail-drawer-container-${drawerComp.instanceId}`,
+      );
+      let mask: HTMLElement | null = null;
+      for (const child of Array.from(document.body.children)) {
+        if (
+          child instanceof HTMLElement &&
+          child.style.getPropertyValue('--app-notif-detail-mask-id').trim() ===
+            drawerComp.instanceId
+        ) {
+          mask = child;
+          break;
+        }
+      }
+      expect(container).toBeInstanceOf(HTMLElement);
+      expect(mask).toBeInstanceOf(HTMLElement);
+      if (!(container instanceof HTMLElement) || !(mask instanceof HTMLElement)) {
+        throw new Error('Expected container and mask');
+      }
+
+      drawerComp.onDrawerShow();
+      expect(drawerComp.hasValidOwnedRefs).toBe(true);
+
+      const closeBtnCandidate =
+        container.querySelector('button.p-drawer-close-button') ??
+        container.querySelector('button');
+      expect(closeBtnCandidate).toBeInstanceOf(HTMLElement);
+      if (!(closeBtnCandidate instanceof HTMLButtonElement)) {
+        throw new Error('Expected close button in drawer');
+      }
+      const closeBtn = closeBtnCandidate;
+
+      // Verify initial focus was moved to close control automatically
+      expect(document.activeElement).toBe(closeBtn);
+      expect(document.activeElement).not.toBe(rowBtn);
+
+      // Dispatch Escape keydown from child close control
+      const escapeEvent = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      closeBtn.dispatchEvent(escapeEvent);
+      fixture.detectChanges();
+
+      expect(escapeEvent.defaultPrevented).toBe(true);
+      expect(drawerComp.currentOverlayState).toBe('closing');
+      expect(component.closeReason).toBe('user-dismiss');
+
+      // Detach container to trigger MutationObserver in drawer and complete teardown
+      container.remove();
+      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      fixture.detectChanges();
+
+      // Focus restored to row trigger button
+      expect(mask.isConnected).toBe(false);
+      expect(document.activeElement).toBe(rowBtn);
+      expect(component.closeReason).toBeNull();
+      expect(component.pendingCloseCycle).toBeNull();
+
+      // Assert strictly 0 additional POST requests were dispatched
+      httpTesting.expectNone((r) => r.method === 'POST');
+    });
   });
 }
