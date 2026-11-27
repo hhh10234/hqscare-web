@@ -12,6 +12,7 @@ import {
   IS_LOGOUT_REQUEST,
   ORIGIN_SESSION_EPOCH,
   RESET_REQUEST_OWNERSHIP,
+  WORKER_PORTAL_REQUIRED_SCHEME,
 } from '@core/constants/http-context.constants';
 import { SessionDiscardedError, WaiterTimeoutError } from '@core/auth/utils/auth-errors.util';
 import { TokenStorageService } from '@core/auth/token-storage.service';
@@ -33,11 +34,12 @@ import {
   resolveErrorMessage,
   ValidationErrors,
 } from './utils/http-error.util';
-import { isTargetApiUrl } from './utils/http-url.util';
+import { isTargetApiUrl, isWorkerPortalRequestUrl } from './utils/http-url.util';
 
 /**
  * Functional HTTP interceptor handling global error logging, session discard verification, and user-facing notifications.
  * Catches HTTP errors, waits for active i18n settlement, suppresses discarded session side effects, and displays PrimeNG toast messages.
+ * Passes `/api/worker-portal/**` requests directly through so Worker Portal owns its error lifecycle and never touches User session state.
  *
  * @param req - The outgoing HttpRequest object being intercepted.
  * @param next - The HttpHandlerFn callback delegating to the next interceptor in the chain.
@@ -46,6 +48,13 @@ import { isTargetApiUrl } from './utils/http-url.util';
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   const pageOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'http://localhost:4200';
+
+  if (
+    req.context.get(WORKER_PORTAL_REQUIRED_SCHEME) !== null ||
+    isWorkerPortalRequestUrl(req.url, pageOrigin)
+  ) {
+    return next(req);
+  }
 
   if (!isTargetApiUrl(req.url, environment.apiBaseUrl, pageOrigin)) {
     return next(req);

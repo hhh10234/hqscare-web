@@ -1,0 +1,167 @@
+<div class="space-y-5">
+  @if (!isWritable()) {
+    <p-message severity="info" size="small">
+      {{ 'Completion proof can only be submitted while the care task is in progress.' | translate }}
+    </p-message>
+  } @else {
+    <div class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-semibold">{{ 'Completion photos' | translate }}</h2>
+          <p class="text-xs text-muted-color">
+            {{ 'Upload 1 to 10 JPEG, PNG, or WEBP photos (max 10 MB each).' | translate }}
+          </p>
+        </div>
+        <p-tag [value]="photoCounterKey | translate: { count: uploadedCount() }" severity="info" />
+      </div>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <input
+          #photoFileInput
+          id="wp-completion-photo-input"
+          type="file"
+          class="hidden"
+          multiple
+          accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+          (change)="onFilesSelected($event)"
+        />
+        <p-button
+          [label]="'Select completion photos' | translate"
+          icon="pi pi-camera"
+          severity="secondary"
+          variant="outlined"
+          styleClass="w-full sm:w-auto control-worker"
+          [disabled]="facade.photoQueue().length >= maxPhotos"
+          (onClick)="photoFileInput.click()"
+        />
+      </div>
+
+      @if (facade.photoSelectionMessageKey(); as selectionKey) {
+        <p-message severity="error" size="small">
+          {{ selectionKey | translate }}
+        </p-message>
+      }
+
+      @if (facade.photoQueue().length > 0) {
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          @for (item of facade.photoQueue(); track item.clientId) {
+            <article class="rounded-lg border border-surface bg-surface-ground p-3 space-y-2">
+              @if (item.previewUrl) {
+                <img
+                  [src]="item.previewUrl"
+                  [alt]="item.fileName"
+                  class="h-36 w-full rounded object-cover border border-surface"
+                />
+              }
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="truncate text-xs font-medium">{{ item.fileName }}</p>
+                <p-tag
+                  [value]="resolveQueueStatusKey(item.status) | translate"
+                  [severity]="resolveQueueStatusSeverity(item.status)"
+                />
+              </div>
+              @if (item.error; as photoErr) {
+                <p-message severity="error" variant="simple" size="small">
+                  {{ photoErr.messageKey | translate }}
+                </p-message>
+              }
+              <div class="flex flex-wrap gap-2">
+                @if (item.status === 'error' || item.status === 'commitUnknown') {
+                  <p-button
+                    [label]="'Retry upload' | translate"
+                    icon="pi pi-refresh"
+                    severity="warn"
+                    variant="outlined"
+                    styleClass="control-worker"
+                    (onClick)="onRetryPhoto(item.clientId)"
+                  />
+                }
+                <p-button
+                  [label]="'Remove photo' | translate"
+                  icon="pi pi-trash"
+                  severity="danger"
+                  variant="text"
+                  styleClass="control-worker"
+                  [disabled]="item.status === 'uploading'"
+                  (onClick)="onRemovePhoto(item.clientId)"
+                />
+              </div>
+            </article>
+          }
+        </div>
+      }
+
+      @if (facade.completeCommitUnknown(); as ambiguous) {
+        <div class="space-y-3">
+          <p-message severity="warn" size="small">
+            {{ ambiguous.messageKey | translate }}
+            @if (ambiguous.traceId) {
+              <span> {{ traceIdKey | translate: { traceId: ambiguous.traceId } }}</span>
+            }
+          </p-message>
+          <p-button
+            [label]="'Verify completion status' | translate"
+            icon="pi pi-sync"
+            severity="warn"
+            styleClass="w-full sm:w-auto control-worker"
+            [loading]="facade.taskLoading() || facade.currentCompletionLoading()"
+            (onClick)="onVerifyCommitUnknown()"
+          />
+        </div>
+      } @else if (facade.completeConflictKey(); as conflictKey) {
+        <div class="space-y-3">
+          <p-message severity="warn" size="small">
+            {{ conflictKey | translate }}
+          </p-message>
+          <p-button
+            [label]="'Reload latest task version' | translate"
+            icon="pi pi-refresh"
+            severity="warn"
+            styleClass="w-full sm:w-auto control-worker"
+            [loading]="facade.taskLoading()"
+            (onClick)="onReloadLatestVersion()"
+          />
+        </div>
+      } @else if (facade.completeError(); as completeErr) {
+        <p-message severity="error" size="small">
+          {{ completeErr.messageKey | translate }}
+          @if (completeErr.traceId) {
+            <span> {{ traceIdKey | translate: { traceId: completeErr.traceId } }}</span>
+          }
+        </p-message>
+      }
+
+      <div class="space-y-1.5">
+        <app-form-label for="wp-completion-notes">
+          {{ 'Completion notes (optional)' | translate }}
+        </app-form-label>
+        <textarea
+          id="wp-completion-notes"
+          name="completionNotes"
+          rows="3"
+          pTextarea
+          [autoResize]="true"
+          [fluid]="true"
+          [invalid]="activeNotesError() !== null"
+          [disabled]="facade.completeSubmitting() || facade.completeCommitUnknown() !== null"
+          [ngModel]="completionNotes()"
+          (ngModelChange)="onNotesChange($event)"
+        ></textarea>
+        @if (activeNotesError(); as notesErr) {
+          <p-message severity="error" variant="simple" size="small">
+            {{ notesErr | translate }}
+          </p-message>
+        }
+      </div>
+
+      <p-button
+        [label]="'Submit completion report' | translate"
+        icon="pi pi-check-circle"
+        styleClass="w-full control-worker"
+        [loading]="facade.completeSubmitting()"
+        [disabled]="!canSubmitCompletion()"
+        (onClick)="onSubmitCompletion()"
+      />
+    </div>
+  }
+</div>
