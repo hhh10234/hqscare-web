@@ -100,9 +100,42 @@ export class CompleteContractDialog {
 
   constructor() {
     effect(() => {
-      if (!this.visible()) return;
       const lines = this.lines();
-      untracked(() => this.reset(lines));
+      const open = this.visible();
+      untracked(() => (open ? this.reset(lines) : this.syncControls(lines)));
+    });
+  }
+
+  /**
+   * Keeps one quantity control per contract item while the dialog is closed, because the dialog template renders
+   * the item rows before it is opened. Existing values are kept; stale items are removed.
+   * @param lines - Contract items with accepted totals.
+   * @returns {void}
+   */
+  private syncControls(lines: readonly CompletionLine[]): void {
+    const ids = new Set(lines.map((line) => line.contractItemId));
+    for (const key of Object.keys(this.quantities.controls)) {
+      if (!ids.has(key)) this.quantities.removeControl(key);
+    }
+    for (const line of lines) {
+      if (this.quantities.controls[line.contractItemId]) continue;
+      this.quantities.addControl(line.contractItemId, this.quantityControl(line));
+    }
+  }
+
+  /**
+   * Creates the buyer quantity control of one item, prefilled with its accepted quantity.
+   * @param line - Contract item with accepted total.
+   * @returns {FormControl<string>} Quantity control.
+   */
+  private quantityControl(line: CompletionLine): FormControl<string> {
+    return new FormControl(String(line.accepted), {
+      nonNullable: true,
+      validators: [
+        Validators.required,
+        decimalValidator({ scale: 4, allowZero: true }),
+        atMost(line.accepted),
+      ],
     });
   }
 
@@ -114,17 +147,7 @@ export class CompleteContractDialog {
   private reset(lines: readonly CompletionLine[]): void {
     for (const key of Object.keys(this.quantities.controls)) this.quantities.removeControl(key);
     for (const line of lines) {
-      this.quantities.addControl(
-        line.contractItemId,
-        new FormControl(String(line.accepted), {
-          nonNullable: true,
-          validators: [
-            Validators.required,
-            decimalValidator({ scale: 4, allowZero: true }),
-            atMost(line.accepted),
-          ],
-        }),
-      );
+      this.quantities.addControl(line.contractItemId, this.quantityControl(line));
     }
     this.handoverDate.setValue(this.today);
     this.uploads.set([]);

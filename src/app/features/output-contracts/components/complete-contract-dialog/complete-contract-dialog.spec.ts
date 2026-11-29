@@ -118,6 +118,26 @@ describe('CompleteContractDialog', () => {
     return fixture.componentInstance.testing;
   }
 
+  it('renders while closed without failing on unknown contract items', () => {
+    const fixture = TestBed.createComponent(CompleteContractDialogHarness);
+    fixture.componentRef.setInput('contractId', contractId);
+    fixture.componentRef.setInput('rowVersion', 'AAAAAAAAB9E=');
+    fixture.componentRef.setInput('lines', lines);
+    expect(() => fixture.detectChanges()).not.toThrow();
+    expect(fixture.componentInstance.testing.quantity(firstId).value).toBe('100');
+  });
+
+  it('keeps a quantity control for items that arrive after the first render', () => {
+    const fixture = TestBed.createComponent(CompleteContractDialogHarness);
+    fixture.componentRef.setInput('contractId', contractId);
+    fixture.componentRef.setInput('rowVersion', 'AAAAAAAAB9E=');
+    fixture.componentRef.setInput('lines', []);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('lines', lines);
+    expect(() => fixture.detectChanges()).not.toThrow();
+    expect(fixture.componentInstance.testing.quantity(secondId).value).toBe('60');
+  });
+
   it('prefills each buyer quantity with the accepted quantity', () => {
     const dialog = open();
     expect(dialog.quantity(firstId).value).toBe('100');
