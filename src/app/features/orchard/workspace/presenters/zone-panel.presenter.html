@@ -20,6 +20,13 @@
         >{{ allZones().length }} {{ 'Zones' | translate }}</span
       >
     </div>
+  } @else if (selectedZone()) {
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-xs font-medium text-muted-color">
+        {{ 'Status' | translate }}
+      </span>
+      <p-tag severity="success" size="small" [value]="'Configured' | translate"></p-tag>
+    </div>
   }
 
   <!-- Concurrency Conflict 409 Notice -->
@@ -39,7 +46,7 @@
           size="small"
           icon="pi pi-download"
           (click)="onReload()"
-          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          class="flex items-center justify-center gap-1.5"
         >
           <span>{{ 'Reload Latest Data' | translate }}</span>
         </button>
@@ -64,7 +71,7 @@
           size="small"
           icon="pi pi-refresh"
           (click)="onReload()"
-          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          class="flex items-center justify-center gap-1.5"
         >
           <span>{{ 'Retry Connection' | translate }}</span>
         </button>
@@ -212,7 +219,7 @@
                 [text]="true"
                 icon="pi pi-refresh"
                 (click)="onRetryRows()"
-                class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1"
+                class="flex items-center justify-center gap-1"
                 data-testid="zone-retry-rows-btn"
               >
                 <span>{{ 'Retry' | translate }}</span>
@@ -242,7 +249,7 @@
         icon="pi pi-times"
         [disabled]="isSaving()"
         (click)="onCancel()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="flex items-center justify-center gap-1.5"
         data-testid="zone-cancel-btn"
       >
         <span>{{ 'Cancel' | translate }}</span>
@@ -255,7 +262,7 @@
         [loading]="isSaving()"
         [disabled]="!canSave() || isSaving() || isSaveLocked()"
         (click)="onSave()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="flex items-center justify-center gap-1.5"
         data-testid="zone-save-btn"
       >
         <span>{{ 'Save Zone' | translate }}</span>
@@ -269,7 +276,7 @@
           icon="pi pi-plus"
           [disabled]="isSaveLocked() || isAdmissionLocked()"
           (click)="onCreateRow()"
-          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          class="flex items-center justify-center gap-1.5"
           data-testid="zone-create-row-btn"
         >
           <span>{{ 'Create Row' | translate }}</span>
@@ -282,30 +289,12 @@
           icon="pi pi-plus"
           [disabled]="isSaveLocked() || isAdmissionLocked()"
           (click)="onCreateRow()"
-          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          class="flex items-center justify-center gap-1.5"
           data-testid="zone-add-row-btn"
         >
           <span>{{ 'Add Row' | translate }}</span>
         </button>
       }
-      <button
-        pButton
-        type="button"
-        severity="secondary"
-        icon="pi pi-list"
-        [disabled]="isSaveLocked() || isAdmissionLocked()"
-        [loading]="isRowsLoading()"
-        [attr.title]="
-          isAdmissionLocked()
-            ? ('Action unavailable while workspace is busy or loading' | translate)
-            : null
-        "
-        (click)="onViewRows()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
-        data-testid="zone-view-rows-btn"
-      >
-        <span>{{ 'View Planting Rows' | translate }}</span>
-      </button>
       <button
         pButton
         type="button"
@@ -315,7 +304,7 @@
         [disabled]="isSaveLocked() || isDeleting() || isAdmissionLocked()"
         [loading]="isDeleting()"
         (click)="onDelete()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="flex items-center justify-center gap-1.5"
         data-testid="zone-delete-btn"
       >
         <span>{{ 'Delete Zone' | translate }}</span>
@@ -327,7 +316,7 @@
         icon="pi pi-pencil"
         [disabled]="isSaveLocked() || isAdmissionLocked()"
         (click)="onStartEdit()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="flex items-center justify-center gap-1.5"
         data-testid="zone-edit-btn"
       >
         <span>{{ 'Edit Zone' | translate }}</span>
@@ -340,7 +329,7 @@
         icon="pi pi-plus"
         [disabled]="isSaveLocked() || isAdmissionLocked()"
         (click)="onStartCreate()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="flex items-center justify-center gap-1.5"
         data-testid="zone-start-create-btn"
       >
         <span>{{ 'Create Zone' | translate }}</span>

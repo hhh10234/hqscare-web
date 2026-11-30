@@ -79,7 +79,6 @@ export class ZonePanelPresenter {
   public readonly delete = output<void>();
   public readonly reload = output<void>();
   public readonly createRow = output<void>();
-  public readonly viewRows = output<void>();
   public readonly retryRows = output<void>();
 
   /**
@@ -88,15 +87,6 @@ export class ZonePanelPresenter {
   public onCreateRow(): void {
     if (!this.isSaveLocked() && !this.isAdmissionLocked()) {
       this.createRow.emit();
-    }
-  }
-
-  /**
-   * Emits the viewRows event to view rows in the planting rows mode for the selected zone.
-   */
-  public onViewRows(): void {
-    if (!this.isSaveLocked() && !this.isAdmissionLocked()) {
-      this.viewRows.emit();
     }
   }
 

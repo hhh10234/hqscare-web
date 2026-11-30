@@ -62,7 +62,7 @@
           size="small"
           icon="pi pi-download"
           (click)="onReload()"
-          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          class="flex items-center justify-center gap-1.5"
         >
           <span>{{ 'Reload Latest Data' | translate }}</span>
         </button>
@@ -87,7 +87,7 @@
           size="small"
           icon="pi pi-refresh"
           (click)="onReload()"
-          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          class="flex items-center justify-center gap-1.5"
         >
           <span>{{ 'Retry Connection' | translate }}</span>
         </button>
@@ -127,7 +127,7 @@
           icon="pi pi-plus"
           [disabled]="isSaveLocked() || isAdmissionLocked()"
           (click)="onStartEdit()"
-          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          class="flex items-center justify-center gap-1.5"
           data-testid="boundary-create-boundary-btn"
         >
           <span>{{ 'Create Boundary' | translate }}</span>
@@ -141,7 +141,7 @@
             icon="pi pi-plus"
             [disabled]="isSaveLocked() || isAdmissionLocked()"
             (click)="onCreateZone()"
-            class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+            class="flex items-center justify-center gap-1.5"
             data-testid="boundary-create-zone-btn"
           >
             <span>{{ 'Create Zone' | translate }}</span>
@@ -154,7 +154,7 @@
             icon="pi pi-plus"
             [disabled]="isSaveLocked() || isAdmissionLocked()"
             (click)="onCreateZone()"
-            class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+            class="flex items-center justify-center gap-1.5"
             data-testid="boundary-add-zone-btn"
           >
             <span>{{ 'Add Zone' | translate }}</span>
@@ -167,7 +167,7 @@
           icon="pi pi-pencil"
           [disabled]="isSaveLocked() || isAdmissionLocked()"
           (click)="onStartEdit()"
-          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          class="flex items-center justify-center gap-1.5"
           data-testid="boundary-start-edit-btn"
         >
           <span>{{ 'Edit Boundary' | translate }}</span>
@@ -181,7 +181,7 @@
         icon="pi pi-times"
         [disabled]="isSaving()"
         (click)="onCancel()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="flex items-center justify-center gap-1.5"
         data-testid="boundary-cancel-btn"
       >
         <span>{{ 'Cancel' | translate }}</span>
@@ -194,7 +194,7 @@
         [loading]="isSaving()"
         [disabled]="!canSave() || isSaving() || isSaveLocked()"
         (click)="onSave()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="flex items-center justify-center gap-1.5"
         data-testid="boundary-save-btn"
       >
         <span>{{ 'Save Boundary' | translate }}</span>

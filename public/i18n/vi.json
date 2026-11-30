@@ -1731,8 +1731,8 @@
   "Editing": "Đang chỉnh sửa",
   "Layers": "Lớp bản đồ",
   "Cannot hide layer during active editing": "Không thể ẩn lớp khi đang chỉnh sửa",
-  "Add Zone": "+ Thêm phân vùng",
-  "Add Row": "+ Thêm luống",
+  "Add Zone": "Thêm phân vùng",
+  "Add Row": "Thêm luống cây",
   "View Planting Rows": "Xem luống cây",
   "View Rows": "Xem luống cây",
   "Loading planting rows...": "Đang tải luống cây...",
@@ -3662,5 +3662,13 @@
   "history entries": "lịch sử",
   "photos": "ảnh",
   "planned items": "vật tư dự kiến",
-  "progress updates": "cập nhật tiến độ"
+  "progress updates": "cập nhật tiến độ",
+  "Orchard has no boundary yet, please create a boundary first": "Vườn chưa có ranh giới, hãy tạo ranh giới trước",
+  "Orchard has no zones yet, please create a zone first": "Vườn chưa có phân vùng, hãy tạo phân vùng trước",
+  "Orchard has no planting rows yet, please create a planting row first": "Vườn chưa có luống cây, hãy tạo luống cây trước",
+  "Agree": "Đồng ý",
+  "Redraw Outer Boundary": "Vẽ lại ranh giới ngoài",
+  "Redraw Zone": "Vẽ lại phân vùng",
+  "Exterior ring must not self-intersect.": "Đường biên ranh giới không được có các cạnh tự cắt nhau.",
+  "Hole #{{ringIndex}} must not self-intersect.": "Vùng loại trừ #{{ringIndex}} không được có các cạnh tự cắt nhau."
 }

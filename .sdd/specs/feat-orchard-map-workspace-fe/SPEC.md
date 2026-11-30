@@ -1,9 +1,34 @@
-# SPEC — Workspace bản đồ vườn thống nhất UC-033/034/035
+# SPEC — Workspace bản đồ vườn thống nhất UC-033/034/035/036/037/040/043
 
-- Version: 0.3.0 (2026-11-14 — delta người dùng: một MultiSelect lớp, chọn đối tượng trực tiếp trên map và hover viền cam theo hit priority; yêu cầu được chốt, HOW/code còn chờ review)
-- Status: **APPROVED** — Navigator duyệt phạm vi/yêu cầu SPEC làm đầu vào CORE planning ngày2026-11-08 theo chỉ đạo người dùng; không phải execution approval. Snapshot trước duyệt `2026-11-08-issue15-spec-plan-preapproval-r1`, COMPLETE `834CAE884809A4C9BA6106C1045BE6A87945E34C579C1465116BAE0A344DA6DF`. Reference/layout chi tiết và HOW cần review trong plan sau snapshot riêng, chưa approval code/package/Git/runtime.
+- Version: 0.4.0 (2026-11-30 — delta người dùng chốt `A1`/`A2`/`A3`: tích hợp nền Side Panel `#64`, hợp nhất `UC-036` vị trí cây + `UC-037` đăng ký cây vào vị trí + `UC-043`/`UC-040` lịch sử/thay thế tại vị trí vào Side Panel của `/orchard/map`, bỏ trang đăng ký/lịch sử vị trí riêng & mục kiểm tra vị trí trùng ở `/orchard/plants`, và nút `Hủy` ở panel đóng panel kèm hỏi xác nhận nếu đang dirty)
+- Status: **APPROVED** — Người dùng phê duyệt trực tiếp phạm vi mở rộng ngày 2026-11-30 (`A1`, `A2`, `A3`) và Execution Plan trước triển khai. Pre-approval snapshot `2026-11-30-map-positions-panel-preapproval`, COMPLETE `2498E3494787A426FF3BAA93CD6E4B2139F7E9B747019AD516791D4BCBAFBC16` (`2,150` files / `332` test files).
 - Làm rõ nghiệm thu UI (2026-11-14): người dùng xác nhận **“Chỉ nghiệm thu UI tiếng việt, cái này có trong rule rồi mà”**. Áp dụng `.rules/i18n.md`: app thường khởi tạo VI/không language controls; chỉ nghiệm thu browser/UI tiếng Việt cho task này. Giữ English-as-key, catalog/fallback và programmatic EN/integration regressions; không thêm language UI hoặc biến browser EN thành blocker. Snapshot trước cập nhật COMPLETE `1ED9DBD0AB342B6900517BB92807A2E2708EFF45969E7AEA5078E4F6261A9B1A` (`2026-11-14-issue15-vi-ui-before-clarification`,4093files/87testfiles). Không đổi phạm vi nghiệp vụ, runtimewrite hoặc tự tick AC/DONE.
-- Issue FE: https://github.com/hhh10234/hqscare-web/issues/15 · Assignee: hhh10234
+- Issue FE: https://github.com/hhh10234/hqscare-web/issues/15 · https://github.com/hhh10234/hqscare-web/issues/64 · https://github.com/hhh10234/hqscare-web/issues/71 · Assignee: hhh10234
+
+## Delta người dùng chốt ngày 2026-11-30 (`A1`, `A2`, `A3` — hợp nhất Vị trí cây & Đăng ký cây vào Panel Bản đồ vườn + Đóng panel khi Hủy)
+
+- **`A1` — Chuyển luồng Vị trí cây & Đăng ký cây vào Side Panel `/orchard/map`:**
+  - Kế thừa bố cục Side Panel thống nhất của `#64` (gom `Boundary`, `Zones`, `Rows`, và chế độ/lớp **`Positions` (`Vị trí cây`)** vào 1 Side Panel duy nhất trong `MapEditorComponent`, không tách panel/table dưới map).
+  - Trong Side Panel `/orchard/map` (chế độ `positions`), Chủ vườn thao tác trực tiếp **trên bối cảnh bản đồ thực**:
+    1. Chọn Phân vùng & Luống cây (qua selector trong panel hoặc click trực tiếp luống/vị trí trên map / nút `Quản lý vị trí cây` từ panel Luống) để xem danh sách & marker vị trí cây của luống (`PlantPositions_GetPositions`).
+    2. **Cấu hình vị trí cây (`UC-036`):** chọn `Generate` (sinh mới khi chưa có cây) hoặc `Append` (bổ sung khi đã có vị trí), nhập số lượng `1..500`, bấm Xem trước (`PlantPositions_PreviewPositions`) để thấy marker xem trước trên bản đồ, và Xác nhận (`PlantPositions_ConfigurePositions` kèm `layoutSnapshotToken`).
+    3. **Chỉnh tọa độ từng vị trí (`UC-036`):** chọn vị trí -> kéo marker trên bản đồ hoặc nhập Kinh độ/Vĩ độ trong panel -> Lưu (`PlantPositions_CorrectPositionCoordinates` kèm `rowVersion`, `409` reload recovery).
+    4. **Đăng ký cây vào vị trí (`UC-037`):** chế độ `AllEmptyInRow` hoặc `SelectedPositions` (`1..500`, hỗ trợ click chọn các vị trí trống trực tiếp trên map hoặc checkbox trong panel), chọn Giống, Ngày trồng (`<= hôm nay` giờ VN), Trạng thái ban đầu + lý do/ngày hiệu lực nếu kết thúc, Ghi chú, xử lý `409 Plant.OccupiedPositionsConfirmationRequired` (dialog) & `409 Plant.PositionRequiresReplacement` (chuyển sang thay thế ở vị trí), và hiện tóm tắt `201` ngay trong panel + làm mới marker trên map.
+    5. **Lịch sử vị trí & Trồng thay thế (`UC-043` / `UC-040`):** chọn vị trí trên map hoặc danh sách để xem lịch sử các đời cây ở vị trí và form `Thay thế cây` (kèm `PlantOpenTasksDialog` cho `409 Plant.OpenTasksNotConfirmed`).
+  - Route `/orchard/plants/register` và `/orchard/plants/positions/:positionId` được đổi thành route điều hướng bảo vệ `OrchardOwner` sang `/orchard/map?mode=positions` thông qua ý định tạm trong bộ nhớ (`OrchardMapDeepLinkService`), **xóa bỏ hai trang tách rời `PlantRegister` & `PlantPositionHistory`**.
+  - Trang `/orchard/plants` (`PlantWorkspace`) **bỏ phần `Inspect row positions` trùng lặp**, giữ lại tìm kiếm/danh sách cây toàn vườn và `/orchard/plants/:id` (`PlantDetail`); các nút/link đăng ký cây & lịch sử vị trí trỏ vào `/orchard/map?mode=positions`.
+- **`A2` — Nhấn nút `Hủy` (`Cancel`) ở Side Panel sẽ đóng panel (kèm hỏi xác nhận nếu đang dirty):**
+  - Áp dụng đồng nhất cho nút `Hủy` tại `[editor-footer]` ở tất cả các panel (`Ranh giới`, `Phân vùng`, `Luống cây`, `Vị trí cây / Cấu hình / Chỉnh tọa độ / Đăng ký cây / Thay thế cây`):
+    - **Chưa sửa gì / sạch (`!isCurrentPanelDirty()`):** hủy trạng thái đang chỉnh/thao tác con và **đóng panel ngay** (`isPanelOpen.set(false)`), không bật popup xác nhận.
+    - **Đang có thay đổi chưa lưu (`isCurrentPanelDirty() === true`):** bật dialog `workspace-discard-dialog`; nếu bấm `Đồng ý`, hủy bản nháp **và đóng panel (`isPanelOpen.set(false)`)**; nếu bấm `Hủy` trên dialog, giữ nguyên bản nháp và giữ panel mở.
+- **`A3` — Nền mã nguồn:**
+  - Kết hợp `origin/develop` (`2757a90`) với toàn bộ thay đổi Side Panel thống nhất & bảng màu `#64` trên nhánh tính năng riêng `feat/issue-71-map-positions-plant-panel`. Không chỉnh `openapi/openapi.json` hay code sinh `src/app/core/api/**`.
+- **Acceptance Criteria bổ sung (`AC-P01..AC-P05`):**
+  - `[ ] AC-P01`: Không còn trang riêng `PlantRegister` / `PlantPositionHistory` hay khối `Inspect row positions` ở `/orchard/plants`; các link/route cũ chuyển sạch vào `/orchard/map?mode=positions` qua `OrchardMapDeepLinkService`.
+  - `[ ] AC-P02`: Toàn bộ `UC-036`, `UC-037`, `UC-043`, `UC-040` hoạt động đầy đủ trong Side Panel & OpenLayers layer `positions` của `/orchard/map` với bảo vệ `sessionEpoch`/`orchardId`/concurrency/ProblemDetails + `traceId`.
+  - `[ ] AC-P03`: Nhấn `Hủy` ở panel đóng panel ngay khi sạch, và hỏi `workspace-discard-dialog` trước khi hủy + đóng panel khi dirty ở mọi chế độ (`boundary`, `zones`, `rows`, `positions`).
+  - `[ ] AC-P04`: Dual-lane Vitest (`jsdom` + `ChromiumHeadless`), `format:check`, `lint` (`0`w), `build` (`0`w, budget `<= 950 kB`), `api:check` (`0 DRIFT`), `check:licenses`, `test:scripts`, `check:site-identity`, `vi.json` (`0` duplicate keys) và causal mutations đều PASS.
+  - `[ ] AC-P05`: Kiểm chứng trình duyệt Chrome thật trên UI tiếng Việt cho quy trình vị trí cây, đăng ký cây vào vị trí, chuyển hướng từ `/orchard/plants`, và nhấn nút `Hủy` đóng panel (sạch & dirty).
 - Baseline: `develop` tại `1c699a7c221bf53e0eae97fa2e00f938f7d034c8` (PR13). UC033/034 issue11 đã nghiệm thu/merge PR12; UC035 issue14 đã nghiệm thu/merge PR18 `1ebd3f278d95e657949b39d6b7082ab0ee45c717`, issue14 CLOSED COMPLETED. Không hồi tố hoặc mở lại hai issue này. Giới hạn nghiệm thu recovery issue10 không đổi bởi issue15.
 - Thay hướng sửa riêng trang Zone trong `feat-orchard-boundary-zones-fe/DELTA-map-first.md` bằng workspace thống nhất; giữ các yêu cầu map-first, màu layer/legend/vertices còn phù hợp. Không thay các quy tắc nghiệp vụ/geometry/auth/concurrency của SPEC nguồn.
 

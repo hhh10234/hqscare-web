@@ -158,8 +158,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
     );
 
     expect(createBoundaryBtn).toBeTruthy();
-    expect(createBoundaryBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(createBoundaryBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(createBoundaryBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(createBoundaryBtn.classList.contains('min-w-[49px]')).toBe(false);
     expect(createBoundaryBtn.textContent?.trim()).toContain('Tạo ranh giới');
 
     expect(editBtn).toBeNull();
@@ -187,8 +187,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
 
     expect(createBoundaryBtn).toBeNull();
     expect(editBtn).toBeTruthy();
-    expect(editBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(editBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(editBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(editBtn.classList.contains('min-w-[49px]')).toBe(false);
     expect(editBtn.textContent?.trim()).toContain('Chỉnh sửa ranh giới');
 
     editBtn.click();
@@ -349,7 +349,7 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
     );
   });
 
-  it('AC-W07 touch target regression: should apply min-h-[49px] min-w-[49px] to all presenter interactive buttons across view, edit, and recovery states', () => {
+  it('Issue #64 compact presenter sizing: should omit 49px touch-target overrides from panel action buttons across view, edit, and recovery states', () => {
     // 1. View mode - unconfigured: create boundary button
     hostComponent.isConfigured.set(false);
     hostComponent.isEditing.set(false);
@@ -359,8 +359,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
       '[data-testid="boundary-create-boundary-btn"]',
     );
     expect(createBoundaryBtn).toBeTruthy();
-    expect(createBoundaryBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(createBoundaryBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(createBoundaryBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(createBoundaryBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     // 2. View mode - configured: edit button
     hostComponent.isConfigured.set(true);
@@ -371,8 +371,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
       '[data-testid="boundary-start-edit-btn"]',
     );
     expect(editBtn).toBeTruthy();
-    expect(editBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(editBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(editBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(editBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     // 3. Edit mode: cancel and save buttons
     hostComponent.isEditing.set(true);
@@ -384,11 +384,11 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
     );
     const saveBtn = hostFixture.nativeElement.querySelector('[data-testid="boundary-save-btn"]');
     expect(cancelBtn).toBeTruthy();
-    expect(cancelBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(cancelBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(cancelBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(cancelBtn.classList.contains('min-w-[49px]')).toBe(false);
     expect(saveBtn).toBeTruthy();
-    expect(saveBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(saveBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(saveBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(saveBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     // 4. Conflict state reload button
     hostComponent.saveState.set('CONFLICT_409');
@@ -398,8 +398,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
       'p-message[severity="warn"] button',
     );
     expect(conflictReloadBtn).toBeTruthy();
-    expect(conflictReloadBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(conflictReloadBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(conflictReloadBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(conflictReloadBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     // 5. Unknown outcome state reload button
     hostComponent.saveState.set('UNKNOWN_OUTCOME_LOCKED');
@@ -409,8 +409,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
       'p-message[severity="error"] button',
     );
     expect(unknownReloadBtn).toBeTruthy();
-    expect(unknownReloadBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(unknownReloadBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(unknownReloadBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(unknownReloadBtn.classList.contains('min-w-[49px]')).toBe(false);
   });
 
   it('should display Create Zone button when configured, hasNoZones is true, and emit createZone', () => {
@@ -425,8 +425,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
       '[data-testid="boundary-create-zone-btn"]',
     );
     expect(createBtn).toBeTruthy();
-    expect(createBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(createBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(createBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(createBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     createBtn.click();
     hostFixture.detectChanges();
@@ -444,8 +444,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
 
     const addBtn = hostFixture.nativeElement.querySelector('[data-testid="boundary-add-zone-btn"]');
     expect(addBtn).toBeTruthy();
-    expect(addBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(addBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(addBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(addBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     addBtn.click();
     hostFixture.detectChanges();

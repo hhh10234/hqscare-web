@@ -85,6 +85,11 @@ export class GeometryErrorFormatPipe implements PipeTransform {
         key: 'Exterior ring must contain at least 3 distinct vertices before closing.',
       };
     }
+    if (error === 'Exterior ring must not self-intersect.') {
+      return {
+        key: 'Exterior ring must not self-intersect.',
+      };
+    }
     if (
       error === 'Exterior ring must not be empty.' ||
       error === 'Linear ring must be a non-empty array of coordinates.'
@@ -167,6 +172,12 @@ export class GeometryErrorFormatPipe implements PipeTransform {
     if (inner === 'Hole ring must contain at least 3 distinct vertices before closing.') {
       return {
         key: 'Hole #{{ringIndex}} must contain at least 3 distinct vertices before closing.',
+        params: { ringIndex },
+      };
+    }
+    if (inner === 'Hole ring must not self-intersect.') {
+      return {
+        key: 'Hole #{{ringIndex}} must not self-intersect.',
         params: { ringIndex },
       };
     }

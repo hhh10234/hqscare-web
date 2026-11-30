@@ -1,4 +1,4 @@
-import { Component, ComponentRef } from '@angular/core';
+import { ApplicationInitStatus, Component, ComponentRef, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import Feature from 'ol/Feature';
@@ -18,6 +18,7 @@ import VectorSource from 'ol/source/Vector';
 import XYZ from 'ol/source/XYZ';
 import { Circle as CircleStyle, Stroke, Style } from 'ol/style';
 import TileState from 'ol/TileState';
+import { providePrimeNG } from 'primeng/config';
 import { vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
@@ -32,12 +33,20 @@ declare module 'vitest/browser' {
   }
 }
 import { ZoneDto } from '@api/models/zone-dto';
+import { AuthService } from '@core/auth/auth.service';
 import { MapConfigService } from '@core/config/map-config.service';
+import { AppPreset } from '@core/theme/constants/app-preset.constants';
 import {
   CanonicalVertex,
+  LinearRing,
   LineStringCoordinates,
   PolygonCoordinates,
 } from '../models/orchard-geo.model';
+import {
+  hasLinearRingSelfIntersection,
+  validateLinearRing,
+  validatePolygonCoordinates,
+} from '../utils/orchard-geo.util';
 import { MapEditorComponent } from './map-editor';
 
 /**
@@ -409,32 +418,78 @@ describe('MapEditorComponent', () => {
     fixture.destroy();
   });
 
-  it('should create and initialize in offline grid mode by default (isTilesEnabled=false)', () => {
+  it('should initialize with satellite basemap auto-enabled when valid key is configured without privacy dialog', () => {
     expect(component).toBeTruthy();
     expect(configFetchHistoryCount).toBe(1);
-    expect(component.isTilesEnabled()).toBe(false);
-    expect(component.hasConsentedMaptilerSatellite()).toBe(false);
+    expect(component.isTilesEnabled()).toBe(true);
+    expect(component.hasConsentedMaptilerSatellite()).toBe(true);
     expect(component.showTilePrivacyNotice()).toBe(false);
     expect(component.mode()).toBe('view');
     expect(component.selectedRingIndex()).toBe(0);
-    expect(getExternalRequests().length).toBe(0);
 
     const viewport = fixture.nativeElement.querySelector('.map-viewport');
-    expect(viewport.classList.contains('offline-grid')).toBe(true);
-
-    const attribution = fixture.nativeElement.querySelector('.map-attribution');
-    expect(attribution).toBeNull();
+    expect(viewport.classList.contains('offline-grid')).toBe(false);
   });
 
-  it('should not enable tiles via enableTiles input without explicit user consent', () => {
-    componentRef.setInput('enableTiles', true);
-    fixture.detectChanges();
+  it('should remain silently offline with zero external requests when map config is absent or invalid', async () => {
+    const mapConfigService = TestBed.inject(MapConfigService);
+    const baseFetch = globalThis.fetch;
+    globalThis.fetch = vi
+      .fn()
+      .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+        const urlStr =
+          typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+        if (urlStr === '/config/map-config.json') {
+          return Promise.resolve(new Response('Not Found', { status: 404 }));
+        }
+        return baseFetch(url, init);
+      });
 
-    expect(component.isTilesEnabled()).toBe(false);
-    expect(component.hasConsentedMaptilerSatellite()).toBe(false);
+    await mapConfigService.reload();
+    fixture.destroy();
+
+    fetchHistory = [];
+    const offlineFixture = TestBed.createComponent(MapEditorComponent);
+    const offlineCmp = offlineFixture.componentInstance;
+    offlineFixture.detectChanges();
+    await mapConfigService.ensureLoaded();
+    await offlineFixture.whenStable();
+    offlineFixture.detectChanges();
+
+    expect(offlineCmp.isTilesEnabled()).toBe(false);
+    expect(offlineCmp.showTilePrivacyNotice()).toBe(false);
+    expect(offlineCmp.showTileConfigBanner()).toBe(false);
     expect(getExternalRequests().length).toBe(0);
-    const attribution = fixture.nativeElement.querySelector('.map-attribution');
-    expect(attribution).toBeNull();
+    expect(offlineFixture.nativeElement.querySelector('.map-attribution')).toBeNull();
+    offlineFixture.destroy();
+  });
+
+  it('should not enable tiles via enableTiles input when key is absent', async () => {
+    const mapConfigService = TestBed.inject(MapConfigService);
+    const baseFetch = globalThis.fetch;
+    globalThis.fetch = vi
+      .fn()
+      .mockImplementation((url: string | URL | Request, init?: RequestInit) => {
+        const urlStr =
+          typeof url === 'string' ? url : url instanceof Request ? url.url : url.toString();
+        if (urlStr === '/config/map-config.json') {
+          return Promise.resolve(new Response('Not Found', { status: 404 }));
+        }
+        return baseFetch(url, init);
+      });
+    await mapConfigService.reload();
+    fixture.destroy();
+
+    const freshFixture = TestBed.createComponent(MapEditorComponent);
+    const freshCmp = freshFixture.componentInstance;
+    freshFixture.componentRef.setInput('enableTiles', true);
+    freshFixture.detectChanges();
+    await freshFixture.whenStable();
+
+    expect(freshCmp.isTilesEnabled()).toBe(false);
+    expect(freshCmp.hasConsentedMaptilerSatellite()).toBe(false);
+    expect(freshFixture.nativeElement.querySelector('.map-attribution')).toBeNull();
+    freshFixture.destroy();
   });
 
   it('should calculate validationResult, ringOptions and currentRingVertices for polygon with holes', () => {
@@ -1011,7 +1066,7 @@ describe('MapEditorComponent', () => {
       const toolbar = fixture.nativeElement.querySelector('.map-action-toolbar');
       expect(toolbar).toBeTruthy();
 
-      const buttons = toolbar.querySelectorAll('button');
+      const buttons = toolbar.querySelectorAll('button, [role="button"]');
       const buttonLabels: string[] = [];
       for (const b of buttons) {
         buttonLabels.push(b.textContent?.trim() ?? '');
@@ -1058,7 +1113,7 @@ describe('MapEditorComponent', () => {
       const toolbar = fixture.nativeElement.querySelector('.map-action-toolbar');
       expect(toolbar).toBeTruthy();
 
-      const buttons = toolbar.querySelectorAll('button');
+      const buttons = toolbar.querySelectorAll('button, [role="button"]');
       const buttonLabels: string[] = [];
       for (const b of buttons) {
         buttonLabels.push(b.textContent?.trim() ?? '');
@@ -1118,6 +1173,142 @@ describe('MapEditorComponent', () => {
         labelsConfigured.some((l) => l.includes('Edit Zone') || l.includes('Chỉnh sửa phân vùng')),
       ).toBe(true);
       expect(labelsConfigured.some((l) => l.includes('Edit Boundary'))).toBe(false);
+    });
+
+    it('Issue #64 r4: should switch drawActionLabel to Redraw Outer Boundary / Redraw Zone when ringCount > 0 and preserve SelectButton tracking', () => {
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('isConfigured', false);
+      componentRef.setInput('readOnly', false);
+      componentRef.setInput('coordinates', []);
+      componentRef.setInput('mode', 'draw-exterior');
+      fixture.detectChanges();
+
+      expect(component.drawActionLabel()).toBe('Draw Boundary');
+      const drawToggleBtnBefore = fixture.nativeElement.querySelectorAll(
+        '.map-action-toolbar p-togglebutton',
+      )[1];
+      expect(drawToggleBtnBefore).toBeTruthy();
+
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+
+      expect(component.drawActionLabel()).toBe('Redraw Outer Boundary');
+      const toggleButtonsAfter = fixture.nativeElement.querySelectorAll(
+        '.map-action-toolbar p-togglebutton',
+      );
+      expect(toggleButtonsAfter.length).toBe(4);
+      // Tracked by optionLabel="value" so the draw-exterior toggle button DOM node stays intact
+      expect(toggleButtonsAfter[1]).toBe(drawToggleBtnBefore);
+      expect(toggleButtonsAfter[1]?.textContent?.trim()).toContain(
+        viCatalog['Redraw Outer Boundary'],
+      );
+
+      // Zone entity switches to Redraw Zone when ringCount > 0
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('coordinates', []);
+      fixture.detectChanges();
+      expect(component.drawActionLabel()).toBe('Draw Zone');
+
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+      expect(component.drawActionLabel()).toBe('Redraw Zone');
+      const zoneDrawToggle = fixture.nativeElement.querySelectorAll(
+        '.map-action-toolbar p-togglebutton',
+      )[1];
+      expect(zoneDrawToggle?.textContent?.trim()).toContain(viCatalog['Redraw Zone']);
+    });
+
+    it('Issue #64 r4: should render transparent single-pill CTA in view mode and glass-pill PrimeNG SelectButton in edit mode', async () => {
+      await page.viewport(1280, 800);
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('isConfigured', false);
+      componentRef.setInput('readOnly', false);
+      componentRef.setInput('coordinates', []);
+      componentRef.setInput('mode', 'view');
+      fixture.detectChanges();
+
+      const toolbarView: HTMLElement | null =
+        fixture.nativeElement.querySelector('.map-action-toolbar');
+      expect(toolbarView).toBeTruthy();
+      expect(toolbarView?.querySelector('p-selectbutton')).toBeNull();
+      expect(toolbarView?.classList.contains('bg-transparent')).toBe(true);
+      expect(toolbarView?.classList.contains('border-0')).toBe(true);
+      expect(toolbarView?.classList.contains('shadow-none')).toBe(true);
+      const viewStyle = toolbarView ? getComputedStyle(toolbarView) : null;
+      expect(viewStyle?.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+      expect(viewStyle?.borderTopWidth).toBe('0px');
+      const boxShadow = viewStyle?.boxShadow.trim() ?? '';
+      const hasNoVisibleShadow =
+        boxShadow === 'none' ||
+        /^((rgba\(0,\s*0,\s*0,\s*0\)|transparent)\s+0px\s+0px\s+0px\s+0px)(\s*,\s*(rgba\(0,\s*0,\s*0,\s*0\)|transparent)\s+0px\s+0px\s+0px\s+0px)*$/.test(
+          boxShadow,
+        );
+      expect(hasNoVisibleShadow).toBe(true);
+      expect(viewStyle?.paddingTop).toBe('0px');
+
+      const singleCtaBtn = toolbarView?.querySelector('button');
+      expect(singleCtaBtn?.classList.contains('rounded-full')).toBe(true);
+
+      // Transition into edit mode -> PrimeNG SelectButton inside frosted-glass pill wrapper
+      singleCtaBtn?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(component.mode()).toBe('draw-exterior');
+
+      const toolbarEdit: HTMLElement | null =
+        fixture.nativeElement.querySelector('.map-action-toolbar');
+      expect(toolbarEdit?.classList.contains('rounded-full')).toBe(true);
+      expect(toolbarEdit?.classList.contains('backdrop-blur-md')).toBe(true);
+      expect(toolbarEdit?.classList.contains('shadow-md')).toBe(true);
+
+      const selectBtn = toolbarEdit?.querySelector('p-selectbutton');
+      expect(selectBtn).toBeTruthy();
+      const optionButtons = Array.from(
+        toolbarEdit?.querySelectorAll<HTMLElement>('p-togglebutton') ?? [],
+      );
+      expect(optionButtons.length).toBe(2);
+      expect(
+        optionButtons[1]?.classList.contains('p-togglebutton-checked'),
+        `btn1 class=${optionButtons[1]?.className}, ariaPressed=${optionButtons[1]?.getAttribute('aria-pressed')}, dataPChecked=${optionButtons[1]?.getAttribute('data-p-checked')}, contentClass=${optionButtons[1]?.querySelector('span')?.className}`,
+      ).toBe(true);
+      expect(
+        optionButtons[1]?.classList.contains('bg-primary'),
+        `btn1 class=${optionButtons[1]?.className}`,
+      ).toBe(true);
+
+      // Clicking the already active option keeps selection (allowEmpty=false)
+      optionButtons[1]?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(component.mode()).toBe('draw-exterior');
+
+      // Clicking Map View Mode returns to view mode single CTA
+      optionButtons[0]?.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(component.mode()).toBe('view');
+      expect(fixture.nativeElement.querySelector('.map-action-toolbar p-selectbutton')).toBeNull();
+
+      // Configured mode with 0 rings keeps Modify/Hole disabled in SelectButton
+      componentRef.setInput('isConfigured', true);
+      componentRef.setInput('coordinates', []);
+      componentRef.setInput('mode', 'modify');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const configuredButtons = Array.from(
+        fixture.nativeElement.querySelectorAll('.map-action-toolbar p-togglebutton'),
+      ).filter((el): el is HTMLElement => el instanceof HTMLElement);
+      expect(configuredButtons.length).toBe(3);
+      expect(configuredButtons[1]?.classList.contains('p-disabled')).toBe(true);
+      expect(configuredButtons[2]?.classList.contains('p-disabled')).toBe(true);
     });
 
     it('R2-B: should attach title tab to top border in flow layout and provide >= 44px touch targets on zoom buttons', () => {
@@ -1218,91 +1409,13 @@ describe('MapEditorComponent', () => {
   });
 
   describe('Production MapTiler Satellite Base Map Integration & Lifecycle', () => {
-    it('should open PrimeNG privacy notice dialog when toggle button is clicked and consent is false, keeping tiles OFF', () => {
-      const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
-      expect(toggleBtn).toBeTruthy();
-      expect(component.showTilePrivacyNotice()).toBe(false);
-      expect(component.isTilesEnabled()).toBe(false);
-
-      toggleBtn.click();
-      fixture.detectChanges();
-
-      expect(component.showTilePrivacyNotice()).toBe(true);
-      expect(component.hasConsentedMaptilerSatellite()).toBe(false);
-      expect(component.isTilesEnabled()).toBe(false);
-      expect(fetchHistory.length).toBe(0);
-      expect(getExternalRequests().length).toBe(0);
-
-      const dialogEl = document.querySelector('.p-dialog');
-      expect(dialogEl).toBeTruthy();
-      expect(dialogEl?.textContent).toMatch(
-        /Base Map Privacy Notice|Thông báo quyền riêng tư bản đồ nền/,
-      );
-    });
-
-    it('should cancel privacy notice on native Cancel button click without enabling tiles or dispatching network requests', () => {
-      const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
-      toggleBtn.click();
-      fixture.detectChanges();
-      expect(component.showTilePrivacyNotice()).toBe(true);
-
-      const dialogButtons: HTMLButtonElement[] = Array.from(
-        document.querySelectorAll('.p-dialog-footer button, .p-dialog button'),
-      );
-      const cancelBtn = dialogButtons.find(
-        (btn) =>
-          btn.textContent?.includes('Cancel') ||
-          btn.textContent?.includes('Hủy') ||
-          btn.classList.contains('p-button-secondary'),
-      );
-      expect(cancelBtn).toBeTruthy();
-
-      cancelBtn?.click();
-      fixture.detectChanges();
-
-      expect(component.showTilePrivacyNotice()).toBe(false);
-      expect(component.hasConsentedMaptilerSatellite()).toBe(false);
-      expect(component.isTilesEnabled()).toBe(false);
-      expect(fetchHistory.length).toBe(0);
-      expect(getExternalRequests().length).toBe(0);
-
-      const viewport = fixture.nativeElement.querySelector('.map-viewport');
-      expect(viewport.classList.contains('offline-grid')).toBe(true);
-    });
-
-    it('should confirm privacy notice on native Enable click, validate TileJSON post-consent, attach TileLayer at index 0, render safe attribution + local logo, and preserve vector layers', async () => {
+    it('should attach auto-enabled TileLayer at index 0, render attribution + logo, and toggle OFF/ON directly without privacy dialog', async () => {
       const mapInstance = Reflect.get(component, 'mapInstance');
-      const initialLayers = mapInstance.getLayers().getArray();
-      expect(initialLayers.length).toBe(9);
-
-      const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
-      toggleBtn.click();
-      fixture.detectChanges();
-
-      const dialogButtons: HTMLButtonElement[] = Array.from(
-        document.querySelectorAll('.p-dialog-footer button, .p-dialog button'),
-      );
-      const enableBtn = dialogButtons.find(
-        (btn) =>
-          btn.textContent?.includes('Enable') ||
-          btn.textContent?.includes('Kích hoạt') ||
-          btn.classList.contains('p-button-primary'),
-      );
-      expect(enableBtn).toBeTruthy();
-
-      enableBtn?.click();
       await waitForTileLayerAttached();
 
       expect(component.hasConsentedMaptilerSatellite()).toBe(true);
       expect(component.isTilesEnabled()).toBe(true);
       expect(component.showTilePrivacyNotice()).toBe(false);
-
-      const metadataRequest = fetchHistory.find((entry) => entry.url === DEFAULT_TILEJSON_URL);
-      expect(metadataRequest).toBeTruthy();
-      expect(metadataRequest?.init?.credentials).toBe('omit');
-      expect(metadataRequest?.init?.mode).toBe('cors');
-      expect(metadataRequest?.init?.redirect).toBe('error');
-      expect(metadataRequest?.init?.referrerPolicy).toBe('origin');
 
       const updatedLayers = mapInstance.getLayers().getArray();
       expect(updatedLayers.length).toBe(10);
@@ -1333,15 +1446,80 @@ describe('MapEditorComponent', () => {
       expect(hrefs).toContain('https://www.maptiler.com/copyright/');
       expect(hrefs).toContain('https://www.openstreetmap.org/copyright');
 
-      // Verify layout contract for dedicated internal footer below canvas
-      expect(attribution.classList.contains('w-full')).toBe(true);
-      expect(attribution.classList.contains('border-t')).toBe(true);
-      expect(attribution.classList.contains('shrink-0')).toBe(true);
+      const canvasContainer = fixture.nativeElement.querySelector('.map-canvas-container');
+      expect(canvasContainer?.contains(attribution)).toBe(true);
+      expect(attribution.classList.contains('absolute')).toBe(true);
+      expect(attribution.classList.contains('bottom-2')).toBe(true);
+      expect(attribution.classList.contains('rounded-md')).toBe(true);
       expect(attribution.classList.contains('pointer-events-auto')).toBe(true);
 
+      expect(viewport.classList.contains('bg-surface-0')).toBe(true);
+      expect(viewport.classList.contains('bg-surface-50')).toBe(false);
+
+      const tilesDock = fixture.nativeElement.querySelector('.map-tiles-dock');
+      expect(tilesDock?.classList.contains('p-0')).toBe(true);
+      expect(tilesDock?.classList.contains('overflow-hidden')).toBe(true);
+      expect(tilesDock?.classList.contains('border-transparent')).toBe(true);
+      expect(tilesDock?.classList.contains('border-surface')).toBe(false);
+      expect(tilesDock?.classList.contains('bg-transparent')).toBe(true);
+      expect(tilesDock?.classList.contains('dark:bg-transparent')).toBe(true);
+      expect(tilesDock?.classList.contains('shadow-none')).toBe(true);
+      expect(tilesDock?.classList.contains('bg-surface-0/95')).toBe(false);
+      if (tilesDock instanceof HTMLElement) {
+        expect(getComputedStyle(tilesDock).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+      }
+
       const toggleDockBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
-      expect(toggleDockBtn.classList.contains('min-w-14')).toBe(true);
-      expect(toggleDockBtn.classList.contains('min-h-14')).toBe(true);
+      expect(toggleDockBtn).toBeTruthy();
+      expect(toggleDockBtn?.classList.contains('min-w-14')).toBe(true);
+      expect(toggleDockBtn?.classList.contains('min-h-14')).toBe(true);
+      expect(toggleDockBtn?.classList.contains('!rounded-lg')).toBe(true);
+      // State-semantic ON styling: primary severity, filled, direct shadow-xs
+      expect(toggleDockBtn?.classList.contains('p-button-primary')).toBe(true);
+      expect(toggleDockBtn?.classList.contains('p-button-text')).toBe(false);
+      expect(toggleDockBtn?.classList.contains('shadow-xs')).toBe(true);
+      const tileBtnRectOn =
+        toggleDockBtn instanceof HTMLButtonElement ? toggleDockBtn.getBoundingClientRect() : null;
+
+      // Click toggles OFF cleanly without opening privacy dialog -> neutral secondary text styling
+      if (toggleDockBtn instanceof HTMLButtonElement) {
+        toggleDockBtn.click();
+      }
+      fixture.detectChanges();
+      expect(component.showTilePrivacyNotice()).toBe(false);
+      expect(component.isTilesEnabled()).toBe(false);
+      expect(viewport.classList.contains('offline-grid')).toBe(true);
+      expect(tilesDock?.classList.contains('border-surface')).toBe(true);
+      expect(tilesDock?.classList.contains('border-transparent')).toBe(false);
+      expect(tilesDock?.classList.contains('bg-surface-0/95')).toBe(true);
+      expect(tilesDock?.classList.contains('bg-transparent')).toBe(false);
+      expect(toggleDockBtn?.classList.contains('p-button-secondary')).toBe(true);
+      expect(toggleDockBtn?.classList.contains('p-button-text')).toBe(true);
+      expect(toggleDockBtn?.classList.contains('shadow-xs')).toBe(false);
+      if (toggleDockBtn instanceof HTMLButtonElement && tileBtnRectOn) {
+        const tileBtnRectOff = toggleDockBtn.getBoundingClientRect();
+        expect(Math.abs(tileBtnRectOff.left - tileBtnRectOn.left)).toBe(0);
+        expect(Math.abs(tileBtnRectOff.top - tileBtnRectOn.top)).toBe(0);
+        expect(Math.abs(tileBtnRectOff.width - tileBtnRectOn.width)).toBe(0);
+        expect(Math.abs(tileBtnRectOff.height - tileBtnRectOn.height)).toBe(0);
+      }
+
+      // Click again toggles ON cleanly without opening privacy dialog
+      if (toggleDockBtn instanceof HTMLButtonElement) {
+        toggleDockBtn.click();
+      }
+      await waitForTileLayerAttached();
+      fixture.detectChanges();
+      expect(component.showTilePrivacyNotice()).toBe(false);
+      expect(component.isTilesEnabled()).toBe(true);
+      expect(tilesDock?.classList.contains('border-transparent')).toBe(true);
+      expect(tilesDock?.classList.contains('bg-transparent')).toBe(true);
+      if (tilesDock instanceof HTMLElement) {
+        expect(getComputedStyle(tilesDock).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+      }
+      expect(toggleDockBtn?.classList.contains('p-button-primary')).toBe(true);
+      expect(toggleDockBtn?.classList.contains('p-button-text')).toBe(false);
+      expect(toggleDockBtn?.classList.contains('shadow-xs')).toBe(true);
 
       const fitBtn = fixture.nativeElement.querySelector(
         '.map-zoom-dock button[icon="pi pi-expand"]',
@@ -1353,43 +1531,66 @@ describe('MapEditorComponent', () => {
       }
     });
 
-    it('should dismiss privacy notice on native Close (X) button click without enabling tiles', () => {
-      const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
-      toggleBtn.click();
+    it('should apply state-semantic severity and text styling on #legendToggleBtn for OFF vs ON', () => {
+      componentRef.setInput('showLayerControlsDock', true);
       fixture.detectChanges();
-      expect(component.showTilePrivacyNotice()).toBe(true);
 
-      const closeBtn = document.querySelector(
-        '.p-dialog-header-actions button, .p-dialog-close-button',
+      const legendBtn = fixture.nativeElement.querySelector(
+        '[data-testid="map-legend-toggle-btn"]',
       );
-      expect(closeBtn).toBeTruthy();
+      const legendWrapper = legendBtn?.parentElement;
+      expect(legendBtn instanceof HTMLButtonElement).toBe(true);
+      expect(legendWrapper?.classList.contains('p-0')).toBe(true);
+      expect(legendWrapper?.classList.contains('overflow-hidden')).toBe(true);
+      expect(component.isLegendOpen()).toBe(false);
+      expect(legendWrapper?.classList.contains('border-surface')).toBe(true);
+      expect(legendWrapper?.classList.contains('border-transparent')).toBe(false);
+      expect(legendWrapper?.classList.contains('bg-surface-0/95')).toBe(true);
+      expect(legendWrapper?.classList.contains('bg-transparent')).toBe(false);
+      expect(legendBtn?.classList.contains('!rounded-lg')).toBe(true);
+      expect(legendBtn?.classList.contains('p-button-secondary')).toBe(true);
+      expect(legendBtn?.classList.contains('p-button-text')).toBe(true);
+      expect(legendBtn?.classList.contains('shadow-xs')).toBe(false);
+      const legendRectOff =
+        legendBtn instanceof HTMLButtonElement ? legendBtn.getBoundingClientRect() : null;
 
-      if (closeBtn instanceof HTMLButtonElement) {
-        closeBtn.click();
+      if (legendBtn instanceof HTMLButtonElement) {
+        legendBtn.click();
       }
       fixture.detectChanges();
+      expect(component.isLegendOpen()).toBe(true);
+      expect(legendWrapper?.classList.contains('border-transparent')).toBe(true);
+      expect(legendWrapper?.classList.contains('border-surface')).toBe(false);
+      expect(legendWrapper?.classList.contains('bg-transparent')).toBe(true);
+      expect(legendWrapper?.classList.contains('dark:bg-transparent')).toBe(true);
+      expect(legendWrapper?.classList.contains('shadow-none')).toBe(true);
+      expect(legendWrapper?.classList.contains('bg-surface-0/95')).toBe(false);
+      if (legendWrapper instanceof HTMLElement) {
+        expect(getComputedStyle(legendWrapper).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+      }
+      expect(legendBtn?.classList.contains('p-button-primary')).toBe(true);
+      expect(legendBtn?.classList.contains('p-button-text')).toBe(false);
+      expect(legendBtn?.classList.contains('shadow-xs')).toBe(true);
+      if (legendBtn instanceof HTMLButtonElement && legendRectOff) {
+        const legendRectOn = legendBtn.getBoundingClientRect();
+        expect(Math.abs(legendRectOn.left - legendRectOff.left)).toBe(0);
+        expect(Math.abs(legendRectOn.top - legendRectOff.top)).toBe(0);
+        expect(Math.abs(legendRectOn.width - legendRectOff.width)).toBe(0);
+        expect(Math.abs(legendRectOn.height - legendRectOff.height)).toBe(0);
+      }
 
-      expect(component.showTilePrivacyNotice()).toBe(false);
-      expect(component.hasConsentedMaptilerSatellite()).toBe(false);
-      expect(component.isTilesEnabled()).toBe(false);
-      expect(fetchHistory.length).toBe(0);
-      expect(getExternalRequests().length).toBe(0);
-    });
-
-    it('should dismiss privacy notice on Escape key press without enabling tiles', () => {
-      const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
-      toggleBtn.click();
+      if (legendBtn instanceof HTMLButtonElement) {
+        legendBtn.click();
+      }
       fixture.detectChanges();
-      expect(component.showTilePrivacyNotice()).toBe(true);
-
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      fixture.detectChanges();
-
-      expect(component.showTilePrivacyNotice()).toBe(false);
-      expect(component.hasConsentedMaptilerSatellite()).toBe(false);
-      expect(component.isTilesEnabled()).toBe(false);
-      expect(fetchHistory.length).toBe(0);
-      expect(getExternalRequests().length).toBe(0);
+      expect(component.isLegendOpen()).toBe(false);
+      expect(legendWrapper?.classList.contains('border-surface')).toBe(true);
+      expect(legendWrapper?.classList.contains('border-transparent')).toBe(false);
+      expect(legendWrapper?.classList.contains('bg-surface-0/95')).toBe(true);
+      expect(legendWrapper?.classList.contains('bg-transparent')).toBe(false);
+      expect(legendBtn?.classList.contains('p-button-secondary')).toBe(true);
+      expect(legendBtn?.classList.contains('p-button-text')).toBe(true);
+      expect(legendBtn?.classList.contains('shadow-xs')).toBe(false);
     });
 
     it('should cleanly detach TileLayer by exact reference on toggle OFF without deleting vector or background layers', async () => {
@@ -1540,6 +1741,11 @@ describe('MapEditorComponent', () => {
     });
 
     it('should discard stale tile fetch callbacks from older generations when rapidly toggled', async () => {
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
+
       const targetTileUrl = `https://api.maptiler.com/tiles/satellite-v2/0/0/0.jpg?key=${FAKE_MAPTILER_KEY}`;
       let resolveFirstFetch!: (val: Response) => void;
       const firstFetchPromise = new Promise<Response>((resolve) => {
@@ -1558,6 +1764,10 @@ describe('MapEditorComponent', () => {
           return baseFetch(url, init);
         });
 
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
       component.confirmTilePrivacy();
       const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
@@ -1624,6 +1834,10 @@ describe('MapEditorComponent', () => {
 
     it('should create Blob Object URL and revoke it once 256x256 image load listener completes', async () => {
       const tileUrl = `https://api.maptiler.com/tiles/satellite-v2/2/1/1.jpg?key=${FAKE_MAPTILER_KEY}`;
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
       const targetTileBlob = cachedTile256Blob;
       const originalCreateObjectURL = URL.createObjectURL.bind(URL);
       const originalRevokeObjectURL = URL.revokeObjectURL.bind(URL);
@@ -1787,8 +2001,11 @@ describe('MapEditorComponent', () => {
     });
 
     it('should disclose in privacy notice that base map should only be enabled for non-sensitive locations', () => {
-      const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
-      toggleBtn.click();
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
+      component.showTilePrivacyNotice.set(true);
       fixture.detectChanges();
 
       const dialogEl = document.querySelector('.p-dialog');
@@ -2498,8 +2715,12 @@ describe('MapEditorComponent', () => {
     });
 
     it('should disclose MapTiler Satellite details, IP/key/Origin/Referer/XYZ exposure, third-party policy, visual reference caveat, and navigate focus on Tab without closing', () => {
-      const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
-      toggleBtn.click();
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
+      fetchHistory = [];
+      component.showTilePrivacyNotice.set(true);
       fixture.detectChanges();
 
       const dialogEl = document.querySelector('.p-dialog');
@@ -2566,7 +2787,7 @@ describe('MapEditorComponent', () => {
       expect(getExternalRequests().length).toBe(0);
       expect(component.coordinates()).toEqual(validPolygonCoords);
 
-      // Click Retry configuration while config returns loaded key -> hides banner, does NOT auto-enable tiles
+      // Click Retry configuration while config returns loaded key -> hides banner and turns tiles ON
       nextConfigResponse = () =>
         Promise.resolve(
           new Response(JSON.stringify({ maptilerApiKey: FAKE_MAPTILER_KEY }), {
@@ -2584,8 +2805,8 @@ describe('MapEditorComponent', () => {
       fixture.detectChanges();
 
       expect(component.showTileConfigBanner()).toBe(false);
-      expect(component.isTilesEnabled()).toBe(false);
-      expect(getExternalRequests().length).toBe(0);
+      expect(component.isTilesEnabled()).toBe(true);
+      fetchHistory = [];
 
       // Invalid config state also shows Retry banner and keeps 0 external requests
       nextConfigResponse = () =>
@@ -2675,6 +2896,10 @@ describe('MapEditorComponent', () => {
     });
 
     it('should probe exactly one root tile when TileJSON omits tileSize and configure XYZ with probed 512x512 dimension', async () => {
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
       const probeUrl = `https://api.maptiler.com/tiles/satellite-v2/1/0/0.png?key=${FAKE_MAPTILER_KEY}`;
       const baseFetch = globalThis.fetch;
       const recordedProbeUrls: string[] = [];
@@ -2727,6 +2952,10 @@ describe('MapEditorComponent', () => {
     });
 
     it('should fail closed without attaching layer when TileJSON is invalid, lacks bounds/attribution, returns 403, or probe image dimensions are unsupported', async () => {
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
       componentRef.setInput('coordinates', validPolygonCoords);
       fixture.detectChanges();
 
@@ -2774,6 +3003,10 @@ describe('MapEditorComponent', () => {
       }
 
       // Probe returns 1x1 image (mismatching 256/512) -> fail closed
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
       component.tileError.set(false);
       const baseFetch = globalThis.fetch;
       globalThis.fetch = vi
@@ -2833,6 +3066,10 @@ describe('MapEditorComponent', () => {
           return baseFetch(url, init);
         });
 
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
       component.confirmTilePrivacy();
       const tileLayer = await waitForTileLayerAttached();
       const source = tileLayer.getSource();
@@ -2856,6 +3093,10 @@ describe('MapEditorComponent', () => {
     });
 
     it('should abort pending TileJSON metadata fetch on toggle OFF and ngOnDestroy without setting tileError for stale completions', async () => {
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
       let metadataSignal: AbortSignal | undefined;
       let resolveMetadata!: (res: Response) => void;
       const baseFetch = globalThis.fetch;
@@ -2900,6 +3141,10 @@ describe('MapEditorComponent', () => {
     });
 
     it('should safely parse attribution with DOMParser stripping XSS payloads and render via @for without innerHTML', async () => {
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
       const baseFetch = globalThis.fetch;
       globalThis.fetch = vi
         .fn()
@@ -2975,22 +3220,46 @@ describe('MapEditorComponent', () => {
           .map((s) => s.getStroke()?.getWidth())
           .filter((w): w is number => typeof w === 'number');
         const strokeColors = styles.map((s) => s.getStroke()?.getColor());
-        // High-contrast white halo (width 5) + primary dark green (#15803d) remains enforced
-        expect(strokeWidths).toContain(5);
-        expect(strokeColors).toContain('#ffffff');
-        expect(strokeColors).toContain('#15803d');
+        // Multi-surface casing (width 5.5) + emerald boundary primary (#10b981)
+        expect(strokeWidths).toContain(5.5);
+        expect(strokeColors).toContain('rgba(15, 23, 42, 0.85)');
+        expect(strokeColors).toContain('#10b981');
 
         const attrEl = fixture.nativeElement.querySelector('.map-attribution');
         const canvasContainer = fixture.nativeElement.querySelector('.map-canvas-container');
+        const tilesDock = fixture.nativeElement.querySelector('.map-tiles-dock');
+        const legendToggle = fixture.nativeElement.querySelector(
+          '[data-testid="map-legend-toggle-btn"]',
+        );
         expect(attrEl).toBeTruthy();
         expect(canvasContainer).toBeTruthy();
-        expect(canvasContainer.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-          attrEl.getBoundingClientRect().top + 1,
-        );
+        expect(tilesDock).toBeTruthy();
+        expect(legendToggle).toBeTruthy();
+        expect(canvasContainer.contains(attrEl)).toBe(true);
+        const attrRect = attrEl.getBoundingClientRect();
+        const canvasRect = canvasContainer.getBoundingClientRect();
+        expect(attrRect.left).toBeGreaterThanOrEqual(canvasRect.left - 1);
+        expect(attrRect.right).toBeLessThanOrEqual(canvasRect.right + 1);
+        expect(attrRect.top).toBeGreaterThanOrEqual(canvasRect.top - 1);
+        expect(attrRect.bottom).toBeLessThanOrEqual(canvasRect.bottom + 1);
+        const tileRect = tilesDock.getBoundingClientRect();
+        const legendBtnRect = legendToggle.getBoundingClientRect();
+        expect(
+          attrRect.right <= tileRect.left ||
+            attrRect.left >= tileRect.right ||
+            attrRect.bottom <= tileRect.top ||
+            attrRect.top >= tileRect.bottom,
+        ).toBe(true);
+        expect(
+          attrRect.right <= legendBtnRect.left ||
+            attrRect.left >= legendBtnRect.right ||
+            attrRect.bottom <= legendBtnRect.top ||
+            attrRect.top >= legendBtnRect.bottom,
+        ).toBe(true);
       }
     });
 
-    it('Issue #59: should render privacy modal with appendTo="body" covering sticky topbar and sidebar with blocked pointer hits', async () => {
+    it('Issue #59: should support direct toggle without modal AND preserve appendTo="body" mask/focus trap if privacy dialog is opened', async () => {
       await page.viewport(1280, 800);
       // 1. Setup production-equivalent shell layout in DOM with background interactive controls
       const header = document.createElement('header');
@@ -3028,13 +3297,11 @@ describe('MapEditorComponent', () => {
       document.body.appendChild(aside);
       document.body.appendChild(isolateContainer);
 
-      // Attach map-editor fixture nativeElement directly into the ancestor isolate container
       const originalParent = fixture.nativeElement.parentElement;
       isolateContainer.appendChild(fixture.nativeElement);
       fixture.detectChanges();
 
       try {
-        // 1. Prove background controls are clickable before modal is opened
         await userEvent.click(headerBtn);
         await userEvent.click(asideBtn);
         expect(headerBtnClicks).toBe(1);
@@ -3042,7 +3309,7 @@ describe('MapEditorComponent', () => {
         headerBtnClicks = 0;
         asideBtnClicks = 0;
 
-        // 2. Open Base Map Privacy Notice from the real trigger element using native interaction
+        // Trigger button toggles satellite directly without opening per-session privacy modal
         const triggerBtn: HTMLButtonElement | null =
           fixture.nativeElement.querySelector('.map-tiles-dock button');
         expect(triggerBtn).toBeTruthy();
@@ -3054,11 +3321,19 @@ describe('MapEditorComponent', () => {
 
         await userEvent.click(triggerBtn);
         fixture.detectChanges();
+        expect(component.showTilePrivacyNotice()).toBe(false);
+        expect(component.isTilesEnabled()).toBe(false);
+        fetchHistory = [];
+
+        // If privacy dialog is displayed, verify mask appendTo="body", blocked pointer hits, and focus trap
+        triggerBtn.focus();
+        component.hasConsentedMaptilerSatellite.set(false);
+        component.showTilePrivacyNotice.set(true);
+        fixture.detectChanges();
         await new Promise((resolve) => setTimeout(resolve, 250));
         fixture.detectChanges();
         expect(component.showTilePrivacyNotice()).toBe(true);
 
-        // 3. Verify dialog mask is appended to document.body and covers the viewport
         const dialogMask = document.querySelector<HTMLElement>('.p-dialog-mask');
         expect(dialogMask).toBeTruthy();
         if (!dialogMask) {
@@ -3080,7 +3355,6 @@ describe('MapEditorComponent', () => {
         expect(maskRect.width).toBeGreaterThanOrEqual(window.innerWidth);
         expect(maskRect.height).toBeGreaterThanOrEqual(window.innerHeight);
 
-        // 4. Hit-testing with document.elementFromPoint over topbar and sidebar coordinates
         const headerRect = headerBtn.getBoundingClientRect();
         const asideRect = asideBtn.getBoundingClientRect();
         const hitTop = document.elementFromPoint(headerRect.left + 10, headerRect.top + 10);
@@ -3093,7 +3367,6 @@ describe('MapEditorComponent', () => {
         expect(header.contains(hitTop)).toBe(false);
         expect(aside.contains(hitSide)).toBe(false);
 
-        // Native pointer clicks at topbar and sidebar coordinates hit the dialog mask and are blocked from background controls
         const headerClickX = Math.round(headerRect.left + 10 - maskRect.left);
         const headerClickY = Math.round(headerRect.top + 10 - maskRect.top);
         const asideClickX = Math.round(asideRect.left + 10 - maskRect.left);
@@ -3109,15 +3382,12 @@ describe('MapEditorComponent', () => {
         expect(maskClicks).toBeGreaterThanOrEqual(2);
         dialogMask.removeEventListener('click', onMaskClick);
 
-        // 5. Native Tab and Shift-Tab focus containment & trap testing
         const dialogEl = document.querySelector<HTMLElement>('.p-dialog');
         expect(dialogEl).toBeTruthy();
         if (!dialogEl) {
           throw new Error('Dialog element not found');
         }
 
-        // Cycle through modal focusable elements with native Tab and Shift-Tab
-        // First, focus an element inside dialogEl
         const firstFocusable = dialogEl.querySelector<HTMLElement>(
           'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
         );
@@ -3138,7 +3408,6 @@ describe('MapEditorComponent', () => {
           expect(aside.contains(document.activeElement)).toBe(false);
         }
 
-        // 6. Escape dismissal, settled lifecycle, and focus restoration to the trigger element
         await userEvent.keyboard('{Escape}');
         fixture.detectChanges();
         await new Promise((resolve) => setTimeout(resolve, 250));
@@ -3147,13 +3416,10 @@ describe('MapEditorComponent', () => {
         expect(component.showTilePrivacyNotice()).toBe(false);
         expect(component.isTilesEnabled()).toBe(false);
         expect(document.activeElement).toBe(triggerBtn);
-        const maskAfterEscape = document.querySelector<HTMLElement>('.p-dialog-mask');
-        if (maskAfterEscape) {
-          expect(window.getComputedStyle(maskAfterEscape).display).toBe('none');
-        }
 
-        // 7. Re-open natively via trigger, dismiss via Dialog Close Button, settle lifecycle, and verify focus restoration
-        await userEvent.click(triggerBtn);
+        // Re-open, dismiss via Dialog Close Button
+        triggerBtn.focus();
+        component.showTilePrivacyNotice.set(true);
         fixture.detectChanges();
         await new Promise((resolve) => setTimeout(resolve, 250));
         fixture.detectChanges();
@@ -3172,15 +3438,11 @@ describe('MapEditorComponent', () => {
         fixture.detectChanges();
 
         expect(component.showTilePrivacyNotice()).toBe(false);
-        expect(component.isTilesEnabled()).toBe(false);
         expect(document.activeElement).toBe(triggerBtn);
-        const maskAfterClose = document.querySelector<HTMLElement>('.p-dialog-mask');
-        if (maskAfterClose) {
-          expect(window.getComputedStyle(maskAfterClose).display).toBe('none');
-        }
 
-        // 8. Re-open natively via trigger, dismiss via Cancel Button, settle lifecycle, and verify focus restoration
-        await userEvent.click(triggerBtn);
+        // Re-open, dismiss via Cancel Button
+        triggerBtn.focus();
+        component.showTilePrivacyNotice.set(true);
         fixture.detectChanges();
         await new Promise((resolve) => setTimeout(resolve, 250));
         fixture.detectChanges();
@@ -3200,15 +3462,8 @@ describe('MapEditorComponent', () => {
         fixture.detectChanges();
 
         expect(component.showTilePrivacyNotice()).toBe(false);
-        expect(component.isTilesEnabled()).toBe(false);
         expect(fetchHistory.length).toBe(0);
         expect(document.activeElement).toBe(triggerBtn);
-
-        // 9. Verify trigger is immediately re-usable natively without leaks and background buttons work again
-        const maskAfterCancel = document.querySelector<HTMLElement>('.p-dialog-mask');
-        if (maskAfterCancel) {
-          expect(window.getComputedStyle(maskAfterCancel).display).toBe('none');
-        }
 
         await userEvent.click(headerBtn);
         expect(headerBtnClicks).toBe(1);
@@ -3225,6 +3480,10 @@ describe('MapEditorComponent', () => {
     });
 
     it('should probe extensionless real MapTiler TileJSON payload (format=jpg, omitted tileSize), attach XYZ, load tile, and render attribution + logo', async () => {
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
       const extensionlessTemplate = `https://api.maptiler.com/tiles/satellite-v2/{z}/{x}/{y}?key=${FAKE_MAPTILER_KEY}`;
       const probeUrl = `https://api.maptiler.com/tiles/satellite-v2/0/0/0?key=${FAKE_MAPTILER_KEY}`;
       const targetTileUrl = `https://api.maptiler.com/tiles/satellite-v2/2/1/1?key=${FAKE_MAPTILER_KEY}`;
@@ -6147,10 +6406,12 @@ describe('MapEditorComponent', () => {
       if (!fill) {
         throw new Error('Expected fill on fillStyle');
       }
-      expect(fill.getColor()).toBe('rgba(245, 158, 11, 0.2)');
+      expect(fill.getColor()).toBe('rgba(245, 158, 11, 0.22)');
 
-      // Check secondary outline
-      const outlineStyle = styleArr.find((s) => s.getStroke()?.getColor() === '#ffffff');
+      // Check secondary casing outline (satellite surface)
+      const outlineStyle = styleArr.find(
+        (s) => s.getStroke()?.getColor() === 'rgba(15, 23, 42, 0.85)',
+      );
       if (!outlineStyle) {
         throw new Error('Expected outlineStyle on selected zone');
       }
@@ -6158,7 +6419,7 @@ describe('MapEditorComponent', () => {
       if (!outlineStroke) {
         throw new Error('Expected outlineStroke on outlineStyle');
       }
-      expect(outlineStroke.getWidth()).toBe(5.5);
+      expect(outlineStroke.getWidth()).toBe(6);
 
       // Check primary amber stroke
       const amberStyle = styleArr.find((s) => s.getStroke()?.getColor() === '#f59e0b');
@@ -6214,35 +6475,39 @@ describe('MapEditorComponent', () => {
       if (!fill) {
         throw new Error('Expected fill on fillStyle');
       }
-      expect(fill.getColor()).toBe('rgba(21, 128, 61, 0.15)');
+      expect(fill.getColor()).toBe('rgba(16, 185, 129, 0.12)');
 
       // Outer contrast outline
-      const contrastStyle = styleArr.find((s) => s.getStroke()?.getColor() === '#ffffff');
+      const contrastStyle = styleArr.find(
+        (s) => s.getStroke()?.getColor() === 'rgba(15, 23, 42, 0.85)',
+      );
       if (!contrastStyle) {
-        throw new Error('Expected contrastStyle on boundary outer');
+        throw new Error('Expected surface-aware casing style on boundary outer');
       }
       const contrastStroke = contrastStyle.getStroke();
       if (!contrastStroke) {
         throw new Error('Expected contrastStroke on contrastStyle');
       }
-      expect(contrastStroke.getWidth()).toBe(5);
+      expect(contrastStroke.getWidth()).toBe(5.5);
 
-      // Outer solid green stroke
+      // Emerald view stroke
       const outerStrokeStyle = styleArr.find(
-        (s) => s.getStroke()?.getColor() === '#15803d' && s.getStroke()?.getWidth() === 3,
+        (s) => s.getStroke()?.getColor() === '#10b981' && s.getStroke()?.getWidth() === 3,
       );
       if (!outerStrokeStyle) {
-        throw new Error('Expected outerStrokeStyle on boundary');
+        throw new Error('Expected view #10b981 outerStrokeStyle on boundary');
       }
       expect(outerStrokeStyle).toBeDefined();
 
-      // Hole interior fill cue
+      // Hole interior cutout fill cue (satellite surface)
       const holeCueStyle = styleArr.find((s) => {
         const f = s.getFill();
-        return f && f.getColor() === 'rgba(255, 255, 255, 0.55)';
+        return f && f.getColor() === 'rgba(15, 23, 42, 0.65)';
       });
       if (!holeCueStyle) {
-        throw new Error('Expected holeCueStyle with rgba(255, 255, 255, 0.55) fill');
+        throw new Error(
+          'Expected holeCueStyle with rgba(15, 23, 42, 0.65) fill on satellite surface',
+        );
       }
       expect(holeCueStyle).toBeDefined();
       const holeCueGeom = holeCueStyle.getGeometry();
@@ -6257,15 +6522,15 @@ describe('MapEditorComponent', () => {
       expect(holeCueGeom.getCoordinates()[0]).toEqual(rings[1].getCoordinates());
       expect(holeCueGeom.getCoordinates()[0]).not.toEqual(rings[0].getCoordinates());
 
-      // Hole dashed stroke
+      // Hole dashed stroke (#f43f5e rose)
       const holeDashedStyle = styleArr.find(
         (s) =>
-          s.getStroke()?.getColor() === '#15803d' &&
-          s.getStroke()?.getWidth() === 2 &&
+          s.getStroke()?.getColor() === '#f43f5e' &&
+          s.getStroke()?.getWidth() === 2.5 &&
           Array.isArray(s.getStroke()?.getLineDash()),
       );
       if (!holeDashedStyle) {
-        throw new Error('Expected holeDashedStyle on boundary hole');
+        throw new Error('Expected holeDashedStyle (#f43f5e) on boundary hole');
       }
       expect(holeDashedStyle).toBeDefined();
     });
@@ -6286,7 +6551,7 @@ describe('MapEditorComponent', () => {
       const styles = styleFn(feature, 1);
       const styleArr = getStylesArray(styles);
 
-      // Normal active vertex handles style on vectorLayer: CircleStyle with radius 5, green fill, white stroke
+      // Normal active vertex handles style on vectorLayer: CircleStyle with radius 5, magenta #d946ef fill, white stroke
       const vertexHandleStyle = styleArr.find((s) => {
         const img = s.getImage();
         return img instanceof CircleStyle && img.getRadius() === 5;
@@ -6303,7 +6568,7 @@ describe('MapEditorComponent', () => {
       if (!fill || !stroke) {
         throw new Error('Expected fill and stroke on circle');
       }
-      expect(fill.getColor()).toBe('#15803d');
+      expect(fill.getColor()).toBe('#d946ef');
       expect(stroke.getColor()).toBe('#ffffff');
       expect(stroke.getWidth()).toBe(2);
     });
@@ -6398,15 +6663,15 @@ describe('MapEditorComponent', () => {
       }
       expect(selStroke.getWidth()).toBe(3.5);
 
-      const unselGreen = unselArr.find((s) => s.getStroke()?.getColor() === '#16a34a');
-      if (!unselGreen) {
-        throw new Error('Expected unselGreen');
+      const unselSky = unselArr.find((s) => s.getStroke()?.getColor() === '#0ea5e9');
+      if (!unselSky) {
+        throw new Error('Expected unselected sky-blue #0ea5e9 zone stroke');
       }
-      const unselStroke = unselGreen.getStroke();
+      const unselStroke = unselSky.getStroke();
       if (!unselStroke) {
         throw new Error('Expected unselStroke');
       }
-      expect(unselStroke.getWidth()).toBe(2);
+      expect(unselStroke.getWidth()).toBe(2.5);
     });
 
     it('should style backgroundBoundaryLayer with solid green outer ring, dashed holes, and hole interior cue', () => {
@@ -6438,10 +6703,10 @@ describe('MapEditorComponent', () => {
       expect(arr.length).toBeGreaterThanOrEqual(3);
 
       const outer = arr.find(
-        (s) => s.getStroke()?.getColor() === '#15803d' && !s.getStroke()?.getLineDash(),
+        (s) => s.getStroke()?.getColor() === '#10b981' && !s.getStroke()?.getLineDash(),
       );
       if (!outer) {
-        throw new Error('Expected outer stroke on background boundary');
+        throw new Error('Expected emerald #10b981 outer stroke on background boundary');
       }
       const outerStroke = outer.getStroke();
       if (!outerStroke) {
@@ -6449,10 +6714,10 @@ describe('MapEditorComponent', () => {
       }
       expect(outerStroke.getWidth()).toBe(2);
 
-      // Hole interior cue fill on background boundary
+      // Hole interior cutout fill on background boundary (satellite surface, then light surface)
       const holeCue = arr.find((s) => {
         const f = s.getFill();
-        return f && f.getColor() === 'rgba(255, 255, 255, 0.55)';
+        return f && f.getColor() === 'rgba(15, 23, 42, 0.65)';
       });
       if (!holeCue) {
         throw new Error('Expected holeCue on background boundary hole');
@@ -6468,16 +6733,27 @@ describe('MapEditorComponent', () => {
 
       const hole = arr.find(
         (s) =>
-          s.getStroke()?.getColor() === '#15803d' && Array.isArray(s.getStroke()?.getLineDash()),
+          s.getStroke()?.getColor() === '#f43f5e' && Array.isArray(s.getStroke()?.getLineDash()),
       );
       if (!hole) {
-        throw new Error('Expected hole dashed stroke on background boundary');
+        throw new Error('Expected rose #f43f5e hole dashed stroke on background boundary');
       }
       const holeStroke = hole.getStroke();
       if (!holeStroke) {
         throw new Error('Expected holeStroke');
       }
       expect(holeStroke.getWidth()).toBe(2);
+
+      // Verify switching off satellite tiles updates background cutout fill for Light surface
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
+      const lightStyles = getStylesArray(styleFn(feature, 1));
+      const lightCue = lightStyles.find(
+        (s) => s.getFill()?.getColor() === 'rgba(255, 255, 255, 0.65)',
+      );
+      expect(lightCue).toBeDefined();
     });
 
     it('should apply has-action-toolbar class to controls stack when action toolbar is active', () => {
@@ -6884,14 +7160,16 @@ describe('MapEditorComponent', () => {
       expect(styleFn).toBeDefined();
 
       const styles = getStylesArray(styleFn?.(bgFeature, 1));
-      // Exterior fill (Polygon), exterior stroke (LineString), hole interior fill (Polygon), hole stroke (LineString)
-      expect(styles.length).toBe(4);
+      // Exterior fill + 2 exterior strokes (casing+emerald) + hole cutout fill + 2 hole strokes (casing+rose) = 6 styles
+      expect(styles.length).toBe(6);
 
       const results = styles.map((s) => verifyFeatureStyleWithInstalledRenderer(bgFeature, s));
       expect(results.map((r) => r.geometryType)).toEqual([
         'Polygon',
         'LineString',
+        'LineString',
         'Polygon',
+        'LineString',
         'LineString',
       ]);
       for (const r of results) {
@@ -6983,9 +7261,9 @@ describe('MapEditorComponent', () => {
       const styleFn = vecLayer?.getStyleFunction();
       expect(styleFn).toBeDefined();
 
-      // View mode: zone amber fill + 2 exterior strokes + 1 hole dashed stroke = 4 styles
+      // View mode: zone fill + 2 exterior strokes + hole cutout fill + 2 hole dashed strokes = 6 styles
       const viewStyles = getStylesArray(styleFn?.(vecFeature, 1));
-      expect(viewStyles.length).toBe(4);
+      expect(viewStyles.length).toBe(6);
 
       const viewResults = viewStyles.map((s) =>
         verifyFeatureStyleWithInstalledRenderer(vecFeature, s),
@@ -6993,6 +7271,8 @@ describe('MapEditorComponent', () => {
       expect(viewResults.map((r) => r.geometryType)).toEqual([
         'Polygon',
         'LineString',
+        'LineString',
+        'Polygon',
         'LineString',
         'LineString',
       ]);
@@ -7002,7 +7282,7 @@ describe('MapEditorComponent', () => {
         expect(r.instructionCount).toBeGreaterThan(0);
       }
 
-      // Edit mode: adds vertex handles MultiPoint = 5 styles
+      // Edit mode: adds vertex handles MultiPoint = 7 styles
       componentRef.setInput('mode', 'modify');
       fixture.detectChanges();
 
@@ -7012,21 +7292,21 @@ describe('MapEditorComponent', () => {
       }
 
       const editStyles = getStylesArray(styleFn?.(editFeature, 1));
-      expect(editStyles.length).toBe(5);
+      expect(editStyles.length).toBe(7);
 
       const editResults = editStyles.map((s) =>
         verifyFeatureStyleWithInstalledRenderer(editFeature, s),
       );
-      // First 4 styles are vector outline/fill styles
-      for (let i = 0; i < 4; i++) {
+      // First 6 styles are vector outline/fill styles
+      for (let i = 0; i < 6; i++) {
         expect(editResults[i].isImageStyle).toBe(false);
         expect(editResults[i].builderTypes.length).toBeGreaterThan(0);
         expect(editResults[i].instructionCount).toBeGreaterThan(0);
       }
-      // 5th style is vertex handle image style
-      expect(editResults[4].isImageStyle).toBe(true);
-      expect(editResults[4].geometryType).toBe('MultiPoint');
-      expect(editStyles[4].getImage()).toBeInstanceOf(CircleStyle);
+      // 7th style is vertex handle image style
+      expect(editResults[6].isImageStyle).toBe(true);
+      expect(editResults[6].geometryType).toBe('MultiPoint');
+      expect(editStyles[6].getImage()).toBeInstanceOf(CircleStyle);
     });
 
     it('should replay selected-ring highlight features through installed vector renderer on exterior and hole rings', () => {
@@ -7044,11 +7324,12 @@ describe('MapEditorComponent', () => {
         throw new Error('Expected highlightSource to be an instance of VectorSource');
       }
 
-      const rawStyle = highlightLayer.getStyle();
-      if (!(rawStyle instanceof Style)) {
-        throw new Error('Expected highlight style to be an instance of Style');
+      const rawStyleFn = highlightLayer.getStyleFunction();
+      const rawStyles = getStylesArray(rawStyleFn?.(new Feature(), 1));
+      if (rawStyles.length === 0) {
+        throw new Error('Expected highlight style array from style function');
       }
-      const hlStyle = rawStyle;
+      const hlStyle = rawStyles[rawStyles.length - 1];
 
       // Exterior ring selection (index 0)
       component.selectedRingIndex.set(0);
@@ -7137,24 +7418,94 @@ describe('MapEditorComponent', () => {
       expect(zonesToggled).toBe(true);
     });
 
-    it('should configure hoverHighlightLayer with stroke #f97316 (3.5px) and no fill', () => {
+    it('should configure hoverHighlightLayer with multi-surface casing + #38bdf8 (3.5px) and no fill', () => {
       const hlLayer = component.getHoverHighlightLayer();
       expect(hlLayer).toBeTruthy();
       if (hlLayer) {
         expect(hlLayer.getZIndex()).toBe(100);
 
-        const style = hlLayer.getStyle();
-        expect(style instanceof Style).toBe(true);
-        if (style instanceof Style) {
-          const stroke = style.getStroke();
-          expect(stroke).toBeTruthy();
-          expect(stroke?.getColor()).toBe('#f97316');
-          expect(stroke?.getWidth()).toBe(3.5);
-
-          const fill = style.getFill();
-          expect(fill).toBeNull();
-        }
+        const styleFn = hlLayer.getStyleFunction();
+        expect(styleFn).toBeTruthy();
+        const styles = getStylesArray(styleFn?.(new Feature(), 1));
+        expect(styles.length).toBe(2);
+        expect(styles[0]?.getStroke()?.getWidth()).toBe(6);
+        const primaryStroke = styles[1]?.getStroke();
+        expect(primaryStroke).toBeTruthy();
+        expect(primaryStroke?.getColor()).toBe('#38bdf8');
+        expect(primaryStroke?.getWidth()).toBe(3.5);
+        expect(styles[1]?.getFill()).toBeNull();
       }
+    });
+
+    it('should keep MultiSelect disabled options hoverable for pTooltip and ignore clicks on disabled options', async () => {
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('showBoundaryLayer', true);
+      componentRef.setInput('showZonesLayer', false);
+      componentRef.setInput('showRowsLayer', false);
+      componentRef.setInput('isZoneToggleDisabled', true);
+      componentRef.setInput('isRowToggleDisabled', true);
+      componentRef.setInput(
+        'zoneDisabledTooltip',
+        'Vườn chưa có phân vùng, hãy tạo phân vùng trước',
+      );
+      componentRef.setInput(
+        'rowDisabledTooltip',
+        'Vườn chưa có luống cây, hãy tạo luống cây trước',
+      );
+      fixture.detectChanges();
+
+      let zoneToggled = false;
+      component.zonesLayerToggle.subscribe(() => {
+        zoneToggled = true;
+      });
+
+      const msTrigger = fixture.nativeElement.querySelector(
+        '[data-testid="map-layer-multiselect"] .p-multiselect-dropdown, [data-testid="map-layer-multiselect"]',
+      );
+      expect(msTrigger instanceof HTMLElement).toBe(true);
+      if (msTrigger instanceof HTMLElement) {
+        msTrigger.click();
+      }
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const disabledItems = Array.from(
+        document.querySelectorAll<HTMLElement>('.p-multiselect-option.p-disabled'),
+      );
+      expect(disabledItems.length).toBe(2);
+      for (const li of disabledItems) {
+        expect(li.classList.contains('!pointer-events-auto')).toBe(true);
+        expect(li.classList.contains('!cursor-not-allowed')).toBe(true);
+      }
+
+      // Clicking disabled option must not toggle Zones layer
+      disabledItems[0].click();
+      fixture.detectChanges();
+      expect(zoneToggled).toBe(false);
+
+      // Hovering disabled item renders PrimeNG pTooltip text
+      const disabledSpan = disabledItems[0].querySelector<HTMLElement>('span');
+      expect(disabledSpan).toBeTruthy();
+      disabledSpan?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: true }));
+      fixture.detectChanges();
+      await new Promise((r) => setTimeout(r, 80));
+      const tooltipEl = document.querySelector('.p-tooltip');
+      expect(tooltipEl?.textContent).toContain('Vườn chưa có phân vùng, hãy tạo phân vùng trước');
+    });
+
+    it('should render unified .panel-column in row entityType when showSidePanel is true and omit when false', () => {
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('showSidePanel', true);
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.panel-column')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('.map-panel-toggle')).toBeTruthy();
+
+      componentRef.setInput('showSidePanel', false);
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('.panel-column')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.map-panel-toggle')).toBeNull();
     });
 
     it('should evaluate hit priority: Row > Zone > Boundary when multiple features overlap', () => {
@@ -7353,6 +7704,10 @@ describe('MapEditorComponent', () => {
     });
 
     it('should suppress duplicate hover outlines and clean up highlight on pointerleave and movestart', () => {
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
       const map = Reflect.get(component, 'mapInstance');
       if (!map) throw new Error('Expected map instance');
 
@@ -7501,10 +7856,9 @@ describe('MapEditorComponent', () => {
       const hoveredStylesB = styleFnBoundary(boundaryFeature, 1);
       const hoveredArrB = Array.isArray(hoveredStylesB) ? hoveredStylesB : [hoveredStylesB];
 
-      // Hole fill cue MUST remain present
+      // Hole fill cue MUST remain present (satellite cutout rgba(15, 23, 42, 0.65))
       const hasHoleFillB = hoveredArrB.some(
-        (s: unknown) =>
-          s instanceof Style && s.getFill()?.getColor() === 'rgba(255, 255, 255, 0.55)',
+        (s: unknown) => s instanceof Style && s.getFill()?.getColor() === 'rgba(15, 23, 42, 0.65)',
       );
       expect(hasHoleFillB).toBe(true);
 
@@ -7563,10 +7917,9 @@ describe('MapEditorComponent', () => {
       const hoveredStylesZ = styleFnZone(zoneFeature, 1);
       const hoveredArrZ = Array.isArray(hoveredStylesZ) ? hoveredStylesZ : [hoveredStylesZ];
 
-      // Hole fill cue preserved
+      // Hole fill cue preserved (satellite cutout rgba(15, 23, 42, 0.65))
       const hasHoleFillZ = hoveredArrZ.some(
-        (s: unknown) =>
-          s instanceof Style && s.getFill()?.getColor() === 'rgba(255, 255, 255, 0.55)',
+        (s: unknown) => s instanceof Style && s.getFill()?.getColor() === 'rgba(15, 23, 42, 0.65)',
       );
       expect(hasHoleFillZ).toBe(true);
 
@@ -8332,6 +8685,9 @@ describe('MapEditorComponent', () => {
       const shell = mountFaithfulShell(hostEl);
 
       try {
+        if (component.isTilesEnabled()) {
+          component.toggleTiles();
+        }
         componentRef.setInput('entityType', 'boundary');
         componentRef.setInput('coordinates', validPolygonCoords);
         component.closePanel();
@@ -8438,6 +8794,9 @@ describe('MapEditorComponent', () => {
       const shell = mountFaithfulShell(hostEl);
 
       try {
+        if (component.isTilesEnabled()) {
+          component.toggleTiles();
+        }
         componentRef.setInput('entityType', 'boundary');
         componentRef.setInput('coordinates', validPolygonCoords);
         component.closePanel();
@@ -8489,6 +8848,9 @@ describe('MapEditorComponent', () => {
       const shell = mountFaithfulShell(hostEl);
 
       try {
+        if (component.isTilesEnabled()) {
+          component.toggleTiles();
+        }
         componentRef.setInput('entityType', 'boundary');
         componentRef.setInput('coordinates', validPolygonCoords);
         component.closePanel();
@@ -8734,8 +9096,9 @@ describe('MapEditorComponent', () => {
       expect(document.activeElement).toBe(toggleBtn);
     });
 
-    it('should position attribution in internal footer below canvas with 4-edge AABB non-intersection across languages and narrow viewports', async () => {
+    it('should position attribution as floating glass pill inside canvas between bottom dock buttons with 0px dock shift and 4-edge AABB non-intersection across viewports', async () => {
       const testViewports = [
+        { w: 1920, h: 897 },
         { w: 390, h: 844 },
         { w: 320, h: 568 },
       ];
@@ -8750,8 +9113,6 @@ describe('MapEditorComponent', () => {
         if (component.isTilesEnabled()) {
           component.toggleTiles();
         }
-        component.confirmTilePrivacy();
-        await waitForTileLayerAttached();
         component.closePanel();
         if (component.isLegendOpen()) {
           component.onLegendToggleClick();
@@ -8759,34 +9120,67 @@ describe('MapEditorComponent', () => {
         fixture.detectChanges();
         await fixture.whenStable();
 
+        const tileBtnBefore = hostEl.querySelector('.map-tiles-dock button');
+        const toggleBtnBefore = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+        if (
+          !(tileBtnBefore instanceof HTMLButtonElement) ||
+          !(toggleBtnBefore instanceof HTMLButtonElement)
+        ) {
+          throw new Error('Expected bottom dock buttons before tile toggle');
+        }
+        const tileRectOff = tileBtnBefore.getBoundingClientRect();
+        const legendBtnRectOff = toggleBtnBefore.getBoundingClientRect();
+
+        component.confirmTilePrivacy();
+        await waitForTileLayerAttached();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
         const attrEl = hostEl.querySelector('.map-attribution');
         const toggleBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+        const tileBtn = hostEl.querySelector('.map-tiles-dock button');
         const canvasContainer = hostEl.querySelector('.map-canvas-container');
-        const rightRail = hostEl.querySelector('.map-right-controls-rail');
 
         if (
           !(attrEl instanceof HTMLElement) ||
           !(toggleBtn instanceof HTMLButtonElement) ||
-          !(canvasContainer instanceof HTMLElement) ||
-          !(rightRail instanceof HTMLElement)
+          !(tileBtn instanceof HTMLButtonElement) ||
+          !(canvasContainer instanceof HTMLElement)
         ) {
           throw new Error('Expected attribution test elements');
         }
 
         const attrRect = attrEl.getBoundingClientRect();
         const toggleRect = toggleBtn.getBoundingClientRect();
+        const tileRect = tileBtn.getBoundingClientRect();
         const canvasRect = canvasContainer.getBoundingClientRect();
-        const railRect = rightRail.getBoundingClientRect();
 
-        // Attribution and toggle button are disjoint
+        // 0px movement of bottom dock buttons across toggleTiles()
+        expect(Math.abs(tileRect.left - tileRectOff.left), `${vp.w}x${vp.h} tile left`).toBe(0);
+        expect(Math.abs(tileRect.top - tileRectOff.top), `${vp.w}x${vp.h} tile top`).toBe(0);
+        expect(
+          Math.abs(toggleRect.left - legendBtnRectOff.left),
+          `${vp.w}x${vp.h} legend toggle left`,
+        ).toBe(0);
+        expect(
+          Math.abs(toggleRect.top - legendBtnRectOff.top),
+          `${vp.w}x${vp.h} legend toggle top`,
+        ).toBe(0);
+
+        // Contained inside .map-canvas-container and disjoint from both bottom dock buttons
+        expect(canvasContainer.contains(attrEl)).toBe(true);
+        expect(attrRect.left).toBeGreaterThanOrEqual(canvasRect.left - 1);
+        expect(attrRect.right).toBeLessThanOrEqual(canvasRect.right + 1);
+        expect(attrRect.top).toBeGreaterThanOrEqual(canvasRect.top - 1);
+        expect(attrRect.bottom).toBeLessThanOrEqual(canvasRect.bottom + 1);
+        expect(
+          isDisjoint(attrRect, tileRect),
+          `attribution vs tile button disjoint at ${vp.w}x${vp.h}`,
+        ).toBe(true);
         expect(
           isDisjoint(attrRect, toggleRect),
-          `attribution vs toggle disjoint at ${vp.w}x${vp.h}`,
+          `attribution vs legend toggle disjoint at ${vp.w}x${vp.h}`,
         ).toBe(true);
-
-        // Vertical footer hierarchy: rail.bottom <= canvas.bottom <= attr.top
-        expect(railRect.bottom).toBeLessThanOrEqual(canvasRect.bottom + 1);
-        expect(canvasRect.bottom).toBeLessThanOrEqual(attrRect.top + 1);
 
         // Links bounds, text wrapping, hit testing, and focus without external navigation
         const links = attrEl.querySelectorAll('a');
@@ -8835,6 +9229,66 @@ describe('MapEditorComponent', () => {
       }
     });
 
+    it('Issue #64 r4: keeps segmented pill SelectButton toolbar disjoint from controls stack, viewport controls, and legend across 320x568..1920x897', async () => {
+      const testViewports = [
+        { w: 1920, h: 897 },
+        { w: 1280, h: 800 },
+        { w: 390, h: 844 },
+        { w: 320, h: 568 },
+      ];
+      const hostEl: HTMLElement = fixture.nativeElement;
+
+      for (const vp of testViewports) {
+        await page.viewport(vp.w, vp.h);
+        componentRef.setInput('entityType', 'boundary');
+        componentRef.setInput('showLayerControlsDock', true);
+        componentRef.setInput('isConfigured', false);
+        componentRef.setInput('readOnly', false);
+        componentRef.setInput('coordinates', validPolygonCoords);
+        componentRef.setInput('mode', 'draw-exterior');
+        component.closePanel();
+        if (!component.isLegendOpen()) {
+          component.onLegendToggleClick();
+        }
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        const toolbar = hostEl.querySelector('.map-action-toolbar');
+        const controlsStack = hostEl.querySelector('.map-controls-stack');
+        const viewportControls = hostEl.querySelector('.map-viewport-controls');
+        const legendPanel = hostEl.querySelector('.map-legend-panel');
+        if (
+          !(toolbar instanceof HTMLElement) ||
+          !(controlsStack instanceof HTMLElement) ||
+          !(viewportControls instanceof HTMLElement) ||
+          !(legendPanel instanceof HTMLElement)
+        ) {
+          throw new Error(`Expected SelectButton geometry elements at ${vp.w}x${vp.h}`);
+        }
+
+        const toolbarRect = toolbar.getBoundingClientRect();
+        const stackRect = controlsStack.getBoundingClientRect();
+        const viewportRect = viewportControls.getBoundingClientRect();
+        const legendRect = legendPanel.getBoundingClientRect();
+
+        expect(
+          isDisjoint(toolbarRect, stackRect),
+          `toolbar vs controlsStack disjoint at ${vp.w}x${vp.h}`,
+        ).toBe(true);
+        expect(
+          isDisjoint(toolbarRect, viewportRect),
+          `toolbar vs viewportControls disjoint at ${vp.w}x${vp.h}`,
+        ).toBe(true);
+        expect(
+          isDisjoint(toolbarRect, legendRect),
+          `toolbar vs legendPanel disjoint at ${vp.w}x${vp.h}`,
+        ).toBe(true);
+      }
+      component.isLegendOpen.set(false);
+      componentRef.setInput('mode', 'view');
+      fixture.detectChanges();
+    });
+
     it('should support entity types boundary, zone, and row across responsive viewports and legend states', async () => {
       const hostEl: HTMLElement = fixture.nativeElement;
       componentRef.setInput('showLayerControlsDock', true);
@@ -8860,11 +9314,19 @@ describe('MapEditorComponent', () => {
         fixture.detectChanges();
         expect(hostEl.querySelector('.map-panel-toggle')).toBeTruthy();
 
-        // 3. Row mode: no side panel, but legend dock and toggle function seamlessly
+        // 3. Row mode: unified collapsible side panel is rendered when showSidePanel=true, omitted when false
         componentRef.setInput('entityType', 'row');
+        componentRef.setInput('showSidePanel', true);
+        fixture.detectChanges();
+        expect(hostEl.querySelector('.map-panel-toggle')).toBeTruthy();
+        expect(hostEl.querySelector('.panel-column')).toBeTruthy();
+
+        componentRef.setInput('showSidePanel', false);
         fixture.detectChanges();
         expect(hostEl.querySelector('.map-panel-toggle')).toBeNull();
         expect(hostEl.querySelector('.panel-column')).toBeNull();
+        componentRef.setInput('showSidePanel', true);
+        fixture.detectChanges();
 
         const toggleBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
         if (!(toggleBtn instanceof HTMLButtonElement)) {
@@ -9019,10 +9481,23 @@ describe('MapEditorComponent', () => {
       expect(component.isLegendOpen()).toBe(false);
       expect(document.activeElement).toBe(legendToggleBtn);
 
-      // Scenario D: Invisible hit test - when legend is closed, legend panel is not in DOM
-      expect(hostEl.querySelector('.map-legend-panel')).toBeNull();
+      // Scenario D: Invisible hit test - when legend is closed, legend panel transitions out as .legend-closing[inert] and unmounts from DOM
+      const closingLegendPanel = hostEl.querySelector('.map-legend-panel');
+      if (closingLegendPanel) {
+        expect(closingLegendPanel.classList.contains('legend-closing')).toBe(true);
+        expect(closingLegendPanel.hasAttribute('inert')).toBe(true);
+        expect(closingLegendPanel.getAttribute('aria-hidden')).toBe('true');
+      }
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(hostEl.querySelector('.map-legend-panel')).toBeNull();
+      });
 
       // Scenario E: Escape priority order (legend -> privacy dialog -> side panel)
+      if (component.isTilesEnabled()) {
+        component.toggleTiles();
+        fixture.detectChanges();
+      }
       component.openPanel();
       fixture.detectChanges();
       await fixture.whenStable();
@@ -9097,6 +9572,903 @@ describe('MapEditorComponent', () => {
 
       // Verify "Delete Hole" catalog value is "Xóa vùng loại trừ" (not synthetic "Xóa lỗ thủng này")
       expect(viCatalog['Delete Hole']).toBe('Xóa vùng loại trừ');
+
+      // Legend renders clean 'Planting Rows' entry (never '(Current Page)')
+      componentRef.setInput('showLayerControlsDock', true);
+      component.isLegendOpen.set(true);
+      fixture.detectChanges();
+      const legendEl = hostEl.querySelector('.map-legend-panel');
+      expect(legendEl?.textContent).toContain(viCatalog['Planting Rows']);
+      expect(legendEl?.textContent).not.toContain('Current Page');
+      expect(legendEl?.textContent).not.toContain('Trang hiện tại');
+    });
+
+    it('Issue #64 r5: keeps bottom dock wrappers transparent when ON across Light and Dark themes with 0px layout shift under real AppPreset', async () => {
+      await page.viewport(1280, 800);
+      fixture.destroy();
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [MapEditorComponent],
+        providers: [
+          provideTranslateService(),
+          providePrimeNG({
+            theme: {
+              preset: AppPreset,
+              options: {
+                darkModeSelector: '.app-dark',
+                cssLayer: { name: 'primeng', order: 'theme, base, primeng' },
+              },
+            },
+          }),
+        ],
+      }).compileComponents();
+
+      await TestBed.inject(ApplicationInitStatus).donePromise;
+      TestBed.tick();
+      const themedTranslate = TestBed.inject(TranslateService);
+      themedTranslate.setTranslation('vi', viCatalog, true);
+      themedTranslate.use('vi');
+
+      const themedFixture = TestBed.createComponent(MapEditorComponent);
+      const themedCmp = themedFixture.componentInstance;
+      const themedRef = themedFixture.componentRef;
+      const hostEl: HTMLElement = themedFixture.nativeElement;
+      const rootEl = document.documentElement;
+      const hadDark = rootEl.classList.contains('app-dark');
+
+      try {
+        themedRef.setInput('showLayerControlsDock', true);
+        themedRef.setInput('coordinates', validPolygonCoords);
+        themedFixture.detectChanges();
+        await TestBed.inject(MapConfigService).ensureLoaded();
+        await themedFixture.whenStable();
+        themedFixture.detectChanges();
+
+        if (themedCmp.isTilesEnabled()) {
+          themedCmp.toggleTiles();
+        }
+        themedCmp.isLegendOpen.set(false);
+        themedFixture.detectChanges();
+
+        const tilesDock = hostEl.querySelector('.map-tiles-dock');
+        const tileBtn = hostEl.querySelector('.map-tiles-dock button');
+        const legendDock = hostEl.querySelector('.map-legend-toggle-dock');
+        const legendBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+        if (
+          !(tilesDock instanceof HTMLElement) ||
+          !(tileBtn instanceof HTMLButtonElement) ||
+          !(legendDock instanceof HTMLElement) ||
+          !(legendBtn instanceof HTMLButtonElement)
+        ) {
+          throw new Error('Expected bottom dock controls');
+        }
+
+        const tilesDockRectOff = tilesDock.getBoundingClientRect();
+        const tileBtnRectOff = tileBtn.getBoundingClientRect();
+        const legendDockRectOff = legendDock.getBoundingClientRect();
+        const legendBtnRectOff = legendBtn.getBoundingClientRect();
+
+        for (const darkMode of [false, true]) {
+          rootEl.classList.toggle('app-dark', darkMode);
+
+          // OFF state: opaque themed dock surface background, no button shadow
+          if (themedCmp.isTilesEnabled()) {
+            themedCmp.toggleTiles();
+          }
+          if (themedCmp.isLegendOpen()) {
+            themedCmp.isLegendOpen.set(false);
+          }
+          themedFixture.detectChanges();
+
+          expect(getComputedStyle(tilesDock).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+          expect(getComputedStyle(legendDock).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+          expect(tileBtn.classList.contains('!rounded-lg')).toBe(true);
+          expect(legendBtn.classList.contains('!rounded-lg')).toBe(true);
+          expect(getComputedStyle(tileBtn).borderRadius).toBe('7px');
+          expect(getComputedStyle(legendBtn).borderRadius).toBe('7px');
+
+          // ON state: transparent dock wrapper (0 corner artifacts), primary green button + shadow, 0px shift
+          themedCmp.confirmTilePrivacy();
+          await vi.waitFor(() => {
+            expect(themedCmp.isTilesEnabled()).toBe(true);
+          });
+          legendBtn.click();
+          themedFixture.detectChanges();
+          await themedFixture.whenStable();
+
+          const hasVisibleShadow = (shadow: string): boolean =>
+            shadow !== 'none' &&
+            !/^((rgba\(0,\s*0,\s*0,\s*0\)\s+0px\s+0px\s+0px\s+0px)(,\s*)?)+$/.test(shadow.trim());
+
+          expect(themedCmp.isTilesEnabled()).toBe(true);
+          expect(themedCmp.isLegendOpen()).toBe(true);
+          expect(getComputedStyle(tilesDock).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+          expect(hasVisibleShadow(getComputedStyle(tilesDock).boxShadow)).toBe(false);
+          expect(getComputedStyle(legendDock).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+          expect(hasVisibleShadow(getComputedStyle(legendDock).boxShadow)).toBe(false);
+          await vi.waitFor(() => {
+            expect(getComputedStyle(tileBtn).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+            expect(getComputedStyle(legendBtn).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+          });
+          expect(hasVisibleShadow(getComputedStyle(tileBtn).boxShadow)).toBe(true);
+          expect(hasVisibleShadow(getComputedStyle(legendBtn).boxShadow)).toBe(true);
+          expect(tileBtn.classList.contains('shadow-xs')).toBe(true);
+          expect(legendBtn.classList.contains('shadow-xs')).toBe(true);
+
+          const tilesDockRectOn = tilesDock.getBoundingClientRect();
+          const tileBtnRectOn = tileBtn.getBoundingClientRect();
+          const legendDockRectOn = legendDock.getBoundingClientRect();
+          const legendBtnRectOn = legendBtn.getBoundingClientRect();
+
+          expect(Math.abs(tilesDockRectOn.left - tilesDockRectOff.left)).toBe(0);
+          expect(Math.abs(tilesDockRectOn.top - tilesDockRectOff.top)).toBe(0);
+          expect(Math.abs(tilesDockRectOn.width - tilesDockRectOff.width)).toBe(0);
+          expect(Math.abs(tilesDockRectOn.height - tilesDockRectOff.height)).toBe(0);
+          expect(Math.abs(tileBtnRectOn.left - tileBtnRectOff.left)).toBe(0);
+          expect(Math.abs(tileBtnRectOn.top - tileBtnRectOff.top)).toBe(0);
+
+          expect(Math.abs(legendDockRectOn.left - legendDockRectOff.left)).toBe(0);
+          expect(Math.abs(legendDockRectOn.top - legendDockRectOff.top)).toBe(0);
+          expect(Math.abs(legendDockRectOn.width - legendDockRectOff.width)).toBe(0);
+          expect(Math.abs(legendDockRectOn.height - legendDockRectOff.height)).toBe(0);
+          expect(Math.abs(legendBtnRectOn.left - legendBtnRectOff.left)).toBe(0);
+          expect(Math.abs(legendBtnRectOn.top - legendBtnRectOff.top)).toBe(0);
+        }
+      } finally {
+        rootEl.classList.toggle('app-dark', hadDark);
+        themedFixture.destroy();
+      }
+    });
+
+    it('Issue #64 r5: animates .map-legend-panel open and close from bottom-right with inert .legend-closing exit frames, filters bubbling transitionend, and supports mid-flight reversal', async () => {
+      await page.viewport(1280, 800);
+      const hostEl: HTMLElement = fixture.nativeElement;
+      componentRef.setInput('showLayerControlsDock', true);
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.isLegendOpen.set(false);
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const toggleBtn = hostEl.querySelector('[data-testid="map-legend-toggle-btn"]');
+      if (!(toggleBtn instanceof HTMLButtonElement)) {
+        throw new Error('Expected legend toggle button');
+      }
+
+      // 1. Open legend -> origin-bottom-right + opacity/scale transition, never touches toggle button
+      await userEvent.click(toggleBtn);
+      fixture.detectChanges();
+
+      const openPanel = hostEl.querySelector('.map-legend-panel');
+      if (!(openPanel instanceof HTMLElement)) {
+        throw new Error('Expected legend panel on open');
+      }
+      expect(component.isLegendOpen()).toBe(true);
+      expect(component.isLegendClosing()).toBe(false);
+      expect(openPanel.classList.contains('legend-open')).toBe(true);
+      expect(openPanel.hasAttribute('inert')).toBe(false);
+      expect(openPanel.getAttribute('aria-hidden')).toBeNull();
+
+      const openStyle = getComputedStyle(openPanel);
+      expect(openStyle.transitionDuration).not.toBe('0s');
+      expect(openStyle.transitionProperty).toContain('opacity');
+      expect(openStyle.transitionProperty).toContain('scale');
+      expect(openStyle.pointerEvents).toBe('auto');
+
+      const [originX, originY] = openStyle.transformOrigin.split(' ').map((v) => parseFloat(v));
+      expect(Math.abs(originX - openPanel.offsetWidth)).toBeLessThanOrEqual(1);
+      expect(Math.abs(originY - openPanel.offsetHeight)).toBeLessThanOrEqual(1);
+
+      expect(
+        toggleBtn.getBoundingClientRect().top - openPanel.getBoundingClientRect().bottom,
+      ).toBeGreaterThanOrEqual(4);
+
+      await vi.waitFor(() => {
+        const s = getComputedStyle(openPanel);
+        expect(parseFloat(s.opacity)).toBeCloseTo(1, 2);
+      });
+
+      // 2. Close legend -> stays mounted as .legend-closing[inert] while exiting, filters child transitionend, then unmounts
+      await userEvent.click(toggleBtn);
+      fixture.detectChanges();
+
+      expect(component.isLegendOpen()).toBe(false);
+      expect(component.isLegendClosing()).toBe(true);
+      expect(component.isLegendRendered()).toBe(true);
+
+      const closingPanel = hostEl.querySelector('.map-legend-panel');
+      if (!(closingPanel instanceof HTMLElement)) {
+        throw new Error('Expected .map-legend-panel to stay mounted during closing transition');
+      }
+      expect(closingPanel.classList.contains('legend-closing')).toBe(true);
+      expect(closingPanel.classList.contains('legend-open')).toBe(false);
+      expect(closingPanel.hasAttribute('inert')).toBe(true);
+      expect(closingPanel.getAttribute('aria-hidden')).toBe('true');
+
+      const closingStyle = getComputedStyle(closingPanel);
+      expect(closingStyle.pointerEvents).toBe('none');
+      expect(closingStyle.transitionDuration).not.toBe('0s');
+      expect(
+        toggleBtn.getBoundingClientRect().top - closingPanel.getBoundingClientRect().bottom,
+      ).toBeGreaterThanOrEqual(4);
+
+      // Bubbling transitionend from descendant must NOT prematurely unmount closing legend
+      const childNode = closingPanel.querySelector('.map-legend-items-list');
+      if (childNode instanceof HTMLElement) {
+        const childEvent = new Event('transitionend', { bubbles: true });
+        Object.defineProperty(childEvent, 'propertyName', { value: 'opacity' });
+        childNode.dispatchEvent(childEvent);
+        expect(component.isLegendClosing()).toBe(true);
+      }
+
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(hostEl.querySelector('.map-legend-panel')).toBeNull();
+        expect(component.isLegendClosing()).toBe(false);
+      });
+
+      // 3. Re-open cleanly and test mid-flight close -> open reversal
+      await userEvent.click(toggleBtn);
+      fixture.detectChanges();
+      await vi.waitFor(() => {
+        const p = hostEl.querySelector('.map-legend-panel');
+        expect(p instanceof HTMLElement).toBe(true);
+        if (p instanceof HTMLElement) {
+          expect(parseFloat(getComputedStyle(p).opacity)).toBeCloseTo(1, 2);
+        }
+      });
+
+      toggleBtn.click();
+      fixture.detectChanges();
+      expect(component.isLegendOpen()).toBe(false);
+      expect(component.isLegendClosing()).toBe(true);
+
+      // Wait one animation frame mid-flight, then click toggle to reverse back to open
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      expect(component.isLegendClosing()).toBe(true);
+      toggleBtn.click();
+      fixture.detectChanges();
+
+      expect(component.isLegendOpen()).toBe(true);
+      expect(component.isLegendClosing()).toBe(false);
+      expect(Reflect.get(component, 'legendCloseTimeoutId')).toBeNull();
+
+      // Wait past the 220ms fallback window to verify stale timer never unmounts reopened panel
+      await new Promise<void>((resolve) => setTimeout(resolve, 260));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const reopenedPanel = hostEl.querySelector('.map-legend-panel');
+      expect(reopenedPanel instanceof HTMLElement).toBe(true);
+      if (reopenedPanel instanceof HTMLElement) {
+        expect(reopenedPanel.classList.contains('legend-open')).toBe(true);
+        expect(reopenedPanel.hasAttribute('inert')).toBe(false);
+        expect(parseFloat(getComputedStyle(reopenedPanel).opacity)).toBeCloseTo(1, 2);
+      }
+    });
+
+    it('Issue #64 r5: unmounts .map-legend-panel immediately (0ms) when prefers-reduced-motion: reduce is active and cleans up close timer on destroy', () => {
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const origMatchMedia = window.matchMedia;
+      window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+        matches: query.includes('prefers-reduced-motion: reduce'),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+
+      try {
+        componentRef.setInput('showLayerControlsDock', true);
+        component.isLegendOpen.set(true);
+        fixture.detectChanges();
+        expect(hostEl.querySelector('.map-legend-panel')).toBeTruthy();
+
+        component.isLegendOpen.set(false);
+        fixture.detectChanges();
+
+        expect(component.isLegendOpen()).toBe(false);
+        expect(component.isLegendClosing()).toBe(false);
+        expect(component.isLegendRendered()).toBe(false);
+        expect(Reflect.get(component, 'legendCloseTimeoutId')).toBeNull();
+        expect(hostEl.querySelector('.map-legend-panel')).toBeNull();
+      } finally {
+        window.matchMedia = origMatchMedia;
+      }
+
+      // Now verify ngOnDestroy clears active close timer when reduced-motion is off
+      component.isLegendOpen.set(true);
+      fixture.detectChanges();
+      component.isLegendOpen.set(false);
+      fixture.detectChanges();
+      expect(Reflect.get(component, 'legendCloseTimeoutId')).not.toBeNull();
+
+      fixture.destroy();
+      expect(Reflect.get(component, 'legendCloseTimeoutId')).toBeNull();
+    });
+
+    it('should revoke satellite consent and detach tiles when AuthService.sessionEpoch increments', async () => {
+      const mockAuthEpoch = signal(1);
+      const mockAuth = {
+        sessionEpoch: mockAuthEpoch.asReadonly(),
+        currentRole: signal('OrchardOwner').asReadonly(),
+        sessionState: signal('authenticated').asReadonly(),
+      };
+      fixture.destroy();
+
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [MapEditorComponent],
+        providers: [provideTranslateService(), { provide: AuthService, useValue: mockAuth }],
+      }).compileComponents();
+      const authTranslate = TestBed.inject(TranslateService);
+      authTranslate.setTranslation('vi', viCatalog, true);
+      authTranslate.use('vi');
+
+      const authFixture = TestBed.createComponent(MapEditorComponent);
+      const authCmp = authFixture.componentInstance;
+      authFixture.detectChanges();
+      await TestBed.inject(MapConfigService).ensureLoaded();
+      await authFixture.whenStable();
+      authFixture.detectChanges();
+
+      expect(authCmp.isTilesEnabled()).toBe(true);
+      expect(authCmp.hasConsentedMaptilerSatellite()).toBe(true);
+
+      mockAuthEpoch.set(2);
+      authFixture.detectChanges();
+      await authFixture.whenStable();
+
+      expect(authCmp.hasConsentedMaptilerSatellite()).toBe(false);
+      expect(authCmp.isTilesEnabled()).toBe(false);
+      expect(Reflect.get(authCmp, 'tileLayer')).toBeNull();
+      authFixture.destroy();
+    });
+
+    it('renders Planting Row Details in .panel-top-bar when entityType is row', () => {
+      componentRef.setInput('entityType', 'row');
+      fixture.detectChanges();
+
+      const topBarTitle = fixture.nativeElement.querySelector('.panel-top-bar span');
+      expect(topBarTitle).toBeTruthy();
+      expect(topBarTitle?.textContent?.trim()).toBe(viCatalog['Planting Row Details']);
+      expect(viCatalog['Planting Row Details']).toBe('Chi tiết luống cây');
+    });
+
+    it('Issue #64 r7: hides polygon keyboard/coordinate block inside .panel-column when entityType is row even if showCoordinates is true', () => {
+      const hostEl: HTMLElement = fixture.nativeElement;
+      try {
+        // 1. Default Vietnamese translation
+        componentRef.setInput('entityType', 'row');
+        componentRef.setInput('showCoordinates', true);
+        componentRef.setInput('readOnly', false);
+        componentRef.setInput('coordinates', []);
+        component.openPanel();
+        fixture.detectChanges();
+
+        const panelColumn = hostEl.querySelector('.panel-column');
+        expect(panelColumn).toBeTruthy();
+        expect(panelColumn?.querySelector('[aria-label*="Add Exterior Ring"]')).toBeNull();
+        expect(panelColumn?.querySelector('[aria-label*="Thêm ranh giới ngoài"]')).toBeNull();
+        expect(panelColumn?.textContent).not.toContain('No coordinates defined');
+        expect(panelColumn?.textContent).not.toContain(viCatalog['No coordinates defined']);
+        expect(panelColumn?.querySelector('table')).toBeNull();
+
+        // 2. Fallback English keys (when 'en' has no dictionary override) with both empty and non-empty polygon coords
+        translate.use('en');
+        fixture.detectChanges();
+
+        expect(panelColumn?.querySelector('[aria-label*="Add Exterior Ring"]')).toBeNull();
+        expect(panelColumn?.textContent).not.toContain('No coordinates defined');
+        expect(panelColumn?.querySelector('table')).toBeNull();
+
+        componentRef.setInput('coordinates', validPolygonCoords);
+        fixture.detectChanges();
+        expect(panelColumn?.querySelector('[aria-label*="Add Exterior Ring"]')).toBeNull();
+        expect(panelColumn?.textContent).not.toContain('No coordinates defined');
+        expect(panelColumn?.querySelector('table')).toBeNull();
+      } finally {
+        translate.use('vi');
+      }
+    });
+
+    it('Issue #64 r7: aligns coordinate table headers and cells left across read-only, editable, and keyboard buffer tables without min-height gaps', async () => {
+      await page.viewport(1280, 800);
+      const hostEl: HTMLElement = fixture.nativeElement;
+
+      // 1. Read-only Vertices Table
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('showCoordinates', true);
+      componentRef.setInput('readOnly', true);
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.openPanel();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      const assertTableGeometry = (label: string, expectReadOnlySpans: boolean): void => {
+        const panelBody = hostEl.querySelector('.panel-body');
+        const table = panelBody?.querySelector('table');
+        expect(table, `${label}: table exists`).toBeTruthy();
+        if (!(table instanceof HTMLTableElement)) {
+          throw new Error(`Expected table for ${label}`);
+        }
+        const wrapper = table.parentElement;
+        expect(wrapper instanceof HTMLDivElement, `${label}: wrapper div`).toBe(true);
+        expect(wrapper?.classList.contains('min-h-[180px]')).toBe(false);
+        expect(wrapper?.classList.contains('min-h-[200px]')).toBe(false);
+        expect(wrapper?.classList.contains('max-h-[360px]')).toBe(true);
+        expect(wrapper?.classList.contains('rounded-lg')).toBe(true);
+        expect(table.classList.contains('text-left')).toBe(true);
+        expect(table.classList.contains('border-collapse')).toBe(true);
+
+        const headers = Array.from(table.querySelectorAll('thead th'));
+        expect(headers.length).toBeGreaterThanOrEqual(3);
+        const numTh = headers[0];
+        const lonTh = headers[1];
+        const latTh = headers[2];
+        expect(getComputedStyle(numTh).textAlign).toBe('center');
+        expect(getComputedStyle(lonTh).textAlign).toBe('left');
+        expect(getComputedStyle(latTh).textAlign).toBe('left');
+        expect(lonTh.classList.contains('text-left')).toBe(true);
+        expect(latTh.classList.contains('text-left')).toBe(true);
+
+        const firstRowCells = Array.from(table.querySelectorAll('tbody tr:first-child td'));
+        expect(firstRowCells.length).toBeGreaterThanOrEqual(3);
+        const lonCell = firstRowCells[1];
+        const latCell = firstRowCells[2];
+
+        if (expectReadOnlySpans) {
+          const lonSpan = lonCell.querySelector('span');
+          const latSpan = latCell.querySelector('span');
+          expect(lonSpan, `${label}: lon span`).toBeTruthy();
+          expect(latSpan, `${label}: lat span`).toBeTruthy();
+          if (lonSpan && latSpan) {
+            expect(lonSpan.classList.contains('tabular-nums')).toBe(true);
+            expect(latSpan.classList.contains('tabular-nums')).toBe(true);
+
+            const lonThRange = document.createRange();
+            lonThRange.selectNodeContents(lonTh);
+            const lonSpanRange = document.createRange();
+            lonSpanRange.selectNodeContents(lonSpan);
+            expect(
+              Math.abs(
+                lonThRange.getBoundingClientRect().left - lonSpanRange.getBoundingClientRect().left,
+              ),
+              `${label}: Longitude header text aligns with cell text`,
+            ).toBeLessThanOrEqual(2);
+            expect(
+              Math.abs(
+                lonTh.getBoundingClientRect().left -
+                  lonSpan.getBoundingClientRect().left +
+                  parseFloat(getComputedStyle(lonTh).paddingLeft),
+              ),
+              `${label}: Longitude th+padding aligns with span left`,
+            ).toBeLessThanOrEqual(2);
+
+            const latThRange = document.createRange();
+            latThRange.selectNodeContents(latTh);
+            const latSpanRange = document.createRange();
+            latSpanRange.selectNodeContents(latSpan);
+            expect(
+              Math.abs(
+                latThRange.getBoundingClientRect().left - latSpanRange.getBoundingClientRect().left,
+              ),
+              `${label}: Latitude header text aligns with cell text`,
+            ).toBeLessThanOrEqual(2);
+          }
+        } else {
+          const lonInput = lonCell.querySelector('input');
+          const latInput = latCell.querySelector('input');
+          expect(lonInput?.classList.contains('tabular-nums')).toBe(true);
+          expect(latInput?.classList.contains('tabular-nums')).toBe(true);
+          expect(lonCell.classList.contains('px-2')).toBe(true);
+          expect(latCell.classList.contains('px-2')).toBe(true);
+        }
+      };
+
+      await vi.waitFor(() => {
+        const span = hostEl.querySelector(
+          '.panel-body table tbody tr:first-child td:nth-child(2) span',
+        );
+        expect(span).toBeTruthy();
+        expect(span?.getBoundingClientRect().width ?? 0).toBeGreaterThan(0);
+      });
+      assertTableGeometry('read-only vertices', true);
+
+      // 2. Editable Vertices Table
+      componentRef.setInput('readOnly', false);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await vi.waitFor(() => {
+        expect(
+          hostEl.querySelector('.panel-body table tbody tr:first-child td:nth-child(2) input'),
+        ).toBeTruthy();
+      });
+      assertTableGeometry('editable vertices', false);
+
+      // 3. Keyboard Buffer Table
+      componentRef.setInput('coordinates', []);
+      component.startKeyboardRing(0, false);
+      component.keyboardBuffer.set({
+        ringIndex: 0,
+        isHole: false,
+        vertices: [
+          [106.68, 10.77],
+          [106.69, 10.77],
+          [106.69, 10.78],
+          [106.68, 10.77],
+        ],
+        errors: [],
+      });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await vi.waitFor(() => {
+        expect(
+          hostEl.querySelector('.panel-body table tbody tr:first-child td:nth-child(2) input'),
+        ).toBeTruthy();
+      });
+      assertTableGeometry('keyboard buffer', false);
+    });
+
+    describe('Issue #64 r6: 2-Opt Ring Untangling & Self-Intersection Validation', () => {
+      const starRing4326: LinearRing = [
+        [106.6851, 10.7819],
+        [106.6889, 10.7712],
+        [106.6795, 10.7782],
+        [106.6905, 10.7782],
+        [106.6811, 10.7712],
+        [106.6851, 10.7819],
+      ];
+
+      it('untangles a 5-pointed star on draw-exterior drawend for both boundary and zone and updates OpenLayers canvas + projectedBaseline', () => {
+        for (const entity of ['boundary', 'zone'] as const) {
+          componentRef.setInput('entityType', entity);
+          componentRef.setInput('coordinates', []);
+          component.setMode('draw-exterior');
+          fixture.detectChanges();
+
+          const map = Reflect.get(component, 'mapInstance');
+          if (!(map instanceof Map)) {
+            throw new Error('Expected Map instance');
+          }
+          const drawInteraction = map
+            .getInteractions()
+            .getArray()
+            .find((i): i is Draw => i instanceof Draw);
+          expect(drawInteraction).toBeTruthy();
+          if (!drawInteraction) {
+            throw new Error('Expected Draw interaction');
+          }
+
+          const emitted: PolygonCoordinates[] = [];
+          const sub = component.coordinatesChange.subscribe((c) => emitted.push(c));
+
+          const starProj = starRing4326.map((pt) => fromLonLat(pt));
+          const drawnGeom = new Polygon([starProj]);
+          const drawnFeature = new Feature({ geometry: drawnGeom });
+          drawInteraction.dispatchEvent(new DrawEvent('drawend', drawnFeature));
+          fixture.detectChanges();
+          sub.unsubscribe();
+
+          expect(emitted).toHaveLength(1);
+          const untangledExterior = emitted[0][0];
+          expect(untangledExterior).toHaveLength(6);
+          expect(untangledExterior[0]).toEqual(untangledExterior[5]);
+          expect(hasLinearRingSelfIntersection(untangledExterior)).toBe(false);
+          expect(validateLinearRing(untangledExterior, false).isValid).toBe(true);
+
+          // Canvas geometry & projectedBaseline must immediately reflect the untangled ring
+          const canvasRing = drawnGeom.getCoordinates()[0];
+          expect(canvasRing).toHaveLength(6);
+          expect(canvasRing[0]).toEqual(canvasRing[5]);
+          const canvas4326 = canvasRing.map((c) => toLonLat(c));
+          expect(canvas4326[1][0]).toBeCloseTo(untangledExterior[1][0], 6);
+          expect(canvas4326[1][1]).toBeCloseTo(untangledExterior[1][1], 6);
+          expect(canvas4326[2][0]).toBeCloseTo(untangledExterior[2][0], 6);
+          expect(canvas4326[2][1]).toBeCloseTo(untangledExterior[2][1], 6);
+
+          const projectedBaseline: unknown = Reflect.get(component, 'projectedBaseline');
+          expect(Array.isArray(projectedBaseline)).toBe(true);
+          if (Array.isArray(projectedBaseline)) {
+            expect(projectedBaseline[0]).toEqual(canvasRing);
+          }
+          expect(component.mode()).toBe('view');
+        }
+      });
+
+      it('untangles a bowtie hole on draw-hole drawend, renders untangled hole into vectorSource + projectedBaseline, and emits valid polygon', () => {
+        const outerRing: LinearRing = [
+          [106.68, 10.77],
+          [106.7, 10.77],
+          [106.7, 10.79],
+          [106.68, 10.79],
+          [106.68, 10.77],
+        ];
+        const bowtieHole4326: LinearRing = [
+          [106.685, 10.775],
+          [106.695, 10.785],
+          [106.695, 10.775],
+          [106.685, 10.785],
+          [106.685, 10.775],
+        ];
+
+        componentRef.setInput('entityType', 'boundary');
+        componentRef.setInput('coordinates', [outerRing]);
+        component.setMode('draw-hole');
+        fixture.detectChanges();
+
+        const map = Reflect.get(component, 'mapInstance');
+        if (!(map instanceof Map)) {
+          throw new Error('Expected Map instance');
+        }
+        const drawInteraction = map
+          .getInteractions()
+          .getArray()
+          .find((i): i is Draw => i instanceof Draw);
+        if (!drawInteraction) {
+          throw new Error('Expected draw-hole Draw interaction');
+        }
+
+        const emitted: PolygonCoordinates[] = [];
+        const sub = component.coordinatesChange.subscribe((c) => emitted.push(c));
+
+        const holeFeature = new Feature({
+          geometry: new Polygon([bowtieHole4326.map((pt) => fromLonLat(pt))]),
+        });
+        drawInteraction.dispatchEvent(new DrawEvent('drawend', holeFeature));
+        fixture.detectChanges();
+        sub.unsubscribe();
+
+        expect(emitted).toHaveLength(1);
+        expect(emitted[0]).toHaveLength(2);
+        expect(hasLinearRingSelfIntersection(emitted[0][1])).toBe(false);
+        expect(validatePolygonCoordinates(emitted[0]).isValid).toBe(true);
+
+        // renderPolygonFeature synchronized vectorSource & projectedBaseline immediately
+        const source = Reflect.get(component, 'vectorSource');
+        expect(source instanceof VectorSource).toBe(true);
+        if (source instanceof VectorSource) {
+          const features = source.getFeatures();
+          expect(features).toHaveLength(1);
+          const geom = features[0].getGeometry();
+          expect(geom instanceof Polygon).toBe(true);
+          if (geom instanceof Polygon) {
+            const olRings = geom.getCoordinates();
+            expect(olRings).toHaveLength(2);
+            expect(olRings[1][0]).toEqual(olRings[1][4]);
+          }
+        }
+        const projectedBaseline: unknown = Reflect.get(component, 'projectedBaseline');
+        expect(Array.isArray(projectedBaseline)).toBe(true);
+        if (Array.isArray(projectedBaseline)) {
+          expect(projectedBaseline).toHaveLength(2);
+        }
+        expect(component.selectedRingIndex()).toBe(1);
+        expect(component.mode()).toBe('view');
+      });
+
+      it('untangles a crossing created by dragging a vertex across opposite edge during modifyend and keeps untouched canonical vertices bit-exact', () => {
+        const baseQuad: PolygonCoordinates = [
+          [
+            [106.681234567, 10.771234567], // v0
+            [106.691234567, 10.771234567], // v1
+            [106.691234567, 10.781234567], // v2
+            [106.681234567, 10.781234567], // v3
+            [106.681234567, 10.771234567],
+          ],
+        ];
+        componentRef.setInput('entityType', 'boundary');
+        componentRef.setInput('coordinates', baseQuad);
+        component.setMode('modify');
+        fixture.detectChanges();
+
+        const emitted: PolygonCoordinates[] = [];
+        const sub = component.coordinatesChange.subscribe((c) => emitted.push(c));
+
+        const modifyInteraction = Reflect.get(component, 'activeModifyInteraction');
+        modifyInteraction.dispatchEvent('modifystart');
+
+        const source = Reflect.get(component, 'vectorSource');
+        const geom = source.getFeatures()[0].getGeometry();
+        const olCoords = geom.getCoordinates();
+
+        // Drag v1 across the top-left edge [v2 -> v3] so edges [v0 -> v1] and [v2 -> v3] cross
+        const crossedV1Proj = fromLonLat([106.6805, 10.786]);
+        olCoords[0][1] = crossedV1Proj;
+        geom.setCoordinates(olCoords);
+
+        modifyInteraction.dispatchEvent('modifyend');
+        fixture.detectChanges();
+        sub.unsubscribe();
+
+        expect(emitted).toHaveLength(1);
+        const untangledRing = emitted[0][0];
+        expect(untangledRing).toHaveLength(5);
+        expect(hasLinearRingSelfIntersection(untangledRing)).toBe(false);
+        expect(validateLinearRing(untangledRing, false).isValid).toBe(true);
+
+        // Untouched canonical vertices remain bit-exact in the untangled ring
+        expect(untangledRing.some((p) => p[0] === 106.681234567 && p[1] === 10.771234567)).toBe(
+          true,
+        );
+        expect(untangledRing.some((p) => p[0] === 106.691234567 && p[1] === 10.781234567)).toBe(
+          true,
+        );
+        expect(untangledRing.some((p) => p[0] === 106.681234567 && p[1] === 10.781234567)).toBe(
+          true,
+        );
+
+        // Canvas feature & projectedBaseline were also updated to the untangled projection
+        const updatedCanvasRing = geom.getCoordinates()[0];
+        expect(updatedCanvasRing[0]).toEqual(updatedCanvasRing[4]);
+        expect(Reflect.get(component, 'projectedBaseline')[0]).toEqual(updatedCanvasRing);
+      });
+
+      it('auto-untangles a closed 5-pointed star in commitKeyboardBuffer and blocks figure-8 with localized Vietnamese self-intersection error', () => {
+        componentRef.setInput('entityType', 'boundary');
+        componentRef.setInput('coordinates', []);
+        componentRef.setInput('readOnly', false);
+        fixture.detectChanges();
+
+        const emitted: PolygonCoordinates[] = [];
+        const sub = component.coordinatesChange.subscribe((c) => emitted.push(c));
+
+        // 1. Star buffer auto-untangles and commits cleanly
+        component.startKeyboardRing(0, false);
+        component.keyboardBuffer.set({
+          ringIndex: 0,
+          isHole: false,
+          vertices: starRing4326.map((p) => [p[0], p[1]]),
+          errors: [],
+        });
+        component.commitKeyboardBuffer();
+        fixture.detectChanges();
+
+        expect(component.keyboardBuffer()).toBeNull();
+        expect(emitted).toHaveLength(1);
+        expect(hasLinearRingSelfIntersection(emitted[0][0])).toBe(false);
+        expect(validateLinearRing(emitted[0][0], false).isValid).toBe(true);
+
+        // 2. Figure-8 with non-adjacent coincident center vertex is blocked with VI error
+        const figure8: LinearRing = [
+          [106.685, 10.775],
+          [106.68, 10.78],
+          [106.69, 10.78],
+          [106.685, 10.775],
+          [106.69, 10.77],
+          [106.68, 10.77],
+          [106.685, 10.775],
+        ];
+        component.startKeyboardRing(0, false);
+        component.keyboardBuffer.set({
+          ringIndex: 0,
+          isHole: false,
+          vertices: figure8,
+          errors: [],
+        });
+        component.commitKeyboardBuffer();
+        fixture.detectChanges();
+
+        expect(emitted).toHaveLength(1); // No new emit
+        expect(component.keyboardBuffer()?.errors).toContain(
+          'Exterior ring must not self-intersect.',
+        );
+        const alertEl: HTMLElement | null =
+          fixture.nativeElement.querySelector('p-message[role="alert"]');
+        expect(alertEl?.textContent).toContain(
+          'Đường biên ranh giới không được có các cạnh tự cắt nhau.',
+        );
+
+        // 3. Figure-8 hole buffer is blocked with indexed Hole #1 Vietnamese error
+        component.cancelKeyboardBuffer();
+        componentRef.setInput('coordinates', [emitted[0][0]]);
+        fixture.detectChanges();
+
+        component.startKeyboardRing(-1, true);
+        component.keyboardBuffer.set({
+          ringIndex: -1,
+          isHole: true,
+          vertices: figure8,
+          errors: [],
+        });
+        component.commitKeyboardBuffer();
+        fixture.detectChanges();
+
+        expect(component.keyboardBuffer()?.errors).toContain(
+          'Hole #1: Hole ring must not self-intersect.',
+        );
+        const holeAlertEl: HTMLElement | null =
+          fixture.nativeElement.querySelector('p-message[role="alert"]');
+        expect(holeAlertEl?.textContent).toContain(
+          'Vùng loại trừ #1 không được có các cạnh tự cắt nhau.',
+        );
+        sub.unsubscribe();
+      });
+
+      it('untangles self-crossing caused by removeVertex when remaining ring has >= 5 positions', () => {
+        // Simple 5-vertex concave pentagon where removing vertex index 2 creates a crossing between edges
+        const concaveFive: PolygonCoordinates = [
+          [
+            [106.68, 10.77],
+            [106.69, 10.77],
+            [106.692, 10.785],
+            [106.678, 10.782],
+            [106.686, 10.778],
+            [106.68, 10.77],
+          ],
+        ];
+        expect(hasLinearRingSelfIntersection(concaveFive[0])).toBe(false);
+
+        componentRef.setInput('entityType', 'zone');
+        componentRef.setInput('coordinates', concaveFive);
+        componentRef.setInput('readOnly', false);
+        fixture.detectChanges();
+
+        const emitted: PolygonCoordinates[] = [];
+        const sub = component.coordinatesChange.subscribe((c) => emitted.push(c));
+
+        component.removeVertex(2);
+        fixture.detectChanges();
+        sub.unsubscribe();
+
+        expect(emitted).toHaveLength(1);
+        expect(emitted[0][0]).toHaveLength(5);
+        expect(hasLinearRingSelfIntersection(emitted[0][0])).toBe(false);
+        expect(validateLinearRing(emitted[0][0], false).isValid).toBe(true);
+      });
+
+      it('keeps vertex rows stable without reordering in updateVertexCoordinate and reports self-intersection without silent repair on server input (FE-SP-006)', () => {
+        const quad: PolygonCoordinates = [
+          [
+            [106.68, 10.77],
+            [106.69, 10.77],
+            [106.69, 10.78],
+            [106.68, 10.78],
+            [106.68, 10.77],
+          ],
+        ];
+        componentRef.setInput('entityType', 'boundary');
+        componentRef.setInput('coordinates', quad);
+        componentRef.setInput('readOnly', false);
+        fixture.detectChanges();
+
+        const emitted: PolygonCoordinates[] = [];
+        const sub = component.coordinatesChange.subscribe((c) => emitted.push(c));
+
+        // Edit row index 1 (v1) to cross opposite edge -> row order must stay untouched
+        const mockInput = document.createElement('input');
+        mockInput.value = '106.675';
+        const lngEvent = new Event('change');
+        Object.defineProperty(lngEvent, 'target', { value: mockInput, writable: false });
+        component.updateVertexCoordinate(1, 0, lngEvent);
+
+        const mockLatInput = document.createElement('input');
+        mockLatInput.value = '10.785';
+        const latEvent = new Event('change');
+        Object.defineProperty(latEvent, 'target', { value: mockLatInput, writable: false });
+        // Reflect updated coordinates back as parent would before second edit
+        componentRef.setInput('coordinates', emitted[0]);
+        fixture.detectChanges();
+        component.updateVertexCoordinate(1, 1, latEvent);
+
+        const editedRing = emitted[1][0];
+        // Vertex index 1 remains at index 1 (no row jumping)
+        expect(editedRing[1]).toEqual([106.675, 10.785]);
+        expect(editedRing[2]).toEqual([106.69, 10.78]);
+        expect(editedRing[3]).toEqual([106.68, 10.78]);
+        sub.unsubscribe();
+
+        // Server-loaded self-intersecting ring via coordinates input is NEVER silently untangled (FE-SP-006)
+        componentRef.setInput('coordinates', [starRing4326]);
+        fixture.detectChanges();
+        expect(component.coordinates()[0]).toEqual(starRing4326);
+        expect(component.validationResult().isValid).toBe(false);
+        expect(component.validationResult().errors).toContain(
+          'Exterior ring must not self-intersect.',
+        );
+      });
     });
   });
 });

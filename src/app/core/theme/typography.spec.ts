@@ -107,4 +107,10 @@ describe('Typography & Self-hosted Inter font', () => {
     expect(oflContent).toContain('The Inter Project Authors');
     expect(oflContent).toContain('https://github.com/rsms/inter');
   });
+
+  it('Issue #64 r8: should not contain global prefers-reduced-motion !important universal override in tailwind.css', () => {
+    expect(tailwindContent).not.toMatch(/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)/);
+    expect(tailwindContent).not.toMatch(/animation-duration:\s*0\.01ms\s*!important/);
+    expect(tailwindContent).not.toMatch(/transition-duration:\s*0\.01ms\s*!important/);
+  });
 });

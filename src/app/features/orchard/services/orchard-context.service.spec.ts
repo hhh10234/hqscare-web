@@ -457,6 +457,121 @@ describe('OrchardContextService', () => {
     const result2 = await promise2;
     expect(result2?.orchardId).toBe('33333333-3333-3333-3333-333333333333');
   });
+
+  it('should fetch map summary with Layers=Boundary,Zones,Rows (excluding Positions) and settle summary signals', async () => {
+    const richDto: OrchardMapDto = {
+      ...mockMapDto,
+      zones: [
+        {
+          id: 'zone-1',
+          zoneCode: 'Z1',
+          zoneName: 'Zone 1',
+          careAttentionCount: 0,
+          unresolvedFindingCount: 0,
+          polygon: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [106.0, 10.0],
+                [106.1, 10.0],
+                [106.1, 10.1],
+                [106.0, 10.1],
+                [106.0, 10.0],
+              ],
+            ],
+          },
+        },
+      ],
+      rows: [
+        {
+          id: 'row-1',
+          zoneId: 'zone-1',
+          rowCode: 'R1',
+          rowName: 'Row 1',
+          careAttentionCount: 0,
+          unresolvedFindingCount: 0,
+          line: {
+            type: 'LineString',
+            coordinates: [
+              [106.01, 10.01],
+              [106.05, 10.05],
+            ],
+          },
+        },
+      ],
+    };
+
+    const summaryPromise = service.refreshMapSummary();
+    expect(service.isMapSummaryLoading()).toBe(true);
+
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const layerParams = req.request.params.getAll('Layers');
+    expect(layerParams).toEqual(['Boundary', 'Zones', 'Rows']);
+    expect(layerParams).not.toContain('Positions');
+
+    req.flush(richDto);
+    const result = await summaryPromise;
+
+    expect(result).toEqual(richDto);
+    expect(service.isMapSummaryLoading()).toBe(false);
+    expect(service.isMapSummarySettled()).toBe(true);
+    expect(service.mapSummaryError()).toBeNull();
+    expect(service.summaryHasBoundary()).toBe(true);
+    expect(service.summaryZones()).toHaveLength(1);
+    expect(service.summaryRows()).toHaveLength(1);
+    expect(service.isReady()).toBe(true);
+  });
+
+  it('should mark settled cleanly when summary returns empty orchard without error', async () => {
+    const emptyDto: OrchardMapDto = {
+      ...mockMapDto,
+      hasBoundary: false,
+      zones: [],
+      rows: [],
+    };
+
+    const summaryPromise = service.refreshMapSummary();
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    req.flush(emptyDto);
+    await summaryPromise;
+
+    expect(service.isMapSummarySettled()).toBe(true);
+    expect(service.mapSummaryError()).toBeNull();
+    expect(service.summaryHasBoundary()).toBe(false);
+    expect(service.summaryZones()).toEqual([]);
+    expect(service.summaryRows()).toEqual([]);
+  });
+
+  it('should distinguish failed summary fetch from settled-empty state and reset summary on epoch change', async () => {
+    const failedPromise = service.refreshMapSummary();
+    const req1 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    req1.flush(
+      {
+        title: 'Internal Server Error',
+        status: 500,
+      },
+      { status: 500, statusText: 'Internal Server Error' },
+    );
+
+    const failedResult = await failedPromise;
+    expect(failedResult).toBeNull();
+    expect(service.isMapSummarySettled()).toBe(false);
+    expect(service.mapSummaryError()).toBeTruthy();
+
+    const okPromise = service.refreshMapSummary();
+    const req2 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    req2.flush(mockMapDto);
+    await okPromise;
+
+    expect(service.isMapSummarySettled()).toBe(true);
+    expect(service.mapSummaryError()).toBeNull();
+
+    // Bump epoch -> synchronous masking clears summary reads immediately
+    mockSessionEpoch.set(2);
+    expect(service.mapSummary()).toBeNull();
+    expect(service.isMapSummarySettled()).toBe(false);
+    expect(service.summaryRows()).toEqual([]);
+  });
 });
 
 describe('Real errorInterceptor integration with OrchardContextService (Issue #57)', () => {

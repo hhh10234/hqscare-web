@@ -176,6 +176,11 @@ export interface PlantingRowDraft {
 }
 
 /**
+ * Visual rendering surface modes supported by OpenLayers vector styling and legend swatches.
+ */
+export type MapSurface = 'satellite' | 'light' | 'dark';
+
+/**
  * UI representation of a planting row item in table or map list.
  */
 export interface RowItemModel {
@@ -184,5 +189,5 @@ export interface RowItemModel {
   rowCode: string;
   rowName: string;
   coordinates: LineStringCoordinates;
-  rowVersion: string;
+  rowVersion?: string;
 }

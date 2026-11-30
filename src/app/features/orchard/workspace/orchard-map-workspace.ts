@@ -50,8 +50,9 @@ import { MapEditorComponent } from '../map-editor/map-editor';
 import { BoundaryPanelPresenter } from './presenters/boundary-panel.presenter';
 import { ZonePanelPresenter } from './presenters/zone-panel.presenter';
 import { RowPanelPresenter } from './presenters/row-panel.presenter';
-import { RowTablePresenter } from './presenters/row-table.presenter';
 
+import { MapRowDto } from '@api/models/map-row-dto';
+import { OrchardMapDto } from '@api/models/orchard-map-dto';
 import { PlantingRowDto } from '@api/models/planting-row-dto';
 import {
   CanonicalVertex,
@@ -65,6 +66,7 @@ import {
 } from '../models/orchard-geo.model';
 import { validatePolygonCoordinates } from '../utils/orchard-geo.util';
 import { isRecord } from '@shared/utils/type-guards.util';
+import { APP_TOAST_BREAKPOINTS, APP_TOAST_PT } from '@app/app';
 
 export type WorkspaceTabMode = 'boundary' | 'zones' | 'rows';
 
@@ -164,6 +166,38 @@ export function mapPlantingRowDtoToRowItemModel(dto: PlantingRowDto): RowItemMod
 }
 
 /**
+ * Pure helper mapping a summary MapRowDto from the orchard map summary endpoint
+ * into a RowItemModel for map-editor rendering.
+ *
+ * @param {MapRowDto} dto - The summary planting row DTO.
+ * @returns {RowItemModel | null} Valid RowItemModel or null if geometry is invalid.
+ */
+export function mapMapRowDtoToRowItemModel(dto: MapRowDto): RowItemModel | null {
+  if (
+    !dto.id ||
+    !dto.zoneId ||
+    !dto.rowCode ||
+    !dto.rowName ||
+    dto.line?.type !== 'LineString' ||
+    !dto.line?.coordinates ||
+    !isLineStringCoordinates(dto.line.coordinates) ||
+    dto.line.coordinates.length < 2
+  ) {
+    return null;
+  }
+
+  const coordinates: LineStringCoordinates = dto.line.coordinates.map((pt) => [pt[0], pt[1]]);
+
+  return {
+    id: dto.id,
+    zoneId: dto.zoneId,
+    rowCode: dto.rowCode,
+    rowName: dto.rowName,
+    coordinates,
+  };
+}
+
+/**
  * Unified Orchard Map Workspace Component Shell (UC-033/034/035).
  * Coordinates Boundary, Zone, and Planting Row map-first workflows with a single OpenLayers map,
  * hierarchical scoped Element Injector providers, and serialized transition guards.
@@ -183,7 +217,6 @@ export function mapPlantingRowDtoToRowItemModel(dto: PlantingRowDto): RowItemMod
     BoundaryPanelPresenter,
     ZonePanelPresenter,
     RowPanelPresenter,
-    RowTablePresenter,
   ],
   providers: [
     MessageService,
@@ -212,6 +245,9 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   public readonly rowService = inject(OrchardRowService);
   public readonly transitionGate = inject(WorkspaceTransitionGate);
 
+  protected readonly toastBreakpoints = APP_TOAST_BREAKPOINTS;
+  protected readonly toastPt = APP_TOAST_PT;
+
   // Mode & Navigation State
   public readonly activeTab = signal<WorkspaceTabMode>('boundary');
   public readonly modeOptions: { label: string; value: WorkspaceTabMode }[] = [
@@ -226,6 +262,16 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   // ViewChild references for projected panel presenters
   public readonly boundaryPanel = viewChild(BoundaryPanelPresenter);
   public readonly zonePanel = viewChild(ZonePanelPresenter);
+  public readonly rowPanel = viewChild(RowPanelPresenter);
+
+  // Route Query & Direct Empty-Mode Redirect / Orchard-Wide Row Overlay State
+  private readonly routeQueryMode = signal<WorkspaceTabMode | null>(null);
+  private readonly allowEmptyZoneCreateMode = signal<boolean>(false);
+  private readonly allowEmptyRowCreateMode = signal<boolean>(false);
+  private isRedirectingToBoundary = false;
+  private readonly rowMutationOverlayById = signal<ReadonlyMap<string, RowItemModel>>(new Map());
+  private readonly deletedRowIds = signal<ReadonlySet<string>>(new Set());
+  private rowOverlayRevision = 0;
 
   // Serialized Transition Guard State
   public contextGeneration = 1;
@@ -342,6 +388,11 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
           this.localZoneMapMode.set(null);
           this.localRowMapMode.set(null);
           this.latestMapValidation.set(null);
+          this.allowEmptyZoneCreateMode.set(false);
+          this.allowEmptyRowCreateMode.set(false);
+          this.rowOverlayRevision++;
+          this.rowMutationOverlayById.set(new Map());
+          this.deletedRowIds.set(new Set());
 
           // If authenticated and has orchardId, trigger bootstrap
           if (role === 'OrchardOwner' && state === 'authenticated' && orchardId) {
@@ -349,6 +400,85 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
           }
         }
       });
+    });
+
+    effect(() => {
+      if (
+        this.isDestroyed ||
+        this.authService.sessionState() !== 'authenticated' ||
+        this.authService.currentRole() !== 'OrchardOwner' ||
+        !this.contextService.isReady() ||
+        !this.currentOrchardId()
+      ) {
+        return;
+      }
+
+      if (
+        this._pendingTargetIntent() !== null ||
+        this._activeTransitionToken() !== null ||
+        this.isDiscardDialogOpen()
+      ) {
+        return;
+      }
+
+      const routeMode = this.routeQueryMode();
+      const tab = this.activeTab();
+      if (routeMode !== tab || (tab !== 'zones' && tab !== 'rows')) {
+        return;
+      }
+
+      if (tab === 'zones') {
+        if (
+          !this.isBoundarySettledCleanly() ||
+          !this.isZonesSettledCleanly() ||
+          this.boundaryCoordinator.isLoading() ||
+          this.zoneCoordinator.isLoadingAllZones()
+        ) {
+          return;
+        }
+        if (
+          this.allowEmptyZoneCreateMode() ||
+          this.zoneCoordinator.mode() === 'CREATE' ||
+          this.zoneCoordinator.isEditing()
+        ) {
+          return;
+        }
+        if (!this.hasBoundaryData() || this.totalZonesCount() === 0) {
+          untracked(() => this.redirectToBoundaryMode());
+        }
+        return;
+      }
+
+      if (
+        this.boundaryCoordinator.isLoading() ||
+        this.zoneCoordinator.isLoadingAllZones() ||
+        this.rowCoordinator.isLoadingRows() ||
+        this.rowCoordinator.isLoadingDetail()
+      ) {
+        return;
+      }
+      if (
+        this.allowEmptyRowCreateMode() ||
+        this.rowCoordinator.mode() === 'CREATE' ||
+        this.rowCoordinator.isEditing()
+      ) {
+        return;
+      }
+      const boundaryOrZonesMissing =
+        (this.isBoundarySettledCleanly() && !this.hasBoundaryData()) ||
+        (this.isZonesSettledCleanly() && this.totalZonesCount() === 0);
+      if (boundaryOrZonesMissing) {
+        untracked(() => this.redirectToBoundaryMode());
+        return;
+      }
+      if (
+        this.isBoundarySettledCleanly() &&
+        this.isZonesSettledCleanly() &&
+        this.isRowsSettledCleanly() &&
+        this.totalOrchardRowsCount() === 0
+      ) {
+        untracked(() => this.redirectToBoundaryMode());
+      }
     });
 
     this.router.events
@@ -366,6 +496,23 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
           const parsed = this.router.parseUrl(event.urlAfterRedirects || event.url);
           const primary = parsed.root.children['primary'];
           const segments = primary ? primary.segments.map((s) => s.path).join('/') : '';
+
+          if (segments === 'orchard/map') {
+            const urlMode = parsed.queryParams['mode'];
+            this.routeQueryMode.set(isWorkspaceTabMode(urlMode) ? urlMode : null);
+          }
+
+          const currentNavForAllowance =
+            this.router.getCurrentNavigation() ?? this.activeNavigation;
+          const rawAllowanceExtras = currentNavForAllowance?.extras?.info;
+          const allowanceInfo = isRecord(rawAllowanceExtras) ? rawAllowanceExtras : null;
+          const hasValidIntentToken =
+            typeof allowanceInfo?.['targetIntentToken'] === 'symbol' &&
+            allowanceInfo['targetIntentToken'] === this.activeTransitionToken;
+          if (segments === 'orchard/map' && !hasValidIntentToken) {
+            this.allowEmptyZoneCreateMode.set(false);
+            this.allowEmptyRowCreateMode.set(false);
+          }
 
           const isOwned = this.activeNavigationId !== null && this.activeNavigationId === event.id;
           const currentOrchard = this.contextService.orchardId();
@@ -463,17 +610,67 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     return 'boundary';
   });
 
-  // Mapped Row Item Models for Map Editor
+  // Mapped Row Item Models for Map Editor (Orchard-wide summary rows merged with coordinator updates)
   public readonly rowItemModels = computed<readonly RowItemModel[]>(() => {
-    const rawRows = this.rowCoordinator.rows();
-    const mapped: RowItemModel[] = [];
-    for (const r of rawRows) {
-      const item = mapPlantingRowDtoToRowItemModel(r);
-      if (item) {
-        mapped.push(item);
+    const byId = new Map<string, RowItemModel>();
+    const deleted = this.deletedRowIds();
+
+    if (this.isSummarySettledAuthoritative()) {
+      const summaryRows = this.readMapSummary()?.rows ?? [];
+      for (const summaryRow of summaryRows) {
+        if (deleted.has(summaryRow.id)) {
+          continue;
+        }
+        const item = mapMapRowDtoToRowItemModel(summaryRow);
+        if (item) {
+          byId.set(item.id, item);
+        }
       }
     }
-    return mapped;
+
+    const rawRows = this.rowCoordinator.rows();
+    for (const r of rawRows) {
+      if (r.id && deleted.has(r.id)) {
+        continue;
+      }
+      const item = mapPlantingRowDtoToRowItemModel(r);
+      if (item) {
+        byId.set(item.id, item);
+      }
+    }
+
+    const selectedDetail = this.rowCoordinator.selectedRowDetail();
+    if (selectedDetail?.id && !deleted.has(selectedDetail.id)) {
+      const detailItem = mapPlantingRowDtoToRowItemModel(selectedDetail);
+      if (detailItem) {
+        byId.set(detailItem.id, detailItem);
+      }
+    }
+
+    for (const [id, overlayItem] of this.rowMutationOverlayById().entries()) {
+      if (!deleted.has(id)) {
+        byId.set(id, overlayItem);
+      }
+    }
+
+    return Array.from(byId.values());
+  });
+
+  private readonly rowParentZoneIndex = computed<ReadonlyMap<string, string>>(() => {
+    const index = new Map<string, string>();
+    const deleted = this.deletedRowIds();
+    const summaryRows = this.readMapSummary()?.rows ?? [];
+    for (const summaryRow of summaryRows) {
+      if (summaryRow.id && summaryRow.zoneId && !deleted.has(summaryRow.id)) {
+        index.set(summaryRow.id, summaryRow.zoneId);
+      }
+    }
+    for (const item of this.rowItemModels()) {
+      if (item.id && item.zoneId && !deleted.has(item.id)) {
+        index.set(item.id, item.zoneId);
+      }
+    }
+    return index;
   });
 
   // Active Map Polygon Coordinates based on current tab mode
@@ -591,48 +788,194 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
    * Active open state for the contextual side panel (model binding with map-editor).
    */
   public readonly isPanelOpen = signal<boolean>(false);
-  public readonly selectedLayers = signal<string[]>(['boundary', 'zones', 'rows']);
 
-  /**
-   * Synchronizes selected map layers from p-multiSelect layer controls dock.
-   *
-   * @param {string[]} layers - Selected layer keys.
-   */
-  public onSelectedLayersChange(layers: string[]): void {
-    this.selectedLayers.set(layers);
-  }
-
-  // Single Effective Visibility Pipeline: Active edit forces layer visible (invisible edit protection)
-  public readonly effectiveShowBoundary = computed<boolean>(() => {
-    return this.isBoundaryEditing() || this.selectedLayers().includes('boundary');
+  // Authoritative Orchard-Wide Presence & Empty-Layer State (Summary + Coordinators)
+  public readonly hasBoundaryData = computed<boolean>(() => {
+    if (
+      this.boundaryCoordinator.isContextValid() &&
+      !this.boundaryCoordinator.isLoading() &&
+      !this.boundaryCoordinator.loadError()
+    ) {
+      return this.boundaryCoordinator.isConfigured();
+    }
+    if (this.isSummarySettledAuthoritative()) {
+      return Boolean(this.readMapSummary()?.boundary);
+    }
+    return this.boundaryCoordinator.isConfigured();
   });
 
-  public readonly effectiveShowZones = computed<boolean>(() => {
-    return this.isZoneEditing() || this.selectedLayers().includes('zones');
+  private readonly isBoundarySettledCleanly = computed<boolean>(() => {
+    if (this.hasSummaryCapability() && this.isMapSummaryLoading()) {
+      return false;
+    }
+    return (
+      (this.boundaryCoordinator.isContextValid() &&
+        !this.boundaryCoordinator.isLoading() &&
+        !this.boundaryCoordinator.loadError()) ||
+      this.isSummarySettledAuthoritative()
+    );
   });
-
-  public readonly effectiveShowRows = computed<boolean>(() => {
-    return this.isRowEditing() || this.selectedLayers().includes('rows');
-  });
-
-  // Lock status (cannot hide active editing layer)
-  public readonly isBoundaryToggleDisabled = computed<boolean>(() => this.isBoundaryEditing());
-  public readonly isZoneToggleDisabled = computed<boolean>(() => this.isZoneEditing());
-  public readonly isRowToggleDisabled = computed<boolean>(() => this.isRowEditing());
-
-  // Scoped accessible description IDs for locks
-  public readonly boundaryLockDescriptionId = signal<string>('workspace-boundary-lock-desc');
-  public readonly zoneLockDescriptionId = signal<string>('workspace-zone-lock-desc');
-  public readonly rowLockDescriptionId = signal<string>('workspace-row-lock-desc');
 
   // Authoritative Loaded-Empty Child Creation & Navigation Computed Properties
-  public readonly totalZonesCount = computed<number>(() => this.zoneCoordinator.allZones().length);
+  public readonly totalZonesCount = computed<number>(() => {
+    if (this.zoneCoordinator.isAllZonesComplete() && !this.zoneCoordinator.allZonesError()) {
+      return this.zoneCoordinator.allZones().length;
+    }
+    if (this.isSummarySettledAuthoritative()) {
+      return this.readMapSummary()?.zones?.length ?? 0;
+    }
+    return this.zoneCoordinator.allZones().length;
+  });
+
+  private readonly isZonesSettledCleanly = computed<boolean>(() => {
+    if (this.hasSummaryCapability() && this.isMapSummaryLoading()) {
+      return false;
+    }
+    return (
+      (this.zoneCoordinator.isAllZonesComplete() && !this.zoneCoordinator.allZonesError()) ||
+      this.isSummarySettledAuthoritative()
+    );
+  });
+
   public readonly hasNoZones = computed<boolean>(
     () =>
       this.zoneCoordinator.isAllZonesComplete() &&
       this.zoneCoordinator.allZonesError() === null &&
       this.totalZonesCount() === 0,
   );
+
+  public readonly totalOrchardRowsCount = computed<number>(() => {
+    if (this.isSummarySettledAuthoritative()) {
+      return this.rowItemModels().length;
+    }
+    return Math.max(this.rowItemModels().length, this.rowCoordinator.totalCount());
+  });
+
+  private readonly isRowsSettledCleanly = computed<boolean>(() => {
+    if (this.hasSummaryCapability()) {
+      if (this.isMapSummaryLoading()) {
+        return false;
+      }
+      if (this.isSummarySettledAuthoritative()) {
+        return true;
+      }
+      if (this.readMapSummaryError() === null && !this.isMapSummarySettled()) {
+        return false;
+      }
+    }
+    return (
+      this.rowCoordinator.isContextValid() &&
+      this.rowCoordinator.isPageAuthoritative() &&
+      !this.rowCoordinator.isLoadingRows() &&
+      this.rowCoordinator.rowsError() === null
+    );
+  });
+
+  // Empty-data disable flags (distinct from active edit locks so empty layers stay OFF)
+  public readonly isBoundaryEmptyDisabled = computed<boolean>(() => {
+    return !this.isBoundaryEditing() && this.isBoundarySettledCleanly() && !this.hasBoundaryData();
+  });
+
+  public readonly isZoneEmptyDisabled = computed<boolean>(() => {
+    if (this.isZoneEditing() || this.totalZonesCount() > 0) {
+      return false;
+    }
+    return (
+      (this.isBoundarySettledCleanly() && !this.hasBoundaryData()) ||
+      (this.isZonesSettledCleanly() && this.totalZonesCount() === 0)
+    );
+  });
+
+  public readonly isRowEmptyDisabled = computed<boolean>(() => {
+    if (this.isRowEditing() || this.totalOrchardRowsCount() > 0) {
+      return false;
+    }
+    return (
+      (this.isBoundarySettledCleanly() && !this.hasBoundaryData()) ||
+      (this.isZonesSettledCleanly() && this.totalZonesCount() === 0) ||
+      (this.isRowsSettledCleanly() && this.totalOrchardRowsCount() === 0)
+    );
+  });
+
+  public readonly selectedLayers = computed<string[]>(() => {
+    const layers: string[] = [];
+    if (!this.isBoundaryEmptyDisabled() && this.userShowBoundary()) {
+      layers.push('boundary');
+    }
+    if (!this.isZoneEmptyDisabled() && this.userShowZones()) {
+      layers.push('zones');
+    }
+    if (!this.isRowEmptyDisabled() && this.userShowRows()) {
+      layers.push('rows');
+    }
+    return layers;
+  });
+
+  /**
+   * Synchronizes selected map layers from p-multiSelect layer controls dock while
+   * preserving edit-locked and empty-disabled layer states against Toggle All changes.
+   *
+   * @param {string[]} layers - Selected layer keys.
+   */
+  public onSelectedLayersChange(layers: string[]): void {
+    if (!this.isBoundaryToggleDisabled()) {
+      this.userShowBoundary.set(layers.includes('boundary'));
+    }
+    if (!this.isZoneToggleDisabled()) {
+      this.userShowZones.set(layers.includes('zones'));
+    }
+    if (!this.isRowToggleDisabled()) {
+      this.userShowRows.set(layers.includes('rows'));
+    }
+  }
+
+  // Single Effective Visibility Pipeline: Active edit forces layer ON; missing data stays OFF
+  public readonly effectiveShowBoundary = computed<boolean>(() => {
+    return this.isBoundaryEditing() || (!this.isBoundaryEmptyDisabled() && this.userShowBoundary());
+  });
+
+  public readonly effectiveShowZones = computed<boolean>(() => {
+    return this.isZoneEditing() || (!this.isZoneEmptyDisabled() && this.userShowZones());
+  });
+
+  public readonly effectiveShowRows = computed<boolean>(() => {
+    return this.isRowEditing() || (!this.isRowEmptyDisabled() && this.userShowRows());
+  });
+
+  // Lock status (cannot toggle active editing layer or missing-data layer)
+  public readonly isBoundaryToggleDisabled = computed<boolean>(
+    () => this.isBoundaryEditing() || this.isBoundaryEmptyDisabled(),
+  );
+  public readonly isZoneToggleDisabled = computed<boolean>(
+    () => this.isZoneEditing() || this.isZoneEmptyDisabled(),
+  );
+  public readonly isRowToggleDisabled = computed<boolean>(
+    () => this.isRowEditing() || this.isRowEmptyDisabled(),
+  );
+
+  // Disabled-option hover tooltips for missing orchard data (never shown for active edit locks)
+  public readonly boundaryDisabledTooltip = computed<string>(() =>
+    this.isBoundaryEmptyDisabled()
+      ? this.translate.instant('Orchard has no boundary yet, please create a boundary first')
+      : '',
+  );
+  public readonly zoneDisabledTooltip = computed<string>(() =>
+    this.isZoneEmptyDisabled()
+      ? this.translate.instant('Orchard has no zones yet, please create a zone first')
+      : '',
+  );
+  public readonly rowDisabledTooltip = computed<string>(() =>
+    this.isRowEmptyDisabled()
+      ? this.translate.instant(
+          'Orchard has no planting rows yet, please create a planting row first',
+        )
+      : '',
+  );
+
+  // Scoped accessible description IDs for locks
+  public readonly boundaryLockDescriptionId = signal<string>('workspace-boundary-lock-desc');
+  public readonly zoneLockDescriptionId = signal<string>('workspace-zone-lock-desc');
+  public readonly rowLockDescriptionId = signal<string>('workspace-row-lock-desc');
 
   public readonly isRowsLoadingForSelectedZone = computed<boolean>(() => {
     const selectedZoneId = this.zoneCoordinator.selectedZoneId();
@@ -698,12 +1041,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     if (this.isBoundaryToggleDisabled()) {
       return;
     }
-    const current = this.selectedLayers();
-    if (current.includes('boundary')) {
-      this.selectedLayers.set(current.filter((l) => l !== 'boundary'));
-    } else {
-      this.selectedLayers.set([...current, 'boundary']);
-    }
+    this.userShowBoundary.update((visible) => !visible);
   }
 
   /**
@@ -715,12 +1053,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     if (this.isZoneToggleDisabled()) {
       return;
     }
-    const current = this.selectedLayers();
-    if (current.includes('zones')) {
-      this.selectedLayers.set(current.filter((l) => l !== 'zones'));
-    } else {
-      this.selectedLayers.set([...current, 'zones']);
-    }
+    this.userShowZones.update((visible) => !visible);
   }
 
   /**
@@ -732,12 +1065,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     if (this.isRowToggleDisabled()) {
       return;
     }
-    const current = this.selectedLayers();
-    if (current.includes('rows')) {
-      this.selectedLayers.set(current.filter((l) => l !== 'rows'));
-    } else {
-      this.selectedLayers.set([...current, 'rows']);
-    }
+    this.userShowRows.update((visible) => !visible);
   }
 
   /**
@@ -998,6 +1326,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     const modeParam = this.route.snapshot.queryParamMap.get('mode');
     if (modeParam === 'boundary' || modeParam === 'zones' || modeParam === 'rows') {
       this.activeTab.set(modeParam);
+      this.routeQueryMode.set(modeParam);
     }
 
     // Register transition gate callbacks on the parent/route provided transition gate
@@ -1085,6 +1414,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const summaryPromise = this.refreshOrchardMapSummarySafely();
     await this.boundaryCoordinator.setContext(orchardId);
 
     if (
@@ -1110,6 +1440,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     }
 
     await this.zoneCoordinator.setContext(orchardId);
+    await summaryPromise;
 
     if (
       this.isDestroyed ||
@@ -1768,7 +2099,18 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     this.localBoundaryMapMode.set(null);
     this.localZoneMapMode.set(null);
     this.localRowMapMode.set(null);
-    this.isPanelOpen.set(false);
+    if (targetMode !== 'zones') {
+      this.allowEmptyZoneCreateMode.set(false);
+    }
+    if (targetMode !== 'rows') {
+      this.allowEmptyRowCreateMode.set(false);
+    }
+    const shouldExpandEmptyBoundary =
+      targetMode === 'boundary' &&
+      this.contextService.isReady() &&
+      this.isBoundarySettledCleanly() &&
+      !this.hasBoundaryData();
+    this.isPanelOpen.set(shouldExpandEmptyBoundary);
     this.activeTab.set(targetMode);
   }
 
@@ -1947,7 +2289,12 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
           return;
         }
       }
-      const selectOk = await this.rowCoordinator.selectRow(intent.targetId);
+      const selectOk =
+        this.rowCoordinator.rows().some((r) => r.id === intent.targetId) ||
+        !intent.isMapOrigin ||
+        typeof this.rowCoordinator.selectRowByMapId !== 'function'
+          ? await this.rowCoordinator.selectRow(intent.targetId)
+          : await this.rowCoordinator.selectRowByMapId(intent.targetId);
       if (!selectOk || !this.isIntentOwnerValid(intent)) {
         return;
       }
@@ -2147,8 +2494,11 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     if (!rowId) {
       return;
     }
-    const candidateRow = this.rowCoordinator.rows().find((r) => r.id === rowId);
-    const parentZoneId = candidateRow?.zoneId ?? this.rowCoordinator.selectedZoneId() ?? undefined;
+    const parentZoneId =
+      this.rowParentZoneIndex().get(rowId) ??
+      this.rowCoordinator.rows().find((r) => r.id === rowId)?.zoneId ??
+      this.rowCoordinator.selectedZoneId() ??
+      undefined;
     if (parentZoneId && !this.zoneCoordinator.allZones().some((z) => z.id === parentZoneId)) {
       return;
     }
@@ -2167,6 +2517,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
    * @returns {void}
    */
   public onCreateZoneFromBoundary(): void {
+    this.allowEmptyZoneCreateMode.set(true);
     void this.requestEntitySelection({
       targetMode: 'zones',
       targetType: 'zone',
@@ -2175,7 +2526,9 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
           return;
         }
         if (!this.zoneCoordinator.isEditing() && !this.zoneCoordinator.isSaveLocked()) {
-          this.zoneCoordinator.startCreate();
+          if (this.zoneCoordinator.startCreate()) {
+            this.isPanelOpen.set(true);
+          }
         }
       },
     });
@@ -2191,6 +2544,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     if (!selectedZoneId) {
       return;
     }
+    this.allowEmptyRowCreateMode.set(true);
     void this.requestEntitySelection({
       targetMode: 'rows',
       targetType: 'row',
@@ -2218,7 +2572,9 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
         if (!this.rowCoordinator.isEditing() && !this.rowCoordinator.isSaveLocked()) {
           this.localRowMapMode.set(null);
           this.latestMapValidation.set(null);
-          this.rowCoordinator.startCreate();
+          if (this.rowCoordinator.startCreate()) {
+            this.isPanelOpen.set(true);
+          }
         }
       },
     });
@@ -2324,7 +2680,19 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
    * @returns {Promise<void>}
    */
   public async onSaveBoundary(): Promise<void> {
-    await this.boundaryCoordinator.save();
+    const startEpoch = this.authService.sessionEpoch();
+    const startRole = this.authService.currentRole();
+    const startOrchardId = this.contextService.orchardId();
+    const saved = await this.boundaryCoordinator.save();
+    if (
+      saved &&
+      !this.isDestroyed &&
+      this.authService.sessionEpoch() === startEpoch &&
+      this.authService.currentRole() === startRole &&
+      this.contextService.orchardId() === startOrchardId
+    ) {
+      await this.refreshOrchardMapSummarySafely();
+    }
   }
 
   /**
@@ -2341,7 +2709,19 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
    * @returns {Promise<void>}
    */
   public async onReloadBoundary(): Promise<void> {
-    await this.boundaryCoordinator.reconcile();
+    const startEpoch = this.authService.sessionEpoch();
+    const startRole = this.authService.currentRole();
+    const startOrchardId = this.contextService.orchardId();
+    const ok = await this.boundaryCoordinator.reconcile();
+    if (
+      ok &&
+      !this.isDestroyed &&
+      this.authService.sessionEpoch() === startEpoch &&
+      this.authService.currentRole() === startRole &&
+      this.contextService.orchardId() === startOrchardId
+    ) {
+      await this.refreshOrchardMapSummarySafely();
+    }
   }
 
   // --- Zone Presenter Actions ---
@@ -2388,7 +2768,19 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
    * @returns {Promise<void>}
    */
   public async onSaveZone(): Promise<void> {
-    await this.zoneCoordinator.save();
+    const startEpoch = this.authService.sessionEpoch();
+    const startRole = this.authService.currentRole();
+    const startOrchardId = this.contextService.orchardId();
+    const saved = await this.zoneCoordinator.save();
+    if (
+      saved &&
+      !this.isDestroyed &&
+      this.authService.sessionEpoch() === startEpoch &&
+      this.authService.currentRole() === startRole &&
+      this.contextService.orchardId() === startOrchardId
+    ) {
+      await this.refreshOrchardMapSummarySafely();
+    }
   }
 
   /**
@@ -2405,7 +2797,19 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
    * @returns {Promise<void>}
    */
   public async onDeleteZone(): Promise<void> {
-    await this.zoneCoordinator.deleteCurrentZone();
+    const startEpoch = this.authService.sessionEpoch();
+    const startRole = this.authService.currentRole();
+    const startOrchardId = this.contextService.orchardId();
+    const deleted = await this.zoneCoordinator.deleteCurrentZone();
+    if (
+      deleted &&
+      !this.isDestroyed &&
+      this.authService.sessionEpoch() === startEpoch &&
+      this.authService.currentRole() === startRole &&
+      this.contextService.orchardId() === startOrchardId
+    ) {
+      await this.refreshOrchardMapSummarySafely();
+    }
   }
 
   /**
@@ -2414,7 +2818,19 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
    * @returns {Promise<void>}
    */
   public async onReloadZone(): Promise<void> {
+    const startEpoch = this.authService.sessionEpoch();
+    const startRole = this.authService.currentRole();
+    const startOrchardId = this.contextService.orchardId();
     await this.zoneCoordinator.reconcile();
+    if (
+      !this.isDestroyed &&
+      this.authService.sessionEpoch() === startEpoch &&
+      this.authService.currentRole() === startRole &&
+      this.contextService.orchardId() === startOrchardId &&
+      !this.zoneCoordinator.allZonesError()
+    ) {
+      await this.refreshOrchardMapSummarySafely();
+    }
   }
 
   /**
@@ -2462,7 +2878,9 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     this.localRowMapMode.set(null);
     this.latestMapValidation.set(null);
     this.incrementRevision();
-    this.rowCoordinator.startCreate();
+    if (this.rowCoordinator.startCreate()) {
+      this.isPanelOpen.set(true);
+    }
   }
 
   /**
@@ -2477,7 +2895,9 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
       return;
     }
     this.incrementRevision();
-    this.rowCoordinator.startEditing();
+    if (this.rowCoordinator.startEditing()) {
+      this.isPanelOpen.set(true);
+    }
   }
 
   /**
@@ -2502,11 +2922,13 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     }
 
     if (success) {
+      this.recordSavedRowOverlay();
       this.messageService.add({
         severity: 'success',
         summary: this.translate.instant('Success'),
         detail: this.translate.instant('Planting row saved successfully.'),
       });
+      await this.refreshOrchardMapSummarySafely();
     }
   }
 
@@ -2597,11 +3019,13 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
     }
 
     if (success) {
+      this.recordDeletedRowOverlay(rowToDelete.id);
       this.messageService.add({
         severity: 'success',
         summary: this.translate.instant('Success'),
         detail: this.translate.instant('Planting row deleted successfully.'),
       });
+      await this.refreshOrchardMapSummarySafely();
     }
   }
 
@@ -2639,15 +3063,29 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
    * @returns {Promise<void>}
    */
   public async onReloadRow(): Promise<void> {
+    const startEpoch = this.authService.sessionEpoch();
+    const startRole = this.authService.currentRole();
+    const startOrchardId = this.contextService.orchardId();
+    let refreshed = true;
     const state = this.rowCoordinator.saveState();
     if (state === 'UNKNOWN_OUTCOME_LOCKED') {
-      await this.rowCoordinator.reconcileUnknown();
+      refreshed = await this.rowCoordinator.reconcileUnknown();
     } else if (state === 'CONFLICT_409') {
-      await this.rowCoordinator.reloadLatestForConflict();
+      refreshed = await this.rowCoordinator.reloadLatestForConflict();
     } else if (this.rowCoordinator.detailError() && this.rowCoordinator.selectedRowId()) {
-      await this.rowCoordinator.retryLoadDetail();
+      refreshed = await this.rowCoordinator.retryLoadDetail();
     } else {
       await this.rowCoordinator.retryLoadRows();
+    }
+    if (
+      refreshed &&
+      !this.isDestroyed &&
+      this.authService.sessionEpoch() === startEpoch &&
+      this.authService.currentRole() === startRole &&
+      this.contextService.orchardId() === startOrchardId &&
+      !this.rowCoordinator.rowsError()
+    ) {
+      await this.refreshOrchardMapSummarySafely();
     }
   }
 
@@ -2744,7 +3182,7 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
    */
   public onSelectRowZone(zoneId: string): void {
     const currentZone = this.rowCoordinator.selectedZoneId();
-    if (zoneId === currentZone) {
+    if (!zoneId || zoneId === currentZone) {
       return;
     }
     this.requestTransitionWithSafety(async () => {
@@ -2773,120 +3211,6 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Selects a row from the data table.
-   *
-   * @param {PlantingRowDto} row - Clicked planting row DTO.
-   */
-  public onSelectRowFromTable(row: PlantingRowDto): void {
-    if (!row.id || row.id === this.rowCoordinator.selectedRowId()) {
-      return;
-    }
-    this.requestTransitionWithSafety(async () => {
-      this.incrementRevision();
-      await this.rowCoordinator.selectRow(row.id ?? null);
-    });
-  }
-
-  /**
-   * Handles paginator page changes in the row table.
-   *
-   * @param {{ pageIndex: number; pageSize: number }} event - Paginator event.
-   */
-  public onRowPageChange(event: { pageIndex: number; pageSize: number }): void {
-    if (event.pageIndex === this.rowCoordinator.pageIndex()) {
-      return;
-    }
-    this.requestTransitionWithSafety(async () => {
-      this.incrementRevision();
-      await this.rowCoordinator.changePage(event.pageIndex);
-    });
-  }
-
-  /**
-   * Begins editing a row from the data table, verifying that selection was accepted first.
-   *
-   * @param {PlantingRowDto} row - The row to edit.
-   */
-  public onStartEditRowFromTable(row: PlantingRowDto): void {
-    if (!row.id || !this.isWorkspaceSafeForAdmission()) {
-      return;
-    }
-    const targetRowId = row.id;
-    this.requestTransitionWithSafety(async () => {
-      this.incrementRevision();
-      const startEpoch = this.authService.sessionEpoch();
-      const startRole = this.authService.currentRole();
-      const startOrchardId = this.contextService.orchardId();
-      const startZoneId = this.rowCoordinator.selectedZoneId();
-
-      const selected = await this.rowCoordinator.selectRow(targetRowId);
-      if (
-        this.isDestroyed ||
-        !selected ||
-        this.authService.sessionEpoch() !== startEpoch ||
-        this.authService.currentRole() !== startRole ||
-        this.contextService.orchardId() !== startOrchardId ||
-        this.rowCoordinator.selectedZoneId() !== startZoneId ||
-        this.rowCoordinator.selectedRowId() !== targetRowId ||
-        !this.isWorkspaceSafeForAdmission(false)
-      ) {
-        return;
-      }
-      this.rowCoordinator.startEditing();
-    });
-  }
-
-  /**
-   * Requests deletion of a row from the data table, verifying selection and opening confirmation dialog.
-   *
-   * @param {PlantingRowDto} row - The row to delete.
-   */
-  public onDeleteRowFromTable(row: PlantingRowDto): void {
-    const rowId = row.id;
-    const rowVersion = row.rowVersion;
-    if (!rowId || !rowVersion || !this.isWorkspaceSafeForAdmission() || this.hasUnsavedChanges()) {
-      return;
-    }
-    this.requestTransitionWithSafety(async () => {
-      this.incrementRevision();
-      const startEpoch = this.authService.sessionEpoch();
-      const startRole = this.authService.currentRole();
-      const startOrchardId = this.contextService.orchardId();
-      const startZoneId = this.rowCoordinator.selectedZoneId();
-
-      const selected = await this.rowCoordinator.selectRow(rowId);
-      if (
-        this.isDestroyed ||
-        !selected ||
-        this.authService.sessionEpoch() !== startEpoch ||
-        this.authService.currentRole() !== startRole ||
-        this.contextService.orchardId() !== startOrchardId ||
-        this.rowCoordinator.selectedZoneId() !== startZoneId ||
-        this.rowCoordinator.selectedRowId() !== rowId ||
-        !this.isWorkspaceSafeForAdmission(false)
-      ) {
-        return;
-      }
-      if (!startOrchardId || !startZoneId) {
-        return;
-      }
-      this.capturedDeleteRowContext = {
-        revision: ++this.monotonicTransitionRevision,
-        sessionEpoch: startEpoch,
-        role: startRole,
-        orchardId: startOrchardId,
-        zoneId: startZoneId,
-        rowId,
-        rowCode: row.rowCode ?? '',
-        rowName: row.rowName ?? '',
-        rowVersion,
-      };
-      this.pendingDeleteRow.set({ ...row });
-      this.isDeleteRowDialogOpen.set(true);
-    });
-  }
-
-  /**
    * Retries loading planting rows after a rows loading error.
    *
    * @returns {Promise<void>}
@@ -2902,5 +3226,174 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
    */
   public async onRetryLoadDetail(): Promise<void> {
     await this.rowCoordinator.retryLoadDetail();
+  }
+
+  /**
+   * Checks whether the injected context service exposes orchard map summary state and fetch.
+   * Preserves graceful fallback when unit tests stub OrchardContextService minimally.
+   *
+   * @returns {boolean} True when summary capability is available.
+   */
+  private hasSummaryCapability(): boolean {
+    return typeof this.contextService.refreshMapSummary === 'function';
+  }
+
+  /**
+   * Reads settled orchard map summary DTO when available.
+   *
+   * @returns {OrchardMapDto | null} Summary DTO or null.
+   */
+  private readMapSummary(): OrchardMapDto | null {
+    return typeof this.contextService.mapSummary === 'function'
+      ? this.contextService.mapSummary()
+      : null;
+  }
+
+  /**
+   * Reads whether orchard map summary fetch has settled for the active orchard.
+   *
+   * @returns {boolean} True if settled.
+   */
+  private isMapSummarySettled(): boolean {
+    return typeof this.contextService.isMapSummarySettled === 'function'
+      ? this.contextService.isMapSummarySettled()
+      : false;
+  }
+
+  /**
+   * Reads whether orchard map summary fetch is currently in flight.
+   *
+   * @returns {boolean} True when summary fetch is in flight.
+   */
+  private isMapSummaryLoading(): boolean {
+    return typeof this.contextService.isMapSummaryLoading === 'function'
+      ? this.contextService.isMapSummaryLoading()
+      : false;
+  }
+
+  /**
+   * Reads orchard map summary fetch error if present.
+   *
+   * @returns {string | null} Error message or null.
+   */
+  private readMapSummaryError(): string | null {
+    return typeof this.contextService.mapSummaryError === 'function'
+      ? this.contextService.mapSummaryError()
+      : null;
+  }
+
+  /**
+   * Determines whether orchard map summary reflects settled error-free backend truth.
+   *
+   * @returns {boolean} True when authoritative summary data is available.
+   */
+  private isSummarySettledAuthoritative(): boolean {
+    return (
+      this.hasSummaryCapability() &&
+      this.contextService.orchardId() !== null &&
+      this.isMapSummarySettled() &&
+      this.readMapSummaryError() === null &&
+      this.readMapSummary() !== null
+    );
+  }
+
+  /**
+   * Refreshes orchard-wide map summary (Boundary, Zones, Rows) and clears superseded local overlays
+   * only if no newer row mutation occurred during the request.
+   *
+   * @returns {Promise<void>}
+   */
+  private async refreshOrchardMapSummarySafely(): Promise<void> {
+    if (!this.hasSummaryCapability()) {
+      return;
+    }
+    const startRevision = this.rowOverlayRevision;
+    const startOrchardId = this.contextService.orchardId();
+    await this.contextService.refreshMapSummary();
+    if (
+      !this.isDestroyed &&
+      this.rowOverlayRevision === startRevision &&
+      this.contextService.orchardId() === startOrchardId &&
+      this.readMapSummaryError() === null
+    ) {
+      this.rowMutationOverlayById.set(new Map());
+      this.deletedRowIds.set(new Set());
+    }
+  }
+
+  /**
+   * Records recently saved row geometries in a local overlay until the next clean summary refresh.
+   */
+  private recordSavedRowOverlay(): void {
+    this.rowOverlayRevision++;
+    const nextOverlay = new Map(this.rowMutationOverlayById());
+    const nextDeleted = new Set(this.deletedRowIds());
+    for (const rawRow of this.rowCoordinator.rows()) {
+      const item = mapPlantingRowDtoToRowItemModel(rawRow);
+      if (item) {
+        nextOverlay.set(item.id, item);
+        nextDeleted.delete(item.id);
+      }
+    }
+    const detail = this.rowCoordinator.selectedRowDetail();
+    if (detail) {
+      const detailItem = mapPlantingRowDtoToRowItemModel(detail);
+      if (detailItem) {
+        nextOverlay.set(detailItem.id, detailItem);
+        nextDeleted.delete(detailItem.id);
+      }
+    }
+    this.rowMutationOverlayById.set(nextOverlay);
+    this.deletedRowIds.set(nextDeleted);
+  }
+
+  /**
+   * Immediately hides a deleted row on the map until the next clean summary refresh.
+   *
+   * @param {string} rowId - Deleted row identifier.
+   */
+  private recordDeletedRowOverlay(rowId: string): void {
+    this.rowOverlayRevision++;
+    this.deletedRowIds.update((prev) => {
+      const next = new Set(prev);
+      next.add(rowId);
+      return next;
+    });
+    this.rowMutationOverlayById.update((prev) => {
+      if (!prev.has(rowId)) {
+        return prev;
+      }
+      const next = new Map(prev);
+      next.delete(rowId);
+      return next;
+    });
+  }
+
+  /**
+   * Redirects direct empty ?mode=zones or ?mode=rows navigation back to ?mode=boundary
+   * with replaceUrl: true so browser Back skips invalid empty routes.
+   */
+  private redirectToBoundaryMode(): void {
+    if (this.isRedirectingToBoundary || this.activeTab() === 'boundary') {
+      return;
+    }
+    this.isRedirectingToBoundary = true;
+    this.applyCommittedMode('boundary');
+    if (
+      this.contextService.isReady() &&
+      this.isBoundarySettledCleanly() &&
+      !this.hasBoundaryData()
+    ) {
+      this.isPanelOpen.set(true);
+    }
+    this.routeQueryMode.set('boundary');
+    void this.router
+      .navigate(['/orchard/map'], {
+        queryParams: { mode: 'boundary' },
+        replaceUrl: true,
+      })
+      .finally(() => {
+        this.isRedirectingToBoundary = false;
+      });
   }
 }
