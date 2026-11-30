@@ -49,9 +49,16 @@
 
     @switch (facade.session.phase()) {
       @case ('entry') {
-        <section class="rounded-xl border border-surface bg-surface-card p-5 space-y-3">
-          <p-skeleton width="60%" height="1.5rem" />
-          <p-skeleton width="100%" height="4rem" />
+        <section class="rounded-xl border border-surface bg-surface-card p-5 space-y-4">
+          <h1 class="text-lg font-semibold">
+            {{ 'Open a valid worker invitation link' | translate }}
+          </h1>
+          <p class="text-sm text-muted-color">
+            {{
+              'No active worker invitation token was found. Scan the QR code or open the invitation link sent by your orchard owner.'
+                | translate
+            }}
+          </p>
         </section>
       }
       @case ('bootstrapping') {

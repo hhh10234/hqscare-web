@@ -77,6 +77,7 @@ export const WORKER_PORTAL_TASK_STATUS_KEYS: Readonly<Record<string, string>> = 
 export const WORKER_PORTAL_TASK_TYPE_KEYS: Readonly<Record<string, string>> = {
   RoutineCare: 'WorkerPortal.TaskType.RoutineCare',
   AbnormalFindingFix: 'WorkerPortal.TaskType.AbnormalFindingFix',
+  Corrective: 'WorkerPortal.TaskType.CorrectiveCare',
   CorrectiveCare: 'WorkerPortal.TaskType.CorrectiveCare',
 };
 

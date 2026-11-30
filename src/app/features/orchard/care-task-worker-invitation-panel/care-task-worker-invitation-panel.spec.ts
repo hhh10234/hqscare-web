@@ -68,9 +68,13 @@ describe('CareTaskWorkerInvitationPanel', () => {
    * Configures TestBed and mounts `CareTaskWorkerInvitationPanel`.
    *
    * @param task - Care task fixture passed via `detail` input.
+   * @param [rejoinTaskRowVersion='rv-hdr-from-rejoin'] - Optional header `X-Task-RowVersion` from initial rejoin queue load.
    * @returns {Promise<void>} Resolves once initial invitation, rejoin queue, and labor loads settle.
    */
-  async function mountPanel(task: CareTaskDetailDto = makeWorkerTask()): Promise<void> {
+  async function mountPanel(
+    task: CareTaskDetailDto = makeWorkerTask(),
+    rejoinTaskRowVersion: string | null = 'rv-hdr-from-rejoin',
+  ): Promise<void> {
     savingSig = signal(false);
     getWorkerInvitationSpy = vi.fn().mockResolvedValue({
       ok: false,
@@ -142,7 +146,7 @@ describe('CareTaskWorkerInvitationPanel', () => {
             hasNextPage: false,
           },
         },
-        taskRowVersion: 'rv-hdr-from-rejoin',
+        taskRowVersion: rejoinTaskRowVersion,
       },
     } satisfies CareTaskResult<WorkerRejoinRequestsPageResult>);
 
@@ -381,5 +385,67 @@ describe('CareTaskWorkerInvitationPanel', () => {
         Reflect.deleteProperty(navigator, 'clipboard');
       }
     }
+  });
+
+  it('syncs latestTaskRowVersion when parent detail.rowVersion rotates without clobbering newer panel mutation rowVersion', async () => {
+    await mountPanel(makeWorkerTask({ status: 'Scheduled', rowVersion: 'RV1' }), null);
+
+    createOrReturnWorkerInvitationSpy.mockResolvedValue({
+      ok: true,
+      value: {
+        taskId: TASK_ID,
+        invitationUrl: 'https://portal.hqscare.local/worker#token=abc',
+        generation: 1,
+        invitationActive: true,
+        rowVersion: 'RV3',
+      },
+    } satisfies CareTaskResult<WorkerInvitationResponseDto>);
+
+    // Parent transitions Scheduled (RV1) -> InProgress (RV2)
+    fixture.componentRef.setInput(
+      'detail',
+      makeWorkerTask({ status: 'InProgress', rowVersion: 'RV2' }),
+    );
+    fixture.detectChanges();
+
+    const createBtn = Array.from<Element>(fixture.nativeElement.querySelectorAll('button')).find(
+      (b): b is HTMLButtonElement =>
+        b instanceof HTMLButtonElement &&
+        (b.textContent ?? '').includes('Create worker invitation'),
+    );
+    expect(createBtn).toBeTruthy();
+    createBtn?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(createOrReturnWorkerInvitationSpy).toHaveBeenNthCalledWith(
+      1,
+      TASK_ID,
+      'RV2',
+      expect.any(Function),
+    );
+
+    // Panel mutation set latestTaskRowVersion = 'RV3'; unchanged parent detail.rowVersion = 'RV2' must NOT overwrite 'RV3'
+    fixture.componentRef.setInput(
+      'detail',
+      makeWorkerTask({ status: 'InProgress', rowVersion: 'RV2', isOverdue: true }),
+    );
+    fixture.detectChanges();
+
+    const getActiveBtn = Array.from<Element>(fixture.nativeElement.querySelectorAll('button')).find(
+      (b): b is HTMLButtonElement =>
+        b instanceof HTMLButtonElement && (b.textContent ?? '').includes('Get active link'),
+    );
+    expect(getActiveBtn).toBeTruthy();
+    getActiveBtn?.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(createOrReturnWorkerInvitationSpy).toHaveBeenNthCalledWith(
+      2,
+      TASK_ID,
+      'RV3',
+      expect.any(Function),
+    );
   });
 });

@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, OnInit } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  OnInit,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, NavigationSkipped, Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
@@ -8,6 +17,7 @@ import { WorkerJoinPanel } from './worker-join-panel/worker-join-panel';
 import { WorkerRecoveryPanel } from './worker-recovery-panel/worker-recovery-panel';
 import { WorkerTaskWorkspace } from './worker-task-workspace/worker-task-workspace';
 import { WorkerPortalFacadeService } from './services/worker-portal-facade.service';
+import { extractAndScrubWorkerPortalToken } from './utils/worker-portal-jwt.util';
 
 /**
  * Standalone entry shell for the isolated Worker Portal (`/worker-portal`) outside `AppLayout` (`FE-WP-001`..`FE-WP-006`).
@@ -30,6 +40,9 @@ import { WorkerPortalFacadeService } from './services/worker-portal-facade.servi
 })
 export class WorkerPortalShell implements OnInit {
   protected readonly facade = inject(WorkerPortalFacadeService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly router = inject(Router, { optional: true });
+  private lastHandledHash = '';
 
   protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly remainingTimeKey = 'Session expires in {{time}}';
@@ -74,12 +87,49 @@ export class WorkerPortalShell implements OnInit {
   });
 
   /**
-   * Initializes the Worker Portal immediately by extracting and scrubbing `#token=` from URL before any HTTP call.
+   * Initializes the Worker Portal immediately by extracting and scrubbing `#token=` from URL before any HTTP call,
+   * re-initializes on same-route `#token=` `hashchange` or `Router` navigations, and re-scrubs fragments if Angular Router restores `#token=` after `NavigationEnd`/`NavigationSkipped`.
    *
    * @returns {void}
    */
   ngOnInit(): void {
+    this.lastHandledHash = typeof window !== 'undefined' ? window.location.hash : '';
     void this.facade.initializeFromWindow();
+
+    if (typeof window !== 'undefined') {
+      const onHashChange = (): void => {
+        if (window.location.hash.length > 0) {
+          this.lastHandledHash = window.location.hash;
+          void this.facade.initializeFromWindow();
+        }
+      };
+      window.addEventListener('hashchange', onHashChange);
+      this.destroyRef.onDestroy(() => {
+        window.removeEventListener('hashchange', onHashChange);
+        this.lastHandledHash = '';
+      });
+    } else {
+      this.destroyRef.onDestroy(() => {
+        this.lastHandledHash = '';
+      });
+    }
+
+    this.router?.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
+      if (!(event instanceof NavigationEnd || event instanceof NavigationSkipped)) {
+        return;
+      }
+      if (
+        typeof window !== 'undefined' &&
+        (window.location.hash.length > 0 || window.location.search.includes('token='))
+      ) {
+        if (window.location.hash === this.lastHandledHash) {
+          extractAndScrubWorkerPortalToken(window);
+          return;
+        }
+        this.lastHandledHash = window.location.hash;
+        void this.facade.initializeFromWindow();
+      }
+    });
   }
 
   /**
