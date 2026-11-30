@@ -63,7 +63,9 @@
           [disabled]="ownersLoading() || saving()"
           (onClick)="loadOwners()"
         />
-        <a [routerLink]="registry.ownerAccounts.router">{{ 'Create owner account' | translate }}</a>
+        <a [routerLink]="registry.orchardOwnerCreate.router">{{
+          'Create owner account' | translate
+        }}</a>
       </div>
       @if (ownerPage(); as page) {
         @if (page.totalCount === 0) {

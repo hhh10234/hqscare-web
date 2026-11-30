@@ -343,7 +343,7 @@ describe('RoutesRegistry', () => {
 describe('UC-010–013 registry permissions', () => {
   it('restricts orchard pages to representatives and exposes catalog reads to both business roles', () => {
     for (const item of [
-      ROUTES_REGISTRY.ownerAccounts,
+      ROUTES_REGISTRY.orchardOwners,
       ROUTES_REGISTRY.orchards,
       ROUTES_REGISTRY.orchardRegister,
       ROUTES_REGISTRY.orchardDetail,
@@ -396,5 +396,116 @@ describe('FE-01 cooperative purchase and allocation registry', () => {
     expect(item.role).toEqual(['CooperativeRepresentative']);
     expect(item.protected).toBe(true);
     expect(item.displayInNav).toBe(false);
+  });
+});
+
+describe('FE04-1 orchard variety lifecycles registry', () => {
+  it.each([
+    [ROUTES_REGISTRY.orchardVarietyLifecycles, '/orchard/variety-lifecycles', 'Variety Lifecycles'],
+    [
+      ROUTES_REGISTRY.orchardVarietyLifecycleCreate,
+      '/orchard/variety-lifecycles/create',
+      'Create Variety Lifecycle',
+    ],
+    [
+      ROUTES_REGISTRY.orchardVarietyLifecycleDetail,
+      '/orchard/variety-lifecycles/:id',
+      'Variety Lifecycle Details',
+    ],
+  ])('restricts %s to OrchardOwner under /orchard', (item, url, title) => {
+    expect(item.router).toBe(url);
+    expect(item.path).toBe(url.slice(1));
+    expect(item.title).toBe(title);
+    expect(item.protected).toBe(true);
+    expect(item.displayInNav).toBe(false);
+    expect(item.role).toEqual(['OrchardOwner']);
+  });
+});
+
+describe('FE04-2 orchard crop seasons registry', () => {
+  it.each([
+    [ROUTES_REGISTRY.orchardCropSeasons, '/orchard/crop-seasons', 'Crop Seasons'],
+    [ROUTES_REGISTRY.orchardCropSeasonCreate, '/orchard/crop-seasons/create', 'Create Crop Season'],
+    [ROUTES_REGISTRY.orchardCropSeasonDetail, '/orchard/crop-seasons/:id', 'Crop Season Details'],
+  ])('restricts %s to OrchardOwner under /orchard', (item, url, title) => {
+    expect(item.router).toBe(url);
+    expect(item.path).toBe(url.slice(1));
+    expect(item.title).toBe(title);
+    expect(item.protected).toBe(true);
+    expect(item.displayInNav).toBe(false);
+    expect(item.role).toEqual(['OrchardOwner']);
+  });
+});
+
+describe('FE04-3 orchard care tasks registry', () => {
+  it.each([
+    [ROUTES_REGISTRY.orchardCareTasks, '/orchard/care-tasks', 'Care Tasks'],
+    [ROUTES_REGISTRY.orchardCareTaskCreate, '/orchard/care-tasks/create', 'Create Care Task'],
+    [ROUTES_REGISTRY.orchardCareTaskDetail, '/orchard/care-tasks/:id', 'Care Task Details'],
+  ])('restricts %s to OrchardOwner under /orchard', (item, url, title) => {
+    expect(item.router).toBe(url);
+    expect(item.path).toBe(url.slice(1));
+    expect(item.title).toBe(title);
+    expect(item.protected).toBe(true);
+    expect(item.displayInNav).toBe(false);
+    expect(item.role).toEqual(['OrchardOwner']);
+  });
+});
+
+describe('UC-037–043 plant registry entries', () => {
+  it('registers workspace, register, position history, and detail routes exclusively for OrchardOwner', () => {
+    expect(ROUTES_REGISTRY.orchardPlants).toEqual({
+      path: 'orchard/plants',
+      router: '/orchard/plants',
+      title: 'Orchard Plants',
+      displayInNav: false,
+      protected: true,
+      role: ['OrchardOwner'],
+    });
+
+    expect(ROUTES_REGISTRY.orchardPlantRegister).toEqual({
+      path: 'orchard/plants/register',
+      router: '/orchard/plants/register',
+      title: 'Register Plants',
+      displayInNav: false,
+      protected: true,
+      role: ['OrchardOwner'],
+    });
+
+    expect(ROUTES_REGISTRY.orchardPlantPositionHistory).toEqual({
+      path: 'orchard/plants/positions/:positionId',
+      router: '/orchard/plants/positions/:positionId',
+      title: 'Plant Position History',
+      displayInNav: false,
+      protected: true,
+      role: ['OrchardOwner'],
+    });
+
+    expect(ROUTES_REGISTRY.orchardPlantDetail).toEqual({
+      path: 'orchard/plants/:id',
+      router: '/orchard/plants/:id',
+      title: 'Plant Details',
+      displayInNav: false,
+      protected: true,
+      role: ['OrchardOwner'],
+    });
+  });
+});
+
+describe('FE04-6 inspections and findings registry entries (UC-063..066)', () => {
+  it.each([
+    [ROUTES_REGISTRY.orchardInspections, '/orchard/inspections', 'Field Inspections'],
+    [ROUTES_REGISTRY.orchardInspectionCreate, '/orchard/inspections/create', 'Record Inspection'],
+    [ROUTES_REGISTRY.orchardInspectionDetail, '/orchard/inspections/:id', 'Inspection Details'],
+    [ROUTES_REGISTRY.orchardFindings, '/orchard/findings', 'Abnormal Findings'],
+    [ROUTES_REGISTRY.orchardFindingCreate, '/orchard/findings/create', 'Report Finding'],
+    [ROUTES_REGISTRY.orchardFindingDetail, '/orchard/findings/:id', 'Finding Details'],
+  ])('restricts %s to OrchardOwner under /orchard', (item, url, title) => {
+    expect(item.router).toBe(url);
+    expect(item.path).toBe(url.slice(1));
+    expect(item.title).toBe(title);
+    expect(item.protected).toBe(true);
+    expect(item.displayInNav).toBe(false);
+    expect(item.role).toEqual(['OrchardOwner']);
   });
 });

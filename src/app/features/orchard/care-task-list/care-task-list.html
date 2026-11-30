@@ -1,0 +1,476 @@
+<div class="flex flex-col gap-5 w-full">
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <span class="text-xs uppercase text-muted-color font-semibold">
+        {{ 'YOUR ORCHARD' | translate }}
+      </span>
+      <h1 class="text-2xl font-bold m-0 text-color">
+        @if (service.orchardName(); as orchardName) {
+          {{ 'Care tasks — {{name}}' | translate: { name: orchardName } }}
+        } @else {
+          {{ 'Care Tasks' | translate }}
+        }
+      </h1>
+      <p class="text-sm text-muted-color mt-1 mb-0">
+        {{
+          'Schedule, monitor, reschedule, and cancel routine or corrective care tasks across your orchard.'
+            | translate
+        }}
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3">
+      <p-selectbutton
+        [ariaLabel]="'Care tasks view mode' | translate"
+        [formControl]="viewModeControl"
+        [options]="viewModeOptions()"
+        optionLabel="label"
+        optionValue="value"
+        [allowEmpty]="false"
+        (onChange)="onViewModeChange($event.value)"
+      />
+      @if (service.orchardState() === 'ready') {
+        <a pButton icon="pi pi-plus" [routerLink]="registry.orchardCareTaskCreate.router">
+          {{ 'Create Care Task' | translate }}
+        </a>
+      }
+    </div>
+  </header>
+
+  @if (activeView() === 'timeline') {
+    <app-care-schedule-timeline
+      [initialCropSeasonId]="initialTimelineCropSeasonId()"
+      [initialStageId]="initialTimelineStageId()"
+    />
+  } @else {
+    <!-- Filters Card -->
+    @if (service.orchardState() === 'ready') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-3"
+      >
+        <form [formGroup]="filterForm" (ngSubmit)="applyFilters()" class="flex flex-col gap-3">
+          <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+            <div class="flex flex-col gap-1">
+              <app-form-label for="care-task-filter-status">{{
+                'Status' | translate
+              }}</app-form-label>
+              <p-select
+                inputId="care-task-filter-status"
+                formControlName="status"
+                [options]="statusOptions()"
+                optionLabel="label"
+                optionValue="value"
+                [showClear]="true"
+                appendTo="body"
+                [placeholder]="'All statuses' | translate"
+                class="w-full"
+              />
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <app-form-label for="care-task-filter-type">{{
+                'Task type' | translate
+              }}</app-form-label>
+              <p-select
+                inputId="care-task-filter-type"
+                formControlName="taskType"
+                [options]="taskTypeOptions()"
+                optionLabel="label"
+                optionValue="value"
+                [showClear]="true"
+                appendTo="body"
+                [placeholder]="'All task types' | translate"
+                class="w-full"
+              />
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <app-form-label for="care-task-filter-zone">{{ 'Zone' | translate }}</app-form-label>
+              <p-select
+                inputId="care-task-filter-zone"
+                formControlName="zoneId"
+                [options]="zoneOptions()"
+                optionLabel="label"
+                optionValue="id"
+                [filter]="true"
+                filterBy="label"
+                [showClear]="true"
+                [loading]="service.zones().loading"
+                appendTo="body"
+                [placeholder]="'All zones' | translate"
+                [emptyMessage]="'No zones found.' | translate"
+                class="w-full"
+              />
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <app-form-label for="care-task-filter-season">{{
+                'Crop season' | translate
+              }}</app-form-label>
+              <p-select
+                inputId="care-task-filter-season"
+                formControlName="cropSeasonId"
+                [options]="cropSeasonOptions()"
+                optionLabel="label"
+                optionValue="id"
+                [filter]="true"
+                filterBy="name,zoneName,label"
+                [showClear]="true"
+                [loading]="service.allCropSeasons().loading"
+                appendTo="body"
+                [placeholder]="'All crop seasons' | translate"
+                [emptyMessage]="'No crop seasons found.' | translate"
+                class="w-full"
+              />
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <app-form-label for="care-task-filter-from-date">{{
+                'From date' | translate
+              }}</app-form-label>
+              <p-datepicker
+                inputId="care-task-filter-from-date"
+                formControlName="fromDate"
+                dateFormat="dd/mm/yy"
+                [minDate]="dateBounds.min"
+                [maxDate]="dateBounds.max"
+                [showIcon]="true"
+                [showClear]="true"
+                appendTo="body"
+                [placeholder]="'Select start date' | translate"
+                class="w-full"
+                inputStyleClass="w-full"
+                (onSelect)="onDateFilterChange()"
+                (onClear)="onDateFilterChange()"
+              />
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <app-form-label for="care-task-filter-to-date">{{
+                'To date' | translate
+              }}</app-form-label>
+              <p-datepicker
+                inputId="care-task-filter-to-date"
+                formControlName="toDate"
+                dateFormat="dd/mm/yy"
+                [minDate]="dateBounds.min"
+                [maxDate]="dateBounds.max"
+                [showIcon]="true"
+                [showClear]="true"
+                appendTo="body"
+                [placeholder]="'Select end date' | translate"
+                class="w-full"
+                inputStyleClass="w-full"
+                (onSelect)="onDateFilterChange()"
+                (onClear)="onDateFilterChange()"
+              />
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="flex items-center gap-2">
+              <p-checkbox
+                inputId="care-task-filter-overdue"
+                formControlName="isOverdueOnly"
+                [binary]="true"
+              />
+              <label
+                for="care-task-filter-overdue"
+                class="text-sm font-medium text-color cursor-pointer"
+              >
+                {{ 'Overdue only' | translate }}
+              </label>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <p-button
+                type="button"
+                [label]="'Reset' | translate"
+                severity="secondary"
+                [outlined]="true"
+                [disabled]="service.loading()"
+                (onClick)="resetFilters()"
+              />
+              <p-button
+                type="submit"
+                icon="pi pi-filter"
+                [label]="'Apply filters' | translate"
+                [loading]="service.loading()"
+              />
+            </div>
+          </div>
+
+          @if (dateRangeErrorKey(); as rangeErr) {
+            <p-message severity="error" size="small">
+              {{ rangeErr | translate }}
+            </p-message>
+          }
+        </form>
+
+        @if (service.zones().failed) {
+          <p-message severity="warn" size="small">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span>{{ 'Unable to load orchard zones.' | translate }}</span>
+              <p-button
+                type="button"
+                [label]="'Retry' | translate"
+                severity="secondary"
+                [text]="true"
+                size="small"
+                (onClick)="onRetryZones()"
+              />
+            </div>
+          </p-message>
+        } @else if (service.zones().truncated) {
+          <p-message severity="warn" size="small">
+            {{ 'Zone options exceeded the maximum page size and may be incomplete.' | translate }}
+          </p-message>
+        }
+
+        @if (service.allCropSeasons().failed) {
+          <p-message severity="warn" size="small">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span>{{ 'Unable to load crop seasons.' | translate }}</span>
+              <p-button
+                type="button"
+                [label]="'Retry' | translate"
+                severity="secondary"
+                [text]="true"
+                size="small"
+                (onClick)="onRetryCropSeasons()"
+              />
+            </div>
+          </p-message>
+        } @else if (service.allCropSeasons().truncated) {
+          <p-message severity="warn" size="small">
+            {{
+              'Crop season options exceeded the maximum page size and may be incomplete.'
+                | translate
+            }}
+          </p-message>
+        }
+      </section>
+    }
+
+    <!-- Content Card -->
+    <section
+      class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-4"
+    >
+      @switch (viewState()) {
+        @case ('loading') {
+          <div class="flex flex-col gap-3 py-3">
+            @for (row of skeletonRows; track $index) {
+              <p-skeleton width="100%" height="1.25rem" />
+            }
+          </div>
+        }
+
+        @case ('noOrchard') {
+          <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+            <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+            <div class="text-lg font-semibold text-color">
+              {{ 'No orchard assigned yet' | translate }}
+            </div>
+            <p class="text-sm text-muted-color max-w-lg m-0">
+              {{
+                'Your account is not assigned to an orchard. Contact the cooperative representative.'
+                  | translate
+              }}
+            </p>
+          </div>
+        }
+
+        @case ('orchardNotFound') {
+          <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+            <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+            <div class="text-lg font-semibold text-color">
+              {{ 'Orchard not found' | translate }}
+            </div>
+            <p class="text-sm text-muted-color max-w-lg m-0">
+              {{ 'The orchard does not exist or you do not manage it.' | translate }}
+            </p>
+          </div>
+        }
+
+        @case ('orchardError') {
+          <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+            <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+            <div class="text-lg font-semibold text-color">
+              {{ "Couldn't load your orchard" | translate }}
+            </div>
+            <p-button
+              type="button"
+              [label]="'Try again' | translate"
+              icon="pi pi-refresh"
+              severity="secondary"
+              (onClick)="onRetryContext()"
+            />
+          </div>
+        }
+
+        @case ('listError') {
+          <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+            <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+            <div class="text-lg font-semibold text-color">
+              {{ "Couldn't load the care task schedule" | translate }}
+            </div>
+            @if (service.loadError(); as loadErr) {
+              <p class="text-sm text-muted-color max-w-lg m-0">
+                {{ loadErr.messageKey | translate }}
+              </p>
+              @if (loadErr.traceId; as traceId) {
+                <p class="text-xs text-muted-color m-0">
+                  {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+                </p>
+              }
+            }
+            <p-button
+              type="button"
+              [label]="'Try again' | translate"
+              icon="pi pi-refresh"
+              severity="secondary"
+              (onClick)="onRetryList()"
+            />
+          </div>
+        }
+
+        @case ('empty') {
+          <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+            <i class="pi pi-check-square text-4xl text-muted-color" aria-hidden="true"></i>
+            <div class="text-lg font-semibold text-color">
+              {{ 'No care tasks scheduled yet' | translate }}
+            </div>
+            <p class="text-sm text-muted-color max-w-lg m-0">
+              {{
+                'Create a routine care task for an active crop season or check back after inspection treatments are scheduled.'
+                  | translate
+              }}
+            </p>
+            <a pButton icon="pi pi-plus" [routerLink]="registry.orchardCareTaskCreate.router">
+              {{ 'Create Care Task' | translate }}
+            </a>
+          </div>
+        }
+
+        @case ('emptyFiltered') {
+          <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+            <i class="pi pi-search text-4xl text-muted-color" aria-hidden="true"></i>
+            <div class="text-lg font-semibold text-color">
+              {{ 'No care tasks match the active filters' | translate }}
+            </div>
+            <p-button
+              type="button"
+              [label]="'Clear filters' | translate"
+              severity="secondary"
+              (onClick)="resetFilters()"
+            />
+          </div>
+        }
+
+        @case ('data') {
+          <div class="flex flex-col gap-3">
+            <app-table
+              [columns]="columns()"
+              [data]="service.items()"
+              rowKey="id"
+              [loading]="service.loading()"
+              cellPlaceholder="—"
+              [ariaLabel]="'Care Tasks' | translate"
+            >
+              <ng-template
+                appTableCell="executionDate"
+                [appTableCellType]="service.items()"
+                let-row="row"
+              >
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-medium text-color">{{ formatDate(row.executionDate) }}</span>
+                  @if (row.isOverdue) {
+                    <p-tag severity="danger" [value]="'Overdue' | translate" />
+                  }
+                </div>
+              </ng-template>
+
+              <ng-template appTableCell="task" [appTableCellType]="service.items()" let-row="row">
+                @let taskTypeInfo = typeDisplayOf(row.taskType);
+                <div class="flex flex-col gap-1">
+                  <p-tag
+                    [severity]="taskTypeInfo.severity"
+                    [value]="taskTypeInfo.labelKey | translate"
+                    class="self-start"
+                  />
+                  <span class="text-xs text-muted-color">
+                    @if (row.cropSeasonName) {
+                      {{ row.cropSeasonName }}
+                      @if (row.cropSeasonStageName) {
+                        · {{ row.cropSeasonStageName }}
+                      }
+                    } @else {
+                      {{ 'Not in a crop season' | translate }}
+                    }
+                  </span>
+                </div>
+              </ng-template>
+
+              <ng-template appTableCell="target" [appTableCellType]="service.items()" let-row="row">
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-color">{{ row.targetDescription }}</span>
+                  <span class="text-xs text-muted-color">
+                    {{ targetScopeLabelOf(row) | translate }}
+                  </span>
+                </div>
+              </ng-template>
+
+              <ng-template
+                appTableCell="executionMethod"
+                [appTableCellType]="service.items()"
+                let-row="row"
+              >
+                <span>{{ methodLabelOf(row) | translate }}</span>
+              </ng-template>
+
+              <ng-template
+                appTableCell="plannedResourceCount"
+                [appTableCellType]="service.items()"
+                let-row="row"
+              >
+                <span>{{ row.plannedResourceCount }}</span>
+              </ng-template>
+
+              <ng-template appTableCell="status" [appTableCellType]="service.items()" let-row="row">
+                @let statusInfo = statusDisplayOf(row.status);
+                <p-tag [severity]="statusInfo.severity" [value]="statusInfo.labelKey | translate" />
+              </ng-template>
+
+              <ng-template
+                appTableCell="actions"
+                [appTableCellType]="service.items()"
+                let-row="row"
+              >
+                <div class="flex items-center justify-end">
+                  <a
+                    pButton
+                    [text]="true"
+                    size="small"
+                    icon="pi pi-eye"
+                    [routerLink]="[registry.orchardCareTasks.router, row.id]"
+                  >
+                    {{ 'View details' | translate }}
+                  </a>
+                </div>
+              </ng-template>
+            </app-table>
+
+            <app-pagination
+              [pageIndex]="service.pageIndex()"
+              [pageSize]="service.pageSize()"
+              [totalRecords]="service.totalCount()"
+              [listName]="'tasks' | translate"
+              (pageChange)="onPageChange($event)"
+            />
+          </div>
+        }
+      }
+    </section>
+  }
+</div>

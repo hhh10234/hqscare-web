@@ -1,0 +1,145 @@
+<div class="space-y-5">
+  @if (!isWritable()) {
+    <p-message severity="info" size="small">
+      {{ 'Progress updates can only be submitted while the care task is in progress.' | translate }}
+    </p-message>
+  } @else {
+    <div class="space-y-4 rounded-lg border border-surface p-4">
+      <h2 class="text-base font-semibold">{{ 'Report progress or issue' | translate }}</h2>
+
+      @if (facade.progressCommitUnknown(); as ambiguous) {
+        <div class="space-y-3">
+          <p-message severity="warn" size="small">
+            {{ ambiguous.messageKey | translate }}
+            @if (ambiguous.traceId) {
+              <span> {{ traceIdKey | translate: { traceId: ambiguous.traceId } }}</span>
+            }
+          </p-message>
+          <p-button
+            [label]="'Check progress & sync task status' | translate"
+            icon="pi pi-sync"
+            severity="warn"
+            styleClass="w-full sm:w-auto control-worker"
+            [loading]="facade.progressLoading() || facade.taskLoading()"
+            (onClick)="onVerifyCommitUnknown()"
+          />
+        </div>
+      } @else if (facade.progressConflictKey(); as conflictKey) {
+        <div class="space-y-3">
+          <p-message severity="warn" size="small">
+            {{ conflictKey | translate }}
+          </p-message>
+          <p-button
+            [label]="'Reload latest task version' | translate"
+            icon="pi pi-refresh"
+            severity="warn"
+            styleClass="w-full sm:w-auto control-worker"
+            [loading]="facade.taskLoading()"
+            (onClick)="onReloadLatestVersion()"
+          />
+        </div>
+      } @else if (facade.progressError(); as err) {
+        <p-message severity="error" size="small">
+          {{ err.messageKey | translate }}
+          @if (err.traceId) {
+            <span> {{ traceIdKey | translate: { traceId: err.traceId } }}</span>
+          }
+        </p-message>
+      }
+
+      <form class="space-y-4" (ngSubmit)="onSubmitProgress()">
+        <div class="space-y-1.5">
+          <app-form-label for="wp-progress-note" [required]="true">
+            {{ 'Progress note' | translate }}
+          </app-form-label>
+          <textarea
+            id="wp-progress-note"
+            name="note"
+            rows="3"
+            pTextarea
+            [autoResize]="true"
+            [fluid]="true"
+            [invalid]="activeNoteError() !== null"
+            [disabled]="facade.progressSubmitting() || facade.progressCommitUnknown() !== null"
+            [ngModel]="noteValue()"
+            (ngModelChange)="onNoteChange($event)"
+          ></textarea>
+          @if (activeNoteError(); as noteErr) {
+            <p-message severity="error" variant="simple" size="small">
+              {{ noteErr | translate }}
+            </p-message>
+          }
+        </div>
+
+        <div class="space-y-1.5">
+          <span
+            id="wp-progress-flag-label"
+            class="inline-flex items-center text-sm font-semibold text-surface-900 dark:text-surface-100 forced-colors:text-[CanvasText]"
+          >
+            {{ 'Issue flag' | translate }}
+          </span>
+          <p-selectbutton
+            ariaLabelledBy="wp-progress-flag-label"
+            name="issueFlag"
+            [options]="issueFlagOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [allowEmpty]="false"
+            [fluid]="true"
+            [disabled]="facade.progressSubmitting() || facade.progressCommitUnknown() !== null"
+            [ngModel]="issueFlagValue()"
+            (ngModelChange)="issueFlagValue.set($event)"
+          />
+          @if (activeIssueFlagError(); as flagErr) {
+            <p-message severity="error" variant="simple" size="small">
+              {{ flagErr | translate }}
+            </p-message>
+          }
+        </div>
+
+        <p-button
+          type="submit"
+          [label]="'Submit progress update' | translate"
+          icon="pi pi-send"
+          styleClass="w-full sm:w-auto control-worker"
+          [loading]="facade.progressSubmitting()"
+          [disabled]="facade.progressSubmitting() || facade.progressCommitUnknown() !== null"
+        />
+      </form>
+    </div>
+  }
+
+  <div class="space-y-3">
+    <h2 class="text-base font-semibold">{{ 'Progress log' | translate }}</h2>
+    @if (facade.progressLoading()) {
+      <p-skeleton width="100%" height="5rem" />
+    } @else if (facade.progressItems().length === 0) {
+      <p class="text-sm text-muted-color">
+        {{ 'No progress updates recorded yet.' | translate }}
+      </p>
+    } @else {
+      <ul class="space-y-2.5">
+        @for (item of facade.progressItems(); track item.id) {
+          <li class="rounded-lg border border-surface bg-surface-ground p-3 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p-tag
+                [value]="resolveIssueFlagKey(item.issueFlag) | translate"
+                [severity]="resolveIssueFlagSeverity(item.issueFlag)"
+              />
+              <span class="text-xs text-muted-color">{{ item.updatedAt | date }}</span>
+            </div>
+            <p class="whitespace-pre-line text-sm">{{ item.note }}</p>
+          </li>
+        }
+      </ul>
+    }
+
+    <app-pagination
+      [totalRecords]="facade.progressMeta().totalCount"
+      [pageSize]="defaultPageSize"
+      [pageIndex]="facade.progressMeta().pageNumber - 1"
+      [listName]="'progress updates' | translate"
+      (pageChange)="onProgressPageChange($event)"
+    />
+  </div>
+</div>

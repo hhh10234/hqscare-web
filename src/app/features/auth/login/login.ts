@@ -667,7 +667,11 @@ export class Login implements OnInit {
     const password = this.loginForm.controls.password.value;
 
     try {
-      await this.authService.login({ identifier, password });
+      const session = await this.authService.login({ identifier, password });
+      if (session.mustChangePassword) {
+        await this.router.navigateByUrl(ROUTES_REGISTRY.profile.router);
+        return;
+      }
       const rawReturnUrl: unknown = this.route.snapshot.queryParams['returnUrl'];
       const returnUrlStr = typeof rawReturnUrl === 'string' ? rawReturnUrl : null;
       const target = sanitizeReturnUrl(returnUrlStr) ?? ROUTES_REGISTRY.home.router;

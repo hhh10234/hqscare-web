@@ -1,0 +1,108 @@
+<section class="rounded-xl border border-surface bg-surface-card p-5 space-y-5">
+  <div class="space-y-1">
+    <h1 class="text-lg font-semibold">{{ 'Join Care Task' | translate }}</h1>
+    <p class="text-sm text-muted-color">
+      {{
+        'Enter your name and phone number so the orchard owner can track task attendance.'
+          | translate
+      }}
+    </p>
+    @if (facade.admissionReceiptId(); as receipt) {
+      <p class="text-xs font-mono text-muted-color">
+        {{ receiptDisplayKey | translate: { receipt: receipt } }}
+      </p>
+    }
+  </div>
+
+  @if (facade.joinCommitUnknown(); as ambiguous) {
+    <div class="space-y-3">
+      <p-message severity="warn" size="small">
+        {{ ambiguous.messageKey | translate }}
+        @if (ambiguous.traceId) {
+          <span> {{ traceIdKey | translate: { traceId: ambiguous.traceId } }}</span>
+        }
+      </p-message>
+      <p-button
+        [label]="'Confirm & retry same details' | translate"
+        icon="pi pi-refresh"
+        severity="warn"
+        styleClass="w-full sm:w-auto control-worker"
+        [loading]="facade.joinSubmitting()"
+        (onClick)="onRetryCommitUnknown()"
+      />
+    </div>
+  } @else if (facade.joinError(); as err) {
+    <p-message [severity]="facade.requiresExplicitRejoin() ? 'warn' : 'error'" size="small">
+      {{ err.messageKey | translate }}
+      @if (err.traceId) {
+        <span> {{ traceIdKey | translate: { traceId: err.traceId } }}</span>
+      }
+    </p-message>
+  }
+
+  <form class="space-y-4" (ngSubmit)="onSubmit()">
+    <div class="space-y-1.5">
+      <app-form-label for="wp-join-name" [required]="true">
+        {{ 'Full name' | translate }}
+      </app-form-label>
+      <input
+        id="wp-join-name"
+        name="name"
+        type="text"
+        pInputText
+        [fluid]="true"
+        class="control-worker"
+        autocomplete="name"
+        [disabled]="
+          facade.joinSubmitting() || facade.joinSidBlocked() || facade.joinCommitUnknown() !== null
+        "
+        [invalid]="activeNameError() !== null"
+        [ngModel]="nameValue()"
+        (ngModelChange)="onNameChange($event)"
+      />
+      @if (activeNameError(); as errKey) {
+        <p-message severity="error" variant="simple" size="small">
+          {{ errKey | translate }}
+        </p-message>
+      }
+    </div>
+
+    <div class="space-y-1.5">
+      <app-form-label for="wp-join-phone" [required]="true">
+        {{ 'Phone number' | translate }}
+      </app-form-label>
+      <input
+        id="wp-join-phone"
+        name="phoneNumber"
+        type="tel"
+        inputmode="tel"
+        pInputText
+        [fluid]="true"
+        class="control-worker"
+        autocomplete="tel"
+        [disabled]="
+          facade.joinSubmitting() || facade.joinSidBlocked() || facade.joinCommitUnknown() !== null
+        "
+        [invalid]="activePhoneError() !== null"
+        [ngModel]="phoneValue()"
+        (ngModelChange)="onPhoneChange($event)"
+      />
+      @if (activePhoneError(); as errKey) {
+        <p-message severity="error" variant="simple" size="small">
+          {{ errKey | translate }}
+        </p-message>
+      }
+    </div>
+
+    <p-button
+      type="submit"
+      [label]="submitLabelKey() | translate"
+      icon="pi pi-check"
+      styleClass="w-full control-worker"
+      [loading]="facade.joinSubmitting()"
+      [disabled]="
+        facade.joinSubmitting() || facade.joinSidBlocked() || facade.joinCommitUnknown() !== null
+      "
+    />
+  </form>
+</section>

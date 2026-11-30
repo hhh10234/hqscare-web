@@ -6,6 +6,7 @@ import {
   MissingTranslationHandler,
   MissingTranslationHandlerParams,
   provideTranslateService,
+  TranslateService,
 } from '@ngx-translate/core';
 import { describe, expect, it } from 'vitest';
 import {
@@ -15,6 +16,45 @@ import {
 import { createCareTaskBranch } from '@app/features/monitoring/utils/testing/notification-safe-fixtures.test-support';
 import { LanguageService } from '@core/i18n/language.service';
 import { OwnerRecordDetailDrawer } from './owner-record-detail-drawer';
+
+interface FsModule {
+  readFileSync: (path: string, encoding: string) => string;
+}
+
+interface PathModule {
+  resolve: (...paths: string[]) => string;
+}
+
+interface NodeRequire {
+  (id: 'fs'): FsModule;
+  (id: 'path'): PathModule;
+}
+
+declare const require: NodeRequire;
+declare const process: { cwd: () => string };
+
+const fs = require('fs');
+const path = require('path');
+
+/**
+ * Loads the actual Vietnamese translation catalog from public/i18n/vi.json.
+ *
+ * @returns {Record<string, string>} Key-value map of string translation entries.
+ */
+function loadActualViCatalog(): Record<string, string> {
+  const fullPath = path.resolve(process.cwd(), 'public/i18n/vi.json');
+  const raw = fs.readFileSync(fullPath, 'utf8');
+  const parsed: unknown = JSON.parse(raw);
+  const result: Record<string, string> = {};
+  if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'string') {
+        result[k] = v;
+      }
+    }
+  }
+  return result;
+}
 
 class TestMissingTranslationHandler implements MissingTranslationHandler {
   handle(params: MissingTranslationHandlerParams): string {
@@ -758,5 +798,169 @@ describe('OwnerRecordDetailDrawer', () => {
     expect(plantContainer).toBeTruthy();
     expect(plantContainer?.textContent).toContain('plant-x-101');
     expect(plantContainer?.textContent).toContain('plant-y-102');
+  });
+
+  it('renders responsive header container with shrink-0 and wrap classes', () => {
+    host.detail.set({
+      recordType: 'CareTask',
+      recordId: 'task-hdr',
+      status: 'Scheduled',
+      title: 'Header Test Task',
+      careTask: createCareTaskBranch('task-hdr', {
+        taskName: 'Header Test Task',
+      }),
+    });
+    host.visible.set(true);
+    fixture.detectChanges();
+
+    const headerTitle = document.body.querySelector('h3');
+    expect(headerTitle).toBeTruthy();
+    expect(headerTitle?.classList.contains('shrink-0')).toBe(true);
+
+    const headerContainer = headerTitle?.parentElement;
+    expect(headerContainer).toBeTruthy();
+    expect(headerContainer?.classList.contains('flex-wrap')).toBe(true);
+    expect(headerContainer?.classList.contains('min-w-0')).toBe(true);
+    expect(headerContainer?.classList.contains('pr-6')).toBe(true);
+  });
+
+  it('translates record type and status via real Vietnamese catalog and preserves raw fallback for unmapped statuses', () => {
+    const translateService = TestBed.inject(TranslateService);
+    const langService = TestBed.inject(LanguageService);
+
+    const actualViCatalog = loadActualViCatalog();
+    translateService.setTranslation('vi', actualViCatalog);
+    translateService.use('vi');
+    langService.currentLang.set('vi');
+
+    // 1. CareTask with Scheduled status
+    host.detail.set({
+      recordType: 'CareTask',
+      recordId: 'task-vi-1',
+      status: 'Scheduled',
+      title: 'Tỉa cành',
+      careTask: createCareTaskBranch('task-vi-1', {
+        taskName: 'Tỉa cành',
+      }),
+    });
+    host.visible.set(true);
+    fixture.detectChanges();
+
+    expect(document.body.textContent).toContain('Chi tiết bản ghi');
+    expect(document.body.textContent).toContain('Công việc chăm sóc');
+    expect(document.body.textContent).toContain('Đã lên lịch');
+
+    // 2. CareTask with InProgress status (mapped to 'In Progress' translation key)
+    host.detail.set({
+      recordType: 'CareTask',
+      recordId: 'task-vi-2',
+      status: 'InProgress',
+      title: 'Bón phân',
+      careTask: createCareTaskBranch('task-vi-2', {
+        taskName: 'Bón phân',
+      }),
+    });
+    fixture.detectChanges();
+
+    expect(document.body.textContent).toContain('Đang thực hiện');
+
+    // 3. CareTask with fixture alias 'In Progress' (unmapped wire status) -> preserves raw fallback
+    host.detail.set({
+      recordType: 'CareTask',
+      recordId: 'task-vi-alias',
+      status: 'In Progress',
+      title: 'Tưới nước',
+      careTask: createCareTaskBranch('task-vi-alias', {
+        taskName: 'Tưới nước',
+      }),
+    });
+    fixture.detectChanges();
+
+    expect(document.body.textContent).toContain('In Progress');
+
+    // 4. Finding with unmapped status 'Open' -> preserves 'Open' as raw fallback
+    host.detail.set({
+      recordType: 'Finding',
+      recordId: 'finding-vi-1',
+      status: 'Open',
+      title: 'Ghi nhận sâu bệnh',
+      finding: {
+        id: 'finding-vi-1',
+        affectedScope: 'Khu A',
+        description: 'Sâu đục thân',
+        observationDate: '2026-11-08',
+        status: 'Open',
+        notes: null,
+      },
+    });
+    fixture.detectChanges();
+
+    expect(document.body.textContent).toContain('Ghi nhận');
+    expect(document.body.textContent).toContain('Open');
+
+    // 5. Finding with unmapped status 'Pending' (which exists in vi.json as 'Chờ nghiệm thu')
+    // MUST NOT translate to 'Chờ nghiệm thu'
+    host.detail.set({
+      recordType: 'Finding',
+      recordId: 'finding-vi-2',
+      status: 'Pending',
+      title: 'Ghi nhận đất',
+      finding: {
+        id: 'finding-vi-2',
+        affectedScope: 'Khu B',
+        description: 'Độ ẩm thấp',
+        observationDate: '2026-11-09',
+        status: 'Pending',
+        notes: null,
+      },
+    });
+    fixture.detectChanges();
+
+    expect(document.body.textContent).toContain('Pending');
+    expect(document.body.textContent).not.toContain('Chờ nghiệm thu');
+
+    // 6. Finding with unmapped status 'Active' (exists in vi.json as 'Đang theo dõi')
+    // MUST NOT translate to 'Đang theo dõi'
+    host.detail.set({
+      recordType: 'Finding',
+      recordId: 'finding-vi-3',
+      status: 'Active',
+      title: 'Ghi nhận lá',
+      finding: {
+        id: 'finding-vi-3',
+        affectedScope: 'Khu C',
+        description: 'Vàng lá',
+        observationDate: '2026-11-10',
+        status: 'Active',
+        notes: null,
+      },
+    });
+    fixture.detectChanges();
+
+    expect(document.body.textContent).toContain('Active');
+    expect(document.body.textContent).not.toContain('Đang theo dõi');
+
+    // 7. Switch to en and verify English labels and no Vietnamese
+    translateService.setTranslation('en', {});
+    translateService.use('en');
+    langService.currentLang.set('en');
+
+    host.detail.set({
+      recordType: 'CareTask',
+      recordId: 'task-en-1',
+      status: 'Scheduled',
+      title: 'Pruning',
+      careTask: createCareTaskBranch('task-en-1', {
+        taskName: 'Pruning',
+      }),
+    });
+    fixture.detectChanges();
+
+    expect(document.body.textContent).toContain('Record Detail');
+    expect(document.body.textContent).toContain('Care Task');
+    expect(document.body.textContent).toContain('Scheduled');
+    expect(document.body.textContent).not.toContain('Chi tiết bản ghi');
+    expect(document.body.textContent).not.toContain('Công việc chăm sóc');
+    expect(document.body.textContent).not.toContain('Đã lên lịch');
   });
 });

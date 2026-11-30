@@ -129,8 +129,8 @@ describe('api-error-codes contract and type parity', () => {
     const rootExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'errorCode' || e.defaultLocation === 'both',
     );
-    expect(rootExpected.length).toBe(421);
-    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(421);
+    expect(rootExpected.length).toBe(467);
+    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(467);
     const rootCodesRecord: Record<string, string> = ROOT_ERROR_CODES;
     const generatedRootKeys = Object.keys(ROOT_ERROR_CODES);
     const expectedRootKeys = rootExpected.map((e) => e.code.replace(/\./g, '_'));
@@ -148,8 +148,8 @@ describe('api-error-codes contract and type parity', () => {
     const validationExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'validationErrorItem' || e.defaultLocation === 'both',
     );
-    expect(validationExpected.length).toBe(538);
-    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(538);
+    expect(validationExpected.length).toBe(633);
+    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(633);
     const validationCodesRecord: Record<string, string> = VALIDATION_ERROR_CODES;
     const generatedValidationKeys = Object.keys(VALIDATION_ERROR_CODES);
     const expectedValidationKeys = validationExpected.map((e) => e.code.replace(/\./g, '_'));
@@ -249,6 +249,40 @@ describe('api-error-codes contract and type parity', () => {
     );
     expect(VALIDATION_ERROR_CODES.MemberOrchard_RowVersion_Required).toBe(
       'MemberOrchard.RowVersion.Required',
+    );
+
+    // UC-049/UC-050/UC-051 anchor codes
+    expect(ROOT_ERROR_CODES.CropSeason_NoCarePlan).toBe('CropSeason.NoCarePlan');
+    expect(ROOT_ERROR_CODES.CropSeason_CarePlanReadLimitExceeded).toBe(
+      'CropSeason.CarePlanReadLimitExceeded',
+    );
+    expect(ROOT_ERROR_CODES.CropSeason_AdjustmentAlreadyExistsForDate).toBe(
+      'CropSeason.AdjustmentAlreadyExistsForDate',
+    );
+    expect(ROOT_ERROR_CODES.CropSeason_BackdatedAdjustmentConflict).toBe(
+      'CropSeason.BackdatedAdjustmentConflict',
+    );
+    expect(ROOT_ERROR_CODES.CropSeason_AdjustmentChainBlocked).toBe(
+      'CropSeason.AdjustmentChainBlocked',
+    );
+    expect(ROOT_ERROR_CODES.CropSeason_AdjustmentBacklogPending).toBe(
+      'CropSeason.AdjustmentBacklogPending',
+    );
+    expect(ROOT_ERROR_CODES.CropSeason_UnfinishedTasksRemain).toBe(
+      'CropSeason.UnfinishedTasksRemain',
+    );
+    expect(ROOT_ERROR_CODES.CareSchedule_ConsistentReadUnavailable).toBe(
+      'CareSchedule.ConsistentReadUnavailable',
+    );
+    expect(VALIDATION_ERROR_CODES.CropSeason_ReviewReason_Required).toBe(
+      'CropSeason.ReviewReason.Required',
+    );
+    expect(VALIDATION_ERROR_CODES.CropSeason_AdjustedRule_Required).toBe(
+      'CropSeason.AdjustedRule.Required',
+    );
+    expect(VALIDATION_ERROR_CODES.CareSchedule_Status_Invalid).toBe('CareSchedule.Status.Invalid');
+    expect(VALIDATION_ERROR_CODES.CareSchedule_OperationalState_Invalid).toBe(
+      'CareSchedule.OperationalState.Invalid',
     );
   });
 

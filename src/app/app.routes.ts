@@ -25,9 +25,35 @@ export const routes: Routes = [
       {
         path: '',
         loadChildren: () =>
+          import('@features/output-contracts/output-contracts.routes').then(
+            (m) => m.OUTPUT_CONTRACTS_ROUTES,
+          ),
+      },
+      {
+        path: '',
+        loadChildren: () =>
+          import('@features/output-supply/output-supply.routes').then(
+            (m) => m.OUTPUT_SUPPLY_ROUTES,
+          ),
+      },
+      {
+        path: '',
+        loadChildren: () =>
           import('@features/member-orchards/member-orchards.routes').then(
             (m) => m.MEMBER_ORCHARDS_ROUTES,
           ),
+      },
+      {
+        path: '',
+        loadChildren: () =>
+          import('@features/orchard-owners/orchard-owners.routes').then(
+            (m) => m.ORCHARD_OWNERS_ROUTES,
+          ),
+      },
+      {
+        path: '',
+        loadChildren: () =>
+          import('@features/profile/profile.routes').then((m) => m.PROFILE_ROUTES),
       },
       {
         path: '',
@@ -63,10 +89,15 @@ export const routes: Routes = [
     ],
   },
 
-  // 2. Nhánh Auth (độc lập, không có AppLayout, nạp lazy qua loadChildren)
+  // 2. Nhánh Auth & Worker Portal (độc lập, không có AppLayout, nạp lazy qua loadChildren)
   {
     path: '',
     loadChildren: () => import('@features/auth/auth.routes').then((m) => m.AUTH_ROUTES),
+  },
+  {
+    path: '',
+    loadChildren: () =>
+      import('@features/worker-portal/worker-portal.routes').then((m) => m.WORKER_PORTAL_ROUTES),
   },
 
   // 3. Nhánh Standalone Pages (không có AppLayout, nạp lazy qua loadComponent)

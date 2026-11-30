@@ -10,12 +10,16 @@
   (onHide)="onDrawerHide()"
 >
   <ng-template #header>
-    <div class="flex items-center gap-2">
-      <h2 class="text-lg font-bold text-surface-900 dark:text-surface-0 m-0">
+    <div class="flex items-center flex-wrap gap-2 min-w-0 pr-6">
+      <h2 class="text-lg font-bold text-surface-900 dark:text-surface-0 m-0 shrink-0">
         {{ 'Record Detail' | translate }}
       </h2>
       @if (detail(); as d) {
-        <p-tag [value]="d.recordType" severity="info" />
+        @if (isRecordTypeMapped(d.recordType)) {
+          <p-tag [value]="formatRecordType(d.recordType) | translate" severity="info" />
+        } @else {
+          <p-tag [value]="formatRecordType(d.recordType)" severity="info" />
+        }
       }
     </div>
   </ng-template>
@@ -37,10 +41,24 @@
     } @else if (detail(); as d) {
       <!-- Outer Header -->
       <div class="pb-3 border-b border-surface-200 dark:border-surface-700">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-xs font-mono text-surface-500">{{ d.recordId }}</span>
+        <div class="flex items-center justify-between flex-wrap gap-2">
+          <span class="text-xs font-mono text-surface-500 break-all min-w-0">{{ d.recordId }}</span>
           @if (d.status) {
-            <p-tag [value]="d.status" severity="secondary" />
+            @if (isStatusMapped(d.status, d.recordType)) {
+              <p-tag
+                [value]="formatStatus(d.status, d.recordType) | translate"
+                severity="secondary"
+                class="shrink-0 whitespace-nowrap"
+                styleClass="shrink-0 whitespace-nowrap"
+              />
+            } @else {
+              <p-tag
+                [value]="formatStatus(d.status, d.recordType)"
+                severity="secondary"
+                class="shrink-0 whitespace-nowrap"
+                styleClass="shrink-0 whitespace-nowrap"
+              />
+            }
           }
         </div>
         @if (d.title) {
@@ -221,7 +239,7 @@
             <div>
               <span class="text-xs text-surface-500 block">{{ 'Published At' | translate }}</span>
               <span class="text-xs text-surface-900 dark:text-surface-0">{{
-                d.seasonProductionSummary.publishedAt
+                formatDateTime(d.seasonProductionSummary.publishedAt)
               }}</span>
             </div>
           </div>
@@ -241,7 +259,7 @@
                     }}</span>
                     <div class="flex items-center gap-3">
                       <span class="font-mono">{{ formatNumber(grade.quantityKg) }} kg</span>
-                      <p-tag [value]="grade.percentage + '%'" severity="secondary" />
+                      <p-tag [value]="formatPercentage(grade.percentage)" severity="secondary" />
                     </div>
                   </div>
                 }

@@ -1,0 +1,195 @@
+<div class="space-y-6">
+  <div class="space-y-3">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-base font-semibold">{{ 'Current completion report' | translate }}</h2>
+      <p-button
+        [label]="'Refresh' | translate"
+        icon="pi pi-refresh"
+        severity="secondary"
+        variant="outlined"
+        styleClass="control-worker"
+        [loading]="facade.currentCompletionLoading() || facade.historyLoading()"
+        (onClick)="onRefresh()"
+      />
+    </div>
+
+    @if (facade.currentCompletionError(); as curErr) {
+      <p-message severity="error" size="small">
+        {{ curErr.messageKey | translate }}
+        @if (curErr.traceId) {
+          <span> {{ traceIdKey | translate: { traceId: curErr.traceId } }}</span>
+        }
+      </p-message>
+    }
+
+    @if (facade.currentCompletionLoading()) {
+      <p-skeleton width="100%" height="6rem" />
+    } @else if (facade.currentCompletionAbsent() || !facade.currentCompletion()) {
+      <p class="text-sm text-muted-color">
+        {{ 'No completion report has been submitted for this task yet.' | translate }}
+      </p>
+    } @else if (facade.currentCompletion(); as current) {
+      <div class="rounded-lg border border-surface bg-surface-ground p-4 space-y-3">
+        <p class="text-xs text-muted-color">
+          {{ 'Submitted at' | translate }}:
+          <span class="font-medium text-color">{{ current.dto.completedAt | date }}</span>
+        </p>
+
+        @if (current.completionNotesText) {
+          <div class="space-y-1">
+            <p class="text-xs font-medium text-muted-color">{{ 'Completion notes' | translate }}</p>
+            <p class="whitespace-pre-line text-sm">{{ current.completionNotesText }}</p>
+          </div>
+        }
+
+        @if (current.reworkReasonText) {
+          <p-message severity="warn" size="small">
+            {{ 'Rework requested' | translate }}: {{ current.reworkReasonText }}
+          </p-message>
+        }
+
+        @if (current.photos.length > 0) {
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            @for (photo of current.photos; track photo.item.id) {
+              <div class="rounded border border-surface bg-surface-card p-2 space-y-1">
+                @if (photo.loading) {
+                  <p-skeleton width="100%" height="8rem" />
+                } @else if (photo.error; as photoErr) {
+                  <p-message severity="error" variant="simple" size="small">
+                    {{ photoErr.messageKey | translate }}
+                  </p-message>
+                } @else if (photo.blobUrl) {
+                  <img
+                    [src]="photo.blobUrl"
+                    [alt]="photo.item.fileName"
+                    class="h-36 w-full rounded object-cover"
+                  />
+                }
+                <p class="truncate text-xs text-muted-color">{{ photo.item.fileName }}</p>
+              </div>
+            }
+          </div>
+        }
+
+        <app-pagination
+          [totalRecords]="current.photoTotalCount"
+          [pageSize]="defaultPageSize"
+          [pageIndex]="current.photoPageNumber - 1"
+          [listName]="'photos' | translate"
+          (pageChange)="onCurrentPhotoPageChange($event)"
+        />
+      </div>
+    }
+  </div>
+
+  <div class="space-y-3">
+    <h2 class="text-base font-semibold">{{ 'Completion & rework history' | translate }}</h2>
+    @if (facade.historyError(); as histErr) {
+      <p-message severity="error" size="small">
+        {{ histErr.messageKey | translate }}
+        @if (histErr.traceId) {
+          <span> {{ traceIdKey | translate: { traceId: histErr.traceId } }}</span>
+        }
+      </p-message>
+    }
+    @if (facade.historyLoading()) {
+      <p-skeleton width="100%" height="5rem" />
+    } @else if (facade.historyItems().length === 0) {
+      <p class="text-sm text-muted-color">
+        {{ 'No historical submissions found.' | translate }}
+      </p>
+    } @else {
+      <ul class="space-y-2.5">
+        @for (item of facade.historyItems(); track item.historyOrdinal) {
+          <li
+            class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-surface bg-surface-ground p-3"
+          >
+            <div class="space-y-0.5 text-sm">
+              <p class="font-medium">
+                {{ attemptTitleKey | translate: { ordinal: item.historyOrdinal } }}
+              </p>
+              <p class="text-xs text-muted-color">
+                {{ item.completedAt | date }} — {{ item.photoCount }} {{ 'photos' | translate }}
+              </p>
+            </div>
+            <p-button
+              [label]="'View details' | translate"
+              icon="pi pi-eye"
+              severity="secondary"
+              variant="outlined"
+              styleClass="control-worker"
+              (onClick)="onOpenHistoryItem(item)"
+            />
+          </li>
+        }
+      </ul>
+    }
+
+    <app-pagination
+      [totalRecords]="facade.historyMeta().totalCount"
+      [pageSize]="defaultPageSize"
+      [pageIndex]="facade.historyMeta().pageNumber - 1"
+      [listName]="'history entries' | translate"
+      (pageChange)="onHistoryPageChange($event)"
+    />
+  </div>
+</div>
+
+@if (facade.selectedHistoryDetail(); as detail) {
+  <p-dialog
+    [visible]="true"
+    [modal]="true"
+    [dismissableMask]="true"
+    [header]="attemptTitleKey | translate: { ordinal: detail.item.historyOrdinal }"
+    class="w-[95vw] max-w-2xl"
+    (visibleChange)="onDialogVisibleChange($event)"
+  >
+    <div class="space-y-4">
+      @if (detail.loading) {
+        <p-skeleton width="100%" height="6rem" />
+      } @else {
+        @if (detail.completionNotesText) {
+          <div class="space-y-1">
+            <p class="text-xs font-medium text-muted-color">{{ 'Completion notes' | translate }}</p>
+            <p class="whitespace-pre-line text-sm">{{ detail.completionNotesText }}</p>
+          </div>
+        }
+        @if (detail.reworkReasonText) {
+          <p-message severity="warn" size="small">
+            {{ 'Rework requested' | translate }}: {{ detail.reworkReasonText }}
+          </p-message>
+        }
+        @if (detail.photos.length > 0) {
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            @for (photo of detail.photos; track photo.item.id) {
+              <div class="rounded border border-surface p-2 space-y-1">
+                @if (photo.loading) {
+                  <p-skeleton width="100%" height="8rem" />
+                } @else if (photo.error; as pErr) {
+                  <p-message severity="error" variant="simple" size="small">
+                    {{ pErr.messageKey | translate }}
+                  </p-message>
+                } @else if (photo.blobUrl) {
+                  <img
+                    [src]="photo.blobUrl"
+                    [alt]="photo.item.fileName"
+                    class="h-36 w-full rounded object-cover"
+                  />
+                }
+                <p class="truncate text-xs text-muted-color">{{ photo.item.fileName }}</p>
+              </div>
+            }
+          </div>
+        }
+
+        <app-pagination
+          [totalRecords]="detail.photoTotalCount"
+          [pageSize]="defaultPageSize"
+          [pageIndex]="detail.photoPageNumber - 1"
+          [listName]="'photos' | translate"
+          (pageChange)="onHistoryDetailPhotoPageChange($event)"
+        />
+      }
+    </div>
+  </p-dialog>
+}

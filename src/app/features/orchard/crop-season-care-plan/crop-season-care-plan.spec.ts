@@ -1,0 +1,444 @@
+import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
+import { Component, signal, viewChild } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { CropSeasonDetailDto } from '@api/models/crop-season-detail-dto';
+import { SeasonalCarePlanDetailDto } from '@api/models/seasonal-care-plan-detail-dto';
+import { AuthService } from '@core/auth/auth.service';
+import { provideTranslateService } from '@ngx-translate/core';
+import { MessageService } from 'primeng/api';
+import { CropSeasonOrchardState } from '../models/crop-season.model';
+import { CropSeasonService } from '../services/crop-season.service';
+import { CropSeasonCarePlan } from './crop-season-care-plan';
+
+const SEASON_ID = '11111111-1111-4111-8111-111111111111';
+const STAGE_ID = '22222222-2222-4222-8222-222222222222';
+const RECURRING_ACTION_ID = '33333333-3333-4333-8333-333333333333';
+const ONE_TIME_ACTION_ID = '44444444-4444-4444-8444-444444444444';
+
+/**
+ * Builds a test fixture for `CropSeasonDetailDto`.
+ *
+ * @param overrides - Partial property overrides for specialized test scenarios.
+ * @returns {CropSeasonDetailDto} Crop season detail DTO fixture.
+ */
+function buildSeasonFixture(overrides: Partial<CropSeasonDetailDto> = {}): CropSeasonDetailDto {
+  return {
+    id: SEASON_ID,
+    memberOrchardId: 'orch-1',
+    zoneId: 'zone-1',
+    zoneName: 'Zone Alpha',
+    varietyId: 'var-1',
+    varietyName: 'Ri6 Durian',
+    baselineLifecycleId: '55555555-5555-4555-8555-555555555555',
+    baselineLifecycleVersion: 2,
+    currentLifecycleStageId: '66666666-6666-4666-8666-666666666666',
+    currentLifecycleStageName: 'Fruiting',
+    initialSeasonalStageId: STAGE_ID,
+    seasonName: 'Winter-Spring 2026',
+    startDate: '2026-11-01',
+    endDate: '2027-02-28',
+    status: 'Active',
+    hasCarePlan: true,
+    rowVersion: 'rv-season-1',
+    stages: [
+      {
+        stageId: STAGE_ID,
+        stageOrder: 1,
+        stageName: 'Fruit Set',
+        status: 'Active',
+        startDate: '2026-11-01',
+        expectedReviewDate: '2026-12-01',
+        expectedCares: [],
+      },
+    ],
+    ...overrides,
+  };
+}
+
+/**
+ * Builds a test fixture for `SeasonalCarePlanDetailDto` (`UC-049`).
+ *
+ * @param overrides - Partial overrides for test scenarios.
+ * @returns {SeasonalCarePlanDetailDto} Seasonal care plan overview DTO.
+ */
+function buildCarePlanFixture(
+  overrides: Partial<SeasonalCarePlanDetailDto> = {},
+): SeasonalCarePlanDetailDto {
+  return {
+    cropSeasonId: SEASON_ID,
+    seasonName: 'Winter-Spring 2026',
+    seasonStatus: 'Active',
+    appliedLifecycleVersion: 2,
+    createdDate: '2026-11-02',
+    rowVersion: 'rv-plan-1',
+    activeStage: {
+      stageId: STAGE_ID,
+      stageName: 'Fruit Set',
+      startDate: '2026-11-01',
+      expectedReviewDate: '2026-12-01',
+    },
+    expectedCares: [
+      {
+        expectedCareId: 'ec-1',
+        careActionId: RECURRING_ACTION_ID,
+        actionName: 'Drip Irrigation',
+        actionType: 'Recurring',
+        cycleIntervalDays: 5,
+        expectedDate: '2026-11-20',
+        isOverdue: true,
+      },
+      {
+        expectedCareId: 'ec-2',
+        careActionId: ONE_TIME_ACTION_ID,
+        actionName: 'Basal Fertilizer',
+        actionType: 'OneTime',
+        cycleIntervalDays: null,
+        expectedDate: '2026-11-28',
+        isOverdue: false,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+@Component({
+  imports: [CropSeasonCarePlan],
+  template: `
+    <app-crop-season-care-plan
+      [season]="season()"
+      [refreshTrigger]="refreshTrigger()"
+      (carePlanUpdated)="onUpdated()"
+    />
+  `,
+})
+class TestHostComponent {
+  readonly carePlanChild = viewChild.required(CropSeasonCarePlan);
+  readonly season = signal<CropSeasonDetailDto>(buildSeasonFixture());
+  readonly refreshTrigger = signal(0);
+  updatedCount = 0;
+
+  /**
+   * Counts `carePlanUpdated` emissions from `CropSeasonCarePlan`.
+   *
+   * @returns {void}
+   */
+  onUpdated(): void {
+    this.updatedCount++;
+  }
+}
+
+describe('CropSeasonCarePlan', () => {
+  let fixture: ComponentFixture<TestHostComponent>;
+  let getSeasonalCarePlanSpy: ReturnType<typeof vi.fn>;
+  let getCarePlanAdjustmentsSpy: ReturnType<typeof vi.fn>;
+  let adjustCarePlanSpy: ReturnType<typeof vi.fn>;
+  let messageAddSpy: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    getSeasonalCarePlanSpy = vi.fn();
+    getCarePlanAdjustmentsSpy = vi.fn();
+    adjustCarePlanSpy = vi.fn();
+    messageAddSpy = vi.fn();
+
+    await TestBed.configureTestingModule({
+      imports: [TestHostComponent],
+      providers: [
+        provideTranslateService(),
+        {
+          provide: DATE_PIPE_DEFAULT_OPTIONS,
+          useValue: { timezone: '+0700', dateFormat: 'dd/MM/yyyy HH:mm' },
+        },
+        {
+          provide: AuthService,
+          useValue: {
+            sessionEpoch: signal(1),
+            sessionState: signal('authenticated'),
+            currentRole: signal('OrchardOwner'),
+          },
+        },
+        { provide: MessageService, useValue: { add: messageAddSpy } },
+        {
+          provide: CropSeasonService,
+          useValue: {
+            orchardState: signal<CropSeasonOrchardState>('ready'),
+            getSeasonalCarePlan: getSeasonalCarePlanSpy,
+            getCarePlanAdjustments: getCarePlanAdjustmentsSpy,
+            adjustCarePlan: adjustCarePlanSpy,
+          },
+        },
+      ],
+    }).compileComponents();
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * Queries the mounted `CropSeasonCarePlan` child instance for state verification.
+   *
+   * @returns {CropSeasonCarePlan} Mounted care plan component instance.
+   */
+  function getCarePlanComponent(): CropSeasonCarePlan {
+    return fixture.componentInstance.carePlanChild();
+  }
+
+  it('renders care plan overview, overdue badge, and preserves earlier adjustments when loading next cursor page', async () => {
+    getSeasonalCarePlanSpy.mockResolvedValueOnce({ ok: true, value: buildCarePlanFixture() });
+    getCarePlanAdjustmentsSpy
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          items: [
+            {
+              adjustmentId: 'adj-1',
+              careActionId: RECURRING_ACTION_ID,
+              originalRule: 'Every 5 days',
+              adjustedRule: 'Every 7 days',
+              effectiveDate: '2026-11-15',
+              newCycleIntervalDays: 7,
+              reason: 'Rainy weather',
+              status: 'Applied',
+              appliedAt: '2026-11-15T03:00:00Z',
+              appliedExpectedDate: '2026-11-22',
+            },
+          ],
+          hasMore: true,
+          nextCursor: 'cursor-2',
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        value: {
+          items: [
+            {
+              adjustmentId: 'adj-2',
+              careActionId: ONE_TIME_ACTION_ID,
+              originalRule: '2026-11-28',
+              adjustedRule: '2026-11-30',
+              effectiveDate: '2026-11-18',
+              newOneTimeDate: '2026-11-30',
+              reason: 'Soil prep delay',
+              status: 'Pending',
+            },
+          ],
+          hasMore: false,
+          nextCursor: null,
+        },
+      });
+
+    fixture = TestBed.createComponent(TestHostComponent);
+    await fixture.whenStable();
+
+    const text = String(fixture.nativeElement.textContent ?? '');
+    expect(text).toContain('Drip Irrigation');
+    expect(text).toContain('Overdue');
+    expect(text).toContain('Every 7 days');
+    expect(text).toContain('Load more adjustments');
+
+    const comp = getCarePlanComponent();
+    await comp['onLoadMoreAdjustments']();
+    await fixture.whenStable();
+
+    expect(getCarePlanAdjustmentsSpy).toHaveBeenLastCalledWith(
+      SEASON_ID,
+      { limit: 10, cursor: 'cursor-2' },
+      expect.any(Function),
+    );
+    expect(comp['adjustments']()).toHaveLength(2);
+    expect(fixture.nativeElement.textContent).toContain('Every 7 days');
+    expect(fixture.nativeElement.textContent).toContain('Soil prep delay');
+    expect(fixture.nativeElement.textContent).toContain('Pending application');
+  });
+
+  it('handles 409 CarePlanReadLimitExceeded and 404 NoCarePlan overview states', async () => {
+    getSeasonalCarePlanSpy
+      .mockResolvedValueOnce({
+        ok: false,
+        error: {
+          kind: 'readLimitExceeded',
+          messageKey:
+            'Seasonal care plan read limit reached. Please wait a moment before refreshing.',
+          fieldErrors: {},
+          oneTimeDateErrors: {},
+          expectedReviewDateErrors: {},
+          unmappedErrors: [],
+          uncertain: false,
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        error: {
+          kind: 'noCarePlan',
+          messageKey: 'No seasonal care plan has been applied to this crop season yet.',
+          fieldErrors: {},
+          oneTimeDateErrors: {},
+          expectedReviewDateErrors: {},
+          unmappedErrors: [],
+          uncertain: false,
+        },
+      });
+    getCarePlanAdjustmentsSpy.mockResolvedValue({
+      ok: true,
+      value: { items: [], hasMore: false, nextCursor: null },
+    });
+
+    fixture = TestBed.createComponent(TestHostComponent);
+    await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('read limit reached');
+
+    const comp = getCarePlanComponent();
+    comp['onRetryCarePlan']();
+    await fixture.whenStable();
+    expect(comp['carePlanState']()).toBe('noCarePlan');
+    expect(fixture.nativeElement.textContent).toContain('No seasonal care plan has been applied');
+  });
+
+  it('enforces 3 adjustment modes, rejects out-of-season effectiveDate, and sends strictly mutually exclusive fields', async () => {
+    const plan = buildCarePlanFixture();
+    getSeasonalCarePlanSpy.mockResolvedValue({ ok: true, value: plan });
+    getCarePlanAdjustmentsSpy.mockResolvedValue({
+      ok: true,
+      value: { items: [], hasMore: false, nextCursor: null },
+    });
+    adjustCarePlanSpy.mockResolvedValue({
+      ok: true,
+      value: { adjustmentId: 'adj-new', newRowVersion: 'rv-plan-2', status: 'Pending' },
+    });
+
+    fixture = TestBed.createComponent(TestHostComponent);
+    await fixture.whenStable();
+
+    const comp = getCarePlanComponent();
+    const [recurringItem, oneTimeItem] = plan.expectedCares ?? [];
+    expect(recurringItem).toBeDefined();
+    expect(oneTimeItem).toBeDefined();
+    if (!recurringItem || !oneTimeItem) {
+      return;
+    }
+    comp['openAdjustDialog'](recurringItem);
+    await fixture.whenStable();
+
+    // Out-of-bounds effectiveDate fails client validation before calling service
+    comp['adjustForm'].controls.effectiveDate.setValue(new Date(2026, 9, 15));
+    comp['adjustForm'].controls.newCycleIntervalDays.setValue(8);
+    comp['adjustForm'].controls.adjustedRule.setValue('Irrigate every 8 days');
+    comp['adjustForm'].controls.reason.setValue('Cooler weather');
+    await comp['submitAdjustment']();
+    expect(adjustCarePlanSpy).not.toHaveBeenCalled();
+
+    // Fix effectiveDate -> Recurring mode submits newCycleIntervalDays + newOneTimeDate: null
+    comp['adjustForm'].controls.effectiveDate.setValue(new Date(2026, 10, 20));
+    await comp['submitAdjustment']();
+    expect(adjustCarePlanSpy).toHaveBeenCalledWith(
+      SEASON_ID,
+      expect.objectContaining({
+        careActionId: RECURRING_ACTION_ID,
+        newCycleIntervalDays: 8,
+        newOneTimeDate: null,
+        effectiveDate: '2026-11-20',
+        adjustedRule: 'Irrigate every 8 days',
+        reason: 'Cooler weather',
+        rowVersion: 'rv-plan-1',
+      }),
+      expect.any(Function),
+    );
+    expect(fixture.componentInstance.updatedCount).toBe(1);
+
+    // Switch to Instructions-only -> sends both newCycleIntervalDays: null & newOneTimeDate: null
+    comp['openAdjustDialog'](recurringItem);
+    comp['adjustForm'].controls.mode.setValue('instructionsOnly');
+    comp['adjustForm'].controls.effectiveDate.setValue(new Date(2026, 10, 21));
+    comp['adjustForm'].controls.adjustedRule.setValue('Reduce nozzle pressure');
+    comp['adjustForm'].controls.reason.setValue('Prevent root erosion');
+    await comp['submitAdjustment']();
+    expect(adjustCarePlanSpy).toHaveBeenLastCalledWith(
+      SEASON_ID,
+      expect.objectContaining({
+        newCycleIntervalDays: null,
+        newOneTimeDate: null,
+      }),
+      expect.any(Function),
+    );
+
+    // OneTime mode -> sends newOneTimeDate + newCycleIntervalDays: null
+    comp['openAdjustDialog'](oneTimeItem);
+    comp['adjustForm'].controls.effectiveDate.setValue(new Date(2026, 10, 22));
+    comp['adjustForm'].controls.newOneTimeDate.setValue(new Date(2026, 11, 5));
+    comp['adjustForm'].controls.adjustedRule.setValue('Move fertilization to Dec 5');
+    comp['adjustForm'].controls.reason.setValue('Await soil moisture check');
+    await comp['submitAdjustment']();
+    expect(adjustCarePlanSpy).toHaveBeenLastCalledWith(
+      SEASON_ID,
+      expect.objectContaining({
+        careActionId: ONE_TIME_ACTION_ID,
+        newCycleIntervalDays: null,
+        newOneTimeDate: '2026-12-05',
+      }),
+      expect.any(Function),
+    );
+  });
+
+  it('surfaces 400 AdjustmentAlreadyExistsForDate and 409 conflict/backdated/chain/backlog errors cleanly', async () => {
+    const plan = buildCarePlanFixture();
+    getSeasonalCarePlanSpy.mockResolvedValue({ ok: true, value: plan });
+    getCarePlanAdjustmentsSpy.mockResolvedValue({
+      ok: true,
+      value: { items: [], hasMore: false, nextCursor: null },
+    });
+
+    fixture = TestBed.createComponent(TestHostComponent);
+    await fixture.whenStable();
+
+    const comp = getCarePlanComponent();
+    const firstExpected = plan.expectedCares?.[0];
+    if (!firstExpected) {
+      return;
+    }
+    comp['openAdjustDialog'](firstExpected);
+    comp['adjustForm'].controls.effectiveDate.setValue(new Date(2026, 10, 20));
+    comp['adjustForm'].controls.newCycleIntervalDays.setValue(6);
+    comp['adjustForm'].controls.adjustedRule.setValue('Every 6 days');
+    comp['adjustForm'].controls.reason.setValue('Adjust schedule');
+
+    adjustCarePlanSpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'validation',
+        messageKey:
+          'A care plan adjustment already exists for this care action and effective date.',
+        fieldErrors: {
+          effectiveDate:
+            'A care plan adjustment already exists for this care action and effective date.',
+        },
+        oneTimeDateErrors: {},
+        expectedReviewDateErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    });
+    await comp['submitAdjustment']();
+    expect(comp['getAdjustFieldError']('effectiveDate')).toContain('already exists');
+
+    adjustCarePlanSpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'conflict',
+        messageKey:
+          'This crop season was updated by another session. Reload the latest data before saving.',
+        fieldErrors: {},
+        oneTimeDateErrors: {},
+        expectedReviewDateErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    });
+    await comp['submitAdjustment']();
+    expect(comp['adjustFailure']()?.kind).toBe('conflict');
+
+    await comp['reloadAfterConflict']();
+    expect(fixture.componentInstance.updatedCount).toBe(1);
+    expect(comp['adjustFailure']()).toBeNull();
+  });
+});

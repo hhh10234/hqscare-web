@@ -37,6 +37,7 @@ import {
   formatNotificationPageDateTime,
   getNotificationEventTypeName,
   getNotificationPageErrorMessage,
+  isNotificationEventTypeMapped,
   isNotificationPageRetryableError,
 } from '@app/features/monitoring/utils/notification-page-presentation.util';
 
@@ -559,6 +560,16 @@ export class Notifications implements OnInit, OnDestroy {
       return;
     }
     void this.facade.openNotification(target);
+  }
+
+  /**
+   * Determines whether the event type maps to a known/intentionally mapped translatable label.
+   *
+   * @param {string | null | undefined} eventType - The raw wire event type identifier.
+   * @returns {boolean} True if event type has a known/intentionally mapped translation key, false if unmapped raw string.
+   */
+  isEventTypeNameMapped(eventType: string | null | undefined): boolean {
+    return isNotificationEventTypeMapped(eventType);
   }
 
   /**

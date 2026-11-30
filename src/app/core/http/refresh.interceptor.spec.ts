@@ -6,6 +6,8 @@ import {
   HAS_BEEN_REPLAYED,
   ORIGIN_SESSION_EPOCH,
   SKIP_REFRESH,
+  WORKER_PORTAL_BEARER_TOKEN,
+  WORKER_PORTAL_REQUIRED_SCHEME,
 } from '@core/constants/http-context.constants';
 import { SessionDiscardedError } from '@core/auth/utils/auth-errors.util';
 import { TokenStorageService } from '@core/auth/token-storage.service';
@@ -135,6 +137,14 @@ describe('refreshInterceptor', () => {
     const req3 = httpTesting.expectOne(resetConfirmUrl);
     req3.flush({}, { status: 401, statusText: 'Unauthorized' });
 
+    const accessResetUrl = `${environment.apiBaseUrl}/api/auth/access-reset/confirm`;
+    http.post(accessResetUrl, {}).subscribe({
+      error: () => {
+        // Expected: an invalid link must not trigger session refresh.
+      },
+    });
+    httpTesting.expectOne(accessResetUrl).flush({}, { status: 401, statusText: 'Unauthorized' });
+
     expect(authServiceMock.refreshToken).not.toHaveBeenCalled();
   });
 
@@ -239,5 +249,33 @@ describe('refreshInterceptor', () => {
     expect(errorReceived).toBeInstanceOf(SessionDiscardedError);
     // No replay request should have been dispatched!
     httpTesting.expectNone(targetUrl);
+  });
+
+  it('never triggers User refreshToken or logout when a Worker Portal endpoint returns 401', () => {
+    tokenStorage.setAccessToken('owner-user-jwt');
+    const workerUrl = `${environment.apiBaseUrl}/api/worker-portal/tasks/task-1`;
+    const context = new HttpContext()
+      .set(WORKER_PORTAL_REQUIRED_SCHEME, 'WorkerTask')
+      .set(WORKER_PORTAL_BEARER_TOKEN, 'worker-task-jwt');
+
+    let receivedStatus = 0;
+    http.get(workerUrl, { context }).subscribe({
+      error: (err: unknown) => {
+        if (err && typeof err === 'object' && 'status' in err && typeof err.status === 'number') {
+          receivedStatus = err.status;
+        }
+      },
+    });
+
+    const req = httpTesting.expectOne(workerUrl);
+    req.flush(
+      { errorCode: 'WorkerPortal.CredentialRejected', status: 401 },
+      { status: 401, statusText: 'Unauthorized' },
+    );
+
+    expect(receivedStatus).toBe(401);
+    expect(authServiceMock.refreshToken).not.toHaveBeenCalled();
+    expect(authServiceMock.logout).not.toHaveBeenCalled();
+    httpTesting.expectNone(workerUrl);
   });
 });

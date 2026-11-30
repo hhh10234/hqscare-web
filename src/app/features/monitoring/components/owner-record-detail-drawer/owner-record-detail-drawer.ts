@@ -18,6 +18,12 @@ import {
   OwnerDetailError,
   ValidatedRecordDetail,
 } from '@app/features/monitoring/models/owner-indicator.model';
+import {
+  formatDrawerRecordType,
+  formatDrawerStatus,
+  isDrawerRecordTypeMapped,
+  isDrawerStatusMapped,
+} from '@app/features/monitoring/utils/notification-drawer-formatting.util';
 import { LanguageService } from '@core/i18n/language.service';
 
 let nextDrawerInstanceId = 0;
@@ -176,6 +182,48 @@ export class OwnerRecordDetailDrawer implements OnDestroy {
     }
     const locale = this.currentLang() === 'en' ? 'en-US' : 'vi-VN';
     return new Intl.NumberFormat(locale).format(val);
+  }
+
+  /**
+   * Checks whether record type discriminant maps to a known English translation key.
+   *
+   * @param {string | null | undefined} recordType - Candidate record type string.
+   * @returns {boolean} True if mapped to a known translation key, false otherwise.
+   */
+  isRecordTypeMapped(recordType: string | null | undefined): boolean {
+    return isDrawerRecordTypeMapped(recordType);
+  }
+
+  /**
+   * Maps record type discriminants to English translation keys for template translation.
+   *
+   * @param {string | null | undefined} recordType - Wire record type.
+   * @returns {string} Translation key or fallback placeholder.
+   */
+  formatRecordType(recordType: string | null | undefined): string {
+    return formatDrawerRecordType(recordType);
+  }
+
+  /**
+   * Checks whether status candidate maps to a known contextual translation key.
+   *
+   * @param {string | null | undefined} status - Candidate status string.
+   * @param {string | null | undefined} [recordType] - Contextual record type discriminator.
+   * @returns {boolean} True if mapped to a known translation key, false otherwise.
+   */
+  isStatusMapped(status: string | null | undefined, recordType?: string | null): boolean {
+    return isDrawerStatusMapped(status, recordType);
+  }
+
+  /**
+   * Maps known contextual statuses to English translation keys for template translation.
+   *
+   * @param {string | null | undefined} status - Candidate status wire value.
+   * @param {string | null | undefined} [recordType] - Contextual record type discriminator.
+   * @returns {string} Translation key or fallback placeholder.
+   */
+  formatStatus(status: string | null | undefined, recordType?: string | null): string {
+    return formatDrawerStatus(status, recordType);
   }
 
   /**

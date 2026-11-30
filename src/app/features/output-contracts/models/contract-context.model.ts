@@ -1,0 +1,16 @@
+import { OutputContractItemDto } from '@api/models';
+import { ContractLookups } from './contract-lookups.model';
+
+/**
+ * Contract data shared by every panel of the contract workspace.
+ */
+export interface ContractContext {
+  /** Output contract UUID. */
+  readonly contractId: string;
+  /** Whether the contract is still Open (mutations are allowed). */
+  readonly open: boolean;
+  /** Contract items with commercial terms. */
+  readonly items: readonly OutputContractItemDto[];
+  /** Catalogs and orchards used to label rows. */
+  readonly lookups: ContractLookups;
+}
