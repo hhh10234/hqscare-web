@@ -72,11 +72,14 @@
         </div>
 
         <div class="space-y-1.5">
-          <app-form-label for="wp-progress-flag">
+          <span
+            id="wp-progress-flag-label"
+            class="inline-flex items-center text-sm font-semibold text-surface-900 dark:text-surface-100 forced-colors:text-[CanvasText]"
+          >
             {{ 'Issue flag' | translate }}
-          </app-form-label>
+          </span>
           <p-selectbutton
-            id="wp-progress-flag"
+            ariaLabelledBy="wp-progress-flag-label"
             name="issueFlag"
             [options]="issueFlagOptions()"
             optionLabel="label"

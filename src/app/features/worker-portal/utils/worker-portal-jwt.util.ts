@@ -32,6 +32,24 @@ export function decodeBase64UrlUtf8(segment: string): string | null {
 }
 
 /**
+ * Validates the `generation` JWT claim accepting non-negative safe integer numbers or
+ * canonical base-10 digit strings serialized by `.NET JwtSecurityTokenHandler` (e.g., `"1"`).
+ *
+ * @param {unknown} value - Raw `generation` claim value from decoded JWT JSON payload.
+ * @returns {number | null} Validated non-negative safe integer generation, or `null` fail-closed.
+ */
+export function parseJwtGenerationClaim(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+  if (typeof value === 'string' && /^\d+$/.test(value)) {
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+  }
+  return null;
+}
+
+/**
  * Decodes and fail-closed validates `WorkerJoin` JWT routing metadata from bootstrap accessToken (`FE-WP-003`).
  * Used strictly for client UI routing/expiry feedback; never bypasses backend authorization.
  *
@@ -70,16 +88,14 @@ export function parseWorkerJoinJwtClaims(
 
   const taskId = parsedPayload['taskId'];
   const sid = parsedPayload['sid'];
-  const generation = parsedPayload['generation'];
+  const generation = parseJwtGenerationClaim(parsedPayload['generation']);
   const purpose = parsedPayload['purpose'];
   const exp = parsedPayload['exp'];
 
   if (
     !isValidUuid(taskId) ||
     !isValidUuid(sid) ||
-    typeof generation !== 'number' ||
-    !Number.isSafeInteger(generation) ||
-    generation < 0 ||
+    generation === null ||
     purpose !== 'WorkerJoin' ||
     typeof exp !== 'number' ||
     !Number.isFinite(exp) ||

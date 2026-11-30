@@ -143,6 +143,7 @@ export class CareTaskWorkerInvitationPanel {
   private copyGeneration = 0;
   private copyResetTimer: ReturnType<typeof setTimeout> | null = null;
   private loadedKey: string | null = null;
+  private lastSyncedDetailRowVersion: string | null = null;
 
   protected readonly invitationLoading = signal(false);
   protected readonly invitation = signal<WorkerInvitationResponseDto | null>(null);
@@ -234,13 +235,18 @@ export class CareTaskWorkerInvitationPanel {
         if (task.executionMethod !== 'Worker') {
           this.resetAllState();
           this.loadedKey = null;
+          this.lastSyncedDetailRowVersion = null;
           return;
         }
         if (this.loadedKey !== key) {
           this.loadedKey = key;
+          this.lastSyncedDetailRowVersion = task.rowVersion;
           this.resetAllState();
           this.latestTaskRowVersion.set(task.rowVersion);
           void this.loadAllWorkerData(task.id, 1);
+        } else if (task.rowVersion !== this.lastSyncedDetailRowVersion) {
+          this.lastSyncedDetailRowVersion = task.rowVersion;
+          this.latestTaskRowVersion.set(task.rowVersion);
         } else if (!this.latestTaskRowVersion()) {
           this.latestTaskRowVersion.set(task.rowVersion);
         }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   extractAndScrubWorkerPortalToken,
+  parseJwtGenerationClaim,
   parseWorkerJoinJwtClaims,
   WorkerPortalWindowLike,
 } from './worker-portal-jwt.util';
@@ -161,6 +162,68 @@ describe('worker-portal-jwt.util', () => {
         ),
       ).toBeNull();
       expect(parseWorkerJoinJwtClaims('not-even-jwt', nowMs)).toBeNull();
+    });
+
+    it('accepts .NET canonical decimal string generation claims ("1", "0") and rejects malformed or unsafe values fail-closed', () => {
+      const nowMs = 1_700_000_000_000;
+      const exp = Math.floor(nowMs / 1000) + 300;
+
+      expect(parseJwtGenerationClaim('1')).toBe(1);
+      expect(parseJwtGenerationClaim('0')).toBe(0);
+
+      expect(
+        parseWorkerJoinJwtClaims(
+          makeJwt({
+            taskId: validTaskId,
+            sid: validSid,
+            generation: '1',
+            purpose: 'WorkerJoin',
+            exp,
+          }),
+          nowMs,
+        ),
+      ).toEqual({
+        taskId: validTaskId,
+        sid: validSid,
+        generation: 1,
+        purpose: 'WorkerJoin',
+        exp,
+      });
+
+      expect(
+        parseWorkerJoinJwtClaims(
+          makeJwt({
+            taskId: validTaskId,
+            sid: validSid,
+            generation: '0',
+            purpose: 'WorkerJoin',
+            exp,
+          }),
+          nowMs,
+        ),
+      ).toEqual({
+        taskId: validTaskId,
+        sid: validSid,
+        generation: 0,
+        purpose: 'WorkerJoin',
+        exp,
+      });
+
+      for (const invalidGen of ['-1', '1.5', ' 1 ', '', 'abc', '9007199254740992']) {
+        expect(parseJwtGenerationClaim(invalidGen)).toBeNull();
+        expect(
+          parseWorkerJoinJwtClaims(
+            makeJwt({
+              taskId: validTaskId,
+              sid: validSid,
+              generation: invalidGen,
+              purpose: 'WorkerJoin',
+              exp,
+            }),
+            nowMs,
+          ),
+        ).toBeNull();
+      }
     });
   });
 });
