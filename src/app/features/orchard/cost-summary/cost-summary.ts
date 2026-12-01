@@ -442,11 +442,11 @@ export class CostSummary implements OnInit {
 
   /**
    * Resolves the crop season status tag.
-   * @param status - Crop season status.
+   * @param status - Crop season status or null.
    * @returns {{ labelKey: string; severity: ExpenseTagSeverity } | null} Tag presentation.
    */
   protected seasonTagOf(
-    status: CropSeasonStatus,
+    status: CropSeasonStatus | null,
   ): { labelKey: string; severity: ExpenseTagSeverity } | null {
     return cropSeasonStatusTag(status);
   }

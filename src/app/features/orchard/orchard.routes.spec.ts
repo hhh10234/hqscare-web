@@ -25,6 +25,9 @@ import { LaborCostList } from './labor-cost-list/labor-cost-list';
 import { OperationalExpenseList } from './operational-expense-list/operational-expense-list';
 import { CostSummary } from './cost-summary/cost-summary';
 import { MaterialConsumption } from './material-consumption/material-consumption';
+import { HarvestGradeList } from './harvest-grade-list/harvest-grade-list';
+import { HarvestRecordList } from './harvest-record-list/harvest-record-list';
+import { SeasonResults } from './season-results/season-results';
 import { VarietyLifecycleList } from './variety-lifecycle-list/variety-lifecycle-list';
 import { VarietyLifecycleCreate } from './variety-lifecycle-create/variety-lifecycle-create';
 import { VarietyLifecycleDetail } from './variety-lifecycle-detail/variety-lifecycle-detail';
@@ -86,8 +89,8 @@ describe('ORCHARD_ROUTES', () => {
     globalThis.ResizeObserver = MockResizeObserver;
   });
 
-  it('should define exactly 28 routes: 1 canonical workspace route, 3 compatibility redirects, and 24 orchard management lazy routes', () => {
-    expect(ORCHARD_ROUTES).toHaveLength(28);
+  it('should define exactly 31 routes: 1 canonical workspace route, 3 compatibility redirects, and 27 orchard management lazy routes', () => {
+    expect(ORCHARD_ROUTES).toHaveLength(31);
   });
 
   it('configures the protected inventory leaf from the registry without canDeactivate', () => {
@@ -181,6 +184,9 @@ describe('ORCHARD_ROUTES', () => {
       '/orchard/material-consumption',
       'Material Consumption',
     ],
+    ['orchardHarvestGrades', 'orchard/harvest-grades', '/orchard/harvest-grades', 'Harvest Grades'],
+    ['orchardHarvests', 'orchard/harvests', '/orchard/harvests', 'Harvests'],
+    ['orchardSeasonResults', 'orchard/season-results', '/orchard/season-results', 'Season Results'],
   ] as const)(
     'configures the protected %s leaf from the registry for OrchardOwner only',
     (key, routePath, router, title) => {
@@ -209,6 +215,39 @@ describe('ORCHARD_ROUTES', () => {
     };
     expect(await load('orchard/cost-summary')).toBe(CostSummary);
     expect(await load('orchard/material-consumption')).toBe(MaterialConsumption);
+  });
+
+  it('lazy loads HarvestGradeList', async () => {
+    const loadComponent = ORCHARD_ROUTES.find(
+      (route) => route.path === 'orchard/harvest-grades',
+    )?.loadComponent;
+    expect(loadComponent).toBeTypeOf('function');
+    if (typeof loadComponent !== 'function') {
+      throw new Error('Harvest grades route must define a lazy component loader.');
+    }
+    expect(await loadComponent()).toBe(HarvestGradeList);
+  });
+
+  it('lazy loads HarvestRecordList', async () => {
+    const loadComponent = ORCHARD_ROUTES.find(
+      (route) => route.path === 'orchard/harvests',
+    )?.loadComponent;
+    expect(loadComponent).toBeTypeOf('function');
+    if (typeof loadComponent !== 'function') {
+      throw new Error('Harvests route must define a lazy component loader.');
+    }
+    expect(await loadComponent()).toBe(HarvestRecordList);
+  });
+
+  it('lazy loads SeasonResults', async () => {
+    const loadComponent = ORCHARD_ROUTES.find(
+      (route) => route.path === 'orchard/season-results',
+    )?.loadComponent;
+    expect(loadComponent).toBeTypeOf('function');
+    if (typeof loadComponent !== 'function') {
+      throw new Error('Season results route must define a lazy component loader.');
+    }
+    expect(await loadComponent()).toBe(SeasonResults);
   });
 
   describe('variety lifecycles routes (UC-045 & UC-046)', () => {

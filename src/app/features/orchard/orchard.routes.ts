@@ -17,7 +17,7 @@ const baseRoute = routeFor(ROUTES_REGISTRY.orchardMap, {
 /**
  * Lazy routes for Unified Orchard Map Workspace (Issue #15), Orchard Inventory (UC-068),
  * Labor Costs (UC-074), Operational Expenses (UC-075), Operational Cost Summary (UC-076),
- * Material Consumption (UC-077), and Variety Lifecycles Management & Version History (UC-045 & UC-046).
+ * Material Consumption (UC-077), Harvest Grades (UC-078), Harvests (UC-079), Season Results (UC-082), and Variety Lifecycles Management & Version History (UC-045 & UC-046).
  * Protected by authGuard for OrchardOwner role; the canonical map route is also guarded against
  * unsaved changes by workspaceCanDeactivateGuard, with route-level WorkspaceTransitionGate
  * provider and workspaceQueryTransitionGuard. Create and detail variety lifecycle routes are
@@ -65,6 +65,17 @@ export const ORCHARD_ROUTES: Routes = [
   routeFor(ROUTES_REGISTRY.orchardMaterialConsumption, {
     loadComponent: () =>
       import('./material-consumption/material-consumption').then((m) => m.MaterialConsumption),
+  }),
+  routeFor(ROUTES_REGISTRY.orchardHarvestGrades, {
+    loadComponent: () =>
+      import('./harvest-grade-list/harvest-grade-list').then((m) => m.HarvestGradeList),
+  }),
+  routeFor(ROUTES_REGISTRY.orchardHarvests, {
+    loadComponent: () =>
+      import('./harvest-record-list/harvest-record-list').then((m) => m.HarvestRecordList),
+  }),
+  routeFor(ROUTES_REGISTRY.orchardSeasonResults, {
+    loadComponent: () => import('./season-results/season-results').then((m) => m.SeasonResults),
   }),
   routeFor(ROUTES_REGISTRY.orchardVarietyLifecycles, {
     loadComponent: () =>

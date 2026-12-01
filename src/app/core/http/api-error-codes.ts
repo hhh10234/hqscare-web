@@ -1753,11 +1753,23 @@ export const API_ERROR_CODES = {
    */
   FruitType_Status_InvalidValue: 'FruitType.Status.InvalidValue',
   /**
+   * The harvest grade is already retired.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to retire a harvest grade whose Status is already Retired.
+   */
+  HarvestGrade_AlreadyRetired: 'HarvestGrade.AlreadyRetired',
+  /**
    * Cannot delete or alter referenced harvest grade.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to delete or alter a harvest grade that is referenced by harvest records or summary reports.
    */
   HarvestGrade_CannotDeleteReferenced: 'HarvestGrade.CannotDeleteReferenced',
+  /**
+   * Grade description exceeds maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Grade description exceeds 500 characters after trimming.
+   */
+  HarvestGrade_Description_TooLong: 'HarvestGrade.Description.TooLong',
   /**
    * Description exceeds maximum allowed length.
    * HTTP 400 | Default location hint: errorCode
@@ -1771,6 +1783,18 @@ export const API_ERROR_CODES = {
    */
   HarvestGrade_DuplicateName: 'HarvestGrade.DuplicateName',
   /**
+   * Grade name is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Grade name is missing, null, empty, or consists only of whitespace.
+   */
+  HarvestGrade_GradeName_Required: 'HarvestGrade.GradeName.Required',
+  /**
+   * Grade name exceeds maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Grade name exceeds 50 characters after trimming.
+   */
+  HarvestGrade_GradeName_TooLong: 'HarvestGrade.GradeName.TooLong',
+  /**
    * Grade name exceeds maximum allowed length.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Grade name exceeds 50 characters.
@@ -1782,6 +1806,24 @@ export const API_ERROR_CODES = {
    * Conditions: Grade name is null, empty, or whitespace.
    */
   HarvestGrade_GradeNameRequired: 'HarvestGrade.GradeNameRequired',
+  /**
+   * Grade order is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Grade order is less than 1 or greater than 1000.
+   */
+  HarvestGrade_GradeOrder_OutOfRange: 'HarvestGrade.GradeOrder.OutOfRange',
+  /**
+   * Grade order is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Grade order is missing or null.
+   */
+  HarvestGrade_GradeOrder_Required: 'HarvestGrade.GradeOrder.Required',
+  /**
+   * Harvest grade identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route harvest grade identifier is missing, null, or an empty GUID.
+   */
+  HarvestGrade_Id_Required: 'HarvestGrade.Id.Required',
   /**
    * Invalid harvest grade display order.
    * HTTP 400 | Default location hint: errorCode
@@ -1795,6 +1837,12 @@ export const API_ERROR_CODES = {
    */
   HarvestGrade_InvalidStatusTransition: 'HarvestGrade.InvalidStatusTransition',
   /**
+   * Harvest grade limit reached for the orchard and variety.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to create a harvest grade when the orchard already has 50 grades (active or retired) for the variety.
+   */
+  HarvestGrade_LimitExceeded: 'HarvestGrade.LimitExceeded',
+  /**
    * Member orchard identifier is required for harvest grade.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Member orchard identifier is Guid.Empty.
@@ -1807,11 +1855,41 @@ export const API_ERROR_CODES = {
    */
   HarvestGrade_NotFound: 'HarvestGrade.NotFound',
   /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route orchard identifier is missing, null, or an empty GUID.
+   */
+  HarvestGrade_OrchardId_Required: 'HarvestGrade.OrchardId.Required',
+  /**
    * Orchard ownership mismatch for harvest grade.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The harvest grade does not belong to the orchard owned by the current user.
    */
   HarvestGrade_OrchardOwnershipMismatch: 'HarvestGrade.OrchardOwnershipMismatch',
+  /**
+   * Row version format is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Row version is not an 8-byte array or not a valid base64-encoded 8-byte sequence.
+   */
+  HarvestGrade_RowVersion_InvalidFormat: 'HarvestGrade.RowVersion.InvalidFormat',
+  /**
+   * Row version is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Row version is missing, null, or empty.
+   */
+  HarvestGrade_RowVersion_Required: 'HarvestGrade.RowVersion.Required',
+  /**
+   * Status filter value is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Status filter value is not a valid HarvestGradeStatus enum value (Active or Retired).
+   */
+  HarvestGrade_Status_InvalidValue: 'HarvestGrade.Status.InvalidValue',
+  /**
+   * Variety identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route variety identifier is missing, null, or an empty GUID.
+   */
+  HarvestGrade_VarietyId_Required: 'HarvestGrade.VarietyId.Required',
   /**
    * Variety identifier is required for harvest grade.
    * HTTP 400 | Default location hint: errorCode
@@ -1837,6 +1915,18 @@ export const API_ERROR_CODES = {
    */
   HarvestRecord_AccumulationOverflow: 'HarvestRecord.AccumulationOverflow',
   /**
+   * Correction reason is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Correction reason is missing, null, empty, or whitespace only.
+   */
+  HarvestRecord_CorrectionReason_Required: 'HarvestRecord.CorrectionReason.Required',
+  /**
+   * Correction reason exceeds maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed correction reason is longer than 500 characters.
+   */
+  HarvestRecord_CorrectionReason_TooLong: 'HarvestRecord.CorrectionReason.TooLong',
+  /**
    * Correction reason exceeds maximum allowed length.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Correction reason exceeds 500 characters.
@@ -1848,6 +1938,12 @@ export const API_ERROR_CODES = {
    * Conditions: Attempting to correct a harvest record in a closed crop season without providing a non-empty correction reason.
    */
   HarvestRecord_CorrectionReasonRequired: 'HarvestRecord.CorrectionReasonRequired',
+  /**
+   * Crop season identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route crop season identifier is missing or an empty GUID.
+   */
+  HarvestRecord_CropSeasonId_Required: 'HarvestRecord.CropSeasonId.Required',
   /**
    * Crop season ID does not match crop season context.
    * HTTP 400 | Default location hint: errorCode
@@ -1887,6 +1983,12 @@ export const API_ERROR_CODES = {
    */
   HarvestRecord_DiscardedQuantityScaleExceeded: 'HarvestRecord.DiscardedQuantityScaleExceeded',
   /**
+   * Entered harvest quantity is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Entered quantity is missing or null.
+   */
+  HarvestRecord_EnteredQuantity_Required: 'HarvestRecord.EnteredQuantity.Required',
+  /**
    * Entered quantity exceeds maximum allowed range.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Entered harvest quantity exceeds 99,999,999,999,999.9999.
@@ -1918,6 +2020,33 @@ export const API_ERROR_CODES = {
    */
   HarvestRecord_GradeCrossOrchardNotAllowed: 'HarvestRecord.GradeCrossOrchardNotAllowed',
   /**
+   * Too many grade quantity lines.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The request contains more than 50 grade quantity lines.
+   */
+  HarvestRecord_GradeQuantities_TooMany: 'HarvestRecord.GradeQuantities.TooMany',
+  /**
+   * A harvest grade appears in more than one grade line.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Two or more grade lines in the same request use the same harvest grade identifier.
+   */
+  HarvestRecord_GradeQuantitiesHarvestGradeId_Duplicate:
+    'HarvestRecord.GradeQuantitiesHarvestGradeId.Duplicate',
+  /**
+   * Harvest grade identifier of a grade line is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: A grade line is null, or its harvest grade identifier is missing, null, or an empty GUID.
+   */
+  HarvestRecord_GradeQuantitiesHarvestGradeId_Required:
+    'HarvestRecord.GradeQuantitiesHarvestGradeId.Required',
+  /**
+   * Quantity in kilograms of a grade line is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: A grade line has a missing or null quantity in kilograms.
+   */
+  HarvestRecord_GradeQuantitiesQuantityKg_Required:
+    'HarvestRecord.GradeQuantitiesQuantityKg.Required',
+  /**
    * Grade breakdown quantity exceeds allowed range.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: A harvest grade breakdown quantity exceeds 99,999,999,999,999.9999.
@@ -1942,17 +2071,53 @@ export const API_ERROR_CODES = {
    */
   HarvestRecord_GradeVarietyMismatch: 'HarvestRecord.GradeVarietyMismatch',
   /**
+   * Harvest date cannot be in the future.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Harvest date is later than today in Vietnam time (UTC+7).
+   */
+  HarvestRecord_HarvestDate_InFuture: 'HarvestRecord.HarvestDate.InFuture',
+  /**
+   * Harvest date is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Harvest date is missing or null.
+   */
+  HarvestRecord_HarvestDate_Required: 'HarvestRecord.HarvestDate.Required',
+  /**
+   * Harvest date is earlier than the crop season start date.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The harvest date of a new harvest record is before CropSeason.StartDate.
+   */
+  HarvestRecord_HarvestDateBeforeSeasonStart: 'HarvestRecord.HarvestDateBeforeSeasonStart',
+  /**
+   * Harvest record identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route harvest record identifier is missing or an empty GUID.
+   */
+  HarvestRecord_Id_Required: 'HarvestRecord.Id.Required',
+  /**
    * Invalid mass measurement unit for harvest record.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: The specified measurement unit does not belong to the allowed mass unit codes (KG, TA, TAN).
    */
   HarvestRecord_InvalidMassUnit: 'HarvestRecord.InvalidMassUnit',
   /**
+   * Measurement unit identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Measurement unit identifier is missing, null, or an empty GUID.
+   */
+  HarvestRecord_MeasurementUnitId_Required: 'HarvestRecord.MeasurementUnitId.Required',
+  /**
    * Measurement unit identifier is required for harvest record.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: The measurement unit ID is Guid.Empty.
    */
   HarvestRecord_MeasurementUnitIdRequired: 'HarvestRecord.MeasurementUnitIdRequired',
+  /**
+   * Measurement unit is inactive.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Recording a harvest with an inactive measurement unit, or correcting a harvest record to a different inactive unit.
+   */
+  HarvestRecord_MeasurementUnitInactive: 'HarvestRecord.MeasurementUnitInactive',
   /**
    * Normalized quantity overflow after unit conversion.
    * HTTP 400 | Default location hint: errorCode
@@ -1979,8 +2144,20 @@ export const API_ERROR_CODES = {
   HarvestRecord_RetiredGradeNotAllowedForNewSelection:
     'HarvestRecord.RetiredGradeNotAllowedForNewSelection',
   /**
+   * Row version format is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Row version does not contain exactly eight bytes.
+   */
+  HarvestRecord_RowVersion_InvalidFormat: 'HarvestRecord.RowVersion.InvalidFormat',
+  /**
+   * Row version is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Row version is missing, null, or empty.
+   */
+  HarvestRecord_RowVersion_Required: 'HarvestRecord.RowVersion.Required',
+  /**
    * Cannot create harvest record in a closed crop season.
-   * HTTP 400 | Default location hint: errorCode
+   * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to create a new harvest record for a season that is already closed.
    */
   HarvestRecord_SeasonClosed: 'HarvestRecord.SeasonClosed',
@@ -6755,6 +6932,7 @@ export const ROOT_ERROR_CODES = {
   FruitType_CodeAlreadyExists: 'FruitType.CodeAlreadyExists',
   FruitType_NameAlreadyExists: 'FruitType.NameAlreadyExists',
   FruitType_NotFound: 'FruitType.NotFound',
+  HarvestGrade_AlreadyRetired: 'HarvestGrade.AlreadyRetired',
   HarvestGrade_CannotDeleteReferenced: 'HarvestGrade.CannotDeleteReferenced',
   HarvestGrade_DescriptionExceedsLength: 'HarvestGrade.DescriptionExceedsLength',
   HarvestGrade_DuplicateName: 'HarvestGrade.DuplicateName',
@@ -6762,6 +6940,7 @@ export const ROOT_ERROR_CODES = {
   HarvestGrade_GradeNameRequired: 'HarvestGrade.GradeNameRequired',
   HarvestGrade_InvalidOrder: 'HarvestGrade.InvalidOrder',
   HarvestGrade_InvalidStatusTransition: 'HarvestGrade.InvalidStatusTransition',
+  HarvestGrade_LimitExceeded: 'HarvestGrade.LimitExceeded',
   HarvestGrade_MemberOrchardIdRequired: 'HarvestGrade.MemberOrchardIdRequired',
   HarvestGrade_NotFound: 'HarvestGrade.NotFound',
   HarvestGrade_OrchardOwnershipMismatch: 'HarvestGrade.OrchardOwnershipMismatch',
@@ -6789,8 +6968,10 @@ export const ROOT_ERROR_CODES = {
   HarvestRecord_GradeQuantityMustBePositive: 'HarvestRecord.GradeQuantityMustBePositive',
   HarvestRecord_GradeQuantityScaleExceeded: 'HarvestRecord.GradeQuantityScaleExceeded',
   HarvestRecord_GradeVarietyMismatch: 'HarvestRecord.GradeVarietyMismatch',
+  HarvestRecord_HarvestDateBeforeSeasonStart: 'HarvestRecord.HarvestDateBeforeSeasonStart',
   HarvestRecord_InvalidMassUnit: 'HarvestRecord.InvalidMassUnit',
   HarvestRecord_MeasurementUnitIdRequired: 'HarvestRecord.MeasurementUnitIdRequired',
+  HarvestRecord_MeasurementUnitInactive: 'HarvestRecord.MeasurementUnitInactive',
   HarvestRecord_NormalizedQuantityOverflow: 'HarvestRecord.NormalizedQuantityOverflow',
   HarvestRecord_NotFound: 'HarvestRecord.NotFound',
   HarvestRecord_OrchardOwnershipMismatch: 'HarvestRecord.OrchardOwnershipMismatch',
@@ -7293,6 +7474,34 @@ export const VALIDATION_ERROR_CODES = {
   FruitType_RowVersion_InvalidFormat: 'FruitType.RowVersion.InvalidFormat',
   FruitType_RowVersion_Required: 'FruitType.RowVersion.Required',
   FruitType_Status_InvalidValue: 'FruitType.Status.InvalidValue',
+  HarvestGrade_Description_TooLong: 'HarvestGrade.Description.TooLong',
+  HarvestGrade_GradeName_Required: 'HarvestGrade.GradeName.Required',
+  HarvestGrade_GradeName_TooLong: 'HarvestGrade.GradeName.TooLong',
+  HarvestGrade_GradeOrder_OutOfRange: 'HarvestGrade.GradeOrder.OutOfRange',
+  HarvestGrade_GradeOrder_Required: 'HarvestGrade.GradeOrder.Required',
+  HarvestGrade_Id_Required: 'HarvestGrade.Id.Required',
+  HarvestGrade_OrchardId_Required: 'HarvestGrade.OrchardId.Required',
+  HarvestGrade_RowVersion_InvalidFormat: 'HarvestGrade.RowVersion.InvalidFormat',
+  HarvestGrade_RowVersion_Required: 'HarvestGrade.RowVersion.Required',
+  HarvestGrade_Status_InvalidValue: 'HarvestGrade.Status.InvalidValue',
+  HarvestGrade_VarietyId_Required: 'HarvestGrade.VarietyId.Required',
+  HarvestRecord_CorrectionReason_Required: 'HarvestRecord.CorrectionReason.Required',
+  HarvestRecord_CorrectionReason_TooLong: 'HarvestRecord.CorrectionReason.TooLong',
+  HarvestRecord_CropSeasonId_Required: 'HarvestRecord.CropSeasonId.Required',
+  HarvestRecord_EnteredQuantity_Required: 'HarvestRecord.EnteredQuantity.Required',
+  HarvestRecord_GradeQuantities_TooMany: 'HarvestRecord.GradeQuantities.TooMany',
+  HarvestRecord_GradeQuantitiesHarvestGradeId_Duplicate:
+    'HarvestRecord.GradeQuantitiesHarvestGradeId.Duplicate',
+  HarvestRecord_GradeQuantitiesHarvestGradeId_Required:
+    'HarvestRecord.GradeQuantitiesHarvestGradeId.Required',
+  HarvestRecord_GradeQuantitiesQuantityKg_Required:
+    'HarvestRecord.GradeQuantitiesQuantityKg.Required',
+  HarvestRecord_HarvestDate_InFuture: 'HarvestRecord.HarvestDate.InFuture',
+  HarvestRecord_HarvestDate_Required: 'HarvestRecord.HarvestDate.Required',
+  HarvestRecord_Id_Required: 'HarvestRecord.Id.Required',
+  HarvestRecord_MeasurementUnitId_Required: 'HarvestRecord.MeasurementUnitId.Required',
+  HarvestRecord_RowVersion_InvalidFormat: 'HarvestRecord.RowVersion.InvalidFormat',
+  HarvestRecord_RowVersion_Required: 'HarvestRecord.RowVersion.Required',
   InputCampaign_Allocations_Duplicate: 'InputCampaign.Allocations.Duplicate',
   InputCampaign_Allocations_InvalidValue: 'InputCampaign.Allocations.InvalidValue',
   InputCampaign_Allocations_OutOfRange: 'InputCampaign.Allocations.OutOfRange',

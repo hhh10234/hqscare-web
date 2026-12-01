@@ -307,6 +307,9 @@ export const ROUTES_REGISTRY = {
   orchardOperationalExpenses: orchardRoute('operational-expenses', 'Operational Expenses'),
   orchardCostSummary: orchardRoute('cost-summary', 'Operational Cost Summary'),
   orchardMaterialConsumption: orchardRoute('material-consumption', 'Material Consumption'),
+  orchardHarvestGrades: orchardRoute('harvest-grades', 'Harvest Grades'),
+  orchardHarvests: orchardRoute('harvests', 'Harvests'),
+  orchardSeasonResults: orchardRoute('season-results', 'Season Results'),
   orchardVarietyLifecycles: orchardRoute('variety-lifecycles', 'Variety Lifecycles'),
   orchardVarietyLifecycleCreate: orchardRoute(
     'variety-lifecycles/create',

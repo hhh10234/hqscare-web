@@ -56,7 +56,7 @@ export function buildCropSeasonsPagedQuery(
   orchardId: string,
   zoneId: string | null,
   varietyId: string | null,
-  status: CropSeasonStatus,
+  status: CropSeasonStatus | null,
   pageIndex: number,
   pageSize: number,
 ): CropSeasonsGetPaged$Params {

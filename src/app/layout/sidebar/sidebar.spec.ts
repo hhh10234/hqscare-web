@@ -196,6 +196,8 @@ describe('Sidebar', () => {
     'Operational Expenses': 'Chi phí vận hành',
     'Operational Cost Summary': 'Tổng hợp chi phí',
     'Material Consumption': 'Tiêu hao vật tư',
+    'Harvest Grades': 'Hạng thu hoạch',
+    Harvests: 'Thu hoạch',
     'Variety Lifecycles': 'Vòng đời cây trồng',
     'Crop Seasons': 'Mùa vụ',
     'Care Tasks': 'Công việc chăm sóc',
@@ -1202,7 +1204,7 @@ describe('Sidebar', () => {
       const orchardItems = sidebar.contextualOrchardItems();
       expect(orchardItems).toBeDefined();
       expect(orchardItems?.id).toBe('orchardManagement');
-      expect(orchardItems?.items?.length).toBe(15);
+      expect(orchardItems?.items?.length).toBe(18);
 
       const monitoringItem = orchardItems?.items?.find(
         (c: AppNavMenuItem) => c.id === 'monitoringOwner',
