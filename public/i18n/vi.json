@@ -3857,5 +3857,7 @@
   "history entries": "lịch sử",
   "photos": "ảnh",
   "planned items": "vật tư dự kiến",
-  "progress updates": "cập nhật tiến độ"
+  "progress updates": "cập nhật tiến độ",
+  "Available: {{value}} {{unit}}": "Khả dụng: {{value}} {{unit}}",
+  "Planned quantity exceeds available stock ({{value}} {{unit}}). You can still save; the missing quantity will be recorded as a shortage.": "Số lượng dự kiến vượt mức khả dụng ({{value}} {{unit}}). Vẫn có thể lưu; phần thiếu sẽ được ghi nhận là thiếu hụt."
 }
