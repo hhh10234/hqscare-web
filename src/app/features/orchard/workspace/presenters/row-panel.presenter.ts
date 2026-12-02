@@ -61,6 +61,7 @@ export class RowPanelPresenter {
   public readonly selectedRow = input<PlantingRowDto | null>(null);
   public readonly isEditing = input<boolean>(false);
   public readonly isCreateMode = input<boolean>(false);
+  public readonly isDirty = input<boolean>(false);
   public readonly draftRowCode = input<string>('');
   public readonly draftRowName = input<string>('');
   public readonly canonicalVertices = input<readonly CanonicalVertex[]>([]);
@@ -107,6 +108,7 @@ export class RowPanelPresenter {
   public readonly finishDraw = output<void>();
   public readonly applyManualCoordinate = output<{ index: number; coordinate: [number, number] }>();
   public readonly deleteManualVertex = output<number>();
+  public readonly managePositions = output<void>();
 
   // Local state for manual coordinate buffer
   public readonly manualLon = signal<number | null>(null);
@@ -123,6 +125,63 @@ export class RowPanelPresenter {
    * Mutable shallow copy of zone options for PrimeNG Select typing compatibility.
    */
   public readonly zoneSelectOptions = computed<ZoneDto[]>(() => [...this.allZones()]);
+
+  /**
+   * Real-time reactive status badge synchronized across user editing, validation,
+   * deletion, save/conflict/unknown states, far-position warnings, and configured baseline.
+   */
+  public readonly statusBadge = computed<{
+    readonly labelKey: string;
+    readonly severity: 'success' | 'info' | 'warn' | 'danger' | 'secondary';
+  } | null>(() => {
+    if (
+      !this.isEditing() &&
+      !this.selectedRow() &&
+      this.saveState() !== 'CONFLICT_409' &&
+      this.saveState() !== 'UNKNOWN_OUTCOME_LOCKED' &&
+      !this.conflictObservation() &&
+      !this.unknownObservation()
+    ) {
+      return null;
+    }
+    if (this.isDeleting()) {
+      return { labelKey: 'Deleting...', severity: 'danger' };
+    }
+    if (this.isSaving() || this.saveState() === 'SAVING_LOCKED') {
+      return { labelKey: 'Saving...', severity: 'info' };
+    }
+    if (this.saveState() === 'CONFLICT_409' || this.conflictObservation() !== null) {
+      return { labelKey: 'Data Version Conflict', severity: 'warn' };
+    }
+    if (this.saveState() === 'UNKNOWN_OUTCOME_LOCKED' || this.unknownObservation() !== null) {
+      return { labelKey: 'Server Connection Lost', severity: 'danger' };
+    }
+    if (this.isEditing()) {
+      const hasDraftActivity =
+        this.isDirty() || (this.isCreateMode() && this.canonicalVertices().length > 0);
+      if (
+        hasDraftActivity &&
+        ((this.validation() && !this.validation()?.isValid) ||
+          (this.canonicalVertices().length > 0 && this.canonicalVertices().length < 2))
+      ) {
+        return { labelKey: 'Invalid geometry', severity: 'danger' };
+      }
+      if (Object.keys(this.fieldErrors()).length > 0 || Boolean(this.saveError())) {
+        return { labelKey: 'Operation Failed', severity: 'danger' };
+      }
+      if (hasDraftActivity) {
+        return { labelKey: 'Unsaved changes', severity: 'warn' };
+      }
+      return { labelKey: this.isCreateMode() ? 'Creating' : 'Editing', severity: 'info' };
+    }
+    if (this.saveError()) {
+      return { labelKey: 'Operation Failed', severity: 'danger' };
+    }
+    if (this.hasFarPositions()) {
+      return { labelKey: 'Geometry warnings', severity: 'warn' };
+    }
+    return { labelKey: 'Configured', severity: 'success' };
+  });
 
   /**
    * Evaluates whether keeping the local conflicting draft and adopting the row version
@@ -274,6 +333,22 @@ export class RowPanelPresenter {
   public onCancel(): void {
     if (!this.isSaving()) {
       this.cancelEdit.emit();
+    }
+  }
+
+  /**
+   * Emits managePositions to open Plant Positions panel mode for the selected planting row.
+   *
+   * @returns {void}
+   */
+  public onManagePositions(): void {
+    if (
+      !this.isEditing() &&
+      !this.isSaveLocked() &&
+      !this.isAdmissionLocked() &&
+      this.selectedRow()
+    ) {
+      this.managePositions.emit();
     }
   }
 

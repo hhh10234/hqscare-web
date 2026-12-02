@@ -1,14 +1,16 @@
 <div class="flex flex-col gap-3 p-3 text-sm">
   <!-- Status Indicator -->
+  @let badge = statusBadge();
   <div class="flex items-center justify-between gap-2">
     <span class="text-xs font-medium text-muted-color">
       {{ 'Status' | translate }}
     </span>
-    @if (isConfigured()) {
-      <p-tag severity="success" size="small" [value]="'Configured' | translate"></p-tag>
-    } @else {
-      <p-tag severity="warn" size="small" [value]="'Not Configured' | translate"></p-tag>
-    }
+    <p-tag
+      [severity]="badge.severity"
+      size="small"
+      [value]="badge.labelKey | translate"
+      data-testid="boundary-status-tag"
+    ></p-tag>
   </div>
 
   <div class="grid grid-cols-2 gap-2 text-xs">
@@ -33,7 +35,7 @@
   <!-- Unconfigured Boundary Notice -->
   @if (!isConfigured()) {
     <p-message severity="info" size="small" class="w-full shrink-0">
-      <div class="flex items-center gap-2">
+      <div class="flex flex-col gap-1">
         <span class="font-semibold">{{ 'No Boundary Configured' | translate }}:</span>
         <span>
           {{
@@ -139,39 +141,39 @@
             type="button"
             severity="success"
             icon="pi pi-plus"
+            [label]="'Create Zone' | translate"
+            [attr.aria-label]="'Create Zone' | translate"
             [disabled]="isSaveLocked() || isAdmissionLocked()"
             (click)="onCreateZone()"
-            class="flex items-center justify-center gap-1.5"
+            class="shrink-0 whitespace-nowrap"
             data-testid="boundary-create-zone-btn"
-          >
-            <span>{{ 'Create Zone' | translate }}</span>
-          </button>
+          ></button>
         } @else if (totalZonesCount() > 0) {
           <button
             pButton
             type="button"
             severity="secondary"
             icon="pi pi-plus"
+            [label]="'Add Zone' | translate"
+            [attr.aria-label]="'Add Zone' | translate"
             [disabled]="isSaveLocked() || isAdmissionLocked()"
             (click)="onCreateZone()"
-            class="flex items-center justify-center gap-1.5"
+            class="shrink-0 whitespace-nowrap"
             data-testid="boundary-add-zone-btn"
-          >
-            <span>{{ 'Add Zone' | translate }}</span>
-          </button>
+          ></button>
         }
         <button
           pButton
           type="button"
           severity="primary"
           icon="pi pi-pencil"
+          [label]="'Edit Boundary' | translate"
+          [attr.aria-label]="'Edit Boundary' | translate"
           [disabled]="isSaveLocked() || isAdmissionLocked()"
           (click)="onStartEdit()"
-          class="flex items-center justify-center gap-1.5"
+          class="shrink-0 whitespace-nowrap"
           data-testid="boundary-start-edit-btn"
-        >
-          <span>{{ 'Edit Boundary' | translate }}</span>
-        </button>
+        ></button>
       }
     } @else {
       <button
@@ -179,26 +181,26 @@
         type="button"
         severity="secondary"
         icon="pi pi-times"
+        [label]="'Cancel' | translate"
+        [attr.aria-label]="'Cancel' | translate"
         [disabled]="isSaving()"
         (click)="onCancel()"
-        class="flex items-center justify-center gap-1.5"
+        class="shrink-0 whitespace-nowrap"
         data-testid="boundary-cancel-btn"
-      >
-        <span>{{ 'Cancel' | translate }}</span>
-      </button>
+      ></button>
       <button
         pButton
         type="button"
         severity="primary"
         icon="pi pi-check"
+        [label]="'Save Boundary' | translate"
+        [attr.aria-label]="'Save Boundary' | translate"
         [loading]="isSaving()"
         [disabled]="!canSave() || isSaving() || isSaveLocked()"
         (click)="onSave()"
-        class="flex items-center justify-center gap-1.5"
+        class="shrink-0 whitespace-nowrap"
         data-testid="boundary-save-btn"
-      >
-        <span>{{ 'Save Boundary' | translate }}</span>
-      </button>
+      ></button>
     }
   </ng-template>
 </div>

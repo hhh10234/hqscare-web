@@ -671,7 +671,7 @@ export class PlantingRowLineController {
     const rowId = feature.get('id');
     const isSelected = rowId === this.selectedRowId;
     const isHovered = rowId === this.hoveredRowId;
-    const rowCode = feature.get('rowCode') || '';
+    const rowLabel = feature.get('rowCode') || feature.get('rowName') || '';
     const isDarkOrSat = this.surface === 'satellite' || this.surface === 'dark';
     const textFillColor = isSelected
       ? isDarkOrSat
@@ -683,7 +683,7 @@ export class PlantingRowLineController {
     const textHaloColor = isDarkOrSat ? 'rgba(15, 23, 42, 0.9)' : '#ffffff';
 
     const labelText = new Text({
-      text: String(rowCode),
+      text: String(rowLabel),
       placement: 'line',
       overflow: false,
       maxAngle: Math.PI / 4,

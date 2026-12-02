@@ -28,6 +28,7 @@ import {
       [selectedRow]="selectedRow()"
       [isEditing]="isEditing()"
       [isCreateMode]="isCreateMode()"
+      [isDirty]="isDirty()"
       [draftRowCode]="draftRowCode()"
       [draftRowName]="draftRowName()"
       [canonicalVertices]="canonicalVertices()"
@@ -81,6 +82,7 @@ class RowPanelTestHostComponent {
   public readonly selectedRow = signal<PlantingRowDto | null>(null);
   public readonly isEditing = signal<boolean>(false);
   public readonly isCreateMode = signal<boolean>(false);
+  public readonly isDirty = signal<boolean>(false);
   public readonly draftRowCode = signal<string>('');
   public readonly draftRowName = signal<string>('');
   public readonly canonicalVertices = signal<readonly CanonicalVertex[]>([]);
@@ -956,6 +958,12 @@ describe('RowPanelPresenter', () => {
     expect(
       fixture.nativeElement.querySelector('[data-testid="row-panel-zone-select"]'),
     ).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('label[for="row-panel-zone-select"]')).toBeNull();
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="row-panel-zone-select"] [role="combobox"]')
+        ?.getAttribute('aria-labelledby'),
+    ).toBe('row-panel-zone-select-label');
 
     component.onZoneChange('zone-2');
     expect(host.zoneChangeEvents).toEqual(['zone-2']);
@@ -966,6 +974,12 @@ describe('RowPanelPresenter', () => {
     expect(
       fixture.nativeElement.querySelector('[data-testid="row-panel-zone-select"]'),
     ).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('label[for="row-panel-zone-select"]')).toBeNull();
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="row-panel-zone-select"] [role="combobox"]')
+        ?.getAttribute('aria-labelledby'),
+    ).toBe('row-panel-zone-select-label');
 
     host.isCreateMode.set(false);
     host.selectedRow.set(mockRow);
@@ -1014,5 +1028,121 @@ describe('RowPanelPresenter', () => {
     expect(configuredTag).toBeTruthy();
     expect(configuredTag?.textContent?.trim()).toBe('Configured');
     expect(configuredTag?.classList.contains('p-tag-success')).toBe(true);
+  });
+
+  it('shows Manage Plant Positions CTA when a row is selected in view mode and emits managePositions', () => {
+    let manageCalled = false;
+    component.managePositions.subscribe(() => {
+      manageCalled = true;
+    });
+
+    host.isEditing.set(false);
+    host.selectedRow.set(mockRow);
+    fixture.detectChanges();
+
+    const manageBtn = fixture.nativeElement.querySelector(
+      '[data-testid="row-manage-positions-btn"]',
+    );
+    expect(manageBtn).toBeTruthy();
+    manageBtn.click();
+    expect(manageCalled).toBe(true);
+
+    host.isEditing.set(true);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="row-manage-positions-btn"]'),
+    ).toBeNull();
+  });
+
+  it('retains full labels without collapsing to p-button-icon-only while saving or deleting', () => {
+    host.isEditing.set(true);
+    host.canSave.set(true);
+    host.isSaving.set(true);
+    fixture.detectChanges();
+
+    const saveBtn = fixture.nativeElement.querySelector('[data-testid="row-save-btn"]');
+    expect(saveBtn instanceof HTMLButtonElement).toBe(true);
+    expect(saveBtn?.classList.contains('p-button-loading')).toBe(true);
+    expect(saveBtn?.classList.contains('p-button-icon-only')).toBe(false);
+    expect(saveBtn?.querySelector('.p-button-label')?.textContent?.trim()).toBe('Save Row');
+
+    host.isSaving.set(false);
+    host.isEditing.set(false);
+    host.selectedRow.set(mockRow);
+    host.isDeleting.set(true);
+    fixture.detectChanges();
+
+    const deleteBtn = fixture.nativeElement.querySelector('[data-testid="row-delete-btn"]');
+    expect(deleteBtn instanceof HTMLButtonElement).toBe(true);
+    expect(deleteBtn?.classList.contains('p-button-loading')).toBe(true);
+    expect(deleteBtn?.classList.contains('p-button-icon-only')).toBe(false);
+    expect(deleteBtn?.querySelector('.p-button-label')?.textContent?.trim()).toBe('Delete Row');
+  });
+
+  it('r14: updates row-status-tag in real time across editing, dirty, invalid geometry, saving, deleting, conflict, unknown outcome, and far positions', () => {
+    const readTag = () => {
+      const tag = fixture.nativeElement.querySelector('[data-testid="row-status-tag"]');
+      return {
+        text: tag?.textContent?.trim(),
+        classes: tag?.classList,
+      };
+    };
+
+    host.isEditing.set(false);
+    host.selectedRow.set(mockRow);
+    host.hasFarPositions.set(false);
+    host.isDirty.set(false);
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Configured');
+    expect(readTag().classes?.contains('p-tag-success')).toBe(true);
+
+    host.hasFarPositions.set(true);
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Geometry warnings');
+    expect(readTag().classes?.contains('p-tag-warn')).toBe(true);
+
+    host.hasFarPositions.set(false);
+    host.isEditing.set(true);
+    host.isCreateMode.set(false);
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Editing');
+    expect(readTag().classes?.contains('p-tag-info')).toBe(true);
+
+    host.isDirty.set(true);
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Unsaved changes');
+    expect(readTag().classes?.contains('p-tag-warn')).toBe(true);
+
+    host.validation.set({
+      isValid: false,
+      errors: ['Line must have at least 2 distinct points'],
+      warnings: [],
+    });
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Invalid geometry');
+    expect(readTag().classes?.contains('p-tag-danger')).toBe(true);
+
+    host.validation.set(null);
+    host.isSaving.set(true);
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Saving...');
+    expect(readTag().classes?.contains('p-tag-info')).toBe(true);
+
+    host.isSaving.set(false);
+    host.saveState.set('CONFLICT_409');
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Data Version Conflict');
+
+    host.saveState.set('UNKNOWN_OUTCOME_LOCKED');
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Server Connection Lost');
+
+    host.saveState.set('IDLE_PRISTINE');
+    host.isEditing.set(false);
+    host.isDirty.set(false);
+    host.isDeleting.set(true);
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Deleting...');
+    expect(readTag().classes?.contains('p-tag-danger')).toBe(true);
   });
 });

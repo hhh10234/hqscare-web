@@ -1,5 +1,6 @@
 import { ApplicationInitStatus, Component, ComponentRef, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import Feature from 'ol/Feature';
 import LineString from 'ol/geom/LineString';
@@ -19,6 +20,7 @@ import XYZ from 'ol/source/XYZ';
 import { Circle as CircleStyle, Stroke, Style } from 'ol/style';
 import TileState from 'ol/TileState';
 import { providePrimeNG } from 'primeng/config';
+import { Tooltip } from 'primeng/tooltip';
 import { vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
@@ -1418,7 +1420,7 @@ describe('MapEditorComponent', () => {
       expect(component.showTilePrivacyNotice()).toBe(false);
 
       const updatedLayers = mapInstance.getLayers().getArray();
-      expect(updatedLayers.length).toBe(10);
+      expect(updatedLayers.length).toBe(13);
       expect(updatedLayers[0]).toBe(Reflect.get(component, 'tileLayer'));
       expect(updatedLayers[1]).toBe(component.getBackgroundBoundaryLayer());
       expect(updatedLayers[2]).toBe(component.getBackgroundZoneLayer());
@@ -1598,7 +1600,7 @@ describe('MapEditorComponent', () => {
       await waitForTileLayerAttached();
 
       const mapInstance = Reflect.get(component, 'mapInstance');
-      expect(mapInstance.getLayers().getArray().length).toBe(10);
+      expect(mapInstance.getLayers().getArray().length).toBe(13);
 
       const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
       toggleBtn.click(); // toggles OFF
@@ -1607,7 +1609,7 @@ describe('MapEditorComponent', () => {
       expect(component.isTilesEnabled()).toBe(false);
 
       const currentLayers = mapInstance.getLayers().getArray();
-      expect(currentLayers.length).toBe(9);
+      expect(currentLayers.length).toBe(12);
       expect(currentLayers[0]).toBe(component.getBackgroundBoundaryLayer());
       expect(currentLayers[1]).toBe(component.getBackgroundZoneLayer());
       expect(currentLayers[2]).toBe(Reflect.get(component, 'completeZonesLayer'));
@@ -4920,17 +4922,19 @@ describe('MapEditorComponent', () => {
       expect(component.selectedRingIndex()).toBe(0);
     });
 
-    it('should handle Escape key to close panel and restore focus to toggle button', () => {
+    it('should handle Escape key to close panel and restore focus to zoom-in button', () => {
       component.openPanel();
       fixture.detectChanges();
       expect(component.isPanelOpen()).toBe(true);
+      expect(fixture.nativeElement.querySelector('.map-panel-toggle')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.panel-top-bar button')).toBeNull();
 
-      const toggleBtn = component.panelToggleBtn();
-      expect(toggleBtn).toBeDefined();
-      if (!toggleBtn) {
-        throw new Error('Toggle button not found');
+      const zoomInBtn = component.zoomInBtn();
+      expect(zoomInBtn).toBeDefined();
+      if (!zoomInBtn) {
+        throw new Error('Zoom-in button not found');
       }
-      const focusSpy = vi.spyOn(toggleBtn.nativeElement, 'focus');
+      const focusSpy = vi.spyOn(zoomInBtn.nativeElement, 'focus');
 
       const escapeEvent = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
       component.handleEscapeKey(escapeEvent);
@@ -4938,6 +4942,24 @@ describe('MapEditorComponent', () => {
 
       expect(component.isPanelOpen()).toBe(false);
       expect(focusSpy).toHaveBeenCalled();
+    });
+
+    it('should not close side panel on Escape when a PrimeNG select/datepicker/multiselect overlay is open', () => {
+      component.openPanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(true);
+
+      const overlay = document.createElement('div');
+      overlay.className = 'p-select-overlay';
+      document.body.appendChild(overlay);
+      try {
+        const escapeEvent = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+        component.handleEscapeKey(escapeEvent);
+        fixture.detectChanges();
+        expect(component.isPanelOpen()).toBe(true);
+      } finally {
+        overlay.remove();
+      }
     });
 
     it('should update map size on panel transitionend', () => {
@@ -5209,7 +5231,7 @@ describe('MapEditorComponent', () => {
       expect(component.rowLineController.getActive()).toBe(true);
 
       // Verify layer count did not leak
-      expect(map.getLayers().getArray().length).toBe(9);
+      expect(map.getLayers().getArray().length).toBe(12);
 
       // Verify View properties preserved
       expect(view.getCenter()).toEqual(initialCenter);
@@ -7491,21 +7513,40 @@ describe('MapEditorComponent', () => {
       await new Promise((r) => setTimeout(r, 80));
       const tooltipEl = document.querySelector('.p-tooltip');
       expect(tooltipEl?.textContent).toContain('Vườn chưa có phân vùng, hãy tạo phân vùng trước');
+
+      const msInput = fixture.nativeElement.querySelector('input#map-layer-multiselect');
+      expect(msInput).toBeTruthy();
+      expect(msInput?.getAttribute('name')).toBe('mapLayers');
+      expect(msInput?.getAttribute('aria-labelledby')).toBe('map-layer-multiselect-label');
+      expect(fixture.nativeElement.querySelector('#map-layer-multiselect-label')).toBeTruthy();
     });
 
     it('should render unified .panel-column in row entityType when showSidePanel is true and omit when false', () => {
       componentRef.setInput('entityType', 'row');
       componentRef.setInput('showSidePanel', true);
+      component.openPanel();
       fixture.detectChanges();
 
       expect(fixture.nativeElement.querySelector('.panel-column')).toBeTruthy();
-      expect(fixture.nativeElement.querySelector('.map-panel-toggle')).toBeTruthy();
+      expect(fixture.nativeElement.querySelector('.map-panel-toggle')).toBeNull();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="map-panel-bridge-close-btn"]'),
+      ).toBeTruthy();
+
+      component.closePanel();
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="map-panel-bridge-close-btn"]'),
+      ).toBeNull();
 
       componentRef.setInput('showSidePanel', false);
       fixture.detectChanges();
 
       expect(fixture.nativeElement.querySelector('.panel-column')).toBeNull();
       expect(fixture.nativeElement.querySelector('.map-panel-toggle')).toBeNull();
+      expect(
+        fixture.nativeElement.querySelector('[data-testid="map-panel-bridge-close-btn"]'),
+      ).toBeNull();
     });
 
     it('should evaluate hit priority: Row > Zone > Boundary when multiple features overlap', () => {
@@ -7587,6 +7628,82 @@ describe('MapEditorComponent', () => {
       const topWithBoundary = component.findTopFeatureAtPixel(clickPixel);
       expect(topWithBoundary).toBeTruthy();
       expect(topWithBoundary?.type).toBe('boundary');
+    });
+
+    it('should evaluate hit priority: Position > Row > Zone > Boundary and support position layer toggle + coordinate draft move', () => {
+      const mapCandidate = Reflect.get(component, 'mapInstance');
+      if (!(mapCandidate instanceof Map)) throw new Error('Expected map instance');
+      const map = mapCandidate;
+
+      const origin = fromLonLat([106.0, 10.0]);
+      vi.spyOn(map, 'getCoordinateFromPixel').mockImplementation((px) => [
+        origin[0] + px[0],
+        origin[1] + px[1],
+      ]);
+      vi.spyOn(map, 'getPixelFromCoordinate').mockImplementation((coord) => [
+        coord[0] - origin[0],
+        coord[1] - origin[1],
+      ]);
+
+      const clickPixel = [100, 100];
+      const toPt = (x: number, y: number): [number, number] => {
+        const coord = toLonLat([origin[0] + x, origin[1] + y]);
+        return [coord[0] ?? 0, coord[1] ?? 0];
+      };
+      const pt = toPt(100, 100);
+
+      componentRef.setInput('entityType', 'position');
+      componentRef.setInput('showBoundaryLayer', true);
+      componentRef.setInput('showZonesLayer', true);
+      componentRef.setInput('showRowsLayer', true);
+      componentRef.setInput('showPositionsLayer', true);
+      componentRef.setInput('pageRows', [
+        {
+          id: 'row-99',
+          zoneId: 'zone-42',
+          rowCode: 'R-99',
+          rowName: 'Row 99',
+          coordinates: [toPt(90, 100), toPt(110, 100)],
+          rowVersion: 'v1',
+        },
+      ]);
+      componentRef.setInput('positions', [
+        {
+          id: 'pos-7',
+          positionCode: 7,
+          hasPlant: false,
+          coordinates: { longitude: pt[0], latitude: pt[1] },
+          rowVersion: 'rv-7',
+        },
+      ]);
+      fixture.detectChanges();
+
+      const topHit = component.findTopFeatureAtPixel(clickPixel);
+      expect(topHit?.type).toBe('position');
+      expect(topHit?.id).toBe('pos-7');
+
+      let posToggled = false;
+      component.positionsLayerToggle.subscribe(() => {
+        posToggled = true;
+      });
+      component.onSelectedLayersChange(['boundary', 'zones', 'rows']);
+      expect(posToggled).toBe(true);
+
+      const movedUpdates: [number, number][] = [];
+      component.positionCoordinateDraftChange.subscribe(([lng, lat]) => {
+        movedUpdates.push([lng, lat]);
+      });
+      componentRef.setInput('positionCoordinateDraft', {
+        positionId: 'pos-7',
+        positionCode: 7,
+        coordinates: pt,
+      });
+      componentRef.setInput('isEditingPositionCoordinates', true);
+      fixture.detectChanges();
+
+      const nextCoord = [origin[0] + 125, origin[1] + 135];
+      expect(component.positionController.handleMapClickMoveDraft(nextCoord)).toBe(true);
+      expect(movedUpdates.length).toBe(1);
     });
 
     it('should fall through to boundary when click is inside a zone hole > 4px from edge', () => {
@@ -8696,14 +8813,16 @@ describe('MapEditorComponent', () => {
 
         const mapCol = hostEl.querySelector('.map-column');
         const panelCol = hostEl.querySelector('.panel-column');
-        const toggleBtn = hostEl.querySelector('.map-panel-toggle button');
+        const zoomInBtn = component.zoomInBtn()?.nativeElement;
         if (
           !(mapCol instanceof HTMLElement) ||
           !(panelCol instanceof HTMLElement) ||
-          !(toggleBtn instanceof HTMLButtonElement)
+          !(zoomInBtn instanceof HTMLButtonElement)
         ) {
           throw new Error('Expected desktop layout elements');
         }
+        expect(hostEl.querySelector('.map-panel-toggle')).toBeNull();
+        expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeNull();
 
         // Baseline before open
         const baselineDocScrollH = document.documentElement.scrollHeight;
@@ -8713,9 +8832,10 @@ describe('MapEditorComponent', () => {
         const baselineMapH = mapCol.getBoundingClientRect().height;
         expect(baselineMapH).toBeGreaterThan(600);
 
-        // Arm RAF sampler BEFORE native click
-        const openRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
-        await userEvent.click(toggleBtn);
+        // Arm RAF sampler BEFORE opening panel
+        const openRun = sampleTransitionsUntilSettled(panelCol, mapCol, 2000);
+        component.openPanel();
+        fixture.detectChanges();
         const openSamples = await openRun.settled;
         expect(openSamples.length).toBeGreaterThan(5);
 
@@ -8746,9 +8866,14 @@ describe('MapEditorComponent', () => {
         expect(openSamples[openSamples.length - 1].panelWidth).toBeGreaterThanOrEqual(418);
         expect(openSamples[openSamples.length - 1].panelOpacity).toBeCloseTo(1, 1);
 
-        // Now close the panel and verify the closing transition (arm sampler BEFORE click)
-        const closeRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
-        await userEvent.click(toggleBtn);
+        const bridgeCloseBtn = hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]');
+        if (!(bridgeCloseBtn instanceof HTMLButtonElement)) {
+          throw new Error('Expected circular bridge close button while panel is open');
+        }
+
+        // Now close the panel via the bridge button and verify the closing transition
+        const closeRun = sampleTransitionsUntilSettled(panelCol, mapCol, 2000);
+        await userEvent.click(bridgeCloseBtn);
         const closeSamples = await closeRun.settled;
 
         for (const s of closeSamples) {
@@ -8782,7 +8907,8 @@ describe('MapEditorComponent', () => {
 
         expect(component.isPanelOpen()).toBe(false);
         expect(component.isPanelCollapsed()).toBe(true);
-        expect(document.activeElement).toBe(toggleBtn);
+        expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeNull();
+        expect(document.activeElement).toBe(zoomInBtn);
       } finally {
         shell.cleanup();
       }
@@ -8805,19 +8931,15 @@ describe('MapEditorComponent', () => {
 
         const mapCol = hostEl.querySelector('.map-column');
         const panelCol = hostEl.querySelector('.panel-column');
-        const toggleBtn = hostEl.querySelector('.map-panel-toggle button');
-        if (
-          !(mapCol instanceof HTMLElement) ||
-          !(panelCol instanceof HTMLElement) ||
-          !(toggleBtn instanceof HTMLButtonElement)
-        ) {
+        if (!(mapCol instanceof HTMLElement) || !(panelCol instanceof HTMLElement)) {
           throw new Error('Expected short desktop elements');
         }
 
         const baselineScrollH = document.documentElement.scrollHeight;
 
-        const openRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
-        await userEvent.click(toggleBtn);
+        const openRun = sampleTransitionsUntilSettled(panelCol, mapCol, 2000);
+        component.openPanel();
+        fixture.detectChanges();
         const openSamples = await openRun.settled;
 
         for (const s of openSamples) {
@@ -8827,8 +8949,13 @@ describe('MapEditorComponent', () => {
           ).toBeLessThanOrEqual(1.5);
         }
 
-        const closeRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
-        await userEvent.click(toggleBtn);
+        const bridgeCloseBtn = hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]');
+        if (!(bridgeCloseBtn instanceof HTMLButtonElement)) {
+          throw new Error('Expected circular bridge close button on short desktop');
+        }
+
+        const closeRun = sampleTransitionsUntilSettled(panelCol, mapCol, 2000);
+        await userEvent.click(bridgeCloseBtn);
         const closeSamples = await closeRun.settled;
 
         for (const s of closeSamples) {
@@ -8859,17 +8986,17 @@ describe('MapEditorComponent', () => {
 
         const mapCol = hostEl.querySelector('.map-column');
         const panelCol = hostEl.querySelector('.panel-column');
-        const toggleBtn = hostEl.querySelector('.map-panel-toggle button');
+        const zoomInBtn = component.zoomInBtn()?.nativeElement;
         if (
           !(mapCol instanceof HTMLElement) ||
           !(panelCol instanceof HTMLElement) ||
-          !(toggleBtn instanceof HTMLButtonElement)
+          !(zoomInBtn instanceof HTMLButtonElement)
         ) {
           throw new Error('Expected reversal test elements');
         }
 
-        // Arm sampler before initial native click to open
-        const reversalRun = sampleTransitionsUntilSettled(panelCol, mapCol, 1200);
+        // Arm sampler before opening panel
+        const reversalRun = sampleTransitionsUntilSettled(panelCol, mapCol, 2000);
 
         let observerRafId = 0;
         const earlyObserverPromise = new Promise<{ width: number; opacity: number }>(
@@ -8915,10 +9042,10 @@ describe('MapEditorComponent', () => {
 
         let observedGeometry = { width: 0, opacity: 0 };
         try {
-          const openClickPromise = userEvent.click(toggleBtn);
+          component.openPanel();
+          fixture.detectChanges();
 
-          const [, observed] = await Promise.all([openClickPromise, earlyObserverPromise]);
-          observedGeometry = observed;
+          observedGeometry = await earlyObserverPromise;
         } finally {
           if (observerRafId !== 0) {
             cancelAnimationFrame(observerRafId);
@@ -8940,8 +9067,13 @@ describe('MapEditorComponent', () => {
           );
         }
 
-        // Trigger native reverse click mid-flight without awaiting animation stability
-        await userEvent.click(toggleBtn, { force: true });
+        // Trigger native reverse click on bridge button mid-flight without awaiting animation stability
+        const bridgeCloseBtn = hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]');
+        if (!(bridgeCloseBtn instanceof HTMLButtonElement)) {
+          throw new Error('Expected circular bridge close button during reversal');
+        }
+        bridgeCloseBtn.click();
+        fixture.detectChanges();
 
         const reversalSamples = await reversalRun.settled;
 
@@ -8964,7 +9096,7 @@ describe('MapEditorComponent', () => {
 
         expect(component.isPanelOpen()).toBe(false);
         expect(component.isPanelCollapsed()).toBe(true);
-        expect(document.activeElement).toBe(toggleBtn);
+        expect(document.activeElement).toBe(zoomInBtn);
       } finally {
         shell.cleanup();
       }
@@ -9307,24 +9439,32 @@ describe('MapEditorComponent', () => {
         // 1. Boundary mode
         componentRef.setInput('entityType', 'boundary');
         fixture.detectChanges();
-        expect(hostEl.querySelector('.map-panel-toggle')).toBeTruthy();
+        expect(hostEl.querySelector('.map-panel-toggle')).toBeNull();
+        expect(hostEl.querySelector('.panel-top-bar button')).toBeNull();
 
         // 2. Zone mode
         componentRef.setInput('entityType', 'zone');
         fixture.detectChanges();
-        expect(hostEl.querySelector('.map-panel-toggle')).toBeTruthy();
+        expect(hostEl.querySelector('.map-panel-toggle')).toBeNull();
 
         // 3. Row mode: unified collapsible side panel is rendered when showSidePanel=true, omitted when false
         componentRef.setInput('entityType', 'row');
         componentRef.setInput('showSidePanel', true);
+        component.openPanel();
         fixture.detectChanges();
-        expect(hostEl.querySelector('.map-panel-toggle')).toBeTruthy();
+        expect(hostEl.querySelector('.map-panel-toggle')).toBeNull();
         expect(hostEl.querySelector('.panel-column')).toBeTruthy();
+        expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeTruthy();
+
+        component.closePanel();
+        fixture.detectChanges();
+        expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeNull();
 
         componentRef.setInput('showSidePanel', false);
         fixture.detectChanges();
         expect(hostEl.querySelector('.map-panel-toggle')).toBeNull();
         expect(hostEl.querySelector('.panel-column')).toBeNull();
+        expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeNull();
         componentRef.setInput('showSidePanel', true);
         fixture.detectChanges();
 
@@ -9423,7 +9563,7 @@ describe('MapEditorComponent', () => {
 
       // Scenario B: Both panel and legend are open:
       // 1st Escape -> closes legend, panel remains open
-      // 2nd Escape -> closes panel, focus restores to panel toggle button
+      // 2nd Escape -> closes panel, focus restores to zoom-in button
       component.openPanel();
       fixture.detectChanges();
       await fixture.whenStable();
@@ -9435,8 +9575,9 @@ describe('MapEditorComponent', () => {
       expect(component.isPanelOpen()).toBe(true);
       expect(component.isLegendOpen()).toBe(true);
 
-      const panelToggleBtn = component.panelToggleBtn()?.nativeElement;
-      expect(panelToggleBtn).toBeTruthy();
+      const zoomInBtn = component.zoomInBtn()?.nativeElement;
+      expect(zoomInBtn).toBeTruthy();
+      expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeTruthy();
 
       // Re-query fresh close button rendered for Scenario B
       const freshLegendCloseBtn = hostEl.querySelector<HTMLButtonElement>(
@@ -9463,7 +9604,8 @@ describe('MapEditorComponent', () => {
 
       expect(component.isLegendOpen()).toBe(false);
       expect(component.isPanelOpen()).toBe(false);
-      expect(document.activeElement).toBe(panelToggleBtn);
+      expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeNull();
+      expect(document.activeElement).toBe(zoomInBtn);
 
       // Scenario C: Focus directly on legend toggle opener when legend is open
       component.onLegendToggleClick();
@@ -9935,6 +10077,83 @@ describe('MapEditorComponent', () => {
       expect(topBarTitle).toBeTruthy();
       expect(topBarTitle?.textContent?.trim()).toBe(viCatalog['Planting Row Details']);
       expect(viCatalog['Planting Row Details']).toBe('Chi tiết luống cây');
+    });
+
+    it('r14: renders white .panel-top-bar with no close button, removes .map-panel-toggle, and places circular bridge close button in map/panel seam when open', async () => {
+      await page.viewport(1280, 800);
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const shell = mountFaithfulShell(hostEl);
+
+      try {
+        if (component.isTilesEnabled()) {
+          component.toggleTiles();
+        }
+        componentRef.setInput('entityType', 'row');
+        componentRef.setInput('showSidePanel', true);
+        component.openPanel();
+        fixture.detectChanges();
+        await fixture.whenStable();
+
+        // Transition settles panel width to full desktop width
+        await vi.waitFor(
+          () => {
+            fixture.detectChanges();
+            const col = hostEl.querySelector('.panel-column');
+            expect(col instanceof HTMLElement).toBe(true);
+            if (col instanceof HTMLElement) {
+              expect(col.getBoundingClientRect().width).toBeGreaterThanOrEqual(415);
+            }
+          },
+          { timeout: 1500 },
+        );
+
+        expect(hostEl.querySelector('.map-panel-toggle')).toBeNull();
+        expect(hostEl.querySelector('.panel-top-bar button')).toBeNull();
+
+        const topBar = hostEl.querySelector('.panel-top-bar');
+        expect(topBar instanceof HTMLElement).toBe(true);
+        if (topBar instanceof HTMLElement) {
+          expect(topBar.classList.contains('bg-surface-0')).toBe(true);
+          expect(topBar.classList.contains('bg-surface-50')).toBe(false);
+          expect(getComputedStyle(topBar).backgroundColor).toBe('rgb(255, 255, 255)');
+        }
+
+        const mapCol = hostEl.querySelector('.map-column');
+        const panelCol = hostEl.querySelector('.panel-column');
+        const bridgeBtn = hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]');
+        expect(mapCol instanceof HTMLElement).toBe(true);
+        expect(panelCol instanceof HTMLElement).toBe(true);
+        expect(bridgeBtn instanceof HTMLButtonElement).toBe(true);
+
+        if (
+          mapCol instanceof HTMLElement &&
+          panelCol instanceof HTMLElement &&
+          bridgeBtn instanceof HTMLButtonElement
+        ) {
+          const btnStyle = getComputedStyle(bridgeBtn);
+          expect(parseFloat(btnStyle.borderTopLeftRadius)).toBeGreaterThanOrEqual(16);
+
+          const mapRect = mapCol.getBoundingClientRect();
+          const panelRect = panelCol.getBoundingClientRect();
+          const btnRect = bridgeBtn.getBoundingClientRect();
+
+          expect(btnRect.left).toBeLessThan(panelRect.left);
+          expect(btnRect.right).toBeGreaterThan(mapRect.right);
+
+          const btnCenterY = btnRect.top + btnRect.height / 2;
+          const seamCenterY = (mapRect.top + mapRect.bottom) / 2;
+          expect(Math.abs(btnCenterY - seamCenterY)).toBeLessThanOrEqual(4);
+
+          await userEvent.click(bridgeBtn);
+          fixture.detectChanges();
+          await fixture.whenStable();
+
+          expect(component.isPanelOpen()).toBe(false);
+          expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeNull();
+        }
+      } finally {
+        shell.cleanup();
+      }
     });
 
     it('Issue #64 r7: hides polygon keyboard/coordinate block inside .panel-column when entityType is row even if showCoordinates is true', () => {
@@ -10468,6 +10687,137 @@ describe('MapEditorComponent', () => {
         expect(component.validationResult().errors).toContain(
           'Exterior ring must not self-intersect.',
         );
+      });
+
+      it('renders updated legend swatches with Selected/Relocating Plant Position and applies snap + crosshair cursor during position relocation', () => {
+        componentRef.setInput('showLayerControlsDock', true);
+        componentRef.setInput('entityType', 'position');
+        componentRef.setInput('readOnly', false);
+        componentRef.setInput('isEditingPositionCoordinates', true);
+        componentRef.setInput('activePositionRowGeometry', [
+          [106.68, 10.77],
+          [106.682, 10.77],
+        ]);
+        componentRef.setInput('snapPositionToRow', true);
+        componentRef.setInput('positionCoordinateDraft', {
+          positionId: 'pos-reloc-1',
+          positionCode: 1,
+          coordinates: [106.681, 10.77],
+        });
+        fixture.detectChanges();
+
+        if (!component.isLegendOpen()) {
+          component.onLegendToggleClick();
+        }
+        fixture.detectChanges();
+
+        const hostEl = fixture.nativeElement;
+        expect(hostEl instanceof HTMLElement).toBe(true);
+        if (hostEl instanceof HTMLElement) {
+          const legendText = hostEl.querySelector('.map-legend-panel')?.textContent ?? '';
+          expect(legendText).not.toContain('Boundary Reference');
+          expect(legendText).not.toContain('Tham chiếu ranh giới');
+          expect(legendText).toContain('Vị trí cây đang chọn');
+          expect(legendText).toContain('Vị trí cây đang di dời');
+        }
+
+        component.openPanel();
+        fixture.detectChanges();
+        const controlTooltips = fixture.debugElement
+          .queryAll(By.directive(Tooltip))
+          .filter((de) => de.nativeElement instanceof HTMLButtonElement);
+        expect(controlTooltips.length).toBeGreaterThanOrEqual(6);
+        for (const de of controlTooltips) {
+          expect(de.injector.get(Tooltip).appendTo()).toBe('body');
+        }
+        component.closePanel();
+        fixture.detectChanges();
+
+        const emittedCoords: [number, number][] = [];
+        const sub = component.positionCoordinateDraftChange.subscribe((coords) =>
+          emittedCoords.push([coords[0], coords[1]]),
+        );
+
+        const map = Reflect.get(component, 'mapInstance');
+        expect(map instanceof Map).toBe(true);
+        if (map instanceof Map) {
+          const clickProj = fromLonLat([106.6805, 10.771]);
+          component.handleMapPointerMove({ pixel: [10, 10] });
+          expect(['crosshair', 'grab']).toContain(map.getViewport()?.style.cursor);
+
+          const moved = component.positionController.handleMapClickMoveDraft(clickProj);
+          expect(moved).toBe(true);
+          expect(emittedCoords.at(-1)?.[0]).toBeCloseTo(106.6805, 5);
+          expect(emittedCoords.at(-1)?.[1]).toBeCloseTo(10.77, 5);
+
+          componentRef.setInput('isEditingPositionCoordinates', false);
+          fixture.detectChanges();
+          expect(map.getViewport()?.style.cursor).toBe('');
+        }
+        sub.unsubscribe();
+      });
+
+      it('renders initial pageRows and visibility immediately on initMap in boundary mode', () => {
+        fixture.destroy();
+        const freshFixture = TestBed.createComponent(MapEditorComponent);
+        const freshRef = freshFixture.componentRef;
+        const freshCmp = freshFixture.componentInstance;
+
+        freshRef.setInput('entityType', 'boundary');
+        freshRef.setInput('showRowsLayer', true);
+        freshRef.setInput('pageRows', [
+          {
+            id: 'row-init-boundary',
+            zoneId: 'zone-init-1',
+            rowCode: '',
+            rowName: 'Luống B1',
+            coordinates: [
+              [106.68, 10.77],
+              [106.682, 10.77],
+            ],
+            rowVersion: 'VER-B1=',
+          },
+        ]);
+        freshFixture.detectChanges();
+
+        const rowsLayer = freshCmp.rowLineController.getPageRowsLayer();
+        const features = rowsLayer.getSource()?.getFeatures() ?? [];
+        expect(rowsLayer.getVisible()).toBe(true);
+        expect(features).toHaveLength(1);
+        expect(features[0].getId()).toBe('row-init-boundary');
+        freshFixture.destroy();
+      });
+
+      it('renders initial pageRows and visibility immediately on initMap in zone mode', () => {
+        fixture.destroy();
+        const freshFixture = TestBed.createComponent(MapEditorComponent);
+        const freshRef = freshFixture.componentRef;
+        const freshCmp = freshFixture.componentInstance;
+
+        freshRef.setInput('entityType', 'zone');
+        freshRef.setInput('showRowsLayer', true);
+        freshRef.setInput('selectedRowId', 'row-init-zone');
+        freshRef.setInput('pageRows', [
+          {
+            id: 'row-init-zone',
+            zoneId: 'zone-init-1',
+            rowCode: 'R-Z1',
+            rowName: 'Luống Z1',
+            coordinates: [
+              [106.681, 10.771],
+              [106.683, 10.771],
+            ],
+            rowVersion: 'VER-Z1=',
+          },
+        ]);
+        freshFixture.detectChanges();
+
+        const rowsLayer = freshCmp.rowLineController.getPageRowsLayer();
+        const features = rowsLayer.getSource()?.getFeatures() ?? [];
+        expect(rowsLayer.getVisible()).toBe(true);
+        expect(features).toHaveLength(1);
+        expect(features[0].getId()).toBe('row-init-zone');
+        freshFixture.destroy();
       });
     });
   });

@@ -550,4 +550,96 @@ describe('ZonePanelPresenter with Projected Actions', () => {
       expect(hostComponent.startCreateEmitted).toBe(true);
     }
   });
+
+  it('retains full labels without collapsing to p-button-icon-only while saving or deleting', () => {
+    hostComponent.isEditing.set(true);
+    hostComponent.canSave.set(true);
+    hostComponent.isSaving.set(true);
+    hostFixture.detectChanges();
+
+    const saveBtn = hostFixture.nativeElement.querySelector('[data-testid="zone-save-btn"]');
+    expect(saveBtn instanceof HTMLButtonElement).toBe(true);
+    expect(saveBtn?.classList.contains('p-button-loading')).toBe(true);
+    expect(saveBtn?.classList.contains('p-button-icon-only')).toBe(false);
+    expect(saveBtn?.querySelector('.p-button-label')?.textContent?.trim()).toBe(
+      viCatalog['Save Zone'],
+    );
+
+    hostComponent.isSaving.set(false);
+    hostComponent.isEditing.set(false);
+    hostComponent.selectedZone.set(mockZone);
+    hostComponent.isDeleting.set(true);
+    hostFixture.detectChanges();
+
+    const deleteBtn = hostFixture.nativeElement.querySelector('[data-testid="zone-delete-btn"]');
+    expect(deleteBtn instanceof HTMLButtonElement).toBe(true);
+    expect(deleteBtn?.classList.contains('p-button-loading')).toBe(true);
+    expect(deleteBtn?.classList.contains('p-button-icon-only')).toBe(false);
+    expect(deleteBtn?.querySelector('.p-button-label')?.textContent?.trim()).toBe(
+      viCatalog['Delete Zone'],
+    );
+  });
+
+  it('r14: updates statusBadge in real time across create, edit, dirty, invalid geometry, saving, deleting, conflict, and configured states', () => {
+    const readTag = () => {
+      const tag = hostFixture.nativeElement.querySelector('[data-testid="zone-status-tag"]');
+      return {
+        text: tag?.textContent?.trim(),
+        classes: tag?.classList,
+      };
+    };
+
+    hostComponent.isEditing.set(false);
+    hostComponent.selectedZone.set(null);
+    hostFixture.detectChanges();
+    expect(hostFixture.nativeElement.querySelector('[data-testid="zone-status-tag"]')).toBeNull();
+
+    hostComponent.isEditing.set(true);
+    hostComponent.isCreateMode.set(true);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Creating']);
+    expect(readTag().classes?.contains('p-tag-info')).toBe(true);
+
+    hostComponent.isDirty.set(true);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Unsaved changes']);
+    expect(readTag().classes?.contains('p-tag-warn')).toBe(true);
+
+    hostComponent.validation.set({
+      isValid: false,
+      errors: ['Zone polygon invalid'],
+      warnings: [],
+    });
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Invalid geometry']);
+    expect(readTag().classes?.contains('p-tag-danger')).toBe(true);
+
+    hostComponent.validation.set(null);
+    hostComponent.isSaving.set(true);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Saving...']);
+
+    hostComponent.isSaving.set(false);
+    hostComponent.isEditing.set(false);
+    hostComponent.isDirty.set(false);
+    hostComponent.isCreateMode.set(false);
+    hostComponent.selectedZone.set(mockZone);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Configured']);
+    expect(readTag().classes?.contains('p-tag-success')).toBe(true);
+
+    hostComponent.isDeleting.set(true);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Deleting...']);
+    expect(readTag().classes?.contains('p-tag-danger')).toBe(true);
+
+    hostComponent.isDeleting.set(false);
+    hostComponent.saveState.set('CONFLICT_409');
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Data Version Conflict']);
+
+    hostComponent.saveState.set('UNKNOWN_OUTCOME_LOCKED');
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Server Connection Lost']);
+  });
 });

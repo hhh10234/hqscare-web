@@ -765,4 +765,30 @@ describe('PlantingRowLineController', () => {
     hit = controller.findHitRowFeature({ pixel: [150, 119] });
     expect(hit).toBeNull();
   });
+
+  it('should fall back to rowName when rowCode is empty for page row labels', () => {
+    const rowWithoutCode: RowItemModel = {
+      id: 'row-name-fallback',
+      zoneId: 'zone-1',
+      rowCode: '',
+      rowName: 'Cam lọa 1',
+      coordinates: [
+        [106.68, 10.77],
+        [106.69, 10.78],
+      ],
+      rowVersion: 'v1',
+    };
+    controller.updatePageRows([rowWithoutCode], null);
+
+    const layer = controller.getPageRowsLayer();
+    const styleFn = layer.getStyleFunction();
+    const feature = layer.getSource()?.getFeatureById('row-name-fallback');
+    if (!styleFn || !feature) {
+      throw new Error('Expected styleFn and fallback-label row feature');
+    }
+
+    const styles = styleFn(feature, 1);
+    const styleArr = Array.isArray(styles) ? styles : styles ? [styles] : [];
+    expect(styleArr[1]?.getText()?.getText()).toBe('Cam lọa 1');
+  });
 });

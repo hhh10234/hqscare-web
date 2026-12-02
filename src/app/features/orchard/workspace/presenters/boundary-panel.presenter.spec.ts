@@ -531,4 +531,82 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
     );
     expect(errorEl).toBeTruthy();
   });
+
+  it('retains full label without collapsing to p-button-icon-only while saving', () => {
+    hostComponent.isEditing.set(true);
+    hostComponent.canSave.set(true);
+    hostComponent.isSaving.set(true);
+    hostFixture.detectChanges();
+
+    const saveBtn = hostFixture.nativeElement.querySelector('[data-testid="boundary-save-btn"]');
+    expect(saveBtn instanceof HTMLButtonElement).toBe(true);
+    expect(saveBtn?.classList.contains('p-button-loading')).toBe(true);
+    expect(saveBtn?.classList.contains('p-button-icon-only')).toBe(false);
+    const labelEl = saveBtn?.querySelector('.p-button-label');
+    expect(labelEl?.textContent?.trim()).toBe(viCatalog['Save Boundary']);
+  });
+
+  it('r14: updates statusBadge in real time across create, edit, dirty, invalid geometry, saving, conflict, unknown outcome, and configured states', () => {
+    const readTag = () => {
+      const tag = hostFixture.nativeElement.querySelector('[data-testid="boundary-status-tag"]');
+      return {
+        text: tag?.textContent?.trim(),
+        classes: tag?.classList,
+      };
+    };
+
+    hostComponent.isConfigured.set(false);
+    hostComponent.isEditing.set(false);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Not Configured']);
+    expect(readTag().classes?.contains('p-tag-warn')).toBe(true);
+
+    hostComponent.isEditing.set(true);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Creating']);
+    expect(readTag().classes?.contains('p-tag-info')).toBe(true);
+
+    hostComponent.isDirty.set(true);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Unsaved changes']);
+    expect(readTag().classes?.contains('p-tag-warn')).toBe(true);
+
+    hostComponent.validation.set({
+      isValid: false,
+      errors: ['Polygon coordinates must contain at least one exterior linear ring.'],
+      warnings: [],
+    });
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Invalid geometry']);
+    expect(readTag().classes?.contains('p-tag-danger')).toBe(true);
+
+    hostComponent.validation.set({ isValid: true, errors: [], warnings: [] });
+    hostComponent.isSaving.set(true);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Saving...']);
+    expect(readTag().classes?.contains('p-tag-info')).toBe(true);
+
+    hostComponent.isSaving.set(false);
+    hostComponent.saveState.set('CONFLICT_409');
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Data Version Conflict']);
+    expect(readTag().classes?.contains('p-tag-warn')).toBe(true);
+
+    hostComponent.saveState.set('UNKNOWN_OUTCOME_LOCKED');
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Server Connection Lost']);
+    expect(readTag().classes?.contains('p-tag-danger')).toBe(true);
+
+    hostComponent.saveState.set('IDLE');
+    hostComponent.isDirty.set(false);
+    hostComponent.isConfigured.set(true);
+    hostComponent.isEditing.set(true);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Editing']);
+
+    hostComponent.isEditing.set(false);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Configured']);
+    expect(readTag().classes?.contains('p-tag-success')).toBe(true);
+  });
 });

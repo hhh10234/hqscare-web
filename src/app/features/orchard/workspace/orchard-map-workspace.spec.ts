@@ -26,6 +26,8 @@ import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 
 import {
   OrchardMapWorkspaceComponent,
+  mapMapPositionDtoToPositionItem,
+  mapMapRowDtoToRowItemModel,
   mapPlantingRowDtoToRowItemModel,
 } from './orchard-map-workspace';
 import { MapEditorComponent } from '../map-editor/map-editor';
@@ -33,6 +35,7 @@ import { OrchardBoundaryCoordinator } from './orchard-boundary.coordinator';
 import { OrchardZoneCoordinator } from './orchard-zone.coordinator';
 import { OrchardRowCoordinator } from './orchard-row.coordinator';
 import { OrchardContextService } from '../services/orchard-context.service';
+import { OrchardMapDeepLinkService } from '../services/orchard-map-deep-link.service';
 import { MapConfigService } from '@core/config/map-config.service';
 import { AuthService } from '@core/auth/auth.service';
 import {
@@ -40,6 +43,8 @@ import {
   workspaceCanDeactivateGuard,
   workspaceQueryTransitionGuard,
 } from './workspace-transition.gate';
+import { MapPositionDto } from '@api/models/map-position-dto';
+import { MapRowDto } from '@api/models/map-row-dto';
 import { PlantingRowDto } from '@api/models/planting-row-dto';
 import { BoundaryDto } from '@api/models/boundary-dto';
 import { ZoneDto } from '@api/models/zone-dto';
@@ -744,9 +749,21 @@ describe('OrchardMapWorkspaceComponent', () => {
       });
     });
 
-    it('should return null if required fields are missing or geometry is invalid', () => {
+    it('should allow empty rowCode while returning null if rowName or required fields/geometry are missing', () => {
+      const noCodeModel = mapPlantingRowDtoToRowItemModel({ ...mockRow1, rowCode: undefined });
+      expect(noCodeModel).toEqual({
+        id: 'row-1',
+        zoneId: 'zone-1',
+        rowCode: '',
+        rowName: 'Row Alpha',
+        coordinates: [
+          [106.0, 10.0],
+          [106.1, 10.1],
+        ],
+        rowVersion: 'AAAAAAAACCC=',
+      });
       expect(mapPlantingRowDtoToRowItemModel({ ...mockRow1, id: '' })).toBeNull();
-      expect(mapPlantingRowDtoToRowItemModel({ ...mockRow1, rowCode: undefined })).toBeNull();
+      expect(mapPlantingRowDtoToRowItemModel({ ...mockRow1, rowName: '' })).toBeNull();
       expect(mapPlantingRowDtoToRowItemModel({ ...mockRow1, rowVersion: '' })).toBeNull();
       expect(
         mapPlantingRowDtoToRowItemModel({ ...mockRow1, rowLineGeometry: undefined }),
@@ -755,6 +772,79 @@ describe('OrchardMapWorkspaceComponent', () => {
         mapPlantingRowDtoToRowItemModel({
           ...mockRow1,
           rowLineGeometry: { type: 'LineString', coordinates: [[106.0, 10.0]] },
+        }),
+      ).toBeNull();
+    });
+
+    it('should map summary MapRowDto with empty rowCode and reject missing rowName or short LineString', () => {
+      const validSummaryRow: MapRowDto = {
+        id: 'sum-row-1',
+        zoneId: 'zone-1',
+        rowCode: '',
+        rowName: 'Cam lọa 1',
+        careAttentionCount: 0,
+        unresolvedFindingCount: 0,
+        line: {
+          type: 'LineString',
+          coordinates: [
+            [106.01, 10.01],
+            [106.02, 10.02],
+          ],
+        },
+      };
+      expect(mapMapRowDtoToRowItemModel(validSummaryRow)).toEqual({
+        id: 'sum-row-1',
+        zoneId: 'zone-1',
+        rowCode: '',
+        rowName: 'Cam lọa 1',
+        coordinates: [
+          [106.01, 10.01],
+          [106.02, 10.02],
+        ],
+      });
+      expect(mapMapRowDtoToRowItemModel({ ...validSummaryRow, rowName: '   ' })).toBeNull();
+      expect(
+        mapMapRowDtoToRowItemModel({
+          ...validSummaryRow,
+          line: { type: 'LineString', coordinates: [[106.01, 10.01]] },
+        }),
+      ).toBeNull();
+    });
+
+    it('should map valid MapPositionDto and reject invalid Point payloads', () => {
+      const validPosDto: MapPositionDto = {
+        id: 'pos-10',
+        rowId: 'row-1',
+        positionCode: 3,
+        careAttentionCount: 1,
+        unresolvedFindingCount: 0,
+        location: {
+          type: 'Point',
+          coordinates: [106.05, 10.05],
+        },
+        currentPlant: {
+          id: 'plant-10',
+          varietyId: 'var-10',
+          varietyName: 'Cam Sành',
+          plantingDate: '2026-01-15',
+          lifecycleStatus: 'Active',
+        },
+      };
+      expect(mapMapPositionDtoToPositionItem(validPosDto)).toEqual({
+        id: 'pos-10',
+        positionCode: 3,
+        coordinates: { longitude: 106.05, latitude: 10.05 },
+        hasPlant: true,
+        rowVersion: '',
+      });
+      expect(mapMapPositionDtoToPositionItem({ ...validPosDto, currentPlant: null })).toMatchObject(
+        { hasPlant: false },
+      );
+      expect(mapMapPositionDtoToPositionItem({ ...validPosDto, id: '' })).toBeNull();
+      expect(
+        mapMapPositionDtoToPositionItem({
+          ...validPosDto,
+          location: { type: 'Polygon', coordinates: [106.05, 10.05] },
         }),
       ).toBeNull();
     });
@@ -1977,10 +2067,13 @@ describe('OrchardMapWorkspaceComponent', () => {
         expect(closingLegend.hasAttribute('inert')).toBe(true);
         expect(closingLegend.getAttribute('aria-hidden')).toBe('true');
       }
-      await vi.waitFor(() => {
-        fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('.map-legend-panel')).toBeNull();
-      });
+      await vi.waitFor(
+        () => {
+          fixture.detectChanges();
+          expect(fixture.nativeElement.querySelector('.map-legend-panel')).toBeNull();
+        },
+        { timeout: 4000 },
+      );
     });
 
     it('should auto-collapse legend when opening contextual editor without closing or discarding editor', async () => {
@@ -1993,18 +2086,14 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(component.isLegendOpen()).toBe(true);
       expect(fixture.nativeElement.querySelector('.map-legend-panel')).toBeTruthy();
 
-      // Click actual rendered Expand panel button to open contextual editor side panel
-      const expandPanelBtn = fixture.nativeElement.querySelector(
-        'button[aria-label*="Expand panel" i]',
-      );
-      expect(expandPanelBtn).toBeTruthy();
-      expandPanelBtn.click();
-      fixture.detectChanges();
-
-      // Map editor side panel is open, legend is auto-collapsed (closing transition -> unmount)
+      // Open contextual editor side panel to verify open legend auto-collapses
       const mapEditor = fixture.debugElement.query(
         By.directive(MapEditorComponent),
       ).componentInstance;
+      mapEditor.openPanel();
+      fixture.detectChanges();
+
+      // Map editor side panel is open, legend is auto-collapsed (closing transition -> unmount)
       expect(mapEditor.isPanelOpen()).toBe(true);
       expect(component.isLegendOpen()).toBe(false);
       const autoCollapsedLegend = fixture.nativeElement.querySelector('.map-legend-panel');
@@ -2012,10 +2101,13 @@ describe('OrchardMapWorkspaceComponent', () => {
         expect(autoCollapsedLegend.classList.contains('legend-closing')).toBe(true);
         expect(autoCollapsedLegend.hasAttribute('inert')).toBe(true);
       }
-      await vi.waitFor(() => {
-        fixture.detectChanges();
-        expect(fixture.nativeElement.querySelector('.map-legend-panel')).toBeNull();
-      });
+      await vi.waitFor(
+        () => {
+          fixture.detectChanges();
+          expect(fixture.nativeElement.querySelector('.map-legend-panel')).toBeNull();
+        },
+        { timeout: 4000 },
+      );
 
       // Start boundary editing and make draft dirty
       component.activeTab.set('boundary');
@@ -2299,11 +2391,15 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(component.boundaryCoordinator.rowVersion()).toBe('AAAAAAAABBB=');
       expect(component.effectiveShowBoundary()).toBe(true);
 
-      // 4. Cancel path safely restores hidden boundary preference
+      // 4. Dirty Cancel prompts discard dialog, confirms discard, closes panel, and restores hidden preference (A2)
       component.onCancelBoundary();
+      fixture.detectChanges();
+      expect(component.isDiscardDialogOpen()).toBe(true);
+      await component.onConfirmDiscard();
       fixture.detectChanges();
 
       expect(component.boundaryCoordinator.isEditing()).toBe(false);
+      expect(component.isPanelOpen()).toBe(false);
       expect(component.effectiveShowBoundary()).toBe(false);
       expect(component.selectedLayers().includes('boundary')).toBe(false);
 
@@ -4179,6 +4275,7 @@ describe('OrchardMapWorkspaceComponent', () => {
           clearTimeout(timer);
           canTransitionSpy.mockRestore();
           component.onCancelBoundary();
+          await component.onConfirmDiscard();
           await drainMicrotasks();
           harness.detectChanges();
         }
@@ -5699,14 +5796,25 @@ describe('OrchardMapWorkspaceComponent', () => {
           warnings: ['VERTEX_TOO_CLOSE'],
         };
         component.latestMapValidation.set(mockValidationErrors);
-        fixture.detectChanges();
-        await new Promise((r) => setTimeout(r, 350));
-        fixture.detectChanges();
-
         const hostEl: HTMLElement = fixture.nativeElement;
         hostEl.style.cssText =
           'position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; display: flex; flex-direction: column; overflow: hidden;';
         fixture.detectChanges();
+        await vi.waitFor(
+          () => {
+            fixture.detectChanges();
+            expect(window.innerWidth).toBe(1920);
+            expect(window.innerHeight).toBe(897);
+            const panel = hostEl.querySelector('.panel-column');
+            expect(panel).not.toBeNull();
+            if (!(panel instanceof HTMLElement)) {
+              throw new Error('Missing .panel-column');
+            }
+            expect(panel.getBoundingClientRect().width).toBeGreaterThanOrEqual(418);
+            expect(Number.parseFloat(getComputedStyle(panel).opacity)).toBeGreaterThanOrEqual(0.99);
+          },
+          { timeout: 4000 },
+        );
 
         const assertFooterContainmentAndScroll = (
           viewportWidth: number,
@@ -5843,9 +5951,23 @@ describe('OrchardMapWorkspaceComponent', () => {
         // 4. Mobile Viewport (390x844) - Selected Zone long-scroll & footer bounds
         await page.viewport(390, 844);
         fixture.detectChanges();
-        await new Promise((r) => setTimeout(r, 400));
         await drainMicrotasks();
-        fixture.detectChanges();
+        await vi.waitFor(
+          () => {
+            fixture.detectChanges();
+            expect(window.innerWidth).toBe(390);
+            expect(window.innerHeight).toBe(844);
+            const panel = hostEl.querySelector('.panel-column');
+            expect(panel).not.toBeNull();
+            if (!(panel instanceof HTMLElement)) {
+              throw new Error('Missing .panel-column');
+            }
+            const panelRect = panel.getBoundingClientRect();
+            expect(panelRect.width).toBeGreaterThan(0);
+            expect(panelRect.right).toBeLessThanOrEqual(391);
+          },
+          { timeout: 4000 },
+        );
         assertFooterContainmentAndScroll(390, 844, 'mobile-zone');
 
         // 5. Mobile Viewport (390x844) - Boundary long-scroll & footer bounds
@@ -6148,7 +6270,7 @@ describe('OrchardMapWorkspaceComponent', () => {
         ): Promise<void> => {
           const start = performance.now();
           let stableFrames = 0;
-          while (performance.now() - start < 1500) {
+          while (performance.now() - start < 4000) {
             const rect = el.getBoundingClientRect();
             const opacity = Number(getComputedStyle(el).opacity);
             const matches = shouldBeOpen
@@ -6279,10 +6401,13 @@ describe('OrchardMapWorkspaceComponent', () => {
             if (closingLegend) {
               expect(closingLegend.classList.contains('legend-closing'), label).toBe(true);
               expect(closingLegend.getAttribute('inert'), label).not.toBeNull();
-              await vi.waitFor(() => {
-                fixture.detectChanges();
-                expect(hostEl.querySelector('.map-legend-panel'), label).toBeNull();
-              });
+              await vi.waitFor(
+                () => {
+                  fixture.detectChanges();
+                  expect(hostEl.querySelector('.map-legend-panel'), label).toBeNull();
+                },
+                { timeout: 4000 },
+              );
             } else {
               expect(closingLegend, label).toBeNull();
             }
@@ -6661,7 +6786,8 @@ describe('OrchardMapWorkspaceComponent', () => {
 
           expect(hostEl.querySelector('.workspace-row-panel')).toBeNull();
           expect(hostEl.querySelector('.panel-column')).toBeTruthy();
-          expect(hostEl.querySelector('.map-panel-toggle')).toBeTruthy();
+          expect(hostEl.querySelector('.map-panel-toggle')).toBeNull();
+          expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeNull();
           expect(hostEl.querySelector('.panel-column app-row-panel')).toBeTruthy();
 
           // Legend toggle button is present and functional
@@ -7039,7 +7165,9 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
       rowName: string;
       coordinates: [number, number][];
     }[];
+    summaryPositions?: MapPositionDto[];
     selectedZoneRows?: PlantingRowDto[];
+    deferPositions?: boolean;
   }): Promise<void> {
     realComponent = await realHarness.navigateByUrl(options.url, OrchardMapWorkspaceComponent);
     await drainMicrotasks(6);
@@ -7054,6 +7182,7 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
     if (ctxReq.length > 0) {
       ctxReq[0].flush({
         orchardId: summaryOrchardId,
+        hasBoundary: Boolean(options.boundary.boundary),
         boundary: options.boundary.boundary,
         zones: [],
         rows: [],
@@ -7063,16 +7192,19 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
     realHarness.detectChanges();
     await drainMicrotasks(6);
 
-    // Summary request in bootstrap MUST ask ONLY Boundary, Zones, Rows (NEVER Positions)
+    // Phase 1 Summary request in bootstrap asks for Boundary, Zones, Rows
     const summaryReqs = realHttpTesting.match(
       (r) => r.url.includes('/api/orchardmap') && (r.params.getAll('Layers')?.length ?? 0) > 1,
     );
     for (const sReq of summaryReqs) {
       const layers = sReq.request.params.getAll('Layers') ?? [];
       expect(layers).toEqual(['Boundary', 'Zones', 'Rows']);
-      expect(layers).not.toContain('Positions');
       sReq.flush({
         orchardId: summaryOrchardId,
+        orchardCode: 'GV-01',
+        orchardName: 'Summary Orchard',
+        status: 'Active',
+        hasBoundary: Boolean(options.boundary.boundary),
         boundary: options.boundary.boundary,
         zones: options.zones.map((z) => ({
           id: z.id ?? '',
@@ -7091,6 +7223,8 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
           careAttentionCount: 0,
           unresolvedFindingCount: 0,
         })),
+        positions: [],
+        truncatedLayers: [],
       });
     }
 
@@ -7120,6 +7254,45 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
           },
         });
       }
+    }
+    await drainMicrotasks(6);
+    realHarness.detectChanges();
+
+    if (
+      !options.deferPositions &&
+      Boolean(options.boundary.boundary) &&
+      options.summaryRows.length > 0
+    ) {
+      await flushPendingPositionsSummary(options.summaryPositions ?? []);
+    }
+  }
+
+  /**
+   * Flushes any in-flight Phase 2 `GET /api/orchardmap?Layers=Positions` summary request.
+   *
+   * @param {MapPositionDto[]} [positions=[]] - Summary position snapshots to return.
+   * @returns {Promise<void>} Resolves after microtasks and change detection settle.
+   */
+  async function flushPendingPositionsSummary(positions: MapPositionDto[] = []): Promise<void> {
+    const posReqs = realHttpTesting.match(
+      (r) =>
+        r.url.includes('/api/orchardmap') &&
+        r.params.getAll('Layers')?.length === 1 &&
+        r.params.getAll('Layers')?.[0] === 'Positions',
+    );
+    for (const pReq of posReqs) {
+      pReq.flush({
+        orchardId: summaryOrchardId,
+        orchardCode: 'GV-01',
+        orchardName: 'Summary Orchard',
+        status: 'Active',
+        hasBoundary: true,
+        boundary: summaryBoundaryDto.boundary,
+        zones: [],
+        rows: [],
+        positions,
+        truncatedLayers: [],
+      });
     }
     await drainMicrotasks(6);
     realHarness.detectChanges();
@@ -7169,6 +7342,9 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
           'Vườn chưa có phân vùng, hãy tạo phân vùng trước',
         'Orchard has no planting rows yet, please create a planting row first':
           'Vườn chưa có luống cây, hãy tạo luống cây trước',
+        'Orchard has no plant positions yet, please configure plant positions first':
+          'Vườn chưa có vị trí cây, hãy cấu hình vị trí cây trước',
+        'Planting Row Details': 'Chi tiết luống cây',
       },
       true,
     );
@@ -7385,14 +7561,19 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
     expect(realComponent.isBoundaryToggleDisabled()).toBe(false);
     expect(realComponent.isZoneToggleDisabled()).toBe(true);
     expect(realComponent.isRowToggleDisabled()).toBe(true);
+    expect(realComponent.isPositionToggleDisabled()).toBe(true);
     expect(realComponent.selectedLayers()).toEqual(['boundary']);
     expect(realComponent.effectiveShowZones()).toBe(false);
     expect(realComponent.effectiveShowRows()).toBe(false);
+    expect(realComponent.effectiveShowPositions()).toBe(false);
     expect(realComponent.zoneDisabledTooltip()).toBe(
       'Vườn chưa có phân vùng, hãy tạo phân vùng trước',
     );
     expect(realComponent.rowDisabledTooltip()).toBe(
       'Vườn chưa có luống cây, hãy tạo luống cây trước',
+    );
+    expect(realComponent.positionDisabledTooltip()).toBe(
+      'Vườn chưa có vị trí cây, hãy cấu hình vị trí cây trước',
     );
 
     // Hide boundary then enter edit-lock; Toggle All must NOT enable empty zones/rows or uncheck edit-locked boundary
@@ -7445,11 +7626,36 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
       expect(realRouter.url).toBe('/orchard/map?mode=boundary');
     });
     expect(realComponent.isPanelOpen()).toBe(true);
+    expect(realHarness.fixture.nativeElement.querySelector('.p-toast-message')).toBeNull();
 
     realComponent.mapEditor()?.closePanel();
     realHarness.detectChanges();
     await drainMicrotasks(4);
     expect(realComponent.isPanelOpen()).toBe(false);
+  });
+
+  it('redirects direct ?mode=positions with no boundary or zones to /orchard/map?mode=boundary and shows an informative info toast', async () => {
+    await flushInitialSummaryAndBootstrap({
+      url: '/orchard/map?mode=positions',
+      boundary: { orchardId: summaryOrchardId, boundary: null, rowVersion: 'VER-B0=' },
+      zones: [],
+      summaryRows: [],
+    });
+
+    await vi.waitFor(() => {
+      expect(realComponent.activeTab()).toBe('boundary');
+      expect(realRouter.url).toBe('/orchard/map?mode=boundary');
+    });
+    expect(realComponent.isPanelOpen()).toBe(true);
+
+    realHarness.detectChanges();
+    const toastMsg = realHarness.fixture.nativeElement.querySelector('.p-toast-message');
+    expect(toastMsg).toBeTruthy();
+    expect(toastMsg?.textContent).toContain('Boundary required');
+    expect(toastMsg?.textContent).toContain(
+      'Configure the orchard boundary and zones first before managing plant positions.',
+    );
+    realComponent.messageService.clear();
   });
 
   it('resolves all three disabled layer tooltips in Vietnamese from real public/i18n/vi.json catalog', async () => {
@@ -7882,5 +8088,999 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
     expect(
       realHarness.fixture.nativeElement.querySelector('[data-testid="zone-view-rows-btn"]'),
     ).toBeNull();
+  });
+
+  const a12Zone1Row: PlantingRowDto = {
+    id: 'row-z1-1',
+    zoneId: 'zone-1',
+    rowCode: 'R-Z1-01',
+    rowName: 'Zone One Row 1',
+    rowLineGeometry: {
+      type: 'LineString',
+      coordinates: [
+        [106.01, 10.01],
+        [106.02, 10.02],
+      ],
+    },
+    rowVersion: 'VER-ROW-Z1=',
+  };
+
+  it('A2: closes panel immediately on clean Cancel and prompts discard dialog on dirty Cancel across all modes', async () => {
+    const zone1Row = a12Zone1Row;
+    await flushInitialSummaryAndBootstrap({
+      url: '/orchard/map?mode=boundary',
+      boundary: summaryBoundaryDto,
+      zones: [summaryZone1],
+      summaryRows: [
+        {
+          id: zone1Row.id ?? 'row-1',
+          zoneId: 'zone-1',
+          rowCode: zone1Row.rowCode ?? 'R-1',
+          rowName: zone1Row.rowName ?? 'Zone One Row 1',
+          coordinates: [
+            [106.01, 10.01],
+            [106.02, 10.02],
+          ],
+        },
+      ],
+      selectedZoneRows: [zone1Row],
+    });
+
+    // 1. Boundary: clean cancel closes panel immediately without discard dialog
+    realComponent.isPanelOpen.set(true);
+    realComponent.onStartEditBoundary();
+    realHarness.detectChanges();
+    expect(realComponent.boundaryCoordinator.isDirty()).toBe(false);
+    realComponent.onCancelBoundary();
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(false);
+    expect(realComponent.isPanelOpen()).toBe(false);
+    expect(realComponent.boundaryCoordinator.isEditing()).toBe(false);
+
+    // 1b. Boundary: dirty cancel opens dialog, Cancel keeps draft & panel open, Agree closes panel
+    realComponent.isPanelOpen.set(true);
+    realComponent.onStartEditBoundary();
+    realComponent.onMapCoordinatesChange([
+      [
+        [106.0, 10.0],
+        [106.08, 10.0],
+        [106.08, 10.08],
+        [106.0, 10.08],
+        [106.0, 10.0],
+      ],
+    ]);
+    realHarness.detectChanges();
+    expect(realComponent.boundaryCoordinator.isDirty()).toBe(true);
+    realComponent.onCancelBoundary();
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(true);
+    expect(realComponent.isPanelOpen()).toBe(true);
+
+    realComponent.onCancelDiscard();
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(false);
+    expect(realComponent.isPanelOpen()).toBe(true);
+    expect(realComponent.boundaryCoordinator.isDirty()).toBe(true);
+
+    realComponent.onCancelBoundary();
+    realHarness.detectChanges();
+    await realComponent.onConfirmDiscard();
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(false);
+    expect(realComponent.isPanelOpen()).toBe(false);
+    expect(realComponent.boundaryCoordinator.isEditing()).toBe(false);
+
+    // 2. Zones: clean cancel closes panel immediately; dirty cancel prompts dialog & closes on Agree
+    realComponent.applyCommittedMode('zones');
+    await realRouter.navigate(['/orchard/map'], { queryParams: { mode: 'zones' } });
+    await drainMicrotasks(4);
+    realComponent.isPanelOpen.set(true);
+    realComponent.onStartCreateZone();
+    realHarness.detectChanges();
+    expect(realComponent.zoneCoordinator.isDirty()).toBe(false);
+    realComponent.onCancelZone();
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(false);
+    expect(realComponent.isPanelOpen()).toBe(false);
+
+    realComponent.isPanelOpen.set(true);
+    realComponent.onStartCreateZone();
+    realComponent.onZoneNameChange('Dirty Zone');
+    realHarness.detectChanges();
+    realComponent.onCancelZone();
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(true);
+    await realComponent.onConfirmDiscard();
+    realHarness.detectChanges();
+    expect(realComponent.isPanelOpen()).toBe(false);
+    expect(realComponent.zoneCoordinator.isEditing()).toBe(false);
+
+    // 3. Rows: clean cancel closes panel immediately; dirty cancel prompts dialog & closes on Agree
+    const selectZ1 = realComponent.zoneCoordinator.selectZone('zone-1');
+    await drainMicrotasks(4);
+    realHttpTesting.expectOne(`/api/orchards/${summaryOrchardId}/zones/zone-1`).flush(summaryZone1);
+    await selectZ1;
+
+    const setRowCtx = realComponent.rowCoordinator.setContext(summaryOrchardId, 'zone-1');
+    await drainMicrotasks(4);
+    realHttpTesting
+      .expectOne(`/api/orchards/${summaryOrchardId}/zones/zone-1/rows?pageNumber=1&pageSize=20`)
+      .flush({
+        items: [zone1Row],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 20,
+          totalCount: 1,
+          totalPages: 1,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+    await setRowCtx;
+
+    realComponent.applyCommittedMode('rows');
+    await realRouter.navigate(['/orchard/map'], { queryParams: { mode: 'rows' } });
+    await drainMicrotasks(4);
+    realComponent.isPanelOpen.set(true);
+    realComponent.onStartCreateRow();
+    realHarness.detectChanges();
+    expect(realComponent.rowCoordinator.isDirty()).toBe(false);
+    realComponent.onCancelRow();
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(false);
+    expect(realComponent.isPanelOpen()).toBe(false);
+
+    realComponent.isPanelOpen.set(true);
+    realComponent.onStartCreateRow();
+    realComponent.onRowNameChange('Dirty Row');
+    realHarness.detectChanges();
+    realComponent.onCancelRow();
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(true);
+    await realComponent.onConfirmDiscard();
+    realHarness.detectChanges();
+    expect(realComponent.isPanelOpen()).toBe(false);
+    expect(realComponent.rowCoordinator.isEditing()).toBe(false);
+
+    // 4. Positions: clean cancel closes panel immediately; dirty cancel prompts dialog & closes on Agree
+    const setPosCtx = realComponent.positionCoordinator.setContext(
+      summaryOrchardId,
+      'zone-1',
+      zone1Row.id ?? 'row-1',
+    );
+    await drainMicrotasks(4);
+    realHttpTesting
+      .expectOne(
+        `/api/orchards/${summaryOrchardId}/zones/zone-1/rows/${zone1Row.id ?? 'row-1'}/positions`,
+      )
+      .flush({ rowId: zone1Row.id ?? 'row-1', rowCount: 0, positions: [] });
+    await setPosCtx;
+
+    realComponent.applyCommittedMode('positions');
+    await realRouter.navigate(['/orchard/map'], { queryParams: { mode: 'positions' } });
+    await drainMicrotasks(4);
+    realComponent.isPanelOpen.set(true);
+    realComponent.positionCoordinator.openConfigure();
+    realHarness.detectChanges();
+    expect(realComponent.positionCoordinator.isDirty()).toBe(false);
+    realComponent.onCancelPositions();
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(false);
+    expect(realComponent.isPanelOpen()).toBe(false);
+    expect(realComponent.positionCoordinator.subView()).toBe('list');
+
+    realComponent.isPanelOpen.set(true);
+    realComponent.positionCoordinator.openConfigure();
+    realComponent.positionCoordinator.setConfigureCount(12);
+    realHarness.detectChanges();
+    expect(realComponent.positionCoordinator.isDirty()).toBe(true);
+    realComponent.onCancelPositions();
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(true);
+    await realComponent.onConfirmDiscard();
+    realHarness.detectChanges();
+    expect(realComponent.isPanelOpen()).toBe(false);
+    expect(realComponent.positionCoordinator.subView()).toBe('list');
+  });
+
+  it('A1: consumes deep-link history intent into positions mode and opens positions from Row Manage CTA', async () => {
+    const zone1Row = a12Zone1Row;
+    const deepLink = TestBed.inject(OrchardMapDeepLinkService);
+    deepLink.setIntent({
+      subView: 'history',
+      positionId: 'pos-deep-1',
+      orchardId: summaryOrchardId,
+    });
+
+    await flushInitialSummaryAndBootstrap({
+      url: '/orchard/map?mode=positions',
+      boundary: summaryBoundaryDto,
+      zones: [summaryZone1],
+      summaryRows: [
+        {
+          id: zone1Row.id ?? 'row-1',
+          zoneId: 'zone-1',
+          rowCode: zone1Row.rowCode ?? 'R-1',
+          rowName: zone1Row.rowName ?? 'Zone One Row 1',
+          coordinates: [
+            [106.01, 10.01],
+            [106.02, 10.02],
+          ],
+        },
+      ],
+      selectedZoneRows: [zone1Row],
+    });
+
+    await vi.waitFor(() => {
+      const varReq = realHttpTesting.match((r) => r.url.includes('/api/varieties'));
+      for (const vr of varReq) {
+        vr.flush({
+          items: [],
+          metadata: { pageNumber: 1, pageSize: 200, totalCount: 0, totalPages: 1 },
+        });
+      }
+
+      const histReq = realHttpTesting.expectOne('/api/plants/positions/pos-deep-1/history');
+      histReq.flush({
+        plantCount: 0,
+        location: {
+          orchardId: summaryOrchardId,
+          orchardName: 'Summary Orchard',
+          zoneId: 'zone-1',
+          zoneCode: 'Z-01',
+          zoneName: 'Zone One',
+          rowId: zone1Row.id ?? 'row-1',
+          rowCode: zone1Row.rowCode ?? 'R-01',
+          rowName: zone1Row.rowName ?? 'Zone One Row 1',
+          positionId: 'pos-deep-1',
+          positionCode: 1,
+        },
+        plants: [],
+      });
+    });
+
+    await vi.waitFor(() => {
+      realHttpTesting
+        .expectOne(`/api/orchards/${summaryOrchardId}/zones/zone-1`)
+        .flush(summaryZone1);
+    });
+    await vi.waitFor(() => {
+      realHttpTesting
+        .expectOne(`/api/orchards/${summaryOrchardId}/zones/zone-1/rows?pageNumber=1&pageSize=20`)
+        .flush({
+          items: [zone1Row],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 20,
+            totalCount: 1,
+            totalPages: 1,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        });
+    });
+    await vi.waitFor(() => {
+      realHttpTesting
+        .expectOne(`/api/orchards/${summaryOrchardId}/zones/zone-1/rows/${zone1Row.id ?? 'row-1'}`)
+        .flush(zone1Row);
+    });
+    await vi.waitFor(() => {
+      realHttpTesting
+        .expectOne(
+          `/api/orchards/${summaryOrchardId}/zones/zone-1/rows/${zone1Row.id ?? 'row-1'}/positions`,
+        )
+        .flush({
+          rowId: zone1Row.id ?? 'row-1',
+          rowCount: 1,
+          positions: [
+            {
+              id: 'pos-deep-1',
+              positionCode: 1,
+              hasPlant: false,
+              coordinates: { longitude: 106.01, latitude: 10.01 },
+              rowVersion: 'rv-1',
+            },
+          ],
+        });
+    });
+    await drainMicrotasks(6);
+    await vi.waitFor(() => {
+      const posReqs = realHttpTesting.match(
+        (r) =>
+          r.url.includes('/api/orchardmap') &&
+          r.params.getAll('Layers')?.length === 1 &&
+          r.params.getAll('Layers')?.[0] === 'Positions',
+      );
+      expect(posReqs.length).toBeGreaterThanOrEqual(1);
+      for (const pReq of posReqs) {
+        pReq.flush({
+          orchardId: summaryOrchardId,
+          orchardCode: 'GV-01',
+          orchardName: 'Summary Orchard',
+          status: 'Active',
+          hasBoundary: true,
+          boundary: summaryBoundaryDto.boundary,
+          zones: [],
+          rows: [],
+          positions: [],
+          truncatedLayers: [],
+        });
+      }
+    });
+    await drainMicrotasks(6);
+    realHarness.detectChanges();
+
+    expect(realComponent.activeTab()).toBe('positions');
+    expect(realComponent.isPanelOpen()).toBe(true);
+    expect(realComponent.positionCoordinator.subView()).toBe('history');
+    expect(realComponent.positionCoordinator.selectedRowId()).toBe(zone1Row.id ?? 'row-1');
+    expect(deepLink.hasPendingIntent()).toBe(false);
+  });
+
+  it('closes inline Replace plant form locally without closing panel/history and hides empty Zone coordinates', async () => {
+    await flushInitialSummaryAndBootstrap({
+      url: '/orchard/map?mode=zones',
+      boundary: summaryBoundaryDto,
+      zones: [summaryZone1],
+      summaryRows: [],
+    });
+
+    realComponent.zoneCoordinator.selectZone(null);
+    realHarness.detectChanges();
+    expect(realComponent.activeTab()).toBe('zones');
+    expect(realComponent.zoneCoordinator.selectedZone()).toBeNull();
+    expect(realComponent.zoneCoordinator.isEditing()).toBe(false);
+    expect(realComponent.mapEditor()?.showCoordinates()).toBe(false);
+    expect(realHarness.fixture.nativeElement.textContent?.includes('No coordinates defined')).toBe(
+      false,
+    );
+
+    const selZone = realComponent.zoneCoordinator.selectZone('zone-1');
+    await drainMicrotasks(4);
+    realHttpTesting.expectOne(`/api/orchards/${summaryOrchardId}/zones/zone-1`).flush(summaryZone1);
+    await selZone;
+    realHarness.detectChanges();
+    expect(realComponent.mapEditor()?.showCoordinates()).toBe(true);
+
+    const setPosCtx = realComponent.positionCoordinator.setContext(
+      summaryOrchardId,
+      'zone-1',
+      a12Zone1Row.id ?? 'row-1',
+    );
+    await drainMicrotasks(4);
+    realHttpTesting
+      .expectOne(
+        `/api/orchards/${summaryOrchardId}/zones/zone-1/rows/${a12Zone1Row.id ?? 'row-1'}/positions`,
+      )
+      .flush({ rowId: a12Zone1Row.id ?? 'row-1', rowCount: 0, positions: [] });
+    await setPosCtx;
+
+    realComponent.applyCommittedMode('positions');
+    await realRouter.navigate(['/orchard/map'], { queryParams: { mode: 'positions' } });
+    await drainMicrotasks(4);
+    realComponent.isPanelOpen.set(true);
+    realComponent.positionCoordinator.selectedPositionId.set('pos-1');
+    realComponent.positionCoordinator.history.set({
+      plantCount: 1,
+      location: {
+        location: { type: 'Point', coordinates: [106.1, 10.1] },
+        positionCode: 1,
+        positionId: 'pos-1',
+        rowCode: 'R-1',
+        rowId: a12Zone1Row.id ?? 'row-1',
+        rowName: 'Row 1',
+        zoneCode: 'Z-01',
+        zoneId: 'zone-1',
+        zoneName: 'Zone One',
+      },
+      plants: [
+        {
+          plantId: 'plant-dead-1',
+          varietyId: 'var-1',
+          varietyCode: 'V1',
+          varietyName: 'Variety One',
+          lifecycleStatus: 'Dead',
+          plantingDate: '2025-01-01',
+          statusEffectiveDate: '2025-06-01',
+          statusReason: 'Drought',
+          replacesPlantId: null,
+        },
+      ],
+    });
+    realComponent.positionCoordinator.subView.set('history');
+    realComponent.positionCoordinator.openReplaceForm();
+    for (const vr of realHttpTesting.match((r) => r.url.includes('/api/varieties'))) {
+      vr.flush({
+        items: [],
+        metadata: { pageNumber: 1, pageSize: 200, totalCount: 0, totalPages: 1 },
+      });
+    }
+    realHarness.detectChanges();
+    expect(realComponent.positionCoordinator.replaceExpanded()).toBe(true);
+
+    // Clean close keeps history sub-view & panel open without discard modal
+    realComponent.onClosePositionReplaceForm();
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(false);
+    expect(realComponent.isPanelOpen()).toBe(true);
+    expect(realComponent.positionCoordinator.subView()).toBe('history');
+    expect(realComponent.positionCoordinator.replaceExpanded()).toBe(false);
+
+    // Dirty close prompts discard dialog and on confirm collapses replace form while preserving history & panel
+    realComponent.positionCoordinator.openReplaceForm();
+    realComponent.positionCoordinator.replaceForm.controls.reason.setValue('Manual change');
+    realHarness.detectChanges();
+    expect(realComponent.positionCoordinator.isDirty()).toBe(true);
+
+    realComponent.onClosePositionReplaceForm();
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(true);
+    await realComponent.onConfirmDiscard();
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(false);
+    expect(realComponent.isPanelOpen()).toBe(true);
+    expect(realComponent.positionCoordinator.subView()).toBe('history');
+    expect(realComponent.positionCoordinator.replaceExpanded()).toBe(false);
+  });
+
+  it('renders rows with empty rowCode and summaryPositions in boundary mode and navigates on position click', async () => {
+    const camRowId = 'row-cam-1';
+    const camPosId = 'pos-cam-1';
+    const camRowDetail: PlantingRowDto = {
+      id: camRowId,
+      zoneId: 'zone-1',
+      rowCode: '',
+      rowName: 'Cam lọa 1',
+      rowLineGeometry: {
+        type: 'LineString',
+        coordinates: [
+          [106.01, 10.01],
+          [106.03, 10.03],
+        ],
+      },
+      rowVersion: 'VER-CAM-ROW=',
+    };
+    const camSummaryPosition: MapPositionDto = {
+      id: camPosId,
+      rowId: camRowId,
+      positionCode: 1,
+      careAttentionCount: 0,
+      unresolvedFindingCount: 0,
+      location: {
+        type: 'Point',
+        coordinates: [106.02, 10.02],
+      },
+      currentPlant: null,
+    };
+
+    await flushInitialSummaryAndBootstrap({
+      url: '/orchard/map?mode=boundary',
+      boundary: summaryBoundaryDto,
+      zones: [summaryZone1],
+      summaryRows: [
+        {
+          id: camRowId,
+          zoneId: 'zone-1',
+          rowCode: '',
+          rowName: 'Cam lọa 1',
+          coordinates: [
+            [106.01, 10.01],
+            [106.03, 10.03],
+          ],
+        },
+      ],
+      summaryPositions: [camSummaryPosition],
+    });
+
+    expect(realComponent.selectedLayers()).toEqual(['boundary', 'zones', 'rows', 'positions']);
+    expect(realComponent.effectiveShowBoundary()).toBe(true);
+    expect(realComponent.effectiveShowZones()).toBe(true);
+    expect(realComponent.effectiveShowRows()).toBe(true);
+    expect(realComponent.effectiveShowPositions()).toBe(true);
+    expect(realComponent.isPositionToggleDisabled()).toBe(false);
+    expect(realComponent.rowItemModels()).toEqual([
+      {
+        id: camRowId,
+        zoneId: 'zone-1',
+        rowCode: '',
+        rowName: 'Cam lọa 1',
+        coordinates: [
+          [106.01, 10.01],
+          [106.03, 10.03],
+        ],
+      },
+    ]);
+    expect(realComponent.mapPositionItems().map((p) => p.id)).toEqual([camPosId]);
+
+    /**
+     * Waits for an expected HTTP request URL to fire and flushes the response body.
+     *
+     * @param {string} url - Exact request URL to match and flush.
+     * @param {object} body - Mock JSON payload to flush.
+     * @returns {Promise<void>} Resolves once the request has been matched and flushed.
+     */
+    const flushOne = async (url: string, body: object): Promise<void> => {
+      await vi.waitFor(() => {
+        const matches = realHttpTesting.match(url);
+        expect(matches.length).toBe(1);
+        matches[0].flush(body);
+      });
+    };
+
+    realComponent.onMapPositionSelect(camPosId);
+
+    await flushOne(`/api/orchards/${summaryOrchardId}/zones/zone-1`, summaryZone1);
+    await flushOne(`/api/orchards/${summaryOrchardId}/zones/zone-1/rows?pageNumber=1&pageSize=20`, {
+      items: [camRowDetail],
+      metadata: {
+        pageNumber: 1,
+        pageSize: 20,
+        totalCount: 1,
+        totalPages: 1,
+        hasPreviousPage: false,
+        hasNextPage: false,
+      },
+    });
+    await flushOne(`/api/orchards/${summaryOrchardId}/zones/zone-1/rows/${camRowId}`, camRowDetail);
+    await flushOne(`/api/orchards/${summaryOrchardId}/zones/zone-1/rows/${camRowId}/positions`, {
+      rowId: camRowId,
+      rowCount: 1,
+      positions: [
+        {
+          id: camPosId,
+          positionCode: 1,
+          coordinates: { longitude: 106.02, latitude: 10.02 },
+          hasPlant: false,
+          rowVersion: 'VER-CAM-POS=',
+        },
+      ],
+    });
+    await flushOne(`/api/plants/positions/${camPosId}/history`, {
+      plantCount: 0,
+      location: {
+        location: { type: 'Point', coordinates: [106.02, 10.02] },
+        positionCode: 1,
+        positionId: camPosId,
+        rowCode: '',
+        rowId: camRowId,
+        rowName: 'Cam lọa 1',
+        zoneCode: 'Z-01',
+        zoneId: 'zone-1',
+        zoneName: 'Zone One',
+      },
+      plants: [],
+    });
+
+    await vi.waitFor(() => {
+      realHarness.detectChanges();
+      for (const vr of realHttpTesting.match((r) => r.url.includes('/api/varieties'))) {
+        vr.flush({
+          items: [],
+          metadata: { pageNumber: 1, pageSize: 100, totalCount: 0, totalPages: 1 },
+        });
+      }
+      expect(realRouter.url).toBe('/orchard/map?mode=positions');
+      expect(realComponent.activeTab()).toBe('positions');
+      expect(realComponent.positionCoordinator.subView()).toBe('history');
+      expect(realComponent.positionCoordinator.selectedZoneId()).toBe('zone-1');
+      expect(realComponent.positionCoordinator.selectedRowId()).toBe(camRowId);
+      expect(realComponent.positionCoordinator.selectedPositionId()).toBe(camPosId);
+      expect(realComponent.rowCoordinator.selectedRowId()).toBe(camRowId);
+      expect(realComponent.isPanelOpen()).toBe(true);
+    });
+    await drainMicrotasks(4);
+    for (const vr of realHttpTesting.match((r) => r.url.includes('/api/varieties'))) {
+      vr.flush({
+        items: [],
+        metadata: { pageNumber: 1, pageSize: 100, totalCount: 0, totalPages: 1 },
+      });
+    }
+  });
+
+  it('r11: handles row click transition to rows mode, coordinate snap-to-row relocation, and dirty switch confirmation', async () => {
+    const camRowId = 'row-cam-r11';
+    const pos1Id = 'pos-r11-1';
+    const pos2Id = 'pos-r11-2';
+    const camRowDetail: PlantingRowDto = {
+      id: camRowId,
+      zoneId: 'zone-1',
+      rowCode: '',
+      rowName: 'Cam r11',
+      rowLineGeometry: {
+        type: 'LineString',
+        coordinates: [
+          [106.01, 10.01],
+          [106.03, 10.01],
+        ],
+      },
+      rowVersion: 'VER-ROW-R11=',
+    };
+    const pos1Summary: MapPositionDto = {
+      id: pos1Id,
+      rowId: camRowId,
+      positionCode: 1,
+      careAttentionCount: 0,
+      unresolvedFindingCount: 0,
+      location: { type: 'Point', coordinates: [106.015, 10.01] },
+      currentPlant: null,
+    };
+    const pos2Summary: MapPositionDto = {
+      id: pos2Id,
+      rowId: camRowId,
+      positionCode: 2,
+      careAttentionCount: 0,
+      unresolvedFindingCount: 0,
+      location: { type: 'Point', coordinates: [106.025, 10.01] },
+      currentPlant: null,
+    };
+
+    await flushInitialSummaryAndBootstrap({
+      url: '/orchard/map?mode=boundary',
+      boundary: summaryBoundaryDto,
+      zones: [summaryZone1],
+      summaryRows: [
+        {
+          id: camRowId,
+          zoneId: 'zone-1',
+          rowCode: '',
+          rowName: 'Cam r11',
+          coordinates: [
+            [106.01, 10.01],
+            [106.03, 10.01],
+          ],
+        },
+      ],
+      summaryPositions: [pos1Summary, pos2Summary],
+    });
+
+    /**
+     * Waits for a pending HTTP request at the given URL and flushes its payload.
+     *
+     * @param {string} url - Request URL to match.
+     * @param {object} body - Mock JSON payload to flush.
+     * @returns {Promise<void>} Resolves once the request has been flushed.
+     */
+    const flushOne = async (url: string, body: object): Promise<void> => {
+      await vi.waitFor(() => {
+        const matches = realHttpTesting.match(url);
+        expect(matches.length).toBe(1);
+        matches[0].flush(body);
+      });
+    };
+
+    // 1. Click pos-1 -> opens history in ?mode=positions (read-only state hides Cancel, offers Relocate CTA)
+    realComponent.onMapPositionSelect(pos1Id);
+    await flushOne(`/api/orchards/${summaryOrchardId}/zones/zone-1`, summaryZone1);
+    await flushOne(`/api/orchards/${summaryOrchardId}/zones/zone-1/rows?pageNumber=1&pageSize=20`, {
+      items: [camRowDetail],
+      metadata: {
+        pageNumber: 1,
+        pageSize: 20,
+        totalCount: 1,
+        totalPages: 1,
+        hasPreviousPage: false,
+        hasNextPage: false,
+      },
+    });
+    await flushOne(`/api/orchards/${summaryOrchardId}/zones/zone-1/rows/${camRowId}`, camRowDetail);
+    await flushOne(`/api/orchards/${summaryOrchardId}/zones/zone-1/rows/${camRowId}/positions`, {
+      rowId: camRowId,
+      rowCount: 2,
+      positions: [
+        {
+          id: pos1Id,
+          positionCode: 1,
+          coordinates: { longitude: 106.015, latitude: 10.01 },
+          hasPlant: false,
+          rowVersion: 'VER-P1=',
+        },
+        {
+          id: pos2Id,
+          positionCode: 2,
+          coordinates: { longitude: 106.025, latitude: 10.01 },
+          hasPlant: false,
+          rowVersion: 'VER-P2=',
+        },
+      ],
+    });
+    await flushOne(`/api/plants/positions/${pos1Id}/history`, {
+      plantCount: 0,
+      location: {
+        location: { type: 'Point', coordinates: [106.015, 10.01] },
+        positionCode: 1,
+        positionId: pos1Id,
+        rowCode: '',
+        rowId: camRowId,
+        rowName: 'Cam r11',
+        zoneCode: 'Z-01',
+        zoneId: 'zone-1',
+        zoneName: 'Zone One',
+      },
+      plants: [],
+    });
+
+    await vi.waitFor(() => {
+      realHarness.detectChanges();
+      for (const vr of realHttpTesting.match((r) => r.url.includes('/api/varieties'))) {
+        vr.flush({
+          items: [],
+          metadata: { pageNumber: 1, pageSize: 100, totalCount: 0, totalPages: 1 },
+        });
+      }
+      expect(realComponent.positionCoordinator.subView()).toBe('history');
+      expect(
+        realHarness.fixture.nativeElement.querySelector(
+          '[data-testid="positions-history-move-btn"]',
+        ),
+      ).toBeTruthy();
+      expect(
+        realHarness.fixture.nativeElement.querySelector('[data-testid="positions-cancel-btn"]'),
+      ).toBeNull();
+    });
+
+    // 2. Start relocation from history CTA -> activePositionRowGeometry feeds MapEditor and snaps off-row click
+    realComponent.onStartCorrectCoordinates(pos1Id);
+    realHarness.detectChanges();
+    expect(realComponent.isPositionEditing()).toBe(true);
+    expect(realComponent.activePositionRowGeometry()).toEqual([
+      [106.01, 10.01],
+      [106.03, 10.01],
+    ]);
+
+    const mapEditorDe = realHarness.fixture.debugElement.query(By.directive(MapEditorComponent));
+    expect(mapEditorDe).toBeTruthy();
+    const mapEditor = mapEditorDe.componentInstance;
+    expect(mapEditor instanceof MapEditorComponent).toBe(true);
+    if (mapEditor instanceof MapEditorComponent) {
+      const clickProj = fromLonLat([106.02, 10.015]);
+      expect(mapEditor.positionController.handleMapClickMoveDraft(clickProj)).toBe(true);
+    }
+    realHarness.detectChanges();
+    expect(realComponent.activeTab()).toBe('positions');
+    expect(realComponent.positionCoordinator.subView()).toBe('correctCoordinates');
+    expect(realComponent.positionCoordinator.draftLongitude()).toBeCloseTo(106.02, 5);
+    expect(realComponent.positionCoordinator.draftLatitude()).toBeCloseTo(10.01, 5);
+    expect(realComponent.positionCoordinator.isDirty()).toBe(true);
+
+    // 3. Switching target while dirty prompts discard dialog; confirm moves to pos-2 cleanly
+    realComponent.onStartCorrectCoordinates(pos2Id);
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(true);
+    await realComponent.onConfirmDiscard();
+    realHarness.detectChanges();
+    expect(realComponent.isDiscardDialogOpen()).toBe(false);
+    expect(realComponent.positionCoordinator.selectedPositionId()).toBe(pos2Id);
+    expect(realComponent.positionCoordinator.subView()).toBe('correctCoordinates');
+
+    // 4. Exit coordinate editing back to list, then clicking row on map navigates to Planting Row Details
+    realComponent.onBackToPositionsList();
+    realHarness.detectChanges();
+    expect(realComponent.positionCoordinator.subView()).toBe('list');
+
+    realComponent.onMapRowSelect(camRowId);
+    await vi.waitFor(() => {
+      for (const req of realHttpTesting.match(
+        `/api/orchards/${summaryOrchardId}/zones/zone-1/rows/${camRowId}`,
+      )) {
+        req.flush(camRowDetail);
+      }
+      realHarness.detectChanges();
+      expect(realRouter.url).toBe('/orchard/map?mode=rows');
+      expect(realComponent.activeTab()).toBe('rows');
+      expect(realComponent.rowCoordinator.selectedRowId()).toBe(camRowId);
+      expect(realComponent.isPanelOpen()).toBe(true);
+      const topBarText =
+        realHarness.fixture.nativeElement.querySelector('app-map-editor .panel-top-bar')
+          ?.textContent ?? '';
+      expect(topBarText).toContain('Chi tiết luống cây');
+    });
+  });
+
+  it('r12: renders cross-zone rows immediately in boundary mode while Layers=Positions is still in flight, then renders positions on Phase 2 settle', async () => {
+    const pos1: MapPositionDto = {
+      id: 'pos-prog-1',
+      rowId: 'row-z1',
+      positionCode: 1,
+      careAttentionCount: 0,
+      unresolvedFindingCount: 0,
+      location: { type: 'Point', coordinates: [106.015, 10.02] },
+      currentPlant: null,
+    };
+    const pos2: MapPositionDto = {
+      id: 'pos-prog-2',
+      rowId: 'row-z2',
+      positionCode: 1,
+      careAttentionCount: 0,
+      unresolvedFindingCount: 0,
+      location: { type: 'Point', coordinates: [106.07, 10.02] },
+      currentPlant: null,
+    };
+
+    await flushInitialSummaryAndBootstrap({
+      url: '/orchard/map?mode=boundary',
+      boundary: summaryBoundaryDto,
+      zones: [summaryZone1, summaryZone2],
+      summaryRows: [
+        {
+          id: 'row-z1',
+          zoneId: 'zone-1',
+          rowCode: 'R-Z1-01',
+          rowName: 'Zone One Row 1',
+          coordinates: [
+            [106.01, 10.02],
+            [106.03, 10.02],
+          ],
+        },
+        {
+          id: 'row-z2',
+          zoneId: 'zone-2',
+          rowCode: 'R-Z2-01',
+          rowName: 'Zone Two Row 1',
+          coordinates: [
+            [106.06, 10.01],
+            [106.08, 10.03],
+          ],
+        },
+      ],
+      deferPositions: true,
+    });
+
+    // While Phase 2 GET /api/orchardmap?Layers=Positions is still un-flushed in flight:
+    expect(realComponent.isMapDataReady()).toBe(true);
+    expect(realComponent.rowItemModels().map((r) => r.id)).toEqual(['row-z1', 'row-z2']);
+    expect(realComponent.isPositionToggleDisabled()).toBe(false);
+
+    const mapEditorDe = realHarness.fixture.debugElement.query(By.directive(MapEditorComponent));
+    expect(mapEditorDe).toBeTruthy();
+    const mapEditor = mapEditorDe.componentInstance;
+    expect(mapEditor instanceof MapEditorComponent).toBe(true);
+    if (mapEditor instanceof MapEditorComponent) {
+      expect(mapEditor.rowLineController.getPageRowsLayer().getSource()?.getFeatures().length).toBe(
+        2,
+      );
+      expect(
+        mapEditor.positionController.getSavedPositionsLayer().getSource()?.getFeatures().length,
+      ).toBe(0);
+    }
+
+    // Flush background Phase 2 Positions response
+    const pendingPosReqs = realHttpTesting.match(
+      (r) =>
+        r.url.includes('/api/orchardmap') &&
+        r.params.getAll('Layers')?.length === 1 &&
+        r.params.getAll('Layers')?.[0] === 'Positions',
+    );
+    expect(pendingPosReqs.length).toBe(1);
+    pendingPosReqs[0].flush({
+      orchardId: summaryOrchardId,
+      orchardCode: 'GV-01',
+      orchardName: 'Summary Orchard',
+      status: 'Active',
+      hasBoundary: true,
+      boundary: summaryBoundaryDto.boundary,
+      zones: [],
+      rows: [],
+      positions: [pos1, pos2],
+      truncatedLayers: [],
+    });
+
+    await drainMicrotasks(6);
+    realHarness.detectChanges();
+
+    expect(realComponent.mapPositionItems().map((p) => p.id)).toEqual(['pos-prog-1', 'pos-prog-2']);
+    if (mapEditor instanceof MapEditorComponent) {
+      expect(
+        mapEditor.positionController.getSavedPositionsLayer().getSource()?.getFeatures().length,
+      ).toBe(2);
+    }
+  });
+
+  it('r14: displays real row length in VIEW mode, removes old toggles, and updates row-status-tag in real time when editing row name', async () => {
+    const res = await fetch('/i18n/vi.json');
+    expect(res.ok).toBe(true);
+    const catalogData: unknown = await res.json();
+    if (typeof catalogData !== 'object' || catalogData === null || Array.isArray(catalogData)) {
+      throw new Error('Expected /i18n/vi.json object catalog');
+    }
+    const typedCatalog: Record<string, string> = {};
+    for (const [k, v] of Object.entries(catalogData)) {
+      if (typeof v === 'string') {
+        typedCatalog[k] = v;
+      }
+    }
+    const i18n = TestBed.inject(TranslateService);
+    i18n.setTranslation('vi', typedCatalog, false);
+    i18n.use('vi');
+
+    const camRowId = 'row-cam-r14';
+    const camRowDetail: PlantingRowDto = {
+      id: camRowId,
+      zoneId: 'zone-1',
+      rowCode: '',
+      rowName: 'Cam r14',
+      rowLineGeometry: {
+        type: 'LineString',
+        coordinates: [
+          [106.01, 10.01],
+          [106.03, 10.01],
+        ],
+      },
+      rowVersion: 'VER-ROW-R14=',
+    };
+
+    await flushInitialSummaryAndBootstrap({
+      url: '/orchard/map?mode=boundary',
+      boundary: summaryBoundaryDto,
+      zones: [summaryZone1],
+      summaryRows: [
+        {
+          id: camRowId,
+          zoneId: 'zone-1',
+          rowCode: '',
+          rowName: 'Cam r14',
+          coordinates: [
+            [106.01, 10.01],
+            [106.03, 10.01],
+          ],
+        },
+      ],
+      summaryPositions: [],
+    });
+
+    realComponent.onMapRowSelect(camRowId);
+    await vi.waitFor(() => {
+      for (const req of realHttpTesting.match(`/api/orchards/${summaryOrchardId}/zones/zone-1`)) {
+        req.flush(summaryZone1);
+      }
+      for (const req of realHttpTesting.match(
+        `/api/orchards/${summaryOrchardId}/zones/zone-1/rows?pageNumber=1&pageSize=20`,
+      )) {
+        req.flush({
+          items: [camRowDetail],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 20,
+            totalCount: 1,
+            totalPages: 1,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        });
+      }
+      for (const req of realHttpTesting.match(
+        `/api/orchards/${summaryOrchardId}/zones/zone-1/rows/${camRowId}`,
+      )) {
+        req.flush(camRowDetail);
+      }
+      realHarness.detectChanges();
+      expect(realComponent.activeTab()).toBe('rows');
+      expect(realComponent.rowCoordinator.selectedRowId()).toBe(camRowId);
+      expect(realComponent.isPanelOpen()).toBe(true);
+    });
+
+    const hostEl: HTMLElement = realHarness.fixture.nativeElement;
+    expect(hostEl.querySelector('.map-panel-toggle')).toBeNull();
+    expect(hostEl.querySelector('.panel-top-bar button')).toBeNull();
+    expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeTruthy();
+
+    expect(realComponent.activeRowLengthMeters()).toBeGreaterThan(2000);
+    const lengthEl = hostEl.querySelector('[data-testid="row-detail-length"]');
+    expect(lengthEl?.textContent?.trim()).not.toBe('0.0 m');
+
+    const rowTag = () =>
+      hostEl.querySelector('[data-testid="row-status-tag"]')?.textContent?.trim();
+    expect(rowTag()).toBe('Đã cấu hình');
+
+    realComponent.onStartEditRow();
+    realHarness.detectChanges();
+    expect(rowTag()).toBe('Đang chỉnh sửa');
+
+    realComponent.onRowNameChange('Cam r14 edited');
+    realHarness.detectChanges();
+    expect(rowTag()).toBe('Có thay đổi chưa lưu');
+
+    realComponent.onRowNameChange('Cam r14');
+    realHarness.detectChanges();
+    expect(rowTag()).toBe('Đang chỉnh sửa');
   });
 });

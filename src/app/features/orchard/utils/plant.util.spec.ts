@@ -4,10 +4,12 @@ import { PlantPositionHistoryDto } from '@api/models/plant-position-history-dto'
 import {
   buildPlantSearchParams,
   findLatestEndedPlant,
+  formatPlantZoneRowLabel,
   isCalendarDateNotInFutureVietnam,
   isDateWithinInclusiveBounds,
   isPlantTerminalLocked,
   mergePlantVarietyOptions,
+  readOptionalStringField,
   resolvePlantLifecycleDisplay,
   resolvePositionReplaceBranch,
   selectedPositionIdsValidator,
@@ -44,7 +46,7 @@ describe('plant.util', () => {
     );
   });
 
-  it('builds orchardMapSearch params scoped to Plant and omits empty fields', () => {
+  it('builds orchardMapSearch params scoped to Plant and defaults LifecycleStatuses when all criteria are empty', () => {
     expect(
       buildPlantSearchParams({
         zoneId: null,
@@ -52,7 +54,22 @@ describe('plant.util', () => {
         lifecycleStatuses: [],
         searchTerm: '   ',
       }),
-    ).toEqual({ ObjectTypes: ['Plant'] });
+    ).toEqual({
+      ObjectTypes: ['Plant'],
+      LifecycleStatuses: ['Active', 'Dead', 'Removed', 'Ended'],
+    });
+
+    expect(
+      buildPlantSearchParams({
+        zoneId,
+        rowId: null,
+        lifecycleStatuses: [],
+        searchTerm: '   ',
+      }),
+    ).toEqual({
+      ObjectTypes: ['Plant'],
+      ZoneId: zoneId,
+    });
 
     expect(
       buildPlantSearchParams({
@@ -347,5 +364,39 @@ describe('plant.util', () => {
       labelKey: 'Active plant',
       severity: 'success',
     });
+  });
+
+  it('reads optional string fields safely and formats zone/row labels with name fallbacks', () => {
+    const record: object = { zoneName: '  Trồng cam  ', empty: '   ', num: 42 };
+    expect(readOptionalStringField(record, 'zoneName')).toBe('Trồng cam');
+    expect(readOptionalStringField(record, 'empty')).toBe('');
+    expect(readOptionalStringField(record, 'num')).toBe('');
+    expect(readOptionalStringField(record, 'missing')).toBe('');
+
+    expect(
+      formatPlantZoneRowLabel({
+        zoneCode: 'ZA',
+        rowCode: 'R1',
+        zoneName: 'Trồng cam',
+        rowName: 'Cam lọa 1',
+      }),
+    ).toBe('ZA / R1');
+    expect(
+      formatPlantZoneRowLabel({
+        zoneCode: '',
+        rowCode: '  ',
+        zoneName: 'Trồng cam',
+        rowName: 'Cam lọa 1',
+      }),
+    ).toBe('Trồng cam / Cam lọa 1');
+    expect(
+      formatPlantZoneRowLabel({
+        zoneCode: '',
+        rowCode: '',
+        zoneName: 'Trồng cam',
+        rowName: null,
+      }),
+    ).toBe('Trồng cam');
+    expect(formatPlantZoneRowLabel({ zoneCode: '', rowCode: '' })).toBe('');
   });
 });

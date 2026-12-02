@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   input,
   output,
   TemplateRef,
@@ -64,6 +65,56 @@ export class ZonePanelPresenter {
   public readonly isRowsLoading = input<boolean>(false);
   public readonly rowsError = input<string | null>(null);
   public readonly totalRowsCount = input<number>(0);
+
+  /**
+   * Real-time reactive status badge synchronized across user editing, validation,
+   * deletion, save/conflict states, and configured baseline.
+   */
+  public readonly statusBadge = computed<{
+    readonly labelKey: string;
+    readonly severity: 'success' | 'info' | 'warn' | 'danger' | 'secondary';
+  } | null>(() => {
+    if (
+      !this.isEditing() &&
+      !this.selectedZone() &&
+      this.saveState() !== 'CONFLICT_409' &&
+      this.saveState() !== 'UNKNOWN_OUTCOME_LOCKED'
+    ) {
+      return null;
+    }
+    if (this.isDeleting()) {
+      return { labelKey: 'Deleting...', severity: 'danger' };
+    }
+    if (this.isSaving() || this.saveState() === 'SAVING_LOCKED') {
+      return { labelKey: 'Saving...', severity: 'info' };
+    }
+    if (this.saveState() === 'CONFLICT_409') {
+      return { labelKey: 'Data Version Conflict', severity: 'warn' };
+    }
+    if (this.saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
+      return { labelKey: 'Server Connection Lost', severity: 'danger' };
+    }
+    if (this.isEditing()) {
+      if (
+        (this.isDirty() || this.vertexCount() > 0) &&
+        this.validation() &&
+        !this.validation()?.isValid
+      ) {
+        return { labelKey: 'Invalid geometry', severity: 'danger' };
+      }
+      if (Object.keys(this.fieldErrors()).length > 0 || Boolean(this.saveError())) {
+        return { labelKey: 'Operation Failed', severity: 'danger' };
+      }
+      if (this.isDirty()) {
+        return { labelKey: 'Unsaved changes', severity: 'warn' };
+      }
+      return { labelKey: this.isCreateMode() ? 'Creating' : 'Editing', severity: 'info' };
+    }
+    if (this.saveError()) {
+      return { labelKey: 'Operation Failed', severity: 'danger' };
+    }
+    return { labelKey: 'Configured', severity: 'success' };
+  });
 
   /**
    * Reference to the actions template projected into the editor-footer slot.

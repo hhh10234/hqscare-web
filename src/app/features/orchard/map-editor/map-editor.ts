@@ -44,6 +44,8 @@ import XYZ from 'ol/source/XYZ';
 import { Circle as CircleStyle, Fill, Stroke, Style } from 'ol/style';
 import TileState from 'ol/TileState';
 import View from 'ol/View';
+import { PlantPositionListItemDto } from '@api/models/plant-position-list-item-dto';
+import { PositionPreviewDto } from '@api/models/position-preview-dto';
 import { ZoneDto } from '@api/models/zone-dto';
 import { AuthService } from '@core/auth/auth.service';
 import { MapConfigState } from '@core/config/map-config.model';
@@ -83,6 +85,11 @@ import {
 } from './models/maptiler-satellite.model';
 import { PlantingRowLineController } from './planting-row-line.controller';
 import {
+  PlantPositionPointController,
+  PositionCoordinateDraft,
+  PositionLonLat,
+} from './plant-position-point.controller';
+import {
   MAPTILER_COPYRIGHT_URL,
   MAPTILER_LOGO_ASSET_PATH,
   MAPTILER_METADATA_MAX_CHARS,
@@ -103,7 +110,7 @@ const MAPTILER_METADATA_TIMEOUT_MS = 5000;
  */
 export interface MapLayerOption {
   label: string;
-  value: 'boundary' | 'zones' | 'rows';
+  value: 'boundary' | 'zones' | 'rows' | 'positions';
   disabled: boolean;
   disabledTooltip: string;
 }
@@ -512,7 +519,8 @@ interface MapToolbarModeOption {
 })
 export class MapEditorComponent implements AfterViewInit, OnDestroy {
   private readonly mapContainer = viewChild<ElementRef<HTMLDivElement>>('mapElement');
-  readonly panelToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('panelToggleBtn');
+  readonly panelBridgeCloseBtn = viewChild<ElementRef<HTMLButtonElement>>('panelBridgeCloseBtn');
+  readonly zoomInBtn = viewChild<ElementRef<HTMLButtonElement>>('zoomInBtn');
   readonly tileToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('tileToggleBtn');
   readonly legendToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('legendToggleBtn');
   readonly legendPanel = viewChild<ElementRef<HTMLDivElement>>('legendPanel');
@@ -529,7 +537,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly mode = model<MapInteractionMode>('view');
   readonly readOnly = input<boolean>(false);
   readonly isConfigured = input<boolean>(false);
-  readonly entityType = input<'boundary' | 'zone' | 'row'>('boundary');
+  readonly entityType = input<'boundary' | 'zone' | 'row' | 'position'>('boundary');
   readonly backgroundZoneCoordinates = input<PolygonCoordinates | null>(null);
   readonly pageRows = input<readonly RowItemModel[]>([]);
   readonly selectedRowId = input<string | null>(null);
@@ -537,6 +545,14 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly canonicalVertices = input<readonly CanonicalVertex[]>([]);
   readonly farPositions = input<readonly FarPlantPosition[]>([]);
   readonly rowMode = input<RowMapInteractionMode>('view');
+  readonly positions = input<readonly PlantPositionListItemDto[]>([]);
+  readonly selectedPositionId = input<string | null>(null);
+  readonly multiSelectedPositionIds = input<readonly string[]>([]);
+  readonly previewPositions = input<readonly PositionPreviewDto[]>([]);
+  readonly positionCoordinateDraft = input<PositionCoordinateDraft | null>(null);
+  readonly isEditingPositionCoordinates = input<boolean>(false);
+  readonly activePositionRowGeometry = input<LineStringCoordinates | null>(null);
+  readonly snapPositionToRow = input<boolean>(true);
   readonly enableTiles = input<boolean>(false);
   readonly title = input<string>('');
   readonly hasActiveDraft = input<boolean | undefined>(undefined);
@@ -552,16 +568,20 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly showBoundaryLayer = input<boolean>(true);
   readonly showZonesLayer = input<boolean>(true);
   readonly showRowsLayer = input<boolean>(true);
+  readonly showPositionsLayer = input<boolean>(true);
   readonly showLayerControlsDock = input<boolean>(false);
   readonly isBoundaryToggleDisabled = input<boolean>(false);
   readonly isZoneToggleDisabled = input<boolean>(false);
   readonly isRowToggleDisabled = input<boolean>(false);
+  readonly isPositionToggleDisabled = input<boolean>(false);
   readonly boundaryDisabledTooltip = input<string>('');
   readonly zoneDisabledTooltip = input<string>('');
   readonly rowDisabledTooltip = input<string>('');
+  readonly positionDisabledTooltip = input<string>('');
   readonly boundaryLockDescriptionId = input<string>('');
   readonly zoneLockDescriptionId = input<string>('');
   readonly rowLockDescriptionId = input<string>('');
+  readonly positionLockDescriptionId = input<string>('');
   readonly showSidePanel = input<boolean>(true);
   readonly isLegendOpen = model<boolean>(false);
 
@@ -570,15 +590,19 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly validationChange = output<GeometryValidationResult>();
   readonly zoneSelect = output<string>();
   readonly rowSelect = output<string>();
+  readonly positionSelect = output<string>();
+  readonly positionCoordinateDraftChange = output<PositionLonLat>();
   readonly rowDraftChange = output<LineStringCoordinates>();
   readonly canonicalUpdate = output<CanonicalVertex[]>();
   readonly boundaryLayerToggle = output<void>();
   readonly zonesLayerToggle = output<void>();
   readonly rowsLayerToggle = output<void>();
+  readonly positionsLayerToggle = output<void>();
   readonly boundarySelect = output<void>();
 
-  // Planting Row Line Controller
+  // Planting Row Line Controller & Plant Position Point Controller
   readonly rowLineController = new PlantingRowLineController();
+  readonly positionController = new PlantPositionPointController();
 
   // State signals
   readonly selectedRingIndex = signal<number>(0);
@@ -609,6 +633,15 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       : 'light';
   });
   readonly layerMultiSelectPt: MultiSelectPassThrough = {
+    pcHeaderCheckbox: {
+      input: { id: 'map-layer-select-all', name: 'mapLayerSelectAll' },
+    },
+    pcFilter: {
+      root: { id: 'map-layer-filter', name: 'mapLayerFilter' },
+    },
+    pcOptionCheckbox: {
+      input: { name: 'mapLayerOption' },
+    },
     option: (options) => {
       const candidate: unknown = options;
       if (typeof candidate === 'object' && candidate !== null && 'context' in candidate) {
@@ -663,8 +696,12 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     return this.isEditingRow() || this.showRowsLayer();
   });
 
+  readonly effectivePositionsVisibility = computed<boolean>(() => {
+    return this.isEditingPositionCoordinates() || this.showPositionsLayer();
+  });
+
   readonly hasActionToolbar = computed<boolean>(() => {
-    return !this.readOnly() && this.entityType() !== 'row';
+    return !this.readOnly() && (this.entityType() === 'boundary' || this.entityType() === 'zone');
   });
 
   readonly configureActionLabel = computed<string>(() => {
@@ -858,7 +895,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   private hoverHighlightLayer: VectorLayer<VectorSource> | null = null;
   private currentHoverFeature: Feature | null = null;
   private currentHoverWinner: {
-    type: 'row' | 'zone' | 'boundary';
+    type: 'position' | 'row' | 'zone' | 'boundary';
     id?: string;
     feature: Feature;
   } | null = null;
@@ -906,8 +943,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   private preEditDraft: PolygonCoordinates = [];
   private preEditProjected: number[][][] = [];
   private polygonInteractionGeneration = 0;
-  private previousEntity: 'boundary' | 'zone' | 'row' | null = null;
+  private previousEntity: 'boundary' | 'zone' | 'row' | 'position' | null = null;
   private previousZoneId: string | null | undefined = undefined;
+  private hasPositionEditCursor = false;
 
   constructor() {
     this.rowLineController.setOnRowSelect((rowId) => {
@@ -918,6 +956,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     });
     this.rowLineController.setOnCanonicalUpdate((vertices) => {
       this.canonicalUpdate.emit(vertices);
+    });
+    this.positionController.setOnDraftCoordinateChange(([lng, lat]) => {
+      this.positionCoordinateDraftChange.emit([lng, lat]);
     });
 
     // Reset user interaction, invalidates interactions, and clears transient geometry on context epoch changes
@@ -941,6 +982,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         }
 
         this.rowLineController.resetContext();
+        this.positionController.updatePositions([], null, []);
+        this.positionController.updatePreviewPositions([]);
+        this.positionController.setCoordinateDraft(null, false);
 
         this.updateHighlightFeature(null);
         this.clearHighlight();
@@ -953,6 +997,8 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         if (this.entityType() === 'row') {
           const effectiveRowMode = this.readOnly() ? 'view' : this.rowMode();
           this.rowLineController.setInteractionMode(effectiveRowMode);
+        } else if (this.entityType() === 'position') {
+          this.rowLineController.setActive(false);
         } else {
           if (!this.readOnly()) {
             this.updateInteractions(this.mode());
@@ -963,7 +1009,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
     // React to selectedRingIndex changes to update edge selection highlight
     effect(() => {
-      if (this.entityType() === 'row') {
+      if (this.entityType() !== 'boundary' && this.entityType() !== 'zone') {
         return;
       }
       const ringIdx = this.selectedRingIndex();
@@ -995,7 +1041,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
     // React to coordinates input changes, clamp ring index, and update map feature
     effect(() => {
-      if (this.entityType() === 'row') {
+      if (this.entityType() !== 'boundary' && this.entityType() !== 'zone') {
         return;
       }
       const coords = this.coordinates();
@@ -1082,6 +1128,23 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
           const effectiveRowMode = isReadOnly ? 'view' : currentRowMode;
           this.rowLineController.setInteractionMode(effectiveRowMode);
+        } else if (entity === 'position') {
+          this.rowLineController.setActive(false);
+          this.rowLineController.clearDraftSources();
+          if (isEntitySwitch) {
+            this.clearInteractions();
+            if (this.vectorSource) {
+              this.vectorSource.clear();
+            }
+            this.preEditDraft = [];
+            this.preEditProjected = [];
+            this.projectedBaseline = [];
+            if (this.keyboardBuffer() !== null) {
+              this.keyboardBuffer.set(null);
+            }
+            this.selectedRingIndex.set(0);
+            this.updateHighlightFeature(null);
+          }
         } else {
           this.rowLineController.setActive(false);
           this.rowLineController.clearDraftSources();
@@ -1143,6 +1206,36 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       }
     });
 
+    // React to plant position inputs (`UC-036` / `UC-037` / `UC-043`)
+    effect(() => {
+      const positions = this.positions();
+      const selectedId = this.selectedPositionId();
+      const multiIds = this.multiSelectedPositionIds();
+      untracked(() => {
+        this.clearHighlight();
+        this.positionController.updatePositions(positions, selectedId, multiIds);
+      });
+    });
+
+    effect(() => {
+      const preview = this.previewPositions();
+      untracked(() => {
+        this.positionController.updatePreviewPositions(preview);
+      });
+    });
+
+    effect(() => {
+      const draft = this.positionCoordinateDraft();
+      const editing = !this.readOnly() && this.isEditingPositionCoordinates();
+      const rowGeom = this.activePositionRowGeometry();
+      const snapToRow = this.snapPositionToRow();
+      untracked(() => {
+        this.positionController.setActiveRowConstraint(rowGeom, snapToRow);
+        this.positionController.setCoordinateDraft(draft, editing);
+        this.updatePositionEditCursor();
+      });
+    });
+
     // React to isPanelOpen changes to coordinate collapsed layout state
     effect(() => {
       const open = this.isPanelOpen();
@@ -1193,6 +1286,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       const showZones = this.showZonesLayer();
       const effPolygon = this.effectivePolygonVisibility();
       const effRows = this.effectiveRowsVisibility();
+      const effPositions = this.effectivePositionsVisibility();
       const ringIdx = this.selectedRingIndex();
 
       this.clearHighlight();
@@ -1218,6 +1312,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         }
       }
       this.rowLineController.setRowsVisibility(effRows);
+      this.positionController.setPositionsVisibility(effPositions);
     });
 
     // Auto-enable satellite tiles when config arrives loaded (without manual OFF override) and revoke on epoch rotation
@@ -1300,6 +1395,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       const surface = this.mapSurface();
       untracked(() => {
         this.rowLineController.setSurface(surface);
+        this.positionController.setSurface(surface);
         this.backgroundBoundaryLayer?.changed();
         this.backgroundZoneLayer?.changed();
         this.completeZonesLayer?.changed();
@@ -1402,8 +1498,13 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   private restoreFocusIfInsidePanel(forceRestore = false): void {
     const active = typeof document !== 'undefined' ? document.activeElement : null;
     const panelEl = this.panelColumn()?.nativeElement;
-    if (forceRestore || (panelEl && active && panelEl.contains(active))) {
-      this.panelToggleBtn()?.nativeElement?.focus();
+    const bridgeEl = this.panelBridgeCloseBtn()?.nativeElement;
+    if (
+      forceRestore ||
+      (panelEl && active && panelEl.contains(active)) ||
+      (bridgeEl && active === bridgeEl)
+    ) {
+      (this.zoomInBtn()?.nativeElement ?? this.mapContainer()?.nativeElement)?.focus();
     }
   }
 
@@ -1429,6 +1530,12 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       disabled: this.isRowToggleDisabled(),
       disabledTooltip: this.isRowToggleDisabled() ? this.rowDisabledTooltip() : '',
     },
+    {
+      label: this.translate.instant('Plant Positions'),
+      value: 'positions',
+      disabled: this.isPositionToggleDisabled(),
+      disabledTooltip: this.isPositionToggleDisabled() ? this.positionDisabledTooltip() : '',
+    },
   ]);
 
   /**
@@ -1444,6 +1551,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
     if (this.showRowsLayer()) {
       list.push('rows');
+    }
+    if (this.showPositionsLayer()) {
+      list.push('positions');
     }
     return list;
   });
@@ -1462,6 +1572,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       ? this.showZonesLayer()
       : values.includes('zones');
     const nextRows = this.isRowToggleDisabled() ? this.showRowsLayer() : values.includes('rows');
+    const nextPositions = this.isPositionToggleDisabled()
+      ? this.showPositionsLayer()
+      : values.includes('positions');
 
     if (this.showBoundaryLayer() !== nextBoundary) {
       this.boundaryLayerToggle.emit();
@@ -1471,6 +1584,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
     if (this.showRowsLayer() !== nextRows) {
       this.rowsLayerToggle.emit();
+    }
+    if (this.showPositionsLayer() !== nextPositions) {
+      this.positionsLayerToggle.emit();
     }
     this.clearHighlight();
   }
@@ -1598,6 +1714,13 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    */
   @HostListener('keydown.escape', ['$event'])
   handleEscapeKey(event: Event): void {
+    if (
+      typeof document !== 'undefined' &&
+      document.querySelector('.p-select-overlay, .p-datepicker-panel, .p-multiselect-overlay') !==
+        null
+    ) {
+      return;
+    }
     if (this.isLegendOpen()) {
       event.preventDefault();
       event.stopPropagation();
@@ -1687,7 +1810,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         const min3857 = fromLonLat([extent[0], extent[1]]);
         const max3857 = fromLonLat([extent[2], extent[3]]);
         const olExtent = [min3857[0], min3857[1], max3857[0], max3857[1]];
-        view.fit(olExtent, { padding: [40, 40, 40, 40], maxZoom: 18, duration: 0 });
+        view.fit(olExtent, { padding: this.getFitPadding(), maxZoom: 18, duration: 0 });
       }
     } else if (rowCoords && isStructurallyValidLineString(rowCoords) && rowCoords.length >= 2) {
       const extent = calculateLineStringExtent(rowCoords);
@@ -1695,7 +1818,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         const min3857 = fromLonLat([extent[0], extent[1]]);
         const max3857 = fromLonLat([extent[2], extent[3]]);
         const olExtent = [min3857[0], min3857[1], max3857[0], max3857[1]];
-        view.fit(olExtent, { padding: [40, 40, 40, 40], maxZoom: 18, duration: 0 });
+        view.fit(olExtent, { padding: this.getFitPadding(), maxZoom: 18, duration: 0 });
       }
     } else {
       view.setCenter(fromLonLat([106.68, 10.77]));
@@ -1703,6 +1826,18 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
 
     this.lastFittedEpoch = currentEpoch;
+  }
+
+  /**
+   * Resolves OpenLayers fit padding so planting row and position workflows leave right-side
+   * clearance for the floating zoom and layer controls dock.
+   *
+   * @returns {[number, number, number, number]} `[top, right, bottom, left]` pixel padding.
+   */
+  private getFitPadding(): [number, number, number, number] {
+    return this.entityType() === 'row' || this.entityType() === 'position'
+      ? [48, 84, 48, 48]
+      : [40, 40, 40, 40];
   }
 
   /**
@@ -2025,7 +2160,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         const min3857 = fromLonLat([extent[0], extent[1]]);
         const max3857 = fromLonLat([extent[2], extent[3]]);
         const olExtent = [min3857[0], min3857[1], max3857[0], max3857[1]];
-        view.fit(olExtent, { padding: [40, 40, 40, 40], maxZoom: 18, duration: 300 });
+        view.fit(olExtent, { padding: this.getFitPadding(), maxZoom: 18, duration: 300 });
       }
     } else if (rowCoords && isStructurallyValidLineString(rowCoords) && rowCoords.length >= 2) {
       const extent = calculateLineStringExtent(rowCoords);
@@ -2033,7 +2168,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         const min3857 = fromLonLat([extent[0], extent[1]]);
         const max3857 = fromLonLat([extent[2], extent[3]]);
         const olExtent = [min3857[0], min3857[1], max3857[0], max3857[1]];
-        view.fit(olExtent, { padding: [40, 40, 40, 40], maxZoom: 18, duration: 300 });
+        view.fit(olExtent, { padding: this.getFitPadding(), maxZoom: 18, duration: 300 });
       }
     } else {
       // Default to Southern Vietnam coordinates
@@ -2840,6 +2975,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     this.vectorLayer.setVisible(this.effectivePolygonVisibility());
     this.highlightLayer.setVisible(this.effectivePolygonVisibility());
     this.rowLineController.setRowsVisibility(this.effectiveRowsVisibility());
+    this.positionController.setPositionsVisibility(this.effectivePositionsVisibility());
 
     this.pointerDragKey = this.mapInstance.on('pointerdrag', () => {
       this.userHasInteracted = true;
@@ -2866,6 +3002,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       };
       this.viewportPointerLeaveHandler = () => {
         this.clearHighlight();
+        this.updatePositionEditCursor();
       };
       this.viewportKeyDownHandler = () => {
         this.userHasInteracted = true;
@@ -2892,6 +3029,16 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         return;
       }
 
+      if (
+        this.entityType() === 'position' &&
+        !this.readOnly() &&
+        this.isEditingPositionCoordinates()
+      ) {
+        if (evt.coordinate && this.positionController.handleMapClickMoveDraft(evt.coordinate)) {
+          return;
+        }
+      }
+
       if (this.mode() !== 'view' && this.mode() !== 'modify') {
         return;
       }
@@ -2902,8 +3049,12 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         return;
       }
 
-      // Priority 1: In view mode, Planting Row always wins over all other features and rings
+      // Priority 1: In view mode, Plant Position (~10px) > Planting Row (8px) > Zone > Boundary
       const topHit = this.mode() === 'view' ? this.findTopFeatureAtPixel(pixel) : null;
+      if (topHit?.type === 'position' && topHit.id) {
+        this.positionSelect.emit(topHit.id);
+        return;
+      }
       if (topHit?.type === 'row' && topHit.id) {
         this.rowSelect.emit(topHit.id);
         return;
@@ -3021,20 +3172,42 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.updateTileLayer(true);
     }
 
-    // Attach row line controller once for ALL initial entities
+    // Attach row line and plant position controllers once for ALL initial entities
     this.rowLineController.setSurface(this.mapSurface());
     this.rowLineController.attach(this.mapInstance);
+    this.rowLineController.setRowsVisibility(this.effectiveRowsVisibility());
+    this.rowLineController.updatePageRows(this.pageRows(), this.selectedRowId());
+    this.positionController.setSurface(this.mapSurface());
+    this.positionController.attach(this.mapInstance);
+    this.positionController.setPositionsVisibility(this.effectivePositionsVisibility());
+    this.positionController.updatePositions(
+      this.positions(),
+      this.selectedPositionId(),
+      this.multiSelectedPositionIds(),
+    );
+    this.positionController.updatePreviewPositions(this.previewPositions());
+    this.positionController.setActiveRowConstraint(
+      this.activePositionRowGeometry(),
+      this.snapPositionToRow(),
+    );
+    this.positionController.setCoordinateDraft(
+      this.positionCoordinateDraft(),
+      !this.readOnly() && this.isEditingPositionCoordinates(),
+    );
+    this.updatePositionEditCursor();
 
     this.renderBackgroundFeatures();
     this.renderCompleteZones();
 
     if (this.entityType() === 'row') {
       this.rowLineController.setActive(true);
-      this.rowLineController.updatePageRows(this.pageRows(), this.selectedRowId());
       this.rowLineController.updateActiveDraft(this.rowLineCoordinates(), this.canonicalVertices());
       this.rowLineController.updateFarPositions(this.farPositions());
       const effectiveRowMode = this.readOnly() ? 'view' : this.rowMode();
       this.rowLineController.setInteractionMode(effectiveRowMode);
+      this.tryAuthoritativeFit();
+    } else if (this.entityType() === 'position') {
+      this.rowLineController.setActive(false);
       this.tryAuthoritativeFit();
     } else {
       this.rowLineController.setActive(false);
@@ -3248,7 +3421,12 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     this.clearInteractions();
     this.clearHighlight();
 
-    if (this.readOnly() || this.entityType() === 'row' || currentMode === 'view') {
+    if (
+      this.readOnly() ||
+      this.entityType() === 'row' ||
+      this.entityType() === 'position' ||
+      currentMode === 'view'
+    ) {
       return;
     }
 
@@ -4130,6 +4308,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     this.clearInteractions();
     this.cleanupTileResources();
     this.rowLineController.dispose();
+    this.positionController.dispose();
 
     if (this.resizeObserver) {
       this.resizeObserver.disconnect();
@@ -4155,6 +4334,10 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     if (this.mapInstance) {
       const viewport = this.mapInstance.getViewport();
       if (viewport) {
+        if (this.hasPositionEditCursor) {
+          viewport.style.cursor = '';
+          this.hasPositionEditCursor = false;
+        }
         if (this.viewportWheelHandler) {
           viewport.removeEventListener('wheel', this.viewportWheelHandler);
           this.viewportWheelHandler = null;
@@ -4283,7 +4466,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     this.currentHoverFeature = null;
 
     if (prevWinner) {
-      if (prevWinner.type === 'row') {
+      if (prevWinner.type === 'position') {
+        this.positionController.setHoveredPositionId(null);
+      } else if (prevWinner.type === 'row') {
         this.rowLineController.setHoveredRowId(null);
       } else if (prevWinner.type === 'zone') {
         if (this.completeZonesLayer) {
@@ -4305,23 +4490,37 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
   /**
    * Evaluates feature hit-testing at the given pixel across multi-layer hierarchy
-   * following strict priority: Row (8px tolerance) > Zone (Polygon interior with
-   * hole-edge tolerance) > Boundary (Polygon fall-through).
+   * following strict priority: Plant Position (~10px tolerance) > Row (8px tolerance) >
+   * Zone (Polygon interior with hole-edge tolerance) > Boundary (Polygon fall-through).
    *
    * Tie-break rules:
+   * - Point (positions): smaller CSS pixel distance, then positionCode, then alphanumeric ID.
    * - LineString (rows): smaller CSS pixel distance, then alphanumeric ID.
    * - Polygon (zones/boundary): smaller area, then alphanumeric ID.
    *
    * @param {number[]} pixel - Coordinates [x, y] in CSS pixels.
-   * @returns {{ type: 'row' | 'zone' | 'boundary'; id?: string; feature: Feature } | null} Hit target or null.
+   * @returns {{ type: 'position' | 'row' | 'zone' | 'boundary'; id?: string; feature: Feature } | null} Hit target or null.
    */
   public findTopFeatureAtPixel(pixel: number[]): {
-    type: 'row' | 'zone' | 'boundary';
+    type: 'position' | 'row' | 'zone' | 'boundary';
     id?: string;
     feature: Feature;
   } | null {
     if (!this.mapInstance) {
       return null;
+    }
+
+    // 0. Plant Positions (Priority 0: Position > Row > Zone > Boundary)
+    if (this.effectivePositionsVisibility()) {
+      const positionFeature = this.positionController.findHitPositionFeature({ pixel });
+      if (positionFeature) {
+        const rawId = positionFeature.get('id') ?? positionFeature.getId();
+        return {
+          type: 'position',
+          id: rawId !== undefined && rawId !== null ? String(rawId) : undefined,
+          feature: positionFeature,
+        };
+      }
     }
 
     // 1. Planting Row (Priority 1: Row > Zone > Boundary)
@@ -4506,6 +4705,34 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
+   * Synchronizes the OpenLayers map viewport cursor during active plant coordinate relocation.
+   *
+   * @param {number[]} [pixel] - Optional current pointer CSS `[x, y]` coordinate pair.
+   * @returns {void}
+   */
+  private updatePositionEditCursor(pixel?: number[]): void {
+    if (!this.mapInstance) {
+      return;
+    }
+    const viewport = this.mapInstance.getViewport();
+    if (!viewport) {
+      return;
+    }
+    const isRelocating =
+      this.entityType() === 'position' && !this.readOnly() && this.isEditingPositionCoordinates();
+    if (!isRelocating) {
+      if (this.hasPositionEditCursor) {
+        viewport.style.cursor = '';
+        this.hasPositionEditCursor = false;
+      }
+      return;
+    }
+    viewport.style.cursor =
+      pixel && this.positionController.isPointNearActiveDraft(pixel) ? 'grab' : 'crosshair';
+    this.hasPositionEditCursor = true;
+  }
+
+  /**
    * Handles map pointermove events to render a single winning orange stroke hover highlight
    * across layers (Row > Zone > Boundary) while preserving polygon fill color and opacity 100%.
    *
@@ -4516,7 +4743,12 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     if (!this.mapInstance) {
       return;
     }
-    if (this.mode() !== 'view' || (this.entityType() === 'row' && this.rowMode() !== 'view')) {
+    this.updatePositionEditCursor(evt.pixel);
+    if (
+      this.mode() !== 'view' ||
+      (this.entityType() === 'row' && this.rowMode() !== 'view') ||
+      (this.entityType() === 'position' && this.isEditingPositionCoordinates())
+    ) {
       this.clearHighlight();
       return;
     }
@@ -4540,6 +4772,10 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     this.currentHoverWinner = hit;
     this.currentHoverFeature = hit.feature;
 
+    if (hit.type === 'position' && hit.id) {
+      this.positionController.setHoveredPositionId(hit.id);
+      return;
+    }
     if (hit.type === 'row' && hit.id) {
       this.rowLineController.setHoveredRowId(hit.id);
     } else if (hit.type === 'zone') {

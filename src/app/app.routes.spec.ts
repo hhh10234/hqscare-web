@@ -1768,21 +1768,47 @@ describe('AppRoutes', () => {
     for (const r of httpTesting.match('/i18n/vi.json')) {
       r.flush(mockTranslations);
     }
+    for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
+      r.flush(
+        { errorCode: 'MemberOrchard.NotFoundForOwner' },
+        { status: 404, statusText: 'Not Found' },
+      );
+    }
     expect(wsCmp).toBeInstanceOf(AppLayout);
     expect(harness.routeNativeElement?.querySelector('app-plant-workspace')).toBeTruthy();
     expect(TestBed.inject(Router).url).toBe('/orchard/plants');
 
     const regCmp = await harness.navigateByUrl('/orchard/plants/register');
+    for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
+      r.flush(
+        { errorCode: 'MemberOrchard.NotFoundForOwner' },
+        { status: 404, statusText: 'Not Found' },
+      );
+    }
+    await harness.fixture.whenStable();
     expect(regCmp).toBeInstanceOf(AppLayout);
-    expect(harness.routeNativeElement?.querySelector('app-plant-register')).toBeTruthy();
-    expect(TestBed.inject(Router).url).toBe('/orchard/plants/register');
+    expect(harness.routeNativeElement?.querySelector('app-orchard-map-workspace')).toBeTruthy();
+    expect(TestBed.inject(Router).url).toBe('/orchard/map?mode=positions');
 
     const posCmp = await harness.navigateByUrl(`/orchard/plants/positions/${positionId}`);
+    for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
+      r.flush(
+        { errorCode: 'MemberOrchard.NotFoundForOwner' },
+        { status: 404, statusText: 'Not Found' },
+      );
+    }
+    await harness.fixture.whenStable();
     expect(posCmp).toBeInstanceOf(AppLayout);
-    expect(harness.routeNativeElement?.querySelector('app-plant-position-history')).toBeTruthy();
-    expect(TestBed.inject(Router).url).toBe(`/orchard/plants/positions/${positionId}`);
+    expect(harness.routeNativeElement?.querySelector('app-orchard-map-workspace')).toBeTruthy();
+    expect(TestBed.inject(Router).url).toBe('/orchard/map?mode=positions');
 
     const detailCmp = await harness.navigateByUrl(`/orchard/plants/${plantId}`);
+    for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
+      r.flush(
+        { errorCode: 'MemberOrchard.NotFoundForOwner' },
+        { status: 404, statusText: 'Not Found' },
+      );
+    }
     expect(detailCmp).toBeInstanceOf(AppLayout);
     expect(harness.routeNativeElement?.querySelector('app-plant-detail')).toBeTruthy();
     expect(TestBed.inject(Router).url).toBe(`/orchard/plants/${plantId}`);
