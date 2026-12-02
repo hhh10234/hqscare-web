@@ -748,6 +748,12 @@ export const API_ERROR_CODES = {
    */
   Common_SearchTerm_TooLong: 'Common.SearchTerm.TooLong',
   /**
+   * Sort direction is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Query parameter sortDirection is outside Asc and Desc.
+   */
+  Common_SortDirection_InvalidValue: 'Common.SortDirection.InvalidValue',
+  /**
    * Stage identifier is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Query parameter stageId is an empty GUID.
@@ -3371,6 +3377,12 @@ export const API_ERROR_CODES = {
    * Conditions: Search term length exceeds 100 characters.
    */
   InventoryItem_SearchTerm_TooLong: 'InventoryItem.SearchTerm.TooLong',
+  /**
+   * Sort field is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: sortBy is outside ItemName, ItemType, Status, OnHandQuantity and AvailableQuantity.
+   */
+  InventoryItem_SortBy_InvalidValue: 'InventoryItem.SortBy.InvalidValue',
   /**
    * Movement source type is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -7386,6 +7398,7 @@ export const VALIDATION_ERROR_CODES = {
   Common_PageSize_Invalid: 'Common.PageSize.Invalid',
   Common_PageSize_OutOfRange: 'Common.PageSize.OutOfRange',
   Common_SearchTerm_TooLong: 'Common.SearchTerm.TooLong',
+  Common_SortDirection_InvalidValue: 'Common.SortDirection.InvalidValue',
   Common_StageId_Invalid: 'Common.StageId.Invalid',
   Common_Validation: 'Common.Validation',
   Common_ZoneId_Invalid: 'Common.ZoneId.Invalid',
@@ -7650,6 +7663,7 @@ export const VALIDATION_ERROR_CODES = {
   InventoryItem_RowVersion_InvalidFormat: 'InventoryItem.RowVersion.InvalidFormat',
   InventoryItem_RowVersion_Required: 'InventoryItem.RowVersion.Required',
   InventoryItem_SearchTerm_TooLong: 'InventoryItem.SearchTerm.TooLong',
+  InventoryItem_SortBy_InvalidValue: 'InventoryItem.SortBy.InvalidValue',
   InventoryItem_SourceType_InvalidValue: 'InventoryItem.SourceType.InvalidValue',
   InventoryItem_SourceType_Required: 'InventoryItem.SourceType.Required',
   InventoryItem_Status_InvalidValue: 'InventoryItem.Status.InvalidValue',

@@ -7,9 +7,11 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
+import { InventoryItemSortField } from '../../models/inventory-item-sort-field';
 import { InventoryItemStatus } from '../../models/inventory-item-status';
 import { InventoryItemType } from '../../models/inventory-item-type';
 import { PaginatedListOfInventoryItemDto } from '../../models/paginated-list-of-inventory-item-dto';
+import { SortDirection } from '../../models/sort-direction';
 
 export interface InventoryItemsGetItems$Params {
   orchardId: string;
@@ -18,6 +20,8 @@ export interface InventoryItemsGetItems$Params {
   searchTerm?: string;
   itemType?: InventoryItemType;
   status?: InventoryItemStatus;
+  sortBy?: InventoryItemSortField;
+  sortDirection?: SortDirection;
 }
 
 export function inventoryItemsGetItems(http: HttpClient, rootUrl: string, params: InventoryItemsGetItems$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInventoryItemDto>> {
@@ -29,6 +33,8 @@ export function inventoryItemsGetItems(http: HttpClient, rootUrl: string, params
     rb.query('searchTerm', params.searchTerm, {});
     rb.query('itemType', params.itemType, {});
     rb.query('status', params.status, {});
+    rb.query('sortBy', params.sortBy, {});
+    rb.query('sortDirection', params.sortDirection, {});
   }
 
   return http.request(
