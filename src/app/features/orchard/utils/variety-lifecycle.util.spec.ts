@@ -432,6 +432,7 @@ describe('variety-lifecycle.util', () => {
           name: 'NPK 20-20-15',
           stockUnitName: 'kg',
           label: 'NPK 20-20-15 (kg)',
+          availableQuantity: 10,
         },
         {
           id: 'item-retired',
@@ -441,6 +442,63 @@ describe('variety-lifecycle.util', () => {
           retired: true,
         },
       ]);
+    });
+
+    it('carries availableQuantity into inventory lookup options', () => {
+      const dto: InventoryItemDto = {
+        id: 'item-active',
+        orchardId: 'o1',
+        inputProductId: null,
+        inputProductName: null,
+        itemName: 'NPK 20-20-15',
+        itemType: 'ConsumableMaterial',
+        stockUnitId: 'u1',
+        stockUnitName: 'kg',
+        conversionFactor: 1,
+        purchasePackage: null,
+        availableQuantity: 7.5,
+        onHandQuantity: 10,
+        reservedQuantity: 2.5,
+        damagedQuantity: 0,
+        lostQuantity: 0,
+        retiredQuantity: 0,
+        weightedAverageCost: null,
+        status: 'Active',
+        rowVersion: 'rv1',
+      };
+
+      const options = toInventoryItemLookupOptions([dto]);
+      expect(options[0]?.availableQuantity).toBe(7.5);
+    });
+
+    it('leaves availableQuantity undefined for retired fallback options', () => {
+      const stages: LifecycleStageDto[] = [
+        {
+          stageOrder: 1,
+          stageName: 'Stage 1',
+          seasonalStages: [
+            {
+              stageOrder: 1,
+              stageName: 'Season 1',
+              careActions: [
+                {
+                  careType: 'Spray',
+                  recurrence: 'Recurring',
+                  cycleIntervalDays: 7,
+                  defaultInventoryItemId: 'item-retired',
+                  defaultItemName: 'Old Pesticide',
+                  unitName: 'L',
+                },
+              ],
+            },
+          ],
+        },
+      ];
+
+      const merged = mergeInventoryItemOptions([], stages);
+      const retired = merged.find((option) => option.id === 'item-retired');
+      expect(retired?.retired).toBe(true);
+      expect(retired?.availableQuantity).toBeUndefined();
     });
 
     it('sorts lifecycle versions placing current version first then descending versions', () => {

@@ -47,6 +47,8 @@ export interface InventoryItemLookupOption {
   readonly stockUnitName: string;
   /** Combined display label for PrimeNG select filtering. */
   readonly label: string;
+  /** Available quantity reported by the inventory list; absent for retired fallback options. */
+  readonly availableQuantity?: number;
   /** Indicates whether the option is a retired fallback carried from an existing template. */
   readonly retired?: boolean;
 }

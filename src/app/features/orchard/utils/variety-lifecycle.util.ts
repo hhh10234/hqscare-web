@@ -703,7 +703,8 @@ export function toVarietyLookupOptions(varieties: readonly VarietyDto[]): Variet
 }
 
 /**
- * Maps active `InventoryItemDto` objects into care-action default material lookup options.
+ * Maps active `InventoryItemDto` objects into care-action default material lookup options,
+ * including the available quantity.
  *
  * @param items - Active inventory items belonging to the current orchard.
  * @returns {InventoryItemLookupOption[]} Lookup options for care action selects.
@@ -718,6 +719,7 @@ export function toInventoryItemLookupOptions(
       name: item.itemName,
       stockUnitName: item.stockUnitName,
       label: item.stockUnitName ? `${item.itemName} (${item.stockUnitName})` : item.itemName,
+      availableQuantity: item.availableQuantity,
     }));
 }
 
