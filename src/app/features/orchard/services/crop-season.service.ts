@@ -139,7 +139,7 @@ export class CropSeasonService {
   private readonly _pageSize = signal<PageSize>(12);
   private readonly _zoneFilter = signal<string | null>(null);
   private readonly _varietyFilter = signal<string | null>(null);
-  private readonly _statusFilter = signal<CropSeasonStatus>(null);
+  private readonly _statusFilter = signal<CropSeasonStatus | null>(null);
   private readonly _loading = signal(false);
   private readonly _loadError = signal<CropSeasonFailure | null>(null);
   private readonly _saving = signal(false);
@@ -392,7 +392,7 @@ export class CropSeasonService {
   setFilters(filters: {
     readonly zoneId: string | null;
     readonly varietyId: string | null;
-    readonly status: CropSeasonStatus;
+    readonly status: CropSeasonStatus | null;
   }): Promise<void> {
     this.synchronizeSession();
     const normalizeId = (val: string | null): string | null =>
