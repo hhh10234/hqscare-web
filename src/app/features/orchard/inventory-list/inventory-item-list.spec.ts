@@ -393,7 +393,69 @@ describe('InventoryItemList', () => {
       searchTerm: 'Phân bón',
       itemType: 'ConsumableMaterial',
       status: 'Active',
+      sort: null,
     });
+  });
+
+  it('passes the five inventory sort columns to the filter', async () => {
+    mockOrchardState.set('ready');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const filterComp = fixture.debugElement.query(By.directive(AppFilterComponent));
+    expect(filterComp).not.toBeNull();
+    const filter = filterComp.injector.get(AppFilterComponent);
+
+    expect(filter.sortFields()?.map((f) => f.key)).toEqual([
+      'ItemName',
+      'ItemType',
+      'Status',
+      'OnHandQuantity',
+      'AvailableQuantity',
+    ]);
+  });
+
+  it('maps the applied sort to the inventory filter', async () => {
+    mockOrchardState.set('ready');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const filterComp = fixture.debugElement.query(By.directive(AppFilterComponent));
+    expect(filterComp).not.toBeNull();
+
+    filterComp.triggerEventHandler('filterApply', {
+      values: {
+        searchTerm: '',
+        itemType: null,
+        status: null,
+      },
+      sort: { sortBy: 'AvailableQuantity', sortType: 'DESC' },
+    });
+    await fixture.whenStable();
+
+    expect(fakeService.setFilter).toHaveBeenCalledWith({
+      searchTerm: '',
+      itemType: null,
+      status: null,
+      sort: { sortBy: 'AvailableQuantity', sortDirection: 'Desc' },
+    });
+  });
+
+  it('does not treat a sort-only filter as a filtered empty state', async () => {
+    mockOrchardState.set('ready');
+    mockLoading.set(false);
+    mockItems.set([]);
+    mockFilter.set({
+      ...INVENTORY_ITEM_DEFAULT_FILTER,
+      sort: { sortBy: 'ItemName', sortDirection: 'Desc' },
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).toContain(viCatalog['No items yet']);
+    expect(fixture.nativeElement.textContent).not.toContain(
+      viCatalog['No items match the filters'],
+    );
   });
 
   it('clear filters resets the filter form and the service filter', async () => {
@@ -402,6 +464,7 @@ describe('InventoryItemList', () => {
       searchTerm: 'Phân bón',
       itemType: 'ConsumableMaterial',
       status: null,
+      sort: null,
     });
     mockItems.set([]);
     fixture.detectChanges();
@@ -590,7 +653,7 @@ describe('InventoryItemList', () => {
     );
 
     // Empty filtered state
-    mockFilter.set({ searchTerm: 'keyword', itemType: null, status: null });
+    mockFilter.set({ searchTerm: 'keyword', itemType: null, status: null, sort: null });
     fixture.detectChanges();
     await fixture.whenStable();
 
