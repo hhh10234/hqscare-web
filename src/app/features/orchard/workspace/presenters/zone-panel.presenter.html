@@ -1,17 +1,18 @@
 <div class="flex flex-col gap-3 p-3 text-sm">
   <!-- Status Indicator -->
-  @if (isEditing()) {
+  @if (statusBadge(); as badge) {
     <div class="flex items-center justify-between gap-2">
       <span class="text-xs font-medium text-muted-color">
         {{ 'Status' | translate }}
       </span>
       <p-tag
-        severity="info"
+        [severity]="badge.severity"
         size="small"
-        [value]="(isCreateMode() ? 'Creating' : 'Editing') | translate"
+        [value]="badge.labelKey | translate"
+        data-testid="zone-status-tag"
       ></p-tag>
     </div>
-  } @else if (!selectedZone()) {
+  } @else {
     <div class="flex items-center justify-between gap-2">
       <span class="text-xs font-medium text-muted-color">
         {{ 'Zones' | translate }}
@@ -39,7 +40,7 @@
           size="small"
           icon="pi pi-download"
           (click)="onReload()"
-          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          class="flex items-center justify-center gap-1.5"
         >
           <span>{{ 'Reload Latest Data' | translate }}</span>
         </button>
@@ -64,7 +65,7 @@
           size="small"
           icon="pi pi-refresh"
           (click)="onReload()"
-          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          class="flex items-center justify-center gap-1.5"
         >
           <span>{{ 'Retry Connection' | translate }}</span>
         </button>
@@ -102,10 +103,10 @@
 
       <!-- Zone Code Input / Help text -->
       <div class="flex flex-col gap-1">
-        <label for="zone-code-input" class="text-xs font-semibold text-color">
-          {{ 'Zone Code' | translate }}
-        </label>
         @if (isCreateMode()) {
+          <span class="text-xs font-semibold text-color">
+            {{ 'Zone Code' | translate }}
+          </span>
           <div
             class="p-2 rounded bg-surface-50 dark:bg-surface-800 border border-surface text-xs text-muted-color"
             data-testid="zone-code-auto-note"
@@ -114,6 +115,9 @@
             {{ 'Zone code will be automatically generated upon creation.' | translate }}
           </div>
         } @else {
+          <label for="zone-code-input" class="text-xs font-semibold text-color">
+            {{ 'Zone Code' | translate }}
+          </label>
           <input
             id="zone-code-input"
             pInputText
@@ -174,6 +178,7 @@
             data-testid="zone-detail-name"
             [pTooltip]="zone.zoneName"
             tooltipPosition="top"
+            appendTo="body"
             >{{ zone.zoneName }}</span
           >
         </div>
@@ -212,7 +217,7 @@
                 [text]="true"
                 icon="pi pi-refresh"
                 (click)="onRetryRows()"
-                class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1"
+                class="flex items-center justify-center gap-1"
                 data-testid="zone-retry-rows-btn"
               >
                 <span>{{ 'Retry' | translate }}</span>
@@ -240,26 +245,26 @@
         type="button"
         severity="secondary"
         icon="pi pi-times"
+        [label]="'Cancel' | translate"
+        [attr.aria-label]="'Cancel' | translate"
         [disabled]="isSaving()"
         (click)="onCancel()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="shrink-0 whitespace-nowrap"
         data-testid="zone-cancel-btn"
-      >
-        <span>{{ 'Cancel' | translate }}</span>
-      </button>
+      ></button>
       <button
         pButton
         type="button"
         severity="primary"
         icon="pi pi-check"
+        [label]="'Save Zone' | translate"
+        [attr.aria-label]="'Save Zone' | translate"
         [loading]="isSaving()"
         [disabled]="!canSave() || isSaving() || isSaveLocked()"
         (click)="onSave()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="shrink-0 whitespace-nowrap"
         data-testid="zone-save-btn"
-      >
-        <span>{{ 'Save Zone' | translate }}</span>
-      </button>
+      ></button>
     } @else if (selectedZone(); as zone) {
       @if (hasNoRows()) {
         <button
@@ -267,84 +272,66 @@
           type="button"
           severity="success"
           icon="pi pi-plus"
+          [label]="'Create Row' | translate"
+          [attr.aria-label]="'Create Row' | translate"
           [disabled]="isSaveLocked() || isAdmissionLocked()"
           (click)="onCreateRow()"
-          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          class="shrink-0 whitespace-nowrap"
           data-testid="zone-create-row-btn"
-        >
-          <span>{{ 'Create Row' | translate }}</span>
-        </button>
+        ></button>
       } @else if (totalRowsCount() > 0) {
         <button
           pButton
           type="button"
           severity="secondary"
           icon="pi pi-plus"
+          [label]="'Add Row' | translate"
+          [attr.aria-label]="'Add Row' | translate"
           [disabled]="isSaveLocked() || isAdmissionLocked()"
           (click)="onCreateRow()"
-          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          class="shrink-0 whitespace-nowrap"
           data-testid="zone-add-row-btn"
-        >
-          <span>{{ 'Add Row' | translate }}</span>
-        </button>
+        ></button>
       }
-      <button
-        pButton
-        type="button"
-        severity="secondary"
-        icon="pi pi-list"
-        [disabled]="isSaveLocked() || isAdmissionLocked()"
-        [loading]="isRowsLoading()"
-        [attr.title]="
-          isAdmissionLocked()
-            ? ('Action unavailable while workspace is busy or loading' | translate)
-            : null
-        "
-        (click)="onViewRows()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
-        data-testid="zone-view-rows-btn"
-      >
-        <span>{{ 'View Planting Rows' | translate }}</span>
-      </button>
       <button
         pButton
         type="button"
         severity="danger"
         [text]="true"
         icon="pi pi-trash"
+        [label]="'Delete Zone' | translate"
+        [attr.aria-label]="'Delete Zone' | translate"
         [disabled]="isSaveLocked() || isDeleting() || isAdmissionLocked()"
         [loading]="isDeleting()"
         (click)="onDelete()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="shrink-0 whitespace-nowrap"
         data-testid="zone-delete-btn"
-      >
-        <span>{{ 'Delete Zone' | translate }}</span>
-      </button>
+      ></button>
       <button
         pButton
         type="button"
         severity="primary"
         icon="pi pi-pencil"
+        [label]="'Edit Zone' | translate"
+        [attr.aria-label]="'Edit Zone' | translate"
         [disabled]="isSaveLocked() || isAdmissionLocked()"
         (click)="onStartEdit()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="shrink-0 whitespace-nowrap"
         data-testid="zone-edit-btn"
-      >
-        <span>{{ 'Edit Zone' | translate }}</span>
-      </button>
+      ></button>
     } @else {
       <button
         pButton
         type="button"
         severity="primary"
         icon="pi pi-plus"
+        [label]="'Create Zone' | translate"
+        [attr.aria-label]="'Create Zone' | translate"
         [disabled]="isSaveLocked() || isAdmissionLocked()"
         (click)="onStartCreate()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="shrink-0 whitespace-nowrap"
         data-testid="zone-start-create-btn"
-      >
-        <span>{{ 'Create Zone' | translate }}</span>
-      </button>
+      ></button>
     }
   </ng-template>
 </div>

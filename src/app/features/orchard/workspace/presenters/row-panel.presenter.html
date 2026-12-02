@@ -1,21 +1,16 @@
 <div class="flex flex-col gap-3 p-3 text-sm">
-  <!-- Status & Header Bar -->
-  @if (isEditing()) {
-    <div class="flex items-center justify-between gap-2 pb-2 border-b border-surface">
-      <span class="font-semibold text-color text-base">
-        {{ (isCreateMode() ? 'Create Planting Row' : 'Edit Planting Row') | translate }}
+  <!-- Status Indicator -->
+  @if (statusBadge(); as badge) {
+    <div class="flex items-center justify-between gap-2">
+      <span class="text-xs font-medium text-muted-color">
+        {{ 'Status' | translate }}
       </span>
       <p-tag
-        severity="info"
+        [severity]="badge.severity"
         size="small"
-        [value]="(isCreateMode() ? 'Drawing' : 'Editing') | translate"
+        [value]="badge.labelKey | translate"
+        data-testid="row-status-tag"
       ></p-tag>
-    </div>
-  } @else if (!selectedRow()) {
-    <div class="flex items-center justify-between gap-2 pb-2 border-b border-surface">
-      <span class="font-semibold text-color text-base">
-        {{ 'Planting Row Details' | translate }}
-      </span>
     </div>
   }
 
@@ -49,7 +44,7 @@
           >
             <span class="font-semibold text-color">{{ 'Observed Server Row' | translate }}:</span>
             <span class="font-mono font-semibold text-color" data-testid="row-conflict-detail-code">
-              {{ detail.rowCode }} - {{ detail.rowName }}
+              {{ detail.rowCode ? detail.rowCode + ' - ' + detail.rowName : detail.rowName }}
             </span>
             <span class="text-muted-color">
               {{ 'Current row version' | translate }}: {{ detail.rowVersion }}
@@ -74,7 +69,7 @@
             size="small"
             icon="pi pi-download"
             (click)="onReload()"
-            class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+            class="flex items-center justify-center gap-1.5"
             data-testid="row-conflict-reload-btn"
           >
             <span>{{ 'Reload Latest Data' | translate }}</span>
@@ -88,7 +83,7 @@
               icon="pi pi-check"
               [disabled]="!canKeepConflictDraft()"
               (click)="onConfirmConflictDraft()"
-              class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+              class="flex items-center justify-center gap-1.5"
               data-testid="row-confirm-conflict-draft-btn"
             >
               <span>{{ 'Keep My Draft & Adopt Version' | translate }}</span>
@@ -102,7 +97,7 @@
             icon="pi pi-arrow-down"
             [disabled]="!conflictObservation() || isSaving()"
             (click)="onAcceptConflictObservedState()"
-            class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+            class="flex items-center justify-center gap-1.5"
             data-testid="row-accept-conflict-btn"
           >
             <span>{{
@@ -137,7 +132,11 @@
               class="font-mono font-semibold text-color"
               data-testid="row-unknown-candidate-code"
             >
-              {{ candidate.rowCode }} - {{ candidate.rowName }}
+              {{
+                candidate.rowCode
+                  ? candidate.rowCode + ' - ' + candidate.rowName
+                  : candidate.rowName
+              }}
             </span>
             @if (candidate.rowVersion) {
               <span class="text-muted-color">Version: {{ candidate.rowVersion }}</span>
@@ -170,7 +169,7 @@
             size="small"
             icon="pi pi-refresh"
             (click)="onReload()"
-            class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+            class="flex items-center justify-center gap-1.5"
             data-testid="row-unknown-reload-btn"
           >
             <span>{{ 'Retry Connection' | translate }}</span>
@@ -183,7 +182,7 @@
             icon="pi pi-check"
             [disabled]="!unknownObservation() || unknownObservation()?.isTruncated || isSaving()"
             (click)="onAcceptObservedState()"
-            class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+            class="flex items-center justify-center gap-1.5"
             data-testid="row-accept-observed-state-btn"
           >
             <span>{{ 'Accept Server Observation' | translate }}</span>
@@ -196,7 +195,7 @@
             icon="pi pi-trash"
             [disabled]="isSaving()"
             (click)="onDiscardObservedState()"
-            class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+            class="flex items-center justify-center gap-1.5"
             data-testid="row-discard-local-draft-btn"
           >
             <span>{{ 'Discard Local Draft' | translate }}</span>
@@ -213,6 +212,47 @@
   }
 
   <!-- Edit / Create Form View -->
+  @if ((isEditing() && isCreateMode()) || (!selectedRow() && !isEditing())) {
+    <div class="flex flex-col gap-1" data-testid="row-panel-zone-selector">
+      <span id="row-panel-zone-select-label" class="text-xs font-semibold text-color">
+        {{ 'Zone' | translate }}
+      </span>
+      <p-select
+        inputId="row-panel-zone-select"
+        ariaLabelledBy="row-panel-zone-select-label"
+        [options]="zoneSelectOptions()"
+        [ngModel]="selectedZoneId()"
+        (ngModelChange)="onZoneChange($event)"
+        optionLabel="zoneName"
+        optionValue="id"
+        [placeholder]="'Select a Zone' | translate"
+        [disabled]="
+          isSaving() || isSaveLocked() || isAdmissionLocked() || (isEditing() && !isCreateMode())
+        "
+        [loading]="isZonesLoading()"
+        class="w-full"
+        data-testid="row-panel-zone-select"
+      />
+      @if (zonesError()) {
+        <div class="flex items-center justify-between gap-2 text-xs text-red-500">
+          <span>{{ zonesError() | translate }}</span>
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            size="small"
+            [text]="true"
+            icon="pi pi-refresh"
+            (click)="onRetryZones()"
+            data-testid="row-panel-retry-zones-btn"
+          >
+            <span>{{ 'Retry' | translate }}</span>
+          </button>
+        </div>
+      }
+    </div>
+  }
+
   @if (isEditing()) {
     <div class="flex flex-col gap-3">
       <!-- Row Code Input -->
@@ -325,7 +365,7 @@
             [disabled]="!canUndo()"
             [title]="'Undo Vertex Modification' | translate"
             (click)="onUndo()"
-            class="min-h-[49px] min-w-[49px] flex items-center justify-center"
+            class="flex items-center justify-center"
             data-testid="row-undo-btn"
           ></button>
         </div>
@@ -340,7 +380,7 @@
           size="small"
           icon="pi pi-check"
           (click)="onFinishDraw()"
-          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          class="flex items-center justify-center gap-1.5"
           data-testid="row-finish-draw-btn"
         >
           <span>{{ 'Finish Drawing Polyline' | translate }}</span>
@@ -374,7 +414,7 @@
               [severity]="selectedVertexIndex() === null ? 'primary' : 'secondary'"
               [outlined]="selectedVertexIndex() !== null"
               (click)="onSelectVertex(null)"
-              class="min-h-[49px] min-w-[49px] px-3 flex items-center justify-center"
+              class="flex items-center justify-center"
               data-testid="row-select-vertex-new-btn"
             >
               <span>+ {{ 'New Vertex' | translate }}</span>
@@ -387,7 +427,7 @@
                 [severity]="selectedVertexIndex() === idx ? 'primary' : 'secondary'"
                 [outlined]="selectedVertexIndex() !== idx"
                 (click)="onSelectVertex(idx)"
-                class="min-h-[49px] min-w-[49px] px-3 flex items-center justify-center"
+                class="flex items-center justify-center"
                 [attr.data-testid]="'row-select-vertex-' + idx + '-btn'"
               >
                 <span>#{{ idx + 1 }}</span>
@@ -439,7 +479,7 @@
               size="small"
               icon="pi pi-trash"
               (click)="onDeleteSelectedVertex()"
-              class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+              class="flex items-center justify-center gap-1.5"
               data-testid="row-delete-vertex-btn"
             >
               <span>{{ 'Delete Vertex' | translate }}</span>
@@ -453,7 +493,7 @@
             icon="pi pi-map-pin"
             [disabled]="manualLon() === null || manualLat() === null"
             (click)="onApplyManualCoordinate()"
-            class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+            class="flex items-center justify-center gap-1.5"
             data-testid="row-apply-coordinate-btn"
           >
             <span>{{ 'Apply Coordinate' | translate }}</span>
@@ -489,12 +529,15 @@
             data-testid="row-detail-name"
             [pTooltip]="row.rowName"
             tooltipPosition="top"
+            appendTo="body"
             >{{ row.rowName }}</span
           >
         </div>
         <div class="flex items-center justify-between">
           <span class="text-xs text-muted-color">{{ 'Length' | translate }}:</span>
-          <span class="font-medium text-color">{{ lengthMeters() | number: '1.1-2' }} m</span>
+          <span class="font-medium text-color" data-testid="row-detail-length"
+            >{{ lengthMeters() | number: '1.1-2' }} m</span
+          >
         </div>
       </div>
 
@@ -523,74 +566,88 @@
     </div>
   }
 
-  <!-- Footer Action Controls -->
-  <div class="flex items-center justify-end gap-2 pt-2 border-t border-surface mt-auto">
+  <!-- Footer Action Controls Template -->
+  <ng-template #actionsTemplate>
     @if (isEditing()) {
       <button
         pButton
         type="button"
         severity="secondary"
         icon="pi pi-times"
+        [label]="'Cancel' | translate"
+        [attr.aria-label]="'Cancel' | translate"
         [disabled]="isSaving()"
         (click)="onCancel()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="shrink-0 whitespace-nowrap"
         data-testid="row-cancel-btn"
-      >
-        <span>{{ 'Cancel' | translate }}</span>
-      </button>
+      ></button>
       <button
         pButton
         type="button"
         severity="primary"
         icon="pi pi-check"
+        [label]="'Save Row' | translate"
+        [attr.aria-label]="'Save Row' | translate"
         [loading]="isSaving()"
         [disabled]="!canSave() || isSaving() || isSaveLocked()"
         (click)="onSave()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="shrink-0 whitespace-nowrap"
         data-testid="row-save-btn"
-      >
-        <span>{{ 'Save Row' | translate }}</span>
-      </button>
+      ></button>
     } @else if (selectedRow(); as row) {
+      <button
+        pButton
+        type="button"
+        severity="secondary"
+        icon="pi pi-map-marker"
+        [label]="'Manage Plant Positions' | translate"
+        [attr.aria-label]="'Manage Plant Positions' | translate"
+        [disabled]="isSaveLocked() || isAdmissionLocked()"
+        (click)="onManagePositions()"
+        class="shrink-0 whitespace-nowrap"
+        data-testid="row-manage-positions-btn"
+      ></button>
       <button
         pButton
         type="button"
         severity="danger"
         [text]="true"
         icon="pi pi-trash"
+        [label]="'Delete Row' | translate"
+        [attr.aria-label]="'Delete Row' | translate"
         [disabled]="isSaveLocked() || isDeleting() || isAdmissionLocked()"
         [loading]="isDeleting()"
         (click)="onDelete()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="shrink-0 whitespace-nowrap"
         data-testid="row-delete-btn"
-      >
-        <span>{{ 'Delete Row' | translate }}</span>
-      </button>
+      ></button>
       <button
         pButton
         type="button"
         severity="primary"
         icon="pi pi-pencil"
+        [label]="'Edit Row' | translate"
+        [attr.aria-label]="'Edit Row' | translate"
         [disabled]="isSaveLocked() || isAdmissionLocked()"
         (click)="onStartEdit()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="shrink-0 whitespace-nowrap"
         data-testid="row-edit-btn"
-      >
-        <span>{{ 'Edit Row' | translate }}</span>
-      </button>
+      ></button>
     } @else {
       <button
         pButton
         type="button"
         severity="primary"
         icon="pi pi-plus"
-        [disabled]="isSaveLocked() || isAdmissionLocked()"
+        [label]="'Create Row' | translate"
+        [attr.aria-label]="'Create Row' | translate"
+        [disabled]="
+          isSaveLocked() || isAdmissionLocked() || (allZones().length > 0 && !selectedZoneId())
+        "
         (click)="onStartCreate()"
-        class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+        class="shrink-0 whitespace-nowrap"
         data-testid="row-start-create-btn"
-      >
-        <span>{{ 'Create Row' | translate }}</span>
-      </button>
+      ></button>
     }
-  </div>
+  </ng-template>
 </div>

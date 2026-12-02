@@ -118,15 +118,23 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
-            <a
+            <button
               pButton
+              type="button"
               severity="secondary"
               [outlined]="true"
               icon="pi pi-history"
-              [routerLink]="[positionBaseRoute, current.location.positionId]"
+              (click)="
+                openPositionOnMap(
+                  current.location.positionId,
+                  current.location.zoneId,
+                  current.location.rowId
+                )
+              "
+              data-testid="plant-replace-on-map-btn"
             >
               {{ 'Replace plant' | translate }}
-            </a>
+            </button>
 
             @if (!isTerminalLocked() && !editMode()) {
               <p-button
@@ -240,11 +248,22 @@
             <form [formGroup]="editForm" (ngSubmit)="submitEdit()" class="flex flex-col gap-4">
               <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div class="flex flex-col gap-1">
-                  <app-form-label for="plant-edit-variety" [required]="true">
-                    {{ 'Variety' | translate }}
-                  </app-form-label>
+                  <span class="inline-block">
+                    <span
+                      id="plant-edit-variety-label"
+                      class="inline-flex items-center text-sm font-semibold text-surface-900 dark:text-surface-100 forced-colors:text-[CanvasText]"
+                    >
+                      {{ 'Variety' | translate }}
+                      <span
+                        aria-hidden="true"
+                        class="text-[var(--app-danger-text)] select-none ml-1 forced-colors:text-[CanvasText]"
+                        >*</span
+                      >
+                    </span>
+                  </span>
                   <p-select
                     inputId="plant-edit-variety"
+                    ariaLabelledBy="plant-edit-variety-label"
                     formControlName="varietyId"
                     [options]="editVarietyOptions()"
                     optionLabel="label"
@@ -329,14 +348,20 @@
               <div class="flex flex-col gap-1">
                 <dt class="text-xs text-muted-color">{{ 'Location' | translate }}</dt>
                 <dd class="m-0 font-medium text-color">
-                  <a
-                    class="text-primary underline"
-                    [routerLink]="[positionBaseRoute, current.location.positionId]"
+                  <button
+                    type="button"
+                    class="text-primary underline bg-transparent border-0 p-0 cursor-pointer font-medium"
+                    (click)="
+                      openPositionOnMap(
+                        current.location.positionId,
+                        current.location.zoneId,
+                        current.location.rowId
+                      )
+                    "
+                    data-testid="plant-location-history-btn"
                   >
-                    {{ current.location.zoneCode }} / {{ current.location.rowCode }} · #{{
-                      current.location.positionCode
-                    }}
-                  </a>
+                    {{ formatLocationSummary(current.location) }}
+                  </button>
                 </dd>
               </div>
 
@@ -743,11 +768,22 @@
       }
 
       <div class="flex flex-col gap-1">
-        <app-form-label for="plant-status-new" [required]="true">
-          {{ 'New status' | translate }}
-        </app-form-label>
+        <span class="inline-block">
+          <span
+            id="plant-status-new-label"
+            class="inline-flex items-center text-sm font-semibold text-surface-900 dark:text-surface-100 forced-colors:text-[CanvasText]"
+          >
+            {{ 'New status' | translate }}
+            <span
+              aria-hidden="true"
+              class="text-[var(--app-danger-text)] select-none ml-1 forced-colors:text-[CanvasText]"
+              >*</span
+            >
+          </span>
+        </span>
         <p-select
           inputId="plant-status-new"
+          ariaLabelledBy="plant-status-new-label"
           formControlName="newStatus"
           [options]="changeStatusOptions()"
           optionLabel="label"

@@ -19,9 +19,10 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { PlantDetailDto } from '@api/models/plant-detail-dto';
 import { PlantLifecycleStatus } from '@api/models/plant-lifecycle-status';
+import { PlantLocationDto } from '@api/models/plant-location-dto';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { isValidUuid } from '@core/routing/utils/route-param.util';
@@ -53,6 +54,7 @@ import {
 } from '../models/plant.model';
 import { VarietyLookupOption } from '../models/variety-lifecycle.model';
 import { PlantOpenTasksDialog } from '../plant-open-tasks-dialog/plant-open-tasks-dialog';
+import { OrchardMapDeepLinkService } from '../services/orchard-map-deep-link.service';
 import { PlantService } from '../services/plant.service';
 import {
   resolveCareTaskStatusDisplay,
@@ -60,6 +62,7 @@ import {
   resolveTargetScopeLabelKey,
 } from '../utils/care-task.util';
 import {
+  formatPlantZoneRowLabel,
   isCalendarDateNotInFutureVietnam,
   isPlantTerminalLocked,
   mergePlantVarietyOptions,
@@ -122,6 +125,8 @@ function plantDateNotInFutureValidator(control: AbstractControl): ValidationErro
 })
 export class PlantDetail implements OnInit, HasUnsavedChanges {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly deepLinkService = inject(OrchardMapDeepLinkService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -134,7 +139,6 @@ export class PlantDetail implements OnInit, HasUnsavedChanges {
 
   /** Canonical base navigation paths. */
   readonly plantsRoute = ROUTES_REGISTRY.orchardPlants.router;
-  readonly positionBaseRoute = `${ROUTES_REGISTRY.orchardPlants.router}/positions`;
   readonly careTasksRoute = ROUTES_REGISTRY.orchardCareTasks.router;
 
   private readonly langTick = toSignal(this.translate.onLangChange, { initialValue: null });
@@ -719,6 +723,31 @@ export class PlantDetail implements OnInit, HasUnsavedChanges {
   }
 
   /**
+   * Stages an ephemeral history intent for this plant's physical position and navigates
+   * into `/orchard/map?mode=positions` without encoding entity IDs into URL parameters.
+   *
+   * @param {string} positionId - Plant position UUID.
+   * @param {string | null} [zoneId] - Parent zone UUID.
+   * @param {string | null} [rowId] - Parent planting row UUID.
+   * @returns {Promise<void>} Completes once navigation settles.
+   */
+  async openPositionOnMap(
+    positionId: string,
+    zoneId?: string | null,
+    rowId?: string | null,
+  ): Promise<void> {
+    this.deepLinkService.setIntent({
+      subView: 'history',
+      zoneId: zoneId ?? null,
+      rowId: rowId ?? null,
+      positionId,
+    });
+    await this.router.navigate([ROUTES_REGISTRY.orchardMap.router], {
+      queryParams: { mode: 'positions' },
+    });
+  }
+
+  /**
    * Handles owner confirmation from `PlantOpenTasksDialog` and resubmits `changeStatus` with token.
    *
    * @param version - Server `openTasksVersion` string.
@@ -909,6 +938,17 @@ export class PlantDetail implements OnInit, HasUnsavedChanges {
    */
   formatDate(value: string | null | undefined): string {
     return formatCalendarDateDisplay(value);
+  }
+
+  /**
+   * Formats a plant location summary with fallback to zone/row display names when codes are empty.
+   *
+   * @param loc - Plant location metadata from `PlantDetailDto`.
+   * @returns {string} Combined location summary (`'ZA / R1 · #3'` or `'Trồng cam / Cam lọa 1 · #3'`).
+   */
+  formatLocationSummary(loc: PlantLocationDto): string {
+    const zr = formatPlantZoneRowLabel(loc);
+    return zr ? `${zr} · #${loc.positionCode}` : `#${loc.positionCode}`;
   }
 
   /**

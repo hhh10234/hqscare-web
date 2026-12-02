@@ -106,6 +106,29 @@ describe('GeometryErrorFormatPipe', () => {
     );
   });
 
+  it('should format self-intersection errors for exterior and indexed hole rings in Vietnamese and English', () => {
+    expect(pipe.transform('Exterior ring must not self-intersect.')).toBe(
+      'Đường biên ranh giới không được có các cạnh tự cắt nhau.',
+    );
+    expect(pipe.transform('Hole #2: Hole ring must not self-intersect.')).toBe(
+      'Vùng loại trừ #2 không được có các cạnh tự cắt nhau.',
+    );
+    expect(viCatalog['Exterior ring must not self-intersect.']).toBe(
+      'Đường biên ranh giới không được có các cạnh tự cắt nhau.',
+    );
+    expect(viCatalog['Hole #{{ringIndex}} must not self-intersect.']).toBe(
+      'Vùng loại trừ #{{ringIndex}} không được có các cạnh tự cắt nhau.',
+    );
+
+    translate.use('en');
+    expect(pipe.transform('Exterior ring must not self-intersect.')).toBe(
+      'Exterior ring must not self-intersect.',
+    );
+    expect(pipe.transform('Hole #2: Hole ring must not self-intersect.')).toBe(
+      'Hole #2 must not self-intersect.',
+    );
+  });
+
   it('should include all R58 Vietnamese catalog translations without untranslated fallback', () => {
     const requiredKeys = [
       'Creating',

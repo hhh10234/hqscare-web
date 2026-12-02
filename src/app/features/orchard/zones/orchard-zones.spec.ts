@@ -561,6 +561,8 @@ describe('OrchardZonesComponent', () => {
           b.textContent?.includes('Tiếp tục chỉnh sửa') ||
           b.textContent?.includes('Continue Editing') ||
           ((b.textContent?.includes('Cancel') || b.textContent?.includes('Hủy')) &&
+            !b.textContent?.includes('Agree') &&
+            !b.textContent?.includes('Đồng ý') &&
             !b.textContent?.includes('Discard') &&
             !b.textContent?.includes('Hủy bỏ')),
       ) ?? (confirmButtons.length > 0 ? confirmButtons[0] : null);
@@ -2782,8 +2784,38 @@ describe('OrchardZonesComponent', () => {
           fixture.detectChanges();
           await fixture.whenStable();
 
-          // Repaired polygon has 4 positions (3 distinct vertices + closure), geometry becomes valid
+          // Interpolating midpoint on [p0, p2, p0] adds a 4th position [106.685, 10.775] on segment [p0, p2],
+          // which remains a collinear 180-degree fold-back and MUST still fail validation & keep Save disabled.
           expect(component.dialogCoordinates()[0].length).toBe(4);
+          expect(component.dialogIsGeometryValid()).toBe(false);
+          expect(component.isDialogFormValid()).toBe(false);
+          expect(saveBtn?.disabled || saveBtn?.hasAttribute('disabled')).toBe(true);
+
+          // Move newly inserted vertex (index 2, "Latitude 3" / "Vĩ độ 3") off the collinear diagonal
+          const allInputs: HTMLInputElement[] = Array.from(
+            fixture.nativeElement.querySelectorAll('input'),
+          ).filter((el): el is HTMLInputElement => el instanceof HTMLInputElement);
+          const thirdLatInput = allInputs.find(
+            (el) =>
+              el.getAttribute('aria-label') === 'Latitude 3' ||
+              el.getAttribute('aria-label') === 'Vĩ độ 3',
+          );
+          expect(thirdLatInput).toBeTruthy();
+          if (!thirdLatInput) {
+            throw new Error('Expected Latitude 3 / Vĩ độ 3 input in vertex table');
+          }
+          thirdLatInput.value = '10.77';
+          thirdLatInput.dispatchEvent(new Event('change'));
+          fixture.detectChanges();
+          await fixture.whenStable();
+
+          // Repaired non-collinear triangle has positive area and becomes valid
+          expect(component.dialogCoordinates()[0]).toEqual([
+            [106.68, 10.77],
+            [106.69, 10.78],
+            [106.685, 10.77],
+            [106.68, 10.77],
+          ]);
           expect(component.dialogIsGeometryValid()).toBe(true);
           expect(component.isDialogFormValid()).toBe(true);
           expect(saveBtn?.disabled || saveBtn?.hasAttribute('disabled')).toBe(false);
@@ -3058,7 +3090,9 @@ describe('OrchardZonesComponent', () => {
 
             expect(component.dialogCoordinates()).toEqual(mockCoords);
             expect(component.isDialogFormValid()).toBe(true);
-            expect(mapEditor.isTilesEnabled()).toBe(false);
+            // Valid config auto-enables satellite basemap without opening privacy dialog
+            expect(mapEditor.isTilesEnabled()).toBe(true);
+            expect(mapEditor.showTilePrivacyNotice()).toBe(false);
 
             const initialMap = Reflect.get(mapEditor, 'mapInstance');
             expect(initialMap).toBeTruthy();
@@ -3071,29 +3105,15 @@ describe('OrchardZonesComponent', () => {
             const initialFeature = initialVectorSource.getFeatures()[0];
             expect(initialFeature).toBeTruthy();
 
-            // Native click base map toggle button -> opens privacy dialog
+            // Native click base map toggle button to turn OFF directly without privacy modal
             const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
             expect(toggleBtn).toBeTruthy();
             toggleBtn.click();
             fixture.detectChanges();
-            expect(mapEditor.showTilePrivacyNotice()).toBe(true);
-
-            // Native click Enable button inside dialog
-            const dialogButtons: HTMLButtonElement[] = Array.from(
-              document.querySelectorAll('.p-dialog-footer button, .p-dialog button'),
-            );
-            const enableBtn = dialogButtons.find(
-              (btn) =>
-                btn.textContent?.includes('Enable') ||
-                btn.textContent?.includes('Kích hoạt') ||
-                btn.classList.contains('p-button-primary'),
-            );
-            expect(enableBtn).toBeTruthy();
-            enableBtn?.click();
-            fixture.detectChanges();
             await fixture.whenStable();
 
-            expect(mapEditor.isTilesEnabled()).toBe(true);
+            expect(mapEditor.showTilePrivacyNotice()).toBe(false);
+            expect(mapEditor.isTilesEnabled()).toBe(false);
             expect(Reflect.get(mapEditor, 'mapInstance')).toBe(initialMap);
             expect(initialMap.getView()).toBe(initialView);
             expect(Reflect.get(mapEditor, 'vectorLayer')).toBe(initialVectorLayer);
@@ -3104,12 +3124,13 @@ describe('OrchardZonesComponent', () => {
             expect(component.dialogZoneName()).toBe('Basemap Test Zone');
             expect(component.isDialogFormValid()).toBe(true);
 
-            // Native click toggle button to turn OFF
+            // Native click toggle button again to turn back ON directly
             toggleBtn.click();
             fixture.detectChanges();
             await fixture.whenStable();
 
-            expect(mapEditor.isTilesEnabled()).toBe(false);
+            expect(mapEditor.showTilePrivacyNotice()).toBe(false);
+            expect(mapEditor.isTilesEnabled()).toBe(true);
             expect(Reflect.get(mapEditor, 'mapInstance')).toBe(initialMap);
             expect(initialMap.getView()).toBe(initialView);
             expect(Reflect.get(mapEditor, 'vectorLayer')).toBe(initialVectorLayer);

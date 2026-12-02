@@ -970,7 +970,9 @@ describe('OrchardBoundaryComponent', () => {
           rowVersion: 'VER1=',
         });
         await flushInit();
-        await TestBed.inject(MapConfigService).reload();
+        await TestBed.inject(MapConfigService).ensureLoaded();
+        fixture.detectChanges();
+        await fixture.whenStable();
         fixture.detectChanges();
 
         const mapEditorDe = fixture.debugElement.query(By.directive(MapEditorComponent));
@@ -982,7 +984,9 @@ describe('OrchardBoundaryComponent', () => {
 
         expect(component.draftCoordinates()).toEqual(mockCoords);
         expect(component.vertexCount()).toBe(4);
-        expect(mapEditor.isTilesEnabled()).toBe(false);
+        // Valid config auto-enables satellite basemap without opening a privacy dialog
+        expect(mapEditor.isTilesEnabled()).toBe(true);
+        expect(mapEditor.showTilePrivacyNotice()).toBe(false);
 
         const initialMap = Reflect.get(mapEditor, 'mapInstance');
         expect(initialMap).toBeTruthy();
@@ -996,29 +1000,15 @@ describe('OrchardBoundaryComponent', () => {
         expect(initialFeature).toBeTruthy();
         const initialCoords = component.draftCoordinates();
 
-        // Native click base map toggle button -> opens privacy dialog
+        // Native click toggle button to turn OFF directly
         const toggleBtn = fixture.nativeElement.querySelector('.map-tiles-dock button');
         expect(toggleBtn).toBeTruthy();
         toggleBtn.click();
         fixture.detectChanges();
-        expect(mapEditor.showTilePrivacyNotice()).toBe(true);
-
-        // Native click Enable button inside dialog
-        const dialogButtons: HTMLButtonElement[] = Array.from(
-          document.querySelectorAll('.p-dialog-footer button, .p-dialog button'),
-        );
-        const enableBtn = dialogButtons.find(
-          (btn) =>
-            btn.textContent?.includes('Enable') ||
-            btn.textContent?.includes('Kích hoạt') ||
-            btn.classList.contains('p-button-primary'),
-        );
-        expect(enableBtn).toBeTruthy();
-        enableBtn?.click();
-        fixture.detectChanges();
         await fixture.whenStable();
 
-        expect(mapEditor.isTilesEnabled()).toBe(true);
+        expect(mapEditor.showTilePrivacyNotice()).toBe(false);
+        expect(mapEditor.isTilesEnabled()).toBe(false);
         expect(Reflect.get(mapEditor, 'mapInstance')).toBe(initialMap);
         expect(initialMap.getView()).toBe(initialView);
         expect(Reflect.get(mapEditor, 'vectorLayer')).toBe(initialVectorLayer);
@@ -1028,12 +1018,13 @@ describe('OrchardBoundaryComponent', () => {
         expect(component.vertexCount()).toBe(4);
         expect(component.holeCount()).toBe(0);
 
-        // Native click toggle button to turn OFF
+        // Native click toggle button again to turn ON directly without dialog
         toggleBtn.click();
         fixture.detectChanges();
         await fixture.whenStable();
 
-        expect(mapEditor.isTilesEnabled()).toBe(false);
+        expect(mapEditor.showTilePrivacyNotice()).toBe(false);
+        expect(mapEditor.isTilesEnabled()).toBe(true);
         expect(Reflect.get(mapEditor, 'mapInstance')).toBe(initialMap);
         expect(initialMap.getView()).toBe(initialView);
         expect(Reflect.get(mapEditor, 'vectorLayer')).toBe(initialVectorLayer);

@@ -13,6 +13,7 @@ import {
   CanonicalVertex,
   FarPlantPosition,
   LineStringCoordinates,
+  MapSurface,
   Position2D,
   RowItemModel,
   RowMapInteractionMode,
@@ -57,6 +58,8 @@ export class PlantingRowLineController {
 
   /** Currently hovered row identifier for single-outline hover coordination */
   private hoveredRowId: string | null = null;
+  /** Active visual surface for GIS palette contrast */
+  private surface: MapSurface = 'light';
 
   /**
    * Initializes layers and default styles for rows, active draft, and far positions.
@@ -64,6 +67,7 @@ export class PlantingRowLineController {
   public constructor() {
     this.pageRowsLayer = new VectorLayer({
       source: this.pageRowsSource,
+      declutter: true,
       style: (feature) => this.stylePageRowFeature(feature),
     });
 
@@ -284,7 +288,22 @@ export class PlantingRowLineController {
   }
 
   /**
-   * Sets the currently hovered row identifier to suppress its base outline while the single orange
+   * Updates the active map visual surface ('satellite' | 'light' | 'dark') and refreshes vector styles.
+   *
+   * @param {MapSurface} surface - Target visual surface.
+   */
+  public setSurface(surface: MapSurface): void {
+    if (this.surface === surface) {
+      return;
+    }
+    this.surface = surface;
+    this.pageRowsLayer.changed();
+    this.activeDraftLayer.changed();
+    this.farPositionsOverlayLayer.changed();
+  }
+
+  /**
+   * Sets the currently hovered row identifier to suppress its base outline while the single
    * hover highlight is rendered on hoverHighlightLayer.
    *
    * @param {string | null} id - Hovered row identifier, or null when hover ends.
@@ -634,7 +653,16 @@ export class PlantingRowLineController {
   }
 
   /**
-   * Styles a page row LineString feature.
+   * Resolves the dual-stroke casing halo color for the active visual surface.
+   *
+   * @returns {string} Surface-appropriate casing stroke color.
+   */
+  private getCasingColor(): string {
+    return this.surface === 'light' ? 'rgba(255, 255, 255, 0.9)' : 'rgba(15, 23, 42, 0.85)';
+  }
+
+  /**
+   * Styles a page row LineString feature with multi-surface casing, line-placed label, and decluttering.
    *
    * @param {FeatureLike} feature - OpenLayers feature representing a planting row.
    * @returns {Style[]} Array of OpenLayers styles for the row feature.
@@ -643,45 +671,63 @@ export class PlantingRowLineController {
     const rowId = feature.get('id');
     const isSelected = rowId === this.selectedRowId;
     const isHovered = rowId === this.hoveredRowId;
-    const rowCode = feature.get('rowCode') || '';
+    const rowLabel = feature.get('rowCode') || feature.get('rowName') || '';
+    const isDarkOrSat = this.surface === 'satellite' || this.surface === 'dark';
+    const textFillColor = isSelected
+      ? isDarkOrSat
+        ? '#fef3c7'
+        : '#92400e'
+      : isDarkOrSat
+        ? '#f8fafc'
+        : '#0f172a';
+    const textHaloColor = isDarkOrSat ? 'rgba(15, 23, 42, 0.9)' : '#ffffff';
+
+    const labelText = new Text({
+      text: String(rowLabel),
+      placement: 'line',
+      overflow: false,
+      maxAngle: Math.PI / 4,
+      font: '600 12px Inter, sans-serif',
+      fill: new Fill({ color: textFillColor }),
+      stroke: new Stroke({ color: textHaloColor, width: 3 }),
+    });
 
     if (isHovered) {
-      // Suppress line stroke on pageRowsLayer because hoverHighlightLayer renders single orange stroke
+      // Suppress line stroke on pageRowsLayer because hoverHighlightLayer renders single sky highlight
       return [
         new Style({
-          text: new Text({
-            text: String(rowCode),
-            font: 'bold 12px sans-serif',
-            fill: new Fill({ color: isSelected ? '#92400e' : '#334155' }),
-            stroke: new Stroke({ color: '#ffffff', width: 2 }),
-            offsetY: -10,
-          }),
+          text: labelText,
+          zIndex: isSelected ? 11 : 2,
         }),
       ];
     }
 
-    const strokeColor = isSelected ? '#f59e0b' : '#64748b';
-    const strokeWidth = isSelected ? 4 : 2;
+    const unselectedColor = isDarkOrSat ? '#fde047' : '#0284c7';
+    const strokeColor = isSelected ? '#f59e0b' : unselectedColor;
+    const strokeWidth = isSelected ? 4 : 2.5;
+    const casingWidth = isSelected ? 7 : 5.5;
 
-    const lineStyle = new Style({
-      stroke: new Stroke({
-        color: strokeColor,
-        width: strokeWidth,
+    return [
+      new Style({
+        stroke: new Stroke({
+          color: this.getCasingColor(),
+          width: casingWidth,
+        }),
+        zIndex: isSelected ? 10 : 1,
       }),
-      text: new Text({
-        text: String(rowCode),
-        font: 'bold 12px sans-serif',
-        fill: new Fill({ color: isSelected ? '#92400e' : '#334155' }),
-        stroke: new Stroke({ color: '#ffffff', width: 2 }),
-        offsetY: -10,
+      new Style({
+        stroke: new Stroke({
+          color: strokeColor,
+          width: strokeWidth,
+        }),
+        text: labelText,
+        zIndex: isSelected ? 11 : 2,
       }),
-    });
-
-    return [lineStyle];
+    ];
   }
 
   /**
-   * Styles the active draft LineString feature with vertex handles.
+   * Styles the active draft LineString feature with fuchsia draft stroke, dual-stroke casing, and vertex handles.
    *
    * @param {FeatureLike} feature - OpenLayers feature representing the active draft row.
    * @returns {Style[]} Array of OpenLayers styles for the active draft.
@@ -691,8 +737,14 @@ export class PlantingRowLineController {
     const styles: Style[] = [
       new Style({
         stroke: new Stroke({
-          color: '#15803d',
-          width: 3,
+          color: this.getCasingColor(),
+          width: 6,
+        }),
+      }),
+      new Style({
+        stroke: new Stroke({
+          color: '#d946ef',
+          width: 3.5,
         }),
       }),
     ];
@@ -705,7 +757,7 @@ export class PlantingRowLineController {
             geometry: new Point(pt),
             image: new CircleStyle({
               radius: 5,
-              fill: new Fill({ color: '#15803d' }),
+              fill: new Fill({ color: '#d946ef' }),
               stroke: new Stroke({ color: '#ffffff', width: 2 }),
             }),
           }),
@@ -717,14 +769,15 @@ export class PlantingRowLineController {
   }
 
   /**
-   * Styles a far plant position point overlay feature.
+   * Styles a far plant position point overlay feature with distance formatted to two decimal places.
    *
    * @param {FeatureLike} feature - OpenLayers feature representing a far plant position.
    * @returns {Style[]} Array of OpenLayers styles for the far position point.
    */
   private styleFarPositionFeature(feature: FeatureLike): Style[] {
     const distanceMeters = feature.get('distanceMeters');
-    const distanceText = typeof distanceMeters === 'number' ? `${distanceMeters.toFixed(4)} m` : '';
+    const distanceText = typeof distanceMeters === 'number' ? `${distanceMeters.toFixed(2)} m` : '';
+    const isDarkOrSat = this.surface === 'satellite' || this.surface === 'dark';
 
     return [
       new Style({
@@ -735,9 +788,12 @@ export class PlantingRowLineController {
         }),
         text: new Text({
           text: distanceText,
-          font: 'bold 11px sans-serif',
-          fill: new Fill({ color: '#b91c1c' }),
-          stroke: new Stroke({ color: '#ffffff', width: 2 }),
+          font: 'bold 11px Inter, sans-serif',
+          fill: new Fill({ color: isDarkOrSat ? '#fecaca' : '#b91c1c' }),
+          stroke: new Stroke({
+            color: isDarkOrSat ? 'rgba(15, 23, 42, 0.9)' : '#ffffff',
+            width: 3,
+          }),
           offsetY: -12,
         }),
       }),

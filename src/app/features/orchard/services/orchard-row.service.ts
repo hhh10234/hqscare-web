@@ -1525,8 +1525,7 @@ export class OrchardRowService implements OnDestroy {
       dto.id.length > 0 &&
       (!expectedRowId || dto.id === expectedRowId) &&
       dto.zoneId === expectedZoneId &&
-      typeof dto.rowCode === 'string' &&
-      dto.rowCode.length > 0 &&
+      (dto.rowCode === undefined || dto.rowCode === null || typeof dto.rowCode === 'string') &&
       typeof dto.rowName === 'string' &&
       dto.rowName.length > 0 &&
       typeof dto.rowVersion === 'string' &&

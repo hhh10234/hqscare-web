@@ -158,8 +158,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
     );
 
     expect(createBoundaryBtn).toBeTruthy();
-    expect(createBoundaryBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(createBoundaryBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(createBoundaryBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(createBoundaryBtn.classList.contains('min-w-[49px]')).toBe(false);
     expect(createBoundaryBtn.textContent?.trim()).toContain('Tạo ranh giới');
 
     expect(editBtn).toBeNull();
@@ -187,8 +187,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
 
     expect(createBoundaryBtn).toBeNull();
     expect(editBtn).toBeTruthy();
-    expect(editBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(editBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(editBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(editBtn.classList.contains('min-w-[49px]')).toBe(false);
     expect(editBtn.textContent?.trim()).toContain('Chỉnh sửa ranh giới');
 
     editBtn.click();
@@ -349,7 +349,7 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
     );
   });
 
-  it('AC-W07 touch target regression: should apply min-h-[49px] min-w-[49px] to all presenter interactive buttons across view, edit, and recovery states', () => {
+  it('Issue #64 compact presenter sizing: should omit 49px touch-target overrides from panel action buttons across view, edit, and recovery states', () => {
     // 1. View mode - unconfigured: create boundary button
     hostComponent.isConfigured.set(false);
     hostComponent.isEditing.set(false);
@@ -359,8 +359,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
       '[data-testid="boundary-create-boundary-btn"]',
     );
     expect(createBoundaryBtn).toBeTruthy();
-    expect(createBoundaryBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(createBoundaryBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(createBoundaryBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(createBoundaryBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     // 2. View mode - configured: edit button
     hostComponent.isConfigured.set(true);
@@ -371,8 +371,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
       '[data-testid="boundary-start-edit-btn"]',
     );
     expect(editBtn).toBeTruthy();
-    expect(editBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(editBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(editBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(editBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     // 3. Edit mode: cancel and save buttons
     hostComponent.isEditing.set(true);
@@ -384,11 +384,11 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
     );
     const saveBtn = hostFixture.nativeElement.querySelector('[data-testid="boundary-save-btn"]');
     expect(cancelBtn).toBeTruthy();
-    expect(cancelBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(cancelBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(cancelBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(cancelBtn.classList.contains('min-w-[49px]')).toBe(false);
     expect(saveBtn).toBeTruthy();
-    expect(saveBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(saveBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(saveBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(saveBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     // 4. Conflict state reload button
     hostComponent.saveState.set('CONFLICT_409');
@@ -398,8 +398,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
       'p-message[severity="warn"] button',
     );
     expect(conflictReloadBtn).toBeTruthy();
-    expect(conflictReloadBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(conflictReloadBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(conflictReloadBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(conflictReloadBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     // 5. Unknown outcome state reload button
     hostComponent.saveState.set('UNKNOWN_OUTCOME_LOCKED');
@@ -409,8 +409,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
       'p-message[severity="error"] button',
     );
     expect(unknownReloadBtn).toBeTruthy();
-    expect(unknownReloadBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(unknownReloadBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(unknownReloadBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(unknownReloadBtn.classList.contains('min-w-[49px]')).toBe(false);
   });
 
   it('should display Create Zone button when configured, hasNoZones is true, and emit createZone', () => {
@@ -425,8 +425,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
       '[data-testid="boundary-create-zone-btn"]',
     );
     expect(createBtn).toBeTruthy();
-    expect(createBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(createBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(createBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(createBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     createBtn.click();
     hostFixture.detectChanges();
@@ -444,8 +444,8 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
 
     const addBtn = hostFixture.nativeElement.querySelector('[data-testid="boundary-add-zone-btn"]');
     expect(addBtn).toBeTruthy();
-    expect(addBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(addBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(addBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(addBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     addBtn.click();
     hostFixture.detectChanges();
@@ -530,5 +530,83 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
       '[data-testid="boundary-validation-error"]',
     );
     expect(errorEl).toBeTruthy();
+  });
+
+  it('retains full label without collapsing to p-button-icon-only while saving', () => {
+    hostComponent.isEditing.set(true);
+    hostComponent.canSave.set(true);
+    hostComponent.isSaving.set(true);
+    hostFixture.detectChanges();
+
+    const saveBtn = hostFixture.nativeElement.querySelector('[data-testid="boundary-save-btn"]');
+    expect(saveBtn instanceof HTMLButtonElement).toBe(true);
+    expect(saveBtn?.classList.contains('p-button-loading')).toBe(true);
+    expect(saveBtn?.classList.contains('p-button-icon-only')).toBe(false);
+    const labelEl = saveBtn?.querySelector('.p-button-label');
+    expect(labelEl?.textContent?.trim()).toBe(viCatalog['Save Boundary']);
+  });
+
+  it('r14: updates statusBadge in real time across create, edit, dirty, invalid geometry, saving, conflict, unknown outcome, and configured states', () => {
+    const readTag = () => {
+      const tag = hostFixture.nativeElement.querySelector('[data-testid="boundary-status-tag"]');
+      return {
+        text: tag?.textContent?.trim(),
+        classes: tag?.classList,
+      };
+    };
+
+    hostComponent.isConfigured.set(false);
+    hostComponent.isEditing.set(false);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Not Configured']);
+    expect(readTag().classes?.contains('p-tag-warn')).toBe(true);
+
+    hostComponent.isEditing.set(true);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Creating']);
+    expect(readTag().classes?.contains('p-tag-info')).toBe(true);
+
+    hostComponent.isDirty.set(true);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Unsaved changes']);
+    expect(readTag().classes?.contains('p-tag-warn')).toBe(true);
+
+    hostComponent.validation.set({
+      isValid: false,
+      errors: ['Polygon coordinates must contain at least one exterior linear ring.'],
+      warnings: [],
+    });
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Invalid geometry']);
+    expect(readTag().classes?.contains('p-tag-danger')).toBe(true);
+
+    hostComponent.validation.set({ isValid: true, errors: [], warnings: [] });
+    hostComponent.isSaving.set(true);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Saving...']);
+    expect(readTag().classes?.contains('p-tag-info')).toBe(true);
+
+    hostComponent.isSaving.set(false);
+    hostComponent.saveState.set('CONFLICT_409');
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Data Version Conflict']);
+    expect(readTag().classes?.contains('p-tag-warn')).toBe(true);
+
+    hostComponent.saveState.set('UNKNOWN_OUTCOME_LOCKED');
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Server Connection Lost']);
+    expect(readTag().classes?.contains('p-tag-danger')).toBe(true);
+
+    hostComponent.saveState.set('IDLE');
+    hostComponent.isDirty.set(false);
+    hostComponent.isConfigured.set(true);
+    hostComponent.isEditing.set(true);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Editing']);
+
+    hostComponent.isEditing.set(false);
+    hostFixture.detectChanges();
+    expect(readTag().text).toBe(viCatalog['Configured']);
+    expect(readTag().classes?.contains('p-tag-success')).toBe(true);
   });
 });
