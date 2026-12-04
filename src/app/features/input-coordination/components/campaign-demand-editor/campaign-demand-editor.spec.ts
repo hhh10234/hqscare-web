@@ -133,6 +133,21 @@ describe('CampaignDemandEditor command lifecycle', () => {
     expect(v.form.controls.quantity.value).toBe('1,25');
     expect(demands.find).toHaveBeenCalledWith('campaign', 'item', 'orchard', expect.any(Function));
   });
+  it('does not submit an existing demand until the owner explicitly chooses an action', async () => {
+    await fixture.whenStable();
+    const v = fixture.componentInstance.t;
+    v.form.setValue({ quantity: '2', reason: 'Reviewed change' });
+    await v.submit();
+    expect(demands.register).not.toHaveBeenCalled();
+    expect(demands.update).not.toHaveBeenCalled();
+    expect(demands.withdraw).not.toHaveBeenCalled();
+    expect(v.state()).toBe('idle');
+    expect(v.failure()).toBeNull();
+    expect(v.form.getRawValue()).toEqual({ quantity: '2', reason: 'Reviewed change' });
+    v.choose(false);
+    await v.submit();
+    expect(demands.update).toHaveBeenCalledOnce();
+  });
   it.each(['register', 'restore', 'update', 'withdraw'])(
     'blocks %s before the fresh server registration start',
     async (action) => {
@@ -140,7 +155,7 @@ describe('CampaignDemandEditor command lifecycle', () => {
       await fixture.whenStable();
       const v = fixture.componentInstance.t;
       v.form.setValue({ quantity: '2', reason: 'Reviewed change' });
-      if (action === 'withdraw') v.choose(true);
+      if (action === 'update' || action === 'withdraw') v.choose(action === 'withdraw');
       v.campaign.set({ ...campaign, registrationStartDate: '2026-11-13' });
       expect(v.eligible()).toBe(false);
       expect(v.blocked()).toBe(true);
@@ -153,6 +168,7 @@ describe('CampaignDemandEditor command lifecycle', () => {
   it('preserves the draft on RegistrationNotStarted and refreshes context through explicit comparison', async () => {
     await fixture.whenStable();
     const v = fixture.componentInstance.t;
+    v.choose(false);
     v.form.setValue({ quantity: '2', reason: 'Reviewed change' });
     demands.update.mockRejectedValueOnce(
       new HttpErrorResponse({
@@ -172,6 +188,7 @@ describe('CampaignDemandEditor command lifecycle', () => {
   it('updates with the demand token and trimmed reason, then reloads reads', async () => {
     await fixture.whenStable();
     const v = fixture.componentInstance.t;
+    v.choose(false);
     v.form.setValue({ quantity: '2,5', reason: ' Changed ' });
     await v.submit();
     expect(demands.update).toHaveBeenCalledWith(
@@ -218,6 +235,7 @@ describe('CampaignDemandEditor command lifecycle', () => {
     async (quantity) => {
       await fixture.whenStable();
       const v = fixture.componentInstance.t;
+      v.choose(false);
       v.form.setValue({ quantity, reason: 'Reason' });
       await v.submit();
       expect(demands.update).not.toHaveBeenCalled();
@@ -227,6 +245,7 @@ describe('CampaignDemandEditor command lifecycle', () => {
   it('requires a reason for edits and blocks inactive orchards', async () => {
     await fixture.whenStable();
     const v = fixture.componentInstance.t;
+    v.choose(false);
     await v.submit();
     expect(demands.update).not.toHaveBeenCalled();
     expect(v.failure()?.key).toContain('reason');
@@ -239,6 +258,7 @@ describe('CampaignDemandEditor command lifecycle', () => {
   it('keeps draft and original version on conflict and uses a new token only after explicit acceptance', async () => {
     await fixture.whenStable();
     const v = fixture.componentInstance.t;
+    v.choose(false);
     v.form.setValue({ quantity: '3', reason: 'Reason' });
     v.form.markAsDirty();
     demands.update.mockRejectedValueOnce(
@@ -255,6 +275,9 @@ describe('CampaignDemandEditor command lifecycle', () => {
     expect(demands.update).toHaveBeenCalledTimes(1);
     v.accept();
     await v.submit();
+    expect(demands.update).toHaveBeenCalledTimes(1);
+    v.choose(false);
+    await v.submit();
     expect(demands.update).toHaveBeenLastCalledWith(
       'campaign',
       'demand',
@@ -265,6 +288,7 @@ describe('CampaignDemandEditor command lifecycle', () => {
   it('does not replace a disappeared demand with an unrelated token', async () => {
     await fixture.whenStable();
     const v = fixture.componentInstance.t;
+    v.choose(false);
     v.form.setValue({ quantity: '3', reason: 'Reason' });
     demands.update.mockRejectedValue(new HttpErrorResponse({ status: 409 }));
     await v.submit();
@@ -280,6 +304,7 @@ describe('CampaignDemandEditor command lifecycle', () => {
   it('never resends a saved write after a refresh failure', async () => {
     await fixture.whenStable();
     const v = fixture.componentInstance.t;
+    v.choose(false);
     v.form.setValue({ quantity: '3', reason: 'Reason' });
     demands.find.mockRejectedValueOnce(new Error('Offline'));
     await v.submit();
@@ -293,6 +318,7 @@ describe('CampaignDemandEditor command lifecycle', () => {
   it('blocks repeated writes when outcome is unknown and reconciles by reads only', async () => {
     await fixture.whenStable();
     const v = fixture.componentInstance.t;
+    v.choose(false);
     v.form.setValue({ quantity: '3', reason: 'Reason' });
     demands.update.mockRejectedValue(new HttpErrorResponse({ status: 0 }));
     await v.submit();
@@ -331,6 +357,7 @@ describe('CampaignDemandEditor command lifecycle', () => {
   it('suppresses old-session results while a write is pending', async () => {
     await fixture.whenStable();
     const v = fixture.componentInstance.t;
+    v.choose(false);
     v.form.setValue({ quantity: '3', reason: 'Reason' });
     /** Resolves the pending test operation when its controlled response is released. */
     let resolve: () => void = () => undefined;
@@ -351,6 +378,7 @@ describe('CampaignDemandEditor command lifecycle', () => {
   it('rechecks command notification ownership before and after read settlement', async () => {
     await fixture.whenStable();
     const v = fixture.componentInstance.t;
+    v.choose(false);
     expect(v.quantityError()).toBeNull();
     v.failure.set({
       key: 'Invalid',
@@ -362,6 +390,7 @@ describe('CampaignDemandEditor command lifecycle', () => {
     expect(v.quantityError()).toBe('Invalid quantity');
     v.form.setValue({ quantity: '3', reason: 'Reason' });
     await v.submit();
+    expect(demands.update).toHaveBeenCalledOnce();
     for (const call of campaigns.detail.mock.calls) expect(call[1]()).toBe(true);
     for (const call of demands.find.mock.calls) expect(call[3]()).toBe(true);
     await v.compare();
