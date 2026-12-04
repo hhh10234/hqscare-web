@@ -29,7 +29,7 @@ describe('CropSeasonList', () => {
   let pageSize: ReturnType<typeof signal<12 | 25 | 50>>;
   let zoneFilter: ReturnType<typeof signal<string | null>>;
   let varietyFilter: ReturnType<typeof signal<string | null>>;
-  let statusFilter: ReturnType<typeof signal<CropSeasonStatus>>;
+  let statusFilter: ReturnType<typeof signal<CropSeasonStatus | null>>;
   let loading: ReturnType<typeof signal<boolean>>;
   let loadError: ReturnType<typeof signal<CropSeasonFailure | null>>;
   let zones: ReturnType<typeof signal<LookupCollectionState<ZoneLookupOption>>>;
@@ -61,7 +61,7 @@ describe('CropSeasonList', () => {
     pageSize = signal<12 | 25 | 50>(12);
     zoneFilter = signal<string | null>(null);
     varietyFilter = signal<string | null>(null);
-    statusFilter = signal<CropSeasonStatus>(null);
+    statusFilter = signal<CropSeasonStatus | null>(null);
     loading = signal(false);
     loadError = signal<CropSeasonFailure | null>(null);
     zones = signal<LookupCollectionState<ZoneLookupOption>>({

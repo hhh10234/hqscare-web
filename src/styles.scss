@@ -115,3 +115,24 @@
     outline-offset: 1px;
   }
 }
+
+/* Keep PrimeNG tooltip labels horizontal instead of collapsing near narrow/overflow containers */
+.p-tooltip .p-tooltip-text {
+  width: max-content;
+  max-width: min(18rem, 85vw);
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+/* Prevent PrimeNG loading buttons from flex-shrinking due to overflow: hidden and align spinner icons */
+.p-button.p-button-loading:not(.p-button-fluid) {
+  flex-shrink: 0;
+}
+
+.p-button .p-button-loading-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  flex-shrink: 0;
+}

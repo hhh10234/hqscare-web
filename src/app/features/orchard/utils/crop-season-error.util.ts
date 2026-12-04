@@ -25,6 +25,18 @@ const ROOT_FIELD_CANONICAL_NAMES: Readonly<Record<string, string>> = {
   rowversion: 'rowVersion',
   onetimedates: 'oneTimeDates',
   expectedreviewdates: 'expectedReviewDates',
+  careactionid: 'careActionId',
+  adjustedrule: 'adjustedRule',
+  reason: 'reason',
+  effectivedate: 'effectiveDate',
+  newcycleintervaldays: 'newCycleIntervalDays',
+  newonetimedate: 'newOneTimeDate',
+  reviewdate: 'reviewDate',
+  fieldobservations: 'fieldObservations',
+  observations: 'fieldObservations',
+  decision: 'decision',
+  nextreviewdate: 'nextReviewDate',
+  nextstageonetimedates: 'nextStageOneTimeDates',
 };
 
 const FORM_INPUT_FIELDS = new Set<string>([
@@ -35,6 +47,16 @@ const FORM_INPUT_FIELDS = new Set<string>([
   'seasonName',
   'startDate',
   'endDate',
+  'careActionId',
+  'adjustedRule',
+  'reason',
+  'effectiveDate',
+  'newCycleIntervalDays',
+  'newOneTimeDate',
+  'reviewDate',
+  'fieldObservations',
+  'decision',
+  'nextReviewDate',
 ]);
 
 /**
@@ -102,15 +124,16 @@ function buildCanonicalIdLookup(keys: readonly string[] | undefined): Map<string
 
 /**
  * Extracts a dictionary key from a dot or bracket-notation ASP.NET Core validation path
- * such as `oneTimeDates.<uuid>`, `oneTimeDates['<uuid>']`, or `expectedReviewDates["<uuid>"]`.
+ * such as `oneTimeDates.<uuid>`, `oneTimeDates['<uuid>']`, `expectedReviewDates["<uuid>"]`,
+ * or `nextStageOneTimeDates.<uuid>`.
  *
  * @param path - Stripped relative validation field path.
- * @param prefix - Expected dictionary property prefix (`oneTimeDates` or `expectedReviewDates`).
+ * @param prefix - Expected dictionary property prefix.
  * @returns {string | null} Extracted inner key or null if path does not match.
  */
 function extractDictionaryKey(
   path: string,
-  prefix: 'oneTimeDates' | 'expectedReviewDates',
+  prefix: 'oneTimeDates' | 'expectedReviewDates' | 'nextStageOneTimeDates',
 ): string | null {
   const pattern = new RegExp(
     `^${prefix}(?:\\.([0-9a-fA-F-]+)|\\[['"]?([0-9a-fA-F-]+)['"]?\\])$`,
@@ -124,11 +147,12 @@ function extractDictionaryKey(
 }
 
 /**
- * Classifies and maps any HTTP error from crop season or production summary endpoints
- * into structured UI failure metadata without leaking raw server strings.
+ * Classifies and maps any HTTP error from crop season, care plan adjustment (`UC-049`),
+ * stage review (`UC-050`), or production summary endpoints into structured UI failure metadata
+ * without leaking raw server strings.
  *
  * @param err - Raw error thrown by Angular HttpClient or HTTP error interceptor.
- * @param options - Optional known dictionary IDs for attributing `oneTimeDates` / `expectedReviewDates` errors.
+ * @param options - Optional known dictionary IDs for attributing `oneTimeDates` / `expectedReviewDates` / `nextStageOneTimeDates`.
  * @returns {CropSeasonFailure} Normalized failure payload ready for view state binding.
  */
 export function parseCropSeasonError(
@@ -146,6 +170,7 @@ export function parseCropSeasonError(
       fieldErrors: {},
       oneTimeDateErrors: {},
       expectedReviewDateErrors: {},
+      nextStageOneTimeDateErrors: {},
       unmappedErrors: [],
       uncertain: false,
     };
@@ -156,7 +181,158 @@ export function parseCropSeasonError(
   const fieldErrors: Record<string, string> = {};
   const oneTimeDateErrors: Record<string, string> = {};
   const expectedReviewDateErrors: Record<string, string> = {};
+  const nextStageOneTimeDateErrors: Record<string, string> = {};
   const unmappedErrors: string[] = [];
+
+  if (errorCode === API_ERROR_CODES.CropSeason_CarePlanReadLimitExceeded) {
+    return {
+      kind: 'readLimitExceeded',
+      messageKey: resolveSafeErrorCodeMessage(errorCode, parsed.status),
+      errorCode,
+      traceId,
+      fieldErrors,
+      oneTimeDateErrors,
+      expectedReviewDateErrors,
+      nextStageOneTimeDateErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
+
+  if (errorCode === API_ERROR_CODES.CropSeason_NoCarePlan) {
+    return {
+      kind: 'noCarePlan',
+      messageKey: resolveSafeErrorCodeMessage(errorCode, parsed.status),
+      errorCode,
+      traceId,
+      fieldErrors,
+      oneTimeDateErrors,
+      expectedReviewDateErrors,
+      nextStageOneTimeDateErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
+
+  if (errorCode === API_ERROR_CODES.CropSeason_BackdatedAdjustmentConflict) {
+    return {
+      kind: 'backdatedAdjustmentConflict',
+      messageKey: resolveSafeErrorCodeMessage(errorCode, parsed.status),
+      errorCode,
+      traceId,
+      fieldErrors: { effectiveDate: resolveSafeErrorCodeMessage(errorCode, parsed.status) },
+      oneTimeDateErrors,
+      expectedReviewDateErrors,
+      nextStageOneTimeDateErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
+
+  if (errorCode === API_ERROR_CODES.CropSeason_AdjustmentChainBlocked) {
+    return {
+      kind: 'adjustmentChainBlocked',
+      messageKey: resolveSafeErrorCodeMessage(errorCode, parsed.status),
+      errorCode,
+      traceId,
+      fieldErrors,
+      oneTimeDateErrors,
+      expectedReviewDateErrors,
+      nextStageOneTimeDateErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
+
+  if (errorCode === API_ERROR_CODES.CropSeason_AdjustmentBacklogPending) {
+    return {
+      kind: 'adjustmentBacklogPending',
+      messageKey: resolveSafeErrorCodeMessage(errorCode, parsed.status),
+      errorCode,
+      traceId,
+      fieldErrors,
+      oneTimeDateErrors,
+      expectedReviewDateErrors,
+      nextStageOneTimeDateErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
+
+  if (errorCode === API_ERROR_CODES.CropSeason_AdjustmentOrderViolation) {
+    return {
+      kind: 'adjustmentOrderViolation',
+      messageKey: resolveSafeErrorCodeMessage(errorCode, parsed.status),
+      errorCode,
+      traceId,
+      fieldErrors,
+      oneTimeDateErrors,
+      expectedReviewDateErrors,
+      nextStageOneTimeDateErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
+
+  if (errorCode === API_ERROR_CODES.CropSeason_InvalidAdjustmentStatusTransition) {
+    return {
+      kind: 'invalidAdjustmentStatusTransition',
+      messageKey: resolveSafeErrorCodeMessage(errorCode, parsed.status),
+      errorCode,
+      traceId,
+      fieldErrors,
+      oneTimeDateErrors,
+      expectedReviewDateErrors,
+      nextStageOneTimeDateErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
+
+  if (errorCode === API_ERROR_CODES.CropSeason_UnfinishedTasksRemain) {
+    return {
+      kind: 'unfinishedTasksRemain',
+      messageKey: resolveSafeErrorCodeMessage(errorCode, parsed.status),
+      errorCode,
+      traceId,
+      fieldErrors,
+      oneTimeDateErrors,
+      expectedReviewDateErrors,
+      nextStageOneTimeDateErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
+
+  if (errorCode === API_ERROR_CODES.CropSeason_InvalidStageTransition) {
+    return {
+      kind: 'invalidStageTransition',
+      messageKey: resolveSafeErrorCodeMessage(errorCode, parsed.status),
+      errorCode,
+      traceId,
+      fieldErrors,
+      oneTimeDateErrors,
+      expectedReviewDateErrors,
+      nextStageOneTimeDateErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
+
+  if (errorCode === API_ERROR_CODES.CropSeason_OneTimeExpectedDateRequired) {
+    return {
+      kind: 'oneTimeExpectedDateRequired',
+      messageKey: resolveSafeErrorCodeMessage(errorCode, parsed.status),
+      errorCode,
+      traceId,
+      fieldErrors,
+      oneTimeDateErrors,
+      expectedReviewDateErrors,
+      nextStageOneTimeDateErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
 
   if (errorCode === API_ERROR_CODES.CropSeason_ActiveSeasonAlreadyExists) {
     return {
@@ -340,6 +516,19 @@ export function parseCropSeasonError(
       continue;
     }
 
+    const nextStageOneTimeKey = extractDictionaryKey(path, 'nextStageOneTimeDates');
+    if (nextStageOneTimeKey !== null) {
+      const canonical = careActionMap.get(nextStageOneTimeKey.toLowerCase());
+      if (canonical) {
+        if (!Object.prototype.hasOwnProperty.call(nextStageOneTimeDateErrors, canonical)) {
+          nextStageOneTimeDateErrors[canonical] = resolvedKey;
+        }
+      } else if (!unmappedErrors.includes(resolvedKey)) {
+        unmappedErrors.push(resolvedKey);
+      }
+      continue;
+    }
+
     const canonicalRoot = ROOT_FIELD_CANONICAL_NAMES[path.toLowerCase()];
     if (canonicalRoot && FORM_INPUT_FIELDS.has(canonicalRoot)) {
       if (!Object.prototype.hasOwnProperty.call(fieldErrors, canonicalRoot)) {
@@ -375,6 +564,41 @@ export function parseCropSeasonError(
     !fieldErrors['varietyId']
   ) {
     fieldErrors['varietyId'] = resolveSafeErrorCodeMessage(errorCode, parsed.status);
+  } else if (
+    errorCode === API_ERROR_CODES.CropSeason_AdjustmentAlreadyExistsForDate &&
+    !fieldErrors['effectiveDate']
+  ) {
+    fieldErrors['effectiveDate'] = resolveSafeErrorCodeMessage(errorCode, parsed.status);
+  } else if (
+    (errorCode === API_ERROR_CODES.CropSeason_NewCycleIntervalDays_Positive ||
+      errorCode === API_ERROR_CODES.CropSeason_InvalidCycleIntervalDays) &&
+    !fieldErrors['newCycleIntervalDays']
+  ) {
+    fieldErrors['newCycleIntervalDays'] = resolveSafeErrorCodeMessage(errorCode, parsed.status);
+  } else if (
+    errorCode === API_ERROR_CODES.CropSeason_NewOneTimeDate_InvalidValue &&
+    !fieldErrors['newOneTimeDate']
+  ) {
+    fieldErrors['newOneTimeDate'] = resolveSafeErrorCodeMessage(errorCode, parsed.status);
+  } else if (
+    (errorCode === API_ERROR_CODES.CropSeason_AdjustmentReasonRequired ||
+      errorCode === API_ERROR_CODES.CropSeason_ReviewReason_Required ||
+      errorCode === API_ERROR_CODES.CropSeason_ReviewReason_TooLong) &&
+    !fieldErrors['reason']
+  ) {
+    fieldErrors['reason'] = resolveSafeErrorCodeMessage(errorCode, parsed.status);
+  } else if (
+    (errorCode === API_ERROR_CODES.CropSeason_NextReviewDate_Required ||
+      errorCode === API_ERROR_CODES.CropSeason_NextReviewDate_Invalid ||
+      errorCode === API_ERROR_CODES.CropSeason_KeepReviewRequiresReasonAndNextDate) &&
+    !fieldErrors['nextReviewDate']
+  ) {
+    fieldErrors['nextReviewDate'] = resolveSafeErrorCodeMessage(errorCode, parsed.status);
+  } else if (
+    errorCode === API_ERROR_CODES.CropSeason_ObservationsRequired &&
+    !fieldErrors['fieldObservations']
+  ) {
+    fieldErrors['fieldObservations'] = resolveSafeErrorCodeMessage(errorCode, parsed.status);
   }
 
   const isValidation =
@@ -383,6 +607,7 @@ export function parseCropSeasonError(
     Object.keys(fieldErrors).length > 0 ||
     Object.keys(oneTimeDateErrors).length > 0 ||
     Object.keys(expectedReviewDateErrors).length > 0 ||
+    Object.keys(nextStageOneTimeDateErrors).length > 0 ||
     unmappedErrors.length > 0;
 
   if (isValidation) {
@@ -401,6 +626,7 @@ export function parseCropSeasonError(
       fieldErrors,
       oneTimeDateErrors,
       expectedReviewDateErrors,
+      nextStageOneTimeDateErrors,
       unmappedErrors,
       uncertain: false,
     };
@@ -414,6 +640,7 @@ export function parseCropSeasonError(
     fieldErrors,
     oneTimeDateErrors,
     expectedReviewDateErrors,
+    nextStageOneTimeDateErrors,
     unmappedErrors,
     uncertain: parsed.status === 0 || parsed.status >= 500,
   };

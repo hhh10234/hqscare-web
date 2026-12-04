@@ -5,6 +5,27 @@ import { API_ERROR_CODES } from '../api-error-codes';
  */
 
 /**
+ * Bounded constants for the 14 OpenAPI-documented `CareTask.PhotoAttachment.*` wire error codes
+ * awaiting catalog export in `x-error-catalog` (`openapi/openapi.json`).
+ */
+export const CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES = {
+  AnimatedImagesNotAllowed: 'CareTask.PhotoAttachment.AnimatedImagesNotAllowed',
+  DecodeFailed: 'CareTask.PhotoAttachment.DecodeFailed',
+  DecodeTimeout: 'CareTask.PhotoAttachment.DecodeTimeout',
+  DimensionsExceeded: 'CareTask.PhotoAttachment.DimensionsExceeded',
+  IdempotencyKeyPayloadMismatch: 'CareTask.PhotoAttachment.IdempotencyKeyPayloadMismatch',
+  InvalidAttachment: 'CareTask.PhotoAttachment.InvalidAttachment',
+  InvalidBinaryFormat: 'CareTask.PhotoAttachment.InvalidBinaryFormat',
+  InvalidImageEnvelope: 'CareTask.PhotoAttachment.InvalidImageEnvelope',
+  LeaseExpired: 'CareTask.PhotoAttachment.LeaseExpired',
+  LeaseFencedOut: 'CareTask.PhotoAttachment.LeaseFencedOut',
+  ReusedHistoricPhoto: 'CareTask.PhotoAttachment.ReusedHistoricPhoto',
+  StagingQuotaExceeded: 'CareTask.PhotoAttachment.StagingQuotaExceeded',
+  UnexpectedMultipartSection: 'CareTask.PhotoAttachment.UnexpectedMultipartSection',
+  UploadInProgress: 'CareTask.PhotoAttachment.UploadInProgress',
+} as const;
+
+/**
  * Partial mapping from backend error codes to standard English text translation keys.
  */
 export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
@@ -333,6 +354,154 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   'Common.InvalidJsonFormat': 'Invalid JSON format.',
   'Common.InvalidInputType': 'Invalid input type.',
   'Common.InvalidInput': 'Invalid input data.',
+  // CareTask & Worker Portal shared execution/upload error codes (`UC-056`, `UC-059`..`UC-062`).
+  [API_ERROR_CODES.CareTask_NotFound]: 'Care task was not found.',
+  [API_ERROR_CODES.CareTask_InvalidStatusTransition]:
+    'This operation is not allowed in the current care task status.',
+  [API_ERROR_CODES.CareTask_RowVersion_Invalid]:
+    'Care task version token is invalid. Reload the latest data.',
+  [API_ERROR_CODES.CareTask_RowVersion_InvalidFormat]:
+    'Care task version token is invalid. Reload the latest data.',
+  [API_ERROR_CODES.CareTask_RowVersion_Required]:
+    'Care task version token is required. Reload the latest data.',
+  [API_ERROR_CODES.CareTask_FileSource_Required]: 'Select a valid image file to upload.',
+  [API_ERROR_CODES.CareTask_CompletionNotes_MaxLength]:
+    'Completion notes must not exceed 500 characters.',
+  [API_ERROR_CODES.CareTask_CompletionReportRequired]:
+    'A completion report with photo evidence is required.',
+  [API_ERROR_CODES.CareTask_PhotoAttachmentIds_Required]:
+    'Upload at least one completion photo (maximum 10).',
+  [API_ERROR_CODES.CareTask_PhotoAttachmentIds_ExceedsLimit]:
+    'You can attach at most 10 completion photos.',
+  [API_ERROR_CODES.Worker_NotFound]: 'The selected worker was not found in this orchard.',
+  // All 48 cataloged `WorkerPortal.*` error codes.
+  [API_ERROR_CODES.WorkerPortal_AdmissionReceiptId_Required]: 'Admission receipt ID is required.',
+  [API_ERROR_CODES.WorkerPortal_AdmissionReceiptId_TooLong]:
+    'Admission receipt ID must not exceed 128 characters.',
+  [API_ERROR_CODES.WorkerPortal_AdmissionReceiptUnavailable]:
+    'This admission receipt ID is invalid, expired, or no longer available.',
+  [API_ERROR_CODES.WorkerPortal_AdmissionRequiresExplicitRejoin]:
+    'Your previous join attempt requires an explicit rejoin request.',
+  [API_ERROR_CODES.WorkerPortal_AdmissionSeatBusy]:
+    'The owner-reserved admission seat is currently occupied.',
+  [API_ERROR_CODES.WorkerPortal_Body_NotAllowed]: 'This request must not include a request body.',
+  [API_ERROR_CODES.WorkerPortal_CommitAmbiguous]:
+    'The server commit outcome is ambiguous. Refresh the task and rejoin queue before retrying.',
+  [API_ERROR_CODES.WorkerPortal_CompletionRecordNotFound]:
+    'No completion report was found for this task.',
+  [API_ERROR_CODES.WorkerPortal_CompletionTextField_Invalid]:
+    'Selected completion text field is invalid.',
+  [API_ERROR_CODES.WorkerPortal_CoordinationUnavailable]:
+    'Worker portal coordination lock timed out. No changes were saved; try again.',
+  [API_ERROR_CODES.WorkerPortal_CredentialRejected]:
+    'Your worker session is invalid or has expired. Open the invitation link again.',
+  [API_ERROR_CODES.WorkerPortal_DuplicateField]: 'Duplicate field detected in the request.',
+  [API_ERROR_CODES.WorkerPortal_HistoryOrdinal_Invalid]:
+    'Completion history entry index is invalid.',
+  [API_ERROR_CODES.WorkerPortal_HistoryRowVersion_InvalidFormat]:
+    'Completion history version token is invalid. Refresh and try again.',
+  [API_ERROR_CODES.WorkerPortal_HistoryRowVersion_Required]:
+    'Completion history version token is required. Refresh and try again.',
+  [API_ERROR_CODES.WorkerPortal_InvitationNotFound]:
+    'No active worker invitation exists for this care task.',
+  [API_ERROR_CODES.WorkerPortal_InvitationRejected]:
+    'This worker invitation link is invalid, revoked, or no longer active.',
+  [API_ERROR_CODES.WorkerPortal_IssueFlag_Invalid]: 'Select a valid issue flag.',
+  [API_ERROR_CODES.WorkerPortal_IssueFlag_Required]: 'Issue flag is required.',
+  [API_ERROR_CODES.WorkerPortal_JoinIntentMismatch]:
+    'Your name or phone number does not match your earlier join attempt. Open a new invitation link.',
+  [API_ERROR_CODES.WorkerPortal_Name_MaxLength]: 'Worker name must not exceed 100 characters.',
+  [API_ERROR_CODES.WorkerPortal_Name_Required]: 'Worker name is required.',
+  [API_ERROR_CODES.WorkerPortal_Note_MaxLength]: 'Progress note must not exceed 1000 characters.',
+  [API_ERROR_CODES.WorkerPortal_Note_Required]: 'Progress note is required.',
+  [API_ERROR_CODES.WorkerPortal_Page_WindowExceeded]:
+    'Requested page offset exceeds the maximum pagination window.',
+  [API_ERROR_CODES.WorkerPortal_PageNumber_OutOfRange]: 'Page number is out of range.',
+  [API_ERROR_CODES.WorkerPortal_PageSize_OutOfRange]: 'Page size must be between 1 and 100.',
+  [API_ERROR_CODES.WorkerPortal_PhoneNumber_MaxLength]:
+    'Phone number must not exceed 20 characters.',
+  [API_ERROR_CODES.WorkerPortal_PhoneNumber_Required]: 'Phone number is required.',
+  [API_ERROR_CODES.WorkerPortal_PhotoAttachmentIds_Duplicate]:
+    'Duplicate completion photo attachments are not allowed.',
+  [API_ERROR_CODES.WorkerPortal_PhotoAttachmentIds_InvalidItem]:
+    'One or more selected photo attachment IDs are invalid.',
+  [API_ERROR_CODES.WorkerPortal_PhotoId_Required]: 'Photo ID is required.',
+  [API_ERROR_CODES.WorkerPortal_ProjectionUnavailable]:
+    'Completion history data is temporarily unavailable. Try again shortly.',
+  [API_ERROR_CODES.WorkerPortal_RateLimitUnavailable]:
+    'Rate limiting service is temporarily unavailable. Try again shortly.',
+  [API_ERROR_CODES.WorkerPortal_RejoinDenied]: 'The orchard owner denied your rejoin request.',
+  [API_ERROR_CODES.WorkerPortal_RejoinNotReady]:
+    'Your rejoin request is still waiting for orchard owner approval.',
+  [API_ERROR_CODES.WorkerPortal_RequestExpired]:
+    'This rejoin request has expired. Refresh the queue to check newer requests.',
+  [API_ERROR_CODES.WorkerPortal_RequestId_Required]: 'Rejoin request ID is required.',
+  [API_ERROR_CODES.WorkerPortal_RequestNotFound]: 'The worker rejoin request was not found.',
+  [API_ERROR_CODES.WorkerPortal_RequestNotPending]:
+    'This rejoin request is no longer pending approval. Refresh the queue.',
+  [API_ERROR_CODES.WorkerPortal_RequestRowVersion_InvalidFormat]:
+    'Rejoin request version token format is invalid. Reload the queue and try again.',
+  [API_ERROR_CODES.WorkerPortal_RequestRowVersion_Required]:
+    'Rejoin request version token is required. Reload the queue and try again.',
+  [API_ERROR_CODES.WorkerPortal_SecurityStateUnavailable]:
+    'Worker invitation security state is temporarily unavailable. Try again.',
+  [API_ERROR_CODES.WorkerPortal_SelectedWorkerId_Required]:
+    'Select or enter a valid worker ID to approve this rejoin request.',
+  [API_ERROR_CODES.WorkerPortal_TaskId_Required]: 'Care task ID is required.',
+  [API_ERROR_CODES.WorkerPortal_TaskRowVersion_InvalidFormat]:
+    'Care task version token format is invalid. Reload the queue and try again.',
+  [API_ERROR_CODES.WorkerPortal_TaskRowVersion_Required]:
+    'Care task version token is required. Reload the queue and try again.',
+  [API_ERROR_CODES.WorkerPortal_UnknownField]: 'Unsupported field detected in the request.',
+  // All 11 cataloged `Storage.*` error codes.
+  [API_ERROR_CODES.Storage_BlobUnavailable]:
+    'Photo storage service is temporarily unavailable. Try again.',
+  [API_ERROR_CODES.Storage_CapacityUnknownOrExceeded]:
+    'Photo storage capacity limit is exceeded or unavailable.',
+  [API_ERROR_CODES.Storage_CommitAmbiguous]:
+    'Photo upload finalization status is unknown. Refresh or try uploading again.',
+  [API_ERROR_CODES.Storage_DailyIngestionCeilingExceeded]:
+    'Daily photo upload quota has been reached. Try again later.',
+  [API_ERROR_CODES.Storage_DatabaseUnavailable]:
+    'Photo storage database is temporarily unavailable. Try again.',
+  [API_ERROR_CODES.Storage_DecoderBusy]: 'Image processing service is busy. Try uploading again.',
+  [API_ERROR_CODES.Storage_IngressBusy]:
+    'Too many uploads are running right now. Try again shortly.',
+  [API_ERROR_CODES.Storage_LockCancelled]: 'Photo upload accounting lock was cancelled. Try again.',
+  [API_ERROR_CODES.Storage_LockFailed]:
+    'Unexpected storage lock failure occurred while saving the photo.',
+  [API_ERROR_CODES.Storage_LockTimeout]: 'Photo upload accounting lock timed out. Try again.',
+  [API_ERROR_CODES.Storage_PayloadTooLarge]:
+    'Selected photo exceeds the maximum allowed size of 10 MB.',
+  // Bounded 14 OpenAPI `CareTask.PhotoAttachment.*` codes.
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.AnimatedImagesNotAllowed]:
+    'Animated images are not supported. Upload a static JPEG, PNG, or WEBP photo.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.DecodeFailed]:
+    'Unable to decode the selected image file.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.DecodeTimeout]:
+    'Image processing timed out. Try a smaller JPEG, PNG, or WEBP photo.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.DimensionsExceeded]:
+    'Photo pixel dimensions exceed the maximum allowed size.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.IdempotencyKeyPayloadMismatch]:
+    'Upload retry key did not match the previous file. Retry with a fresh upload attempt.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.InvalidAttachment]:
+    'One or more completion photo attachments are invalid or no longer staged.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.InvalidBinaryFormat]:
+    'The file content does not match a valid JPEG, PNG, or WEBP image.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.InvalidImageEnvelope]:
+    'The image file header or container is invalid.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.LeaseExpired]:
+    'The photo upload session expired. Retry to start a new upload.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.LeaseFencedOut]:
+    'The photo upload was superseded by a newer request.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.ReusedHistoricPhoto]:
+    'Photos from previous completion reports cannot be reused. Upload new photos.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.StagingQuotaExceeded]:
+    'Maximum staged completion photo quota was reached. Submit or remove unused uploads.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.UnexpectedMultipartSection]:
+    'Unexpected multipart upload format.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.UploadInProgress]:
+    'This photo upload is already in progress. Wait a moment before retrying.',
 };
 
 /**

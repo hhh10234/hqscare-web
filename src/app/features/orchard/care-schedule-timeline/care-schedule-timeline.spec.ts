@@ -1,0 +1,300 @@
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { CareScheduleResponseDto } from '@api/models/care-schedule-response-dto';
+import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
+import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
+import {
+  CareScheduleFilterState,
+  CareTaskFailure,
+  CareTaskOrchardState,
+  CropSeasonLookupOption,
+  CropSeasonStageLookupOption,
+} from '../models/care-task.model';
+import { ZoneLookupOption } from '../models/crop-season.model';
+import { LookupCollectionState } from '../models/variety-lifecycle.model';
+import { CareTaskService } from '../services/care-task.service';
+import { CareScheduleTimeline } from './care-schedule-timeline';
+
+const ORCHARD_ID = '11111111-1111-4111-8111-111111111111';
+const SEASON_ID = '22222222-2222-4222-8222-222222222222';
+const STAGE_ID = '33333333-3333-4333-8333-333333333333';
+const ZONE_ID = '44444444-4444-4444-8444-444444444444';
+const TASK_ID = '55555555-5555-4555-8555-555555555555';
+const EXPECTED_CARE_ID = '66666666-6666-4666-8666-666666666666';
+
+const DEFAULT_FILTERS: CareScheduleFilterState = {
+  cropSeasonId: null,
+  zoneId: null,
+  stageId: null,
+  careType: null,
+  statuses: [],
+  operationalStates: [],
+  fromDate: null,
+  toDate: null,
+};
+
+/**
+ * Builds a representative `CareScheduleResponseDto` fixture containing both `CareTask` and `ExpectedCare` entries.
+ *
+ * @param overrides - Partial overrides for specialized schedule scenarios.
+ * @returns {CareScheduleResponseDto} Schedule response DTO fixture.
+ */
+function buildScheduleResponse(
+  overrides: Partial<CareScheduleResponseDto> = {},
+): CareScheduleResponseDto {
+  return {
+    orchardId: ORCHARD_ID,
+    orchardName: 'Sun Orchard',
+    cropSeasonId: SEASON_ID,
+    cropSeasonName: 'Winter-Spring 2026',
+    hasSeasonalPlan: true,
+    asOfDate: '2026-11-26',
+    summaryMetrics: {
+      totalItems: 14,
+      overdueCount: 2,
+      dueCount: 3,
+      waitingVerificationCount: 1,
+      completedVerifiedCount: 5,
+      plannedCount: 3,
+    },
+    pagedTimeline: {
+      items: [
+        {
+          id: TASK_ID,
+          itemKind: 'CareTask',
+          taskType: 'RoutineCare',
+          status: 'Completed',
+          operationalState: 'WaitingVerification',
+          scheduledDate: '2026-11-25',
+          cropSeasonId: SEASON_ID,
+          cropSeasonName: 'Winter-Spring 2026',
+          cropSeasonStageId: STAGE_ID,
+          cropSeasonStageName: 'Fruit Set',
+          careActionName: 'NPK Fertilization',
+          targetDescription: 'Zone Alpha',
+        },
+        {
+          id: EXPECTED_CARE_ID,
+          expectedCareId: EXPECTED_CARE_ID,
+          itemKind: 'ExpectedCare',
+          status: 'Planned',
+          operationalState: 'Due',
+          scheduledDate: '2026-11-27',
+          cropSeasonId: SEASON_ID,
+          cropSeasonName: 'Winter-Spring 2026',
+          cropSeasonStageId: STAGE_ID,
+          cropSeasonStageName: 'Fruit Set',
+          careActionName: 'Irrigation Check',
+          targetDescription: 'Zone Alpha',
+        },
+      ],
+      metadata: {
+        pageNumber: 1,
+        pageSize: 12,
+        totalCount: 2,
+        totalPages: 1,
+        hasPreviousPage: false,
+        hasNextPage: false,
+      },
+    },
+    ...overrides,
+  };
+}
+
+describe('CareScheduleTimeline', () => {
+  let fixture: ComponentFixture<CareScheduleTimeline>;
+  let orchardState: ReturnType<typeof signal<CareTaskOrchardState>>;
+  let scheduleData: ReturnType<typeof signal<CareScheduleResponseDto | null>>;
+  let schedulePageIndex: ReturnType<typeof signal<number>>;
+  let schedulePageSize: ReturnType<typeof signal<number>>;
+  let scheduleFilters: ReturnType<typeof signal<CareScheduleFilterState>>;
+  let scheduleLoading: ReturnType<typeof signal<boolean>>;
+  let scheduleError: ReturnType<typeof signal<CareTaskFailure | null>>;
+  let scheduleStages: ReturnType<typeof signal<readonly CropSeasonStageLookupOption[]>>;
+  let scheduleStagesLoading: ReturnType<typeof signal<boolean>>;
+  let zones: ReturnType<typeof signal<LookupCollectionState<ZoneLookupOption>>>;
+  let allCropSeasons: ReturnType<typeof signal<LookupCollectionState<CropSeasonLookupOption>>>;
+
+  let loadCareScheduleSpy: ReturnType<typeof vi.fn>;
+  let setScheduleFiltersSpy: ReturnType<typeof vi.fn>;
+  let setSchedulePageSpy: ReturnType<typeof vi.fn>;
+  let loadScheduleStagesSpy: ReturnType<typeof vi.fn>;
+  let retryCareScheduleContextSpy: ReturnType<typeof vi.fn>;
+
+  beforeEach(async () => {
+    orchardState = signal<CareTaskOrchardState>('ready');
+    scheduleData = signal<CareScheduleResponseDto | null>(buildScheduleResponse());
+    schedulePageIndex = signal(0);
+    schedulePageSize = signal(12);
+    scheduleFilters = signal<CareScheduleFilterState>(DEFAULT_FILTERS);
+    scheduleLoading = signal(false);
+    scheduleError = signal<CareTaskFailure | null>(null);
+    scheduleStages = signal<readonly CropSeasonStageLookupOption[]>([
+      {
+        id: STAGE_ID,
+        stageOrder: 1,
+        stageName: 'Fruit Set',
+        status: 'Active',
+        label: '1. Fruit Set',
+      },
+    ]);
+    scheduleStagesLoading = signal(false);
+    zones = signal<LookupCollectionState<ZoneLookupOption>>({
+      options: [{ id: ZONE_ID, name: 'Zone Alpha', label: 'Zone Alpha' }],
+      loading: false,
+      failed: false,
+      truncated: false,
+      loaded: true,
+    });
+    allCropSeasons = signal<LookupCollectionState<CropSeasonLookupOption>>({
+      options: [
+        {
+          id: SEASON_ID,
+          name: 'Winter-Spring 2026',
+          zoneName: 'Zone Alpha',
+          status: 'Active',
+          label: 'Winter-Spring 2026 · Zone Alpha',
+        },
+      ],
+      loading: false,
+      failed: false,
+      truncated: false,
+      loaded: true,
+    });
+
+    loadCareScheduleSpy = vi.fn().mockResolvedValue(undefined);
+    setScheduleFiltersSpy = vi.fn().mockImplementation(async (next: CareScheduleFilterState) => {
+      scheduleFilters.set(next);
+    });
+    setSchedulePageSpy = vi.fn().mockResolvedValue(undefined);
+    loadScheduleStagesSpy = vi.fn().mockResolvedValue(undefined);
+    retryCareScheduleContextSpy = vi.fn().mockResolvedValue(undefined);
+
+    await TestBed.configureTestingModule({
+      imports: [CareScheduleTimeline],
+      providers: [
+        provideRouter([]),
+        provideTranslateService({
+          missingTranslationHandler: {
+            provide: MissingTranslationHandler,
+            useClass: AppMissingTranslationHandler,
+          },
+        }),
+        {
+          provide: CareTaskService,
+          useValue: {
+            orchardState,
+            scheduleData,
+            schedulePageIndex,
+            schedulePageSize,
+            scheduleFilters,
+            scheduleLoading,
+            scheduleError,
+            scheduleStages,
+            scheduleStagesLoading,
+            zones,
+            allCropSeasons,
+            loadCareSchedule: loadCareScheduleSpy,
+            setScheduleFilters: setScheduleFiltersSpy,
+            setSchedulePage: setSchedulePageSpy,
+            loadScheduleStages: loadScheduleStagesSpy,
+            retryCareScheduleContext: retryCareScheduleContextSpy,
+          },
+        },
+      ],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(CareScheduleTimeline);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+  });
+
+  it('renders all 6 summaryMetrics, hasSeasonalPlan === false notice, and contextual detail/create links', () => {
+    scheduleData.set(buildScheduleResponse({ hasSeasonalPlan: false }));
+    fixture.detectChanges();
+
+    const text = String(fixture.nativeElement.textContent ?? '');
+    expect(text).toContain('14');
+    expect(text).toContain('2');
+    expect(text).toContain('3');
+    expect(text).toContain('1');
+    expect(text).toContain('5');
+    expect(text).toContain('No seasonal care plan has been applied yet');
+    expect(text).toContain('NPK Fertilization');
+    expect(text).toContain('Irrigation Check');
+
+    const detailLink = fixture.nativeElement.querySelector(
+      `a[href*="/orchard/care-tasks/${TASK_ID}"]`,
+    );
+    expect(detailLink).not.toBeNull();
+
+    const createLink = fixture.nativeElement.querySelector('a[href*="/orchard/care-tasks/create"]');
+    expect(createLink?.getAttribute('href')).toContain(`cropSeasonId=${SEASON_ID}`);
+    expect(createLink?.getAttribute('href')).toContain(`cropSeasonStageId=${STAGE_ID}`);
+    expect(createLink?.getAttribute('href')).toContain(`expectedCareId=${EXPECTED_CARE_ID}`);
+  });
+
+  it('validates fromDate <= toDate before applying multi-token filters and loads stages when crop season changes', async () => {
+    const comp = fixture.componentInstance;
+
+    await comp['onCropSeasonFilterChange'](SEASON_ID);
+    expect(loadScheduleStagesSpy).toHaveBeenCalledWith(SEASON_ID);
+
+    comp['scheduleForm'].patchValue({
+      cropSeasonId: SEASON_ID,
+      stageId: STAGE_ID,
+      statuses: ['Scheduled', 'Planned'],
+      operationalStates: ['Overdue', 'Due'],
+      fromDate: new Date(2026, 10, 30),
+      toDate: new Date(2026, 10, 15),
+    });
+    await comp['applyFilters']();
+    expect(comp['dateRangeErrorKey']()).toBe('Start date must be on or before end date.');
+    expect(setScheduleFiltersSpy).not.toHaveBeenCalled();
+
+    comp['scheduleForm'].controls.toDate.setValue(new Date(2026, 11, 5));
+    await comp['applyFilters']();
+    expect(comp['dateRangeErrorKey']()).toBeNull();
+    expect(setScheduleFiltersSpy).toHaveBeenCalledWith({
+      cropSeasonId: SEASON_ID,
+      zoneId: null,
+      stageId: STAGE_ID,
+      careType: null,
+      statuses: ['Scheduled', 'Planned'],
+      operationalStates: ['Overdue', 'Due'],
+      fromDate: '2026-11-30',
+      toDate: '2026-12-05',
+    });
+
+    await comp['resetFilters']();
+    expect(setScheduleFiltersSpy).toHaveBeenLastCalledWith(DEFAULT_FILTERS);
+  });
+
+  it('displays dedicated 503 ConsistentReadUnavailable screen with traceId and retry action', () => {
+    scheduleError.set({
+      kind: 'consistentReadUnavailable',
+      messageKey:
+        'Care schedule could not be loaded consistently right now. Please try again shortly.',
+      traceId: 'trace-503-tl',
+      fieldErrors: {},
+      resourceErrors: {},
+      unmappedErrors: [],
+      uncertain: false,
+    });
+    fixture.detectChanges();
+
+    const comp = fixture.componentInstance;
+    expect(comp['viewState']()).toBe('consistentReadUnavailable');
+    const text = String(fixture.nativeElement.textContent ?? '');
+    expect(text).toContain('Consistent care schedule read is temporarily unavailable');
+    expect(text).toContain('trace-503-tl');
+
+    void comp['onRetrySchedule']();
+    expect(loadCareScheduleSpy).toHaveBeenCalledTimes(1);
+  });
+});

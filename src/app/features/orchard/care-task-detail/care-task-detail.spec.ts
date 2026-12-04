@@ -86,6 +86,7 @@ describe('CareTaskDetail', () => {
   let paramMapSubject: BehaviorSubject<ParamMap>;
   let orchardState: ReturnType<typeof signal<CareTaskOrchardState>>;
   let saving: ReturnType<typeof signal<boolean>>;
+  let uploadingPhotos: ReturnType<typeof signal<boolean>>;
   let zones: ReturnType<typeof signal<LookupCollectionState<ZoneLookupOption>>>;
   let allCropSeasons: ReturnType<typeof signal<LookupCollectionState<CropSeasonLookupOption>>>;
   let inventoryItems: ReturnType<typeof signal<LookupCollectionState<InventoryItemLookupOption>>>;
@@ -112,6 +113,7 @@ describe('CareTaskDetail', () => {
     paramMapSubject = new BehaviorSubject<ParamMap>(convertToParamMap({ id: initialId }));
     orchardState = signal<CareTaskOrchardState>('ready');
     saving = signal(false);
+    uploadingPhotos = signal(false);
     zones = signal<LookupCollectionState<ZoneLookupOption>>({
       options: [{ id: ZONE_ID, name: 'Zone Alpha', label: 'Zone Alpha' }],
       loading: false,
@@ -231,6 +233,7 @@ describe('CareTaskDetail', () => {
           useValue: {
             orchardState,
             saving,
+            uploadingPhotos,
             zones,
             allCropSeasons,
             inventoryItems,
@@ -245,6 +248,126 @@ describe('CareTaskDetail', () => {
             updateNotes: updateNotesSpy,
             reschedule: rescheduleSpy,
             cancel: cancelSpy,
+            startTask: vi.fn().mockResolvedValue({
+              ok: true,
+              value: { id: TASK_ID, status: 'InProgress', rowVersion: 'rv-2' },
+            }),
+            uploadPhoto: vi.fn().mockResolvedValue({
+              ok: false,
+              error: {
+                kind: 'discarded',
+                messageKey: '',
+                fieldErrors: {},
+                resourceErrors: {},
+                unmappedErrors: [],
+                uncertain: false,
+              },
+            }),
+            getPhotoBlob: vi.fn().mockResolvedValue({
+              ok: true,
+              value: new Blob([], { type: 'image/jpeg' }),
+            }),
+            completeTask: vi.fn().mockResolvedValue({
+              ok: true,
+              value: { id: TASK_ID, status: 'Completed', rowVersion: 'rv-2' },
+            }),
+            reworkTask: vi.fn().mockResolvedValue({
+              ok: true,
+              value: { id: TASK_ID, status: 'InProgress', rowVersion: 'rv-2' },
+            }),
+            verifyTask: vi.fn().mockResolvedValue({
+              ok: true,
+              value: { id: TASK_ID, status: 'Verified', rowVersion: 'rv-2' },
+            }),
+            getWorkerInvitation: vi.fn().mockResolvedValue({
+              ok: false,
+              error: {
+                kind: 'invitationNotFound',
+                messageKey: 'No active worker invitation exists for this care task.',
+                errorCode: 'WorkerPortal.InvitationNotFound',
+                fieldErrors: {},
+                resourceErrors: {},
+                unmappedErrors: [],
+                uncertain: false,
+              },
+            }),
+            createOrReturnWorkerInvitation: vi.fn().mockResolvedValue({
+              ok: true,
+              value: {
+                taskId: TASK_ID,
+                invitationUrl: 'https://portal.hqscare.local/inv',
+                generation: 1,
+                invitationActive: true,
+                rowVersion: 'rv-2',
+              },
+            }),
+            revokeWorkerInvitation: vi.fn().mockResolvedValue({
+              ok: true,
+              value: { taskId: TASK_ID, invitationActive: false, rowVersion: 'rv-2' },
+            }),
+            getWorkerRejoinRequests: vi.fn().mockResolvedValue({
+              ok: true,
+              value: {
+                page: {
+                  items: [],
+                  metadata: {
+                    pageNumber: 1,
+                    pageSize: 10,
+                    totalCount: 0,
+                    totalPages: 0,
+                    hasPreviousPage: false,
+                    hasNextPage: false,
+                  },
+                },
+                taskRowVersion: 'rv-1',
+              },
+            }),
+            reserveWorkerRejoinAdmission: vi.fn().mockResolvedValue({
+              ok: true,
+              value: {
+                reservationId: 'res-1',
+                taskId: TASK_ID,
+                admissionReceiptId: 'rcpt-1',
+                status: 'Active',
+                expiresAt: '2099-01-01T00:00:00Z',
+                taskRowVersion: 'rv-2',
+              },
+            }),
+            approveWorkerRejoinRequest: vi.fn().mockResolvedValue({
+              ok: true,
+              value: {
+                requestId: 'req-1',
+                status: 'Approved',
+                requestRowVersion: 'rrv-2',
+                taskRowVersion: 'rv-2',
+              },
+            }),
+            denyWorkerRejoinRequest: vi.fn().mockResolvedValue({
+              ok: true,
+              value: {
+                requestId: 'req-1',
+                status: 'Denied',
+                requestRowVersion: 'rrv-2',
+                taskRowVersion: 'rv-2',
+              },
+            }),
+            getLaborCost: vi.fn().mockResolvedValue({
+              ok: true,
+              value: {
+                taskId: TASK_ID,
+                taskType: 'RoutineCare',
+                status: 'Scheduled',
+                executionMethod: 'Worker',
+                executionDate: '2026-12-10',
+                startedAt: null,
+                completedAt: null,
+                verifiedAt: null,
+                totalLaborCost: null,
+                laborCostNote: null,
+                rowVersion: 'rv-1',
+                workers: [],
+              },
+            }),
           },
         },
       ],
@@ -468,5 +591,39 @@ describe('CareTaskDetail', () => {
     );
     expect(comp.cancelDialogVisible()).toBe(false);
     expect(comp.detail()?.status).toBe('Cancelled');
+  });
+
+  it('embeds worker invitation panel only for Worker executionMethod, delegates hasUnsavedChanges to child panels, and reloads quietly on child mutation', async () => {
+    await mountDetail(TASK_ID, makeDetail({ status: 'Scheduled', executionMethod: 'Worker' }));
+    expect(
+      fixture.nativeElement.querySelector('app-care-task-worker-invitation-panel'),
+    ).toBeTruthy();
+
+    // Dirty reservation form inside child panel propagates to CareTaskDetail.hasUnsavedChanges()
+    const receiptInput = fixture.nativeElement.querySelector('#care-task-rejoin-receipt-id');
+    expect(receiptInput instanceof HTMLInputElement).toBe(true);
+    if (receiptInput instanceof HTMLInputElement) {
+      receiptInput.value = 'rcpt-draft';
+      receiptInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+    }
+
+    // Child panel mutation banner + silent reload updates task status
+    getByIdSpy.mockResolvedValueOnce({
+      ok: true,
+      value: makeDetail({ status: 'InProgress', executionMethod: 'Personal', rowVersion: 'rv-5' }),
+    });
+    await fixture.componentInstance.onChildPanelMutated(
+      'Care task started and is now in progress.',
+    );
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.actionBannerSuccessKey()).toBe(
+      'Care task started and is now in progress.',
+    );
+    expect(fixture.componentInstance.detail()?.status).toBe('InProgress');
+    expect(fixture.nativeElement.querySelector('app-care-task-worker-invitation-panel')).toBeNull();
   });
 });

@@ -133,6 +133,11 @@ describe('PlantingRowLineController', () => {
     expect(features).toHaveLength(1);
     expect(features[0].getGeometry()).toBeInstanceOf(Point);
     expect(features[0].get('positionCode')).toBe(101);
+
+    const farStyleFn = farLayer.getStyleFunction();
+    const farStyles = farStyleFn?.(features[0], 1);
+    const farStyleArr = Array.isArray(farStyles) ? farStyles : farStyles ? [farStyles] : [];
+    expect(farStyleArr[0]?.getText()?.getText()).toBe('2.15 m');
   });
 
   it('should trigger row selection callback on handleMapClick when row feature is hit', () => {
@@ -564,23 +569,36 @@ describe('PlantingRowLineController', () => {
 
     const styleArrSel = Array.isArray(stylesSel) ? stylesSel : [stylesSel];
     const styleArrUnsel = Array.isArray(stylesUnsel) ? stylesUnsel : [stylesUnsel];
-    const firstStyleSel = styleArrSel[0];
-    const firstStyleUnsel = styleArrUnsel[0];
-    if (!firstStyleSel || !firstStyleUnsel) {
-      throw new Error('Expected at least one style in style array');
+    const casingSel = styleArrSel[0]?.getStroke();
+    const coreSel = styleArrSel[1]?.getStroke();
+    const casingUnsel = styleArrUnsel[0]?.getStroke();
+    const coreUnsel = styleArrUnsel[1]?.getStroke();
+    if (!casingSel || !coreSel || !casingUnsel || !coreUnsel) {
+      throw new Error('Expected dual-stroke casing + core defined on style');
     }
 
-    const strokeSel = firstStyleSel.getStroke();
-    const strokeUnsel = firstStyleUnsel.getStroke();
-    if (!strokeSel || !strokeUnsel) {
-      throw new Error('Expected stroke defined on style');
-    }
+    expect(coreSel.getColor()).toBe('#f59e0b');
+    expect(coreSel.getWidth()).toBe(4);
+    expect(casingSel.getWidth()).toBeGreaterThan(coreSel.getWidth() ?? 0);
 
-    expect(strokeSel.getColor()).toBe('#f59e0b');
-    expect(strokeSel.getWidth()).toBe(4);
+    // Light surface unselected rows use deep sky blue #0284c7
+    expect(coreUnsel.getColor()).toBe('#0284c7');
+    expect(coreUnsel.getWidth()).toBe(2.5);
 
-    expect(strokeUnsel.getColor()).toBe('#64748b');
-    expect(strokeUnsel.getWidth()).toBe(2);
+    // Satellite / dark surface unselected rows switch to bright yellow #fde047
+    controller.setSurface('satellite');
+    const satUnsel = styleFn(featureUnsel, 1);
+    const satArr = Array.isArray(satUnsel) ? satUnsel : satUnsel ? [satUnsel] : [];
+    expect(satArr[1]?.getStroke()?.getColor()).toBe('#fde047');
+
+    controller.setSurface('dark');
+    const darkUnsel = styleFn(featureUnsel, 1);
+    const darkArr = Array.isArray(darkUnsel) ? darkUnsel : darkUnsel ? [darkUnsel] : [];
+    expect(darkArr[1]?.getStroke()?.getColor()).toBe('#fde047');
+
+    // Declutter and along-line label placement
+    expect(Boolean(layer.getDeclutter())).toBe(true);
+    expect(styleArrSel[1]?.getText()?.getPlacement()).toBe('line');
   });
 
   it('should toggle visibility across all three planting row layers synchronously', () => {
@@ -639,7 +657,7 @@ describe('PlantingRowLineController', () => {
     expect(selectedRowId).toBe('row-hidden-test');
   });
 
-  it('should apply active draft styles with solid green #15803d stroke and radius 5 handles', () => {
+  it('should apply active draft styles with solid magenta #d946ef stroke, casing halo, and radius 5 handles', () => {
     controller.updateActiveDraft([
       [106.68, 10.77],
       [106.69, 10.78],
@@ -662,15 +680,15 @@ describe('PlantingRowLineController', () => {
     }
 
     const styleArr = Array.isArray(styles) ? styles : [styles];
-    expect(styleArr.length).toBeGreaterThanOrEqual(3); // 1 line style + 2 vertex handle styles
+    expect(styleArr.length).toBeGreaterThanOrEqual(4); // casing + magenta core line + 2 vertex handles
 
-    // First style is line stroke
-    const lineStroke = styleArr[0]?.getStroke();
-    expect(lineStroke?.getColor()).toBe('#15803d');
-    expect(lineStroke?.getWidth()).toBe(3);
+    // Casing then magenta line stroke
+    const coreStroke = styleArr[1]?.getStroke();
+    expect(coreStroke?.getColor()).toBe('#d946ef');
+    expect(coreStroke?.getWidth()).toBe(3.5);
 
     // Subsequent styles are vertex handles (Point geometries)
-    const handleStyle = styleArr[1];
+    const handleStyle = styleArr[2];
     const circle = handleStyle?.getImage();
     expect(circle).toBeDefined();
   });
@@ -737,5 +755,30 @@ describe('PlantingRowLineController', () => {
     // Case 5: Distance > 8px (outside tolerance): click at [150, 119] (dist to row-a = 9px > 8px, dist to row-b = 19px > 8px) -> returns null
     hit = controller.findHitRowFeature({ pixel: [150, 119] });
     expect(hit).toBeNull();
+  });
+
+  it('should render rowName for page row labels', () => {
+    const rowWithoutCode: RowItemModel = {
+      id: 'row-name-fallback',
+      zoneId: 'zone-1',
+      rowName: 'Cam lọa 1',
+      coordinates: [
+        [106.68, 10.77],
+        [106.69, 10.78],
+      ],
+      rowVersion: 'v1',
+    };
+    controller.updatePageRows([rowWithoutCode], null);
+
+    const layer = controller.getPageRowsLayer();
+    const styleFn = layer.getStyleFunction();
+    const feature = layer.getSource()?.getFeatureById('row-name-fallback');
+    if (!styleFn || !feature) {
+      throw new Error('Expected styleFn and fallback-label row feature');
+    }
+
+    const styles = styleFn(feature, 1);
+    const styleArr = Array.isArray(styles) ? styles : styles ? [styles] : [];
+    expect(styleArr[1]?.getText()?.getText()).toBe('Cam lọa 1');
   });
 });

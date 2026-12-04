@@ -6,10 +6,365 @@ import {
   Position2D,
 } from '../models/orchard-geo.model';
 
+const GEOMETRY_EPSILON = 1e-12;
+const LOCAL_METRIC_COS_LAT_MIN = 0.01;
+const MAX_UNTANGLE_PASSES = 500;
+
+/**
+ * Result of 2-Opt linear ring uncrossing containing the reordered closed ring,
+ * the open-vertex permutation order, and whether any edge swap occurred.
+ */
+export interface UntangledLinearRingResult {
+  readonly ring: LinearRing;
+  readonly order: number[];
+  readonly changed: boolean;
+}
+
+/**
+ * Checks whether two 2D coordinate tuples match bit-exact.
+ *
+ * @param {Position2D} a - First coordinate tuple.
+ * @param {Position2D} b - Second coordinate tuple.
+ * @returns {boolean} True when both longitude and latitude match strictly.
+ */
+function arePositionsBitExactEqual(a: Position2D, b: Position2D): boolean {
+  return a[0] === b[0] && a[1] === b[1];
+}
+
+/**
+ * Computes the 2D signed cross product (b - a) x (c - a) for three points.
+ *
+ * @param {Position2D} a - Origin vertex.
+ * @param {Position2D} b - Second vertex defining vector (b - a).
+ * @param {Position2D} c - Third vertex defining vector (c - a).
+ * @returns {number} Signed cross product value.
+ */
+function orientation2D(a: Position2D, b: Position2D, c: Position2D): number {
+  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+}
+
+/**
+ * Checks whether point p lies on closed line segment [a, b] within numerical tolerance.
+ *
+ * @param {Position2D} p - Query point.
+ * @param {Position2D} a - Segment start vertex.
+ * @param {Position2D} b - Segment end vertex.
+ * @returns {boolean} True if p is collinear with and bounded by segment [a, b].
+ */
+function isPointOnSegment2D(p: Position2D, a: Position2D, b: Position2D): boolean {
+  return (
+    Math.abs(orientation2D(a, b, p)) <= GEOMETRY_EPSILON &&
+    p[0] >= Math.min(a[0], b[0]) - GEOMETRY_EPSILON &&
+    p[0] <= Math.max(a[0], b[0]) + GEOMETRY_EPSILON &&
+    p[1] >= Math.min(a[1], b[1]) - GEOMETRY_EPSILON &&
+    p[1] <= Math.max(a[1], b[1]) + GEOMETRY_EPSILON
+  );
+}
+
+/**
+ * Determines whether two closed 2D line segments [p1, p2] and [p3, p4] intersect,
+ * covering proper crossings, endpoint touches, and collinear overlaps.
+ *
+ * @param {Position2D} p1 - Start of first segment.
+ * @param {Position2D} p2 - End of first segment.
+ * @param {Position2D} p3 - Start of second segment.
+ * @param {Position2D} p4 - End of second segment.
+ * @returns {boolean} True if the segments intersect or touch.
+ */
+function doSegmentsIntersect2D(
+  p1: Position2D,
+  p2: Position2D,
+  p3: Position2D,
+  p4: Position2D,
+): boolean {
+  if (
+    Math.max(p1[0], p2[0]) + GEOMETRY_EPSILON < Math.min(p3[0], p4[0]) ||
+    Math.max(p3[0], p4[0]) + GEOMETRY_EPSILON < Math.min(p1[0], p2[0]) ||
+    Math.max(p1[1], p2[1]) + GEOMETRY_EPSILON < Math.min(p3[1], p4[1]) ||
+    Math.max(p3[1], p4[1]) + GEOMETRY_EPSILON < Math.min(p1[1], p2[1])
+  ) {
+    return false;
+  }
+
+  const o1 = orientation2D(p1, p2, p3);
+  const o2 = orientation2D(p1, p2, p4);
+  const o3 = orientation2D(p3, p4, p1);
+  const o4 = orientation2D(p3, p4, p2);
+
+  const straddlesFirst =
+    (o1 > GEOMETRY_EPSILON && o2 < -GEOMETRY_EPSILON) ||
+    (o1 < -GEOMETRY_EPSILON && o2 > GEOMETRY_EPSILON);
+  const straddlesSecond =
+    (o3 > GEOMETRY_EPSILON && o4 < -GEOMETRY_EPSILON) ||
+    (o3 < -GEOMETRY_EPSILON && o4 > GEOMETRY_EPSILON);
+
+  if (straddlesFirst && straddlesSecond) {
+    return true;
+  }
+
+  if (Math.abs(o1) <= GEOMETRY_EPSILON && isPointOnSegment2D(p3, p1, p2)) {
+    return true;
+  }
+  if (Math.abs(o2) <= GEOMETRY_EPSILON && isPointOnSegment2D(p4, p1, p2)) {
+    return true;
+  }
+  if (Math.abs(o3) <= GEOMETRY_EPSILON && isPointOnSegment2D(p1, p3, p4)) {
+    return true;
+  }
+  if (Math.abs(o4) <= GEOMETRY_EPSILON && isPointOnSegment2D(p2, p3, p4)) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Computes planar Euclidean distance between two WGS84 positions scaled locally by cos(meanLat).
+ *
+ * @param {Position2D} p - First position.
+ * @param {Position2D} q - Second position.
+ * @param {number} cosLat - Clamped cosine of mean ring latitude in radians.
+ * @returns {number} Local-metric planar distance.
+ */
+function localProjectedDistance(p: Position2D, q: Position2D, cosLat: number): number {
+  return Math.hypot((q[0] - p[0]) * cosLat, q[1] - p[1]);
+}
+
+/**
+ * Checks whether a closed linear ring contains any self-intersection, including
+ * crossing edges, non-adjacent coincident vertices (figure-8), non-adjacent edge touches,
+ * and collinear fold-backs. Consecutive adjacent duplicate pairs (such as [p0, p1, p1, p2, p3, p0])
+ * are collapsed prior to edge inspection to preserve compatibility with valid adjacent coincident edits.
+ *
+ * @param {readonly Position2D[]} ring - Closed linear ring of 2D coordinates.
+ * @returns {boolean} True if the linear ring self-intersects; false otherwise.
+ */
+export function hasLinearRingSelfIntersection(ring: readonly Position2D[]): boolean {
+  if (!Array.isArray(ring) || ring.length < 4) {
+    return false;
+  }
+
+  for (const pos of ring) {
+    if (
+      !Array.isArray(pos) ||
+      pos.length !== 2 ||
+      typeof pos[0] !== 'number' ||
+      typeof pos[1] !== 'number' ||
+      !Number.isFinite(pos[0]) ||
+      !Number.isFinite(pos[1])
+    ) {
+      return false;
+    }
+  }
+
+  const rawOpen = ring.slice(0, ring.length - 1);
+  const vertices: Position2D[] = [];
+  for (const pos of rawOpen) {
+    const prev = vertices[vertices.length - 1];
+    if (!prev || !arePositionsBitExactEqual(prev, pos)) {
+      vertices.push(pos);
+    }
+  }
+  if (
+    vertices.length > 1 &&
+    arePositionsBitExactEqual(vertices[0], vertices[vertices.length - 1])
+  ) {
+    vertices.pop();
+  }
+
+  const m = vertices.length;
+  if (m < 3) {
+    return false;
+  }
+
+  // Detect collinear fold-backs (180-degree spikes) at each vertex
+  for (let k = 0; k < m; k++) {
+    const prev = vertices[(k - 1 + m) % m];
+    const curr = vertices[k];
+    const next = vertices[(k + 1) % m];
+    const v1x = prev[0] - curr[0];
+    const v1y = prev[1] - curr[1];
+    const v2x = next[0] - curr[0];
+    const v2y = next[1] - curr[1];
+    const cross = v1x * v2y - v1y * v2x;
+    const dot = v1x * v2x + v1y * v2y;
+    if (Math.abs(cross) <= GEOMETRY_EPSILON && dot > 0) {
+      return true;
+    }
+  }
+
+  // Check every non-adjacent edge pair for crossing, touching, or collinear overlap
+  for (let i = 0; i < m; i++) {
+    const a = vertices[i];
+    const b = vertices[(i + 1) % m];
+    for (let j = i + 2; j < m; j++) {
+      if (i === 0 && j === m - 1) {
+        continue;
+      }
+      const c = vertices[j];
+      const d = vertices[(j + 1) % m];
+      if (doSegmentsIntersect2D(a, b, c, d)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Uncrosses self-intersecting edges in a closed linear ring using 2-Opt in a local
+ * cos(meanLat) planar metric while preserving original [lng, lat] values bit-exact
+ * and leaving valid non-intersecting concave rings (L/U shapes) unchanged.
+ *
+ * @param {readonly Position2D[]} ring - Candidate closed linear ring.
+ * @returns {UntangledLinearRingResult} Untangled ring, open-vertex index order, and change flag.
+ */
+export function untangleLinearRingOrder(ring: readonly Position2D[]): UntangledLinearRingResult {
+  if (!Array.isArray(ring)) {
+    return { ring: [], order: [], changed: false };
+  }
+
+  const copiedRing: LinearRing = [];
+  let allFinite2D = true;
+  for (const pos of ring) {
+    if (
+      Array.isArray(pos) &&
+      pos.length === 2 &&
+      typeof pos[0] === 'number' &&
+      typeof pos[1] === 'number' &&
+      Number.isFinite(pos[0]) &&
+      Number.isFinite(pos[1])
+    ) {
+      copiedRing.push([pos[0], pos[1]]);
+    } else {
+      allFinite2D = false;
+      const lng = Array.isArray(pos) && typeof pos[0] === 'number' ? pos[0] : NaN;
+      const lat = Array.isArray(pos) && typeof pos[1] === 'number' ? pos[1] : NaN;
+      copiedRing.push([lng, lat]);
+    }
+  }
+
+  const defaultOrder =
+    ring.length >= 2 ? Array.from({ length: ring.length - 1 }, (_, idx) => idx) : [];
+
+  if (
+    !allFinite2D ||
+    copiedRing.length < 5 ||
+    !arePositionsBitExactEqual(copiedRing[0], copiedRing[copiedRing.length - 1])
+  ) {
+    return {
+      ring: copiedRing,
+      order: defaultOrder,
+      changed: false,
+    };
+  }
+
+  const n = copiedRing.length - 1;
+  const openVertices: Position2D[] = copiedRing.slice(0, n).map((pos) => [pos[0], pos[1]]);
+
+  let latSum = 0;
+  for (const pos of openVertices) {
+    latSum += pos[1];
+  }
+  const meanLatRad = ((latSum / n) * Math.PI) / 180;
+  const cosLat = Math.max(LOCAL_METRIC_COS_LAT_MIN, Math.cos(meanLatRad));
+
+  const order: number[] = Array.from({ length: n }, (_, idx) => idx);
+  const maxPasses = Math.min(MAX_UNTANGLE_PASSES, n * n * 2);
+  let changed = false;
+
+  for (let pass = 0; pass < maxPasses; pass++) {
+    let swappedInPass = false;
+    for (let i = 0; i < n; i++) {
+      const a = openVertices[order[i]];
+      const b = openVertices[order[(i + 1) % n]];
+      for (let j = i + 2; j < n; j++) {
+        if (i === 0 && j === n - 1) {
+          continue;
+        }
+        const c = openVertices[order[j]];
+        const d = openVertices[order[(j + 1) % n]];
+
+        // Preserve non-adjacent shared vertices (figure-8) for validation rejection
+        if (
+          arePositionsBitExactEqual(a, c) ||
+          arePositionsBitExactEqual(a, d) ||
+          arePositionsBitExactEqual(b, c) ||
+          arePositionsBitExactEqual(b, d)
+        ) {
+          continue;
+        }
+
+        if (!doSegmentsIntersect2D(a, b, c, d)) {
+          continue;
+        }
+
+        const currentDist =
+          localProjectedDistance(a, b, cosLat) + localProjectedDistance(c, d, cosLat);
+        const swappedDist =
+          localProjectedDistance(a, c, cosLat) + localProjectedDistance(b, d, cosLat);
+        const delta = swappedDist - currentDist;
+
+        if (delta < -GEOMETRY_EPSILON) {
+          let left = i + 1;
+          let right = j;
+          while (left < right) {
+            const tmp = order[left];
+            order[left] = order[right];
+            order[right] = tmp;
+            left++;
+            right--;
+          }
+          changed = true;
+          swappedInPass = true;
+          break;
+        }
+      }
+    }
+    if (!swappedInPass) {
+      break;
+    }
+  }
+
+  if (!changed) {
+    return {
+      ring: copiedRing,
+      order: defaultOrder,
+      changed: false,
+    };
+  }
+
+  const untangledRing: LinearRing = order.map((idx) => [
+    openVertices[idx][0],
+    openVertices[idx][1],
+  ]);
+  if (untangledRing.length > 0) {
+    untangledRing.push([untangledRing[0][0], untangledRing[0][1]]);
+  }
+
+  return {
+    ring: untangledRing,
+    order,
+    changed: true,
+  };
+}
+
+/**
+ * Uncrosses self-intersecting edges in a closed linear ring using 2-Opt while preserving
+ * vertex coordinates bit-exact. Convenience wrapper returning only the resulting ring.
+ *
+ * @param {readonly Position2D[]} ring - Candidate closed linear ring.
+ * @returns {LinearRing} Untangled closed linear ring (or bit-exact copy if unchanged).
+ */
+export function untangleLinearRing(ring: readonly Position2D[]): LinearRing {
+  return untangleLinearRingOrder(ring).ring;
+}
+
 /**
  * Validates a single linear ring of coordinates according to RFC 7946 specifications.
  * Checks for closure, vertex count, valid numerical coordinates within WGS84 bounds,
- * and detects extreme antimeridian or polar proximity.
+ * self-intersection, and detects extreme antimeridian or polar proximity.
  *
  * @param ring - Sequence of [longitude, latitude] positions representing a closed ring.
  * @param isHole - Whether the ring is an interior exclusion hole ring.
@@ -21,6 +376,7 @@ export function validateLinearRing(
 ): GeometryValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
+  const validPositions: Position2D[] = [];
   const ringType = isHole ? 'Hole ring' : 'Exterior ring';
 
   if (!Array.isArray(ring) || ring.length === 0) {
@@ -56,6 +412,8 @@ export function validateLinearRing(
       errors.push(`${ringType} position at index ${i} contains non-finite numerical coordinates.`);
       continue;
     }
+
+    validPositions.push([lng, lat]);
 
     if (lng < -180 || lng > 180) {
       errors.push(
@@ -119,6 +477,12 @@ export function validateLinearRing(
 
     if (distinctVertices.size < 3) {
       errors.push(`${ringType} must contain at least 3 distinct vertices before closing.`);
+    }
+  }
+
+  if (errors.length === 0 && validPositions.length === ring.length) {
+    if (hasLinearRingSelfIntersection(validPositions)) {
+      errors.push(`${ringType} must not self-intersect.`);
     }
   }
 
@@ -222,18 +586,26 @@ export function mergePreservedRing(
     return updatedCandidate;
   }
 
-  // If vertex count matches, compare each vertex to find the moved one
+  // If vertex count matches, compare each vertex to find the moved or reordered ones
   if (canonicalRing.length === updatedCandidate.length) {
     const merged: LinearRing = [];
     for (let i = 0; i < updatedCandidate.length; i++) {
       const orig = canonicalRing[i];
       const cand = updatedCandidate[i];
       if (orig && cand && orig[0] === cand[0] && orig[1] === cand[1]) {
-        // Untouched: preserve bit-exact reference/values
+        // Untouched at same index: preserve bit-exact reference/values
         merged.push([orig[0], orig[1]]);
       } else if (cand) {
-        // Moved: preserve edit without snapping
-        merged.push([cand[0], cand[1]]);
+        // Check if vertex was reordered (e.g. by 2-Opt uncrossing) to preserve untouched precision bit-exact
+        const matchedOrig = canonicalRing.find(
+          (entry) => entry[0] === cand[0] && entry[1] === cand[1],
+        );
+        if (matchedOrig) {
+          merged.push([matchedOrig[0], matchedOrig[1]]);
+        } else {
+          // Moved: preserve edit without snapping
+          merged.push([cand[0], cand[1]]);
+        }
       }
     }
     // Ensure closure bit-exact: last matches first

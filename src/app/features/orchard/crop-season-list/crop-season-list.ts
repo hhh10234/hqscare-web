@@ -86,7 +86,7 @@ export class CropSeasonList implements OnInit {
   protected readonly filterForm = this.fb.group({
     zoneId: new FormControl<string | null>(null),
     varietyId: new FormControl<string | null>(null),
-    status: new FormControl<CropSeasonStatus>(null),
+    status: new FormControl<CropSeasonStatus | null>(null),
   });
 
   protected readonly listNameSignal = signal('crop seasons');

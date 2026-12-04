@@ -455,6 +455,409 @@ describe('OrchardContextService', () => {
     const result2 = await promise2;
     expect(result2?.orchardId).toBe('33333333-3333-3333-3333-333333333333');
   });
+
+  it('should fetch map summary with Layers=Boundary,Zones,Rows,Positions and settle summary signals', async () => {
+    const richDto: OrchardMapDto = {
+      ...mockMapDto,
+      zones: [
+        {
+          id: 'zone-1',
+          zoneName: 'Zone 1',
+          careAttentionCount: 0,
+          unresolvedFindingCount: 0,
+          polygon: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [106.0, 10.0],
+                [106.1, 10.0],
+                [106.1, 10.1],
+                [106.0, 10.1],
+                [106.0, 10.0],
+              ],
+            ],
+          },
+        },
+      ],
+      rows: [
+        {
+          id: 'row-1',
+          zoneId: 'zone-1',
+          rowName: 'Row 1',
+          careAttentionCount: 0,
+          unresolvedFindingCount: 0,
+          line: {
+            type: 'LineString',
+            coordinates: [
+              [106.01, 10.01],
+              [106.05, 10.05],
+            ],
+          },
+        },
+      ],
+      positions: [
+        {
+          id: 'pos-1',
+          rowId: 'row-1',
+          positionCode: 1,
+          careAttentionCount: 0,
+          unresolvedFindingCount: 0,
+          location: {
+            type: 'Point',
+            coordinates: [106.02, 10.02],
+          },
+          currentPlant: null,
+        },
+      ],
+    };
+
+    const summaryPromise = service.refreshMapSummary();
+    expect(service.isMapSummaryLoading()).toBe(true);
+
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    const layerParams = req.request.params.getAll('Layers');
+    expect(layerParams).toEqual(['Boundary', 'Zones', 'Rows', 'Positions']);
+
+    req.flush(richDto);
+    const result = await summaryPromise;
+
+    expect(result).toEqual(richDto);
+    expect(service.isMapSummaryLoading()).toBe(false);
+    expect(service.isMapSummarySettled()).toBe(true);
+    expect(service.mapSummaryError()).toBeNull();
+    expect(service.summaryHasBoundary()).toBe(true);
+    expect(service.summaryZones()).toHaveLength(1);
+    expect(service.summaryRows()).toHaveLength(1);
+    expect(service.summaryPositions()).toHaveLength(1);
+    expect(service.isReady()).toBe(true);
+  });
+
+  it('should mark settled cleanly when summary returns empty orchard without error', async () => {
+    const emptyDto: OrchardMapDto = {
+      ...mockMapDto,
+      hasBoundary: false,
+      zones: [],
+      rows: [],
+      positions: [],
+    };
+
+    const summaryPromise = service.refreshMapSummary();
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    req.flush(emptyDto);
+    await summaryPromise;
+
+    expect(service.isMapSummarySettled()).toBe(true);
+    expect(service.mapSummaryError()).toBeNull();
+    expect(service.summaryHasBoundary()).toBe(false);
+    expect(service.summaryZones()).toEqual([]);
+    expect(service.summaryRows()).toEqual([]);
+    expect(service.summaryPositions()).toEqual([]);
+  });
+
+  it('should distinguish failed summary fetch from settled-empty state and reset summary on epoch change', async () => {
+    const failedPromise = service.refreshMapSummary();
+    const req1 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    req1.flush(
+      {
+        title: 'Internal Server Error',
+        status: 500,
+      },
+      { status: 500, statusText: 'Internal Server Error' },
+    );
+
+    const failedResult = await failedPromise;
+    expect(failedResult).toBeNull();
+    expect(service.isMapSummarySettled()).toBe(false);
+    expect(service.mapSummaryError()).toBeTruthy();
+
+    const okPromise = service.refreshMapSummary();
+    const req2 = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    req2.flush({
+      ...mockMapDto,
+      positions: [
+        {
+          id: 'pos-2',
+          rowId: 'row-1',
+          positionCode: 2,
+          careAttentionCount: 0,
+          unresolvedFindingCount: 0,
+          location: {
+            type: 'Point',
+            coordinates: [106.03, 10.03],
+          },
+          currentPlant: null,
+        },
+      ],
+    });
+    await okPromise;
+
+    expect(service.isMapSummarySettled()).toBe(true);
+    expect(service.mapSummaryError()).toBeNull();
+    expect(service.summaryPositions()).toHaveLength(1);
+
+    // Bump epoch -> synchronous masking clears summary reads immediately
+    mockSessionEpoch.set(2);
+    expect(service.mapSummary()).toBeNull();
+    expect(service.isMapSummarySettled()).toBe(false);
+    expect(service.summaryRows()).toEqual([]);
+    expect(service.summaryPositions()).toEqual([]);
+  });
+
+  it('refreshMapBaseSummary sends Boundary/Zones/Rows and settles isMapPositionsSettled=true when rows is empty', async () => {
+    const baseDtoEmptyRows: OrchardMapDto = {
+      ...mockMapDto,
+      hasBoundary: true,
+      zones: [
+        {
+          id: 'zone-empty',
+          zoneName: 'Zone Empty',
+          careAttentionCount: 0,
+          unresolvedFindingCount: 0,
+          polygon: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [106.0, 10.0],
+                [106.1, 10.0],
+                [106.1, 10.1],
+                [106.0, 10.1],
+                [106.0, 10.0],
+              ],
+            ],
+          },
+        },
+      ],
+      rows: [],
+      positions: [],
+    };
+
+    const basePromise = service.refreshMapBaseSummary();
+    expect(service.isMapSummaryLoading()).toBe(true);
+
+    const req = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    expect(req.request.params.getAll('Layers')).toEqual(['Boundary', 'Zones', 'Rows']);
+    req.flush(baseDtoEmptyRows);
+
+    const result = await basePromise;
+    expect(result).toEqual(baseDtoEmptyRows);
+    expect(service.isMapSummaryLoading()).toBe(false);
+    expect(service.isMapSummarySettled()).toBe(true);
+    expect(service.mapSummaryError()).toBeNull();
+    expect(service.summaryZones()).toHaveLength(1);
+    expect(service.summaryRows()).toEqual([]);
+    expect(service.isMapPositionsSettled()).toBe(true);
+    expect(service.mapPositionsError()).toBeNull();
+  });
+
+  it('refreshMapPositionsSummary sends Layers=Positions and merges positions without wiping structural layers', async () => {
+    const baseWithRows: OrchardMapDto = {
+      ...mockMapDto,
+      hasBoundary: true,
+      zones: [
+        {
+          id: 'zone-1',
+          zoneName: 'Zone 1',
+          careAttentionCount: 0,
+          unresolvedFindingCount: 0,
+          polygon: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [106.0, 10.0],
+                [106.1, 10.0],
+                [106.1, 10.1],
+                [106.0, 10.1],
+                [106.0, 10.0],
+              ],
+            ],
+          },
+        },
+      ],
+      rows: [
+        {
+          id: 'row-1',
+          zoneId: 'zone-1',
+          rowName: 'Row 1',
+          careAttentionCount: 0,
+          unresolvedFindingCount: 0,
+          line: {
+            type: 'LineString',
+            coordinates: [
+              [106.01, 10.01],
+              [106.05, 10.05],
+            ],
+          },
+        },
+      ],
+      positions: [],
+      truncatedLayers: ['Rows'],
+    };
+
+    const basePromise = service.refreshMapBaseSummary();
+    const baseReq = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    expect(baseReq.request.params.getAll('Layers')).toEqual(['Boundary', 'Zones', 'Rows']);
+    baseReq.flush(baseWithRows);
+    await basePromise;
+
+    expect(service.isMapPositionsSettled()).toBe(false);
+    expect(service.summaryRows()).toHaveLength(1);
+
+    const posPromise = service.refreshMapPositionsSummary();
+    expect(service.isMapPositionsLoading()).toBe(true);
+
+    const posReq = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    expect(posReq.request.params.getAll('Layers')).toEqual(['Positions']);
+    posReq.flush({
+      ...mockMapDto,
+      zones: [],
+      rows: [],
+      positions: [
+        {
+          id: 'pos-merged-1',
+          rowId: 'row-1',
+          positionCode: 1,
+          careAttentionCount: 0,
+          unresolvedFindingCount: 0,
+          location: { type: 'Point', coordinates: [106.02, 10.02] },
+          currentPlant: null,
+        },
+      ],
+      truncatedLayers: ['Positions'],
+    });
+
+    const merged = await posPromise;
+    expect(service.isMapPositionsLoading()).toBe(false);
+    expect(service.isMapPositionsSettled()).toBe(true);
+    expect(service.mapPositionsError()).toBeNull();
+    expect(merged?.zones).toHaveLength(1);
+    expect(merged?.rows).toHaveLength(1);
+    expect(merged?.positions).toHaveLength(1);
+    expect(merged?.truncatedLayers).toEqual(['Rows', 'Positions']);
+  });
+
+  it('failed refreshMapPositionsSummary sets mapPositionsError while keeping mapSummaryError null and rows intact', async () => {
+    const baseWithRows: OrchardMapDto = {
+      ...mockMapDto,
+      hasBoundary: true,
+      rows: [
+        {
+          id: 'row-keep',
+          zoneId: 'zone-1',
+          rowName: 'Row Keep',
+          careAttentionCount: 0,
+          unresolvedFindingCount: 0,
+          line: {
+            type: 'LineString',
+            coordinates: [
+              [106.01, 10.01],
+              [106.04, 10.01],
+            ],
+          },
+        },
+      ],
+      positions: [],
+    };
+
+    const basePromise = service.refreshMapBaseSummary();
+    httpTesting.expectOne((r) => r.url === '/api/orchardmap').flush(baseWithRows);
+    await basePromise;
+
+    const posPromise = service.refreshMapPositionsSummary();
+    const posReq = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    posReq.flush(
+      { title: 'Gateway Timeout', status: 504 },
+      { status: 504, statusText: 'Gateway Timeout' },
+    );
+
+    const failedPosResult = await posPromise;
+    expect(failedPosResult).toBeNull();
+    expect(service.isMapPositionsLoading()).toBe(false);
+    expect(service.isMapPositionsSettled()).toBe(false);
+    expect(service.mapPositionsError()).toBeTruthy();
+    expect(service.mapSummaryError()).toBeNull();
+    expect(service.isMapSummarySettled()).toBe(true);
+    expect(service.summaryRows()).toHaveLength(1);
+  });
+
+  it('warm refreshMapBaseSummary for the same orchardId preserves cached positions until refreshMapPositionsSummary resolves', async () => {
+    const initialFull: OrchardMapDto = {
+      ...mockMapDto,
+      hasBoundary: true,
+      rows: [
+        {
+          id: 'row-warm-1',
+          zoneId: 'zone-1',
+          rowName: 'Warm Row 1',
+          careAttentionCount: 0,
+          unresolvedFindingCount: 0,
+          line: {
+            type: 'LineString',
+            coordinates: [
+              [106.01, 10.01],
+              [106.04, 10.01],
+            ],
+          },
+        },
+      ],
+      positions: [
+        {
+          id: 'pos-cached-1',
+          rowId: 'row-warm-1',
+          positionCode: 1,
+          careAttentionCount: 0,
+          unresolvedFindingCount: 0,
+          location: { type: 'Point', coordinates: [106.02, 10.01] },
+          currentPlant: null,
+        },
+      ],
+      truncatedLayers: ['Positions'],
+    };
+
+    const fullPromise = service.refreshMapSummary();
+    httpTesting.expectOne((r) => r.url === '/api/orchardmap').flush(initialFull);
+    await fullPromise;
+
+    const warmBasePromise = service.refreshMapBaseSummary();
+    const warmBaseReq = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    expect(warmBaseReq.request.params.getAll('Layers')).toEqual(['Boundary', 'Zones', 'Rows']);
+    warmBaseReq.flush({
+      ...initialFull,
+      positions: [],
+      truncatedLayers: [],
+    });
+    await warmBasePromise;
+
+    expect(service.summaryPositions()).toHaveLength(1);
+    expect(service.summaryPositions()[0].id).toBe('pos-cached-1');
+    expect(service.mapSummary()?.truncatedLayers).toEqual(['Positions']);
+    expect(service.isMapPositionsSettled()).toBe(true);
+
+    const bgPosPromise = service.refreshMapPositionsSummary();
+    const bgPosReq = httpTesting.expectOne((r) => r.url === '/api/orchardmap');
+    expect(bgPosReq.request.params.getAll('Layers')).toEqual(['Positions']);
+    bgPosReq.flush({
+      ...mockMapDto,
+      zones: [],
+      rows: [],
+      positions: [
+        {
+          id: 'pos-fresh-2',
+          rowId: 'row-warm-1',
+          positionCode: 2,
+          careAttentionCount: 0,
+          unresolvedFindingCount: 0,
+          location: { type: 'Point', coordinates: [106.03, 10.01] },
+          currentPlant: null,
+        },
+      ],
+      truncatedLayers: [],
+    });
+    await bgPosPromise;
+
+    expect(service.summaryPositions()).toHaveLength(1);
+    expect(service.summaryPositions()[0].id).toBe('pos-fresh-2');
+    expect(service.mapSummary()?.truncatedLayers).toEqual([]);
+  });
 });
 
 describe('Real errorInterceptor integration with OrchardContextService (Issue #57)', () => {

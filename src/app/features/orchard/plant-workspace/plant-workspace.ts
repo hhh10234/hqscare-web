@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MapSearchPlantDto } from '@api/models/map-search-plant-dto';
 import { PlantLifecycleStatus } from '@api/models/plant-lifecycle-status';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
@@ -23,7 +23,7 @@ import { AppTableColumn } from '@shared/components/app-table/models/table.model'
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
-import { MultiSelectModule } from 'primeng/multiselect';
+import { MultiSelectModule, MultiSelectPassThrough } from 'primeng/multiselect';
 import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
@@ -34,9 +34,14 @@ import {
 } from '../constants/plant.constants';
 import { PlantingRowLookupOption } from '../models/care-task.model';
 import { ZoneLookupOption } from '../models/crop-season.model';
-import { PlantFailure, PlantRowPositionsSnapshot, PlantSearchFilter } from '../models/plant.model';
+import { PlantFailure, PlantSearchFilter } from '../models/plant.model';
+import { OrchardMapDeepLinkService } from '../services/orchard-map-deep-link.service';
 import { PlantService } from '../services/plant.service';
-import { resolvePlantLifecycleDisplay } from '../utils/plant.util';
+import {
+  formatPlantZoneRowLabel,
+  readOptionalStringField,
+  resolvePlantLifecycleDisplay,
+} from '../utils/plant.util';
 import { formatCalendarDateDisplay } from '../utils/variety-lifecycle.util';
 
 interface SelectLabeledOption<T> {
@@ -47,8 +52,7 @@ interface SelectLabeledOption<T> {
 /**
  * Orchard plants workspace page (`/orchard/plants`).
  * Combines live plant search (`orchardMapSearch` scoped to `Plant`) with `truncatedTypes` alert
- * and a Zone -> Row physical position inspector (`plantPositionsGetPositions`) linking directly
- * into registration (`UC-037`) and position history / replacement (`UC-043`, `UC-040`).
+ * and deep-links into map positions (`UC-037`, `UC-043`, `UC-040`).
  */
 @Component({
   selector: 'app-plant-workspace',
@@ -71,17 +75,31 @@ interface SelectLabeledOption<T> {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PlantWorkspace implements OnInit {
+  private readonly router = inject(Router);
+  private readonly deepLinkService = inject(OrchardMapDeepLinkService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
 
-  /** Feature service coordinating orchard context, lookups, search, and position snapshots. */
+  /** Feature service coordinating orchard context, lookups, and plant search. */
   readonly service = inject(PlantService);
-  /** Centralized route paths for plant registration, position history, detail, and map configuration. */
+  /** Centralized route paths for plant detail and map workspace positions. */
   readonly registry = ROUTES_REGISTRY;
   /** Fixed skeleton row placeholders shown while orchard bootstrap resolves. */
   readonly skeletonRows = PLANT_SKELETON_ROWS;
   /** Validation limits aligned with backend plant contracts. */
   readonly limits = PLANT_LIMITS;
+  /** PassThrough attributes ensuring inner MultiSelect overlay controls carry stable IDs and names. */
+  readonly statusMultiSelectPt: MultiSelectPassThrough = {
+    pcHeaderCheckbox: {
+      input: { id: 'plant-search-statuses-select-all', name: 'plantSearchStatusesSelectAll' },
+    },
+    pcFilter: {
+      root: { id: 'plant-search-statuses-filter', name: 'plantSearchStatusesFilter' },
+    },
+    pcOptionCheckbox: {
+      input: { name: 'plantSearchStatusesOption' },
+    },
+  };
 
   private readonly langTick = toSignal(this.translate.onLangChange, { initialValue: null });
   private initializedOrchardId: string | null = null;
@@ -96,12 +114,6 @@ export class PlantWorkspace implements OnInit {
     searchTerm: new FormControl<string>('', { nonNullable: true }),
   });
 
-  /** Physical position inspector controls mapped to `plantPositionsGetPositions`. */
-  readonly inspectorForm = new FormGroup({
-    zoneId: new FormControl<string | null>(null),
-    rowId: new FormControl<string | null>({ value: null, disabled: true }),
-  });
-
   readonly searchLoading = signal(false);
   readonly searchItems = signal<readonly MapSearchPlantDto[]>([]);
   readonly searchTruncated = signal(false);
@@ -112,24 +124,34 @@ export class PlantWorkspace implements OnInit {
   readonly searchRowsLoading = signal(false);
   readonly searchRowsFailed = signal(false);
 
-  readonly inspectorRowOptions = signal<PlantingRowLookupOption[]>([]);
-  readonly inspectorRowsLoading = signal(false);
-  readonly inspectorRowsFailed = signal(false);
-
-  readonly positionsLoading = signal(false);
-  readonly positionsError = signal<PlantFailure | null>(null);
-  readonly positionsSnapshot = signal<PlantRowPositionsSnapshot | null>(null);
-  readonly inspectedZoneId = signal<string | null>(null);
-  readonly inspectedRowId = signal<string | null>(null);
-
   /** Canonical base routes for plant management child workflows. */
   readonly plantsBaseRoute = ROUTES_REGISTRY.orchardPlants.router;
-  readonly registerRoute = ROUTES_REGISTRY.orchardPlantRegister.router;
-  readonly positionBaseRoute = `${ROUTES_REGISTRY.orchardPlants.router}/positions`;
   readonly mapRoute = ROUTES_REGISTRY.orchardMap.router;
 
   /** Mutable shallow copy of zone options bound to PrimeNG Select controls. */
   readonly zoneOptions = computed<ZoneLookupOption[]>(() => [...this.service.zones().options]);
+
+  /** Lookup map from zone UUID to zone display name for empty-code fallbacks. */
+  readonly zoneNameMap = computed<ReadonlyMap<string, string>>(() => {
+    const map = new Map<string, string>();
+    for (const opt of this.service.zones().options) {
+      if (opt.name.trim().length > 0) {
+        map.set(opt.id, opt.name.trim());
+      }
+    }
+    return map;
+  });
+
+  /** Lookup map from planting row UUID to row display name across loaded row lookup lists. */
+  readonly rowNameMap = computed<ReadonlyMap<string, string>>(() => {
+    const map = new Map<string, string>();
+    for (const opt of [...this.service.rows().options, ...this.searchRowOptions()]) {
+      if (opt.name.trim().length > 0) {
+        map.set(opt.id, opt.name.trim());
+      }
+    }
+    return map;
+  });
 
   /** Mutable translated lifecycle status filter options for PrimeNG MultiSelect. */
   readonly lifecycleStatusOptions = computed<SelectLabeledOption<PlantLifecycleStatus>[]>(() => {
@@ -215,20 +237,9 @@ export class PlantWorkspace implements OnInit {
    */
   private isOwned = (): boolean => !this.destroyed;
 
-  /** Resets workspace search and inspector state when orchard context changes. */
+  /** Resets workspace search state when orchard context changes. */
   private resetWorkspaceState(): void {
     this.resetSearch();
-    this.inspectorForm.reset({
-      zoneId: null,
-      rowId: null,
-    });
-    this.inspectorForm.controls.rowId.disable({ emitEvent: false });
-    this.inspectorRowOptions.set([]);
-    this.inspectorRowsFailed.set(false);
-    this.positionsSnapshot.set(null);
-    this.positionsError.set(null);
-    this.inspectedZoneId.set(null);
-    this.inspectedRowId.set(null);
   }
 
   /**
@@ -372,97 +383,44 @@ export class PlantWorkspace implements OnInit {
   }
 
   /**
-   * Handles zone selection changes in the row position inspector and loads available rows.
+   * Stages a plant registration deep-link intent and navigates to `/orchard/map?mode=positions`.
    *
-   * @param zoneId - Newly selected zone UUID or null.
-   * @returns {Promise<void>} Completes once row options finish loading.
+   * @returns {Promise<void>} Completes once navigation finishes.
    */
-  async onInspectorZoneChange(zoneId: string | null): Promise<void> {
-    this.inspectorForm.controls.rowId.setValue(null);
-    this.inspectorRowOptions.set([]);
-    this.inspectorRowsFailed.set(false);
-    this.positionsSnapshot.set(null);
-    this.positionsError.set(null);
-    this.inspectedZoneId.set(zoneId);
-    this.inspectedRowId.set(null);
-
-    if (!zoneId) {
-      this.inspectorForm.controls.rowId.disable({ emitEvent: false });
-      return;
-    }
-
-    this.inspectorForm.controls.rowId.enable({ emitEvent: false });
-    this.inspectorRowsLoading.set(true);
-    const res = await this.service.loadPlantingRows(zoneId, this.isOwned);
-    if (!this.isOwned()) {
-      return;
-    }
-    this.inspectorRowsLoading.set(false);
-    if (res.ok) {
-      this.inspectorRowOptions.set([...res.value]);
-      return;
-    }
-    if (res.error.kind !== 'discarded') {
-      this.inspectorRowsFailed.set(true);
-    }
+  async onOpenRegisterOnMap(): Promise<void> {
+    const f = this.searchForm.getRawValue();
+    this.deepLinkService.setIntent({
+      subView: 'register',
+      zoneId: f.zoneId,
+      rowId: f.rowId,
+    });
+    await this.router.navigate([this.mapRoute], {
+      queryParams: { mode: 'positions' },
+    });
   }
 
   /**
-   * Handles planting row selection changes in the inspector and fetches configured physical positions.
+   * Stages a position history deep-link intent and navigates to `/orchard/map?mode=positions`.
    *
-   * @param rowId - Selected planting row UUID or null.
-   * @returns {Promise<void>} Completes once position snapshot settles.
+   * @param {string} positionId - Plant position UUID.
+   * @param {string | null} [zoneId] - Optional parent zone UUID.
+   * @param {string | null} [rowId] - Optional parent planting row UUID.
+   * @returns {Promise<void>} Completes once navigation finishes.
    */
-  async onInspectorRowChange(rowId: string | null): Promise<void> {
-    const zoneId = this.inspectorForm.controls.zoneId.value;
-    this.inspectedZoneId.set(zoneId);
-    this.inspectedRowId.set(rowId);
-    this.positionsSnapshot.set(null);
-    this.positionsError.set(null);
-
-    if (!zoneId || !rowId) {
-      return;
-    }
-
-    await this.loadInspectorPositions(zoneId, rowId);
-  }
-
-  /**
-   * Reloads physical positions for the currently selected inspector zone and row.
-   *
-   * @returns {Promise<void>} Completes once positions reload.
-   */
-  async reloadInspectorPositions(): Promise<void> {
-    const zoneId = this.inspectedZoneId();
-    const rowId = this.inspectedRowId();
-    if (!zoneId || !rowId) {
-      return;
-    }
-    await this.loadInspectorPositions(zoneId, rowId);
-  }
-
-  /**
-   * Fetches physical positions for a zone + row pair into inspector state.
-   *
-   * @param zoneId - Selected zone UUID.
-   * @param rowId - Selected planting row UUID.
-   * @returns {Promise<void>} Completes once snapshot state updates.
-   */
-  private async loadInspectorPositions(zoneId: string, rowId: string): Promise<void> {
-    this.positionsLoading.set(true);
-    this.positionsError.set(null);
-    const res = await this.service.loadRowPositions(zoneId, rowId, this.isOwned);
-    if (!this.isOwned()) {
-      return;
-    }
-    this.positionsLoading.set(false);
-    if (res.ok) {
-      this.positionsSnapshot.set(res.value);
-      return;
-    }
-    if (res.error.kind !== 'discarded') {
-      this.positionsError.set(res.error);
-    }
+  async onOpenPositionHistoryOnMap(
+    positionId: string,
+    zoneId?: string | null,
+    rowId?: string | null,
+  ): Promise<void> {
+    this.deepLinkService.setIntent({
+      subView: 'history',
+      zoneId: zoneId ?? null,
+      rowId: rowId ?? null,
+      positionId,
+    });
+    await this.router.navigate([this.mapRoute], {
+      queryParams: { mode: 'positions' },
+    });
   }
 
   /**
@@ -486,5 +444,23 @@ export class PlantWorkspace implements OnInit {
    */
   formatDate(value: string | null | undefined): string {
     return formatCalendarDateDisplay(value);
+  }
+
+  /**
+   * Formats a plant search result's zone and planting row summary, falling back to loaded lookup
+   * names when DTO name fields are empty.
+   *
+   * @param row - Plant search row DTO.
+   * @returns {string} Formatted `zone / row` label or `''` when unavailable.
+   */
+  formatRowZoneRow(row: MapSearchPlantDto): string {
+    const zoneName =
+      readOptionalStringField(row, 'zoneName') || this.zoneNameMap().get(row.zoneId) || '';
+    const rowName =
+      readOptionalStringField(row, 'rowName') || this.rowNameMap().get(row.rowId) || '';
+    return formatPlantZoneRowLabel({
+      zoneName,
+      rowName,
+    });
   }
 }

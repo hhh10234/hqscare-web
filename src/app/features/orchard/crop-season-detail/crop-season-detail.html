@@ -122,6 +122,27 @@
                 {{ current.seasonName ?? ('Crop Season Details' | translate) }}
               </h1>
             </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <a
+                pButton
+                severity="secondary"
+                [outlined]="true"
+                [routerLink]="registry.orchardCareTasks.router"
+                [queryParams]="timelineQueryParams()"
+              >
+                <i class="pi pi-calendar" aria-hidden="true"></i>
+                {{ 'Care schedule timeline' | translate }}
+              </a>
+              @if (canReviewActiveStage()) {
+                <p-button
+                  type="button"
+                  icon="pi pi-check-square"
+                  [label]="'Review active stage' | translate"
+                  (onClick)="openStageReviewDialog()"
+                />
+              }
+            </div>
           </div>
 
           <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 border-t border-surface pt-4">
@@ -268,6 +289,25 @@
               </div>
             }
           </section>
+
+          <!-- UC-049: Seasonal Care Plan Overview & Adjustments -->
+          <app-crop-season-care-plan
+            [season]="current"
+            [refreshTrigger]="carePlanRefreshTick()"
+            (carePlanUpdated)="onCarePlanMutated()"
+          />
+
+          @if (activeStage(); as active) {
+            <app-crop-season-stage-review-dialog
+              [visible]="stageReviewDialogVisible()"
+              [season]="current"
+              [activeStage]="active"
+              [carePlanRowVersion]="carePlanRowVersion()"
+              (closed)="closeStageReviewDialog()"
+              (reviewCompleted)="onStageReviewCompleted()"
+              (reloadRequested)="onStageReviewReloadRequested()"
+            />
+          }
         } @else if (canApplyCarePlan()) {
           <!-- Branch 2: Apply Seasonal Care Plan (hasCarePlan === false && status === 'Active') -->
           <section

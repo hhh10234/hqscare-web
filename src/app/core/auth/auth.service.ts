@@ -851,7 +851,7 @@ export class AuthService implements OnDestroy {
       this.clearSessionState();
       this._sessionState.set('anonymous');
       this.rerunRequested = false;
-      void this.router.navigate([ROUTES_REGISTRY.login.router]);
+      this.navigateToLoginUnlessWorkerPortal();
       return;
     }
 
@@ -988,7 +988,7 @@ export class AuthService implements OnDestroy {
       const recovery = await this.tabSync.recoverFromCrash(currentVersion);
       if (recovery.status === 'FAIL_CLOSED') {
         this._sessionState.set('anonymous');
-        void this.router.navigate([ROUTES_REGISTRY.login.router]);
+        this.navigateToLoginUnlessWorkerPortal();
         throw new SessionDiscardedError('Crash recovery triggered fail-closed');
       }
 
@@ -1099,7 +1099,7 @@ export class AuthService implements OnDestroy {
             reason: 'COOKIE_VERIFY_FAILED',
             epoch: reqEpoch,
           });
-          void this.router.navigate([ROUTES_REGISTRY.login.router]);
+          this.navigateToLoginUnlessWorkerPortal();
           abortReason = 'Cookie commit verification failed';
           return;
         }
@@ -1237,7 +1237,7 @@ export class AuthService implements OnDestroy {
             },
             { originEpoch: newEpoch },
           );
-          void this.router.navigate([ROUTES_REGISTRY.login.router]);
+          this.navigateToLoginUnlessWorkerPortal();
         }
       });
       return null;
@@ -1265,7 +1265,7 @@ export class AuthService implements OnDestroy {
           this.cancelAllAttempts();
           this.clearProactiveRefresh();
           this._sessionState.set('anonymous');
-          void this.router.navigate([ROUTES_REGISTRY.login.router]);
+          this.navigateToLoginUnlessWorkerPortal();
         } else if (this._currentEpoch === reqEpoch) {
           this.tokenStorage.clearAccessToken();
           this._expiresAt.set(null);
@@ -1328,7 +1328,7 @@ export class AuthService implements OnDestroy {
           this.cancelAllAttempts();
           this.clearProactiveRefresh();
           this._sessionState.set('anonymous');
-          void this.router.navigate([ROUTES_REGISTRY.login.router]);
+          this.navigateToLoginUnlessWorkerPortal();
           if (errorCode === 'Auth.InvalidRefreshToken') {
             shouldShowExpiredToast = true;
             traceId = problem?.traceId ?? null;
@@ -1386,7 +1386,7 @@ export class AuthService implements OnDestroy {
           this.cancelAllAttempts();
           this.clearProactiveRefresh();
           this._sessionState.set('anonymous');
-          void this.router.navigate([ROUTES_REGISTRY.login.router]);
+          this.navigateToLoginUnlessWorkerPortal();
           if (errorCode === 'User.AccountLocked') {
             shouldShowLockedToast = true;
             traceId = problem?.traceId ?? null;
@@ -1444,7 +1444,7 @@ export class AuthService implements OnDestroy {
         this.cancelAllAttempts();
         this.clearProactiveRefresh();
         this._sessionState.set('anonymous');
-        void this.router.navigate([ROUTES_REGISTRY.login.router]);
+        this.navigateToLoginUnlessWorkerPortal();
       } else if (this._currentEpoch === reqEpoch) {
         this.tokenStorage.clearAccessToken();
         this._expiresAt.set(null);
@@ -1484,13 +1484,7 @@ export class AuthService implements OnDestroy {
     this._currentRole.set(null);
     this._expiresAt.set(null);
     this._sessionState.set('anonymous');
-    if (explicitTargetEpoch === undefined) {
-      void this.router.navigate([ROUTES_REGISTRY.login.router], {
-        info: EXPLICIT_LOGOUT_NAVIGATION,
-      });
-    } else {
-      void this.router.navigate([ROUTES_REGISTRY.login.router]);
-    }
+    this.navigateToLoginUnlessWorkerPortal(explicitTargetEpoch === undefined);
 
     let snapshotRefreshToken: string | null = null;
     let proceedToHttp = false;
@@ -1610,7 +1604,7 @@ export class AuthService implements OnDestroy {
         this._currentEpoch = msg.newEpoch;
         this.clearSessionState();
         this._sessionState.set('anonymous');
-        void this.router.navigate([ROUTES_REGISTRY.login.router]);
+        this.navigateToLoginUnlessWorkerPortal();
       }
       return;
     }
@@ -1624,7 +1618,7 @@ export class AuthService implements OnDestroy {
       }
       this.clearSessionState();
       this._sessionState.set('anonymous');
-      void this.router.navigate([ROUTES_REGISTRY.login.router]);
+      this.navigateToLoginUnlessWorkerPortal();
       if (msg.reason === 'Auth.RefreshTokenReused') {
         this.scheduleToast(
           () => {
@@ -1652,5 +1646,32 @@ export class AuthService implements OnDestroy {
         void this.reconcileSharedState('LOGIN_SUCCESS');
       }
     }
+  }
+
+  /**
+   * Navigates to the owner login page unless the current router URL or browser pathname is within the public Worker Portal.
+   *
+   * @param explicitLogout - True when triggered by an explicit local `logout()` without a target epoch.
+   */
+  private navigateToLoginUnlessWorkerPortal(explicitLogout = false): void {
+    const workerPath = ROUTES_REGISTRY.workerPortal.router;
+    const routerUrl = typeof this.router.url === 'string' ? this.router.url : '';
+    const routerPath = routerUrl.split(/[?#]/)[0];
+    const browserPath = typeof window !== 'undefined' ? window.location.pathname : '';
+    if (
+      routerPath === workerPath ||
+      routerPath.startsWith(`${workerPath}/`) ||
+      browserPath === workerPath ||
+      browserPath.startsWith(`${workerPath}/`)
+    ) {
+      return;
+    }
+    if (explicitLogout) {
+      void this.router.navigate([ROUTES_REGISTRY.login.router], {
+        info: EXPLICIT_LOGOUT_NAVIGATION,
+      });
+      return;
+    }
+    void this.router.navigate([ROUTES_REGISTRY.login.router]);
   }
 }

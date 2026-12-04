@@ -423,6 +423,7 @@
                   tabindex="0"
                   [pTooltip]="estimate.reasonKey ?? '' | translate"
                   tooltipPosition="top"
+                  appendTo="body"
                   [attr.aria-label]="estimate.reasonKey ?? '' | translate"
                   >—</span
                 >
@@ -437,6 +438,7 @@
                     [value]="flag.labelKey | translate: flag.params"
                     [pTooltip]="flag.tooltipKey | translate"
                     tooltipPosition="top"
+                    appendTo="body"
                   />
                 }
               </div>

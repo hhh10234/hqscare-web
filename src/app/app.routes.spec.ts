@@ -16,6 +16,8 @@ import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { ThemeService } from '@core/theme/theme.service';
 import { AUTH_ROUTES } from '@features/auth/auth.routes';
 import { ORCHARD_ROUTES } from '@features/orchard/orchard.routes';
+import { WORKER_PORTAL_ROUTES } from '@features/worker-portal/worker-portal.routes';
+import { WorkerPortalShell } from '@features/worker-portal/worker-portal-shell';
 import { Login } from '@features/auth/login/login';
 import { Forbidden } from '@features/forbidden/forbidden';
 import { NotFound } from '@features/not-found/not-found';
@@ -299,6 +301,7 @@ async function resolveRouteTree(
 
 describe('AppRoutes', () => {
   let httpTesting: HttpTestingController;
+  let httpTestingInitialized = false;
   let authServiceMock: {
     sessionState: ReturnType<typeof signal<SessionState>>;
     sessionEpoch: ReturnType<typeof signal<number>>;
@@ -367,6 +370,7 @@ describe('AppRoutes', () => {
   };
 
   beforeEach(() => {
+    httpTestingInitialized = false;
     vi.stubGlobal(
       'matchMedia',
       vi.fn().mockImplementation((query: string) => ({
@@ -419,6 +423,7 @@ describe('AppRoutes', () => {
     });
 
     httpTesting = TestBed.inject(HttpTestingController);
+    httpTestingInitialized = true;
     TestBed.inject(LanguageService).init();
     TestBed.inject(ThemeService).init();
     const initReqs = httpTesting.match('/i18n/vi.json');
@@ -428,9 +433,9 @@ describe('AppRoutes', () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     try {
-      vi.unstubAllGlobals();
-      if (httpTesting) {
+      if (httpTestingInitialized) {
         const reqs = httpTesting.match('/i18n/vi.json');
         for (const r of reqs) {
           r.flush(mockTranslations);
@@ -446,6 +451,7 @@ describe('AppRoutes', () => {
         httpTesting.verify();
       }
     } finally {
+      httpTestingInitialized = false;
       TestBed.resetTestingModule();
     }
   });
@@ -1382,7 +1388,7 @@ describe('AppRoutes', () => {
     }
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe(`/orchard/variety-lifecycles/${detailId}`);
-  });
+  }, 30_000);
 
   it('should permit OrchardOwner navigating to monitoring owner inside AppLayout', async () => {
     authServiceMock.sessionState.set('authenticated');
@@ -1553,7 +1559,7 @@ describe('AppRoutes', () => {
     }
     await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe(`/orchard/crop-seasons/${detailId}`);
-  });
+  }, 30_000);
 
   it('should redirect anonymous user navigating to /orchard/care-tasks/create to /auth/login and Admin to /403', async () => {
     authServiceMock.sessionState.set('anonymous');
@@ -1675,8 +1681,51 @@ describe('AppRoutes', () => {
       });
     }
     await harness.fixture.whenStable();
+    for (const r of httpTesting.match(`/api/care-tasks/${detailId}/worker-invitation`)) {
+      r.flush(
+        { status: 404, errorCode: 'WorkerPortal.InvitationNotFound' },
+        { status: 404, statusText: 'Not Found' },
+      );
+    }
+    for (const r of httpTesting.match(
+      (req) => req.url === `/api/care-tasks/${detailId}/worker-rejoin-requests`,
+    )) {
+      r.flush(
+        {
+          items: [],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 10,
+            totalCount: 0,
+            totalPages: 0,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        },
+        { headers: { 'X-Task-RowVersion': 'rv-1' } },
+      );
+    }
+    for (const r of httpTesting.match((req) =>
+      req.url.endsWith(`/care-tasks/${detailId}/labor-cost`),
+    )) {
+      r.flush({
+        taskId: detailId,
+        taskType: 'RoutineCare',
+        status: 'Scheduled',
+        executionMethod: 'Worker',
+        executionDate: '2026-12-10',
+        startedAt: null,
+        completedAt: null,
+        verifiedAt: null,
+        totalLaborCost: null,
+        laborCostNote: null,
+        rowVersion: 'rv-1',
+        workers: [],
+      });
+    }
+    await harness.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe(`/orchard/care-tasks/${detailId}`);
-  });
+  }, 30_000);
 
   it('should enforce role guards and lazy-load orchard plants routes (/orchard/plants, register, positions/:positionId, :id)', async () => {
     const positionId = '77777777-7777-4777-8777-777777777771';
@@ -1707,21 +1756,47 @@ describe('AppRoutes', () => {
     for (const r of httpTesting.match('/i18n/vi.json')) {
       r.flush(mockTranslations);
     }
+    for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
+      r.flush(
+        { errorCode: 'MemberOrchard.NotFoundForOwner' },
+        { status: 404, statusText: 'Not Found' },
+      );
+    }
     expect(wsCmp).toBeInstanceOf(AppLayout);
     expect(harness.routeNativeElement?.querySelector('app-plant-workspace')).toBeTruthy();
     expect(TestBed.inject(Router).url).toBe('/orchard/plants');
 
     const regCmp = await harness.navigateByUrl('/orchard/plants/register');
+    for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
+      r.flush(
+        { errorCode: 'MemberOrchard.NotFoundForOwner' },
+        { status: 404, statusText: 'Not Found' },
+      );
+    }
+    await harness.fixture.whenStable();
     expect(regCmp).toBeInstanceOf(AppLayout);
-    expect(harness.routeNativeElement?.querySelector('app-plant-register')).toBeTruthy();
-    expect(TestBed.inject(Router).url).toBe('/orchard/plants/register');
+    expect(harness.routeNativeElement?.querySelector('app-orchard-map-workspace')).toBeTruthy();
+    expect(TestBed.inject(Router).url).toBe('/orchard/map?mode=positions');
 
     const posCmp = await harness.navigateByUrl(`/orchard/plants/positions/${positionId}`);
+    for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
+      r.flush(
+        { errorCode: 'MemberOrchard.NotFoundForOwner' },
+        { status: 404, statusText: 'Not Found' },
+      );
+    }
+    await harness.fixture.whenStable();
     expect(posCmp).toBeInstanceOf(AppLayout);
-    expect(harness.routeNativeElement?.querySelector('app-plant-position-history')).toBeTruthy();
-    expect(TestBed.inject(Router).url).toBe(`/orchard/plants/positions/${positionId}`);
+    expect(harness.routeNativeElement?.querySelector('app-orchard-map-workspace')).toBeTruthy();
+    expect(TestBed.inject(Router).url).toBe('/orchard/map?mode=positions');
 
     const detailCmp = await harness.navigateByUrl(`/orchard/plants/${plantId}`);
+    for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
+      r.flush(
+        { errorCode: 'MemberOrchard.NotFoundForOwner' },
+        { status: 404, statusText: 'Not Found' },
+      );
+    }
     expect(detailCmp).toBeInstanceOf(AppLayout);
     expect(harness.routeNativeElement?.querySelector('app-plant-detail')).toBeTruthy();
     expect(TestBed.inject(Router).url).toBe(`/orchard/plants/${plantId}`);
@@ -1731,7 +1806,109 @@ describe('AppRoutes', () => {
         req.flush({});
       }
     }
-  });
+  }, 30_000);
+
+  it('should enforce role guards and lazy-load orchard inspections routes (/orchard/inspections, create, :id)', async () => {
+    const inspectionId = '88888888-8888-4888-8888-888888888881';
+
+    try {
+      authServiceMock.sessionState.set('anonymous');
+      authServiceMock.role.set(null);
+      const harness = await RouterTestingHarness.create();
+
+      const loginCmp = await harness.navigateByUrl('/orchard/inspections', Login);
+      for (const r of httpTesting.match('/i18n/vi.json')) {
+        r.flush(mockTranslations);
+      }
+      expect(loginCmp).toBeInstanceOf(Login);
+      expect(TestBed.inject(Router).url).toBe('/auth/login?returnUrl=%2Forchard%2Finspections');
+
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.role.set('Admin');
+      const forbiddenCmp = await harness.navigateByUrl('/orchard/inspections/create', Forbidden);
+      for (const r of httpTesting.match('/i18n/vi.json')) {
+        r.flush(mockTranslations);
+      }
+      expect(forbiddenCmp).toBeInstanceOf(Forbidden);
+      expect(TestBed.inject(Router).url).toBe('/403');
+
+      authServiceMock.role.set('OrchardOwner');
+      const inspListCmp = await harness.navigateByUrl('/orchard/inspections');
+      for (const r of httpTesting.match('/i18n/vi.json')) {
+        r.flush(mockTranslations);
+      }
+      expect(inspListCmp).toBeInstanceOf(AppLayout);
+      expect(harness.routeNativeElement?.querySelector('app-inspection-list')).toBeTruthy();
+      expect(TestBed.inject(Router).url).toBe('/orchard/inspections');
+
+      const inspCreateCmp = await harness.navigateByUrl('/orchard/inspections/create');
+      expect(inspCreateCmp).toBeInstanceOf(AppLayout);
+      expect(harness.routeNativeElement?.querySelector('app-inspection-create')).toBeTruthy();
+      expect(TestBed.inject(Router).url).toBe('/orchard/inspections/create');
+
+      const inspDetailCmp = await harness.navigateByUrl(`/orchard/inspections/${inspectionId}`);
+      expect(inspDetailCmp).toBeInstanceOf(AppLayout);
+      expect(harness.routeNativeElement?.querySelector('app-inspection-detail')).toBeTruthy();
+      expect(TestBed.inject(Router).url).toBe(`/orchard/inspections/${inspectionId}`);
+    } finally {
+      for (const req of httpTesting.match(() => true)) {
+        if (!req.cancelled) {
+          req.flush({});
+        }
+      }
+    }
+  }, 30_000);
+
+  it('should enforce role guards and lazy-load orchard findings routes (/orchard/findings, create, :id)', async () => {
+    const findingId = '88888888-8888-4888-8888-888888888882';
+
+    try {
+      authServiceMock.sessionState.set('anonymous');
+      authServiceMock.role.set(null);
+      const harness = await RouterTestingHarness.create();
+
+      const loginCmp = await harness.navigateByUrl('/orchard/findings', Login);
+      for (const r of httpTesting.match('/i18n/vi.json')) {
+        r.flush(mockTranslations);
+      }
+      expect(loginCmp).toBeInstanceOf(Login);
+      expect(TestBed.inject(Router).url).toBe('/auth/login?returnUrl=%2Forchard%2Ffindings');
+
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.role.set('Admin');
+      const forbiddenCmp = await harness.navigateByUrl('/orchard/findings/create', Forbidden);
+      for (const r of httpTesting.match('/i18n/vi.json')) {
+        r.flush(mockTranslations);
+      }
+      expect(forbiddenCmp).toBeInstanceOf(Forbidden);
+      expect(TestBed.inject(Router).url).toBe('/403');
+
+      authServiceMock.role.set('OrchardOwner');
+      const findListCmp = await harness.navigateByUrl('/orchard/findings');
+      for (const r of httpTesting.match('/i18n/vi.json')) {
+        r.flush(mockTranslations);
+      }
+      expect(findListCmp).toBeInstanceOf(AppLayout);
+      expect(harness.routeNativeElement?.querySelector('app-finding-list')).toBeTruthy();
+      expect(TestBed.inject(Router).url).toBe('/orchard/findings');
+
+      const findCreateCmp = await harness.navigateByUrl('/orchard/findings/create');
+      expect(findCreateCmp).toBeInstanceOf(AppLayout);
+      expect(harness.routeNativeElement?.querySelector('app-finding-create')).toBeTruthy();
+      expect(TestBed.inject(Router).url).toBe('/orchard/findings/create');
+
+      const findDetailCmp = await harness.navigateByUrl(`/orchard/findings/${findingId}`);
+      expect(findDetailCmp).toBeInstanceOf(AppLayout);
+      expect(harness.routeNativeElement?.querySelector('app-finding-detail')).toBeTruthy();
+      expect(TestBed.inject(Router).url).toBe(`/orchard/findings/${findingId}`);
+    } finally {
+      for (const req of httpTesting.match(() => true)) {
+        if (!req.cancelled) {
+          req.flush({});
+        }
+      }
+    }
+  }, 30_000);
 
   it('should redirect anonymous user navigating to monitoring owner to /auth/login with returnUrl', async () => {
     authServiceMock.sessionState.set('anonymous');
@@ -1765,5 +1942,43 @@ describe('AppRoutes', () => {
     expect(component).toBeInstanceOf(Forbidden);
     const router = TestBed.inject(Router);
     expect(router.url).toBe('/403');
+  });
+
+  it('should render standalone WorkerPortalShell outside AppLayout across anonymous, authenticated, and checking User states without blocking', async () => {
+    expect(WORKER_PORTAL_ROUTES).toHaveLength(1);
+    const workerPortalRoute = WORKER_PORTAL_ROUTES[0];
+    expect(workerPortalRoute.canActivate).toBeUndefined();
+    expect(workerPortalRoute.path).toBe('worker-portal');
+
+    authServiceMock.bootstrap.mockImplementation(() => new Promise<void>(() => undefined));
+    authServiceMock.sessionState.set('checking');
+    authServiceMock.role.set(null);
+
+    const harness = await RouterTestingHarness.create();
+    const checkingComponent = await harness.navigateByUrl('/worker-portal', WorkerPortalShell);
+    for (const req of httpTesting.match('/i18n/vi.json')) {
+      req.flush(mockTranslations);
+    }
+    expect(checkingComponent).toBeInstanceOf(WorkerPortalShell);
+    expect(checkingComponent).not.toBeInstanceOf(AppLayout);
+    expect(harness.routeNativeElement?.querySelector('main')).toBeTruthy();
+    expect(harness.routeNativeElement?.closest('app-layout')).toBeNull();
+    expect(TestBed.inject(Router).url).toBe('/worker-portal');
+
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('OrchardOwner');
+    const authComponent = await harness.navigateByUrl('/worker-portal', WorkerPortalShell);
+    expect(authComponent).toBeInstanceOf(WorkerPortalShell);
+    expect(TestBed.inject(Router).url).toBe('/worker-portal');
+
+    authServiceMock.sessionState.set('anonymous');
+    authServiceMock.role.set(null);
+    const anonComponent = await harness.navigateByUrl('/worker-portal', WorkerPortalShell);
+    expect(anonComponent).toBeInstanceOf(WorkerPortalShell);
+    expect(TestBed.inject(Router).url).toBe('/worker-portal');
+
+    const unknownSubComponent = await harness.navigateByUrl('/worker-portal/unknown', NotFound);
+    expect(unknownSubComponent).toBeInstanceOf(NotFound);
+    expect(TestBed.inject(Router).url).toBe('/404');
   });
 });

@@ -361,7 +361,7 @@ export class OrchardBoundaryComponent implements OnInit, OnDestroy, HasUnsavedCh
           ) ||
           'Bạn có thay đổi ranh giới chưa lưu. Bạn có chắc muốn rời đi và hủy bỏ các thay đổi này?',
         icon: 'pi pi-exclamation-triangle',
-        acceptLabel: this.translate.instant('Discard') || 'Hủy bỏ',
+        acceptLabel: this.translate.instant('Agree') || 'Đồng ý',
         rejectLabel: this.translate.instant('Cancel') || 'Hủy',
         acceptButtonProps: {
           severity: 'danger',

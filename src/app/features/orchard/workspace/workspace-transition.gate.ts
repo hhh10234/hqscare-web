@@ -179,7 +179,7 @@ export const workspaceQueryTransitionGuard: CanActivateFn = async (route, state)
 
   const queryParams = route.queryParams;
   const rawMode = queryParams['mode'];
-  const validModes = new Set(['boundary', 'zones', 'rows']);
+  const validModes = new Set(['boundary', 'zones', 'rows', 'positions']);
 
   let canonicalMode: string | null = null;
   if (typeof rawMode === 'string' && validModes.has(rawMode)) {

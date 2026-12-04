@@ -1,12 +1,21 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, ParamMap, provideRouter } from '@angular/router';
+import {
+  ActivatedRoute,
+  convertToParamMap,
+  ParamMap,
+  provideRouter,
+  Router,
+} from '@angular/router';
 import { PlantDetailDto } from '@api/models/plant-detail-dto';
+import { AuthService } from '@core/auth/auth.service';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { provideTranslateService } from '@ngx-translate/core';
 import { BehaviorSubject } from 'rxjs';
 import { PlantOrchardState } from '../models/plant.model';
 import { LookupCollectionState, VarietyLookupOption } from '../models/variety-lifecycle.model';
+import { OrchardContextService } from '../services/orchard-context.service';
+import { OrchardMapDeepLinkService } from '../services/orchard-map-deep-link.service';
 import { PlantService } from '../services/plant.service';
 import { PlantDetail } from './plant-detail';
 
@@ -89,6 +98,19 @@ describe('PlantDetail', () => {
       providers: [
         provideRouter([]),
         provideTranslateService(),
+        OrchardMapDeepLinkService,
+        {
+          provide: AuthService,
+          useValue: {
+            sessionEpoch: signal(1).asReadonly(),
+          },
+        },
+        {
+          provide: OrchardContextService,
+          useValue: {
+            orchardId: signal<string | null>(ORCHARD_ID).asReadonly(),
+          },
+        },
         { provide: ActivatedRoute, useValue: { paramMap: paramMap$.asObservable() } },
         {
           provide: PlantService,
@@ -145,11 +167,27 @@ describe('PlantDetail', () => {
     expect(component.changeStatusOptions().map((o) => o.value)).toEqual(['Dead', 'Removed']);
 
     const root: unknown = fixture.nativeElement;
-    const hrefs =
+    const replaceBtn =
       root instanceof HTMLElement
-        ? Array.from(root.querySelectorAll('a')).map((a) => a.getAttribute('href'))
-        : [];
-    expect(hrefs).toContain(`/orchard/plants/positions/${POS_ID}`);
+        ? root.querySelector('[data-testid="plant-replace-on-map-btn"]')
+        : null;
+    expect(replaceBtn).toBeTruthy();
+
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const deepLink = TestBed.inject(OrchardMapDeepLinkService);
+    await component.openPositionOnMap(POS_ID, ZONE_ID, ROW_ID);
+    expect(deepLink.consumeIntent()).toEqual({
+      subView: 'history',
+      zoneId: ZONE_ID,
+      rowId: ROW_ID,
+      positionId: POS_ID,
+      sessionEpoch: 1,
+      orchardId: ORCHARD_ID,
+    });
+    expect(navSpy).toHaveBeenCalledWith(['/orchard/map'], {
+      queryParams: { mode: 'positions' },
+    });
 
     component.onTabChange('linkedHistory');
     fixture.detectChanges();
@@ -274,5 +312,47 @@ describe('PlantDetail', () => {
     );
     expect(component.openTasksDialogVisible()).toBe(false);
     expect(component.detail()?.lifecycleStatus).toBe('Removed');
+  });
+
+  it('formats location summary with zoneName/rowName and avoids label[for] on p-select', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const locBtn = fixture.nativeElement.querySelector(
+      '[data-testid="plant-location-history-btn"]',
+    );
+    expect(locBtn?.textContent?.trim()).toBe('Zone A / Row 1 · #3');
+
+    getByIdSpy.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        ...activeDetail,
+        location: {
+          ...activeDetail.location,
+          zoneName: 'Trồng cam',
+          rowName: 'Cam lọa 1',
+        },
+      },
+    });
+    await component.onRetryLoad();
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="plant-location-history-btn"]')
+        ?.textContent?.trim(),
+    ).toBe('Trồng cam / Cam lọa 1 · #3');
+
+    component.openEditPanel();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('label[for="plant-edit-variety"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#plant-edit-variety-label')?.textContent).toContain(
+      '*',
+    );
+    component.cancelEdit();
+    component.openStatusDialog();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('label[for="plant-status-new"]')).toBeNull();
+    expect(document.querySelector('#plant-status-new-label')?.textContent).toContain('*');
   });
 });

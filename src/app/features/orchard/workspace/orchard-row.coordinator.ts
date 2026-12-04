@@ -282,6 +282,7 @@ export class OrchardRowCoordinator implements OnDestroy {
 
   // Selection & Authoritative Detail state
   private readonly _selectedRowId = signal<string | null>(null);
+  private _selectedMapRowId: string | null = null;
   private readonly _selectedRowDetail = signal<PlantingRowDto | null>(null);
   private readonly _rowVersion = signal<string | undefined>(undefined);
   private readonly _isLoadingDetail = signal<boolean>(false);
@@ -1026,6 +1027,7 @@ export class OrchardRowCoordinator implements OnDestroy {
       return false;
     }
 
+    this._selectedMapRowId = null;
     this.dismissFarPositions();
     this.clearPostSaveRecovery();
 
@@ -1057,6 +1059,61 @@ export class OrchardRowCoordinator implements OnDestroy {
     this._selectedRowId.set(rowId);
 
     return this.executeLoadDetail(orchardId, zoneId, rowId);
+  }
+
+  /**
+   * Selects a planting row clicked on the map by ID (supporting orchard-wide rows beyond page 0)
+   * and loads its authoritative detail (including rowVersion).
+   *
+   * @param {string} rowId - Target row UUID clicked on the map.
+   * @returns {Promise<boolean>} True if selection was accepted/loaded, false otherwise.
+   */
+  async selectRowByMapId(rowId: string): Promise<boolean> {
+    if (!this.isContextValid() || this.isDirty() || this.hasLockedIntent() || !rowId) {
+      return false;
+    }
+
+    if (this._rows().some((r) => r.id === rowId)) {
+      return this.selectRow(rowId);
+    }
+
+    if (!this._isPageAuthoritative()) {
+      return false;
+    }
+
+    this.dismissFarPositions();
+    this.clearPostSaveRecovery();
+
+    if (
+      this._selectedRowId() === rowId &&
+      this._selectedRowDetail()?.id === rowId &&
+      this._rowVersion() !== undefined &&
+      !this._isLoadingDetail()
+    ) {
+      return true;
+    }
+
+    const orchardId = this._currentOrchardId();
+    const zoneId = this._selectedZoneId();
+    if (!orchardId || !zoneId) {
+      return false;
+    }
+
+    this.abortAndClearInFlightDetail();
+    this._selectedMapRowId = rowId;
+    this._selectedRowId.set(rowId);
+
+    return this.executeLoadDetail(orchardId, zoneId, rowId);
+  }
+
+  /**
+   * Checks whether a row ID is verified in the active page or via an explicit map-row selection.
+   *
+   * @param {string} rowId - Row identifier to check.
+   * @returns {boolean} True if row membership is established.
+   */
+  private isRowMembershipValid(rowId: string): boolean {
+    return this._rows().some((r) => r.id === rowId) || this._selectedMapRowId === rowId;
   }
 
   /**
@@ -1106,9 +1163,10 @@ export class OrchardRowCoordinator implements OnDestroy {
 
     if (
       !detail ||
+      !detail.id ||
       !token ||
       detail.rowVersion !== token ||
-      !this._rows().some((r) => r.id === detail.id) ||
+      !this.isRowMembershipValid(detail.id) ||
       !detail.rowLineGeometry?.coordinates ||
       !Array.isArray(detail.rowLineGeometry.coordinates) ||
       detail.rowLineGeometry.coordinates.length < 2
@@ -1463,7 +1521,7 @@ export class OrchardRowCoordinator implements OnDestroy {
       this._isLoadingRows() ||
       !this._isPageAuthoritative() ||
       !rowId ||
-      !this._rows().some((r) => r.id === rowId)
+      !this.isRowMembershipValid(rowId)
     ) {
       return false;
     }
@@ -1748,7 +1806,7 @@ export class OrchardRowCoordinator implements OnDestroy {
       this._mode() !== 'VIEW' ||
       !this._isPageAuthoritative() ||
       detail.rowVersion !== rowVersion ||
-      !this._rows().some((r) => r.id === rowId)
+      !this.isRowMembershipValid(rowId)
     ) {
       return false;
     }
@@ -2982,6 +3040,7 @@ export class OrchardRowCoordinator implements OnDestroy {
   }
 
   private clearSelectionAndDraft(): void {
+    this._selectedMapRowId = null;
     this._selectedRowId.set(null);
     this._selectedRowDetail.set(null);
     this._rowVersion.set(undefined);

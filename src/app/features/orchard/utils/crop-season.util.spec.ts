@@ -3,15 +3,24 @@ import {
   buildCropSeasonsPagedQuery,
   extractApplyCarePlanPrompts,
   extractGrowthStageOptions,
+  extractNextStageOneTimePrompts,
   extractSeasonalStageOptions,
+  findNextCropSeasonStage,
   formatCropSeasonCalendarDate,
+  isCalendarDateNotInFutureVietnam,
+  isCarePlanActionRecurring,
+  isDateStrictlyAfter,
   isDateWithinSeasonBounds,
   isEndDateOnOrAfterStart,
+  isPositiveInteger,
+  resolveAdjustmentStatusDisplay,
   resolveCropSeasonStatusDisplay,
   resolveStageStatusDisplay,
   sortCropSeasonStages,
+  toAdjustCarePlanRequest,
   toApplySeasonalCarePlanRequest,
   toCreateCropSeasonCommand,
+  toReviewStageRequest,
   toZoneLookupOptions,
 } from './crop-season.util';
 
@@ -207,6 +216,158 @@ describe('crop-season.util', () => {
     expect(resolveStageStatusDisplay('Active')).toEqual({
       labelKey: 'Active',
       severity: 'success',
+    });
+  });
+
+  it('builds all 3 AdjustCarePlanRequestDto modes with strict null mutual exclusivity (UC-049)', () => {
+    expect(isCarePlanActionRecurring({ actionType: 'Recurring', cycleIntervalDays: null })).toBe(
+      true,
+    );
+    expect(isCarePlanActionRecurring({ actionType: 'OneTime', cycleIntervalDays: 7 })).toBe(false);
+    expect(isCarePlanActionRecurring({ cycleIntervalDays: 5 })).toBe(true);
+    expect(isPositiveInteger(7)).toBe(true);
+    expect(isPositiveInteger(0)).toBe(false);
+    expect(isPositiveInteger(2.5)).toBe(false);
+
+    expect(
+      toAdjustCarePlanRequest({
+        careActionId: 'ca-1',
+        mode: 'recurringInterval',
+        adjustedRule: '  Water every 3 days  ',
+        reason: '  Dry weather  ',
+        effectiveDate: new Date(2026, 10, 10),
+        newCycleIntervalDays: 3,
+        newOneTimeDate: new Date(2026, 10, 12),
+        rowVersion: 'rv-1',
+      }),
+    ).toEqual({
+      careActionId: 'ca-1',
+      adjustedRule: 'Water every 3 days',
+      reason: 'Dry weather',
+      effectiveDate: '2026-11-10',
+      newCycleIntervalDays: 3,
+      newOneTimeDate: null,
+      rowVersion: 'rv-1',
+    });
+
+    expect(
+      toAdjustCarePlanRequest({
+        careActionId: 'ca-2',
+        mode: 'oneTimeDate',
+        adjustedRule: '  Delay fertilization  ',
+        reason: '  Heavy rain  ',
+        effectiveDate: new Date(2026, 10, 11),
+        newCycleIntervalDays: 9,
+        newOneTimeDate: new Date(2026, 10, 20),
+        rowVersion: 'rv-2',
+      }),
+    ).toEqual({
+      careActionId: 'ca-2',
+      adjustedRule: 'Delay fertilization',
+      reason: 'Heavy rain',
+      effectiveDate: '2026-11-11',
+      newCycleIntervalDays: null,
+      newOneTimeDate: '2026-11-20',
+      rowVersion: 'rv-2',
+    });
+
+    expect(
+      toAdjustCarePlanRequest({
+        careActionId: 'ca-1',
+        mode: 'instructionsOnly',
+        adjustedRule: '  Reduce water volume by 20%  ',
+        reason: '  High humidity  ',
+        effectiveDate: new Date(2026, 10, 12),
+        newCycleIntervalDays: 5,
+        newOneTimeDate: new Date(2026, 10, 25),
+        rowVersion: 'rv-3',
+      }),
+    ).toEqual({
+      careActionId: 'ca-1',
+      adjustedRule: 'Reduce water volume by 20%',
+      reason: 'High humidity',
+      effectiveDate: '2026-11-12',
+      newCycleIntervalDays: null,
+      newOneTimeDate: null,
+      rowVersion: 'rv-3',
+    });
+
+    expect(resolveAdjustmentStatusDisplay('Pending')).toEqual({
+      labelKey: 'Pending application',
+      severity: 'warn',
+    });
+    expect(resolveAdjustmentStatusDisplay('Applied').severity).toBe('success');
+  });
+
+  it('validates VN UTC+7 stage review dates, next stage OneTime extraction, and Keep vs Transition payloads (UC-050)', () => {
+    const fixedNow = new Date('2026-11-26T20:00:00Z'); // 2026-11-27 03:00 +07:00 in VN
+    expect(isCalendarDateNotInFutureVietnam(new Date(2026, 10, 27), fixedNow)).toBe(true);
+    expect(isCalendarDateNotInFutureVietnam(new Date(2026, 10, 28), fixedNow)).toBe(false);
+
+    expect(isDateStrictlyAfter(new Date(2026, 10, 28), new Date(2026, 10, 27))).toBe(true);
+    expect(isDateStrictlyAfter(new Date(2026, 10, 27), new Date(2026, 10, 27))).toBe(false);
+
+    const nextStage = findNextCropSeasonStage(
+      [
+        { stageId: 'stage-1', stageOrder: 1, stageName: 'Fruit Set', status: 'Active' },
+        { stageId: 'stage-2', stageOrder: 2, stageName: 'Ripening', status: 'NotStarted' },
+      ],
+      'stage-1',
+    );
+    expect(nextStage?.stageId).toBe('stage-2');
+    expect(
+      findNextCropSeasonStage(
+        [{ stageId: 'stage-2', stageOrder: 2, stageName: 'Ripening', status: 'Active' }],
+        'stage-2',
+      ),
+    ).toBeNull();
+
+    const prompts = extractNextStageOneTimePrompts(lifecycleFixture, 'gs-2', nextStage);
+    expect(prompts.ok).toBe(true);
+    if (!prompts.ok || !prompts.value) {
+      throw new Error('Expected next stage prompts.');
+    }
+    expect(prompts.value.nextStageName).toBe('Ripening');
+    expect(prompts.value.oneTimeActions.map((a) => a.id)).toEqual(['ca-other']);
+
+    expect(
+      toReviewStageRequest({
+        reviewDate: new Date(2026, 10, 27),
+        fieldObservations: '  Fruits still developing  ',
+        decision: 'Keep',
+        reason: '  Need 7 more days  ',
+        nextReviewDate: new Date(2026, 11, 4),
+        nextStageOneTimeDates: { 'ca-other': new Date(2026, 11, 10) },
+        rowVersion: 'rv-1',
+      }),
+    ).toEqual({
+      reviewDate: '2026-11-27',
+      fieldObservations: 'Fruits still developing',
+      decision: 'Keep',
+      reason: 'Need 7 more days',
+      nextReviewDate: '2026-12-04',
+      nextStageOneTimeDates: {},
+      rowVersion: 'rv-1',
+    });
+
+    expect(
+      toReviewStageRequest({
+        reviewDate: new Date(2026, 10, 27),
+        fieldObservations: '  Ready to ripen  ',
+        decision: 'Transition',
+        reason: '   ',
+        nextReviewDate: new Date(2026, 11, 4),
+        nextStageOneTimeDates: { 'ca-other': new Date(2026, 11, 10) },
+        rowVersion: 'rv-1',
+      }),
+    ).toEqual({
+      reviewDate: '2026-11-27',
+      fieldObservations: 'Ready to ripen',
+      decision: 'Transition',
+      reason: null,
+      nextReviewDate: null,
+      nextStageOneTimeDates: { 'ca-other': '2026-12-10' },
+      rowVersion: 'rv-1',
     });
   });
 });

@@ -116,7 +116,7 @@ describe('notification-drawer-formatting.util', () => {
       expect(formatDrawerStatus('')).toBe('—');
 
       // SeasonProductionSummary
-      expect(formatDrawerStatus('Published', 'SeasonProductionSummary')).toBe('Published');
+      expect(formatDrawerStatus('Published', 'SeasonProductionSummary')).toBe('Already published');
       expect(formatDrawerStatus('Draft', 'SeasonProductionSummary')).toBe('Draft');
 
       // CareTask (InProgress wire maps to English key 'In Progress')

@@ -1,0 +1,65 @@
+<section class="rounded-xl border border-surface bg-surface-card p-5 space-y-4">
+  @if (facade.session.recoveryPrincipal(); as recovery) {
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="space-y-1">
+        <h1 class="text-lg font-semibold">
+          {{ 'Waiting for orchard owner approval' | translate }}
+        </h1>
+        <p class="text-sm text-muted-color">
+          {{
+            'Your rejoin request is awaiting confirmation. Keep this tab open and status will refresh automatically every 5 seconds.'
+              | translate
+          }}
+        </p>
+      </div>
+      <p-tag [value]="statusLabelKey() | translate" [severity]="statusSeverity()" />
+    </div>
+
+    <div class="rounded-lg border border-surface bg-surface-ground p-3 text-xs space-y-1">
+      <p class="font-mono break-all">
+        {{ receiptKey | translate: { receipt: recovery.admissionReceiptId } }}
+      </p>
+      <p class="font-mono break-all text-muted-color">
+        {{ requestIdKey | translate: { requestId: recovery.requestId } }}
+      </p>
+    </div>
+
+    @if (facade.recoveryPollingPausedReason() === 'offline') {
+      <p-message severity="warn" size="small">
+        {{
+          'Network connection lost. Automatic status checks are paused until you are back online.'
+            | translate
+        }}
+      </p-message>
+    } @else if (facade.recoveryPollingPausedReason() === 'hidden') {
+      <p-message severity="info" size="small">
+        {{ 'Automatic polling is paused while this tab is in the background.' | translate }}
+      </p-message>
+    }
+
+    @if (facade.recoveryCommitUnknown(); as ambiguous) {
+      <p-message severity="warn" size="small">
+        {{ ambiguous.messageKey | translate }}
+        @if (ambiguous.traceId) {
+          <span> {{ traceIdKey | translate: { traceId: ambiguous.traceId } }}</span>
+        }
+      </p-message>
+    } @else if (facade.recoveryError(); as err) {
+      <p-message severity="error" size="small">
+        {{ err.messageKey | translate }}
+        @if (err.traceId) {
+          <span> {{ traceIdKey | translate: { traceId: err.traceId } }}</span>
+        }
+      </p-message>
+    }
+
+    <p-button
+      [label]="checkButtonLabelKey() | translate: { seconds: facade.recoveryCooldownSeconds() }"
+      icon="pi pi-refresh"
+      styleClass="w-full sm:w-auto control-worker"
+      [loading]="facade.recoveryRedeemInFlight()"
+      [disabled]="facade.recoveryCooldownSeconds() > 0 || facade.recoveryRedeemInFlight()"
+      (onClick)="onCheckStatus()"
+    />
+  }
+</section>

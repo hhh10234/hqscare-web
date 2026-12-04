@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  input,
+  output,
+  TemplateRef,
+  viewChild,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -6,9 +14,11 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { TagModule } from 'primeng/tag';
 import { MessageModule } from 'primeng/message';
+import { Select } from 'primeng/select';
 import { Tooltip } from 'primeng/tooltip';
 import { GeometryErrorFormatPipe } from '../geometry-error-format.pipe';
 import { PlantingRowDto } from '@api/models/planting-row-dto';
+import { ZoneDto } from '@api/models/zone-dto';
 import {
   CanonicalVertex,
   FarPlantPosition,
@@ -34,6 +44,7 @@ import {
     InputTextModule,
     TagModule,
     MessageModule,
+    Select,
     Tooltip,
     GeometryErrorFormatPipe,
   ],
@@ -42,9 +53,14 @@ import {
 })
 export class RowPanelPresenter {
   // Inputs
+  public readonly allZones = input<readonly ZoneDto[]>([]);
+  public readonly selectedZoneId = input<string | null>(null);
+  public readonly isZonesLoading = input<boolean>(false);
+  public readonly zonesError = input<string | null>(null);
   public readonly selectedRow = input<PlantingRowDto | null>(null);
   public readonly isEditing = input<boolean>(false);
   public readonly isCreateMode = input<boolean>(false);
+  public readonly isDirty = input<boolean>(false);
   public readonly draftRowName = input<string>('');
   public readonly canonicalVertices = input<readonly CanonicalVertex[]>([]);
   public readonly selectedVertexIndex = input<number | null>(null);
@@ -66,7 +82,14 @@ export class RowPanelPresenter {
   public readonly isDeleting = input<boolean>(false);
   public readonly isAdmissionLocked = input<boolean>(false);
 
+  /**
+   * Reference to the actions template projected into the editor-footer slot.
+   */
+  public readonly actionsTemplate = viewChild.required<TemplateRef<unknown>>('actionsTemplate');
+
   // Outputs
+  public readonly zoneChange = output<string | null>();
+  public readonly retryZones = output<void>();
   public readonly rowNameChange = output<string>();
   public readonly startCreate = output<void>();
   public readonly startEdit = output<void>();
@@ -82,6 +105,69 @@ export class RowPanelPresenter {
   public readonly acceptConflictObservedState = output<string | undefined>();
   public readonly finishDraw = output<void>();
   public readonly deleteVertex = output<number>();
+  public readonly managePositions = output<void>();
+
+  /**
+   * Mutable shallow copy of zone options for PrimeNG Select typing compatibility.
+   */
+  public readonly zoneSelectOptions = computed<ZoneDto[]>(() => [...this.allZones()]);
+
+  /**
+   * Real-time reactive status badge synchronized across user editing, validation,
+   * deletion, save/conflict/unknown states, far-position warnings, and configured baseline.
+   */
+  public readonly statusBadge = computed<{
+    readonly labelKey: string;
+    readonly severity: 'success' | 'info' | 'warn' | 'danger' | 'secondary';
+  } | null>(() => {
+    if (
+      !this.isEditing() &&
+      !this.selectedRow() &&
+      this.saveState() !== 'CONFLICT_409' &&
+      this.saveState() !== 'UNKNOWN_OUTCOME_LOCKED' &&
+      !this.conflictObservation() &&
+      !this.unknownObservation()
+    ) {
+      return null;
+    }
+    if (this.isDeleting()) {
+      return { labelKey: 'Deleting...', severity: 'danger' };
+    }
+    if (this.isSaving() || this.saveState() === 'SAVING_LOCKED') {
+      return { labelKey: 'Saving...', severity: 'info' };
+    }
+    if (this.saveState() === 'CONFLICT_409' || this.conflictObservation() !== null) {
+      return { labelKey: 'Data Version Conflict', severity: 'warn' };
+    }
+    if (this.saveState() === 'UNKNOWN_OUTCOME_LOCKED' || this.unknownObservation() !== null) {
+      return { labelKey: 'Server Connection Lost', severity: 'danger' };
+    }
+    if (this.isEditing()) {
+      const hasDraftActivity =
+        this.isDirty() || (this.isCreateMode() && this.canonicalVertices().length > 0);
+      if (
+        hasDraftActivity &&
+        ((this.validation() && !this.validation()?.isValid) ||
+          (this.canonicalVertices().length > 0 && this.canonicalVertices().length < 2))
+      ) {
+        return { labelKey: 'Invalid geometry', severity: 'danger' };
+      }
+      if (Object.keys(this.fieldErrors()).length > 0 || Boolean(this.saveError())) {
+        return { labelKey: 'Operation Failed', severity: 'danger' };
+      }
+      if (hasDraftActivity) {
+        return { labelKey: 'Unsaved changes', severity: 'warn' };
+      }
+      return { labelKey: this.isCreateMode() ? 'Creating' : 'Editing', severity: 'info' };
+    }
+    if (this.saveError()) {
+      return { labelKey: 'Operation Failed', severity: 'danger' };
+    }
+    if (this.hasFarPositions()) {
+      return { labelKey: 'Geometry warnings', severity: 'warn' };
+    }
+    return { labelKey: 'Configured', severity: 'success' };
+  });
 
   /**
    * Evaluates whether keeping the local conflicting draft and adopting the row version
@@ -100,6 +186,29 @@ export class RowPanelPresenter {
   });
 
   /**
+   * Emits zoneChange when a user switches the active parent zone inside the row panel.
+   *
+   * @param {string | null} zoneId - Selected parent zone UUID or null.
+   */
+  public onZoneChange(zoneId: string | null): void {
+    if (
+      !this.isSaving() &&
+      !this.isSaveLocked() &&
+      !this.isAdmissionLocked() &&
+      !(this.isEditing() && !this.isCreateMode())
+    ) {
+      this.zoneChange.emit(zoneId);
+    }
+  }
+
+  /**
+   * Emits retryZones when retrying zone list loading inside the row panel.
+   */
+  public onRetryZones(): void {
+    this.retryZones.emit();
+  }
+
+  /**
    * Handles user text input for row name.
    *
    * @param {string} name - The new row name.
@@ -112,7 +221,13 @@ export class RowPanelPresenter {
    * Emits startCreate to enter row polyline drawing mode.
    */
   public onStartCreate(): void {
-    if (!this.isEditing() && !this.isSaveLocked() && !this.isAdmissionLocked()) {
+    const missingSelectedZone = this.allZones().length > 0 && !this.selectedZoneId();
+    if (
+      !this.isEditing() &&
+      !this.isSaveLocked() &&
+      !this.isAdmissionLocked() &&
+      !missingSelectedZone
+    ) {
       this.startCreate.emit();
     }
   }
@@ -146,6 +261,22 @@ export class RowPanelPresenter {
   public onCancel(): void {
     if (!this.isSaving()) {
       this.cancelEdit.emit();
+    }
+  }
+
+  /**
+   * Emits managePositions to open Plant Positions panel mode for the selected planting row.
+   *
+   * @returns {void}
+   */
+  public onManagePositions(): void {
+    if (
+      !this.isEditing() &&
+      !this.isSaveLocked() &&
+      !this.isAdmissionLocked() &&
+      this.selectedRow()
+    ) {
+      this.managePositions.emit();
     }
   }
 

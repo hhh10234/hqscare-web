@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import {
   getBackendErrorMessageKey,
   TRACE_ID_SUFFIX_TEMPLATE,
@@ -11,6 +12,7 @@ import {
   ValidationErrors,
 } from '@core/http/utils/http-error.util';
 import { TranslateService } from '@ngx-translate/core';
+import { CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES } from '../constants/care-task.constants';
 
 /**
  * Normalized structure representing an API or network error parsed from the HTTP pipeline.
@@ -341,6 +343,204 @@ export const ORCHARD_VALIDATION_ERROR_MESSAGES: Readonly<Record<string, string>>
     'Baseline lifecycle variety does not match the selected crop season variety.',
   'CropSeason.ZoneId.Required': 'Zone is required.',
   CropSeason_ZoneId_Required: 'Zone is required.',
+  [API_ERROR_CODES.CareAction_NotFound]: 'The care action was not found.',
+  [API_ERROR_CODES.CropSeason_NoCarePlan]:
+    'Seasonal care plan has not been applied to this crop season yet.',
+  [API_ERROR_CODES.CropSeason_CarePlanReadLimitExceeded]:
+    'This seasonal care plan exceeds the display read limit of 200 expected care items.',
+  [API_ERROR_CODES.CropSeason_CareActionNotFound]:
+    'Care action was not found in the seasonal care plan.',
+  [API_ERROR_CODES.CropSeason_CareActionId_Required]: 'Care action selection is required.',
+  [API_ERROR_CODES.CropSeason_AdjustedRule_Required]: 'Adjusted rule description is required.',
+  [API_ERROR_CODES.CropSeason_AdjustedRule_TooLong]:
+    'Adjusted rule must not exceed 500 characters.',
+  [API_ERROR_CODES.CropSeason_AdjustmentReasonRequired]: 'Adjustment reason is required.',
+  [API_ERROR_CODES.CropSeason_Reason_Required]: 'Adjustment reason is required.',
+  [API_ERROR_CODES.CropSeason_Reason_TooLong]: 'Adjustment reason must not exceed 500 characters.',
+  [API_ERROR_CODES.CropSeason_EffectiveDate_Required]: 'Effective date is required.',
+  [API_ERROR_CODES.CropSeason_NewCycleIntervalDays_Positive]:
+    'Cycle interval must be a whole number greater than 0 days.',
+  [API_ERROR_CODES.CropSeason_InvalidCycleIntervalDays]:
+    'Cycle interval must be a whole number greater than 0 days.',
+  [API_ERROR_CODES.CropSeason_NewOneTimeDate_InvalidValue]: 'Enter a valid new one-time date.',
+  [API_ERROR_CODES.CropSeason_AdjustmentPayload_MutuallyExclusive]:
+    'Cycle interval and new one-time date cannot both be specified.',
+  [API_ERROR_CODES.CropSeason_InvalidAdjustmentPayload]:
+    'Adjustment details are invalid or mutually exclusive fields were provided.',
+  [API_ERROR_CODES.CropSeason_OneTimeDateNotAllowedForRecurring]:
+    'A one-time date cannot be set for a recurring care action.',
+  [API_ERROR_CODES.CropSeason_CycleIntervalNotAllowedForOneTime]:
+    'Cycle interval cannot be set for a one-time care action.',
+  [API_ERROR_CODES.CropSeason_TargetStageMismatch]:
+    'The target stage is inactive or does not match the active stage.',
+  [API_ERROR_CODES.CropSeason_AdjustmentAlreadyExistsForDate]:
+    'An adjustment already exists for this care action on the selected effective date.',
+  [API_ERROR_CODES.CropSeason_BackdatedAdjustmentConflict]:
+    'Effective date cannot be on or before an adjustment that has already been applied.',
+  [API_ERROR_CODES.CropSeason_AdjustmentChainBlocked]:
+    'Adjustments for this care action are blocked by a previously failed adjustment.',
+  [API_ERROR_CODES.CropSeason_AdjustmentBacklogPending]:
+    'Too many pending adjustments are queued for this care action (maximum 50).',
+  [API_ERROR_CODES.CropSeason_AdjustmentOrderViolation]:
+    'An earlier due pending adjustment exists and must be applied first.',
+  [API_ERROR_CODES.CropSeason_InvalidAdjustmentStatusTransition]:
+    'This care plan adjustment is already finalized and cannot transition.',
+  [API_ERROR_CODES.CropSeason_AppliedTimestampRequired]:
+    'A valid UTC timestamp is required for applying the adjustment.',
+  [API_ERROR_CODES.CropSeason_InvalidFailureErrorCode]: 'The adjustment failure code is invalid.',
+  [API_ERROR_CODES.CropSeason_Limit_OutOfRange]:
+    'Adjustment history page limit must be between 1 and 50.',
+  [API_ERROR_CODES.CropSeason_Cursor_InvalidFormat]:
+    'Adjustment history pagination cursor is invalid. Reload from the beginning.',
+  [API_ERROR_CODES.CropSeason_StageId_Required]: 'Crop season stage is required.',
+  [API_ERROR_CODES.CropSeason_ReviewDate_Required]: 'Review date is required.',
+  [API_ERROR_CODES.CropSeason_ObservationsRequired]: 'Field observations are required.',
+  [API_ERROR_CODES.CropSeason_Observations_Required]: 'Field observations are required.',
+  [API_ERROR_CODES.CropSeason_Observations_TooLong]:
+    'Field observations must not exceed 1000 characters.',
+  [API_ERROR_CODES.CropSeason_Decision_Required]: 'Review decision is required.',
+  [API_ERROR_CODES.CropSeason_Decision_Invalid]:
+    'Select a valid review decision (Keep or Transition).',
+  [API_ERROR_CODES.CropSeason_ReviewReason_Required]:
+    'Reason is required when keeping the current stage.',
+  [API_ERROR_CODES.CropSeason_ReviewReason_TooLong]: 'Reason must not exceed 500 characters.',
+  [API_ERROR_CODES.CropSeason_NextReviewDate_Required]:
+    'Next review date is required when keeping the current stage.',
+  [API_ERROR_CODES.CropSeason_NextReviewDate_Invalid]:
+    'Next review date must be strictly after the review date.',
+  [API_ERROR_CODES.CropSeason_KeepReviewRequiresReasonAndNextDate]:
+    'Keeping the current stage requires a reason and a next review date after the review date.',
+  [API_ERROR_CODES.CropSeason_UnfinishedTasksRemain]:
+    'All care tasks in the current stage must be verified or cancelled before transitioning stages.',
+  [API_ERROR_CODES.CropSeason_InvalidStageTransition]:
+    'The selected stage cannot transition in its current status.',
+  [API_ERROR_CODES.CropSeason_BaselineLifecycleRequired]:
+    'A baseline lifecycle template is required to transition to the next stage.',
+  [API_ERROR_CODES.CropSeason_BaselineLifecycleMismatch]:
+    'Baseline lifecycle template does not match this crop season.',
+  [API_ERROR_CODES.CropSeason_SeasonalStageNotFound]:
+    'The next seasonal stage was not found in the baseline lifecycle.',
+  [API_ERROR_CODES.CareSchedule_ConsistentReadUnavailable]:
+    'Care schedule snapshot read is temporarily unavailable. No data was changed; try again.',
+  [API_ERROR_CODES.CareSchedule_DateRange_Invalid]: 'Start date must be on or before end date.',
+  [API_ERROR_CODES.CareSchedule_CareType_Invalid]:
+    'Select a valid care type filter (Recurring or One-time).',
+  [API_ERROR_CODES.CareSchedule_Status_Invalid]: 'Select valid care schedule statuses.',
+  [API_ERROR_CODES.CareSchedule_OperationalState_Invalid]: 'Select valid operational states.',
+  [API_ERROR_CODES.Common_OrchardId_Invalid]: 'Orchard identifier is invalid.',
+  [API_ERROR_CODES.Common_CropSeasonId_Invalid]: 'Crop season identifier is invalid.',
+  [API_ERROR_CODES.Common_ZoneId_Invalid]: 'Zone identifier is invalid.',
+  [API_ERROR_CODES.Common_StageId_Invalid]: 'Stage identifier is invalid.',
+  [API_ERROR_CODES.Common_PageNumber_Invalid]: 'Page number must be at least 1.',
+  [API_ERROR_CODES.Common_PageSize_Invalid]: 'Page size must be between 1 and 100.',
+  [API_ERROR_CODES.CareTask_TaskId_Required]: 'Care task ID is required.',
+  [API_ERROR_CODES.CareTask_PhotoId_Required]: 'Photo ID is required.',
+  [API_ERROR_CODES.CareTask_FileSource_Required]: 'Select a valid image file to upload.',
+  [API_ERROR_CODES.CareTask_PhotoAttachmentIds_Required]:
+    'Upload at least one completion photo (maximum 10).',
+  [API_ERROR_CODES.CareTask_PhotoAttachmentIds_ExceedsLimit]:
+    'You can attach at most 10 completion photos.',
+  [API_ERROR_CODES.CareTask_CompletionNotes_MaxLength]:
+    'Completion notes must not exceed 500 characters.',
+  [API_ERROR_CODES.CareTask_ReworkReason_Required]: 'Rework reason is required.',
+  [API_ERROR_CODES.CareTask_ReworkReason_MaxLength]:
+    'Rework reason must not exceed 500 characters.',
+  [API_ERROR_CODES.CareTask_ActualVerifiedDate_FutureDate]:
+    'Actual verified date cannot be in the future.',
+  [API_ERROR_CODES.CareTask_TotalLaborCost_Invalid]:
+    'Total labor cost must be 0 or more with at most 2 decimal places.',
+  [API_ERROR_CODES.CareTask_ResourceVerifications_ItemInvalid]:
+    'Resource verification quantities are invalid or exceed allowed decimal precision.',
+  [API_ERROR_CODES.InventoryItem_InsufficientSourcePool]:
+    'Insufficient reusable tool inventory pool quantity to record the selected status.',
+  [API_ERROR_CODES.Worker_NotFound]: 'The selected worker was not found in this orchard.',
+  [API_ERROR_CODES.WorkerPortal_TaskId_Required]: 'Care task ID is required.',
+  [API_ERROR_CODES.WorkerPortal_RequestId_Required]: 'Rejoin request ID is required.',
+  [API_ERROR_CODES.WorkerPortal_SelectedWorkerId_Required]:
+    'Select or enter a valid worker ID to approve this rejoin request.',
+  [API_ERROR_CODES.WorkerPortal_AdmissionReceiptId_Required]: 'Admission receipt ID is required.',
+  [API_ERROR_CODES.WorkerPortal_AdmissionReceiptId_TooLong]:
+    'Admission receipt ID must not exceed 128 characters.',
+  [API_ERROR_CODES.WorkerPortal_TaskRowVersion_Required]:
+    'Care task version token is required. Reload the queue and try again.',
+  [API_ERROR_CODES.WorkerPortal_TaskRowVersion_InvalidFormat]:
+    'Care task version token format is invalid. Reload the queue and try again.',
+  [API_ERROR_CODES.WorkerPortal_RequestRowVersion_Required]:
+    'Rejoin request version token is required. Reload the queue and try again.',
+  [API_ERROR_CODES.WorkerPortal_RequestRowVersion_InvalidFormat]:
+    'Rejoin request version token format is invalid. Reload the queue and try again.',
+  [API_ERROR_CODES.WorkerPortal_DuplicateField]: 'Duplicate field detected in the request.',
+  [API_ERROR_CODES.WorkerPortal_UnknownField]: 'Unsupported field detected in the request.',
+  [API_ERROR_CODES.WorkerPortal_PageNumber_OutOfRange]: 'Page number is out of range.',
+  [API_ERROR_CODES.WorkerPortal_PageSize_OutOfRange]: 'Page size must be between 1 and 100.',
+  [API_ERROR_CODES.WorkerPortal_Page_WindowExceeded]:
+    'Requested page offset exceeds the maximum pagination window.',
+  [API_ERROR_CODES.WorkerPortal_InvitationNotFound]:
+    'No active worker invitation exists for this care task.',
+  [API_ERROR_CODES.WorkerPortal_RequestNotFound]: 'The worker rejoin request was not found.',
+  [API_ERROR_CODES.WorkerPortal_RequestExpired]:
+    'This rejoin request has expired. Refresh the queue to check newer requests.',
+  [API_ERROR_CODES.WorkerPortal_RequestNotPending]:
+    'This rejoin request is no longer pending approval. Refresh the queue.',
+  [API_ERROR_CODES.WorkerPortal_AdmissionSeatBusy]:
+    'The owner-reserved admission seat is currently occupied.',
+  [API_ERROR_CODES.WorkerPortal_AdmissionReceiptUnavailable]:
+    'This admission receipt ID is invalid, expired, or no longer available.',
+  [API_ERROR_CODES.WorkerPortal_CommitAmbiguous]:
+    'The server commit outcome is ambiguous. Refresh the task and rejoin queue before retrying.',
+  [API_ERROR_CODES.WorkerPortal_CoordinationUnavailable]:
+    'Worker portal coordination lock timed out. No changes were saved; try again.',
+  [API_ERROR_CODES.WorkerPortal_RateLimitUnavailable]:
+    'Rate limiting service is temporarily unavailable. Try again shortly.',
+  [API_ERROR_CODES.WorkerPortal_SecurityStateUnavailable]:
+    'Worker invitation security state is temporarily unavailable. Try again.',
+  [API_ERROR_CODES.Storage_BlobUnavailable]:
+    'Photo storage service is temporarily unavailable. Try again.',
+  [API_ERROR_CODES.Storage_CapacityUnknownOrExceeded]:
+    'Photo storage capacity limit is exceeded or unavailable.',
+  [API_ERROR_CODES.Storage_CommitAmbiguous]:
+    'Photo upload finalization status is unknown. Refresh or try uploading again.',
+  [API_ERROR_CODES.Storage_DailyIngestionCeilingExceeded]:
+    'Daily photo upload quota has been reached. Try again later.',
+  [API_ERROR_CODES.Storage_DatabaseUnavailable]:
+    'Photo storage database is temporarily unavailable. Try again.',
+  [API_ERROR_CODES.Storage_DecoderBusy]: 'Image processing service is busy. Try uploading again.',
+  [API_ERROR_CODES.Storage_IngressBusy]:
+    'Too many uploads are running right now. Try again shortly.',
+  [API_ERROR_CODES.Storage_LockCancelled]: 'Photo upload accounting lock was cancelled. Try again.',
+  [API_ERROR_CODES.Storage_LockFailed]:
+    'Unexpected storage lock failure occurred while saving the photo.',
+  [API_ERROR_CODES.Storage_LockTimeout]: 'Photo upload accounting lock timed out. Try again.',
+  [API_ERROR_CODES.Storage_PayloadTooLarge]:
+    'Selected photo exceeds the maximum allowed size of 10 MB.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.AnimatedImagesNotAllowed]:
+    'Animated images are not supported. Upload a static JPEG, PNG, or WEBP photo.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.DecodeFailed]:
+    'Unable to decode the selected image file.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.DecodeTimeout]:
+    'Image processing timed out. Try a smaller JPEG, PNG, or WEBP photo.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.DimensionsExceeded]:
+    'Photo pixel dimensions exceed the maximum allowed size.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.IdempotencyKeyPayloadMismatch]:
+    'Upload retry key did not match the previous file. Retry with a fresh upload attempt.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.InvalidAttachment]:
+    'One or more completion photo attachments are invalid or no longer staged.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.InvalidBinaryFormat]:
+    'The file content does not match a valid JPEG, PNG, or WEBP image.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.InvalidImageEnvelope]:
+    'The image file header or container is invalid.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.LeaseExpired]:
+    'The photo upload session expired. Retry to start a new upload.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.LeaseFencedOut]:
+    'The photo upload was superseded by a newer request.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.ReusedHistoricPhoto]:
+    'Photos from previous completion reports cannot be reused. Upload new photos.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.StagingQuotaExceeded]:
+    'Maximum staged completion photo quota was reached. Submit or remove unused uploads.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.UnexpectedMultipartSection]:
+    'Unexpected multipart upload format.',
+  [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.UploadInProgress]:
+    'This photo upload is already in progress. Wait a moment before retrying.',
   'SeasonProductionSummary.AlreadyPublished':
     'Production summary has already been published for this crop season.',
   SeasonProductionSummary_AlreadyPublished:

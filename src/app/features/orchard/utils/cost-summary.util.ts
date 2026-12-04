@@ -191,7 +191,7 @@ export function seasonPeriodLabel(row: Pick<CostSummaryRowDto, 'startDate' | 'en
  * @returns {{ labelKey: string; severity: ExpenseTagSeverity } | null} Tag presentation when present.
  */
 export function cropSeasonStatusTag(
-  status: CropSeasonStatus,
+  status: CropSeasonStatus | null,
 ): { labelKey: string; severity: ExpenseTagSeverity } | null {
   return status === null
     ? null

@@ -85,10 +85,15 @@ export const routes: Routes = [
     ],
   },
 
-  // 2. Nhánh Auth (độc lập, không có AppLayout, nạp lazy qua loadChildren)
+  // 2. Nhánh Auth & Worker Portal (độc lập, không có AppLayout, nạp lazy qua loadChildren)
   {
     path: '',
     loadChildren: () => import('@features/auth/auth.routes').then((m) => m.AUTH_ROUTES),
+  },
+  {
+    path: '',
+    loadChildren: () =>
+      import('@features/worker-portal/worker-portal.routes').then((m) => m.WORKER_PORTAL_ROUTES),
   },
 
   // 3. Nhánh Standalone Pages (không có AppLayout, nạp lazy qua loadComponent)

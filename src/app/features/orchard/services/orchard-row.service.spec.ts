@@ -370,6 +370,51 @@ describe('OrchardRowService', () => {
       await expect(detailPromise).rejects.toThrow('MALFORMED_ROW_DETAIL_RESPONSE');
       expect(service.loadError()).toContain('Contract violation');
     });
+
+    it('should accept loadRows and loadRowDetail under B6 name-only contract without rowCode', async () => {
+      const rowWithoutCode: PlantingRowDto = {
+        id: mockRowId,
+        zoneId: mockZoneId,
+        rowName: 'Hàng cam 01',
+        rowLineGeometry: {
+          type: 'LineString',
+          coordinates: mockLineCoords,
+        },
+        rowVersion: 'ROW_VER_NO_CODE=',
+      };
+
+      const rowsPromise = service.loadRows(mockOrchardId, mockZoneId, 0, 20);
+      httpTesting
+        .expectOne((r) => r.url === `/api/orchards/${mockOrchardId}/zones/${mockZoneId}/rows`)
+        .flush({
+          items: [rowWithoutCode],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 20,
+            totalCount: 1,
+            totalPages: 1,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        });
+
+      const listResult = await rowsPromise;
+      expect(listResult.items).toHaveLength(1);
+      expect(service.rows()).toHaveLength(1);
+      expect(service.rows()[0].rowName).toBe('Hàng cam 01');
+      expect('rowCode' in service.rows()[0]).toBe(false);
+
+      const detailPromise = service.loadRowDetail(mockOrchardId, mockZoneId, mockRowId);
+      httpTesting
+        .expectOne(`/api/orchards/${mockOrchardId}/zones/${mockZoneId}/rows/${mockRowId}`)
+        .flush(rowWithoutCode);
+
+      const detailResult = await detailPromise;
+      expect(detailResult.id).toBe(mockRowId);
+      const selected = service.selectedRow();
+      expect(selected?.rowName).toBe('Hàng cam 01');
+      expect(selected ? 'rowCode' in selected : true).toBe(false);
+    });
   });
 
   describe('createRow', () => {

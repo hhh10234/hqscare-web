@@ -1,6 +1,6 @@
-import { EXPLICIT_LOGOUT_NAVIGATION } from '@core/routing/utils/logout-navigation.util';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { EXPLICIT_LOGOUT_NAVIGATION } from '@core/routing/utils/logout-navigation.util';
 import { ApiConfiguration } from '@api/api-configuration';
 import { authLogin } from '@api/fn/auth/auth-login';
 import { computed } from '@angular/core';
@@ -26,7 +26,7 @@ describe('AuthService', () => {
   let tokenStorage: TokenStorageService;
   let tabSync: TabSyncService;
   let apiMock: { invoke: ReturnType<typeof vi.fn> };
-  let routerMock: { navigate: ReturnType<typeof vi.fn> };
+  let routerMock: { navigate: ReturnType<typeof vi.fn>; url?: string };
 
   const originalLocks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
 
@@ -641,6 +641,105 @@ describe('AuthService', () => {
       // Untracked getter consumer still retains cached initial value and never re-executed
       expect(untrackedGetterConsumer()).toBe(initialEpoch);
       expect(untrackedRunCount).toBe(1);
+    });
+  });
+
+  describe('Worker Portal Route Isolation (Fix E)', () => {
+    it('does not redirect to /auth/login when bootstrap refresh fails with 401 while window.location.pathname is /worker-portal', async () => {
+      tokenStorage.writeCookie(REFRESH_COOKIE_NAME, 'expired-owner-rt');
+      tokenStorage.setTokenVersion(1);
+      vi.spyOn(tabSync, 'requestTokenAnswer').mockResolvedValue(null);
+      apiMock.invoke.mockRejectedValueOnce(
+        new HttpErrorResponse({ status: 401, statusText: 'Unauthorized' }),
+      );
+
+      window.history.replaceState(null, '', '/worker-portal#token=abc');
+      try {
+        await service.bootstrap();
+
+        expect(service.sessionState()).toBe('anonymous');
+        expect(tokenStorage.accessToken()).toBeNull();
+        expect(routerMock.navigate).not.toHaveBeenCalled();
+      } finally {
+        window.history.replaceState(null, '', '/');
+      }
+    });
+
+    it('does not redirect to /auth/login when bootstrap refresh rejects with network error while window.location.pathname is /worker-portal', async () => {
+      tokenStorage.writeCookie(REFRESH_COOKIE_NAME, 'network-failing-rt');
+      tokenStorage.setTokenVersion(1);
+      vi.spyOn(tabSync, 'requestTokenAnswer').mockResolvedValue(null);
+      apiMock.invoke.mockRejectedValueOnce(new Error('Network error'));
+
+      window.history.replaceState(null, '', '/worker-portal#token=abc');
+      try {
+        await service.bootstrap();
+
+        expect(service.sessionState()).toBe('anonymous');
+        expect(tokenStorage.accessToken()).toBeNull();
+        expect(routerMock.navigate).not.toHaveBeenCalled();
+      } finally {
+        window.history.replaceState(null, '', '/');
+      }
+    });
+
+    it('does not redirect to /auth/login when bootstrap refresh fails and router.url is /worker-portal#token=abc', async () => {
+      tokenStorage.writeCookie(REFRESH_COOKIE_NAME, 'expired-owner-rt');
+      tokenStorage.setTokenVersion(1);
+      vi.spyOn(tabSync, 'requestTokenAnswer').mockResolvedValue(null);
+      apiMock.invoke.mockRejectedValue(new Error('Network error'));
+      routerMock.url = '/worker-portal#token=abc';
+
+      await service.bootstrap();
+
+      expect(service.sessionState()).toBe('anonymous');
+      expect(tokenStorage.accessToken()).toBeNull();
+      expect(routerMock.navigate).not.toHaveBeenCalled();
+    });
+
+    it('does not redirect to /auth/login on LOGOUT_COMMITTED broadcast while on /worker-portal', async () => {
+      tokenStorage.setAccessToken('owner-acc-before-logout');
+      const externalChannel = new BroadcastChannel('hqscare_auth');
+
+      window.history.replaceState(null, '', '/worker-portal');
+      try {
+        externalChannel.postMessage({
+          type: 'LOGOUT_COMMITTED',
+          newEpoch: service.currentEpoch + 1,
+        });
+
+        await new Promise((r) => setTimeout(r, 20));
+
+        expect(tokenStorage.accessToken()).toBeNull();
+        expect(service.sessionState()).toBe('anonymous');
+        expect(routerMock.navigate).not.toHaveBeenCalled();
+      } finally {
+        externalChannel.close();
+        window.history.replaceState(null, '', '/');
+      }
+    });
+
+    it('does not redirect to /auth/login on SESSION_TERMINATED broadcast while on /worker-portal', async () => {
+      tokenStorage.setAccessToken('owner-acc-before-terminate');
+      const externalChannel = new BroadcastChannel('hqscare_auth');
+
+      window.history.replaceState(null, '', '/worker-portal');
+      try {
+        externalChannel.postMessage({
+          type: 'SESSION_TERMINATED',
+          reason: 'COOKIE_VERIFY_FAILED',
+          epoch: service.currentEpoch,
+        });
+
+        await new Promise((r) => setTimeout(r, 20));
+
+        expect(tokenStorage.accessToken()).toBeNull();
+        expect(service.sessionState()).toBe('anonymous');
+        expect(routerMock.navigate).not.toHaveBeenCalled();
+      } finally {
+        externalChannel.close();
+        window.history.replaceState(null, '', '/');
+      }
     });
   });
 });

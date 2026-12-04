@@ -491,3 +491,21 @@ describe('UC-037–043 plant registry entries', () => {
     });
   });
 });
+
+describe('FE04-6 inspections and findings registry entries (UC-063..066)', () => {
+  it.each([
+    [ROUTES_REGISTRY.orchardInspections, '/orchard/inspections', 'Field Inspections'],
+    [ROUTES_REGISTRY.orchardInspectionCreate, '/orchard/inspections/create', 'Record Inspection'],
+    [ROUTES_REGISTRY.orchardInspectionDetail, '/orchard/inspections/:id', 'Inspection Details'],
+    [ROUTES_REGISTRY.orchardFindings, '/orchard/findings', 'Abnormal Findings'],
+    [ROUTES_REGISTRY.orchardFindingCreate, '/orchard/findings/create', 'Report Finding'],
+    [ROUTES_REGISTRY.orchardFindingDetail, '/orchard/findings/:id', 'Finding Details'],
+  ])('restricts %s to OrchardOwner under /orchard', (item, url, title) => {
+    expect(item.router).toBe(url);
+    expect(item.path).toBe(url.slice(1));
+    expect(item.title).toBe(title);
+    expect(item.protected).toBe(true);
+    expect(item.displayInNav).toBe(false);
+    expect(item.role).toEqual(['OrchardOwner']);
+  });
+});

@@ -1,8 +1,6 @@
 <div
   class="workspace-container isolate flex flex-col w-full h-full min-h-full flex-1 box-border p-2 sm:p-4"
 >
-  <p-toast></p-toast>
-
   <!-- Orchard Context Loading / Error Banners -->
   @if (contextService.isLoading()) {
     <div class="mb-4">
@@ -130,11 +128,19 @@
           [completeZones]="zoneCoordinator.allZones()"
           [selectedZoneId]="activeSelectedZoneId()"
           [pageRows]="rowItemModels()"
-          [selectedRowId]="rowCoordinator.selectedRowId()"
+          [selectedRowId]="activeSelectedRowIdForMap()"
           [rowLineCoordinates]="activeRowLineCoordinates()"
           [canonicalVertices]="activeRowCanonicalVertices()"
           [farPositions]="rowCoordinator.farPositions()"
           [rowMode]="activeRowMapMode()"
+          [positions]="mapPositionItems()"
+          [selectedPositionId]="positionCoordinator.selectedPositionId()"
+          [multiSelectedPositionIds]="positionCoordinator.mapMultiSelectedPositionIds()"
+          [previewPositions]="activePreviewPositionsForMap()"
+          [positionCoordinateDraft]="activePositionCoordinateDraft()"
+          [isEditingPositionCoordinates]="isPositionEditing()"
+          [activePositionRowGeometry]="activePositionRowGeometry()"
+          [snapPositionToRow]="positionCoordinator.snapToRow()"
           [mode]="activeMapMode()"
           (modeChange)="onMapModeChange($event)"
           [readOnly]="!isCurrentModeEditing()"
@@ -146,23 +152,33 @@
           [showBoundaryLayer]="effectiveShowBoundary()"
           [showZonesLayer]="effectiveShowZones()"
           [showRowsLayer]="effectiveShowRows()"
+          [showPositionsLayer]="effectiveShowPositions()"
           [showLayerControlsDock]="true"
           [isBoundaryToggleDisabled]="isBoundaryToggleDisabled()"
           [isZoneToggleDisabled]="isZoneToggleDisabled()"
           [isRowToggleDisabled]="isRowToggleDisabled()"
+          [isPositionToggleDisabled]="isPositionToggleDisabled()"
+          [boundaryDisabledTooltip]="boundaryDisabledTooltip()"
+          [zoneDisabledTooltip]="zoneDisabledTooltip()"
+          [rowDisabledTooltip]="rowDisabledTooltip()"
+          [positionDisabledTooltip]="positionDisabledTooltip()"
           [boundaryLockDescriptionId]="boundaryLockDescriptionId()"
           [zoneLockDescriptionId]="zoneLockDescriptionId()"
           [rowLockDescriptionId]="rowLockDescriptionId()"
+          [positionLockDescriptionId]="positionLockDescriptionId()"
           [(isLegendOpen)]="isLegendOpen"
           [(isPanelOpen)]="isPanelOpen"
           (boundaryLayerToggle)="onBoundaryToggle()"
           (zonesLayerToggle)="onZonesToggle()"
           (rowsLayerToggle)="onRowsToggle()"
+          (positionsLayerToggle)="onPositionsToggle()"
           (coordinatesChange)="onMapCoordinatesChange($event)"
           (validationChange)="onMapValidationChange($event)"
           (boundarySelect)="onMapBoundarySelect()"
           (zoneSelect)="onMapZoneSelect($event)"
           (rowSelect)="onMapRowSelect($event)"
+          (positionSelect)="onMapPositionSelect($event)"
+          (positionCoordinateDraftChange)="onPositionCoordinateDraftChange($event)"
           (rowDraftChange)="onMapRowDraftChange($event)"
           (canonicalUpdate)="onMapCanonicalUpdate($event)"
         >
@@ -229,8 +245,90 @@
                 (reload)="onReloadZone()"
                 (observeCandidate)="zoneCoordinator.observeCreateCandidate($event)"
                 (createRow)="onCreateRowFromZone()"
-                (viewRows)="onViewRowsFromZone()"
                 (retryRows)="onRetryRowsFromZone()"
+              />
+            }
+
+            <!-- Planting Row Presenter Projected into MapEditor Side Panel via editor-body wrapper -->
+            @if (activeTab() === 'rows') {
+              <app-row-panel
+                #rowPanel
+                [allZones]="zoneCoordinator.allZones()"
+                [selectedZoneId]="rowCoordinator.selectedZoneId()"
+                [isZonesLoading]="zoneCoordinator.isLoadingAllZones()"
+                [zonesError]="zoneCoordinator.allZonesError()"
+                [selectedRow]="rowCoordinator.selectedRowDetail()"
+                [isEditing]="rowCoordinator.isEditing()"
+                [isCreateMode]="rowCoordinator.mode() === 'CREATE'"
+                [isDirty]="rowCoordinator.isDirty()"
+                [draftRowName]="rowCoordinator.formRowName()"
+                [canonicalVertices]="activeRowCanonicalVertices()"
+                [selectedVertexIndex]="rowCoordinator.selectedVertexIndex()"
+                [lengthMeters]="activeRowLengthMeters()"
+                [canUndo]="rowCoordinator.canUndo()"
+                [canSave]="rowCoordinator.canSave()"
+                [isSaving]="isRowSaving()"
+                [isSaveLocked]="rowCoordinator.isSaveLocked()"
+                [isAdmissionLocked]="isActionAdmissionLocked()"
+                [saveState]="rowCoordinator.saveState()"
+                [saveError]="rowSaveError()"
+                [traceId]="rowTraceId()"
+                [unknownObservation]="rowUnknownObservation()"
+                [conflictObservation]="rowConflictObservation()"
+                [fieldErrors]="rowFieldErrors()"
+                [validation]="latestMapValidation()"
+                [hasFarPositions]="rowCoordinator.hasFarPositions()"
+                [farPositions]="rowCoordinator.farPositions()"
+                [isDeleting]="isRowDeleting()"
+                (zoneChange)="onSelectRowZone($event ?? '')"
+                (retryZones)="onRetryLoadZones()"
+                (rowNameChange)="onRowNameChange($event)"
+                (startCreate)="onStartCreateRow()"
+                (startEdit)="onStartEditRow()"
+                (save)="onSaveRow()"
+                (cancelEdit)="onCancelRow()"
+                (delete)="onDeleteRow()"
+                (undo)="onUndoRow()"
+                (selectVertex)="onSelectRowVertex($event)"
+                (reload)="onReloadRow()"
+                (observeCandidate)="rowCoordinator.observeCreateCandidate($event)"
+                (acceptObservedState)="onAcceptObservedRowState($event)"
+                (discardObservedState)="onDiscardObservedRowState()"
+                (confirmConflictDraft)="onConfirmConflictDraftRow($event)"
+                (acceptConflictObservedState)="onAcceptConflictObservedStateRow($event)"
+                (finishDraw)="onFinishRowDraw()"
+                (deleteVertex)="onDeleteRowVertex($event)"
+                (managePositions)="onManagePositionsFromRow()"
+              />
+            }
+
+            <!-- Plant Positions & Registration Presenter Projected into MapEditor Side Panel -->
+            @if (activeTab() === 'positions') {
+              <app-positions-panel
+                #positionsPanel
+                [coordinator]="positionCoordinator"
+                [allZones]="zoneCoordinator.allZones()"
+                [availableRows]="positionZoneRows()"
+                [selectedZoneId]="positionCoordinator.selectedZoneId()"
+                [selectedRowId]="positionCoordinator.selectedRowId()"
+                [isZonesLoading]="zoneCoordinator.isLoadingAllZones()"
+                [zonesError]="zoneCoordinator.allZonesError()"
+                [isRowsLoading]="rowCoordinator.isLoadingRows()"
+                [rowsError]="rowCoordinator.rowsError()"
+                [activeRowCoordinates]="activePositionRowGeometry()"
+                [isAdmissionLocked]="isActionAdmissionLocked()"
+                (zoneChange)="onSelectPositionZone($event)"
+                (rowChange)="onSelectPositionRow($event)"
+                (retryZones)="onRetryLoadZones()"
+                (retryRows)="onRetryLoadRows()"
+                (selectPosition)="positionCoordinator.selectPosition($event)"
+                (openHistory)="positionCoordinator.openHistory($event)"
+                (startCorrectCoordinates)="onStartCorrectCoordinates($event)"
+                (openConfigure)="positionCoordinator.openConfigure()"
+                (openRegister)="positionCoordinator.openRegister($event)"
+                (backToList)="onBackToPositionsList()"
+                (closeReplaceForm)="onClosePositionReplaceForm()"
+                (cancelWorkflow)="onCancelPositions()"
               />
             }
           </div>
@@ -246,87 +344,16 @@
             @if (activeTab() === 'zones' && zonePanel(); as zp) {
               <ng-container *ngTemplateOutlet="zp.actionsTemplate()" />
             }
+            @if (activeTab() === 'rows' && rowPanel(); as rp) {
+              <ng-container *ngTemplateOutlet="rp.actionsTemplate()" />
+            }
+            @if (activeTab() === 'positions' && positionsPanel(); as pp) {
+              <ng-container *ngTemplateOutlet="pp.actionsTemplate()" />
+            }
           </div>
         </app-map-editor>
       </div>
-
-      <!-- Row Presenter Rendered in External Side Panel in Row Mode (Figma 98:26) -->
-      @if (activeTab() === 'rows') {
-        <aside
-          class="workspace-row-panel w-full box-border lg:w-[420px] lg:max-w-[480px] lg:shrink-0 bg-surface-0 dark:bg-surface-900 border border-surface rounded-lg shadow-sm"
-        >
-          <app-row-panel
-            [selectedRow]="rowCoordinator.selectedRowDetail()"
-            [isEditing]="rowCoordinator.isEditing()"
-            [isCreateMode]="rowCoordinator.mode() === 'CREATE'"
-            [draftRowName]="rowCoordinator.formRowName()"
-            [canonicalVertices]="activeRowCanonicalVertices()"
-            [selectedVertexIndex]="rowCoordinator.selectedVertexIndex()"
-            [lengthMeters]="rowCoordinator.lengthMeters()"
-            [canUndo]="rowCoordinator.canUndo()"
-            [canSave]="rowCoordinator.canSave()"
-            [isSaving]="isRowSaving()"
-            [isSaveLocked]="rowCoordinator.isSaveLocked()"
-            [isAdmissionLocked]="isActionAdmissionLocked()"
-            [saveState]="rowCoordinator.saveState()"
-            [saveError]="rowSaveError()"
-            [traceId]="rowTraceId()"
-            [unknownObservation]="rowUnknownObservation()"
-            [conflictObservation]="rowConflictObservation()"
-            [fieldErrors]="rowFieldErrors()"
-            [validation]="latestMapValidation()"
-            [hasFarPositions]="rowCoordinator.hasFarPositions()"
-            [farPositions]="rowCoordinator.farPositions()"
-            [isDeleting]="isRowDeleting()"
-            (rowNameChange)="onRowNameChange($event)"
-            (startCreate)="onStartCreateRow()"
-            (startEdit)="onStartEditRow()"
-            (save)="onSaveRow()"
-            (cancelEdit)="onCancelRow()"
-            (delete)="onDeleteRow()"
-            (undo)="onUndoRow()"
-            (selectVertex)="onSelectRowVertex($event)"
-            (reload)="onReloadRow()"
-            (observeCandidate)="rowCoordinator.observeCreateCandidate($event)"
-            (acceptObservedState)="onAcceptObservedRowState($event)"
-            (discardObservedState)="onDiscardObservedRowState()"
-            (confirmConflictDraft)="onConfirmConflictDraftRow($event)"
-            (acceptConflictObservedState)="onAcceptConflictObservedStateRow($event)"
-            (finishDraw)="onFinishRowDraw()"
-            (deleteVertex)="onDeleteRowVertex($event)"
-          />
-        </aside>
-      }
     </div>
-
-    <!-- Row Table Presenter Spanning Full Width Below Map and Panel (Figma 98:26) -->
-    @if (activeTab() === 'rows') {
-      <div class="workspace-row-table w-full box-border mt-4">
-        <app-row-table
-          [allZones]="zoneCoordinator.allZones()"
-          [selectedZoneId]="rowCoordinator.selectedZoneId()"
-          [rows]="rowCoordinator.rows()"
-          [selectedRowId]="rowCoordinator.selectedRowId()"
-          [totalCount]="rowCoordinator.totalCount()"
-          [pageIndex]="rowCoordinator.pageIndex()"
-          [pageSize]="rowCoordinator.pageSize()"
-          [isLoading]="rowCoordinator.isLoadingRows()"
-          [isAllZonesComplete]="zoneCoordinator.isAllZonesComplete()"
-          [disabled]="rowCoordinator.isEditing() || rowCoordinator.isSaveLocked()"
-          [rowsError]="rowCoordinator.rowsError()"
-          [detailError]="rowCoordinator.detailError()"
-          (selectZone)="onSelectRowZone($event)"
-          (selectRow)="onSelectRowFromTable($event)"
-          (pageChange)="onRowPageChange($event)"
-          (startCreate)="onStartCreateRow()"
-          (startEdit)="onStartEditRowFromTable($event)"
-          (deleteRow)="onDeleteRowFromTable($event)"
-          (retryLoadZones)="onRetryLoadZones()"
-          (retryLoadRows)="onRetryLoadRows()"
-          (retryLoadDetail)="onRetryLoadDetail()"
-        />
-      </div>
-    }
   }
 
   <!-- Serialized Discard Confirmation Modal Dialog -->
@@ -335,7 +362,8 @@
     [visible]="isDiscardDialogOpen()"
     [modal]="true"
     [closable]="false"
-    [style]="{ width: '450px' }"
+    appendTo="body"
+    [style]="{ width: '92vw', maxWidth: '450px' }"
     data-testid="workspace-discard-dialog"
   >
     <div class="flex items-center gap-3 p-2">
@@ -364,7 +392,7 @@
           class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
           data-testid="workspace-discard-confirm-btn"
         >
-          <span>{{ 'Discard' | translate }}</span>
+          <span>{{ 'Agree' | translate }}</span>
         </button>
       </div>
     </ng-template>
@@ -376,7 +404,8 @@
     [visible]="isDeleteRowDialogOpen()"
     [modal]="true"
     [closable]="false"
-    [style]="{ width: '450px' }"
+    appendTo="body"
+    [style]="{ width: '92vw', maxWidth: '450px' }"
     data-testid="workspace-delete-row-dialog"
   >
     <div class="flex flex-col gap-3 p-2">
@@ -434,4 +463,15 @@
       </div>
     </ng-template>
   </p-dialog>
+
+  <!-- 409 OpenTasksNotConfirmed Dialog (UC-040 Branch A) -->
+  <app-plant-open-tasks-dialog
+    [visible]="positionCoordinator.openTasksDialogVisible()"
+    [saving]="positionCoordinator.isSaving()"
+    [confirmation]="positionCoordinator.openTasksConfirmation()"
+    mode="replace"
+    (confirm)="positionCoordinator.submitReplace($event)"
+    (dismiss)="positionCoordinator.dismissOpenTasksDialog()"
+  />
 </div>
+<p-toast [breakpoints]="toastBreakpoints" [pt]="toastPt" [baseZIndex]="1100" />

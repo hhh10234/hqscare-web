@@ -1,13 +1,131 @@
+import { ChangeDetectionStrategy, Component, signal, viewChild } from '@angular/core';
+import { CommonModule } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { provideMissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { RowPanelPresenter } from './row-panel.presenter';
 import { PlantingRowDto } from '@api/models/planting-row-dto';
+import { ZoneDto } from '@api/models/zone-dto';
+import {
+  CanonicalVertex,
+  FarPlantPosition,
+  GeometryValidationResult,
+  RowConflictObservation,
+  RowUnknownObservation,
+} from '../workspace-transition.gate';
+
+@Component({
+  standalone: true,
+  imports: [CommonModule, RowPanelPresenter],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <app-row-panel
+      #panel
+      [allZones]="allZones()"
+      [selectedZoneId]="selectedZoneId()"
+      [isZonesLoading]="isZonesLoading()"
+      [zonesError]="zonesError()"
+      [selectedRow]="selectedRow()"
+      [isEditing]="isEditing()"
+      [isCreateMode]="isCreateMode()"
+      [isDirty]="isDirty()"
+      [draftRowName]="draftRowName()"
+      [canonicalVertices]="canonicalVertices()"
+      [selectedVertexIndex]="selectedVertexIndex()"
+      [lengthMeters]="lengthMeters()"
+      [canUndo]="canUndo()"
+      [canSave]="canSave()"
+      [isSaving]="isSaving()"
+      [isSaveLocked]="isSaveLocked()"
+      [saveState]="saveState()"
+      [saveError]="saveError()"
+      [traceId]="traceId()"
+      [unknownObservation]="unknownObservation()"
+      [conflictObservation]="conflictObservation()"
+      [fieldErrors]="fieldErrors()"
+      [validation]="validation()"
+      [hasFarPositions]="hasFarPositions()"
+      [farPositions]="farPositions()"
+      [isDeleting]="isDeleting()"
+      [isAdmissionLocked]="isAdmissionLocked()"
+      (zoneChange)="zoneChangeEvents.push($event)"
+      (retryZones)="retryZonesEmitted = true"
+      (rowNameChange)="rowNameChangeEvents.push($event)"
+      (startCreate)="startCreateEmitted = true"
+      (startEdit)="startEditEmitted = true"
+      (save)="saveEmitted = true"
+      (cancelEdit)="cancelEditEmitted = true"
+      (delete)="deleteEmitted = true"
+      (undo)="undoEmitted = true"
+      (selectVertex)="selectVertexEvents.push($event)"
+      (reload)="reloadEmitted = true"
+      (acceptObservedState)="acceptObservedStateEvents.push($event)"
+      (discardObservedState)="discardObservedStateEmitted = true"
+      (confirmConflictDraft)="confirmConflictDraftEvents.push($event)"
+      (acceptConflictObservedState)="acceptConflictObservedStateEvents.push($event)"
+      (finishDraw)="finishDrawEmitted = true"
+      (deleteVertex)="deleteVertexEvents.push($event)"
+    />
+    <div class="actions-slot" data-testid="actions-slot">
+      <ng-container *ngTemplateOutlet="panel.actionsTemplate()" />
+    </div>
+  `,
+})
+class RowPanelTestHostComponent {
+  public readonly allZones = signal<readonly ZoneDto[]>([]);
+  public readonly selectedZoneId = signal<string | null>(null);
+  public readonly isZonesLoading = signal<boolean>(false);
+  public readonly zonesError = signal<string | null>(null);
+  public readonly selectedRow = signal<PlantingRowDto | null>(null);
+  public readonly isEditing = signal<boolean>(false);
+  public readonly isCreateMode = signal<boolean>(false);
+  public readonly isDirty = signal<boolean>(false);
+  public readonly draftRowName = signal<string>('');
+  public readonly canonicalVertices = signal<readonly CanonicalVertex[]>([]);
+  public readonly selectedVertexIndex = signal<number | null>(null);
+  public readonly lengthMeters = signal<number>(0);
+  public readonly canUndo = signal<boolean>(false);
+  public readonly canSave = signal<boolean>(false);
+  public readonly isSaving = signal<boolean>(false);
+  public readonly isSaveLocked = signal<boolean>(false);
+  public readonly saveState = signal<string>('IDLE_PRISTINE');
+  public readonly saveError = signal<string | null>(null);
+  public readonly traceId = signal<string | null>(null);
+  public readonly unknownObservation = signal<RowUnknownObservation | null>(null);
+  public readonly conflictObservation = signal<RowConflictObservation | null>(null);
+  public readonly fieldErrors = signal<Record<string, string[]>>({});
+  public readonly validation = signal<GeometryValidationResult | null>(null);
+  public readonly hasFarPositions = signal<boolean>(false);
+  public readonly farPositions = signal<readonly FarPlantPosition[]>([]);
+  public readonly isDeleting = signal<boolean>(false);
+  public readonly isAdmissionLocked = signal<boolean>(false);
+
+  public zoneChangeEvents: (string | null)[] = [];
+  public retryZonesEmitted = false;
+  public rowNameChangeEvents: string[] = [];
+  public startCreateEmitted = false;
+  public startEditEmitted = false;
+  public saveEmitted = false;
+  public cancelEditEmitted = false;
+  public deleteEmitted = false;
+  public undoEmitted = false;
+  public selectVertexEvents: (number | null)[] = [];
+  public reloadEmitted = false;
+  public acceptObservedStateEvents: (string | undefined)[] = [];
+  public discardObservedStateEmitted = false;
+  public confirmConflictDraftEvents: (string | undefined)[] = [];
+  public acceptConflictObservedStateEvents: (string | undefined)[] = [];
+  public finishDrawEmitted = false;
+  public deleteVertexEvents: number[] = [];
+
+  public readonly panel = viewChild.required(RowPanelPresenter);
+}
 
 describe('RowPanelPresenter', () => {
   let component: RowPanelPresenter;
-  let fixture: ComponentFixture<RowPanelPresenter>;
+  let fixture: ComponentFixture<RowPanelTestHostComponent>;
+  let host: RowPanelTestHostComponent;
 
   const mockRow: PlantingRowDto = {
     id: 'row-1',
@@ -23,9 +141,24 @@ describe('RowPanelPresenter', () => {
     },
   };
 
+  const isWritableSignal = (v: unknown): v is { set: (val: unknown) => void } =>
+    typeof v === 'function' && 'set' in v && typeof Reflect.get(v, 'set') === 'function';
+
+  const applyInput = (name: string, value: unknown): void => {
+    const targetSignal: unknown = Reflect.get(host, name);
+    if (!isWritableSignal(targetSignal)) {
+      throw new Error(`Expected writable signal on host for "${name}"`);
+    }
+    targetSignal.set(value);
+  };
+  const setPresenterInput = applyInput;
+  const hostInputProxy = {
+    setInput: (name: string, value: unknown) => setPresenterInput(name, value),
+  };
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [RowPanelPresenter],
+      imports: [RowPanelTestHostComponent],
       providers: [
         provideTranslateService({
           missingTranslationHandler: provideMissingTranslationHandler(AppMissingTranslationHandler),
@@ -33,9 +166,11 @@ describe('RowPanelPresenter', () => {
       ],
     }).compileComponents();
 
-    fixture = TestBed.createComponent(RowPanelPresenter);
-    component = fixture.componentInstance;
+    fixture = TestBed.createComponent(RowPanelTestHostComponent);
+    host = fixture.componentInstance;
     fixture.detectChanges();
+    component = host.panel();
+    Object.assign(fixture.componentRef, hostInputProxy);
   });
 
   it('should create the presenter', () => {
@@ -581,44 +716,44 @@ describe('RowPanelPresenter', () => {
     expect(deleteCount).toBe(1);
   });
 
-  it('AC-W07 touch target regression: should apply min-h-[49px] min-w-[49px] to all presenter interactive buttons across view, edit, vertex controls, and recovery states', () => {
-    // 1. View mode: create button
-    fixture.componentRef.setInput('isEditing', false);
-    fixture.componentRef.setInput('selectedRow', null);
-    fixture.componentRef.setInput('isAdmissionLocked', false);
+  it('Issue #64 compact presenter sizing: should omit 49px touch-target overrides from row panel buttons across view, edit, vertex controls, and recovery states', () => {
+    // 1. View mode: create button projected in actionsTemplate
+    host.isEditing.set(false);
+    host.selectedRow.set(null);
+    host.isAdmissionLocked.set(false);
     fixture.detectChanges();
 
     const startCreateBtn = fixture.nativeElement.querySelector(
       '[data-testid="row-start-create-btn"]',
     );
     expect(startCreateBtn).toBeTruthy();
-    expect(startCreateBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(startCreateBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(startCreateBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(startCreateBtn.classList.contains('min-w-[49px]')).toBe(false);
 
-    // View mode: row selected (edit and delete buttons)
-    fixture.componentRef.setInput('selectedRow', mockRow);
+    // View mode: row selected (edit and delete buttons projected in actionsTemplate)
+    host.selectedRow.set(mockRow);
     fixture.detectChanges();
 
     const editBtn = fixture.nativeElement.querySelector('[data-testid="row-edit-btn"]');
     const deleteBtn = fixture.nativeElement.querySelector('[data-testid="row-delete-btn"]');
     expect(editBtn).toBeTruthy();
-    expect(editBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(editBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(editBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(editBtn.classList.contains('min-w-[49px]')).toBe(false);
     expect(deleteBtn).toBeTruthy();
-    expect(deleteBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(deleteBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(deleteBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(deleteBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     // 2. Edit mode: cancel, save, undo, finish draw, vertex chips and deletion
-    fixture.componentRef.setInput('isEditing', true);
-    fixture.componentRef.setInput('isCreateMode', true);
-    fixture.componentRef.setInput('canSave', true);
-    fixture.componentRef.setInput('canUndo', true);
-    fixture.componentRef.setInput('canonicalVertices', [
+    host.isEditing.set(true);
+    host.isCreateMode.set(true);
+    host.canSave.set(true);
+    host.canUndo.set(true);
+    host.canonicalVertices.set([
       { id: 'v1', lon: 106.0, lat: 10.0 },
       { id: 'v2', lon: 106.1, lat: 10.1 },
       { id: 'v3', lon: 106.2, lat: 10.2 },
     ]);
-    fixture.componentRef.setInput('selectedVertexIndex', 1);
+    host.selectedVertexIndex.set(1);
     fixture.detectChanges();
 
     const cancelBtn = fixture.nativeElement.querySelector('[data-testid="row-cancel-btn"]');
@@ -635,35 +770,35 @@ describe('RowPanelPresenter', () => {
     );
 
     expect(cancelBtn).toBeTruthy();
-    expect(cancelBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(cancelBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(cancelBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(cancelBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     expect(saveBtn).toBeTruthy();
-    expect(saveBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(saveBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(saveBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(saveBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     expect(undoBtn).toBeTruthy();
-    expect(undoBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(undoBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(undoBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(undoBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     expect(finishDrawBtn).toBeTruthy();
-    expect(finishDrawBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(finishDrawBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(finishDrawBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(finishDrawBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     expect(vertex0Btn).toBeTruthy();
-    expect(vertex0Btn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(vertex0Btn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(vertex0Btn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(vertex0Btn.classList.contains('min-w-[49px]')).toBe(false);
 
     expect(deleteVertexBtn).toBeTruthy();
-    expect(deleteVertexBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(deleteVertexBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(deleteVertexBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(deleteVertexBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     // 3. Conflict state buttons (Update context: isEditing=true, isCreateMode=false, isSaving=false)
-    fixture.componentRef.setInput('isEditing', true);
-    fixture.componentRef.setInput('isCreateMode', false);
-    fixture.componentRef.setInput('isSaving', false);
-    fixture.componentRef.setInput('saveState', 'CONFLICT_409');
-    fixture.componentRef.setInput('conflictObservation', {
+    host.isEditing.set(true);
+    host.isCreateMode.set(false);
+    host.isSaving.set(false);
+    host.saveState.set('CONFLICT_409');
+    host.conflictObservation.set({
       observationId: 'obs-conflict-test',
       rowId: 'row-1',
       latestDetail: { ...mockRow, rowName: 'Renamed server row', rowVersion: 'AAAAAAAACCC=' },
@@ -684,24 +819,23 @@ describe('RowPanelPresenter', () => {
     );
 
     expect(conflictReloadBtn).toBeTruthy();
-    expect(conflictReloadBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(conflictReloadBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(conflictReloadBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(conflictReloadBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     expect(confirmConflictDraftBtn).toBeTruthy();
-    expect(confirmConflictDraftBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(confirmConflictDraftBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(confirmConflictDraftBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(confirmConflictDraftBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     expect(acceptConflictBtn).toBeTruthy();
-    expect(acceptConflictBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(acceptConflictBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(acceptConflictBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(acceptConflictBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     // 4. Unknown outcome state buttons
-    fixture.componentRef.setInput('saveState', 'UNKNOWN_OUTCOME_LOCKED');
-    fixture.componentRef.setInput('unknownObservation', {
+    host.saveState.set('UNKNOWN_OUTCOME_LOCKED');
+    host.unknownObservation.set({
       observationId: 'obs-unknown-test',
       rowId: 'row-1',
-      targetRowName: 'North Line A',
-      observedAtEpoch: 1,
+      candidates: [{ id: 'row-1', name: 'North Line A' }],
       candidateRow: {
         id: 'row-1',
         zoneId: 'zone-1',
@@ -724,15 +858,217 @@ describe('RowPanelPresenter', () => {
     );
 
     expect(unknownReloadBtn).toBeTruthy();
-    expect(unknownReloadBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(unknownReloadBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(unknownReloadBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(unknownReloadBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     expect(acceptObservedStateBtn).toBeTruthy();
-    expect(acceptObservedStateBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(acceptObservedStateBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(acceptObservedStateBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(acceptObservedStateBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     expect(discardLocalDraftBtn).toBeTruthy();
-    expect(discardLocalDraftBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(discardLocalDraftBtn.classList.contains('min-w-[49px]')).toBe(true);
+    expect(discardLocalDraftBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(discardLocalDraftBtn.classList.contains('min-w-[49px]')).toBe(false);
+  });
+
+  it('should render Zone p-select inside RowPanelPresenter for empty and create row states and emit zoneChange', () => {
+    const zones: ZoneDto[] = [
+      { id: 'zone-1', zoneName: 'Zone Alpha', rowVersion: 'V1' },
+      { id: 'zone-2', zoneName: 'Zone Beta', rowVersion: 'V2' },
+    ];
+    host.allZones.set(zones);
+    host.selectedZoneId.set('zone-1');
+    host.selectedRow.set(null);
+    host.isEditing.set(false);
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="row-panel-zone-select"]'),
+    ).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('label[for="row-panel-zone-select"]')).toBeNull();
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="row-panel-zone-select"] [role="combobox"]')
+        ?.getAttribute('aria-labelledby'),
+    ).toBe('row-panel-zone-select-label');
+
+    component.onZoneChange('zone-2');
+    expect(host.zoneChangeEvents).toEqual(['zone-2']);
+
+    host.isEditing.set(true);
+    host.isCreateMode.set(true);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="row-panel-zone-select"]'),
+    ).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('label[for="row-panel-zone-select"]')).toBeNull();
+    expect(
+      fixture.nativeElement
+        .querySelector('[data-testid="row-panel-zone-select"] [role="combobox"]')
+        ?.getAttribute('aria-labelledby'),
+    ).toBe('row-panel-zone-select-label');
+
+    host.isCreateMode.set(false);
+    host.selectedRow.set(mockRow);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="row-panel-zone-select"]')).toBeNull();
+  });
+
+  it('Issue #64 r7: omits repeated .text-base.font-semibold header and renders boundary-style Status + p-tag across create, edit, and selected-row view modes', () => {
+    // 1. Empty view mode (no selected row, not editing): no status tag or repeated header
+    host.isEditing.set(false);
+    host.isCreateMode.set(false);
+    host.selectedRow.set(null);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.text-base.font-semibold')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-row-panel p-tag')).toBeNull();
+
+    // 2. Create mode: Status + Creating (info) without repeated header
+    host.isEditing.set(true);
+    host.isCreateMode.set(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.text-base.font-semibold')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-row-panel')?.textContent).toContain('Status');
+    const creatingTag = fixture.nativeElement.querySelector('app-row-panel p-tag');
+    expect(creatingTag).toBeTruthy();
+    expect(creatingTag?.textContent?.trim()).toBe('Creating');
+    expect(creatingTag?.classList.contains('p-tag-info')).toBe(true);
+
+    // 3. Edit mode: Status + Editing (info) without repeated header
+    host.isCreateMode.set(false);
+    host.selectedRow.set(mockRow);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.text-base.font-semibold')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-row-panel')?.textContent).toContain('Status');
+    const editingTag = fixture.nativeElement.querySelector('app-row-panel p-tag');
+    expect(editingTag).toBeTruthy();
+    expect(editingTag?.textContent?.trim()).toBe('Editing');
+    expect(editingTag?.classList.contains('p-tag-info')).toBe(true);
+
+    // 4. Selected row view mode: Status + Configured (success) without repeated header
+    host.isEditing.set(false);
+    host.selectedRow.set(mockRow);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.text-base.font-semibold')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-row-panel')?.textContent).toContain('Status');
+    const configuredTag = fixture.nativeElement.querySelector('app-row-panel p-tag');
+    expect(configuredTag).toBeTruthy();
+    expect(configuredTag?.textContent?.trim()).toBe('Configured');
+    expect(configuredTag?.classList.contains('p-tag-success')).toBe(true);
+  });
+
+  it('shows Manage Plant Positions CTA when a row is selected in view mode and emits managePositions', () => {
+    let manageCalled = false;
+    component.managePositions.subscribe(() => {
+      manageCalled = true;
+    });
+
+    host.isEditing.set(false);
+    host.selectedRow.set(mockRow);
+    fixture.detectChanges();
+
+    const manageBtn = fixture.nativeElement.querySelector(
+      '[data-testid="row-manage-positions-btn"]',
+    );
+    expect(manageBtn).toBeTruthy();
+    manageBtn.click();
+    expect(manageCalled).toBe(true);
+
+    host.isEditing.set(true);
+    fixture.detectChanges();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="row-manage-positions-btn"]'),
+    ).toBeNull();
+  });
+
+  it('retains full labels without collapsing to p-button-icon-only while saving or deleting', () => {
+    host.isEditing.set(true);
+    host.canSave.set(true);
+    host.isSaving.set(true);
+    fixture.detectChanges();
+
+    const saveBtn = fixture.nativeElement.querySelector('[data-testid="row-save-btn"]');
+    expect(saveBtn instanceof HTMLButtonElement).toBe(true);
+    expect(saveBtn?.classList.contains('p-button-loading')).toBe(true);
+    expect(saveBtn?.classList.contains('p-button-icon-only')).toBe(false);
+    expect(saveBtn?.querySelector('.p-button-label')?.textContent?.trim()).toBe('Save Row');
+
+    host.isSaving.set(false);
+    host.isEditing.set(false);
+    host.selectedRow.set(mockRow);
+    host.isDeleting.set(true);
+    fixture.detectChanges();
+
+    const deleteBtn = fixture.nativeElement.querySelector('[data-testid="row-delete-btn"]');
+    expect(deleteBtn instanceof HTMLButtonElement).toBe(true);
+    expect(deleteBtn?.classList.contains('p-button-loading')).toBe(true);
+    expect(deleteBtn?.classList.contains('p-button-icon-only')).toBe(false);
+    expect(deleteBtn?.querySelector('.p-button-label')?.textContent?.trim()).toBe('Delete Row');
+  });
+
+  it('r14: updates row-status-tag in real time across editing, dirty, invalid geometry, saving, deleting, conflict, unknown outcome, and far positions', () => {
+    const readTag = () => {
+      const tag = fixture.nativeElement.querySelector('[data-testid="row-status-tag"]');
+      return {
+        text: tag?.textContent?.trim(),
+        classes: tag?.classList,
+      };
+    };
+
+    host.isEditing.set(false);
+    host.selectedRow.set(mockRow);
+    host.hasFarPositions.set(false);
+    host.isDirty.set(false);
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Configured');
+    expect(readTag().classes?.contains('p-tag-success')).toBe(true);
+
+    host.hasFarPositions.set(true);
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Geometry warnings');
+    expect(readTag().classes?.contains('p-tag-warn')).toBe(true);
+
+    host.hasFarPositions.set(false);
+    host.isEditing.set(true);
+    host.isCreateMode.set(false);
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Editing');
+    expect(readTag().classes?.contains('p-tag-info')).toBe(true);
+
+    host.isDirty.set(true);
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Unsaved changes');
+    expect(readTag().classes?.contains('p-tag-warn')).toBe(true);
+
+    host.validation.set({
+      isValid: false,
+      errors: ['Line must have at least 2 distinct points'],
+      warnings: [],
+    });
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Invalid geometry');
+    expect(readTag().classes?.contains('p-tag-danger')).toBe(true);
+
+    host.validation.set(null);
+    host.isSaving.set(true);
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Saving...');
+    expect(readTag().classes?.contains('p-tag-info')).toBe(true);
+
+    host.isSaving.set(false);
+    host.saveState.set('CONFLICT_409');
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Data Version Conflict');
+
+    host.saveState.set('UNKNOWN_OUTCOME_LOCKED');
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Server Connection Lost');
+
+    host.saveState.set('IDLE_PRISTINE');
+    host.isEditing.set(false);
+    host.isDirty.set(false);
+    host.isDeleting.set(true);
+    fixture.detectChanges();
+    expect(readTag().text).toBe('Deleting...');
+    expect(readTag().classes?.contains('p-tag-danger')).toBe(true);
   });
 });

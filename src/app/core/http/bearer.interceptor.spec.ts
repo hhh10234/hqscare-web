@@ -5,10 +5,13 @@ import { AuthService } from '@core/auth/auth.service';
 import {
   LOGOUT_CREDENTIAL_SNAPSHOT,
   ORIGIN_SESSION_EPOCH,
+  WORKER_PORTAL_BEARER_TOKEN,
+  WORKER_PORTAL_REQUIRED_SCHEME,
 } from '@core/constants/http-context.constants';
 import { TokenStorageService } from '@core/auth/token-storage.service';
 import { environment } from '@env/environment';
 import { bearerInterceptor } from './bearer.interceptor';
+import { WorkerPortalAuthIsolationError } from './utils/http-url.util';
 
 describe('bearerInterceptor', () => {
   let http: HttpClient;
@@ -141,5 +144,93 @@ describe('bearerInterceptor', () => {
     const reqAsset = httpTesting.expectOne(assetUrl);
     expect(reqAsset.request.headers.has('Authorization')).toBe(false);
     reqAsset.flush({});
+  });
+
+  it('sends ZERO Authorization header and zero User epoch on Worker Portal bootstrap even when User is authenticated', () => {
+    tokenStorage.setAccessToken('owner-user-jwt-token');
+
+    const bootstrapUrl = `${environment.apiBaseUrl}/api/worker-portal/bootstrap`;
+    const context = new HttpContext().set(WORKER_PORTAL_REQUIRED_SCHEME, 'bootstrap');
+
+    http.post(bootstrapUrl, { invitationToken: 'tok' }, { context }).subscribe();
+
+    const req = httpTesting.expectOne(bootstrapUrl);
+    expect(req.request.headers.has('Authorization')).toBe(false);
+    expect(req.request.context.get(ORIGIN_SESSION_EPOCH)).toBeNull();
+    req.flush({});
+  });
+
+  it('fails closed when Worker Portal bootstrap lacks bootstrap scheme or carries a bearer token', () => {
+    tokenStorage.setAccessToken('owner-user-jwt-token');
+    const bootstrapUrl = `${environment.apiBaseUrl}/api/worker-portal/bootstrap`;
+
+    let missingSchemeError: unknown = null;
+    http.post(bootstrapUrl, { invitationToken: 'tok' }).subscribe({
+      error: (err: unknown) => {
+        missingSchemeError = err;
+      },
+    });
+    httpTesting.expectNone(bootstrapUrl);
+    expect(missingSchemeError).toBeInstanceOf(WorkerPortalAuthIsolationError);
+
+    let rogueTokenError: unknown = null;
+    const rogueContext = new HttpContext()
+      .set(WORKER_PORTAL_REQUIRED_SCHEME, 'bootstrap')
+      .set(WORKER_PORTAL_BEARER_TOKEN, 'worker-token');
+    http.post(bootstrapUrl, { invitationToken: 'tok' }, { context: rogueContext }).subscribe({
+      error: (err: unknown) => {
+        rogueTokenError = err;
+      },
+    });
+    httpTesting.expectNone(bootstrapUrl);
+    expect(rogueTokenError).toBeInstanceOf(WorkerPortalAuthIsolationError);
+  });
+
+  it('attaches ONLY Worker token for matching scheme and rejects scheme/token/origin mismatches fail-closed', () => {
+    tokenStorage.setAccessToken('owner-user-jwt-token');
+
+    const joinUrl = `${environment.apiBaseUrl}/api/worker-portal/tasks/task-1/join`;
+    const joinContext = new HttpContext()
+      .set(WORKER_PORTAL_REQUIRED_SCHEME, 'WorkerJoin')
+      .set(WORKER_PORTAL_BEARER_TOKEN, 'worker-join-jwt');
+    http.post(joinUrl, {}, { context: joinContext }).subscribe();
+
+    const joinReq = httpTesting.expectOne(joinUrl);
+    expect(joinReq.request.headers.get('Authorization')).toBe('Bearer worker-join-jwt');
+    expect(joinReq.request.context.get(ORIGIN_SESSION_EPOCH)).toBeNull();
+    joinReq.flush({});
+
+    const detailUrl = `${environment.apiBaseUrl}/api/worker-portal/tasks/task-1`;
+    let schemeMismatchError: unknown = null;
+    http.get(detailUrl, { context: joinContext }).subscribe({
+      error: (err: unknown) => {
+        schemeMismatchError = err;
+      },
+    });
+    httpTesting.expectNone(detailUrl);
+    expect(schemeMismatchError).toBeInstanceOf(WorkerPortalAuthIsolationError);
+
+    const noTokenContext = new HttpContext().set(WORKER_PORTAL_REQUIRED_SCHEME, 'WorkerTask');
+    let missingTokenError: unknown = null;
+    http.get(detailUrl, { context: noTokenContext }).subscribe({
+      error: (err: unknown) => {
+        missingTokenError = err;
+      },
+    });
+    httpTesting.expectNone(detailUrl);
+    expect(missingTokenError).toBeInstanceOf(WorkerPortalAuthIsolationError);
+
+    const evilUrl = 'https://evil.example.com/api/worker-portal/tasks/task-1';
+    const taskContext = new HttpContext()
+      .set(WORKER_PORTAL_REQUIRED_SCHEME, 'WorkerTask')
+      .set(WORKER_PORTAL_BEARER_TOKEN, 'worker-task-jwt');
+    let evilOriginError: unknown = null;
+    http.get(evilUrl, { context: taskContext }).subscribe({
+      error: (err: unknown) => {
+        evilOriginError = err;
+      },
+    });
+    httpTesting.expectNone(evilUrl);
+    expect(evilOriginError).toBeInstanceOf(WorkerPortalAuthIsolationError);
   });
 });

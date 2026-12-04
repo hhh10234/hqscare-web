@@ -16,6 +16,8 @@ import {
   ORIGIN_SESSION_EPOCH,
   RESET_REQUEST_OWNERSHIP,
   SKIP_REFRESH,
+  WORKER_PORTAL_BEARER_TOKEN,
+  WORKER_PORTAL_REQUIRED_SCHEME,
 } from '@core/constants/http-context.constants';
 import { SessionDiscardedError } from '@core/auth/utils/auth-errors.util';
 import { TokenStorageService } from '@core/auth/token-storage.service';
@@ -1797,6 +1799,45 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
         }),
       );
       expect(errorReceived).toBeInstanceOf(HandledHttpError);
+    });
+  });
+
+  describe('Worker Portal isolation pass-through', () => {
+    it('bypasses ORIGIN_SESSION_EPOCH discard, User toast, and router redirects for /api/worker-portal/** errors and responses', () => {
+      tokenStorage.setSharedEpoch(99);
+      const workerUrl = `${environment.apiBaseUrl}/api/worker-portal/tasks/task-1/progress-updates`;
+      const context = new HttpContext()
+        .set(WORKER_PORTAL_REQUIRED_SCHEME, 'WorkerTask')
+        .set(WORKER_PORTAL_BEARER_TOKEN, 'worker-task-jwt')
+        .set(ORIGIN_SESSION_EPOCH, 1);
+
+      let okBody: unknown = null;
+      http
+        .get(`${environment.apiBaseUrl}/api/worker-portal/tasks/task-1`, { context })
+        .subscribe((res) => {
+          okBody = res;
+        });
+      const okReq = httpTesting.expectOne(
+        `${environment.apiBaseUrl}/api/worker-portal/tasks/task-1`,
+      );
+      okReq.flush({ id: 'task-1' });
+      expect(okBody).toEqual({ id: 'task-1' });
+
+      let rawError: unknown = null;
+      http.post(workerUrl, {}, { context }).subscribe({
+        error: (err: unknown) => {
+          rawError = err;
+        },
+      });
+      const errReq = httpTesting.expectOne(workerUrl);
+      errReq.flush(
+        { status: 401, errorCode: 'WorkerPortal.CredentialRejected' },
+        { status: 401, statusText: 'Unauthorized' },
+      );
+
+      expect(rawError).toBeInstanceOf(HttpErrorResponse);
+      expect(messageServiceMock.add).not.toHaveBeenCalled();
+      expect(routerMock.navigate).not.toHaveBeenCalled();
     });
   });
 });

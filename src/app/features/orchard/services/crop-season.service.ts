@@ -1,17 +1,23 @@
 import { HttpContext } from '@angular/common/http';
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Api } from '@api/api';
+import { cropSeasonsAdjustCarePlan } from '@api/fn/crop-seasons/crop-seasons-adjust-care-plan';
 import { cropSeasonsApplyCarePlan } from '@api/fn/crop-seasons/crop-seasons-apply-care-plan';
 import { cropSeasonsCreate } from '@api/fn/crop-seasons/crop-seasons-create';
 import { cropSeasonsGetById } from '@api/fn/crop-seasons/crop-seasons-get-by-id';
+import { cropSeasonsGetCarePlanAdjustments } from '@api/fn/crop-seasons/crop-seasons-get-care-plan-adjustments';
 import { cropSeasonsGetPaged } from '@api/fn/crop-seasons/crop-seasons-get-paged';
 import { cropSeasonsGetPublishedSeasonProductionSummary } from '@api/fn/crop-seasons/crop-seasons-get-published-season-production-summary';
 import { cropSeasonsGetSeasonProductionSummaryPreview } from '@api/fn/crop-seasons/crop-seasons-get-season-production-summary-preview';
+import { cropSeasonsGetSeasonalCarePlan } from '@api/fn/crop-seasons/crop-seasons-get-seasonal-care-plan';
 import { cropSeasonsPublishSeasonProductionSummary } from '@api/fn/crop-seasons/crop-seasons-publish-season-production-summary';
+import { cropSeasonsReviewStage } from '@api/fn/crop-seasons/crop-seasons-review-stage';
 import { orchardsGetAllZones } from '@api/fn/orchards/orchards-get-all-zones';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
 import { varietyLifecyclesGetById } from '@api/fn/variety-lifecycles/variety-lifecycles-get-by-id';
 import { varietyLifecyclesGetCurrentByVariety } from '@api/fn/variety-lifecycles/variety-lifecycles-get-current-by-variety';
+import { AdjustCarePlanRequestDto } from '@api/models/adjust-care-plan-request-dto';
+import { AdjustCarePlanResponseDto } from '@api/models/adjust-care-plan-response-dto';
 import { ApplySeasonalCarePlanRequestDto } from '@api/models/apply-seasonal-care-plan-request-dto';
 import { ApplySeasonalCarePlanResponseDto } from '@api/models/apply-seasonal-care-plan-response-dto';
 import { CreateCropSeasonCommand } from '@api/models/create-crop-season-command';
@@ -19,8 +25,12 @@ import { CreateCropSeasonResponseDto } from '@api/models/create-crop-season-resp
 import { CropSeasonDetailDto } from '@api/models/crop-season-detail-dto';
 import { CropSeasonStatus } from '@api/models/crop-season-status';
 import { CropSeasonSummaryDto } from '@api/models/crop-season-summary-dto';
+import { PagedAdjustmentsDto } from '@api/models/paged-adjustments-dto';
+import { ReviewStageRequestDto } from '@api/models/review-stage-request-dto';
+import { ReviewStageResponseDto } from '@api/models/review-stage-response-dto';
 import { SeasonProductionSummaryDto } from '@api/models/season-production-summary-dto';
 import { SeasonProductionSummaryPreviewDto } from '@api/models/season-production-summary-preview-dto';
+import { SeasonalCarePlanDetailDto } from '@api/models/seasonal-care-plan-detail-dto';
 import { VarietyLifecycleDetailDto } from '@api/models/variety-lifecycle-detail-dto';
 import { AuthService } from '@core/auth/auth.service';
 import {
@@ -117,6 +127,8 @@ export class CropSeasonService {
   private currentLifecycleToken = 0;
   private lifecycleByIdToken = 0;
   private detailToken = 0;
+  private carePlanToken = 0;
+  private adjustmentsToken = 0;
   private publishedSummaryToken = 0;
   private previewSummaryToken = 0;
   private pendingMutations = 0;
@@ -127,7 +139,7 @@ export class CropSeasonService {
   private readonly _pageSize = signal<PageSize>(12);
   private readonly _zoneFilter = signal<string | null>(null);
   private readonly _varietyFilter = signal<string | null>(null);
-  private readonly _statusFilter = signal<CropSeasonStatus>(null);
+  private readonly _statusFilter = signal<CropSeasonStatus | null>(null);
   private readonly _loading = signal(false);
   private readonly _loadError = signal<CropSeasonFailure | null>(null);
   private readonly _saving = signal(false);
@@ -182,6 +194,8 @@ export class CropSeasonService {
       this.currentLifecycleToken++;
       this.lifecycleByIdToken++;
       this.detailToken++;
+      this.carePlanToken++;
+      this.adjustmentsToken++;
       this.publishedSummaryToken++;
       this.previewSummaryToken++;
       this.pendingMutations = 0;
@@ -208,6 +222,8 @@ export class CropSeasonService {
       this.currentLifecycleToken++;
       this.lifecycleByIdToken++;
       this.detailToken++;
+      this.carePlanToken++;
+      this.adjustmentsToken++;
       this.publishedSummaryToken++;
       this.previewSummaryToken++;
       this._items.set([]);
@@ -376,7 +392,7 @@ export class CropSeasonService {
   setFilters(filters: {
     readonly zoneId: string | null;
     readonly varietyId: string | null;
-    readonly status: CropSeasonStatus;
+    readonly status: CropSeasonStatus | null;
   }): Promise<void> {
     this.synchronizeSession();
     const normalizeId = (val: string | null): string | null =>
@@ -658,6 +674,145 @@ export class CropSeasonService {
     return this.runMutation(
       () => this.api.invoke(cropSeasonsApplyCarePlan, { id, body }, buildFeatureHttpContext(owns)),
       { knownCareActionIds, knownSeasonalStageIds },
+      owns,
+    );
+  }
+
+  /**
+   * Fetches the applied seasonal care plan overview (`GET /api/crop-seasons/{id}/care-plan`, `UC-049`).
+   * Uses `FEATURE_FORM_ERRORS` to classify `409 CropSeason.CarePlanReadLimitExceeded` and `404 CropSeason.NoCarePlan` inline.
+   *
+   * @param id - Crop season UUID.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CropSeasonResult<SeasonalCarePlanDetailDto>>} Seasonal care plan overview or classified failure.
+   */
+  async getSeasonalCarePlan(
+    id: string,
+    owns?: () => boolean,
+  ): Promise<CropSeasonResult<SeasonalCarePlanDetailDto>> {
+    const { epoch, orchardId } = this.synchronizeSession();
+    const token = ++this.carePlanToken;
+    if (owns && !owns()) {
+      return discardedResult();
+    }
+
+    try {
+      const value = await this.api.invoke(
+        cropSeasonsGetSeasonalCarePlan,
+        { id },
+        buildFeatureHttpContext(owns),
+      );
+      if (token !== this.carePlanToken || !this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      return { ok: true, value };
+    } catch (err: unknown) {
+      if (token !== this.carePlanToken || !this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      const parsed = parseCropSeasonError(err);
+      if (parsed.kind === 'orchardNotFound') {
+        this._orchardState.set('orchardNotFound');
+      }
+      return { ok: false, error: parsed };
+    }
+  }
+
+  /**
+   * Fetches cursor-paginated care plan adjustment history (`GET /api/crop-seasons/{id}/care-plan/adjustments`, `UC-049`).
+   * Omits null/empty `cursor` query parameters so backend cursor validation is never violated.
+   *
+   * @param id - Crop season UUID.
+   * @param options - Optional bounded `limit` (1..50) and opaque `cursor`.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CropSeasonResult<PagedAdjustmentsDto>>} Cursor page of adjustment history or classified failure.
+   */
+  async getCarePlanAdjustments(
+    id: string,
+    options?: { readonly limit?: number; readonly cursor?: string | null },
+    owns?: () => boolean,
+  ): Promise<CropSeasonResult<PagedAdjustmentsDto>> {
+    const { epoch, orchardId } = this.synchronizeSession();
+    const token = ++this.adjustmentsToken;
+    if (owns && !owns()) {
+      return discardedResult();
+    }
+
+    const params: { id: string; limit?: number; cursor?: string } = { id };
+    if (typeof options?.limit === 'number') {
+      params.limit = options.limit;
+    }
+    if (typeof options?.cursor === 'string' && options.cursor.trim().length > 0) {
+      params.cursor = options.cursor.trim();
+    }
+
+    try {
+      const value = await this.api.invoke(
+        cropSeasonsGetCarePlanAdjustments,
+        params,
+        buildFeatureHttpContext(owns),
+      );
+      if (token !== this.adjustmentsToken || !this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      return { ok: true, value };
+    } catch (err: unknown) {
+      if (token !== this.adjustmentsToken || !this.isOperationCurrent(epoch, orchardId, owns)) {
+        return discardedResult();
+      }
+      const parsed = parseCropSeasonError(err);
+      if (parsed.kind === 'orchardNotFound') {
+        this._orchardState.set('orchardNotFound');
+      }
+      return { ok: false, error: parsed };
+    }
+  }
+
+  /**
+   * Submits a seasonal care plan adjustment (`POST /api/crop-seasons/{id}/care-plan/adjustments`, `UC-049`).
+   *
+   * @param id - Crop season UUID.
+   * @param body - Validated `AdjustCarePlanRequestDto` payload.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CropSeasonResult<AdjustCarePlanResponseDto>>} Adjustment receipt or classified failure.
+   */
+  adjustCarePlan(
+    id: string,
+    body: AdjustCarePlanRequestDto,
+    owns?: () => boolean,
+  ): Promise<CropSeasonResult<AdjustCarePlanResponseDto>> {
+    return this.runMutation(
+      () => this.api.invoke(cropSeasonsAdjustCarePlan, { id, body }, buildFeatureHttpContext(owns)),
+      undefined,
+      owns,
+    );
+  }
+
+  /**
+   * Submits a stage review (`Keep` or `Transition`) for the active seasonal stage (`POST /api/crop-seasons/{id}/stages/{stageId}/reviews`, `UC-050`).
+   *
+   * @param id - Crop season UUID.
+   * @param stageId - Active crop season stage UUID.
+   * @param body - Validated `ReviewStageRequestDto` payload.
+   * @param knownNextStageActionIds - Known one-time care action IDs of the next stage for error attribution.
+   * @param owns - Optional mounted component ownership predicate.
+   * @returns {Promise<CropSeasonResult<ReviewStageResponseDto>>} Review response or classified failure.
+   */
+  reviewStage(
+    id: string,
+    stageId: string,
+    body: ReviewStageRequestDto,
+    knownNextStageActionIds: readonly string[],
+    owns?: () => boolean,
+  ): Promise<CropSeasonResult<ReviewStageResponseDto>> {
+    return this.runMutation(
+      () =>
+        this.api.invoke(
+          cropSeasonsReviewStage,
+          { id, stageId, body },
+          buildFeatureHttpContext(owns),
+        ),
+      { knownCareActionIds: knownNextStageActionIds },
       owns,
     );
   }

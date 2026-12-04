@@ -584,16 +584,16 @@ describe('Sidebar scroll position during Angular navigation in Chromium', () => 
   for (const mobile of [false, true]) {
     it(`keeps deep links at the same position ${mobile ? 'when reopening the drawer' : 'through route changes'}`, async () => {
       const monitoringPath = ROUTES_REGISTRY.monitoringOwner.router;
-      const cropSeasonsPath = ROUTES_REGISTRY.orchardCropSeasons.router;
-      const careTasksPath = ROUTES_REGISTRY.orchardCareTasks.router;
+      const inspectionsPath = ROUTES_REGISTRY.orchardInspections.router;
+      const findingsPath = ROUTES_REGISTRY.orchardFindings.router;
       await page.viewport(mobile ? 360 : 1280, 400);
       TestBed.configureTestingModule({
         imports: [SidebarNavigationHost],
         providers: [
           provideRouter([
             { path: monitoringPath.slice(1), loadComponent: async () => MonitoringView },
-            { path: cropSeasonsPath.slice(1), loadComponent: async () => OrchardView },
-            { path: careTasksPath.slice(1), loadComponent: async () => OrchardView },
+            { path: inspectionsPath.slice(1), loadComponent: async () => OrchardView },
+            { path: findingsPath.slice(1), loadComponent: async () => OrchardView },
           ]),
           provideTranslateService(),
           providePrimeNG({
@@ -649,8 +649,8 @@ describe('Sidebar scroll position during Angular navigation in Chromium', () => 
           .poll(() => getElement(sidebar, portSelector).scrollHeight)
           .toBeGreaterThan(getElement(sidebar, portSelector).clientHeight);
         for (const [id, path] of [
-          ['orchardCropSeasons', cropSeasonsPath],
-          ['orchardCareTasks', careTasksPath],
+          ['orchardInspections', inspectionsPath],
+          ['orchardFindings', findingsPath],
         ]) {
           const port = getElement(sidebar, portSelector);
           const row = getElement(sidebar, rowSelector(id));
@@ -692,7 +692,7 @@ describe('Sidebar scroll position during Angular navigation in Chromium', () => 
           let samples: ReturnType<typeof stop> = [];
           try {
             row.focus({ preventScroll: true });
-            if (id === 'orchardCropSeasons') {
+            if (id === 'orchardInspections') {
               // Use the anchor's click so the browser runner does not reposition it first.
               row.click();
             } else {

@@ -299,6 +299,9 @@ export const ROUTES_REGISTRY = {
   orchardOperationalExpenses: orchardRoute('operational-expenses', 'Operational Expenses'),
   orchardCostSummary: orchardRoute('cost-summary', 'Operational Cost Summary'),
   orchardMaterialConsumption: orchardRoute('material-consumption', 'Material Consumption'),
+  orchardHarvestGrades: orchardRoute('harvest-grades', 'Harvest Grades'),
+  orchardHarvests: orchardRoute('harvests', 'Harvests'),
+  orchardSeasonResults: orchardRoute('season-results', 'Season Results'),
   orchardVarietyLifecycles: orchardRoute('variety-lifecycles', 'Variety Lifecycles'),
   orchardVarietyLifecycleCreate: orchardRoute(
     'variety-lifecycles/create',
@@ -321,6 +324,12 @@ export const ROUTES_REGISTRY = {
     'Plant Position History',
   ),
   orchardPlantDetail: orchardRoute('plants/:id', 'Plant Details'),
+  orchardInspections: orchardRoute('inspections', 'Field Inspections'),
+  orchardInspectionCreate: orchardRoute('inspections/create', 'Record Inspection'),
+  orchardInspectionDetail: orchardRoute('inspections/:id', 'Inspection Details'),
+  orchardFindings: orchardRoute('findings', 'Abnormal Findings'),
+  orchardFindingCreate: orchardRoute('findings/create', 'Report Finding'),
+  orchardFindingDetail: orchardRoute('findings/:id', 'Finding Details'),
   monitoringOwner: {
     path: 'monitoring/owner',
     router: '/monitoring/owner',
@@ -365,5 +374,12 @@ export const ROUTES_REGISTRY = {
     icon: 'pi pi-bell',
     protected: true,
     role: ['OrchardOwner', 'CooperativeRepresentative'],
+  },
+  workerPortal: {
+    path: 'worker-portal',
+    router: '/worker-portal',
+    title: 'Worker Portal',
+    displayInNav: false,
+    protected: false,
   },
 } satisfies RouterChildModel;

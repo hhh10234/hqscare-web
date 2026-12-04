@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CareTaskStatus } from '@api/models/care-task-status';
 import { CareTaskSummaryDto } from '@api/models/care-task-summary-dto';
 import { CareTaskType } from '@api/models/care-task-type';
@@ -30,8 +30,10 @@ import { CheckboxModule } from 'primeng/checkbox';
 import { DatePickerModule } from 'primeng/datepicker';
 import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
+import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
+import { CareScheduleTimeline } from '../care-schedule-timeline/care-schedule-timeline';
 import {
   CARE_TASK_DATE_BOUNDS,
   CARE_TASK_SKELETON_ROWS,
@@ -73,6 +75,7 @@ interface SelectLabeledOption<T> {
     TranslatePipe,
     ButtonModule,
     SelectModule,
+    SelectButtonModule,
     DatePickerModule,
     CheckboxModule,
     MessageModule,
@@ -82,12 +85,14 @@ interface SelectLabeledOption<T> {
     AppTableComponent,
     AppTableCellDirective,
     AppPaginationComponent,
+    CareScheduleTimeline,
   ],
   templateUrl: './care-task-list.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CareTaskList implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -102,10 +107,29 @@ export class CareTaskList implements OnInit {
 
   /** Inline cross-field validation error shown when `fromDate > toDate`. */
   readonly dateRangeErrorKey = signal<string | null>(null);
+  /** Active display mode toggling between paginated Task List and consolidated Schedule Timeline (`UC-051`). */
+  readonly activeView = signal<'list' | 'timeline'>('list');
+  /** Optional crop season UUID passed via `?cropSeasonId=` when entering timeline mode directly. */
+  readonly initialTimelineCropSeasonId = signal<string | null>(null);
+  /** Optional seasonal stage UUID passed via `?stageId=` when entering timeline mode directly. */
+  readonly initialTimelineStageId = signal<string | null>(null);
+
+  readonly viewModeControl = new FormControl<'list' | 'timeline'>('list', { nonNullable: true });
 
   private readonly langTick = toSignal(this.translate.onLangChange, { initialValue: null });
   private initialCropSeasonId: string | null = null;
+  private listInitialized = false;
+  private timelineInitialized = false;
   private destroyed = false;
+
+  /** Shallow mutable translated view-mode options for PrimeNG SelectButton (`UC-051`). */
+  readonly viewModeOptions = computed<SelectLabeledOption<'list' | 'timeline'>[]>(() => {
+    this.langTick();
+    return [
+      { value: 'list', label: this.translate.instant('Task list') },
+      { value: 'timeline', label: this.translate.instant('Schedule timeline') },
+    ];
+  });
 
   /** Reactive filter controls mapped cleanly to `CareTaskFilterState`. */
   readonly filterForm = new FormGroup({
@@ -231,16 +255,78 @@ export class CareTaskList implements OnInit {
   }
 
   ngOnInit(): void {
+    const viewParam = this.route.snapshot.queryParamMap.get('view');
     const rawSeasonParam = this.route.snapshot.queryParamMap.get('cropSeasonId');
-    if (isValidUuid(rawSeasonParam)) {
-      const normalized = rawSeasonParam.trim();
-      this.initialCropSeasonId = normalized;
-      this.filterForm.controls.cropSeasonId.setValue(normalized);
-      void this.service.init({ cropSeasonId: normalized });
+    const rawStageParam = this.route.snapshot.queryParamMap.get('stageId');
+
+    const validSeason = isValidUuid(rawSeasonParam) ? rawSeasonParam.trim() : null;
+    const validStage = validSeason && isValidUuid(rawStageParam) ? rawStageParam.trim() : null;
+
+    if (viewParam === 'timeline') {
+      this.activeView.set('timeline');
+      this.viewModeControl.setValue('timeline', { emitEvent: false });
+      this.initialTimelineCropSeasonId.set(validSeason);
+      this.initialTimelineStageId.set(validStage);
+      this.timelineInitialized = true;
+      void this.service.initCareSchedule({
+        cropSeasonId: validSeason,
+        stageId: validStage,
+      });
+      return;
+    }
+
+    this.listInitialized = true;
+    if (validSeason) {
+      this.initialCropSeasonId = validSeason;
+      this.filterForm.controls.cropSeasonId.setValue(validSeason);
+      void this.service.init({ cropSeasonId: validSeason });
       return;
     }
 
     void this.service.init();
+  }
+
+  /**
+   * Switches between the Care Task List and consolidated Care Schedule Timeline (`UC-051`),
+   * updating the `?view=` URL query parameter and lazily initializing the target view.
+   *
+   * @param nextView - Requested view mode (`'list'` or `'timeline'`).
+   * @returns {void}
+   */
+  onViewModeChange(nextView: 'list' | 'timeline' | null | undefined): void {
+    if (!nextView || nextView === this.activeView()) {
+      return;
+    }
+
+    this.activeView.set(nextView);
+    this.viewModeControl.setValue(nextView, { emitEvent: false });
+
+    void this.router.navigate([this.registry.orchardCareTasks.router], {
+      queryParams: { view: nextView === 'timeline' ? 'timeline' : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+
+    if (nextView === 'timeline' && !this.timelineInitialized) {
+      this.timelineInitialized = true;
+      const seededSeason = this.initialCropSeasonId ?? this.service.filters().cropSeasonId ?? null;
+      const seededStage = seededSeason ? this.initialTimelineStageId() : null;
+      this.initialTimelineCropSeasonId.set(seededSeason);
+      void this.service.initCareSchedule({
+        cropSeasonId: seededSeason,
+        stageId: seededStage,
+      });
+    } else if (nextView === 'list' && !this.listInitialized) {
+      this.listInitialized = true;
+      const seededSeason = this.initialTimelineCropSeasonId();
+      if (seededSeason) {
+        this.initialCropSeasonId = seededSeason;
+        this.filterForm.controls.cropSeasonId.setValue(seededSeason);
+        void this.service.init({ cropSeasonId: seededSeason });
+      } else {
+        void this.service.init();
+      }
+    }
   }
 
   /**

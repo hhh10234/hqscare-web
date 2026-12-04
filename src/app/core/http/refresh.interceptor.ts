@@ -11,12 +11,18 @@ import {
   HAS_BEEN_REPLAYED,
   ORIGIN_SESSION_EPOCH,
   SKIP_REFRESH,
+  WORKER_PORTAL_REQUIRED_SCHEME,
 } from '@core/constants/http-context.constants';
-import { isExcludedAuthEndpoint, isTargetApiUrl } from './utils/http-url.util';
+import {
+  isExcludedAuthEndpoint,
+  isTargetApiUrl,
+  isWorkerPortalRequestUrl,
+} from './utils/http-url.util';
 
 /**
  * Functional HTTP interceptor handling 401 Unauthorized responses by initiating a single-flight token refresh.
  * Enforces a maximum of one replay per request, verifies multi-tab session epoch integrity, and replays the request with the new token.
+ * Completely bypasses `/api/worker-portal/**` requests so Worker 401s never trigger User refresh or logout (`ADR-FE-009` `R1`–`R2`).
  *
  * @param req - The outgoing HttpRequest object being intercepted.
  * @param next - The HttpHandlerFn callback delegating to the next interceptor in the chain.
@@ -25,6 +31,13 @@ import { isExcludedAuthEndpoint, isTargetApiUrl } from './utils/http-url.util';
 export const refreshInterceptor: HttpInterceptorFn = (req, next) => {
   const pageOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'http://localhost:4200';
+  if (
+    req.context.get(WORKER_PORTAL_REQUIRED_SCHEME) !== null ||
+    isWorkerPortalRequestUrl(req.url, pageOrigin)
+  ) {
+    return next(req);
+  }
+
   if (!isTargetApiUrl(req.url, environment.apiBaseUrl, pageOrigin)) {
     return next(req);
   }

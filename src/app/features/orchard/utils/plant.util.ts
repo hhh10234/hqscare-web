@@ -97,7 +97,8 @@ export function isDateWithinInclusiveBounds(
 
 /**
  * Builds `OrchardMapSearch$Params` scoped strictly to `'Plant'` objects (`PlantWorkspace`).
- * Omits blank or empty filters so backend receives clean optional parameters.
+ * Omits blank or empty filters and populates all lifecycle statuses when no search criteria are
+ * specified so backend `orchardMapSearch` satisfies `OrchardMap.SearchTerm.Required`.
  *
  * @param filter - Current workspace plant search criteria.
  * @returns {OrchardMapSearch$Params} Query parameters for `orchardMapSearch`.
@@ -118,6 +119,9 @@ export function buildPlantSearchParams(filter: PlantSearchFilter): OrchardMapSea
   const trimmedSearch = filter.searchTerm.trim();
   if (trimmedSearch.length > 0) {
     params.SearchTerm = trimmedSearch;
+  }
+  if (!params.ZoneId && !params.RowId && !params.LifecycleStatuses && !params.SearchTerm) {
+    params.LifecycleStatuses = ['Active', 'Dead', 'Removed', 'Ended'];
   }
   return params;
 }
@@ -489,4 +493,34 @@ export function toReplacePlantRequest(params: {
     reason: normalizeOptionalText(params.reason),
     confirmedOpenTasksVersion: null,
   };
+}
+
+/**
+ * Safely reads an optional string property from a record via `Object.getOwnPropertyDescriptor`
+ * without type assertions, returning a trimmed string or `''`.
+ *
+ * @param record - Arbitrary object record to inspect.
+ * @param prop - Property name to read.
+ * @returns {string} Trimmed string value when present, else `''`.
+ */
+export function readOptionalStringField(record: object, prop: string): string {
+  const descriptor = Object.getOwnPropertyDescriptor(record, prop);
+  const val: unknown = descriptor?.value;
+  return typeof val === 'string' ? val.trim() : '';
+}
+
+/**
+ * Formats a concise `zone / row` location label from non-empty `zoneName`/`rowName`
+ * without stray `/` separators.
+ *
+ * @param input - Location zone and row display names.
+ * @returns {string} Joined label (`'Trồng cam / Cam lọa 1'`), or `''` when both are empty.
+ */
+export function formatPlantZoneRowLabel(input: {
+  readonly zoneName?: string | null;
+  readonly rowName?: string | null;
+}): string {
+  const zonePart = typeof input.zoneName === 'string' ? input.zoneName.trim() : '';
+  const rowPart = typeof input.rowName === 'string' ? input.rowName.trim() : '';
+  return [zonePart, rowPart].filter((part) => part.length > 0).join(' / ');
 }
