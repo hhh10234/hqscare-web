@@ -21,10 +21,12 @@ import { LanguageService } from '@core/i18n/language.service';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { isRecordId } from '@core/routing/utils/route-url.util';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Button, ButtonDirective } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { Dialog } from 'primeng/dialog';
+import { MessageService } from 'primeng/api';
+import { take } from 'rxjs';
 import { Tag } from 'primeng/tag';
 import { AppPaginationComponent } from '@shared/components/app-pagination/app-pagination';
 import {
@@ -37,6 +39,7 @@ import { CoordinationReferencesService } from '../services/coordination-referenc
 import { CommandState, CoordinationFailure } from '../models/coordination-ui.model';
 import { coordinationFailure } from '../utils/coordination-error.util';
 import { canEditDemand, canPublishCampaign } from '../utils/coordination-state.util';
+import { CoordinationDocuments } from '../components/coordination-documents/coordination-documents';
 import {
   readCampaignQuery,
   campaignUrlQuery,
@@ -62,6 +65,7 @@ import { CampaignDemandEditor } from '../components/campaign-demand-editor/campa
     Tag,
     AppPaginationComponent,
     CampaignDemandEditor,
+    CoordinationDocuments,
   ],
   templateUrl: './campaign-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -74,6 +78,8 @@ export class CampaignDetail {
   private readonly auth = inject(AuthService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly language = inject(LanguageService);
+  private readonly messages = inject(MessageService, { optional: true });
+  private readonly translate = inject(TranslateService);
   private readonly epoch = this.auth.sessionEpoch();
   private readonly role = this.auth.role();
   private destroyed = false;
@@ -103,6 +109,9 @@ export class CampaignDetail {
   );
   protected readonly campaign = signal<CampaignDetailDto | null>(null);
   protected readonly items = signal<readonly CampaignItemDto[]>([]);
+  protected readonly itemById = computed(
+    () => new Map<string, CampaignItemDto>(this.items().map((item) => [item.id, item])),
+  );
   protected readonly itemMetadata = signal<PaginationMetadata | null>(null);
   protected readonly itemPage = signal(1);
   protected readonly itemSize = signal<PageSize>(25);
@@ -145,8 +154,20 @@ export class CampaignDetail {
       orchard = this.orchard();
     return this.isOwner && !!campaign && !!orchard && canEditDemand(campaign, orchard);
   });
+  protected readonly registrationPending = computed(() => {
+    const campaign = this.campaign();
+    return (
+      this.isOwner &&
+      campaign?.effectiveStatus === 'Open' &&
+      campaign.registrationStartDate !== null &&
+      campaign.serverBusinessDate < campaign.registrationStartDate
+    );
+  });
   /** @returns {boolean} Whether the demand dialog still owns this route snapshot. */
   protected readonly ownsEditor = (): boolean => this.owns() && this.selectedItem() !== null;
+  /** @returns {boolean} Whether the cooperative still owns this purchased campaign's document panel. */
+  protected readonly ownsDocuments = (): boolean =>
+    this.owns() && this.isCooperative && this.campaign()?.effectiveStatus === 'Purchased';
 
   constructor() {
     /**
@@ -190,6 +211,29 @@ export class CampaignDetail {
   /** @returns {boolean} Whether asynchronous work still belongs to the original authenticated session. */
   private owns(): boolean {
     return !this.destroyed && this.sessionValid();
+  }
+  /** Displays registration success through the root toast after the active language is ready. */
+  protected notifyDemandRegistered(): void {
+    if (!this.owns()) return;
+    const generation = this.generation,
+      id = this.id();
+    this.language
+      .waitForSettlement()
+      .pipe(take(1), takeUntilDestroyed(this.destroyRef))
+      .subscribe((settlement) => {
+        if (
+          !this.owns() ||
+          generation !== this.generation ||
+          id !== this.id() ||
+          settlement.status === 'all-failed'
+        )
+          return;
+        this.messages?.add({
+          severity: 'success',
+          summary: this.translate.instant('Success'),
+          detail: this.translate.instant('Demand registered successfully.'),
+        });
+      });
   }
   /** @returns {boolean} Whether navigating away risks losing a draft or unresolved outcome. */
   hasUnsavedChanges(): boolean {

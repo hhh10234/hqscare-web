@@ -202,6 +202,23 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.InputDemand_ExpectedVersion_InvalidFormat]:
     'The reviewed version is invalid. Reload the current state.',
   [API_ERROR_CODES.InputCampaign_NotFound]: 'This purchase round is no longer available.',
+  [API_ERROR_CODES.CoordinationDocument_InvalidFile]: 'Choose a PDF, PNG or JPEG file.',
+  [API_ERROR_CODES.CoordinationDocument_FileName_InvalidFormat]:
+    'Choose a file with a valid name of at most 255 characters.',
+  [API_ERROR_CODES.CoordinationDocument_Content_OutOfRange]:
+    'Choose a non-empty file no larger than 10 MiB.',
+  [API_ERROR_CODES.CoordinationDocument_NotFound]:
+    'This supporting document is no longer available.',
+  [API_ERROR_CODES.CoordinationDocument_StorageNotConfigured]:
+    'Document storage is temporarily unavailable. Please contact support.',
+  [API_ERROR_CODES.InputCampaign_RegistrationStartDate_Required]:
+    'Choose a valid registration start date.',
+  [API_ERROR_CODES.InputCampaign_RegistrationStartDate_OutOfRange]:
+    'Registration must start on or before its deadline.',
+  [API_ERROR_CODES.InputCampaign_InvalidRegistrationPeriod]:
+    'Registration must start on or before its deadline.',
+  [API_ERROR_CODES.InputCampaign_RegistrationNotStarted]:
+    'Registration for this round has not started yet.',
   [API_ERROR_CODES.InputCampaign_CampaignNotOpen]: 'This round is not open for registration.',
   [API_ERROR_CODES.InputCampaign_CampaignAlreadyClosed]: 'Registration for this round has closed.',
   [API_ERROR_CODES.InputCampaign_RegistrationDeadlineExpired]:

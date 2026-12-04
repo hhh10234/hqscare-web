@@ -99,6 +99,16 @@ export type { ContractDocumentUploadsUpload$Params as ContractDocumentUploadsUpl
 export { contractDocumentUploadsUpload as contractDocumentUploadsUpload } from './fn/contract-document-uploads/contract-document-uploads-upload';
 export type { ContractDocumentUploadsGetReceipt$Params as ContractDocumentUploadsGetReceipt$Params } from './fn/contract-document-uploads/contract-document-uploads-get-receipt';
 export { contractDocumentUploadsGetReceipt as contractDocumentUploadsGetReceipt } from './fn/contract-document-uploads/contract-document-uploads-get-receipt';
+export type { CoordinationDocumentsGetPaged$Params as CoordinationDocumentsGetPaged$Params } from './fn/coordination-documents/coordination-documents-get-paged';
+export { coordinationDocumentsGetPaged as coordinationDocumentsGetPaged } from './fn/coordination-documents/coordination-documents-get-paged';
+export type { CoordinationDocumentsUpload$Params as CoordinationDocumentsUpload$Params } from './fn/coordination-documents/coordination-documents-upload';
+export { coordinationDocumentsUpload as coordinationDocumentsUpload } from './fn/coordination-documents/coordination-documents-upload';
+export type { CoordinationDocumentsDownload$Pdf$Params as CoordinationDocumentsDownload$Pdf$Params } from './fn/coordination-documents/coordination-documents-download-pdf';
+export { coordinationDocumentsDownload$Pdf as coordinationDocumentsDownload$Pdf } from './fn/coordination-documents/coordination-documents-download-pdf';
+export type { CoordinationDocumentsDownload$Png$Params as CoordinationDocumentsDownload$Png$Params } from './fn/coordination-documents/coordination-documents-download-png';
+export { coordinationDocumentsDownload$Png as coordinationDocumentsDownload$Png } from './fn/coordination-documents/coordination-documents-download-png';
+export type { CoordinationDocumentsDownload$Jpeg$Params as CoordinationDocumentsDownload$Jpeg$Params } from './fn/coordination-documents/coordination-documents-download-jpeg';
+export { coordinationDocumentsDownload$Jpeg as coordinationDocumentsDownload$Jpeg } from './fn/coordination-documents/coordination-documents-download-jpeg';
 export type { CropSeasonResultsGet$Params as CropSeasonResultsGet$Params } from './fn/crop-season-results/crop-season-results-get';
 export { cropSeasonResultsGet as cropSeasonResultsGet } from './fn/crop-season-results/crop-season-results-get';
 export type { CropSeasonsGetPaged$Params as CropSeasonsGetPaged$Params } from './fn/crop-seasons/crop-seasons-get-paged';
@@ -199,6 +209,8 @@ export type { HarvestRecordsGetById$Params as HarvestRecordsGetById$Params } fro
 export { harvestRecordsGetById as harvestRecordsGetById } from './fn/harvest-records/harvest-records-get-by-id';
 export type { HarvestRecordsCorrect$Params as HarvestRecordsCorrect$Params } from './fn/harvest-records/harvest-records-correct';
 export { harvestRecordsCorrect as harvestRecordsCorrect } from './fn/harvest-records/harvest-records-correct';
+export type { InputCampaignsExportDemandSummary$Params as InputCampaignsExportDemandSummary$Params } from './fn/input-campaigns/input-campaigns-export-demand-summary';
+export { inputCampaignsExportDemandSummary as inputCampaignsExportDemandSummary } from './fn/input-campaigns/input-campaigns-export-demand-summary';
 export type { InputCampaignsGetPaged$Params as InputCampaignsGetPaged$Params } from './fn/input-campaigns/input-campaigns-get-paged';
 export { inputCampaignsGetPaged as inputCampaignsGetPaged } from './fn/input-campaigns/input-campaigns-get-paged';
 export type { InputCampaignsCreate$Params as InputCampaignsCreate$Params } from './fn/input-campaigns/input-campaigns-create';
