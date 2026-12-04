@@ -9,6 +9,9 @@ import {
 const campaign: CampaignDetailDto = {
   id: 'c',
   campaignName: 'Round',
+  campaignCode: 'IC-' + 'A'.repeat(32),
+  registrationStartDate: null,
+  expectedDeliveryDate: null,
   mode: 'DemandCollection',
   storedStatus: 'Draft',
   effectiveStatus: 'Draft',
@@ -32,6 +35,31 @@ const orchard: OrchardMapDto = {
   truncatedLayers: [],
 };
 describe('server-authoritative coordination eligibility', () => {
+  it('opens demand only from the server start day, preserving legacy null and deadline closure', () => {
+    const open = {
+      ...campaign,
+      storedStatus: 'Open',
+      effectiveStatus: 'Open',
+    } satisfies CampaignDetailDto;
+    expect(canEditDemand({ ...open, registrationStartDate: '2026-11-13' }, orchard)).toBe(false);
+    expect(canEditDemand({ ...open, registrationStartDate: '2026-11-12' }, orchard)).toBe(true);
+    expect(canEditDemand({ ...open, registrationStartDate: '2026-11-11' }, orchard)).toBe(true);
+    expect(canEditDemand({ ...open, registrationStartDate: null }, orchard)).toBe(true);
+    expect(canEditDemand({ ...open, registrationStartDate: 'invalid' }, orchard)).toBe(false);
+    expect(canEditDemand({ ...open, registrationStartDate: '2026-02-30' }, orchard)).toBe(false);
+    expect(
+      canEditDemand(
+        { ...open, registrationStartDate: '2026-11-01', serverBusinessDate: '2026-11-14' },
+        orchard,
+      ),
+    ).toBe(false);
+    expect(
+      canEditDemand(
+        { ...open, registrationStartDate: '2026-11-01', effectiveStatus: 'RegistrationClosed' },
+        orchard,
+      ),
+    ).toBe(false);
+  });
   it('allows publication only after server day with at least one item', () => {
     expect(canPublishCampaign(campaign, 1)).toBe(true);
     expect(canPublishCampaign(campaign, 0)).toBe(false);

@@ -84,6 +84,7 @@ export type { CooperativeCoordinationDashboardDto } from './models/cooperative-c
 export type { CooperativeIndicatorItemDto } from './models/cooperative-indicator-item-dto';
 export type { CooperativeInputDemandKpiDto } from './models/cooperative-input-demand-kpi-dto';
 export type { CooperativeSupplementaryRequestSummaryDto } from './models/cooperative-supplementary-request-summary-dto';
+export type { CoordinationDocumentDto } from './models/coordination-document-dto';
 export type { CoordinationResourceDto } from './models/coordination-resource-dto';
 export type { CorrectHarvestRecordRequest } from './models/correct-harvest-record-request';
 export type { CorrectivePlannedResourceInput } from './models/corrective-planned-resource-input';
@@ -247,6 +248,7 @@ export type { PaginatedListOfCampaignSummaryDto } from './models/paginated-list-
 export type { PaginatedListOfCareTaskSummaryDto } from './models/paginated-list-of-care-task-summary-dto';
 export type { PaginatedListOfContractFulfillmentContributionDto } from './models/paginated-list-of-contract-fulfillment-contribution-dto';
 export type { PaginatedListOfCooperativeIndicatorItemDto } from './models/paginated-list-of-cooperative-indicator-item-dto';
+export type { PaginatedListOfCoordinationDocumentDto } from './models/paginated-list-of-coordination-document-dto';
 export type { PaginatedListOfCostSummaryRowDto } from './models/paginated-list-of-cost-summary-row-dto';
 export type { PaginatedListOfCropSeasonSummaryDto } from './models/paginated-list-of-crop-season-summary-dto';
 export type { PaginatedListOfDeliveryLotDetailDto } from './models/paginated-list-of-delivery-lot-detail-dto';
@@ -433,6 +435,7 @@ export type { UpdateVarietyLifecycleRequest } from './models/update-variety-life
 export type { UpdateVarietyRequest } from './models/update-variety-request';
 export type { UpdateVarietyStatusRequest } from './models/update-variety-status-request';
 export type { UpdateZoneRequest } from './models/update-zone-request';
+export type { UploadCoordinationDocumentRequest } from './models/upload-coordination-document-request';
 export type { UserProfileDto } from './models/user-profile-dto';
 export type { VarietyDto } from './models/variety-dto';
 export type { VarietyLifecycleDetailDto } from './models/variety-lifecycle-detail-dto';

@@ -2,6 +2,8 @@ import { HttpContext } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Api } from '@api/api';
 import { inputCampaignsGetDemandSummaryPaged } from '@api/fn/input-campaigns/input-campaigns-get-demand-summary-paged';
+import { inputCampaignsExportDemandSummary } from '@api/fn/input-campaigns/input-campaigns-export-demand-summary';
+import { StrictHttpResponse } from '@api/strict-http-response';
 import { inputCampaignsConfirmPurchase } from '@api/fn/input-campaigns/input-campaigns-confirm-purchase';
 import { inputDemandsGetPaged } from '@api/fn/input-demands/input-demands-get-paged';
 import { inputDemandsGetAllocationsPaged } from '@api/fn/input-demands/input-demands-get-allocations-paged';
@@ -41,6 +43,21 @@ import { InputCampaignsService } from './input-campaigns.service';
 export class CooperativeCoordinationService {
   private readonly api = inject(Api);
   private readonly campaigns = inject(InputCampaignsService);
+
+  /**
+   * Exports the complete campaign without forwarding the visible table's pagination or filters.
+   * @param campaignId - Campaign scope.
+   * @param owns - Current presentation ownership.
+   * @returns {Promise<StrictHttpResponse<Blob>>} Original CSV bytes and filename headers.
+   */
+  exportSummary(campaignId: string, owns: () => boolean): Promise<StrictHttpResponse<Blob>> {
+    this.assertOwned(owns);
+    return this.api.invoke$Response(
+      inputCampaignsExportDemandSummary,
+      { campaignId },
+      this.context(owns),
+    );
+  }
 
   /**
    * Delegates feature failures and delayed notification ownership.

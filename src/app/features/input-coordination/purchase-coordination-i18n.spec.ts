@@ -56,7 +56,9 @@ describe('purchase coordination catalog and English fallback', () => {
       ROUTES_REGISTRY.inputCampaignPurchase.title,
       ROUTES_REGISTRY.inputCampaignAllocations.title,
       ...Object.entries(BACKEND_ERROR_MESSAGES)
-        .filter(([code]) => /^(InputCampaign|InputDemand|CampaignItem)\./.test(code))
+        .filter(([code]) =>
+          /^(InputCampaign|InputDemand|CampaignItem|CoordinationDocument)\./.test(code),
+        )
         .map(([, value]) => value),
     ];
     for (const file of [
@@ -64,6 +66,7 @@ describe('purchase coordination catalog and English fallback', () => {
       'campaign-purchase/campaign-purchase',
       'campaign-allocations/campaign-allocations',
       'components/coordination-scope-picker/coordination-scope-picker',
+      'components/coordination-documents/coordination-documents',
     ]) {
       const html = fs.readFileSync('src/app/features/input-coordination/' + file + '.html', 'utf8');
       for (const match of html.matchAll(/'([^']+)'\s*\|\s*translate/g))

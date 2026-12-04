@@ -33,7 +33,7 @@
         class="grid items-end gap-4 border-b border-surface p-5 sm:p-6 md:grid-cols-2 xl:grid-cols-4"
       >
         <div class="flex flex-col gap-2">
-          <label for="campaign-search">{{ 'Round name' | translate }}</label
+          <label for="campaign-search">{{ 'Round name or code' | translate }}</label
           ><input id="campaign-search" pInputText formControlName="searchTerm" maxlength="100" />
           @if (form.controls.searchTerm.invalid && form.controls.searchTerm.touched) {
             <p-message severity="error" variant="simple" size="small">{{
@@ -124,10 +124,13 @@
               </caption>
               <thead>
                 <tr class="border-b border-surface text-sm text-muted-color">
+                  <th scope="col" class="px-3 py-3">{{ 'Round code' | translate }}</th>
                   <th scope="col" class="px-3 py-3">{{ 'Round name' | translate }}</th>
                   <th scope="col" class="px-3 py-3">{{ 'Round type' | translate }}</th>
                   <th scope="col" class="px-3 py-3">{{ 'Status' | translate }}</th>
+                  <th scope="col" class="px-3 py-3">{{ 'Registration start date' | translate }}</th>
                   <th scope="col" class="px-3 py-3">{{ 'Registration deadline' | translate }}</th>
+                  <th scope="col" class="px-3 py-3">{{ 'Expected delivery date' | translate }}</th>
                   <th scope="col" class="px-3 py-3">
                     <span class="sr-only">{{ 'Actions' | translate }}</span>
                   </th>
@@ -136,16 +139,37 @@
               <tbody>
                 @for (row of rows(); track row.id) {
                   <tr class="border-b border-surface last:border-0">
+                    <td class="px-3 py-5 font-mono">{{ row.campaignCode }}</td>
                     <th scope="row" class="px-3 py-5 font-medium">{{ row.campaignName }}</th>
                     <td class="px-3 py-5">{{ modes[row.mode] | translate }}</td>
                     <td class="px-3 py-5">
                       <p-tag [value]="statuses[row.effectiveStatus] | translate" />
                     </td>
                     <td class="whitespace-nowrap px-3 py-5">
+                      @if (row.registrationStartDate; as day) {
+                        {{
+                          day + 'T00:00:00+07:00'
+                            | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+                        }}
+                      } @else {
+                        {{ 'No information available.' | translate }}
+                      }
+                    </td>
+                    <td class="whitespace-nowrap px-3 py-5">
                       {{
-                        row.registrationDeadline
+                        row.registrationDeadline + 'T00:00:00+07:00'
                           | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
                       }}
+                    </td>
+                    <td class="whitespace-nowrap px-3 py-5">
+                      @if (row.expectedDeliveryDate; as day) {
+                        {{
+                          day + 'T00:00:00+07:00'
+                            | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+                        }}
+                      } @else {
+                        {{ 'No information available.' | translate }}
+                      }
                     </td>
                     <td class="px-3 py-5">
                       @if (detailUrl(row.id); as href) {

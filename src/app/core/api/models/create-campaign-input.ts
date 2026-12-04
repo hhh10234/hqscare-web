@@ -6,9 +6,11 @@ import { InputCampaignMode } from '../models/input-campaign-mode';
 export interface CreateCampaignInput {
   campaignName: (string | null);
   deliveryWindowNote?: (string | null);
+  expectedDeliveryDate?: (string | null);
   items: (Array<CampaignItemInput> | null);
   mode: InputCampaignMode;
   notes?: (string | null);
   registrationDeadline: (string | null);
+  registrationStartDate: (string | null);
   supplierArrangement: (string | null);
 }

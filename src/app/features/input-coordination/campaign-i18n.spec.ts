@@ -33,6 +33,7 @@ describe('campaign Vietnamese resources and English parser fallback', () => {
   it('covers literal templates and dynamic mode/status labels with placeholder parity', () => {
     const files = [
       'campaign-list/campaign-list.html',
+      'components/coordination-documents/coordination-documents.html',
       'campaign-create/campaign-create.html',
       'campaign-detail/campaign-detail.html',
       'components/coordination-reference-picker/coordination-reference-picker.html',
@@ -69,9 +70,17 @@ describe('campaign Vietnamese resources and English parser fallback', () => {
     await firstValueFrom(translate.use('vi'));
     expect(translate.instant('Input purchase rounds')).toBe('Đợt mua vật tư');
     expect(translate.instant('Material {{number}}', { number: 2 })).toBe('Vật tư 2');
+    expect(translate.instant('Registration start date')).toBe('Ngày bắt đầu đăng ký');
+    expect(translate.instant('No information available.')).toBe('Chưa có thông tin');
+    expect(
+      translate.instant('Registration has not started. Opens on {{date}}.', { date: '13/11/2026' }),
+    ).toBe('Chưa đến ngày đăng ký. Bắt đầu từ 13/11/2026.');
     await firstValueFrom(translate.use('en'));
     expect(translate.instant('Input purchase rounds')).toBe('Input purchase rounds');
     expect(translate.instant('Material {{number}}', { number: 2 })).toBe('Material 2');
+    expect(
+      translate.instant('Registration has not started. Opens on {{date}}.', { date: '13/11/2026' }),
+    ).toBe('Registration has not started. Opens on 13/11/2026.');
     expect(
       translate.instant(
         'This value cannot be sent without losing precision. Enter a smaller exact value.',

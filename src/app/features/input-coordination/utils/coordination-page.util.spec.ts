@@ -15,6 +15,9 @@ const page = {
 const campaign: CampaignDetailDto = {
   id,
   campaignName: 'Round',
+  campaignCode: 'IC-' + 'A'.repeat(32),
+  registrationStartDate: null,
+  expectedDeliveryDate: null,
   version: 'v',
   mode: 'DemandCollection',
   registrationDeadline: '2026-11-10',
@@ -98,6 +101,7 @@ describe('complete coordination pages and authority envelopes', () => {
       { storedStatus: 'Purchased' },
       { effectiveStatus: 'Purchased' },
       { registrationDeadline: '2026-11-11' },
+      { registrationStartDate: '2026-11-01' },
       { serverBusinessDate: '2026-11-13' },
     ] satisfies Partial<CampaignDetailDto>[])
       expect(sameCoordinationSnapshot(campaign, { ...campaign, ...changed })).toBe(false);

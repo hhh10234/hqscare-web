@@ -856,6 +856,60 @@ export const API_ERROR_CODES = {
    */
   ContractItem_QualityCriteriaRequired: 'ContractItem.QualityCriteriaRequired',
   /**
+   * The coordination document field is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The document request violates its field validation rule.
+   */
+  CoordinationDocument_Content_OutOfRange: 'CoordinationDocument.Content.OutOfRange',
+  /**
+   * The coordination document field is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The document request violates its field validation rule.
+   */
+  CoordinationDocument_FileName_InvalidFormat: 'CoordinationDocument.FileName.InvalidFormat',
+  /**
+   * The coordination document field is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The document request violates its field validation rule.
+   */
+  CoordinationDocument_Id_Required: 'CoordinationDocument.Id.Required',
+  /**
+   * The document format is invalid.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The extension and file signature do not match an allowed PDF, PNG or JPEG document.
+   */
+  CoordinationDocument_InvalidFile: 'CoordinationDocument.InvalidFile',
+  /**
+   * The document or its target was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The target or document is missing or outside the caller's scope.
+   */
+  CoordinationDocument_NotFound: 'CoordinationDocument.NotFound',
+  /**
+   * Private document storage is not configured.
+   * HTTP 500 | Default location hint: errorCode
+   * Conditions: The private document root is absent, relative or inside the application content root.
+   */
+  CoordinationDocument_StorageNotConfigured: 'CoordinationDocument.StorageNotConfigured',
+  /**
+   * The coordination document field is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The document request violates its field validation rule.
+   */
+  CoordinationDocument_TargetId_Required: 'CoordinationDocument.TargetId.Required',
+  /**
+   * The coordination document field is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The document request violates its field validation rule.
+   */
+  CoordinationDocument_TargetType_InvalidValue: 'CoordinationDocument.TargetType.InvalidValue',
+  /**
+   * The document target type is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The target type is empty or absent.
+   */
+  CoordinationDocument_TargetType_Required: 'CoordinationDocument.TargetType.Required',
+  /**
    * An active crop season already exists for this zone and variety.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to activate or open a crop season when one is already active in the same zone.
@@ -2349,6 +2403,12 @@ export const API_ERROR_CODES = {
    */
   InputCampaign_InvalidOfferedQuantity: 'InputCampaign.InvalidOfferedQuantity',
   /**
+   * The registration period is invalid.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: RegistrationStartDate is after RegistrationDeadline.
+   */
+  InputCampaign_InvalidRegistrationPeriod: 'InputCampaign.InvalidRegistrationPeriod',
+  /**
    * The request contains invalid, duplicate, missing or incompatible campaign records.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: The FE-01 operation violates its documented invariant.
@@ -2456,6 +2516,24 @@ export const API_ERROR_CODES = {
    * Conditions: Attempting to register, modify, or withdraw demand after the campaign registration deadline has passed.
    */
   InputCampaign_RegistrationDeadlineExpired: 'InputCampaign.RegistrationDeadlineExpired',
+  /**
+   * Campaign registration has not started.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Demand is created, restored, revised or withdrawn before RegistrationStartDate.
+   */
+  InputCampaign_RegistrationNotStarted: 'InputCampaign.RegistrationNotStarted',
+  /**
+   * Registration start date must not be after the deadline.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: RegistrationStartDate is later than RegistrationDeadline.
+   */
+  InputCampaign_RegistrationStartDate_OutOfRange: 'InputCampaign.RegistrationStartDate.OutOfRange',
+  /**
+   * Registration start date is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: A new campaign omits RegistrationStartDate.
+   */
+  InputCampaign_RegistrationStartDate_Required: 'InputCampaign.RegistrationStartDate.Required',
   /**
    * SearchTerm must not exceed 100 characters.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -6861,6 +6939,9 @@ export const ROOT_ERROR_CODES = {
   ContractAllocation_SnapshotStale: 'ContractAllocation.SnapshotStale',
   ContractItem_NotFound: 'ContractItem.NotFound',
   ContractItem_QualityCriteriaRequired: 'ContractItem.QualityCriteriaRequired',
+  CoordinationDocument_InvalidFile: 'CoordinationDocument.InvalidFile',
+  CoordinationDocument_NotFound: 'CoordinationDocument.NotFound',
+  CoordinationDocument_StorageNotConfigured: 'CoordinationDocument.StorageNotConfigured',
   CropSeason_ActiveSeasonAlreadyExists: 'CropSeason.ActiveSeasonAlreadyExists',
   CropSeason_ActiveStageAlreadyExists: 'CropSeason.ActiveStageAlreadyExists',
   CropSeason_AdjustmentAlreadyExistsForDate: 'CropSeason.AdjustmentAlreadyExistsForDate',
@@ -6989,9 +7070,11 @@ export const ROOT_ERROR_CODES = {
   InputCampaign_ContextResolutionFailed: 'InputCampaign.ContextResolutionFailed',
   InputCampaign_InactiveReference: 'InputCampaign.InactiveReference',
   InputCampaign_InvalidOfferedQuantity: 'InputCampaign.InvalidOfferedQuantity',
+  InputCampaign_InvalidRegistrationPeriod: 'InputCampaign.InvalidRegistrationPeriod',
   InputCampaign_InvalidRequest: 'InputCampaign.InvalidRequest',
   InputCampaign_NotFound: 'InputCampaign.NotFound',
   InputCampaign_RegistrationDeadlineExpired: 'InputCampaign.RegistrationDeadlineExpired',
+  InputCampaign_RegistrationNotStarted: 'InputCampaign.RegistrationNotStarted',
   InputDemand_AllocationBelowHandedOverQuantity: 'InputDemand.AllocationBelowHandedOverQuantity',
   InputDemand_DemandAlreadySubmitted: 'InputDemand.DemandAlreadySubmitted',
   InputDemand_NegativeAllocatedQuantity: 'InputDemand.NegativeAllocatedQuantity',
@@ -7393,6 +7476,12 @@ export const VALIDATION_ERROR_CODES = {
   ContractAllocation_Pairs_InvalidValue: 'ContractAllocation.Pairs.InvalidValue',
   ContractAllocation_Pairs_Required: 'ContractAllocation.Pairs.Required',
   ContractItem_Id_Required: 'ContractItem.Id.Required',
+  CoordinationDocument_Content_OutOfRange: 'CoordinationDocument.Content.OutOfRange',
+  CoordinationDocument_FileName_InvalidFormat: 'CoordinationDocument.FileName.InvalidFormat',
+  CoordinationDocument_Id_Required: 'CoordinationDocument.Id.Required',
+  CoordinationDocument_TargetId_Required: 'CoordinationDocument.TargetId.Required',
+  CoordinationDocument_TargetType_InvalidValue: 'CoordinationDocument.TargetType.InvalidValue',
+  CoordinationDocument_TargetType_Required: 'CoordinationDocument.TargetType.Required',
   CropSeason_AdjustedRule_Required: 'CropSeason.AdjustedRule.Required',
   CropSeason_AdjustedRule_TooLong: 'CropSeason.AdjustedRule.TooLong',
   CropSeason_AdjustmentPayload_MutuallyExclusive: 'CropSeason.AdjustmentPayload.MutuallyExclusive',
@@ -7538,6 +7627,8 @@ export const VALIDATION_ERROR_CODES = {
   InputCampaign_Reason_Required: 'InputCampaign.Reason.Required',
   InputCampaign_Reason_TooLong: 'InputCampaign.Reason.TooLong',
   InputCampaign_RegistrationDeadline_Required: 'InputCampaign.RegistrationDeadline.Required',
+  InputCampaign_RegistrationStartDate_OutOfRange: 'InputCampaign.RegistrationStartDate.OutOfRange',
+  InputCampaign_RegistrationStartDate_Required: 'InputCampaign.RegistrationStartDate.Required',
   InputCampaign_SearchTerm_TooLong: 'InputCampaign.SearchTerm.TooLong',
   InputCampaign_Status_InvalidValue: 'InputCampaign.Status.InvalidValue',
   InputCampaign_SupplierArrangement_Required: 'InputCampaign.SupplierArrangement.Required',

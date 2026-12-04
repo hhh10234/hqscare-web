@@ -65,6 +65,8 @@ describe('InputCampaignsService wire contract', () => {
   it('preserves zero price, null offer, calendar date and returns the created identifier', async () => {
     const body = {
       campaignName: 'Season',
+      registrationStartDate: '2026-11-01',
+      expectedDeliveryDate: null,
       mode: 'DemandCollection',
       registrationDeadline: '2026-11-12',
       supplierArrangement: 'Supplier',

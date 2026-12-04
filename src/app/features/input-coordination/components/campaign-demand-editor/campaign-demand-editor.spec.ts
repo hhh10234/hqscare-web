@@ -41,6 +41,9 @@ class Harness extends CampaignDemandEditor {
 const campaign = {
   id: 'campaign',
   campaignName: 'Round',
+  campaignCode: 'IC-' + 'A'.repeat(32),
+  registrationStartDate: null,
+  expectedDeliveryDate: null,
   mode: 'QuantityLimitedOffer',
   storedStatus: 'Open',
   effectiveStatus: 'Open',
@@ -129,6 +132,42 @@ describe('CampaignDemandEditor command lifecycle', () => {
     expect(v.eligible()).toBe(true);
     expect(v.form.controls.quantity.value).toBe('1,25');
     expect(demands.find).toHaveBeenCalledWith('campaign', 'item', 'orchard', expect.any(Function));
+  });
+  it.each(['register', 'restore', 'update', 'withdraw'])(
+    'blocks %s before the fresh server registration start',
+    async (action) => {
+      if (action === 'register' || action === 'restore') demands.find.mockResolvedValue(null);
+      await fixture.whenStable();
+      const v = fixture.componentInstance.t;
+      v.form.setValue({ quantity: '2', reason: 'Reviewed change' });
+      if (action === 'withdraw') v.choose(true);
+      v.campaign.set({ ...campaign, registrationStartDate: '2026-11-13' });
+      expect(v.eligible()).toBe(false);
+      expect(v.blocked()).toBe(true);
+      await v.submit();
+      expect(demands.register).not.toHaveBeenCalled();
+      expect(demands.update).not.toHaveBeenCalled();
+      expect(demands.withdraw).not.toHaveBeenCalled();
+    },
+  );
+  it('preserves the draft on RegistrationNotStarted and refreshes context through explicit comparison', async () => {
+    await fixture.whenStable();
+    const v = fixture.componentInstance.t;
+    v.form.setValue({ quantity: '2', reason: 'Reviewed change' });
+    demands.update.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 400,
+        error: { errorCode: 'InputCampaign.RegistrationNotStarted' },
+      }),
+    );
+    await v.submit();
+    expect(v.failure()?.key).toBe('Registration for this round has not started yet.');
+    campaigns.detail.mockResolvedValue({ ...campaign, registrationStartDate: '2026-11-13' });
+    await v.compare();
+    expect(v.eligible()).toBe(false);
+    expect(v.form.getRawValue()).toEqual({ quantity: '2', reason: 'Reviewed change' });
+    await v.submit();
+    expect(demands.update).toHaveBeenCalledTimes(1);
   });
   it('updates with the demand token and trimmed reason, then reloads reads', async () => {
     await fixture.whenStable();

@@ -53,6 +53,8 @@ export function coordinationFailure(
         'campaignName',
         'supplierArrangement',
         'registrationDeadline',
+        'registrationStartDate',
+        'expectedDeliveryDate',
         'deliveryWindowNote',
         'notes',
         'mode',

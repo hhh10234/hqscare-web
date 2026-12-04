@@ -21,10 +21,6 @@
         }}
       </p>
     </header>
-    <p-message severity="info">{{
-      'Prices are estimates in VND. Creating a draft does not publish it. Drafts cannot be edited or deleted through the current API.'
-        | translate
-    }}</p-message>
     @if (state() === 'outcome-unknown') {
       <p-message severity="warn">{{
         'The result is unknown. Check existing rounds before considering another creation. A matching name does not prove this request succeeded.'
@@ -90,21 +86,95 @@
             />
           </div>
           <div class="flex flex-col gap-2">
-            <label for="round-deadline">{{ 'Registration deadline' | translate }} *</label
-            ><p-datepicker
-              inputId="round-deadline"
-              formControlName="registrationDeadline"
+            <label for="round-start">{{ 'Registration start date' | translate }} *</label>
+            <p-datepicker
+              inputId="round-start"
+              formControlName="registrationStartDate"
+              [minDate]="today()"
+              [maxDate]="latestStart()"
+              (onShow)="refreshCalendar()"
               dateFormat="dd/mm/yy"
               [showIcon]="true"
+              [required]="true"
+              [invalid]="dateErrorKey('registrationStartDate') !== null"
+              [pt]="{
+                pcInputText: {
+                  root: {
+                    'aria-invalid': dateErrorKey('registrationStartDate') !== null,
+                    'aria-describedby': dateErrorKey('registrationStartDate')
+                      ? 'round-start-error'
+                      : undefined,
+                  },
+                },
+              }"
               class="w-full"
             />
-            @if (
-              form.controls.registrationDeadline.touched &&
-              form.controls.registrationDeadline.invalid
-            ) {
-              <p-message severity="error" variant="simple" size="small">{{
-                'Choose a valid registration deadline.' | translate
+            @if (dateErrorKey('registrationStartDate'); as error) {
+              <p-message id="round-start-error" severity="error" variant="simple" size="small">{{
+                error | translate
               }}</p-message>
+            }
+          </div>
+          <div class="flex flex-col gap-2">
+            <label for="round-deadline">{{ 'Registration deadline' | translate }} *</label>
+            <p-datepicker
+              inputId="round-deadline"
+              formControlName="registrationDeadline"
+              [minDate]="earliestDeadline()"
+              (onShow)="refreshCalendar()"
+              dateFormat="dd/mm/yy"
+              [showIcon]="true"
+              [required]="true"
+              [invalid]="dateErrorKey('registrationDeadline') !== null"
+              [pt]="{
+                pcInputText: {
+                  root: {
+                    'aria-invalid': dateErrorKey('registrationDeadline') !== null,
+                    'aria-describedby': dateErrorKey('registrationDeadline')
+                      ? 'round-deadline-error'
+                      : undefined,
+                  },
+                },
+              }"
+              class="w-full"
+            />
+            @if (dateErrorKey('registrationDeadline'); as error) {
+              <p-message id="round-deadline-error" severity="error" variant="simple" size="small">{{
+                error | translate
+              }}</p-message>
+            }
+          </div>
+          <div class="flex flex-col gap-2">
+            <label for="round-expected-delivery">{{ 'Expected delivery date' | translate }}</label>
+            <p-datepicker
+              inputId="round-expected-delivery"
+              formControlName="expectedDeliveryDate"
+              [minDate]="earliestDelivery()"
+              (onShow)="refreshCalendar()"
+              dateFormat="dd/mm/yy"
+              [showIcon]="true"
+              [required]="false"
+              [invalid]="dateErrorKey('expectedDeliveryDate') !== null"
+              [pt]="{
+                pcInputText: {
+                  root: {
+                    'aria-invalid': dateErrorKey('expectedDeliveryDate') !== null,
+                    'aria-describedby': dateErrorKey('expectedDeliveryDate')
+                      ? 'round-expected-delivery-error'
+                      : undefined,
+                  },
+                },
+              }"
+              class="w-full"
+            />
+            @if (dateErrorKey('expectedDeliveryDate'); as error) {
+              <p-message
+                id="round-expected-delivery-error"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ error | translate }}</p-message
+              >
             }
           </div>
           <div class="flex flex-col gap-2 md:col-span-2">
@@ -269,18 +339,48 @@
       </div>
     </form>
     @if (review(); as snapshot) {
-      <div class="rounded-xl border border-primary bg-highlight p-5 sm:p-6" aria-live="polite">
-        <h2 class="mb-3 text-lg font-semibold">{{ 'Review before creating' | translate }}</h2>
+      <p-dialog
+        [visible]="true"
+        [modal]="true"
+        [header]="'Review before creating' | translate"
+        [closable]="!locked()"
+        [closeOnEscape]="!locked()"
+        [draggable]="false"
+        [resizable]="false"
+        styleClass="w-[calc(100vw-2rem)] max-w-4xl"
+        (visibleChange)="closeReview()"
+      >
         <dl class="grid gap-3 md:grid-cols-2">
           <div>
             <dt class="text-muted-color">{{ 'Round name' | translate }}</dt>
             <dd class="font-medium">{{ snapshot.body.campaignName }}</dd>
           </div>
           <div>
+            <dt class="text-muted-color">{{ 'Registration start date' | translate }}</dt>
+            <dd>
+              {{
+                snapshot.body.registrationStartDate + 'T00:00:00+07:00'
+                  | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+              }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-muted-color">{{ 'Expected delivery date' | translate }}</dt>
+            <dd>
+              @if (snapshot.body.expectedDeliveryDate; as day) {
+                {{
+                  day + 'T00:00:00+07:00' | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+                }}
+              } @else {
+                {{ 'No information available.' | translate }}
+              }
+            </dd>
+          </div>
+          <div>
             <dt class="text-muted-color">{{ 'Registration deadline' | translate }}</dt>
             <dd>
               {{
-                snapshot.body.registrationDeadline
+                snapshot.body.registrationDeadline + 'T00:00:00+07:00'
                   | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
               }}
             </dd>
@@ -294,21 +394,58 @@
             <dd>{{ snapshot.body.supplierArrangement }}</dd>
           </div>
         </dl>
-        <p class="my-4 text-sm">
-          {{
-            'Check every material, unit, price and offered quantity above. An expired draft may be impossible to publish and cannot be edited through this API.'
-              | translate
-          }}
-        </p>
-        <p-button
-          type="button"
-          icon="pi pi-check"
-          [label]="'Create draft' | translate"
-          [loading]="state() === 'saving'"
-          [disabled]="locked()"
-          (onClick)="submit()"
-        />
-      </div>
+        <h3 class="mb-3 mt-6 font-semibold">{{ 'Materials in this round' | translate }}</h3>
+        <ul class="mb-5 flex flex-col gap-3">
+          @for (item of snapshot.body.items; track item.inputProductId; let index = $index) {
+            <li class="rounded-lg border border-surface p-3">
+              <p class="break-words font-medium">{{ rows()[index]?.product?.productName }}</p>
+              <dl class="mt-2 grid gap-2 sm:grid-cols-3">
+                <div>
+                  <dt class="text-sm text-muted-color">{{ 'Unit' | translate }}</dt>
+                  <dd>{{ rows()[index]?.unit?.name }}</dd>
+                </div>
+                <div>
+                  <dt class="text-sm text-muted-color">
+                    {{ 'Estimated unit price (VND)' | translate }}
+                  </dt>
+                  <dd>{{ item.estimatedUnitPrice | number: '1.0-4' : language.currentLang() }}</dd>
+                </div>
+                @if (snapshot.body.mode === 'QuantityLimitedOffer') {
+                  <div>
+                    <dt class="text-sm text-muted-color">{{ 'Offered quantity' | translate }}</dt>
+                    <dd>{{ item.offeredQuantity | number: '1.0-4' : language.currentLang() }}</dd>
+                  </div>
+                }
+              </dl>
+            </li>
+          }
+        </ul>
+        @if (snapshot.body.deliveryWindowNote; as note) {
+          <p class="mb-3 whitespace-pre-wrap">
+            {{ 'Delivery window note' | translate }}: {{ note }}
+          </p>
+        }
+        @if (snapshot.body.notes; as notes) {
+          <p class="mb-5 whitespace-pre-wrap">{{ 'Notes' | translate }}: {{ notes }}</p>
+        }
+        <div class="flex flex-wrap justify-end gap-3">
+          <p-button
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Back to editing' | translate"
+            [disabled]="locked()"
+            (onClick)="closeReview()"
+          />
+          <p-button
+            type="button"
+            icon="pi pi-check"
+            [label]="'Create draft' | translate"
+            [loading]="state() === 'saving'"
+            [disabled]="locked()"
+            (onClick)="submit()"
+          />
+        </div>
+      </p-dialog>
     }
     @if (picker(); as target) {
       <app-coordination-reference-picker
