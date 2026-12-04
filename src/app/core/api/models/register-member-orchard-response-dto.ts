@@ -7,7 +7,6 @@ export interface RegisterMemberOrchardResponseDto {
   approximateArea: (number | null);
   contactInformation: (string | null);
   id: string;
-  orchardCode: string;
   orchardName: string;
   status: OrchardStatus;
 }

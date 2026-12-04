@@ -67,7 +67,6 @@ describe('Orchard registration', () => {
     expect(service.register).not.toHaveBeenCalled();
     view.form.patchValue({
       targetOwnerId: ownerId,
-      orchardCode: ' CODE ',
       orchardName: ' Name ',
       address: ' Address ',
       approximateArea: '',
@@ -78,7 +77,6 @@ describe('Orchard registration', () => {
     expect(service.register).toHaveBeenCalledWith({
       body: {
         targetOwnerId: ownerId,
-        orchardCode: 'CODE',
         orchardName: 'Name',
         address: 'Address',
         approximateArea: null,
@@ -89,24 +87,23 @@ describe('Orchard registration', () => {
       queryParamsHandling: 'preserve',
     });
   });
-  it('keeps a duplicate-code draft and unlocks submission after failure', async () => {
+  it('keeps a duplicate-name draft and unlocks submission after failure', async () => {
     const view = TestBed.runInInjectionContext(() => new RegistrationHarness()).testing;
     await view.loadOwners();
     view.form.patchValue({
       targetOwnerId: ownerId,
-      orchardCode: 'CODE',
       orchardName: 'Name',
       address: 'Address',
     });
     service.register.mockRejectedValue(
       new HttpErrorResponse({
         status: 409,
-        error: { errorCode: 'MemberOrchard.CodeAlreadyExists', traceId: 'trace' },
+        error: { errorCode: 'MemberOrchard.NameAlreadyExists', traceId: 'trace' },
       }),
     );
     await view.submit();
-    expect(view.error()?.fields['orchardCode']).toBe('This code is already in use.');
-    expect(view.form.controls.orchardCode.value).toBe('CODE');
+    expect(view.error()?.fields['orchardName']).toBe('This name is already in use.');
+    expect(view.form.controls.orchardName.value).toBe('Name');
     expect(view.saving()).toBe(false);
     expect(router.navigate).not.toHaveBeenCalled();
   });
@@ -163,7 +160,6 @@ describe('Owner selection lifecycle', () => {
     await view.loadOwners();
     view.form.patchValue({
       targetOwnerId: ownerId,
-      orchardCode: 'CODE',
       orchardName: 'Name',
       address: 'Address',
     });
@@ -182,7 +178,7 @@ describe('Owner selection lifecycle', () => {
     expect(service.register).toHaveBeenCalledTimes(1);
     expect(service.owners).toHaveBeenCalledTimes(2);
     expect(view.form.controls.targetOwnerId.value).toBe('');
-    expect(view.form.controls.orchardCode.value).toBe('CODE');
+    expect(view.form.controls.orchardName.value).toBe('Name');
     expect(view.error()?.traceId).toBe('safe-trace');
     expect(view.error()?.key).not.toBe('The request could not be completed. Please try again.');
     await view.submit();
@@ -194,7 +190,6 @@ describe('Owner selection lifecycle', () => {
     await view.loadOwners();
     view.form.patchValue({
       targetOwnerId: 'another-id',
-      orchardCode: 'CODE',
       orchardName: 'Name',
       address: 'Address',
     });
@@ -225,18 +220,18 @@ describe('Registration field accessibility', () => {
     await fixture.whenStable();
     const root: unknown = fixture.nativeElement;
     if (!(root instanceof HTMLElement)) throw new Error('Missing registration root');
-    expect(root.querySelector('#orchardCode-error')).toBeNull();
+    expect(root.querySelector('#orchardName-error')).toBeNull();
     const submit = root.querySelector('button[type="submit"]');
     if (!(submit instanceof HTMLButtonElement)) throw new Error('Missing submit button');
     await vi.waitFor(() => expect(submit.disabled).toBe(false));
     submit.click();
     await fixture.whenStable();
-    expect(root.querySelector('#orchardCode-error')?.textContent).toContain(
+    expect(root.querySelector('#orchardName-error')?.textContent).toContain(
       'This field is required.',
     );
-    expect(root.querySelector('#orchardCode')?.getAttribute('aria-invalid')).toBe('true');
-    expect(root.querySelector('#orchardCode')?.getAttribute('aria-describedby')).toBe(
-      'orchardCode-error',
+    expect(root.querySelector('#orchardName')?.getAttribute('aria-invalid')).toBe('true');
+    expect(root.querySelector('#orchardName')?.getAttribute('aria-describedby')).toBe(
+      'orchardName-error',
     );
   });
 });

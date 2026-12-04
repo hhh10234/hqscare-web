@@ -89,7 +89,6 @@ export interface BoundaryDraft {
  */
 export interface ZoneDraft {
   id?: string;
-  zoneCode: string;
   zoneName: string;
   coordinates: PolygonCoordinates;
   rowVersion?: string;
@@ -167,7 +166,6 @@ export interface FarPlantPosition {
 export interface PlantingRowDraft {
   id?: string;
   zoneId: string;
-  rowCode: string;
   rowName: string;
   coordinates: LineStringCoordinates;
   canonicalVertices: CanonicalVertex[];
@@ -181,7 +179,6 @@ export interface PlantingRowDraft {
 export interface RowItemModel {
   id: string;
   zoneId: string;
-  rowCode: string;
   rowName: string;
   coordinates: LineStringCoordinates;
   rowVersion: string;

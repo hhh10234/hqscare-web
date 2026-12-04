@@ -28,7 +28,6 @@ describe('CareTaskService', () => {
     mockOrchardId = signal<string | null>(orchardA);
     mockContextData = signal<OrchardContextData | null>({
       orchardId: orchardA,
-      orchardCode: 'ORCH-A',
       orchardName: 'Orchard Alpha',
       hasBoundary: true,
     });
@@ -80,7 +79,7 @@ describe('CareTaskService', () => {
     await Promise.resolve();
 
     httpTesting.expectOne(`/api/orchards/${orchardA}/zones/all`).flush({
-      items: [{ id: zoneId, zoneCode: 'Z1', zoneName: 'Zone One' }],
+      items: [{ id: zoneId, zoneName: 'Zone One' }],
     });
     httpTesting
       .expectOne(`/api/crop-seasons?memberOrchardId=${orchardA}&pageNumber=1&pageSize=100`)
@@ -153,7 +152,6 @@ describe('CareTaskService', () => {
     mockOrchardId.set(orchardB);
     mockContextData.set({
       orchardId: orchardB,
-      orchardCode: 'ORCH-B',
       orchardName: 'Orchard Beta',
       hasBoundary: true,
     });
@@ -254,10 +252,9 @@ describe('CareTaskService', () => {
           positionId: '88888888-8888-4888-8888-888888888888',
           positionCode: 5,
           varietyId: '99999999-9999-4999-8999-999999999999',
-          varietyCode: 'RI6',
           varietyName: 'Ri6 Durian',
-          rowCode: 'R01',
-          zoneCode: 'Z1',
+          rowName: 'Row 1',
+          zoneName: 'Zone A',
           lifecycleStatus: 'Active',
           plantingDate: '2025-01-01',
           statusEffectiveDate: '2025-01-01',

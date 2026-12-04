@@ -15,7 +15,6 @@ import { OrchardContextData, OrchardContextService } from './orchard-context.ser
 
 const orchard: OrchardContextData = {
   orchardId: 'orchard-1',
-  orchardCode: 'OR1',
   orchardName: 'Test orchard',
   hasBoundary: true,
 };
@@ -37,7 +36,6 @@ function makeTask(overrides: Partial<ExecutedCareTaskDto> = {}): ExecutedCareTas
     executionMethod: 'Personal',
     plantId: null,
     plantPositionCode: null,
-    rowCode: null,
     rowId: null,
     rowName: null,
     status: 'Completed',
@@ -48,7 +46,6 @@ function makeTask(overrides: Partial<ExecutedCareTaskDto> = {}): ExecutedCareTas
     totalLaborCost: null,
     verifiedAt: null,
     workerCount: 0,
-    zoneCode: 'Z01',
     zoneId: 'zone-1',
     zoneName: 'Vùng A',
     ...overrides,

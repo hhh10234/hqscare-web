@@ -28,7 +28,6 @@ describe('OrchardRowService', () => {
   const mockRow: PlantingRowDto = {
     id: mockRowId,
     zoneId: mockZoneId,
-    rowCode: 'ROW-01',
     rowName: 'Hàng 01',
     rowLineGeometry: {
       type: 'LineString',
@@ -52,14 +51,12 @@ describe('OrchardRowService', () => {
   const mockZone1: ZoneDto = {
     id: mockZoneId,
     orchardId: mockOrchardId,
-    zoneCode: 'ZONE-A',
     zoneName: 'Khu A',
   };
 
   const mockZone2: ZoneDto = {
     id: 'zone-9999-9999',
     orchardId: mockOrchardId,
-    zoneCode: 'ZONE-B',
     zoneName: 'Khu B',
   };
 
@@ -194,7 +191,7 @@ describe('OrchardRowService', () => {
       const result = await loadPromise;
       expect(service.isLoading()).toBe(false);
       expect(service.rows()).toHaveLength(1);
-      expect(service.rows()[0].rowCode).toBe('ROW-01');
+      expect(service.rows()[0].rowName).toBe(mockRow.rowName);
       expect(service.totalCount()).toBe(1);
       expect(service.pageIndex()).toBe(0);
       expect(result.items).toHaveLength(1);
@@ -378,7 +375,6 @@ describe('OrchardRowService', () => {
   describe('createRow', () => {
     it('should create planting row, update state to SAVE_SUCCESS, and reload list', async () => {
       const draft = {
-        rowCode: 'ROW-02',
         rowName: 'Hàng 02',
         coordinates: mockLineCoords,
       };
@@ -386,7 +382,6 @@ describe('OrchardRowService', () => {
       const createdDto: PlantingRowDto = {
         id: 'new-row-id',
         zoneId: mockZoneId,
-        rowCode: 'ROW-02',
         rowName: 'Hàng 02',
         rowLineGeometry: { type: 'LineString', coordinates: mockLineCoords },
         rowVersion: 'NEW_VER=',
@@ -398,7 +393,6 @@ describe('OrchardRowService', () => {
       const req = httpTesting.expectOne(`/api/orchards/${mockOrchardId}/zones/${mockZoneId}/rows`);
       expect(req.request.method).toBe('POST');
       expect(req.request.body).toEqual({
-        rowCode: 'ROW-02',
         rowName: 'Hàng 02',
         rowLineGeometry: {
           type: 'LineString',
@@ -434,7 +428,6 @@ describe('OrchardRowService', () => {
 
     it('should bypass list reload when refreshPolicy is none', async () => {
       const draft = {
-        rowCode: 'ROW-02',
         rowName: 'Hàng 02',
         coordinates: mockLineCoords,
       };
@@ -442,7 +435,6 @@ describe('OrchardRowService', () => {
       const createdDto: PlantingRowDto = {
         id: 'new-row-id',
         zoneId: mockZoneId,
-        rowCode: 'ROW-02',
         rowName: 'Hàng 02',
         rowLineGeometry: { type: 'LineString', coordinates: mockLineCoords },
         rowVersion: 'NEW_VER=',
@@ -477,7 +469,6 @@ describe('OrchardRowService', () => {
       const responseDto: UpdatePlantingRowResponseDto = {
         id: mockRowId,
         zoneId: mockZoneId,
-        rowCode: 'ROW-01',
         rowName: 'Hàng 01 Sửa',
         rowLineGeometry: { type: 'LineString', coordinates: mockLineCoords },
         rowVersion: 'ROW_VER_2=',
@@ -522,7 +513,6 @@ describe('OrchardRowService', () => {
       const responseDto: UpdatePlantingRowResponseDto = {
         id: mockRowId,
         zoneId: mockZoneId,
-        rowCode: 'ROW-01',
         rowName: 'Hàng 01 Sửa',
         rowLineGeometry: { type: 'LineString', coordinates: mockLineCoords },
         rowVersion: 'ROW_VER_2=',
@@ -561,7 +551,6 @@ describe('OrchardRowService', () => {
       const malformedDto: UpdatePlantingRowResponseDto = {
         id: mockRowId,
         zoneId: mockZoneId,
-        rowCode: 'ROW-01',
         rowName: 'Hàng 01',
         rowLineGeometry: { type: 'LineString', coordinates: mockLineCoords },
         rowVersion: 'ROW_VER_2=',
@@ -592,7 +581,6 @@ describe('OrchardRowService', () => {
       const responseDto: UpdatePlantingRowResponseDto = {
         id: mockRowId,
         zoneId: mockZoneId,
-        rowCode: 'ROW-01',
         rowName: 'Hàng 01',
         rowLineGeometry: { type: 'LineString', coordinates: mockLineCoords },
         rowVersion: 'ROW_VER_2=',
@@ -751,9 +739,8 @@ describe('OrchardRowService', () => {
       expect(service.saveState()).toBe('IDLE_PRISTINE');
     });
 
-    it('should map 409 business error codes (e.g. PlantingRow.RowCodeAlreadyExists) to BUSINESS_ERROR_409', async () => {
+    it('should map 409 business error codes (e.g. PlantingRow.NameAlreadyExists) to BUSINESS_ERROR_409', async () => {
       const draft = {
-        rowCode: 'ROW-DUPLICATE',
         rowName: 'Tên',
         coordinates: mockLineCoords,
       };
@@ -762,20 +749,20 @@ describe('OrchardRowService', () => {
       const req = httpTesting.expectOne((r) => r.method === 'POST');
       req.flush(
         {
-          errorCode: 'PlantingRow.RowCodeAlreadyExists',
-          detail: 'Row code already exists in this zone.',
+          errorCode: 'PlantingRow.NameAlreadyExists',
+          detail: 'Row name already exists in this zone.',
         },
         { status: 409, statusText: 'Conflict' },
       );
 
       await expect(createPromise).rejects.toThrow();
       expect(service.saveState()).toBe('BUSINESS_ERROR_409');
-      expect(service.saveError()).toBe('PlantingRow.RowCodeAlreadyExists');
+      expect(service.saveError()).toBe('This name is already in use.');
+      expect(service.fieldErrors()).toEqual({ rowName: ['This name is already in use.'] });
     });
 
     it('should map 400 validation errors to EDITING_DIRTY with fieldErrors', async () => {
       const draft = {
-        rowCode: '',
         rowName: 'Tên',
         coordinates: mockLineCoords,
       };
@@ -787,9 +774,9 @@ describe('OrchardRowService', () => {
           errorCode: 'Common.ValidationFailed',
           validationErrors: [
             {
-              field: 'rowCode',
-              code: 'PlantingRow.RowCode.Required',
-              message: 'Row code is required.',
+              field: 'rowName',
+              code: 'PlantingRow.RowName.Required',
+              message: 'Row name is required.',
             },
           ],
         },
@@ -798,12 +785,11 @@ describe('OrchardRowService', () => {
 
       await expect(createPromise).rejects.toThrow();
       expect(service.saveState()).toBe('EDITING_DIRTY');
-      expect(service.fieldErrors()['rowCode']).toContain('Row code is required.');
+      expect(service.fieldErrors()['rowName']).toContain('Row name is required.');
     });
 
     it('should map status 0 or 500 to UNKNOWN_OUTCOME_LOCKED', async () => {
       const draft = {
-        rowCode: 'ROW-01',
         rowName: 'Tên',
         coordinates: mockLineCoords,
       };
@@ -861,7 +847,6 @@ describe('OrchardRowService', () => {
 
     it('should reject createRow when response payload is null or malformed', async () => {
       const draft = {
-        rowCode: 'ROW-02',
         rowName: 'Hàng 02',
         coordinates: mockLineCoords,
       };

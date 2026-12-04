@@ -93,13 +93,13 @@ describe('crop-season.util', () => {
   it('converts zones into lookup options and sorts growth & seasonal stages strictly within selected growth stage', () => {
     expect(
       toZoneLookupOptions([
-        { id: 'z1', zoneCode: 'Z-01', zoneName: 'North Hill' },
-        { id: '', zoneCode: 'INVALID', zoneName: 'Skip' },
+        { id: 'z1', zoneName: 'North Hill' },
+        { id: '', zoneName: 'Skip' },
         { id: 'z2', zoneName: 'South Plot' },
       ]),
     ).toEqual([
-      { id: 'z1', code: 'Z-01', name: 'North Hill', label: 'Z-01 · North Hill' },
-      { id: 'z2', code: '', name: 'South Plot', label: 'South Plot' },
+      { id: 'z1', name: 'North Hill', label: 'North Hill' },
+      { id: 'z2', name: 'South Plot', label: 'South Plot' },
     ]);
 
     const growthOptions = extractGrowthStageOptions(lifecycleFixture);

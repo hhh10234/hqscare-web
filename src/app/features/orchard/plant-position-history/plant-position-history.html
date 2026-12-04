@@ -382,10 +382,9 @@
                     <tr class="border-b border-surface last:border-b-0">
                       <td class="py-2.5 px-3">
                         <div class="flex flex-col gap-0.5">
-                          <span class="font-medium text-color">{{ item.varietyName }}</span>
-                          @if (item.varietyCode) {
-                            <span class="text-xs text-muted-color">{{ item.varietyCode }}</span>
-                          }
+                          <span class="font-medium text-color">{{
+                            item.varietyName || ('Not available' | translate)
+                          }}</span>
                         </div>
                       </td>
                       <td class="py-2.5 px-3 text-color">{{ formatDate(item.plantingDate) }}</td>

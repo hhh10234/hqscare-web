@@ -27,8 +27,6 @@ export interface VarietyLookupOption {
   readonly id: string;
   /** Variety display name. */
   readonly name: string;
-  /** Variety code. */
-  readonly code: string;
   /** Fruit type name associated with the variety. */
   readonly fruitTypeName: string;
   /** Combined display label for PrimeNG select filtering. */

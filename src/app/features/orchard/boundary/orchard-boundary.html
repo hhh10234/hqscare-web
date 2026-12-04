@@ -90,7 +90,7 @@
           <span class="font-semibold">{{ 'No Boundary Configured' | translate }}:</span>
           <span>
             {{
-              'Click and drag on the map or add vertices in the table below to configure boundary.'
+              'In drawing mode, click or tap the map to place at least three vertices, then select the first vertex again to close the boundary.'
                 | translate
             }}
           </span>
@@ -195,11 +195,12 @@
       </p-message>
     }
 
-    <!-- Map and Coordinate Editor (Split Workspace) -->
+    <!-- Boundary map and details -->
     <main class="w-full flex-1 min-h-0 flex flex-col">
       <app-map-editor
         class="w-full flex-1 min-h-0 flex flex-col"
         [coordinates]="draftCoordinates()"
+        [showsTotalVertexCount]="true"
         [isConfigured]="isConfigured()"
         [entityType]="'boundary'"
         [(mode)]="mapMode"

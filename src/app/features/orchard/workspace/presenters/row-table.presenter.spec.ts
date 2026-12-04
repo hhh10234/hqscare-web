@@ -10,15 +10,14 @@ describe('RowTablePresenter', () => {
   let fixture: ComponentFixture<RowTablePresenter>;
 
   const mockZones: ZoneDto[] = [
-    { id: 'zone-1', orchardId: 'orchard-1', zoneCode: 'Z-01', zoneName: 'Zone Alpha' },
-    { id: 'zone-2', orchardId: 'orchard-1', zoneCode: 'Z-02', zoneName: 'Zone Beta' },
+    { id: 'zone-1', orchardId: 'orchard-1', zoneName: 'Zone Alpha' },
+    { id: 'zone-2', orchardId: 'orchard-1', zoneName: 'Zone Beta' },
   ];
 
   const mockRows: PlantingRowDto[] = [
     {
       id: 'row-1',
       zoneId: 'zone-1',
-      rowCode: 'ROW-01',
       rowName: 'Line 1',
       rowLineGeometry: {
         type: 'LineString',
@@ -31,7 +30,6 @@ describe('RowTablePresenter', () => {
     {
       id: 'row-2',
       zoneId: 'zone-1',
-      rowCode: 'ROW-02',
       rowName: 'Line 2',
       rowLineGeometry: {
         type: 'LineString',

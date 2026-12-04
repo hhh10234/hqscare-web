@@ -36,7 +36,6 @@ describe('OrchardContextService', () => {
 
   const mockMapDto: OrchardMapDto = {
     orchardId: validOrchardId,
-    orchardCode: 'ORCH-01',
     orchardName: 'Green Valley Orchard',
     hasBoundary: true,
     boundary: null,
@@ -113,7 +112,6 @@ describe('OrchardContextService', () => {
 
     expect(result).toEqual({
       orchardId: validOrchardId,
-      orchardCode: 'ORCH-01',
       orchardName: 'Green Valley Orchard',
       hasBoundary: true,
     });

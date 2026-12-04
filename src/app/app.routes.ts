@@ -67,10 +67,6 @@ export const routes: Routes = [
       },
       {
         path: '',
-        loadChildren: () => import('@features/demo/demo.routes').then((m) => m.DEMO_ROUTES),
-      },
-      {
-        path: '',
         loadChildren: () =>
           import('@features/orchard/orchard.routes').then((m) => m.ORCHARD_ROUTES),
       },

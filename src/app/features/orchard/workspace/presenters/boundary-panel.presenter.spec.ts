@@ -460,7 +460,7 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
     expect(titleEl).toBeNull();
   });
 
-  it('should suppress premature geometry validation error box on pristine unconfigured orchard', () => {
+  it('should show map drawing instructions without a geometry error on a pristine unconfigured orchard', () => {
     hostComponent.isConfigured.set(false);
     hostComponent.isEditing.set(false);
     hostComponent.isDirty.set(false);
@@ -478,6 +478,9 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
 
     const noticeEl = hostFixture.nativeElement.querySelector('p-message[severity="info"]');
     expect(noticeEl).toBeTruthy();
+    expect(noticeEl.textContent).toContain(
+      'Trong chế độ vẽ, nhấp hoặc chạm vào bản đồ để đặt ít nhất ba đỉnh, rồi chọn lại đỉnh đầu tiên để khép kín ranh giới.',
+    );
   });
 
   it('should display geometry validation error box during active editing with invalid geometry', () => {

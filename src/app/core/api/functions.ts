@@ -173,6 +173,10 @@ export type { FruitTypesGetById$Params as FruitTypesGetById$Params } from './fn/
 export { fruitTypesGetById as fruitTypesGetById } from './fn/fruit-types/fruit-types-get-by-id';
 export type { FruitTypesUpdate$Params as FruitTypesUpdate$Params } from './fn/fruit-types/fruit-types-update';
 export { fruitTypesUpdate as fruitTypesUpdate } from './fn/fruit-types/fruit-types-update';
+export type { FruitTypesCreateByName$Params as FruitTypesCreateByName$Params } from './fn/fruit-types/fruit-types-create-by-name';
+export { fruitTypesCreateByName as fruitTypesCreateByName } from './fn/fruit-types/fruit-types-create-by-name';
+export type { FruitTypesGetNameOptions$Params as FruitTypesGetNameOptions$Params } from './fn/fruit-types/fruit-types-get-name-options';
+export { fruitTypesGetNameOptions as fruitTypesGetNameOptions } from './fn/fruit-types/fruit-types-get-name-options';
 export type { FulfillmentGetContributions$Params as FulfillmentGetContributions$Params } from './fn/fulfillment/fulfillment-get-contributions';
 export { fulfillmentGetContributions as fulfillmentGetContributions } from './fn/fulfillment/fulfillment-get-contributions';
 export type { FulfillmentGetSummary$Params as FulfillmentGetSummary$Params } from './fn/fulfillment/fulfillment-get-summary';
@@ -295,6 +299,8 @@ export type { OrchardsGetZones$Params as OrchardsGetZones$Params } from './fn/or
 export { orchardsGetZones as orchardsGetZones } from './fn/orchards/orchards-get-zones';
 export type { OrchardsCreateZone$Params as OrchardsCreateZone$Params } from './fn/orchards/orchards-create-zone';
 export { orchardsCreateZone as orchardsCreateZone } from './fn/orchards/orchards-create-zone';
+export type { OrchardsGetZoneNameOptions$Params as OrchardsGetZoneNameOptions$Params } from './fn/orchards/orchards-get-zone-name-options';
+export { orchardsGetZoneNameOptions as orchardsGetZoneNameOptions } from './fn/orchards/orchards-get-zone-name-options';
 export type { OrchardsGetAllZones$Params as OrchardsGetAllZones$Params } from './fn/orchards/orchards-get-all-zones';
 export { orchardsGetAllZones as orchardsGetAllZones } from './fn/orchards/orchards-get-all-zones';
 export type { OrchardsGetSpatialSummary$Params as OrchardsGetSpatialSummary$Params } from './fn/orchards/orchards-get-spatial-summary';
@@ -329,6 +335,10 @@ export type { PlantingRowsUpdateRow$Params as PlantingRowsUpdateRow$Params } fro
 export { plantingRowsUpdateRow as plantingRowsUpdateRow } from './fn/planting-rows/planting-rows-update-row';
 export type { PlantingRowsDeleteRow$Params as PlantingRowsDeleteRow$Params } from './fn/planting-rows/planting-rows-delete-row';
 export { plantingRowsDeleteRow as plantingRowsDeleteRow } from './fn/planting-rows/planting-rows-delete-row';
+export type { PlantingRowsGetNameOptions$Params as PlantingRowsGetNameOptions$Params } from './fn/planting-rows/planting-rows-get-name-options';
+export { plantingRowsGetNameOptions as plantingRowsGetNameOptions } from './fn/planting-rows/planting-rows-get-name-options';
+export type { PlantingRowsCreateByName$Params as PlantingRowsCreateByName$Params } from './fn/planting-rows/planting-rows-create-by-name';
+export { plantingRowsCreateByName as plantingRowsCreateByName } from './fn/planting-rows/planting-rows-create-by-name';
 export type { PlantPositionsPreviewPositions$Params as PlantPositionsPreviewPositions$Params } from './fn/plant-positions/plant-positions-preview-positions';
 export { plantPositionsPreviewPositions as plantPositionsPreviewPositions } from './fn/plant-positions/plant-positions-preview-positions';
 export type { PlantPositionsGetPositions$Params as PlantPositionsGetPositions$Params } from './fn/plant-positions/plant-positions-get-positions';
@@ -383,6 +393,10 @@ export type { UnitsGetById$Params as UnitsGetById$Params } from './fn/units/unit
 export { unitsGetById as unitsGetById } from './fn/units/units-get-by-id';
 export type { UnitsUpdate$Params as UnitsUpdate$Params } from './fn/units/units-update';
 export { unitsUpdate as unitsUpdate } from './fn/units/units-update';
+export type { UnitsGetNameOptions$Params as UnitsGetNameOptions$Params } from './fn/units/units-get-name-options';
+export { unitsGetNameOptions as unitsGetNameOptions } from './fn/units/units-get-name-options';
+export type { UnitsCreateByName$Params as UnitsCreateByName$Params } from './fn/units/units-create-by-name';
+export { unitsCreateByName as unitsCreateByName } from './fn/units/units-create-by-name';
 export type { UsersGetOrchardOwnersPaged$Params as UsersGetOrchardOwnersPaged$Params } from './fn/users/users-get-orchard-owners-paged';
 export { usersGetOrchardOwnersPaged as usersGetOrchardOwnersPaged } from './fn/users/users-get-orchard-owners-paged';
 export type { UsersCreateOrchardOwner$Params as UsersCreateOrchardOwner$Params } from './fn/users/users-create-orchard-owner';
@@ -409,6 +423,10 @@ export type { VarietiesGetById$Params as VarietiesGetById$Params } from './fn/va
 export { varietiesGetById as varietiesGetById } from './fn/varieties/varieties-get-by-id';
 export type { VarietiesUpdate$Params as VarietiesUpdate$Params } from './fn/varieties/varieties-update';
 export { varietiesUpdate as varietiesUpdate } from './fn/varieties/varieties-update';
+export type { VarietiesCreateByName$Params as VarietiesCreateByName$Params } from './fn/varieties/varieties-create-by-name';
+export { varietiesCreateByName as varietiesCreateByName } from './fn/varieties/varieties-create-by-name';
+export type { VarietiesGetNameOptions$Params as VarietiesGetNameOptions$Params } from './fn/varieties/varieties-get-name-options';
+export { varietiesGetNameOptions as varietiesGetNameOptions } from './fn/varieties/varieties-get-name-options';
 export type { VarietyLifecyclesGetPaged$Params as VarietyLifecyclesGetPaged$Params } from './fn/variety-lifecycles/variety-lifecycles-get-paged';
 export { varietyLifecyclesGetPaged as varietyLifecyclesGetPaged } from './fn/variety-lifecycles/variety-lifecycles-get-paged';
 export type { VarietyLifecyclesCreate$Params as VarietyLifecyclesCreate$Params } from './fn/variety-lifecycles/variety-lifecycles-create';

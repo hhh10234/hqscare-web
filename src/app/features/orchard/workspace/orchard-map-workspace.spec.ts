@@ -34,6 +34,8 @@ import { OrchardZoneCoordinator } from './orchard-zone.coordinator';
 import { OrchardRowCoordinator } from './orchard-row.coordinator';
 import { OrchardContextService } from '../services/orchard-context.service';
 import { AuthService } from '@core/auth/auth.service';
+import { guestGuard } from '@core/routing/guest.guard';
+import { EXPLICIT_LOGOUT_NAVIGATION } from '@core/routing/utils/logout-navigation.util';
 import {
   WorkspaceTransitionGate,
   workspaceCanDeactivateGuard,
@@ -113,7 +115,9 @@ describe('OrchardMapWorkspaceComponent', () => {
   const mockHasBoundary = signal<boolean>(true);
   const mockState = signal<string>('READY');
 
-  const mockSessionState = signal<'authenticated' | 'unauthenticated'>('authenticated');
+  const mockSessionState = signal<'authenticated' | 'anonymous' | 'unauthenticated'>(
+    'authenticated',
+  );
   const mockCurrentRole = signal<string>('OrchardOwner');
   const mockSessionEpoch = signal<number>(1);
 
@@ -149,7 +153,6 @@ describe('OrchardMapWorkspaceComponent', () => {
   const mockRow1: PlantingRowDto = {
     id: 'row-1',
     zoneId: 'zone-1',
-    rowCode: 'ROW-01',
     rowName: 'Row Alpha',
     rowVersion: 'AAAAAAAACCC=',
     rowLineGeometry: {
@@ -208,7 +211,6 @@ describe('OrchardMapWorkspaceComponent', () => {
         {
           id: 'zone-1',
           orchardId,
-          zoneCode: 'Z-01',
           zoneName: 'Zone One',
           zonePolygon: {
             type: 'Polygon',
@@ -246,7 +248,6 @@ describe('OrchardMapWorkspaceComponent', () => {
     zoneReq.flush({
       id: zoneId,
       orchardId,
-      zoneCode: 'Z-01',
       zoneName: 'Zone One',
       zonePolygon: {
         type: 'Polygon',
@@ -433,6 +434,160 @@ describe('OrchardMapWorkspaceComponent', () => {
     fixture.detectChanges();
     await flushColdBootstrapSequence();
     expect(component).toBeTruthy();
+  });
+
+  describe('Planting row summary after saving a zone', () => {
+    const zonesUrl = '/api/orchards/orchard-1/zones';
+    const coordinates: PolygonCoordinates = [
+      [
+        [106.01, 10.01],
+        [106.04, 10.01],
+        [106.04, 10.04],
+        [106.01, 10.04],
+        [106.01, 10.01],
+      ],
+    ];
+    const savedZone = {
+      id: 'zone-new',
+      orchardId: 'orchard-1',
+      zoneName: 'New zone',
+      zonePolygon: {
+        type: 'Polygon',
+        coordinates,
+      },
+      rowVersion: 'AAAAAAAACCC=',
+    } satisfies ZoneDto;
+    const rowsUrl = `${zonesUrl}/${savedZone.id}/rows?pageNumber=1&pageSize=20`;
+
+    beforeEach(async () => {
+      fixture.detectChanges();
+      await flushColdBootstrapSequence();
+      component.activeTab.set('zones');
+      expect(component.zoneCoordinator.startCreate()).toBe(true);
+      component.zoneCoordinator.updateZoneName(savedZone.zoneName);
+      component.zoneCoordinator.updateCoordinates(coordinates);
+      expect(component.zoneCoordinator.canSave()).toBe(true);
+    });
+
+    it('loads the new zone rows once, unlocks the empty action, and keeps the count on rename', async () => {
+      const create = component.onSaveZone();
+      httpTesting.expectOne({ url: zonesUrl, method: 'POST' }).flush(savedZone);
+      await drainMicrotasks();
+      httpTesting.expectOne(`${zonesUrl}/all`).flush({ items: [savedZone] });
+      await drainMicrotasks();
+
+      expect(component.hasNoRows()).toBe(false);
+      const rows = httpTesting.expectOne({ url: rowsUrl, method: 'GET' });
+      expect(component.isRowsLoadingForSelectedZone()).toBe(true);
+      rows.flush({
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 20,
+          totalCount: 0,
+          totalPages: 0,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+      await create;
+      expect(component.isRowsLoadingForSelectedZone()).toBe(false);
+      expect(component.hasNoRows()).toBe(true);
+
+      expect(component.zoneCoordinator.startEditing()).toBe(true);
+      const renamed = { ...savedZone, zoneName: 'Renamed zone', rowVersion: 'AAAAAAAADDD=' };
+      component.zoneCoordinator.updateZoneName(renamed.zoneName);
+      const update = component.onSaveZone();
+      httpTesting.expectOne({ url: `${zonesUrl}/${savedZone.id}`, method: 'PUT' }).flush(renamed);
+      await drainMicrotasks();
+      httpTesting.expectOne(`${zonesUrl}/all`).flush({ items: [renamed] });
+      await update;
+
+      expect(component.zoneCoordinator.selectedZone()?.zoneName).toBe(renamed.zoneName);
+      expect(component.rowCoordinator.selectedZoneId()).toBe(savedZone.id);
+      expect(component.isRowsLoadingForSelectedZone()).toBe(false);
+      expect(component.hasNoRows()).toBe(true);
+      httpTesting.expectNone((request) => request.url.endsWith('/rows'));
+    });
+
+    it('surfaces a rows failure and recovers the nonzero count for the same parent on retry', async () => {
+      const save = component.onSaveZone();
+      httpTesting.expectOne({ url: zonesUrl, method: 'POST' }).flush(savedZone);
+      await drainMicrotasks();
+      httpTesting.expectOne(`${zonesUrl}/all`).flush({ items: [savedZone] });
+      await drainMicrotasks();
+      httpTesting.expectOne(rowsUrl).flush(null, { status: 500, statusText: 'Server Error' });
+      await save;
+
+      expect(component.isRowsLoadingForSelectedZone()).toBe(false);
+      expect(component.rowsErrorForSelectedZone()).toBeTruthy();
+      expect(component.hasNoRows()).toBe(false);
+
+      const retry = component.onRetryRowsFromZone();
+      await drainMicrotasks();
+      httpTesting.expectOne({ url: rowsUrl, method: 'GET' }).flush({
+        items: [{ ...mockRow1, zoneId: savedZone.id }],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 20,
+          totalCount: 1,
+          totalPages: 1,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+      await retry;
+
+      expect(component.rowsErrorForSelectedZone()).toBeNull();
+      expect(component.totalRowsCountForSelectedZone()).toBe(1);
+      expect(component.isRowsLoadingForSelectedZone()).toBe(false);
+      expect(component.hasNoRows()).toBe(false);
+      httpTesting.expectNone((request) => request.url.endsWith('/rows'));
+    });
+
+    it('does not publish old-zone rows after the session changes', async () => {
+      const save = component.onSaveZone();
+      httpTesting.expectOne({ url: zonesUrl, method: 'POST' }).flush(savedZone);
+      await drainMicrotasks();
+      httpTesting.expectOne(`${zonesUrl}/all`).flush({ items: [savedZone] });
+      await drainMicrotasks();
+      const rows = httpTesting.expectOne({ url: rowsUrl, method: 'GET' });
+
+      mockSessionEpoch.set(2);
+      rows.flush({
+        items: [{ ...mockRow1, zoneId: savedZone.id }],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 20,
+          totalCount: 1,
+          totalPages: 1,
+          hasPreviousPage: false,
+          hasNextPage: false,
+        },
+      });
+      await save;
+
+      expect(component.rowCoordinator.selectedZoneId()).toBeNull();
+      expect(component.rowsErrorForSelectedZone()).toBeNull();
+      expect(component.totalRowsCountForSelectedZone()).toBe(0);
+      expect(component.hasNoRows()).toBe(false);
+      httpTesting.expectNone((request) => request.url.endsWith('/rows'));
+    });
+
+    it('does not start a rows request when the orchard changes during zone refresh', async () => {
+      const save = component.onSaveZone();
+      httpTesting.expectOne({ url: zonesUrl, method: 'POST' }).flush(savedZone);
+      await drainMicrotasks();
+      const refresh = httpTesting.expectOne(`${zonesUrl}/all`);
+
+      mockOrchardId.set('orchard-2');
+      refresh.flush({ items: [savedZone] });
+      await save;
+
+      httpTesting.expectNone((request) => request.url.endsWith('/rows'));
+      expect(component.hasNoRows()).toBe(false);
+      expect(component.totalRowsCountForSelectedZone()).toBe(0);
+    });
   });
 
   describe('Parent Gate Integration', () => {
@@ -724,7 +879,6 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(model).toEqual({
         id: 'row-1',
         zoneId: 'zone-1',
-        rowCode: 'ROW-01',
         rowName: 'Row Alpha',
         coordinates: [
           [106.0, 10.0],
@@ -736,7 +890,7 @@ describe('OrchardMapWorkspaceComponent', () => {
 
     it('should return null if required fields are missing or geometry is invalid', () => {
       expect(mapPlantingRowDtoToRowItemModel({ ...mockRow1, id: '' })).toBeNull();
-      expect(mapPlantingRowDtoToRowItemModel({ ...mockRow1, rowCode: undefined })).toBeNull();
+      expect(mapPlantingRowDtoToRowItemModel({ ...mockRow1, rowName: undefined })).toBeNull();
       expect(mapPlantingRowDtoToRowItemModel({ ...mockRow1, rowVersion: '' })).toBeNull();
       expect(
         mapPlantingRowDtoToRowItemModel({ ...mockRow1, rowLineGeometry: undefined }),
@@ -1235,11 +1389,11 @@ describe('OrchardMapWorkspaceComponent', () => {
 
     it('masks row errors synchronously when session is unauthenticated', () => {
       vi.spyOn(component.rowService, 'fieldErrors').mockReturnValue({
-        rowCode: ['Required'],
+        rowName: ['Required'],
       });
       vi.spyOn(component.rowService, 'saveError').mockReturnValue('Failed to save row');
 
-      expect(component.rowFieldErrors()).toEqual({ rowCode: ['Required'] });
+      expect(component.rowFieldErrors()).toEqual({ rowName: ['Required'] });
       expect(component.rowSaveError()).toBe('Failed to save row');
 
       mockSessionState.set('unauthenticated');
@@ -1449,23 +1603,9 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(retryDetailSpy).toHaveBeenCalled();
     });
 
-    it('wires onApplyManualRowCoordinate to edit or insert vertex', () => {
-      vi.spyOn(component.rowCoordinator, 'draftCanonical').mockReturnValue([
-        { id: 'v1', lon: 106.0, lat: 10.0 },
-      ]);
-      const editSpy = vi.spyOn(component.rowCoordinator, 'editVertex');
-      const insertSpy = vi.spyOn(component.rowCoordinator, 'insertVertex');
-
-      component.onApplyManualRowCoordinate({ index: 0, coordinate: [106.05, 10.05] });
-      expect(editSpy).toHaveBeenCalledWith(0, [106.05, 10.05]);
-
-      component.onApplyManualRowCoordinate({ index: 1, coordinate: [106.1, 10.1] });
-      expect(insertSpy).toHaveBeenCalledWith(1, [106.1, 10.1]);
-    });
-
-    it('wires onDeleteManualRowVertex to delete vertex', () => {
+    it('wires onDeleteRowVertex to delete vertex', () => {
       const deleteSpy = vi.spyOn(component.rowCoordinator, 'deleteVertex');
-      component.onDeleteManualRowVertex(1);
+      component.onDeleteRowVertex(1);
       expect(deleteSpy).toHaveBeenCalledWith(1);
     });
 
@@ -2521,7 +2661,6 @@ describe('OrchardMapWorkspaceComponent', () => {
           {
             id: 'zone-1',
             orchardId: 'orchard-1',
-            zoneCode: 'Z-01',
             zoneName: 'Zone One',
             zonePolygon: {
               type: 'Polygon',
@@ -2582,7 +2721,6 @@ describe('OrchardMapWorkspaceComponent', () => {
           {
             id: 'zone-1',
             orchardId: 'orchard-1',
-            zoneCode: 'Z-01',
             zoneName: 'Zone One',
             zonePolygon: {
               type: 'Polygon',
@@ -2677,7 +2815,6 @@ describe('OrchardMapWorkspaceComponent', () => {
           {
             id: 'zone-1',
             orchardId: 'orchard-1',
-            zoneCode: 'Z-01',
             zoneName: 'Zone One',
             zonePolygon: {
               type: 'Polygon',
@@ -3045,7 +3182,6 @@ describe('OrchardMapWorkspaceComponent', () => {
           {
             id: 'zone-1',
             orchardId: 'orchard-1',
-            zoneCode: 'Z-01',
             zoneName: 'Zone One',
             zonePolygon: {
               type: 'Polygon',
@@ -3437,6 +3573,11 @@ describe('OrchardMapWorkspaceComponent', () => {
                   runGuardsAndResolvers: 'always',
                 },
                 {
+                  path: 'auth/login',
+                  component: DummyTargetComponent,
+                  canActivate: [guestGuard],
+                },
+                {
                   path: 'demo',
                   component: DummyTargetComponent,
                 },
@@ -3483,6 +3624,29 @@ describe('OrchardMapWorkspaceComponent', () => {
           OrchardMapWorkspaceComponent,
         );
         await flushColdBootstrapSequence();
+      });
+
+      it('finishes explicit logout at login after the orchard session becomes anonymous', async () => {
+        /**
+         * Routes through the same tagged navigation used by explicit logout.
+         * @returns {Promise<boolean>} Whether the Router completed the navigation.
+         */
+        const navigateToLogin = (): Promise<boolean> =>
+          router.navigateByUrl('/auth/login', { info: EXPLICIT_LOGOUT_NAVIGATION });
+
+        expect(router.url).toBe('/orchard/map?mode=boundary');
+        mockSessionState.set('anonymous');
+        mockCurrentRole.set('');
+        expect(await router.navigateByUrl('/auth/login')).toBe(false);
+        expect(await router.navigateByUrl('/demo', { info: EXPLICIT_LOGOUT_NAVIGATION })).toBe(
+          false,
+        );
+        expect(await navigateToLogin()).toBe(true);
+        expect(router.url).toBe('/auth/login');
+        harness.detectChanges();
+        expect(
+          harness.routeNativeElement?.querySelector('[data-testid="target-route-content"]'),
+        ).not.toBeNull();
       });
 
       it('should manage MultiSelect layer visibility and enforce invisible edit protection', () => {
@@ -3535,7 +3699,6 @@ describe('OrchardMapWorkspaceComponent', () => {
         zoneDetailReq.flush({
           id: 'zone-1',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-01',
           zoneName: 'Zone One',
           zonePolygon: { type: 'Polygon', coordinates: [] },
           rowVersion: 'AAAA',
@@ -3627,7 +3790,6 @@ describe('OrchardMapWorkspaceComponent', () => {
         zoneDetailReq.flush({
           id: 'zone-1',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-01',
           zoneName: 'Zone One',
           zonePolygon: { type: 'Polygon', coordinates: mockZone1Coordinates },
           rowVersion: 'AAAA',
@@ -3640,7 +3802,6 @@ describe('OrchardMapWorkspaceComponent', () => {
         const mockRow1: PlantingRowDto = {
           id: 'row-1',
           zoneId: 'zone-1',
-          rowCode: 'R-01',
           rowName: 'Row One',
           rowVersion: 'AAAA',
           rowLineGeometry: {
@@ -3963,7 +4124,6 @@ describe('OrchardMapWorkspaceComponent', () => {
         zoneDetailReq.flush({
           id: 'zone-1',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-01',
           zoneName: 'Zone One',
           zonePolygon: { type: 'Polygon', coordinates: [] },
           rowVersion: 'AAAA',
@@ -4083,7 +4243,6 @@ describe('OrchardMapWorkspaceComponent', () => {
         const driftZoneReq = httpTesting.expectOne('/api/orchards/orchard-1/zones/zone-1');
         driftZoneReq.flush({
           id: 'zone-1',
-          zoneCode: 'Z-01',
           zoneName: 'Zone One',
           zonePolygon: { type: 'Polygon', coordinates: [] },
           rowVersion: 'AAAA',
@@ -4513,7 +4672,6 @@ describe('OrchardMapWorkspaceComponent', () => {
             {
               id: 'zone-1',
               orchardId: 'orchard-1',
-              zoneCode: 'Z-01',
               zoneName: 'Zone One',
               zonePolygon: { type: 'Polygon', coordinates: [] },
               rowVersion: 'AAAA',
@@ -4552,7 +4710,6 @@ describe('OrchardMapWorkspaceComponent', () => {
         zoneDetailReq.flush({
           id: 'zone-1',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-01',
           zoneName: 'Zone One',
           zonePolygon: { type: 'Polygon', coordinates: [] },
           rowVersion: 'AAAA',
@@ -4624,7 +4781,6 @@ describe('OrchardMapWorkspaceComponent', () => {
         zoneDetailReq.flush({
           id: 'zone-1',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-01',
           zoneName: 'Zone One',
           zonePolygon: { type: 'Polygon', coordinates: [] },
           rowVersion: 'AAAA',
@@ -4663,7 +4819,6 @@ describe('OrchardMapWorkspaceComponent', () => {
         zoneDetailReq.flush({
           id: 'zone-1',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-01',
           zoneName: 'Zone One',
           zonePolygon: { type: 'Polygon', coordinates: [] },
           rowVersion: 'AAAA',
@@ -4754,7 +4909,6 @@ describe('OrchardMapWorkspaceComponent', () => {
             {
               id: 'zone-1',
               orchardId: 'orchard-1',
-              zoneCode: 'Z-01',
               zoneName: 'Zone One',
               zonePolygon: { type: 'Polygon', coordinates: [] },
               rowVersion: 'AAAA',
@@ -4797,7 +4951,6 @@ describe('OrchardMapWorkspaceComponent', () => {
         successorZoneDetailReq.flush({
           id: 'zone-1',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-01',
           zoneName: 'Zone One',
           zonePolygon: { type: 'Polygon', coordinates: [] },
           rowVersion: 'AAAA',
@@ -5039,7 +5192,6 @@ describe('OrchardMapWorkspaceComponent', () => {
         zoneDetailReq.flush({
           id: 'zone-1',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-01',
           zoneName: 'Zone One',
           zonePolygon: { type: 'Polygon', coordinates: [] },
           rowVersion: 'AAAA',
@@ -5619,7 +5771,7 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(editorFooter.querySelector('[data-testid="zone-start-create-btn"]')).toBeNull();
     });
 
-    it('should render long coordinate lists with independent scroll in .panel-body and keep editor-footer reachable and non-overflowing across desktop (1920x897) and mobile (390x844)', async () => {
+    it('should render long ring lists with independent scroll in .panel-body and keep editor-footer reachable and non-overflowing across desktop (1920x897) and mobile (390x844)', async () => {
       // 1. Build a boundary and a zone with multiple rings and coordinates to guarantee vertical overflow in .panel-body
       const exteriorRing: [number, number][] = Array.from({ length: 35 }, (_, i) => [
         i < 25 ? 200.0 + i : 106.0 + i * 0.001,
@@ -5627,7 +5779,7 @@ describe('OrchardMapWorkspaceComponent', () => {
       ]);
       exteriorRing.push([exteriorRing[0][0], exteriorRing[0][1]]); // Close polygon
 
-      const holes: [number, number][][] = Array.from({ length: 50 }, (_, hIdx) => {
+      const holes: [number, number][][] = Array.from({ length: 120 }, (_, hIdx) => {
         const offset = 0.002 * (hIdx + 1);
         return [
           [106.0 + offset, 10.0002],
@@ -5651,8 +5803,7 @@ describe('OrchardMapWorkspaceComponent', () => {
       const mockLongZone: ZoneDto = {
         id: 'zone-long-1',
         orchardId: 'orchard-1',
-        zoneCode: 'Z-LONG',
-        zoneName: 'Long Coordinate Zone',
+        zoneName: 'Many Rings Zone',
         rowVersion: 'AAAAAAAABBB=',
         zonePolygon: {
           type: 'Polygon',
@@ -5663,6 +5814,10 @@ describe('OrchardMapWorkspaceComponent', () => {
       try {
         translateService.setTranslation('vi', viCatalog, true);
         translateService.use('vi');
+
+        const hostEl: HTMLElement = fixture.nativeElement;
+        hostEl.style.cssText =
+          'position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; display: flex; flex-direction: column; overflow: hidden;';
 
         // Initial setup at Desktop Viewport (1920x897)
         await page.viewport(1920, 897);
@@ -5696,11 +5851,6 @@ describe('OrchardMapWorkspaceComponent', () => {
         component.latestMapValidation.set(mockValidationErrors);
         fixture.detectChanges();
         await new Promise((r) => setTimeout(r, 350));
-        fixture.detectChanges();
-
-        const hostEl: HTMLElement = fixture.nativeElement;
-        hostEl.style.cssText =
-          'position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; display: flex; flex-direction: column; overflow: hidden;';
         fixture.detectChanges();
 
         const assertFooterContainmentAndScroll = (
@@ -5820,6 +5970,10 @@ describe('OrchardMapWorkspaceComponent', () => {
         // 2. Desktop Viewport (1920x897) - Boundary long-scroll & footer bounds
         component.activeTab.set('boundary');
         fixture.detectChanges();
+        await vi.waitFor(() => {
+          const panel = hostEl.querySelector('.panel-column');
+          expect(panel?.getBoundingClientRect().width).toBeGreaterThanOrEqual(418);
+        });
         assertFooterContainmentAndScroll(1920, 897, 'desktop-boundary');
 
         // 3. Desktop Viewport (1920x897) - Selected Zone long-scroll & footer bounds
@@ -5855,11 +6009,10 @@ describe('OrchardMapWorkspaceComponent', () => {
       }
     });
 
-    it('should render body metrics and table in .panel-body without duplicate presenter or actions when switching between boundary and zones tabs', async () => {
+    it('should render body metrics in .panel-body without duplicate vertex counts, presenters, or actions', async () => {
       const mockZoneWithCoords: ZoneDto = {
         id: 'zone-1',
         orchardId: 'orchard-1',
-        zoneCode: 'Z-01',
         zoneName: 'Block North',
         rowVersion: 'AAAAAAAABBB=',
         zonePolygon: {
@@ -5889,7 +6042,7 @@ describe('OrchardMapWorkspaceComponent', () => {
 
       component.isPanelOpen.set(true);
 
-      // 1. In Boundary Tab: .panel-body renders app-boundary-panel with metrics and coordinate table
+      // 1. The boundary presenter supplies the only vertex count for the single ring.
       component.activeTab.set('boundary');
       fixture.detectChanges();
 
@@ -5908,16 +6061,16 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(boundaryPresenters.length).toBe(1);
       expect(editorBody.querySelector('app-zone-panel')).toBeNull();
 
-      // Body contains boundary metrics and coordinate table in .panel-body
       expect(editorBody.querySelector('[data-testid="boundary-vertex-count"]')).toBeTruthy();
-      expect(panelBody.querySelector('table')).toBeTruthy();
+      expect(panelBody.querySelector('[data-testid="ring-vertex-count"]')).toBeNull();
+      expect(panelBody.querySelector('input[type="number"], table')).toBeNull();
 
       // Footer has exactly one set of boundary actions
       expect(editorFooter.querySelector('[data-testid="boundary-start-edit-btn"]')).toBeTruthy();
       expect(editorFooter.querySelector('[data-testid="zone-start-create-btn"]')).toBeNull();
       expect(editorFooter.querySelector('[data-testid="zone-create-row-btn"]')).toBeNull();
 
-      // 2. Switch to Zones Tab and select zone: .panel-body renders selected zone metrics and coordinate table
+      // 2. Switch to Zones Tab and select zone: .panel-body renders selected zone metrics and ring vertex summary
       component.activeTab.set('zones');
       fixture.detectChanges();
 
@@ -5934,16 +6087,26 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(zonePresenters.length).toBe(1);
       expect(editorBody.querySelector('app-boundary-panel')).toBeNull();
 
-      // Selected zone metrics and coordinate table in .panel-body
+      // Selected zone metrics and ring vertex summary in .panel-body
       const zoneDetailName = editorBody.querySelector('[data-testid="zone-detail-name"]');
       expect(zoneDetailName).toBeTruthy();
       expect(zoneDetailName?.textContent?.trim()).toBe('Block North');
-      expect(panelBody.querySelector('table')).toBeTruthy();
+      expect(panelBody.querySelector('[data-testid="ring-vertex-count"]')).toBeTruthy();
+      expect(panelBody.querySelector('input[type="number"], table')).toBeNull();
 
       // Footer has exactly one set of zone actions for selected zone, boundary actions are removed
       expect(editorFooter.querySelector('[data-testid="boundary-start-edit-btn"]')).toBeNull();
       expect(editorFooter.querySelector('[data-testid="boundary-create-boundary-btn"]')).toBeNull();
       expect(editorFooter.querySelector('[data-testid="zone-edit-btn"]')).toBeTruthy();
+
+      expect(component.zoneCoordinator.startEditing()).toBe(true);
+      fixture.detectChanges();
+      expect(
+        editorBody.querySelector('[data-testid="zone-vertex-count"]')?.textContent?.trim(),
+      ).toBe('4');
+      expect(panelBody.querySelector('[data-testid="ring-vertex-count"]')).toBeNull();
+      expect(panelBody.querySelector('[data-testid="ring-vertex-list"]')).not.toBeNull();
+      component.zoneCoordinator.cancelEditing();
 
       // 3. Switch back to Boundary Tab: no duplicate presenter or actions remain
       component.activeTab.set('boundary');
@@ -5952,7 +6115,8 @@ describe('OrchardMapWorkspaceComponent', () => {
       expect(editorBody.querySelectorAll('app-boundary-panel').length).toBe(1);
       expect(editorBody.querySelector('app-zone-panel')).toBeNull();
       expect(editorBody.querySelector('[data-testid="boundary-vertex-count"]')).toBeTruthy();
-      expect(panelBody.querySelector('table')).toBeTruthy();
+      expect(panelBody.querySelector('[data-testid="ring-vertex-count"]')).toBeNull();
+      expect(panelBody.querySelector('input[type="number"], table')).toBeNull();
 
       expect(editorFooter.querySelector('[data-testid="boundary-start-edit-btn"]')).toBeTruthy();
       expect(editorFooter.querySelector('[data-testid="zone-start-create-btn"]')).toBeNull();
@@ -6034,16 +6198,16 @@ describe('OrchardMapWorkspaceComponent', () => {
       ];
       exteriorRing.push([exteriorRing[0][0], exteriorRing[0][1]]);
 
-      const holes: [number, number][][] = Array.from({ length: 50 }, (_, hIdx) => {
+      const holes: [number, number][][] = Array.from({ length: 120 }, (_, hIdx) => {
         const col = hIdx % 10;
         const row = Math.floor(hIdx / 10);
         const baseLon = 106.61 + col * 0.012;
-        const baseLat = 10.71 + row * 0.015;
+        const baseLat = 10.71 + row * 0.006;
         return [
           [baseLon, baseLat],
           [baseLon + 0.006, baseLat],
-          [baseLon + 0.006, baseLat + 0.008],
-          [baseLon, baseLat + 0.008],
+          [baseLon + 0.006, baseLat + 0.004],
+          [baseLon, baseLat + 0.004],
           [baseLon, baseLat],
         ];
       });
@@ -6061,7 +6225,6 @@ describe('OrchardMapWorkspaceComponent', () => {
       const mockMatrixZone: ZoneDto = {
         id: 'zone-matrix-1',
         orchardId: 'orchard-1',
-        zoneCode: 'Z-MAT',
         zoneName: 'Matrix Zone 1',
         rowVersion: 'AAAAAAAABBB=',
         zonePolygon: {
@@ -6130,32 +6293,51 @@ describe('OrchardMapWorkspaceComponent', () => {
         ];
 
         /**
-         * Wait for the rendered endpoint, failing with geometry rather than silently timing out.
+         * Waits for real CSS transitions and verifies the rendered panel endpoint.
          * @param el - Real panel element in the workspace fixture.
+         * @param panel - Panel name for endpoint diagnostics.
          * @param shouldBeOpen - Expected visibility endpoint.
          * @param isDesktop - Whether width is animated at this breakpoint.
-         * @returns {Promise<void>} Resolves after two matching animation frames.
+         * @returns A promise that resolves after the endpoint is rendered.
          */
         const waitForPanelState = async (
           el: Element,
+          panel: string,
           shouldBeOpen: boolean,
           isDesktop: boolean,
         ): Promise<void> => {
-          const start = performance.now();
-          let stableFrames = 0;
-          while (performance.now() - start < 1500) {
-            const rect = el.getBoundingClientRect();
-            const opacity = Number(getComputedStyle(el).opacity);
-            const matches = shouldBeOpen
-              ? opacity >= 0.99 && rect.height > 0 && (!isDesktop || rect.width >= 418)
-              : getComputedStyle(el).display === 'none' && el.hasAttribute('inert');
-            stableFrames = matches ? stableFrames + 1 : 0;
-            if (stableFrames >= 2) return;
-            await new Promise((r) => requestAnimationFrame(r));
-          }
-          throw new Error(
-            `Panel endpoint timeout: open=${shouldBeOpen}, width=${el.getBoundingClientRect().width}, opacity=${getComputedStyle(el).opacity}, display=${getComputedStyle(el).display}`,
+          await fixture.whenStable();
+          const transitions = el
+            .getAnimations()
+            .filter((animation) => animation instanceof CSSTransition);
+          await Promise.all(
+            transitions.map(async (transition) => {
+              try {
+                await transition.finished;
+              } catch (error) {
+                // The first transitionend may collapse the panel and cancel the remaining properties.
+                if (!(error instanceof DOMException) || error.name !== 'AbortError') throw error;
+              }
+            }),
           );
+          await fixture.whenStable();
+          await expect
+            .poll(
+              () => {
+                const { width, height } = el.getBoundingClientRect();
+                const { opacity, display } = getComputedStyle(el);
+                const inert = el.hasAttribute('inert');
+                const matches = shouldBeOpen
+                  ? Number(opacity) >= 0.99 && height > 0 && (!isDesktop || width >= 418)
+                  : display === 'none' && inert;
+                return matches ? 'settled' : { width, height, opacity, display, inert };
+              },
+              {
+                timeout: 1500,
+                message: `Panel endpoint: panel=${panel}, open=${shouldBeOpen}, viewport=${window.innerWidth}x${window.innerHeight}`,
+              },
+            )
+            .toBe('settled');
         };
 
         /**
@@ -6395,7 +6577,7 @@ describe('OrchardMapWorkspaceComponent', () => {
           const panelColOpen = hostEl.querySelector('.panel-column');
           expect(panelColOpen, `boundary panel-column open at ${vp.w}x${vp.h}`).toBeTruthy();
           if (panelColOpen) {
-            await waitForPanelState(panelColOpen, true, vp.w >= 1024);
+            await waitForPanelState(panelColOpen, 'boundary', true, vp.w >= 1024);
           }
           fixture.detectChanges();
 
@@ -6441,7 +6623,7 @@ describe('OrchardMapWorkspaceComponent', () => {
           fixture.detectChanges();
           const panelColClosed = hostEl.querySelector('.panel-column');
           if (panelColClosed) {
-            await waitForPanelState(panelColClosed, false, vp.w >= 1024);
+            await waitForPanelState(panelColClosed, 'boundary', false, vp.w >= 1024);
           }
           fixture.detectChanges();
 
@@ -6532,7 +6714,7 @@ describe('OrchardMapWorkspaceComponent', () => {
           fixture.detectChanges();
           const zonePanelColOpen = hostEl.querySelector('.panel-column');
           if (zonePanelColOpen) {
-            await waitForPanelState(zonePanelColOpen, true, vp.w >= 1024);
+            await waitForPanelState(zonePanelColOpen, 'zone', true, vp.w >= 1024);
           }
           fixture.detectChanges();
 
@@ -6575,7 +6757,7 @@ describe('OrchardMapWorkspaceComponent', () => {
           fixture.detectChanges();
           const zonePanelColClosed = hostEl.querySelector('.panel-column');
           if (zonePanelColClosed) {
-            await waitForPanelState(zonePanelColClosed, false, vp.w >= 1024);
+            await waitForPanelState(zonePanelColClosed, 'zone', false, vp.w >= 1024);
           }
           fixture.detectChanges();
 

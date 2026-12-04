@@ -122,6 +122,9 @@
           "
           [entityType]="activeMapEntityType()"
           [coordinates]="activePolygonCoordinates()"
+          [showsTotalVertexCount]="
+            activeTab() === 'boundary' || (activeTab() === 'zones' && zoneCoordinator.isEditing())
+          "
           [backgroundCoordinates]="boundaryCoordinator.canonicalCoordinates()"
           [backgroundZoneCoordinates]="zoneCoordinator.canonicalCoordinates()"
           [completeZones]="zoneCoordinator.allZones()"
@@ -206,6 +209,8 @@
                 [isAdmissionLocked]="isActionAdmissionLocked()"
                 [saveState]="zoneCoordinator.saveState()"
                 [saveError]="zoneCoordinator.saveError()"
+                [createObservation]="zoneCoordinator.createObservation()"
+                [isRecoveryPending]="zoneCoordinator.isOperationPending()"
                 [fieldErrors]="zoneCoordinator.fieldErrors()"
                 [validation]="zoneValidation()"
                 [vertexCount]="zoneVertexCount()"
@@ -222,6 +227,7 @@
                 (cancelEdit)="onCancelZone()"
                 (delete)="onDeleteZone()"
                 (reload)="onReloadZone()"
+                (observeCandidate)="zoneCoordinator.observeCreateCandidate($event)"
                 (createRow)="onCreateRowFromZone()"
                 (viewRows)="onViewRowsFromZone()"
                 (retryRows)="onRetryRowsFromZone()"
@@ -253,7 +259,6 @@
             [selectedRow]="rowCoordinator.selectedRowDetail()"
             [isEditing]="rowCoordinator.isEditing()"
             [isCreateMode]="rowCoordinator.mode() === 'CREATE'"
-            [draftRowCode]="rowCoordinator.formRowCode()"
             [draftRowName]="rowCoordinator.formRowName()"
             [canonicalVertices]="activeRowCanonicalVertices()"
             [selectedVertexIndex]="rowCoordinator.selectedVertexIndex()"
@@ -273,7 +278,6 @@
             [hasFarPositions]="rowCoordinator.hasFarPositions()"
             [farPositions]="rowCoordinator.farPositions()"
             [isDeleting]="isRowDeleting()"
-            (rowCodeChange)="onRowCodeChange($event)"
             (rowNameChange)="onRowNameChange($event)"
             (startCreate)="onStartCreateRow()"
             (startEdit)="onStartEditRow()"
@@ -283,13 +287,13 @@
             (undo)="onUndoRow()"
             (selectVertex)="onSelectRowVertex($event)"
             (reload)="onReloadRow()"
+            (observeCandidate)="rowCoordinator.observeCreateCandidate($event)"
             (acceptObservedState)="onAcceptObservedRowState($event)"
             (discardObservedState)="onDiscardObservedRowState()"
             (confirmConflictDraft)="onConfirmConflictDraftRow($event)"
             (acceptConflictObservedState)="onAcceptConflictObservedStateRow($event)"
             (finishDraw)="onFinishRowDraw()"
-            (applyManualCoordinate)="onApplyManualRowCoordinate($event)"
-            (deleteManualVertex)="onDeleteManualRowVertex($event)"
+            (deleteVertex)="onDeleteRowVertex($event)"
           />
         </aside>
       }
@@ -390,14 +394,6 @@
           class="bg-surface-50 dark:bg-surface-800 p-2.5 rounded border border-surface text-xs flex flex-col gap-1.5"
           data-testid="workspace-delete-row-details"
         >
-          <div class="flex items-center justify-between">
-            <span class="text-muted-color">{{ 'Row Code' | translate }}:</span>
-            <span
-              class="font-mono font-semibold text-color"
-              data-testid="workspace-delete-row-code"
-              >{{ row.rowCode }}</span
-            >
-          </div>
           <div class="flex items-center justify-between">
             <span class="text-muted-color">{{ 'Row Name' | translate }}:</span>
             <span class="font-medium text-color" data-testid="workspace-delete-row-name">{{

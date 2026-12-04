@@ -19,7 +19,6 @@ import { ORCHARD_ROUTES } from '@features/orchard/orchard.routes';
 import { Login } from '@features/auth/login/login';
 import { Forbidden } from '@features/forbidden/forbidden';
 import { NotFound } from '@features/not-found/not-found';
-import { Demo } from '@features/demo/demo';
 import { OrchardMapWorkspaceComponent } from '@features/orchard/workspace/orchard-map-workspace';
 import { provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
@@ -429,23 +428,26 @@ describe('AppRoutes', () => {
   });
 
   afterEach(() => {
-    vi.unstubAllGlobals();
-    if (httpTesting) {
-      const reqs = httpTesting.match('/i18n/vi.json');
-      for (const r of reqs) {
-        r.flush(mockTranslations);
+    try {
+      vi.unstubAllGlobals();
+      if (httpTesting) {
+        const reqs = httpTesting.match('/i18n/vi.json');
+        for (const r of reqs) {
+          r.flush(mockTranslations);
+        }
+        const meReqs = httpTesting.match((r) => r.url.endsWith('/api/account/me'));
+        for (const r of meReqs) {
+          r.flush({ username: 'testuser', role: 'OrchardOwner' });
+        }
+        const dashReqs = httpTesting.match((r) => r.url.includes('/api/dashboards/'));
+        for (const r of dashReqs) {
+          r.flush({});
+        }
+        httpTesting.verify();
       }
-      const meReqs = httpTesting.match((r) => r.url.endsWith('/api/account/me'));
-      for (const r of meReqs) {
-        r.flush({ username: 'testuser', role: 'OrchardOwner' });
-      }
-      const dashReqs = httpTesting.match((r) => r.url.includes('/api/dashboards/'));
-      for (const r of dashReqs) {
-        r.flush({});
-      }
-      httpTesting.verify();
+    } finally {
+      TestBed.resetTestingModule();
     }
-    TestBed.resetTestingModule();
   });
 
   it('should recursively resolve route tree and wire every item in ROUTES_REGISTRY exactly once with matching metadata, canonical URL, and identity', async () => {
@@ -926,22 +928,18 @@ describe('AppRoutes', () => {
     expect(router.url).toBe('/home');
   });
 
-  it('should lazy load Demo component inside AppLayout when navigating to /demo', async () => {
+  it('should fall through to NotFound when navigating to /demo', async () => {
     const harness = await RouterTestingHarness.create();
-    const component = await harness.navigateByUrl('/demo');
+    const component = await harness.navigateByUrl('/demo', NotFound);
 
     const reqs = httpTesting.match('/i18n/vi.json');
     for (const r of reqs) {
       r.flush(mockTranslations);
     }
-    await harness.fixture.whenStable();
 
-    expect(component).toBeInstanceOf(AppLayout);
-    const demoEl = harness.routeNativeElement?.querySelector('app-demo');
-    expect(demoEl).toBeTruthy();
-    expect(Demo).toBeDefined();
+    expect(component).toBeInstanceOf(NotFound);
     const router = TestBed.inject(Router);
-    expect(router.url).toBe('/demo');
+    expect(router.url).toBe('/404');
   });
 
   it('should lazy load Login component when navigating to /auth/login', async () => {
@@ -1143,7 +1141,6 @@ describe('AppRoutes', () => {
     });
     mapReq.flush({
       orchardId: '11111111-1111-4111-8111-111111111111',
-      orchardCode: 'ORCH-01',
       orchardName: 'Orchard One',
       hasBoundary: false,
       boundary: null,
@@ -1177,7 +1174,6 @@ describe('AppRoutes', () => {
     });
     mapReq.flush({
       orchardId: '11111111-1111-4111-8111-111111111111',
-      orchardCode: 'ORCH-01',
       orchardName: 'Orchard One',
       hasBoundary: false,
       boundary: null,
@@ -1210,7 +1206,6 @@ describe('AppRoutes', () => {
     });
     mapReq.flush({
       orchardId: '11111111-1111-4111-8111-111111111111',
-      orchardCode: 'ORCH-01',
       orchardName: 'Orchard One',
       hasBoundary: false,
       boundary: null,
@@ -1243,7 +1238,6 @@ describe('AppRoutes', () => {
     });
     mapReq.flush({
       orchardId: '11111111-1111-4111-8111-111111111111',
-      orchardCode: 'ORCH-01',
       orchardName: 'Orchard One',
       hasBoundary: false,
       boundary: null,
@@ -1300,7 +1294,6 @@ describe('AppRoutes', () => {
     });
     mapReq.flush({
       orchardId: '11111111-1111-4111-8111-111111111111',
-      orchardCode: 'ORCH-01',
       orchardName: 'Orchard One',
       hasBoundary: false,
       boundary: null,
@@ -1455,7 +1448,6 @@ describe('AppRoutes', () => {
     });
     mapReq.flush({
       orchardId,
-      orchardCode: 'ORCH-01',
       orchardName: 'Orchard One',
       hasBoundary: false,
       boundary: null,
@@ -1596,7 +1588,6 @@ describe('AppRoutes', () => {
     });
     mapReq.flush({
       orchardId,
-      orchardCode: 'ORCH-01',
       orchardName: 'Orchard Alpha',
       hasBoundary: false,
     });

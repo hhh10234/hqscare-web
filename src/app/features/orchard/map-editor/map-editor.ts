@@ -19,7 +19,6 @@ import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ButtonDirective } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
-import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { MultiSelect } from 'primeng/multiselect';
 import { Tag } from 'primeng/tag';
@@ -57,7 +56,6 @@ import {
   Position2D,
   RowItemModel,
   RowMapInteractionMode,
-  toPosition2D,
 } from '../models/orchard-geo.model';
 import {
   calculateLineStringExtent,
@@ -66,10 +64,8 @@ import {
   hasExtremeWebMercatorCoordinates,
   isStructurallyValidLineString,
   isStructurallyValidPolygon,
-  validateLinearRing,
   validatePolygonCoordinates,
 } from '../utils/orchard-geo.util';
-import { GeometryErrorFormatPipe } from '../workspace/geometry-error-format.pipe';
 import {
   MapTilerTileSize,
   SafeAttributionSegment,
@@ -100,18 +96,6 @@ export interface RingOption {
   label: string;
   isHole: boolean;
   vertexCount: number;
-}
-
-/**
- * Dedicated keyboard editing buffer for exterior and hole rings.
- * Allows entering and adjusting coordinates with explicit commit/cancel,
- * eliminating fabricated dummy coordinates.
- */
-export interface KeyboardRingBuffer {
-  ringIndex: number;
-  isHole: boolean;
-  vertices: Position2D[];
-  errors: string[];
 }
 
 /**
@@ -460,7 +444,7 @@ export function deduplicateChangedCoincidentRing(
 
 /**
  * Lazy-loaded OpenLayers desktop map component supporting RFC 7946 Polygon geometry,
- * exclusion holes drawing, vertex manipulation, and full keyboard-accessible coordinate table editing.
+ * drawing exclusion holes, manipulating vertices, and managing polygon rings.
  */
 @Component({
   selector: 'app-map-editor',
@@ -468,14 +452,12 @@ export function deduplicateChangedCoincidentRing(
   imports: [
     TranslatePipe,
     ButtonDirective,
-    InputText,
     Message,
     MultiSelect,
     Tag,
     FormsModule,
     Tooltip,
     Dialog,
-    GeometryErrorFormatPipe,
   ],
   templateUrl: './map-editor.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -498,8 +480,8 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
   // Inputs & Model
   readonly coordinates = input<PolygonCoordinates>([]);
+  readonly showsTotalVertexCount = input(false);
   readonly backgroundCoordinates = input<PolygonCoordinates | null>(null);
-  readonly showCoordinates = input<boolean>(true);
   readonly mode = model<MapInteractionMode>('view');
   readonly readOnly = input<boolean>(false);
   readonly isConfigured = input<boolean>(false);
@@ -558,7 +540,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly tileError = signal<boolean>(false);
   readonly showTileConfigBanner = signal<boolean>(false);
   readonly verifiedSatelliteAttribution = signal<SafeAttributionSegment[]>([]);
-  readonly keyboardBuffer = signal<KeyboardRingBuffer | null>(null);
 
   readonly mapConfigState = this.mapConfigService.configState;
   readonly isMapKeyConfigured = this.mapConfigService.isKeyConfigured;
@@ -628,7 +609,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       return explicit;
     }
     if (this.entityType() === 'zone') {
-      return this.showCoordinates();
+      return true;
     }
     return (
       this.isConfigured() ||
@@ -683,9 +664,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   });
 
   /**
-   * Computed display vertices for the currently selected ring in the table.
+   * Lists the vertices in the currently selected ring.
    * If the ring is a closed polygon linear ring [A, B, C, A], hides the duplicate closing position [A]
-   * from the display table while preserving full closure in the underlying model and payload.
+   * from the vertex list while preserving closure in the model and payload.
    */
   readonly displayRingVertices = computed<Position2D[]>(() => {
     const rawRing = this.currentRingVertices();
@@ -701,19 +682,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
     return rawRing;
   });
-
-  /**
-   * Safely formats numerical coordinate values without throwing TypeError on raw null/undefined.
-   *
-   * @param val - Coordinate value of unknown type.
-   * @returns {string} Formatted coordinate string or empty string.
-   */
-  formatCoord(val: unknown): string {
-    if (typeof val === 'number' && Number.isFinite(val)) {
-      return val.toFixed(6);
-    }
-    return '';
-  }
 
   public static readonly HOLE_EDGE_TOLERANCE_PX = 4;
 
@@ -794,9 +762,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         this.preEditDraft = [];
         this.preEditProjected = [];
         this.projectedBaseline = [];
-        if (this.keyboardBuffer() !== null) {
-          this.keyboardBuffer.set(null);
-        }
         if (this.vectorSource) {
           this.vectorSource.clear();
         }
@@ -924,9 +889,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
             this.preEditDraft = [];
             this.preEditProjected = [];
             this.projectedBaseline = [];
-            if (this.keyboardBuffer() !== null) {
-              this.keyboardBuffer.set(null);
-            }
             this.selectedRingIndex.set(0);
             this.updateHighlightFeature(null);
 
@@ -949,9 +911,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
           if (isEntitySwitch) {
             this.clearInteractions();
-            if (this.keyboardBuffer() !== null) {
-              this.keyboardBuffer.set(null);
-            }
             this.selectedRingIndex.set(0);
             this.updateHighlightFeature(null);
             this.preEditDraft = [];
@@ -963,9 +922,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
           if (isReadOnly) {
             this.clearInteractions();
-            if (this.keyboardBuffer() !== null) {
-              this.keyboardBuffer.set(null);
-            }
           } else {
             this.updateInteractions(currentMode);
           }
@@ -1669,58 +1625,13 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Updates a single coordinate value (longitude or latitude) of a vertex in the selected ring.
-   * Maintains polygon closure if modifying first or last vertex.
-   *
-   * @param {number} vertexIndex - 0-based index of vertex.
-   * @param {0 | 1} coordIndex - 0 for Longitude, 1 for Latitude.
-   * @param {Event} event - HTML input change event.
-   */
-  updateVertexCoordinate(vertexIndex: number, coordIndex: 0 | 1, event: Event): void {
-    if (this.readOnly()) {
-      return;
-    }
-    if (!(event.target instanceof HTMLInputElement)) {
-      return;
-    }
-
-    const newVal = parseFloat(event.target.value);
-    if (isNaN(newVal)) {
-      return;
-    }
-
-    const nextCoords = deepCloneCoordinates(this.coordinates());
-    const ringIdx = this.selectedRingIndex();
-    if (!nextCoords[ringIdx] || !nextCoords[ringIdx][vertexIndex]) {
-      return;
-    }
-
-    nextCoords[ringIdx][vertexIndex][coordIndex] = newVal;
-
-    // Preserve closure: if first vertex is changed, update last vertex too
-    if (vertexIndex === 0 && nextCoords[ringIdx].length > 1) {
-      nextCoords[ringIdx][nextCoords[ringIdx].length - 1][coordIndex] = newVal;
-    } else if (vertexIndex === nextCoords[ringIdx].length - 1 && nextCoords[ringIdx].length > 1) {
-      nextCoords[ringIdx][0][coordIndex] = newVal;
-    }
-
-    this.coordinatesChange.emit(nextCoords);
-  }
-
-  /**
    * Appends a vertex to the currently selected ring before the closing point.
-   * If polygon is empty, activates the dedicated keyboard editing buffer without injecting dummy coordinates.
    */
   addVertexToSelectedRing(): void {
     if (this.readOnly() || this.entityType() === 'row') {
       return;
     }
     const current = this.coordinates();
-    if (current.length === 0 || !current[0] || current[0].length === 0) {
-      // Empty polygon: start dedicated keyboard creation buffer without injecting fabricated coordinates
-      this.startKeyboardRing(0, false);
-      return;
-    }
 
     const nextCoords = deepCloneCoordinates(current);
     const ringIdx = this.selectedRingIndex();
@@ -1736,167 +1647,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
     ring.splice(ring.length - 1, 0, newPoint);
     this.coordinatesChange.emit(nextCoords);
-  }
-
-  /**
-   * Starts a dedicated keyboard ring editing buffer for exterior or hole rings.
-   *
-   * @param {number} ringIndex - Index of ring to edit, or -1 to add a new hole ring.
-   * @param {boolean} isHole - Whether the ring is an interior exclusion hole.
-   */
-  startKeyboardRing(ringIndex: number, isHole: boolean): void {
-    if (this.readOnly() || this.entityType() === 'row') {
-      return;
-    }
-    const coords = this.coordinates();
-    let initialVertices: Position2D[] = [];
-    if (ringIndex >= 0 && coords.length > ringIndex && Array.isArray(coords[ringIndex])) {
-      initialVertices = coords[ringIndex].map((p) => toPosition2D(p[0], p[1]));
-    }
-    this.keyboardBuffer.set({
-      ringIndex,
-      isHole,
-      vertices: initialVertices,
-      errors: [],
-    });
-  }
-
-  /**
-   * Adds a new vertex entry to the uncommitted keyboard buffer.
-   */
-  addBufferVertex(): void {
-    if (this.readOnly() || this.entityType() === 'row') {
-      return;
-    }
-    const buf = this.keyboardBuffer();
-    if (!buf) {
-      return;
-    }
-    const verts: Position2D[] = buf.vertices.map((v) => toPosition2D(v[0], v[1]));
-    if (verts.length > 0) {
-      const last = verts[verts.length - 1];
-      verts.push([last[0], last[1]]);
-    } else {
-      verts.push([0, 0]);
-    }
-    this.keyboardBuffer.set({
-      ...buf,
-      vertices: verts,
-      errors: [],
-    });
-  }
-
-  /**
-   * Updates a single coordinate value of a vertex in the keyboard buffer.
-   *
-   * @param {number} vertexIndex - 0-based index in buffer.
-   * @param {0 | 1} coordIndex - 0 for Lng, 1 for Lat.
-   * @param {Event} event - HTML input change event.
-   */
-  updateBufferVertexCoordinate(vertexIndex: number, coordIndex: 0 | 1, event: Event): void {
-    if (this.readOnly() || this.entityType() === 'row') {
-      return;
-    }
-    const buf = this.keyboardBuffer();
-    if (!buf || !(event.target instanceof HTMLInputElement)) {
-      return;
-    }
-    const newVal = parseFloat(event.target.value);
-    if (isNaN(newVal)) {
-      return;
-    }
-    const verts: Position2D[] = buf.vertices.map((v) => toPosition2D(v[0], v[1]));
-    if (verts[vertexIndex]) {
-      verts[vertexIndex][coordIndex] = newVal;
-      // Auto-close if first or last modified and ring has at least 2 points
-      if (vertexIndex === 0 && verts.length > 1) {
-        verts[verts.length - 1][coordIndex] = newVal;
-      } else if (vertexIndex === verts.length - 1 && verts.length > 1) {
-        verts[0][coordIndex] = newVal;
-      }
-    }
-    this.keyboardBuffer.set({
-      ...buf,
-      vertices: verts,
-      errors: [],
-    });
-  }
-
-  /**
-   * Removes a vertex from the keyboard buffer.
-   *
-   * @param {number} vertexIndex - Index to remove.
-   */
-  removeBufferVertex(vertexIndex: number): void {
-    if (this.readOnly() || this.entityType() === 'row') {
-      return;
-    }
-    const buf = this.keyboardBuffer();
-    if (!buf) {
-      return;
-    }
-    const verts = buf.vertices.filter((_, idx) => idx !== vertexIndex);
-    this.keyboardBuffer.set({
-      ...buf,
-      vertices: verts,
-      errors: [],
-    });
-  }
-
-  /**
-   * Validates and commits the keyboard buffer to canonical polygon coordinates.
-   */
-  commitKeyboardBuffer(): void {
-    if (this.readOnly() || this.entityType() === 'row') {
-      return;
-    }
-    const buf = this.keyboardBuffer();
-    if (!buf) {
-      return;
-    }
-
-    const valResult = validateLinearRing(buf.vertices, buf.isHole);
-    if (!valResult.isValid) {
-      const holeNumber = buf.ringIndex > 0 ? buf.ringIndex : Math.max(1, this.coordinates().length);
-      const formattedErrors = buf.isHole
-        ? valResult.errors.map((err) =>
-            /^Hole\s*#\d+:/i.test(err) ? err : `Hole #${holeNumber}: ${err}`,
-          )
-        : valResult.errors;
-      this.keyboardBuffer.set({
-        ...buf,
-        errors: formattedErrors,
-      });
-      return;
-    }
-
-    const nextCoords = deepCloneCoordinates(this.coordinates());
-    if (buf.ringIndex === 0) {
-      if (nextCoords.length === 0) {
-        nextCoords.push(buf.vertices);
-      } else {
-        nextCoords[0] = buf.vertices;
-      }
-      this.selectedRingIndex.set(0);
-    } else if (buf.ringIndex === -1) {
-      nextCoords.push(buf.vertices);
-      this.selectedRingIndex.set(nextCoords.length - 1);
-    } else if (buf.ringIndex > 0 && nextCoords.length > buf.ringIndex) {
-      nextCoords[buf.ringIndex] = buf.vertices;
-    }
-
-    this.coordinatesChange.emit(nextCoords);
-    this.keyboardBuffer.set(null);
-  }
-
-  /**
-   * Cancels and discards the keyboard buffer without making any modifications.
-   */
-  cancelKeyboardBuffer(): void {
-    if (this.readOnly() || this.entityType() === 'row') {
-      return;
-    }
-    this.keyboardBuffer.set(null);
   }
 
   /**
@@ -2369,9 +2119,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
 
     this.singleClickKey = this.mapInstance.on('singleclick', (evt) => {
-      if (this.keyboardBuffer() !== null) {
-        return;
-      }
       if (this.activeDrawInteraction) {
         return;
       }
@@ -2618,7 +2365,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       const feature = new Feature({
         geometry: polyGeom,
         id: zone.id,
-        zoneCode: zone.zoneCode,
         zoneName: zone.zoneName,
       });
       feature.setId(zone.id);

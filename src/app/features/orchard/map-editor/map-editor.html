@@ -107,14 +107,13 @@
       </div>
     }
 
-    <!-- Extreme Latitude Warning Banner -->
+    <!-- Map Display Limits Warning -->
     @if (hasExtremeCoordinates()) {
       <div class="w-full z-20">
         <p-message class="w-full block" severity="warn" size="small" role="alert">
           <div class="flex items-center gap-2">
-            <span class="font-semibold">{{ 'Extreme Latitude Warning' | translate }}:</span>
             <span>{{
-              'Coordinates exceed Web Mercator display bounds (|lat| > 85.05°). Map rendering is suspended; use coordinate table below for editing.'
+              'This shape is outside the map display bounds and cannot be shown or edited on the map.'
                 | translate
             }}</span>
           </div>
@@ -343,7 +342,7 @@
 
                   <!-- Scrollable Items List -->
                   <div
-                    class="map-legend-items-list flex flex-col gap-2 p-2.5 pt-2 text-xs text-color overflow-y-auto [scrollbar-width:thin] flex-1 min-h-0"
+                    class="map-legend-items-list flex flex-col gap-2 p-2.5 pt-2 text-xs text-color overflow-y-auto flex-1 min-h-0"
                   >
                     <!-- Outer Boundary -->
                     <div class="flex items-center gap-2">
@@ -688,7 +687,7 @@
           class="panel-top-bar flex items-center justify-between px-3.5 py-2.5 border-b border-surface bg-surface-50 dark:bg-surface-900 text-base font-semibold text-color shrink-0"
         >
           <span class="truncate">{{
-            (entityType() === 'zone' ? 'Zone Details' : 'Boundary Coordinates') | translate
+            (entityType() === 'zone' ? 'Zone Details' : 'Boundary Details') | translate
           }}</span>
           <button
             pButton
@@ -711,335 +710,109 @@
         <div class="panel-body flex-1 min-h-0 overflow-y-auto">
           <ng-content select="[editor-body]"></ng-content>
 
-          @if (showCoordinates()) {
-            <!-- Coordinate Table & Ring Manager (Accessible manual editing) -->
-            <div class="p-3">
-              @if (keyboardBuffer(); as buf) {
-                <!-- Dedicated Keyboard Buffer Editor -->
-                <div
-                  class="flex flex-col gap-3 p-3 bg-surface-50 dark:bg-surface-900 rounded border border-surface"
-                >
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                      <span class="font-semibold text-sm text-color">
-                        {{ (buf.isHole ? 'Hole' : 'Exterior Ring') | translate }} -
-                        {{ 'Keyboard Buffer' | translate }}
-                      </span>
-                      <p-tag
-                        severity="info"
-                        [value]="buf.vertices.length + ' ' + ('points' | translate)"
-                      ></p-tag>
-                    </div>
-                    <div class="flex items-center gap-2">
-                      <button
-                        pButton
-                        type="button"
-                        severity="secondary"
-                        size="small"
-                        icon="pi pi-plus"
-                        [label]="'Add Vertex' | translate"
-                        [disabled]="readOnly()"
-                        (click)="addBufferVertex()"
-                        [attr.aria-label]="'Add Vertex' | translate"
-                      ></button>
-                      <button
-                        pButton
-                        type="button"
-                        severity="primary"
-                        size="small"
-                        icon="pi pi-check"
-                        [label]="'Commit Ring' | translate"
-                        [disabled]="readOnly()"
-                        (click)="commitKeyboardBuffer()"
-                        [attr.aria-label]="'Commit Ring' | translate"
-                      ></button>
-                      <button
-                        pButton
-                        type="button"
-                        severity="secondary"
-                        size="small"
-                        [label]="'Cancel' | translate"
-                        [disabled]="readOnly()"
-                        (click)="cancelKeyboardBuffer()"
-                        [attr.aria-label]="'Cancel' | translate"
-                      ></button>
-                    </div>
-                  </div>
-
-                  @if (buf.errors.length > 0) {
-                    <p-message severity="error" size="small" role="alert" class="w-full">
-                      <div class="flex flex-col gap-1">
-                        @for (err of buf.errors; track err) {
-                          <span>{{ err | formatGeometryError }}</span>
-                        }
-                      </div>
-                    </p-message>
-                  }
-
+          @if (ringCount() > 0 && (ringCount() > 1 || !showsTotalVertexCount() || !readOnly())) {
+            <section class="p-3 flex flex-col gap-2.5">
+              @if (ringCount() > 1) {
+                <div class="flex flex-col gap-1.5">
+                  <span class="text-xs font-semibold text-muted-color whitespace-nowrap">
+                    {{ 'Select ring' | translate }}:
+                  </span>
                   <div
-                    class="overflow-x-auto min-h-[180px] max-h-[380px] overflow-y-auto border border-surface rounded bg-surface-0 dark:bg-surface-900"
+                    role="group"
+                    class="flex flex-wrap items-center gap-1.5"
+                    [attr.aria-label]="'Select ring' | translate"
                   >
-                    <table class="w-full text-xs">
-                      <thead>
-                        <tr class="bg-surface-50 dark:bg-surface-900 sticky top-0 text-muted-color">
-                          <th scope="col" class="text-center p-1.5 w-8">#</th>
-                          <th scope="col" class="p-1.5 min-w-[125px]">
-                            {{ 'Longitude' | translate }}
-                          </th>
-                          <th scope="col" class="p-1.5 min-w-[125px]">
-                            {{ 'Latitude' | translate }}
-                          </th>
-                          <th scope="col" class="text-center p-1.5 w-14">
-                            {{ 'Actions' | translate }}
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (vertex of buf.vertices; track $index) {
-                          <tr class="border-t border-surface">
-                            <td class="text-center font-mono p-1 text-muted-color">
-                              {{ $index + 1 }}
-                            </td>
-                            <td class="p-1 min-w-[125px]">
-                              <input
-                                type="number"
-                                step="0.000001"
-                                pInputText
-                                class="w-full font-mono text-xs px-2 py-1"
-                                [value]="vertex[0]"
-                                [disabled]="readOnly()"
-                                (change)="updateBufferVertexCoordinate($index, 0, $event)"
-                                [attr.aria-label]="('Longitude' | translate) + ' ' + ($index + 1)"
-                              />
-                            </td>
-                            <td class="p-1 min-w-[125px]">
-                              <input
-                                type="number"
-                                step="0.000001"
-                                pInputText
-                                class="w-full font-mono text-xs px-2 py-1"
-                                [value]="vertex[1]"
-                                [disabled]="readOnly()"
-                                (change)="updateBufferVertexCoordinate($index, 1, $event)"
-                                [attr.aria-label]="('Latitude' | translate) + ' ' + ($index + 1)"
-                              />
-                            </td>
-                            <td class="text-center p-1">
-                              <button
-                                pButton
-                                type="button"
-                                severity="danger"
-                                [text]="true"
-                                [rounded]="true"
-                                size="small"
-                                class="min-w-10 min-h-10 !p-0 inline-flex items-center justify-center"
-                                icon="pi pi-times"
-                                [disabled]="readOnly()"
-                                (click)="removeBufferVertex($index)"
-                                [attr.aria-label]="
-                                  ('Delete Vertex' | translate) + ' ' + ($index + 1)
-                                "
-                              ></button>
-                            </td>
-                          </tr>
-                        }
-                      </tbody>
-                    </table>
+                    @for (opt of ringOptions(); track opt.index) {
+                      <button
+                        pButton
+                        type="button"
+                        [attr.aria-pressed]="selectedRingIndex() === opt.index"
+                        [severity]="selectedRingIndex() === opt.index ? 'primary' : 'secondary'"
+                        [text]="selectedRingIndex() !== opt.index"
+                        size="small"
+                        [icon]="opt.index === 0 ? 'pi pi-map' : 'pi pi-minus-circle'"
+                        [label]="opt.label"
+                        (click)="onRingSelectChange(opt.index)"
+                        class="text-xs"
+                        [attr.aria-label]="opt.label"
+                        [attr.data-testid]="'ring-select-btn-' + opt.index"
+                      ></button>
+                    }
+
+                    @if (!readOnly() && selectedRingIndex() > 0) {
+                      <button
+                        pButton
+                        type="button"
+                        severity="danger"
+                        size="small"
+                        icon="pi pi-trash"
+                        [label]="'Delete Hole' | translate"
+                        (click)="deleteSelectedHole()"
+                        class="shrink-0"
+                        [attr.aria-label]="'Delete Hole' | translate"
+                        data-testid="delete-hole-btn"
+                      ></button>
+                    }
                   </div>
                 </div>
-              } @else {
-                <!-- Standard Ring Manager & Vertices View -->
-                <div class="flex flex-col gap-2.5 mb-3">
-                  @if (ringCount() > 1) {
-                    <div class="flex flex-col gap-1.5">
-                      <span class="text-xs font-semibold text-muted-color whitespace-nowrap">
-                        {{ 'Select ring' | translate }}:
-                      </span>
-                      <div
-                        role="group"
-                        class="flex flex-wrap items-center gap-1.5"
-                        [attr.aria-label]="'Select ring' | translate"
-                      >
-                        @for (opt of ringOptions(); track opt.index) {
-                          <button
-                            pButton
-                            type="button"
-                            [attr.aria-pressed]="selectedRingIndex() === opt.index"
-                            [severity]="selectedRingIndex() === opt.index ? 'primary' : 'secondary'"
-                            [text]="selectedRingIndex() !== opt.index"
-                            size="small"
-                            [icon]="opt.index === 0 ? 'pi pi-map' : 'pi pi-minus-circle'"
-                            [label]="opt.label"
-                            (click)="onRingSelectChange(opt.index)"
-                            class="text-xs"
-                            [attr.aria-label]="opt.label"
-                            [attr.data-testid]="'ring-select-btn-' + opt.index"
-                          ></button>
-                        }
-
-                        @if (!readOnly() && selectedRingIndex() > 0) {
-                          <button
-                            pButton
-                            type="button"
-                            severity="danger"
-                            size="small"
-                            icon="pi pi-trash"
-                            [label]="'Delete Hole' | translate"
-                            (click)="deleteSelectedHole()"
-                            class="shrink-0"
-                            [attr.aria-label]="'Delete Hole' | translate"
-                            data-testid="delete-hole-btn"
-                          ></button>
-                        }
-                      </div>
-                    </div>
-                  }
-
-                  @if (!readOnly()) {
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      @if (ringCount() === 0) {
-                        <button
-                          pButton
-                          type="button"
-                          severity="primary"
-                          size="small"
-                          icon="pi pi-pencil"
-                          [label]="'Add Exterior Ring (Keyboard)' | translate"
-                          (click)="startKeyboardRing(0, false)"
-                          [attr.aria-label]="'Add Exterior Ring (Keyboard)' | translate"
-                        ></button>
-                      } @else {
-                        <button
-                          pButton
-                          type="button"
-                          severity="secondary"
-                          size="small"
-                          icon="pi pi-plus"
-                          [label]="'Add Vertex' | translate"
-                          [disabled]="readOnly()"
-                          (click)="addVertexToSelectedRing()"
-                          [attr.aria-label]="'Add Vertex' | translate"
-                        ></button>
-
-                        <button
-                          pButton
-                          type="button"
-                          severity="secondary"
-                          size="small"
-                          icon="pi pi-pencil"
-                          [label]="'Edit Ring (Keyboard)' | translate"
-                          (click)="startKeyboardRing(selectedRingIndex(), selectedRingIndex() > 0)"
-                          [attr.aria-label]="'Edit Ring (Keyboard)' | translate"
-                        ></button>
-
-                        <button
-                          pButton
-                          type="button"
-                          severity="secondary"
-                          size="small"
-                          icon="pi pi-plus"
-                          [label]="'Add Hole (Keyboard)' | translate"
-                          (click)="startKeyboardRing(-1, true)"
-                          [attr.aria-label]="'Add Hole (Keyboard)' | translate"
-                        ></button>
-                      }
-                    </div>
-                  }
-                </div>
-
-                <!-- Vertices Table -->
-                @if (displayRingVertices().length > 0) {
-                  <div
-                    class="overflow-x-auto min-h-[200px] max-h-[380px] overflow-y-auto border border-surface rounded bg-surface-0 dark:bg-surface-900"
-                  >
-                    <table class="w-full text-xs">
-                      <thead>
-                        <tr class="bg-surface-50 dark:bg-surface-900 sticky top-0 text-muted-color">
-                          <th scope="col" class="text-center p-1.5 w-8">#</th>
-                          <th scope="col" class="p-1.5 min-w-[125px]">
-                            {{ 'Longitude' | translate }}
-                          </th>
-                          <th scope="col" class="p-1.5 min-w-[125px]">
-                            {{ 'Latitude' | translate }}
-                          </th>
-                          @if (!readOnly()) {
-                            <th scope="col" class="text-center p-1.5 w-14">
-                              {{ 'Actions' | translate }}
-                            </th>
-                          }
-                        </tr>
-                      </thead>
-                      <tbody>
-                        @for (vertex of displayRingVertices(); track $index) {
-                          <tr class="border-t border-surface">
-                            <td class="text-center font-mono p-1 text-muted-color">
-                              {{ $index + 1 }}
-                            </td>
-                            <td class="p-1 min-w-[125px]">
-                              @if (readOnly()) {
-                                <span class="font-mono text-color px-2 py-1 block">
-                                  {{ formatCoord(vertex ? vertex[0] : null) }}
-                                </span>
-                              } @else {
-                                <input
-                                  type="number"
-                                  step="0.000001"
-                                  pInputText
-                                  class="w-full font-mono text-xs px-2 py-1"
-                                  [value]="vertex ? vertex[0] : ''"
-                                  (change)="updateVertexCoordinate($index, 0, $event)"
-                                  [attr.aria-label]="('Longitude' | translate) + ' ' + ($index + 1)"
-                                />
-                              }
-                            </td>
-                            <td class="p-1 min-w-[125px]">
-                              @if (readOnly()) {
-                                <span class="font-mono text-color px-2 py-1 block">
-                                  {{ formatCoord(vertex ? vertex[1] : null) }}
-                                </span>
-                              } @else {
-                                <input
-                                  type="number"
-                                  step="0.000001"
-                                  pInputText
-                                  class="w-full font-mono text-xs px-2 py-1"
-                                  [value]="vertex ? vertex[1] : ''"
-                                  (change)="updateVertexCoordinate($index, 1, $event)"
-                                  [attr.aria-label]="('Latitude' | translate) + ' ' + ($index + 1)"
-                                />
-                              }
-                            </td>
-                            @if (!readOnly()) {
-                              <td class="text-center p-1">
-                                <button
-                                  pButton
-                                  type="button"
-                                  severity="danger"
-                                  [text]="true"
-                                  [rounded]="true"
-                                  size="small"
-                                  class="min-w-14 min-h-14 !p-0 inline-flex items-center justify-center"
-                                  icon="pi pi-times"
-                                  (click)="removeVertex($index)"
-                                  [disabled]="displayRingVertices().length <= 3"
-                                  [attr.aria-label]="
-                                    ('Delete Vertex' | translate) + ' ' + ($index + 1)
-                                  "
-                                ></button>
-                              </td>
-                            }
-                          </tr>
-                        }
-                      </tbody>
-                    </table>
-                  </div>
-                } @else {
-                  <div class="text-center p-4 text-xs text-muted-color">
-                    {{ 'No coordinates defined' | translate }}
-                  </div>
-                }
               }
-            </div>
+
+              @if (ringCount() > 1 || !showsTotalVertexCount()) {
+                <div
+                  class="text-xs text-muted-color"
+                  data-testid="ring-vertex-count"
+                  [textContent]="
+                    (ringCount() > 1
+                      ? 'Vertices in selected ring: {{count}}'
+                      : 'Vertices: {{count}}'
+                    ) | translate: { count: displayRingVertices().length }
+                  "
+                ></div>
+              }
+              @if (!readOnly() && displayRingVertices().length > 0) {
+                <div>
+                  <button
+                    pButton
+                    type="button"
+                    severity="secondary"
+                    size="small"
+                    icon="pi pi-plus"
+                    [disabled]="displayRingVertices().length < 2"
+                    [attr.aria-label]="'Add Vertex' | translate"
+                    [label]="'Add Vertex' | translate"
+                    (click)="addVertexToSelectedRing()"
+                  ></button>
+                </div>
+                <ol
+                  class="m-0 list-none p-0"
+                  [attr.aria-label]="'Vertices' | translate"
+                  data-testid="ring-vertex-list"
+                >
+                  @for (vertex of displayRingVertices(); track $index) {
+                    <li
+                      class="flex items-center justify-between border-t border-surface px-2 text-xs"
+                    >
+                      <span>{{ 'Vertex #{{index}}' | translate: { index: $index + 1 } }}</span>
+                      <button
+                        pButton
+                        type="button"
+                        severity="danger"
+                        [text]="true"
+                        [rounded]="true"
+                        size="small"
+                        class="min-w-14 min-h-14 !p-0 inline-flex items-center justify-center"
+                        icon="pi pi-times"
+                        (click)="removeVertex($index)"
+                        [disabled]="displayRingVertices().length <= 3"
+                        [attr.aria-label]="
+                          'Delete Vertex #{{index}}' | translate: { index: $index + 1 }
+                        "
+                      ></button>
+                    </li>
+                  }
+                </ol>
+              }
+            </section>
           }
         </div>
 

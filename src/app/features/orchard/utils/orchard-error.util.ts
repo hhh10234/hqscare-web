@@ -52,6 +52,8 @@ export const ORCHARD_VALIDATION_ERROR_MESSAGES: Readonly<Record<string, string>>
     'This zone code already exists in the orchard. Please choose a different code.',
   'ZoneCode.MustBeUnique':
     'This zone code already exists in the orchard. Please choose a different code.',
+  'Zone.NameAlreadyExists': 'This name is already in use.',
+  Zone_NameAlreadyExists: 'This name is already in use.',
   'Zone.ZoneName.Required': 'Zone name is required.',
   Zone_ZoneName_Required: 'Zone name is required.',
   'Zone.ZoneName.TooLong': 'Zone name must not exceed 100 characters.',
@@ -111,6 +113,8 @@ export const ORCHARD_VALIDATION_ERROR_MESSAGES: Readonly<Record<string, string>>
     'This row code already exists in the zone. Please choose a different code.',
   'RowCode.MustBeUnique':
     'This row code already exists in the zone. Please choose a different code.',
+  'PlantingRow.NameAlreadyExists': 'This name is already in use.',
+  PlantingRow_NameAlreadyExists: 'This name is already in use.',
   'PlantingRow.RowName.Required': 'Row name is required.',
   PlantingRow_RowName_Required: 'Row name is required.',
   'RowName.Required': 'Row name is required.',
@@ -777,6 +781,40 @@ export const ORCHARD_VALIDATION_ERROR_MESSAGES: Readonly<Record<string, string>>
   PlantPosition_ZoneId_Required: 'Zone is required.',
 };
 
+const INVALID_GEOMETRY_KEY = 'Invalid geometry';
+const GEOMETRY_FIELD_PATH =
+  /(?:^|[./])(?:boundary|coordinates?|geojson|geometry|lat|latitude|lng|lon|longitude|positionCoordinates|rowLineGeometry|zonePolygon)(?=$|[.[/])/i;
+const DECIMAL_COORDINATE_PAIR = /(?:\d*\.\d+\s*[,;]\s*[+-]?(?:\d|\.\d)|\d+\s*[,;]\s*[+-]?\d*\.\d+)/;
+const INTEGER_VERTEX_COORDINATE_PAIR =
+  /\bvertex\s+(?:at\s+|(?=[[(]))[[(]?\s*[+-]?\d+\s*[,;]\s*[+-]?\d+(?=$|[\s)\],.;:!?])/i;
+const COORDINATE_VALUE =
+  /\b(?:coordinates?|lat(?:itude)?|lng|lon(?:gitude)?)\b["']?(?:\s*[:=]\s*[\s[("']*|\s+(?:value\s+)?)[+-]?(?:\d|\.\d)/i;
+const WKT_COORDINATES =
+  /\b(?:POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON)\s*(?:ZM?\s*|M\s*)?\(\s*\(*\s*[+-]?(?:\d|\.\d)/i;
+
+/**
+ * Replaces legacy API text that can contain coordinates with a translatable geometry error.
+ * @param text - Legacy message or problem detail.
+ * @param field - Optional field path that identifies geometry even for a single value.
+ * @returns {string | null | undefined} Safe error text, preserving absent and unrelated values.
+ */
+function sanitizeGeometryErrorText(
+  text: string | null | undefined,
+  field?: string,
+): string | null | undefined {
+  if (
+    typeof text === 'string' &&
+    ((GEOMETRY_FIELD_PATH.test(field?.trim() ?? '') && /\d/.test(text)) ||
+      DECIMAL_COORDINATE_PAIR.test(text) ||
+      INTEGER_VERTEX_COORDINATE_PAIR.test(text) ||
+      COORDINATE_VALUE.test(text) ||
+      WKT_COORDINATES.test(text))
+  ) {
+    return INVALID_GEOMETRY_KEY;
+  }
+  return text;
+}
+
 /**
  * Resolves user-facing localized translation key or message for a validation error entry using error code precedence.
  * Fallbacks to standard Common.ValidationFailed translation key rather than leaking raw wire error codes.
@@ -811,9 +849,9 @@ export function resolveValidationErrorText(item: {
     return genericFallback;
   }
 
-  // 4. Legacy message-only error (code is absent or empty): return message if present, else fallback
-  if (item.message && typeof item.message === 'string' && item.message.trim().length > 0) {
-    return item.message.trim();
+  // 4. Legacy message-only errors are forwarded after checking for coordinate values.
+  if (typeof item.message === 'string' && item.message.trim().length > 0) {
+    return sanitizeGeometryErrorText(item.message.trim(), item.field) ?? genericFallback;
   }
 
   return genericFallback;
@@ -894,10 +932,10 @@ export function normalizeValidationErrors(
     fieldErrors[normalizedField].push(errorText);
 
     // Form controls that have dedicated inputs on the form:
-    // 'zoneCode', 'zoneName', 'rowCode', 'rowName' have text inputs on the dialog/panel forms.
+    // Zone and row names have text inputs on the dialog and panel forms.
     // 'boundary', 'coordinates', 'zonePolygon', 'rowLineGeometry', 'orchardId', 'zoneId', 'rowVersion' do not have text input controls.
     // They must appear on the form banner.
-    const controlsWithInputs = ['zoneCode', 'zoneName', 'rowCode', 'rowName'];
+    const controlsWithInputs = ['zoneName', 'rowName'];
     if (!controlsWithInputs.includes(normalizedField)) {
       unmappedErrors.push(`${rawField}: ${errorText}`);
     }
@@ -999,7 +1037,7 @@ export function parseOrchardError(err: unknown): ParsedOrchardError {
       status: err.status,
       errorCode: problem?.errorCode,
       traceId: problem?.traceId,
-      detail: problem?.detail,
+      detail: sanitizeGeometryErrorText(problem?.detail),
       validationErrors: vErrors,
       fieldErrors: normalized.fieldErrors,
       unmappedErrors: normalized.unmappedErrors,
@@ -1013,7 +1051,7 @@ export function parseOrchardError(err: unknown): ParsedOrchardError {
       status: err.status,
       errorCode: err.errorCode || err.problem?.errorCode,
       traceId: err.traceId || err.problem?.traceId,
-      detail: err.problem?.detail,
+      detail: sanitizeGeometryErrorText(err.problem?.detail),
       validationErrors: vErrors,
       fieldErrors: normalized.fieldErrors,
       unmappedErrors: normalized.unmappedErrors,
@@ -1027,7 +1065,7 @@ export function parseOrchardError(err: unknown): ParsedOrchardError {
       status: 400,
       errorCode: err.errorCode,
       traceId: err.traceId,
-      detail: err.detail,
+      detail: sanitizeGeometryErrorText(err.detail),
       validationErrors: vErrors,
       fieldErrors: normalized.fieldErrors,
       unmappedErrors: normalized.unmappedErrors,
@@ -1041,7 +1079,7 @@ export function parseOrchardError(err: unknown): ParsedOrchardError {
       status: err.status ?? 400,
       errorCode: err.errorCode,
       traceId: err.traceId,
-      detail: err.detail,
+      detail: sanitizeGeometryErrorText(err.detail),
       validationErrors: vErrors,
       fieldErrors: normalized.fieldErrors,
       unmappedErrors: normalized.unmappedErrors,
@@ -1050,7 +1088,7 @@ export function parseOrchardError(err: unknown): ParsedOrchardError {
 
   return {
     status: 0,
-    detail: err instanceof Error ? err.message : String(err),
+    detail: sanitizeGeometryErrorText(err instanceof Error ? err.message : String(err)),
   };
 }
 

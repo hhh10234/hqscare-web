@@ -142,7 +142,11 @@ describe('workspaceCanDeactivateGuard', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [WorkspaceTransitionGate, provideRouter([])],
+      providers: [
+        WorkspaceTransitionGate,
+        provideRouter([]),
+        { provide: AuthService, useValue: { sessionState: () => 'authenticated' } },
+      ],
     });
     gate = TestBed.inject(WorkspaceTransitionGate);
   });

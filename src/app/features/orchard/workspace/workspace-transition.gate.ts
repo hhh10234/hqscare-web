@@ -8,6 +8,7 @@ import {
   RouterStateSnapshot,
 } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
+import { isExplicitLogoutNavigation } from '@core/routing/utils/logout-navigation.util';
 import {
   CanonicalVertex,
   FarPlantPosition,
@@ -134,6 +135,9 @@ export const workspaceCanDeactivateGuard = async (
     if (segments === 'orchard/map') {
       return true;
     }
+  }
+  if (isExplicitLogoutNavigation(router, nextState, inject(AuthService).sessionState())) {
+    return true;
   }
   const currentNav = router.getCurrentNavigation();
   const navId = currentNav?.id;

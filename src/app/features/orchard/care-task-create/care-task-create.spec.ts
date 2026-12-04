@@ -87,9 +87,9 @@ const PLANT_OPTION_1: PlantLookupOption = {
   rowId: ROW_ID,
   positionCode: 1,
   varietyName: 'Ri6 Durian',
-  rowCode: 'R01',
-  zoneCode: 'Z01',
-  label: '#1 · Ri6 Durian (R01 / Z01)',
+  rowName: 'Row 1',
+  zoneName: 'Zone Alpha',
+  label: '#1 · Ri6 Durian (Row 1 / Zone Alpha)',
 };
 
 const PLANT_OPTION_2: PlantLookupOption = {
@@ -98,9 +98,9 @@ const PLANT_OPTION_2: PlantLookupOption = {
   rowId: ROW_ID,
   positionCode: 2,
   varietyName: 'Monthong',
-  rowCode: 'R02',
-  zoneCode: 'Z01',
-  label: '#2 · Monthong (R02 / Z01)',
+  rowName: 'Row 2',
+  zoneName: 'Zone Alpha',
+  label: '#2 · Monthong (Row 2 / Zone Alpha)',
 };
 
 /**
@@ -156,7 +156,7 @@ describe('CareTaskCreate', () => {
       loaded: true,
     });
     zones = signal<LookupCollectionState<ZoneLookupOption>>({
-      options: [{ id: ZONE_ID, code: 'Z01', name: 'Zone Alpha', label: 'Z01 · Zone Alpha' }],
+      options: [{ id: ZONE_ID, name: 'Zone Alpha', label: 'Zone Alpha' }],
       loading: false,
       failed: false,
       truncated: false,
@@ -192,9 +192,8 @@ describe('CareTaskCreate', () => {
           {
             id: ROW_ID,
             zoneId: ZONE_ID,
-            code: 'R01',
             name: 'Row 1',
-            label: 'R01 · Row 1',
+            label: 'Row 1',
           },
         ] satisfies PlantingRowLookupOption[],
         truncated: false,

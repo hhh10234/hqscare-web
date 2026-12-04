@@ -152,7 +152,6 @@ export class PlantingRowLineController {
       const feature = new Feature({
         geometry: geom,
         id: row.id,
-        rowCode: row.rowCode,
         rowName: row.rowName,
       });
       feature.setId(row.id);
@@ -643,14 +642,14 @@ export class PlantingRowLineController {
     const rowId = feature.get('id');
     const isSelected = rowId === this.selectedRowId;
     const isHovered = rowId === this.hoveredRowId;
-    const rowCode = feature.get('rowCode') || '';
+    const rowName = feature.get('rowName') || '';
 
     if (isHovered) {
       // Suppress line stroke on pageRowsLayer because hoverHighlightLayer renders single orange stroke
       return [
         new Style({
           text: new Text({
-            text: String(rowCode),
+            text: String(rowName),
             font: 'bold 12px sans-serif',
             fill: new Fill({ color: isSelected ? '#92400e' : '#334155' }),
             stroke: new Stroke({ color: '#ffffff', width: 2 }),
@@ -669,7 +668,7 @@ export class PlantingRowLineController {
         width: strokeWidth,
       }),
       text: new Text({
-        text: String(rowCode),
+        text: String(rowName),
         font: 'bold 12px sans-serif',
         fill: new Fill({ color: isSelected ? '#92400e' : '#334155' }),
         stroke: new Stroke({ color: '#ffffff', width: 2 }),

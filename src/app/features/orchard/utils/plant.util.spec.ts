@@ -183,16 +183,13 @@ describe('plant.util', () => {
       replacesPlantId: null,
       rowVersion: 'rv-1',
       varietyId,
-      varietyCode: 'VAR-OLD',
       varietyName: 'Old Mango',
       location: {
         location: { type: 'Point', coordinates: [106, 10] },
         positionCode: 1,
         positionId: pos1Id,
-        rowCode: 'R1',
         rowId,
         rowName: 'Row 1',
-        zoneCode: 'Z1',
         zoneId,
         zoneName: 'Zone 1',
       },
@@ -217,12 +214,12 @@ describe('plant.util', () => {
     expect(isPlantTerminalLocked({ isEnded: false, lifecycleStatus: 'Dead' })).toBe(true);
 
     const merged = mergePlantVarietyOptions(
-      [{ id: 'other', name: 'Ri6', code: 'RI6', fruitTypeName: 'Durian', label: 'Ri6 (Durian)' }],
+      [{ id: 'other', name: 'Ri6', fruitTypeName: 'Durian', label: 'Ri6 (Durian)' }],
       detail,
     );
     expect(merged).toHaveLength(2);
     expect(merged[1]?.id).toBe(varietyId);
-    expect(merged[1]?.label).toBe('Old Mango (VAR-OLD)');
+    expect(merged[1]?.label).toBe('Old Mango');
   });
 
   it('enforces Dead|Removed in toChangePlantStatusRequest and null rowVersion/currentPlantId in Branch B of toReplacePlantRequest', () => {
@@ -297,10 +294,8 @@ describe('plant.util', () => {
         location: { type: 'Point', coordinates: [106, 10] },
         positionCode: 1,
         positionId: pos1Id,
-        rowCode: 'R1',
         rowId,
         rowName: 'Row 1',
-        zoneCode: 'Z1',
         zoneId,
         zoneName: 'Zone 1',
       },
@@ -316,7 +311,6 @@ describe('plant.util', () => {
         {
           plantId: 'p-1',
           varietyId,
-          varietyCode: 'V1',
           varietyName: 'Variety 1',
           lifecycleStatus: 'Dead',
           plantingDate: '2024-01-01',
@@ -327,7 +321,6 @@ describe('plant.util', () => {
         {
           plantId: 'p-2',
           varietyId,
-          varietyCode: 'V2',
           varietyName: 'Variety 2',
           lifecycleStatus: 'Removed',
           plantingDate: '2025-04-01',

@@ -232,6 +232,7 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.MemberOrchard_ContactInformation_TooLong]: 'This value is too long.',
   [API_ERROR_CODES.MemberOrchard_Id_Required]: 'This field is required.',
   [API_ERROR_CODES.MemberOrchard_IsActive_Required]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_NameAlreadyExists]: 'This name is already in use.',
   [API_ERROR_CODES.MemberOrchard_NotFound]: 'Requested resource not found.',
   [API_ERROR_CODES.MemberOrchard_OrchardCode_Required]: 'This field is required.',
   [API_ERROR_CODES.MemberOrchard_OrchardCode_TooLong]: 'This value is too long.',
@@ -319,6 +320,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   'User.PhoneNumber.TooLong': 'Phone number is too long.',
   'User.PhoneNumber.InvalidFormat': 'Invalid phone number format.',
   'Common.ConcurrencyConflict': 'Concurrency conflict. Please try again.',
+  [API_ERROR_CODES.PlantingRow_NameAlreadyExists]: 'This name is already in use.',
+  [API_ERROR_CODES.Zone_NameAlreadyExists]: 'This name is already in use.',
   [API_ERROR_CODES.Zone_ZoneCodeAllocationFailed]:
     'Failed to allocate a unique zone code. Please try saving again.',
   'Common.UnexpectedError': 'An unexpected system error occurred.',

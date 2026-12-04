@@ -94,7 +94,6 @@ function makeRow(overrides: Partial<CostSummaryRowDto> = {}): CostSummaryRowDto 
     targetId: 'zone-1',
     taskStatus: null,
     taskType: null,
-    zoneCode: 'A1',
     zoneId: 'zone-1',
     zoneName: 'Mango zone',
     ...overrides,
@@ -280,8 +279,8 @@ describe('CostSummary', () => {
       setPage: vi.fn().mockResolvedValue(undefined),
     };
     lookup = {
-      zones: signal(lookupState([option('zone-1', 'A1 · Mango zone')])),
-      cropSeasons: signal(lookupState([option('season-1', 'Mango 2026', 'A1')])),
+      zones: signal(lookupState([option('zone-1', 'Mango zone')])),
+      cropSeasons: signal(lookupState([option('season-1', 'Mango 2026', 'Mango zone')])),
       careTasks: signal(lookupState()),
       ensureZones: vi.fn().mockResolvedValue(undefined),
       ensureCropSeasons: vi.fn().mockResolvedValue(undefined),
@@ -452,7 +451,7 @@ describe('CostSummary', () => {
       'estimate',
       'flags',
     ]);
-    expect(host.querySelector('app-table')?.textContent).toContain('A1 · Mango zone');
+    expect(host.querySelector('app-table')?.textContent).toContain('Mango zone');
     expect(filterFields().map((f) => f.key)).toEqual(['period', 'targetId']);
   });
 
@@ -538,7 +537,7 @@ describe('CostSummary', () => {
     expect(table?.textContent).toContain('01/02/2026 – …');
     const target = filterFields().find((f) => f.key === 'targetId');
     expect(target?.type === 'select' ? target.options.map((o) => o.labelKey) : []).toEqual([
-      'Mango 2026 · A1',
+      'Mango 2026 · Mango zone',
     ]);
   });
 

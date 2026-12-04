@@ -190,7 +190,6 @@
               [label]="'Reset' | translate"
               severity="secondary"
               [outlined]="true"
-              [disabled]="searchLoading()"
               (onClick)="resetSearch()"
             />
             <p-button
@@ -260,28 +259,23 @@
               <p-skeleton width="100%" height="1.25rem" />
             }
           </div>
-        } @else if (hasSearched() && searchItems().length === 0) {
+        } @else if (!hasSearched()) {
+          <p role="status" class="m-0 py-6 text-center text-muted-color">
+            {{ 'Enter a keyword or select a filter to find plants.' | translate }}
+          </p>
+        } @else if (searchItems().length === 0) {
           <div class="flex flex-col items-center justify-center p-6 text-center gap-3">
             <i class="pi pi-sun text-3xl text-muted-color" aria-hidden="true"></i>
-            @if (hasActiveSearchCriteria()) {
-              <div class="text-base font-semibold text-color">
-                {{ 'No plants match the active filters' | translate }}
-              </div>
-              <p-button
-                type="button"
-                [label]="'Clear filters' | translate"
-                severity="secondary"
-                [outlined]="true"
-                (onClick)="resetSearch()"
-              />
-            } @else {
-              <div class="text-base font-semibold text-color">
-                {{ 'No plants registered in this orchard yet' | translate }}
-              </div>
-              <a pButton icon="pi pi-plus" [routerLink]="registerRoute">
-                {{ 'Register Plants' | translate }}
-              </a>
-            }
+            <div class="text-base font-semibold text-color">
+              {{ 'No plants match the active filters' | translate }}
+            </div>
+            <p-button
+              type="button"
+              [label]="'Clear filters' | translate"
+              severity="secondary"
+              [outlined]="true"
+              (onClick)="resetSearch()"
+            />
           </div>
         } @else {
           <app-table
@@ -300,7 +294,7 @@
               <div class="flex flex-col gap-0.5">
                 <span class="font-medium text-color">#{{ row.positionCode }}</span>
                 <span class="text-xs text-muted-color">
-                  {{ row.zoneCode }} / {{ row.rowCode }}
+                  {{ row.zoneName }} / {{ row.rowName }}
                 </span>
               </div>
             </ng-template>
@@ -311,10 +305,9 @@
               let-row="row"
             >
               <div class="flex flex-col gap-0.5">
-                <span class="text-color">{{ row.varietyName }}</span>
-                @if (row.varietyCode) {
-                  <span class="text-xs text-muted-color">{{ row.varietyCode }}</span>
-                }
+                <span class="text-color">{{
+                  row.varietyName || ('Not available' | translate)
+                }}</span>
               </div>
             </ng-template>
 

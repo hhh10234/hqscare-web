@@ -139,7 +139,6 @@
   >
     <ng-template pTemplate="header">
       <tr>
-        <th style="width: 20%">{{ 'Row Code' | translate }}</th>
         <th style="width: 30%">{{ 'Row Name' | translate }}</th>
         <th style="width: 20%">{{ 'Length' | translate }}</th>
         <th style="width: 15%">{{ 'Plants' | translate }}</th>
@@ -155,7 +154,6 @@
         (click)="onRowSelect(row)"
         data-testid="row-table-row"
       >
-        <td class="font-mono font-medium">{{ row.rowCode }}</td>
         <td>{{ row.rowName }}</td>
         <td>{{ getRowLengthMeters(row) | number: '1.1-2' }} m</td>
         <td>{{ row.treeCount ?? 0 }}</td>

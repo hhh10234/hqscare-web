@@ -73,7 +73,6 @@ describe('OrchardZoneCoordinator', () => {
   const mockZoneA: ZoneDto = {
     id: zoneIdA,
     orchardId: validOrchardId,
-    zoneCode: 'ZN-01',
     zoneName: 'Khu A',
     zonePolygon: {
       type: 'Polygon',
@@ -85,7 +84,6 @@ describe('OrchardZoneCoordinator', () => {
   const mockZoneB: ZoneDto = {
     id: zoneIdB,
     orchardId: validOrchardId,
-    zoneCode: 'ZN-02',
     zoneName: 'Khu B',
     zonePolygon: {
       type: 'Polygon',
@@ -371,7 +369,6 @@ describe('OrchardZoneCoordinator', () => {
       expect(coordinator.selectedZone()).toBeNull(); // detail pending
       expect(coordinator.detailLoading()).toBe(true);
       expect(coordinator.rowVersion()).toBeUndefined();
-      expect(coordinator.zoneCode()).toBe('ZN-01');
 
       const req = httpTesting.expectOne(`/api/orchards/${validOrchardId}/zones/${zoneIdA}`);
       expect(req.request.method).toBe('GET');
@@ -480,7 +477,6 @@ describe('OrchardZoneCoordinator', () => {
       expect(coordinator.selectedZone()).toBeNull();
       expect(coordinator.rowVersion()).toBeUndefined();
       expect(coordinator.mode()).toBe('VIEW');
-      expect(coordinator.zoneCode()).toBe('');
       expect(coordinator.draftZoneName()).toBe('');
     });
 
@@ -518,7 +514,6 @@ describe('OrchardZoneCoordinator', () => {
       expect(started).toBe(true);
       expect(coordinator.mode()).toBe('CREATE');
       expect(coordinator.isEditing()).toBe(true);
-      expect(coordinator.zoneCode()).toBe(''); // BE auto-generated, empty in create
       expect(coordinator.rowVersion()).toBeUndefined();
       expect(coordinator.isDirty()).toBe(false);
 
@@ -585,7 +580,6 @@ describe('OrchardZoneCoordinator', () => {
       expect(coordinator.mode()).toBe('EDIT');
       expect(coordinator.isEditing()).toBe(true);
       expect(coordinator.isDirty()).toBe(false);
-      expect(coordinator.zoneCode()).toBe('ZN-01');
       expect(coordinator.rowVersion()).toBe('TOKEN_ZONE_A=');
 
       // Modifying name makes it dirty
@@ -1074,7 +1068,6 @@ describe('OrchardZoneCoordinator', () => {
       const createdZoneC: ZoneDto = {
         id: 'zoneIdC',
         orchardId: validOrchardId,
-        zoneCode: 'ZN-03',
         zoneName: 'Khu C Mới',
         zonePolygon: {
           type: 'Polygon',
@@ -1113,7 +1106,6 @@ describe('OrchardZoneCoordinator', () => {
       const createdZoneC: ZoneDto = {
         id: 'zoneIdC',
         orchardId: validOrchardId,
-        zoneCode: 'ZN-03',
         zoneName: 'Khu C Retry',
         zonePolygon: { type: 'Polygon', coordinates: canonicalHoleCoords },
         rowVersion: 'TOKEN_ZONE_C=',
@@ -1464,7 +1456,7 @@ describe('OrchardZoneCoordinator', () => {
       await p;
     });
 
-    it('should handle CREATE UNKNOWN with ambiguous candidate matches (>= 2)', async () => {
+    it('lists multiple observed zones without adopting one', async () => {
       coordinator.startCreate();
       coordinator.updateZoneName('Khu Ambiguous');
       coordinator.updateCoordinates(canonicalHoleCoords);
@@ -1497,17 +1489,24 @@ describe('OrchardZoneCoordinator', () => {
 
       await recPromise;
       expect(coordinator.mode()).toBe('CREATE');
-      expect(coordinator.isReconcileAmbiguous()).toBe(true);
+      expect(coordinator.createObservation()?.candidates.map(({ id }) => id)).toEqual([
+        zoneIdA,
+        zoneIdB,
+        'c1',
+        'c2',
+      ]);
+      expect(coordinator.createObservation()?.detail).toBeNull();
+      httpTesting.expectNone(`/api/orchards/${validOrchardId}/zones/c1`);
+      httpTesting.expectNone(`/api/orchards/${validOrchardId}/zones/c2`);
+      expect(coordinator.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
       expect(coordinator.selectedZoneId()).toBeNull();
       expect(coordinator.draftZoneName()).toBe('Khu Ambiguous');
 
-      // Discard ambiguous via cancelEditing
-      coordinator.cancelEditing();
-      expect(coordinator.isReconcileAmbiguous()).toBe(false);
-      expect(coordinator.mode()).toBe('VIEW');
+      expect(await coordinator.save()).toBe(false);
+      httpTesting.expectNone({ method: 'POST' });
     });
 
-    it('should handle CREATE UNKNOWN with absent candidate (0 matches)', async () => {
+    it('treats an empty collection as an observation, not as proof of absence', async () => {
       coordinator.startCreate();
       coordinator.updateZoneName('Khu Absent');
       coordinator.updateCoordinates(canonicalHoleCoords);
@@ -1519,55 +1518,70 @@ describe('OrchardZoneCoordinator', () => {
       await savePromise;
 
       const recPromise = coordinator.reconcile();
-      httpTesting
-        .expectOne(`/api/orchards/${validOrchardId}/zones/all`)
-        .flush({ items: [mockZoneA, mockZoneB] });
+      httpTesting.expectOne(`/api/orchards/${validOrchardId}/zones/all`).flush({ items: [] });
       await recPromise;
 
       expect(coordinator.mode()).toBe('CREATE');
-      expect(coordinator.isReconcileAmbiguous()).toBe(false);
+      expect(coordinator.createObservation()).toEqual({ candidates: [], detail: null });
+      expect(coordinator.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+      expect(await coordinator.save()).toBe(false);
+      httpTesting.expectNone({ method: 'POST' });
       expect(coordinator.draftZoneName()).toBe('Khu Absent');
       expect(coordinator.selectedZoneId()).toBeNull();
     });
 
-    it('should handle CREATE UNKNOWN with 1 candidate and matching authoritative detail', async () => {
+    it('reads a matching singleton only after selection and keeps the CREATE draft locked', async () => {
       coordinator.startCreate();
       coordinator.updateZoneName('Khu Single Match');
       coordinator.updateCoordinates(canonicalHoleCoords);
 
       const savePromise = coordinator.save();
-      httpTesting
-        .expectOne(`/api/orchards/${validOrchardId}/zones`)
-        .error(new ProgressEvent('error'), { status: 0, statusText: 'Network Error' });
+      const create = httpTesting.expectOne({
+        url: `/api/orchards/${validOrchardId}/zones`,
+        method: 'POST',
+      });
+      expect(create.request.body).toEqual({
+        zoneName: 'Khu Single Match',
+        zonePolygon: { type: 'Polygon', coordinates: canonicalHoleCoords },
+      });
+      create.error(new ProgressEvent('error'));
       await savePromise;
 
       const recPromise = coordinator.reconcile();
       const cand: ZoneDto = {
         id: 'zone-cand-1',
         orchardId: validOrchardId,
-        zoneCode: 'ZN-CAND',
         zoneName: 'Khu Single Match',
         zonePolygon: { type: 'Polygon', coordinates: canonicalHoleCoords },
         rowVersion: 'V_CAND=',
       };
-      httpTesting
-        .expectOne(`/api/orchards/${validOrchardId}/zones/all`)
-        .flush({ items: [mockZoneA, mockZoneB, cand] });
+      httpTesting.expectOne(`/api/orchards/${validOrchardId}/zones/all`).flush({ items: [cand] });
       await flushMicrotasks();
 
-      // Authoritative detail fetch
-      const reqDetail = httpTesting.expectOne(`/api/orchards/${validOrchardId}/zones/zone-cand-1`);
-      reqDetail.flush(cand);
+      const detailUrl = `/api/orchards/${validOrchardId}/zones/zone-cand-1`;
+      httpTesting.expectNone(detailUrl);
       await recPromise;
+      expect(coordinator.createObservation()?.candidates).toEqual([
+        { id: 'zone-cand-1', name: 'Khu Single Match' },
+      ]);
+      expect(coordinator.createObservation()?.detail).toBeNull();
 
-      expect(coordinator.mode()).toBe('VIEW');
-      expect(coordinator.selectedZoneId()).toBe('zone-cand-1');
-      expect(coordinator.selectedZone()?.id).toBe('zone-cand-1');
-      expect(coordinator.rowVersion()).toBe('V_CAND=');
-      expect(coordinator.hasPendingRecovery()).toBe(false);
+      const detailPromise = coordinator.observeCreateCandidate('zone-cand-1');
+      httpTesting.expectOne({ url: detailUrl, method: 'GET' }).flush(cand);
+      expect(await detailPromise).toBe(true);
+      expect(coordinator.createObservation()?.detail).toEqual(cand);
+      expect(coordinator.mode()).toBe('CREATE');
+      expect(coordinator.selectedZoneId()).toBeNull();
+      expect(coordinator.selectedZone()).toBeNull();
+      expect(coordinator.rowVersion()).toBeUndefined();
+      expect(coordinator.draftZoneName()).toBe('Khu Single Match');
+      expect(coordinator.draftCoordinates()).toEqual(canonicalHoleCoords);
+      expect(coordinator.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+      expect(await coordinator.save()).toBe(false);
+      httpTesting.expectNone({ method: 'POST' });
     });
 
-    it('should handle CREATE UNKNOWN with 1 candidate and differing detail by setting recoveryRecord', async () => {
+    it('keeps a renamed observed detail separate from the CREATE draft', async () => {
       coordinator.startCreate();
       coordinator.updateZoneName('Khu Single Match');
       coordinator.updateCoordinates(canonicalHoleCoords);
@@ -1591,13 +1605,14 @@ describe('OrchardZoneCoordinator', () => {
         .flush({ items: [mockZoneA, mockZoneB, cand] });
       await flushMicrotasks();
 
-      // Detail has changed name on server
+      await recPromise;
+      const detailPromise = coordinator.observeCreateCandidate('zone-cand-1');
       const reqDetail = httpTesting.expectOne(`/api/orchards/${validOrchardId}/zones/zone-cand-1`);
       reqDetail.flush({ ...cand, zoneName: 'Khu Server Altered' });
-      await recPromise;
-
+      expect(await detailPromise).toBe(true);
+      expect(coordinator.createObservation()?.detail?.zoneName).toBe('Khu Server Altered');
       expect(coordinator.mode()).toBe('CREATE');
-      expect(coordinator.hasPendingRecovery()).toBe(true);
+      expect(coordinator.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
       expect(coordinator.draftZoneName()).toBe('Khu Single Match');
     });
 
@@ -1619,6 +1634,13 @@ describe('OrchardZoneCoordinator', () => {
       httpTesting
         .expectOne(`/api/orchards/${validOrchardId}/zones/all`)
         .flush({ items: [mockZoneB] }); // zoneIdA is absent
+      await flushMicrotasks();
+      httpTesting
+        .expectOne({ url: `/api/orchards/${validOrchardId}/zones/${zoneIdA}`, method: 'GET' })
+        .flush(
+          { status: 404, errorCode: 'Zone.NotFound' },
+          { status: 404, statusText: 'Not Found' },
+        );
       await recPromise;
 
       expect(coordinator.mode()).toBe('VIEW');
@@ -1678,6 +1700,13 @@ describe('OrchardZoneCoordinator', () => {
       httpTesting
         .expectOne(`/api/orchards/${validOrchardId}/zones/all`)
         .flush({ items: [mockZoneB] });
+      await flushMicrotasks();
+      httpTesting
+        .expectOne({ url: `/api/orchards/${validOrchardId}/zones/${zoneIdA}`, method: 'GET' })
+        .flush(
+          { status: 404, errorCode: 'Zone.NotFound' },
+          { status: 404, statusText: 'Not Found' },
+        );
       await recPromise;
 
       expect(coordinator.mode()).toBe('VIEW');
@@ -1737,7 +1766,7 @@ describe('OrchardZoneCoordinator', () => {
       await recPromise;
 
       expect(coordinator.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
-      expect(coordinator.allZonesError()).toBe('Failed to load zones');
+      expect(coordinator.createObservation()?.error).toBe('Failed to load zones');
     });
   });
 
@@ -1748,7 +1777,7 @@ describe('OrchardZoneCoordinator', () => {
       await p;
     });
 
-    it('should recover CREATE detail failure via retryReconcileDetail with exactly 0 GET all and 0 mutations', async () => {
+    it('retries an observed CREATE detail by ID without a list refresh or mutation', async () => {
       coordinator.startCreate();
       coordinator.updateZoneName('Khu Candidate Rec');
       coordinator.updateCoordinates(canonicalHoleCoords);
@@ -1772,36 +1801,35 @@ describe('OrchardZoneCoordinator', () => {
         .flush({ items: [mockZoneA, mockZoneB, cand] });
       await flushMicrotasks();
 
-      // First detail GET fails
-      httpTesting
-        .expectOne(`/api/orchards/${validOrchardId}/zones/zone-cand-rec`)
-        .flush({ title: 'Detail error' }, { status: 500, statusText: 'Server Error' });
       await recPromise;
-
-      expect(coordinator.hasPendingRecovery()).toBe(true);
+      const detailUrl = `/api/orchards/${validOrchardId}/zones/zone-cand-rec`;
+      httpTesting.expectNone(detailUrl);
+      const firstRead = coordinator.observeCreateCandidate('zone-cand-rec');
+      httpTesting
+        .expectOne({ url: detailUrl, method: 'GET' })
+        .flush(
+          { status: 404, errorCode: 'Zone.NotFound', traceId: 'trace-observed-zone' },
+          { status: 404, statusText: 'Not Found' },
+        );
+      expect(await firstRead).toBe(false);
+      expect(coordinator.createObservation()).toMatchObject({
+        detail: null,
+        error: 'Failed to load zone detail',
+        traceId: 'trace-observed-zone',
+      });
       expect(coordinator.canSave()).toBe(false);
       expect(coordinator.startCreate()).toBe(false);
       expect(coordinator.startEditing()).toBe(false);
 
-      // Explicit retryReconcileDetail
-      const retryPromise = coordinator.retryReconcileDetail();
-      expect(coordinator.isOperationPending()).toBe(true);
-      expect(coordinator.activeOperationKind()).toBe('RECOVERY_DETAIL');
-
-      const reqDetail = httpTesting.expectOne(
-        `/api/orchards/${validOrchardId}/zones/zone-cand-rec`,
-      );
-      reqDetail.flush({
-        ...cand,
-        zoneCode: 'ZN-CAND-REC',
-      });
-
-      const res = await retryPromise;
-      expect(res).toBe(true);
-      expect(coordinator.hasPendingRecovery()).toBe(false);
-      expect(coordinator.mode()).toBe('VIEW');
-      expect(coordinator.selectedZoneId()).toBe('zone-cand-rec');
-      expect(coordinator.rowVersion()).toBe('V_REC=');
+      const retry = coordinator.observeCreateCandidate('zone-cand-rec');
+      httpTesting.expectOne({ url: detailUrl, method: 'GET' }).flush(cand);
+      expect(await retry).toBe(true);
+      expect(coordinator.createObservation()?.detail).toEqual(cand);
+      expect(coordinator.mode()).toBe('CREATE');
+      expect(coordinator.selectedZoneId()).toBeNull();
+      expect(coordinator.rowVersion()).toBeUndefined();
+      expect(coordinator.draftZoneName()).toBe('Khu Candidate Rec');
+      expect(coordinator.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
 
       // Assert 0 GET all and 0 mutations were dispatched
       httpTesting.expectNone(`/api/orchards/${validOrchardId}/zones/all`);
@@ -1840,14 +1868,22 @@ describe('OrchardZoneCoordinator', () => {
       expect(coordinator.canSave()).toBe(false);
       expect(coordinator.startEditing()).toBe(false);
 
-      // Explicit retry detail failure
+      // A successful HTTP status with the wrong parent cannot resolve the pending update.
       const retryFailP = coordinator.retryReconcileDetail();
       httpTesting
-        .expectOne(`/api/orchards/${validOrchardId}/zones/${zoneIdA}`)
-        .flush({ title: 'Retry Detail error' }, { status: 500, statusText: 'Server Error' });
+        .expectOne({ method: 'GET', url: `/api/orchards/${validOrchardId}/zones/${zoneIdA}` })
+        .flush({
+          ...mockZoneA,
+          orchardId: alternateOrchardId,
+          rowVersion: 'WRONG_PARENT_VERSION=',
+        });
       const failRes = await retryFailP;
 
       expect(failRes).toBe(false);
+      expect(zoneService.selectedZone()).toEqual(mockZoneA);
+      expect(coordinator.selectedZoneId()).toBe(zoneIdA);
+      expect(coordinator.selectedZone()).toEqual(mockZoneA);
+      expect(coordinator.detailError()).toBe('Failed to load zone detail');
       expect(coordinator.hasPendingRecovery()).toBe(true);
       expect(coordinator.draftZoneName()).toBe('Edited Draft Name');
       expect(coordinator.rowVersion()).toBeUndefined();
@@ -1960,32 +1996,33 @@ describe('OrchardZoneCoordinator', () => {
     });
 
     it('should cleanly permit startEditing after detail failure discarded and new create committed', async () => {
-      coordinator.startCreate();
+      const selP = coordinator.selectZone(zoneIdA);
+      httpTesting.expectOne(`/api/orchards/${validOrchardId}/zones/${zoneIdA}`).flush(mockZoneA);
+      await selP;
+
+      coordinator.startEditing();
       coordinator.updateZoneName('Khu Temporary');
-      coordinator.updateCoordinates(canonicalHoleCoords);
 
       const savePromise = coordinator.save();
       httpTesting
-        .expectOne(`/api/orchards/${validOrchardId}/zones`)
+        .expectOne(`/api/orchards/${validOrchardId}/zones/${zoneIdA}`)
         .error(new ProgressEvent('error'), { status: 0, statusText: 'Network Error' });
       await savePromise;
 
       const recPromise = coordinator.reconcile();
       const cand: ZoneDto = {
-        id: 'zone-temporary',
-        orchardId: validOrchardId,
+        ...mockZoneA,
         zoneName: 'Khu Temporary',
-        zonePolygon: { type: 'Polygon', coordinates: canonicalHoleCoords },
         rowVersion: 'V_TEMP=',
       };
       httpTesting
         .expectOne(`/api/orchards/${validOrchardId}/zones/all`)
-        .flush({ items: [mockZoneA, mockZoneB, cand] });
+        .flush({ items: [cand, mockZoneB] });
       await flushMicrotasks();
 
       // Detail fails
       httpTesting
-        .expectOne(`/api/orchards/${validOrchardId}/zones/zone-temporary`)
+        .expectOne(`/api/orchards/${validOrchardId}/zones/${zoneIdA}`)
         .flush({ title: 'Detail error' }, { status: 500, statusText: 'Server Error' });
       await recPromise;
 
@@ -2005,7 +2042,6 @@ describe('OrchardZoneCoordinator', () => {
       const freshZone: ZoneDto = {
         id: 'zone-fresh',
         orchardId: validOrchardId,
-        zoneCode: 'ZN-FRESH',
         zoneName: 'Khu Fresh Created',
         zonePolygon: { type: 'Polygon', coordinates: canonicalHoleCoords },
         rowVersion: 'V_FRESH=',
@@ -2028,31 +2064,32 @@ describe('OrchardZoneCoordinator', () => {
     });
 
     it('should permit atomic discard of pending recovery via cancelEditing', async () => {
-      coordinator.startCreate();
+      const selP = coordinator.selectZone(zoneIdA);
+      httpTesting.expectOne(`/api/orchards/${validOrchardId}/zones/${zoneIdA}`).flush(mockZoneA);
+      await selP;
+
+      coordinator.startEditing();
       coordinator.updateZoneName('Khu Candidate Rec');
-      coordinator.updateCoordinates(canonicalHoleCoords);
 
       const savePromise = coordinator.save();
       httpTesting
-        .expectOne(`/api/orchards/${validOrchardId}/zones`)
+        .expectOne(`/api/orchards/${validOrchardId}/zones/${zoneIdA}`)
         .error(new ProgressEvent('error'), { status: 0, statusText: 'Network Error' });
       await savePromise;
 
       const recPromise = coordinator.reconcile();
       const cand: ZoneDto = {
-        id: 'zone-cand-rec',
-        orchardId: validOrchardId,
+        ...mockZoneA,
         zoneName: 'Khu Candidate Rec',
-        zonePolygon: { type: 'Polygon', coordinates: canonicalHoleCoords },
         rowVersion: 'V_REC=',
       };
       httpTesting
         .expectOne(`/api/orchards/${validOrchardId}/zones/all`)
-        .flush({ items: [mockZoneA, mockZoneB, cand] });
+        .flush({ items: [cand, mockZoneB] });
       await flushMicrotasks();
 
       httpTesting
-        .expectOne(`/api/orchards/${validOrchardId}/zones/zone-cand-rec`)
+        .expectOne(`/api/orchards/${validOrchardId}/zones/${zoneIdA}`)
         .flush({ title: 'Detail error' }, { status: 500, statusText: 'Server Error' });
       await recPromise;
 
@@ -2202,13 +2239,16 @@ describe('OrchardZoneCoordinator', () => {
     });
 
     it('should guard operations while reconcile authoritative detail fetch is pending', async () => {
-      coordinator.startCreate();
+      const selP = coordinator.selectZone(zoneIdA);
+      httpTesting.expectOne(`/api/orchards/${validOrchardId}/zones/${zoneIdA}`).flush(mockZoneA);
+      await selP;
+
+      coordinator.startEditing();
       coordinator.updateZoneName('Khu Pending Matrix Detail');
-      coordinator.updateCoordinates(canonicalHoleCoords);
 
       const savePromise = coordinator.save();
       httpTesting
-        .expectOne(`/api/orchards/${validOrchardId}/zones`)
+        .expectOne(`/api/orchards/${validOrchardId}/zones/${zoneIdA}`)
         .error(new ProgressEvent('error'), { status: 0, statusText: 'Network Error' });
       await savePromise;
 
@@ -2216,15 +2256,13 @@ describe('OrchardZoneCoordinator', () => {
 
       const recPromise = coordinator.reconcile();
       const cand: ZoneDto = {
-        id: 'zone-matrix-detail',
-        orchardId: validOrchardId,
+        ...mockZoneA,
         zoneName: 'Khu Pending Matrix Detail',
-        zonePolygon: { type: 'Polygon', coordinates: canonicalHoleCoords },
         rowVersion: 'V_MAT_DET=',
       };
       httpTesting
         .expectOne(`/api/orchards/${validOrchardId}/zones/all`)
-        .flush({ items: [mockZoneA, mockZoneB, cand] });
+        .flush({ items: [cand, mockZoneB] });
       await flushMicrotasks();
 
       // Detail fetch is now pending
@@ -2240,20 +2278,18 @@ describe('OrchardZoneCoordinator', () => {
       expect(coordinator.draftZoneName()).toBe('Khu Pending Matrix Detail');
 
       coordinator.cancelEditing();
-      expect(coordinator.mode()).toBe('CREATE');
+      expect(coordinator.mode()).toBe('EDIT');
 
       const delBlocked = await coordinator.deleteCurrentZone();
       expect(delBlocked).toBe(false);
 
       // Settle detail fetch
-      const reqDetail = httpTesting.expectOne(
-        `/api/orchards/${validOrchardId}/zones/zone-matrix-detail`,
-      );
+      const reqDetail = httpTesting.expectOne(`/api/orchards/${validOrchardId}/zones/${zoneIdA}`);
       reqDetail.flush(cand);
 
       await recPromise;
       expect(coordinator.isOperationPending()).toBe(false);
-      expect(coordinator.selectedZoneId()).toBe('zone-matrix-detail');
+      expect(coordinator.selectedZoneId()).toBe(zoneIdA);
       expect(coordinator.mode()).toBe('VIEW');
     });
 

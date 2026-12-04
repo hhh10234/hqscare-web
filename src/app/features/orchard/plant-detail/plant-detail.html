@@ -108,12 +108,7 @@
             </div>
 
             <h1 class="text-2xl font-bold text-color m-0">
-              {{ current.varietyName }}
-              @if (current.varietyCode) {
-                <span class="text-base font-normal text-muted-color">
-                  ({{ current.varietyCode }})
-                </span>
-              }
+              {{ current.varietyName || ('Not available' | translate) }}
             </h1>
           </div>
 
@@ -333,7 +328,7 @@
                     class="text-primary underline"
                     [routerLink]="[positionBaseRoute, current.location.positionId]"
                   >
-                    {{ current.location.zoneCode }} / {{ current.location.rowCode }} · #{{
+                    {{ current.location.zoneName }} / {{ current.location.rowName }} · #{{
                       current.location.positionCode
                     }}
                   </a>

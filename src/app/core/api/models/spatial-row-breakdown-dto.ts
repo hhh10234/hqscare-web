@@ -7,10 +7,9 @@ export interface SpatialRowBreakdownDto {
   emptyPositions: number;
   locateCriteria: SpatialLocateCriteriaDto;
   occupiedPositions: number;
-  rowCode: string;
   rowId: string;
   rowName: string;
   totalPositions: number;
-  zoneCode: string;
   zoneId: string;
+  zoneName: string;
 }

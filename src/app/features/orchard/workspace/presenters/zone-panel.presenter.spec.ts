@@ -110,7 +110,6 @@ describe('ZonePanelPresenter with Projected Actions', () => {
   const mockZone: ZoneDto = {
     id: 'zone-1',
     orchardId: 'orchard-1',
-    zoneCode: 'Z-01',
     zoneName: 'North Block',
     rowVersion: 'AAAAAAAABBB=',
     zonePolygon: {
@@ -200,14 +199,14 @@ describe('ZonePanelPresenter with Projected Actions', () => {
     expect(hostComponent.deleteEmitted).toBe(true);
   });
 
-  it('should show auto-generated code notice in create mode and emit zoneNameChange on input', () => {
+  it('should omit zone-code-auto-note in create mode and emit zoneNameChange on input', () => {
     hostComponent.isEditing.set(true);
     hostComponent.isCreateMode.set(true);
     hostComponent.draftZoneName.set('Block A');
     hostFixture.detectChanges();
 
     const autoNote = hostFixture.nativeElement.querySelector('[data-testid="zone-code-auto-note"]');
-    expect(autoNote).toBeTruthy();
+    expect(autoNote).toBeNull();
 
     component.onNameChange('Block B');
     expect(hostComponent.zoneNameChangeEvents).toContain('Block B');

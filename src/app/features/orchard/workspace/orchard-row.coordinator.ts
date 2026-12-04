@@ -9,6 +9,7 @@ import {
   LineStringCoordinates,
   Position2D,
   SafeSaveState,
+  isLineStringCoordinates,
   toPosition2D,
 } from '../models/orchard-geo.model';
 import { OrchardContextService } from '../services/orchard-context.service';
@@ -64,7 +65,6 @@ interface ActiveRowOperationToken {
   readonly targetRowId?: string;
   readonly initialRowVersion?: string;
   readonly submittedSnapshot: {
-    readonly rowCode?: string;
     readonly rowName?: string;
     readonly coordinates: LineStringCoordinates;
     readonly rowVersion?: string;
@@ -83,7 +83,6 @@ interface UnknownRowOperation {
   readonly targetRowId?: string;
   readonly initialRowVersion?: string;
   readonly submittedSnapshot: {
-    readonly rowCode?: string;
     readonly rowName?: string;
     readonly coordinates: LineStringCoordinates;
     readonly rowVersion?: string;
@@ -101,7 +100,6 @@ interface ConflictRowOperation {
   readonly targetRowId: string;
   readonly initialRowVersion?: string;
   readonly submittedSnapshot: {
-    readonly rowCode?: string;
     readonly rowName?: string;
     readonly coordinates: LineStringCoordinates;
     readonly rowVersion?: string;
@@ -109,6 +107,9 @@ interface ConflictRowOperation {
 }
 
 export interface RowUnknownObservation {
+  readonly candidates?: readonly { id: string; name: string }[];
+  readonly error?: string;
+  readonly traceId?: string;
   readonly observationId: string;
   readonly rowId?: string;
   readonly candidateRow: PlantingRowDto | null;
@@ -124,6 +125,9 @@ export interface RowConflictObservation {
 }
 
 interface RowUnknownObservationInternal {
+  readonly candidates?: readonly { id: string; name: string }[];
+  readonly error?: string;
+  readonly traceId?: string;
   readonly observationId: string;
   readonly operationId: number;
   readonly kind: 'CREATE' | 'UPDATE' | 'DELETE';
@@ -285,7 +289,6 @@ export class OrchardRowCoordinator implements OnDestroy {
 
   // Draft / Mode state
   private readonly _mode = signal<RowCoordinatorMode>('VIEW');
-  private readonly _formRowCode = signal<string>('');
   private readonly _formRowName = signal<string>('');
   private readonly _draftCoords = signal<LineStringCoordinates>([]);
   private readonly _draftCanonical = signal<CanonicalVertex[]>([]);
@@ -407,9 +410,6 @@ export class OrchardRowCoordinator implements OnDestroy {
     return m === 'CREATE' || m === 'EDIT';
   });
 
-  /** Row code for creation or read-only view in edit */
-  readonly formRowCode = computed<string>(() => (this.isContextValid() ? this._formRowCode() : ''));
-
   /** Row name input in create or edit */
   readonly formRowName = computed<string>(() => (this.isContextValid() ? this._formRowName() : ''));
 
@@ -429,13 +429,16 @@ export class OrchardRowCoordinator implements OnDestroy {
     );
   });
 
-  /** Total calculated length of draft line string in meters derived directly from private signal */
+  /** Length in meters of the saved geometry in VIEW or the working draft when editing. */
   readonly lengthMeters = computed<number>(() => {
     if (!this.isContextValid()) {
       return 0;
     }
-    const coords = this._draftCoords();
-    return coords.length >= 2 ? calculateLineStringLengthMeters(coords) : 0;
+    const coords =
+      this._mode() === 'VIEW'
+        ? this._selectedRowDetail()?.rowLineGeometry?.coordinates
+        : this._draftCoords();
+    return isLineStringCoordinates(coords) ? calculateLineStringLengthMeters(coords) : 0;
   });
 
   /** Whether there are far plant positions warnings */
@@ -542,7 +545,7 @@ export class OrchardRowCoordinator implements OnDestroy {
     }
     const m = this._mode();
     if (m === 'CREATE') {
-      return this._formRowCode().trim().length > 0 && this._formRowName().trim().length > 0;
+      return this._formRowName().trim().length > 0;
     }
     if (m === 'EDIT') {
       const detail = this._selectedRowDetail();
@@ -571,11 +574,7 @@ export class OrchardRowCoordinator implements OnDestroy {
       return false;
     }
     if (m === 'CREATE') {
-      return (
-        this._formRowCode().trim().length > 0 ||
-        this._formRowName().trim().length > 0 ||
-        this._draftCoords().length > 0
-      );
+      return this._formRowName().trim().length > 0 || this._draftCoords().length > 0;
     }
     if (m === 'EDIT') {
       const originalName = (this._selectedRowDetail()?.rowName ?? '').trim();
@@ -842,6 +841,9 @@ export class OrchardRowCoordinator implements OnDestroy {
       observationId: obs.observationId,
       rowId: obs.rowId,
       candidateRow: deepClonePlantingRow(obs.candidateRow),
+      candidates: obs.candidates?.map((candidate) => ({ ...candidate })),
+      error: obs.error,
+      traceId: obs.traceId,
       isAbsent: obs.isAbsent,
       isTruncated: obs.isTruncated,
     };
@@ -1114,7 +1116,6 @@ export class OrchardRowCoordinator implements OnDestroy {
       return false;
     }
 
-    this._formRowCode.set(detail.rowCode ?? '');
     this._formRowName.set(detail.rowName ?? '');
 
     const coords = deepCloneLineString(detail.rowLineGeometry.coordinates);
@@ -1145,28 +1146,9 @@ export class OrchardRowCoordinator implements OnDestroy {
     this._originalSavedBaseline.set(null);
     this._draftCoords.set([]);
     this._draftCanonical.set([]);
-    this._formRowCode.set('');
     this._formRowName.set('');
 
     return true;
-  }
-
-  /**
-   * Sets the row code in CREATE mode.
-   * In EDIT mode, row code is immutable and this setter is a no-op.
-   *
-   * @param {string} code - Target row code.
-   */
-  setFormRowCode(code: string): void {
-    if (
-      !this.isContextValid() ||
-      this._mode() !== 'CREATE' ||
-      this.isSaveLocked() ||
-      this.isOperationPending()
-    ) {
-      return;
-    }
-    this._formRowCode.set(code);
   }
 
   /**
@@ -1514,11 +1496,9 @@ export class OrchardRowCoordinator implements OnDestroy {
     }
 
     if (mode === 'CREATE') {
-      const rowCode = this._formRowCode().trim();
       const rowName = this._formRowName().trim();
       const coordinates = deepCloneLineString(this._draftCoords());
       const body = {
-        rowCode,
         rowName,
         coordinates,
       };
@@ -1535,7 +1515,6 @@ export class OrchardRowCoordinator implements OnDestroy {
         serviceZoneId: zoneId,
         kind: 'MUTATION_CREATE',
         submittedSnapshot: {
-          rowCode,
           rowName,
           coordinates,
         },
@@ -1565,7 +1544,6 @@ export class OrchardRowCoordinator implements OnDestroy {
         this._originalSavedBaseline.set(null);
         this._draftCoords.set([]);
         this._draftCanonical.set([]);
-        this._formRowCode.set('');
         this._formRowName.set('');
         this._undoStack.set([]);
         this._selectedVertexIndex.set(null);
@@ -1641,7 +1619,6 @@ export class OrchardRowCoordinator implements OnDestroy {
         targetRowId: rowId,
         initialRowVersion: rowVersion,
         submittedSnapshot: {
-          rowCode: detail.rowCode,
           rowName,
           coordinates,
           rowVersion,
@@ -1689,7 +1666,6 @@ export class OrchardRowCoordinator implements OnDestroy {
         this._originalSavedBaseline.set(null);
         this._draftCoords.set([]);
         this._draftCanonical.set([]);
-        this._formRowCode.set('');
         this._formRowName.set('');
         this._undoStack.set([]);
         this._selectedVertexIndex.set(null);
@@ -1697,7 +1673,6 @@ export class OrchardRowCoordinator implements OnDestroy {
         const updatedRow: PlantingRowDto = {
           id: res.id,
           zoneId: res.zoneId,
-          rowCode: res.rowCode,
           rowName: res.rowName,
           rowLineGeometry: res.rowLineGeometry,
           rowVersion: res.rowVersion,
@@ -1794,7 +1769,6 @@ export class OrchardRowCoordinator implements OnDestroy {
       targetRowId: rowId,
       initialRowVersion: rowVersion,
       submittedSnapshot: {
-        rowCode: detail.rowCode,
         rowName: detail.rowName,
         coordinates: deepCloneLineString(detail.rowLineGeometry?.coordinates ?? []),
         rowVersion,
@@ -1930,7 +1904,6 @@ export class OrchardRowCoordinator implements OnDestroy {
       targetRowId: op.targetRowId,
       initialRowVersion: op.initialRowVersion,
       submittedSnapshot: {
-        rowCode: op.submittedSnapshot.rowCode,
         rowName: op.submittedSnapshot.rowName,
         coordinates: deepCloneLineString(op.submittedSnapshot.coordinates),
         rowVersion: op.submittedSnapshot.rowVersion,
@@ -1941,109 +1914,28 @@ export class OrchardRowCoordinator implements OnDestroy {
 
     try {
       if (op.kind === 'CREATE') {
-        let candidateSummary: PlantingRowDto | null = null;
-        let matchCount = 0;
-        const targetCode = op.submittedSnapshot.rowCode?.toLowerCase();
+        const candidates = new Map<string, { id: string; name: string }>();
         let isTruncated = false;
-        let totalPages = 0;
-
         for (let page = 0; page < 5; page++) {
-          const loadPromise = this.rowService.loadRows(op.orchardId, op.zoneId, page, 50, op.epoch);
-          const capturedServiceGen = this.rowService.getContextGeneration();
-          const capturedServiceOrchardId = this.rowService.currentOrchardId();
-          const capturedServiceZoneId = this.rowService.selectedZoneId();
-
-          let pageRes;
-          try {
-            pageRes = await loadPromise;
-          } catch {
-            return false;
-          }
-
-          if (
-            !this.canPublishOperation(token) ||
-            this.rowService.getContextGeneration() !== capturedServiceGen ||
-            this.rowService.currentOrchardId() !== capturedServiceOrchardId ||
-            this.rowService.selectedZoneId() !== capturedServiceZoneId
-          ) {
-            return false;
-          }
-
-          const items = pageRes.items ?? [];
-          totalPages = pageRes.metadata?.totalPages ?? 0;
-
-          if (totalPages > 5) {
-            isTruncated = true;
-          }
-
-          if (items.length === 0 && page < totalPages) {
-            isTruncated = true;
-            break;
-          }
-
+          const result = await this.rowService.loadRows(
+            op.orchardId,
+            op.zoneId,
+            page,
+            50,
+            op.epoch,
+            true,
+          );
+          if (!this.canPublishOperation(token)) return false;
+          const items = result.items ?? [];
+          const totalPages = result.metadata?.totalPages ?? 0;
+          isTruncated = totalPages > 5 || (items.length === 0 && page + 1 < totalPages);
           for (const item of items) {
-            if (item.rowCode?.toLowerCase() === targetCode) {
-              candidateSummary = item;
-              matchCount++;
+            if (item.id && item.zoneId === op.zoneId) {
+              candidates.set(item.id, { id: item.id, name: item.rowName?.trim() ?? '' });
             }
           }
-
-          if (page + 1 >= totalPages || items.length === 0) {
-            break;
-          }
+          if (page + 1 >= totalPages || items.length === 0) break;
         }
-
-        if (
-          isTruncated ||
-          totalPages > 5 ||
-          matchCount !== 1 ||
-          !candidateSummary ||
-          !candidateSummary.id
-        ) {
-          return false;
-        }
-
-        const detailPromise = this.rowService.loadRowDetail(
-          op.orchardId,
-          op.zoneId,
-          candidateSummary.id,
-          { applySelection: false, expectedEpoch: op.epoch },
-        );
-        const capturedDetailServiceGen = this.rowService.getContextGeneration();
-        const capturedDetailServiceOrchardId = this.rowService.currentOrchardId();
-        const capturedDetailServiceZoneId = this.rowService.selectedZoneId();
-
-        let candidateDetail;
-        try {
-          candidateDetail = await detailPromise;
-        } catch {
-          return false;
-        }
-
-        if (
-          !this.canPublishOperation(token) ||
-          this.rowService.getContextGeneration() !== capturedDetailServiceGen ||
-          this.rowService.currentOrchardId() !== capturedDetailServiceOrchardId ||
-          this.rowService.selectedZoneId() !== capturedDetailServiceZoneId
-        ) {
-          return false;
-        }
-
-        const candidateCoords = candidateDetail?.rowLineGeometry?.coordinates;
-        if (
-          !candidateDetail ||
-          !candidateDetail.id ||
-          !candidateDetail.rowVersion ||
-          !candidateCoords ||
-          !isStructurallyValidLineString(candidateCoords) ||
-          candidateDetail.zoneId !== op.zoneId ||
-          candidateDetail.rowCode !== op.submittedSnapshot.rowCode ||
-          candidateDetail.rowName !== op.submittedSnapshot.rowName ||
-          !areLineStringsEqual(candidateCoords, op.submittedSnapshot.coordinates)
-        ) {
-          return false;
-        }
-
         this._unknownObservation.set({
           observationId: `obs-unknown-${++this._observationIdCounter}`,
           operationId: op.operationId,
@@ -2052,13 +1944,14 @@ export class OrchardRowCoordinator implements OnDestroy {
           zoneId: op.zoneId,
           epoch: op.epoch,
           contextGen: op.contextGen,
-          serviceGen: capturedDetailServiceGen,
-          serviceOrchardId: capturedDetailServiceOrchardId ?? op.orchardId,
-          serviceZoneId: capturedDetailServiceZoneId ?? op.zoneId,
+          serviceGen: token.serviceGen,
+          serviceOrchardId: token.serviceOrchardId,
+          serviceZoneId: token.serviceZoneId,
           readGen: token.localRequestGen,
-          rowId: candidateDetail.id,
-          candidateRow: deepClonePlantingRow(candidateDetail),
+          candidates: [...candidates.values()],
+          candidateRow: null,
           isAbsent: false,
+          isTruncated,
         });
         return true;
       }
@@ -2145,10 +2038,102 @@ export class OrchardRowCoordinator implements OnDestroy {
       }
 
       return false;
+    } catch (err: unknown) {
+      if (op.kind === 'CREATE' && this.canPublishOperation(token)) {
+        this._unknownObservation.set({
+          observationId: `obs-unknown-${++this._observationIdCounter}`,
+          operationId: op.operationId,
+          kind: 'CREATE',
+          orchardId: op.orchardId,
+          zoneId: op.zoneId,
+          epoch: op.epoch,
+          contextGen: op.contextGen,
+          serviceGen: token.serviceGen,
+          serviceOrchardId: token.serviceOrchardId,
+          serviceZoneId: token.serviceZoneId,
+          readGen: token.localRequestGen,
+          candidates: [],
+          candidateRow: null,
+          isAbsent: false,
+          error: 'Failed to load rows',
+          traceId: parseOrchardError(err).traceId,
+        });
+      }
+      return false;
     } finally {
       if (this._activeOperation()?.id === token.id) {
         this._activeOperation.set(null);
       }
+    }
+  }
+
+  /**
+   * Reads a row explicitly chosen from the CREATE observations without changing the draft.
+   * @param rowId - Row identifier from the current observed collection.
+   * @returns Whether the detail was published to the observation panel.
+   */
+  async observeCreateCandidate(rowId: string): Promise<boolean> {
+    const op = this._unknownOperation();
+    const obs = this._unknownObservation();
+    if (
+      op?.kind !== 'CREATE' ||
+      obs?.kind !== 'CREATE' ||
+      obs.operationId !== op.operationId ||
+      !this.isContextValid() ||
+      this.isOperationPending() ||
+      this.saveState() !== 'UNKNOWN_OUTCOME_LOCKED' ||
+      !obs.candidates?.some((candidate) => candidate.id === rowId)
+    )
+      return false;
+
+    const token: ActiveRowOperationToken = {
+      id: ++this._operationIdCounter,
+      orchardId: op.orchardId,
+      zoneId: op.zoneId,
+      epoch: op.epoch,
+      contextGen: op.contextGen,
+      localRequestGen: obs.readGen,
+      serviceGen: obs.serviceGen,
+      serviceOrchardId: obs.serviceOrchardId ?? op.orchardId,
+      serviceZoneId: obs.serviceZoneId ?? op.zoneId,
+      kind: 'RECONCILE',
+      submittedSnapshot: op.submittedSnapshot,
+    };
+    this._activeOperation.set(token);
+    try {
+      if (!this.canPublishOperation(token)) return false;
+      this._unknownObservation.set({
+        ...obs,
+        candidateRow: null,
+        error: undefined,
+        traceId: undefined,
+      });
+      const detail = await this.rowService.loadRowDetail(op.orchardId, op.zoneId, rowId, {
+        applySelection: false,
+        expectedEpoch: op.epoch,
+      });
+      if (!this.canPublishOperation(token) || detail.id !== rowId || detail.zoneId !== op.zoneId) {
+        return false;
+      }
+      this._unknownObservation.set({
+        ...obs,
+        candidateRow: deepClonePlantingRow(detail),
+        error: undefined,
+        traceId: undefined,
+      });
+      return true;
+    } catch (err: unknown) {
+      if (this.canPublishOperation(token)) {
+        this._unknownObservation.set({
+          ...obs,
+          candidateRow: null,
+          error: 'Failed to load row detail',
+          traceId: parseOrchardError(err).traceId,
+        });
+      }
+      return false;
+    } finally {
+      if (this._activeOperation()?.id === token.id) this._activeOperation.set(null);
     }
   }
 
@@ -2169,7 +2154,6 @@ export class OrchardRowCoordinator implements OnDestroy {
     }
 
     const snap = op.submittedSnapshot;
-    this._formRowCode.set(snap.rowCode ?? '');
     this._formRowName.set(snap.rowName ?? '');
     const coords = deepCloneLineString(snap.coordinates);
     this._draftCoords.set(coords);
@@ -2197,6 +2181,7 @@ export class OrchardRowCoordinator implements OnDestroy {
     if (
       !obs ||
       !op ||
+      op.kind === 'CREATE' ||
       !this.isObservationFreshAndOwned(obs, op, 'UNKNOWN_OUTCOME_LOCKED', observationId)
     ) {
       return false;
@@ -2219,7 +2204,6 @@ export class OrchardRowCoordinator implements OnDestroy {
     this._originalSavedBaseline.set(null);
     this._draftCoords.set([]);
     this._draftCanonical.set([]);
-    this._formRowCode.set('');
     this._formRowName.set('');
     this._undoStack.set([]);
     this._selectedVertexIndex.set(null);
@@ -2244,7 +2228,6 @@ export class OrchardRowCoordinator implements OnDestroy {
 
     this._draftCoords.set([]);
     this._draftCanonical.set([]);
-    this._formRowCode.set('');
     this._formRowName.set('');
     this._undoStack.set([]);
     this._selectedVertexIndex.set(null);
@@ -2298,7 +2281,6 @@ export class OrchardRowCoordinator implements OnDestroy {
       targetRowId: op.targetRowId,
       initialRowVersion: op.initialRowVersion,
       submittedSnapshot: {
-        rowCode: op.submittedSnapshot.rowCode,
         rowName: op.submittedSnapshot.rowName,
         coordinates: deepCloneLineString(op.submittedSnapshot.coordinates),
         rowVersion: op.submittedSnapshot.rowVersion,
@@ -2453,7 +2435,6 @@ export class OrchardRowCoordinator implements OnDestroy {
     this._originalSavedBaseline.set(null);
     this._draftCoords.set([]);
     this._draftCanonical.set([]);
-    this._formRowCode.set('');
     this._formRowName.set('');
     this._undoStack.set([]);
     this._selectedVertexIndex.set(null);
@@ -2665,7 +2646,6 @@ export class OrchardRowCoordinator implements OnDestroy {
       targetRowId: token.targetRowId,
       initialRowVersion: token.initialRowVersion,
       submittedSnapshot: {
-        rowCode: token.submittedSnapshot.rowCode,
         rowName: token.submittedSnapshot.rowName,
         coordinates: deepCloneLineString(token.submittedSnapshot.coordinates),
         rowVersion: token.submittedSnapshot.rowVersion,
@@ -2696,7 +2676,6 @@ export class OrchardRowCoordinator implements OnDestroy {
           targetRowId: token.targetRowId ?? '',
           initialRowVersion: token.initialRowVersion,
           submittedSnapshot: {
-            rowCode: token.submittedSnapshot.rowCode,
             rowName: token.submittedSnapshot.rowName,
             coordinates: deepCloneLineString(token.submittedSnapshot.coordinates),
             rowVersion: token.submittedSnapshot.rowVersion,
@@ -3009,7 +2988,6 @@ export class OrchardRowCoordinator implements OnDestroy {
     this._detailError.set(null);
 
     this._mode.set('VIEW');
-    this._formRowCode.set('');
     this._formRowName.set('');
     this._draftCoords.set([]);
     this._draftCanonical.set([]);

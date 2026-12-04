@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { provideTranslateService } from '@ngx-translate/core';
+import { provideMissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
+import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { RowPanelPresenter } from './row-panel.presenter';
 import { PlantingRowDto } from '@api/models/planting-row-dto';
 
@@ -11,7 +12,6 @@ describe('RowPanelPresenter', () => {
   const mockRow: PlantingRowDto = {
     id: 'row-1',
     zoneId: 'zone-1',
-    rowCode: 'ROW-01',
     rowName: 'North Line A',
     rowVersion: 'AAAAAAAACCC=',
     rowLineGeometry: {
@@ -26,7 +26,11 @@ describe('RowPanelPresenter', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [RowPanelPresenter],
-      providers: [provideTranslateService()],
+      providers: [
+        provideTranslateService({
+          missingTranslationHandler: provideMissingTranslationHandler(AppMissingTranslationHandler),
+        }),
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(RowPanelPresenter);
@@ -82,45 +86,28 @@ describe('RowPanelPresenter', () => {
     expect(deleteCalled).toBe(true);
   });
 
-  it('should show editable code in create mode and emit rowCodeChange and rowNameChange', () => {
-    let changedCode = '';
-    let changedName = '';
+  it.each([true, false])(
+    'emits the edited name without a code field (create: %s)',
+    async (isCreateMode) => {
+      const nameChange = vi.fn();
+      component.rowNameChange.subscribe(nameChange);
+      fixture.componentRef.setInput('isEditing', true);
+      fixture.componentRef.setInput('isCreateMode', isCreateMode);
+      fixture.componentRef.setInput('draftRowName', 'Block B');
+      fixture.detectChanges();
+      await fixture.whenStable();
 
-    component.rowCodeChange.subscribe((code) => {
-      changedCode = code;
-    });
-    component.rowNameChange.subscribe((name) => {
-      changedName = name;
-    });
-
-    fixture.componentRef.setInput('isEditing', true);
-    fixture.componentRef.setInput('isCreateMode', true);
-    fixture.componentRef.setInput('draftRowCode', 'ROW-02');
-    fixture.componentRef.setInput('draftRowName', 'Block B');
-    fixture.detectChanges();
-
-    const codeInput = fixture.nativeElement.querySelector('[data-testid="row-code-input"]');
-    expect(codeInput).toBeTruthy();
-
-    component.onCodeChange('ROW-03');
-    expect(changedCode).toBe('ROW-03');
-
-    component.onNameChange('Block C');
-    expect(changedName).toBe('Block C');
-  });
-
-  it('should show read-only code in edit mode', () => {
-    fixture.componentRef.setInput('isEditing', true);
-    fixture.componentRef.setInput('isCreateMode', false);
-    fixture.componentRef.setInput('selectedRow', mockRow);
-    fixture.detectChanges();
-
-    const readonlyInput = fixture.nativeElement.querySelector(
-      '[data-testid="row-code-readonly-input"]',
-    );
-    expect(readonlyInput).toBeTruthy();
-    expect(readonlyInput.value).toBe('ROW-01');
-  });
+      const host: HTMLElement = fixture.nativeElement;
+      const nameInput = host.querySelector<HTMLInputElement>('[data-testid="row-name-input"]');
+      expect(nameInput?.value).toBe('Block B');
+      expect(host.querySelector('[data-testid="row-code-input"]')).toBeNull();
+      expect(host.querySelector('[data-testid="row-code-readonly-input"]')).toBeNull();
+      if (!nameInput) throw new Error('Expected the row name input');
+      nameInput.value = 'Block C';
+      nameInput.dispatchEvent(new Event('input'));
+      expect(nameChange).toHaveBeenCalledExactlyOnceWith('Block C');
+    },
+  );
 
   it('should emit undo when undo button is clicked and canUndo is true', () => {
     let undoCalled = false;
@@ -228,7 +215,7 @@ describe('RowPanelPresenter', () => {
     fixture.componentRef.setInput('conflictObservation', {
       observationId: 'obs-conflict-1',
       rowId: 'row-1',
-      latestDetail: { ...mockRow, rowCode: 'ROW-01-SRV', rowVersion: 'AAAAAAAACCC=' },
+      latestDetail: { ...mockRow, rowName: 'Renamed server row', rowVersion: 'AAAAAAAACCC=' },
       isAbsent: false,
     });
     fixture.detectChanges();
@@ -240,7 +227,7 @@ describe('RowPanelPresenter', () => {
       '[data-testid="row-conflict-observed-detail"]',
     );
     expect(detailEl).toBeTruthy();
-    expect(detailEl.textContent).toContain('ROW-01-SRV');
+    expect(detailEl.textContent).toContain('Renamed server row');
 
     const confirmBtn = fixture.nativeElement.querySelector(
       '[data-testid="row-confirm-conflict-draft-btn"]',
@@ -309,13 +296,11 @@ describe('RowPanelPresenter', () => {
     fixture.componentRef.setInput('unknownObservation', {
       observationId: 'obs-unknown-1',
       rowId: 'row-1',
-      targetRowCode: 'ROW-01',
       targetRowName: 'North Line A',
       observedAtEpoch: 1,
       candidateRow: {
         id: 'row-1',
         zoneId: 'zone-1',
-        rowCode: 'ROW-01-CANDIDATE',
         rowName: 'Candidate Line',
         rowVersion: 'VER-999',
       },
@@ -331,7 +316,7 @@ describe('RowPanelPresenter', () => {
       '[data-testid="row-unknown-candidate"]',
     );
     expect(candidateEl).toBeTruthy();
-    expect(candidateEl.textContent).toContain('ROW-01-CANDIDATE');
+    expect(candidateEl.textContent).toContain('Candidate Line');
     expect(candidateEl.textContent).toContain('VER-999');
 
     const discardLocalDraftBtn = fixture.nativeElement.querySelector(
@@ -351,9 +336,7 @@ describe('RowPanelPresenter', () => {
     fixture.componentRef.setInput('unknownObservation', {
       observationId: 'obs-unknown-trunc',
       rowId: 'row-1',
-      targetRowCode: 'ROW-01',
-      targetRowName: 'North Line A',
-      observedAtEpoch: 1,
+      candidateRow: null,
       isAbsent: false,
       isTruncated: true,
     });
@@ -369,6 +352,39 @@ describe('RowPanelPresenter', () => {
     );
     expect(acceptBtn).toBeTruthy();
     expect(acceptBtn.disabled).toBe(true);
+  });
+
+  it('emits the clicked candidate ID but blocks accepting a CREATE observation', () => {
+    const observe = vi.fn();
+    const accept = vi.fn();
+    component.observeCandidate.subscribe(observe);
+    component.acceptObservedState.subscribe(accept);
+    fixture.componentRef.setInput('isCreateMode', true);
+    fixture.componentRef.setInput('saveState', 'UNKNOWN_OUTCOME_LOCKED');
+    fixture.componentRef.setInput('unknownObservation', {
+      observationId: 'obs-create',
+      candidates: [{ id: 'row-1', name: 'North Line A' }],
+      candidateRow: null,
+      isAbsent: false,
+      isTruncated: false,
+    });
+    fixture.detectChanges();
+
+    const host: HTMLElement = fixture.nativeElement;
+    const notice = host.querySelector('[data-testid="row-unknown-notice"]');
+    const choices = Array.from(notice?.querySelectorAll('button') ?? []);
+    const candidate = choices.find((button) => button.textContent.trim() === 'North Line A');
+    expect(candidate).toBeDefined();
+    expect(observe).not.toHaveBeenCalled();
+    candidate?.click();
+    expect(observe).toHaveBeenCalledExactlyOnceWith('row-1');
+
+    const acceptButton = host.querySelector<HTMLButtonElement>(
+      '[data-testid="row-accept-observed-state-btn"]',
+    );
+    expect(acceptButton?.disabled).toBe(true);
+    component.onAcceptObservedState();
+    expect(accept).not.toHaveBeenCalled();
   });
 
   it('should render finish drawing button in create mode and emit finishDraw', () => {
@@ -392,47 +408,33 @@ describe('RowPanelPresenter', () => {
     expect(finishCalled).toBe(true);
   });
 
-  it('should render vertex selector chips, select vertices, and synchronize manual coordinates', () => {
-    let selectedIdx: number | null = -1;
-    component.selectVertex.subscribe((idx) => {
-      selectedIdx = idx;
-    });
-
+  it('selects indexed vertices while keeping coordinate values and inputs out of the panel', () => {
+    const selected: (number | null)[] = [];
+    component.selectVertex.subscribe((index) => selected.push(index));
+    const host: HTMLElement = fixture.nativeElement;
     fixture.componentRef.setInput('isEditing', true);
+    fixture.componentRef.setInput('isCreateMode', true);
     fixture.componentRef.setInput('canonicalVertices', [
-      { id: 'v1', lon: 106.0, lat: 10.0 },
-      { id: 'v2', lon: 106.1, lat: 10.1 },
+      { id: 'v1', lon: 106.123456, lat: 10.654321 },
+      { id: 'v2', lon: 106.234567, lat: 10.765432 },
     ]);
-    fixture.componentRef.setInput('selectedVertexIndex', null);
     fixture.detectChanges();
-
-    const chipsBar = fixture.nativeElement.querySelector('[data-testid="row-vertex-chips"]');
-    expect(chipsBar).toBeTruthy();
-
-    // Select vertex #1 (index 0)
-    component.onSelectVertex(0);
-    expect(selectedIdx).toBe(0);
-    expect(component.manualLon()).toBe(106.0);
-    expect(component.manualLat()).toBe(10.0);
-
-    // Select new vertex (null)
-    component.onSelectVertex(null);
-    expect(selectedIdx).toBeNull();
-    expect(component.manualLon()).toBeNull();
-    expect(component.manualLat()).toBeNull();
+    const chip = host.querySelector<HTMLButtonElement>('[data-testid="row-select-vertex-0-btn"]');
+    expect(chip?.getAttribute('aria-label')).toContain('#1');
+    chip?.click();
+    expect(selected).toEqual([0]);
+    fixture.componentRef.setInput('selectedVertexIndex', 0);
+    fixture.detectChanges();
+    expect(chip?.getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('input[type="number"]')).toBeNull();
+    expect(host.innerHTML).not.toMatch(/106\.12345|10\.65432/);
+    expect(host.querySelector('[data-testid="row-finish-draw-btn"]')).toBeTruthy();
+    expect(host.querySelector('[data-testid="row-delete-vertex-btn"]')).toBeNull();
   });
 
-  it('should allow manual coordinate entry and vertex deletion', () => {
-    let appliedCoord: { index: number; coordinate: [number, number] } | null = null;
-    let deletedIndex: number | null = null;
-
-    component.applyManualCoordinate.subscribe((evt) => {
-      appliedCoord = evt;
-    });
-    component.deleteManualVertex.subscribe((idx) => {
-      deletedIndex = idx;
-    });
-
+  it('emits the selected index when deleting a vertex with enough positions remaining', () => {
+    const deleted: number[] = [];
+    component.deleteVertex.subscribe((index) => deleted.push(index));
     fixture.componentRef.setInput('isEditing', true);
     fixture.componentRef.setInput('canonicalVertices', [
       { id: 'v1', lon: 106.0, lat: 10.0 },
@@ -441,65 +443,9 @@ describe('RowPanelPresenter', () => {
     ]);
     fixture.componentRef.setInput('selectedVertexIndex', 1);
     fixture.detectChanges();
-
-    component.manualLon.set(106.15);
-    component.manualLat.set(10.15);
-    component.onApplyManualCoordinate();
-
-    expect(appliedCoord).toEqual({
-      index: 1,
-      coordinate: [106.15, 10.15],
-    });
-
-    component.onDeleteSelectedVertex();
-    expect(deletedIndex).toBe(1);
-  });
-
-  it('should preserve manual coordinate buffer when sibling vertices in canonicalVertices change', () => {
-    fixture.componentRef.setInput('isEditing', true);
-    fixture.componentRef.setInput('canonicalVertices', [
-      { id: 'v1', lon: 106.0, lat: 10.0 },
-      { id: 'v2', lon: 106.1, lat: 10.1 },
-    ]);
-    fixture.componentRef.setInput('selectedVertexIndex', 0);
-    fixture.detectChanges();
-
-    // Initial load into buffer from selected vertex 0
-    expect(component.manualLon()).toBe(106.0);
-    expect(component.manualLat()).toBe(10.0);
-
-    // User types new coordinate into the manual inputs for vertex 0
-    component.manualLon.set(107.0);
-    component.manualLat.set(11.0);
-    expect(component.manualLon()).toBe(107.0);
-    expect(component.manualLat()).toBe(11.0);
-
-    // Sibling vertex (index 1) changes coordinates, emitting a new canonicalVertices array
-    fixture.componentRef.setInput('canonicalVertices', [
-      { id: 'v1', lon: 106.0, lat: 10.0 },
-      { id: 'v2', lon: 106.5, lat: 10.5 },
-    ]);
-    fixture.detectChanges();
-
-    // User input in buffer must NOT be wiped
-    expect(component.manualLon()).toBe(107.0);
-    expect(component.manualLat()).toBe(11.0);
-
-    // When vertex 0 itself changes in canonicalVertices (e.g., from map drag or external sync)
-    fixture.componentRef.setInput('canonicalVertices', [
-      { id: 'v1', lon: 106.2, lat: 10.2 },
-      { id: 'v2', lon: 106.5, lat: 10.5 },
-    ]);
-    fixture.detectChanges();
-
-    // Buffer updates to the new canonical coordinate of vertex 0
-    expect(component.manualLon()).toBe(106.2);
-    expect(component.manualLat()).toBe(10.2);
-
-    // When switching selection to vertex 1
-    component.onSelectVertex(1);
-    expect(component.manualLon()).toBe(106.5);
-    expect(component.manualLat()).toBe(10.5);
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelector<HTMLButtonElement>('[data-testid="row-delete-vertex-btn"]')?.click();
+    expect(deleted).toEqual([1]);
   });
 
   it('should reactively transition start create button disabled state and guard onStartCreate across locked -> ready -> locked', () => {
@@ -635,7 +581,7 @@ describe('RowPanelPresenter', () => {
     expect(deleteCount).toBe(1);
   });
 
-  it('AC-W07 touch target regression: should apply min-h-[49px] min-w-[49px] to all presenter interactive buttons across view, edit, manual coords, and recovery states', () => {
+  it('AC-W07 touch target regression: should apply min-h-[49px] min-w-[49px] to all presenter interactive buttons across view, edit, vertex controls, and recovery states', () => {
     // 1. View mode: create button
     fixture.componentRef.setInput('isEditing', false);
     fixture.componentRef.setInput('selectedRow', null);
@@ -662,7 +608,7 @@ describe('RowPanelPresenter', () => {
     expect(deleteBtn.classList.contains('min-h-[49px]')).toBe(true);
     expect(deleteBtn.classList.contains('min-w-[49px]')).toBe(true);
 
-    // 2. Edit mode: cancel, save, undo, finish draw, vertex chips, manual coordinate buttons
+    // 2. Edit mode: cancel, save, undo, finish draw, vertex chips and deletion
     fixture.componentRef.setInput('isEditing', true);
     fixture.componentRef.setInput('isCreateMode', true);
     fixture.componentRef.setInput('canSave', true);
@@ -681,17 +627,11 @@ describe('RowPanelPresenter', () => {
     const finishDrawBtn = fixture.nativeElement.querySelector(
       '[data-testid="row-finish-draw-btn"]',
     );
-    const newVertexBtn = fixture.nativeElement.querySelector(
-      '[data-testid="row-select-vertex-new-btn"]',
-    );
     const vertex0Btn = fixture.nativeElement.querySelector(
       '[data-testid="row-select-vertex-0-btn"]',
     );
     const deleteVertexBtn = fixture.nativeElement.querySelector(
       '[data-testid="row-delete-vertex-btn"]',
-    );
-    const applyCoordBtn = fixture.nativeElement.querySelector(
-      '[data-testid="row-apply-coordinate-btn"]',
     );
 
     expect(cancelBtn).toBeTruthy();
@@ -710,10 +650,6 @@ describe('RowPanelPresenter', () => {
     expect(finishDrawBtn.classList.contains('min-h-[49px]')).toBe(true);
     expect(finishDrawBtn.classList.contains('min-w-[49px]')).toBe(true);
 
-    expect(newVertexBtn).toBeTruthy();
-    expect(newVertexBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(newVertexBtn.classList.contains('min-w-[49px]')).toBe(true);
-
     expect(vertex0Btn).toBeTruthy();
     expect(vertex0Btn.classList.contains('min-h-[49px]')).toBe(true);
     expect(vertex0Btn.classList.contains('min-w-[49px]')).toBe(true);
@@ -721,10 +657,6 @@ describe('RowPanelPresenter', () => {
     expect(deleteVertexBtn).toBeTruthy();
     expect(deleteVertexBtn.classList.contains('min-h-[49px]')).toBe(true);
     expect(deleteVertexBtn.classList.contains('min-w-[49px]')).toBe(true);
-
-    expect(applyCoordBtn).toBeTruthy();
-    expect(applyCoordBtn.classList.contains('min-h-[49px]')).toBe(true);
-    expect(applyCoordBtn.classList.contains('min-w-[49px]')).toBe(true);
 
     // 3. Conflict state buttons (Update context: isEditing=true, isCreateMode=false, isSaving=false)
     fixture.componentRef.setInput('isEditing', true);
@@ -734,7 +666,7 @@ describe('RowPanelPresenter', () => {
     fixture.componentRef.setInput('conflictObservation', {
       observationId: 'obs-conflict-test',
       rowId: 'row-1',
-      latestDetail: { ...mockRow, rowCode: 'ROW-01-SRV', rowVersion: 'AAAAAAAACCC=' },
+      latestDetail: { ...mockRow, rowName: 'Renamed server row', rowVersion: 'AAAAAAAACCC=' },
       isAbsent: false,
     });
     fixture.detectChanges();
@@ -768,13 +700,11 @@ describe('RowPanelPresenter', () => {
     fixture.componentRef.setInput('unknownObservation', {
       observationId: 'obs-unknown-test',
       rowId: 'row-1',
-      targetRowCode: 'ROW-01',
       targetRowName: 'North Line A',
       observedAtEpoch: 1,
       candidateRow: {
         id: 'row-1',
         zoneId: 'zone-1',
-        rowCode: 'ROW-01-CANDIDATE',
         rowName: 'Candidate Line',
         rowVersion: 'VER-999',
       },

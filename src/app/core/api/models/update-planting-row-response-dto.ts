@@ -7,7 +7,6 @@ export interface UpdatePlantingRowResponseDto {
   farPositions?: Array<FarPlantPositionDto>;
   hasFarPositions?: boolean;
   id?: string;
-  rowCode?: string;
   rowLineGeometry?: GeoJsonLineStringDto;
   rowName?: string;
   rowVersion?: string;

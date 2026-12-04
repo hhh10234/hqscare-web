@@ -63,7 +63,6 @@ describe('PlantService', () => {
     sessionEpoch = signal(1);
     contextData = signal<OrchardContextData | null>({
       orchardId: ORCHARD_A,
-      orchardCode: 'ORCH-A',
       orchardName: 'Orchard Alpha',
       hasBoundary: true,
     });
@@ -127,7 +126,6 @@ describe('PlantService', () => {
           items: [
             {
               id: ZONE_ID,
-              zoneCode: 'ZA',
               zoneName: 'Zone Alpha',
               centroid: { latitude: 10, longitude: 106 },
               boundaryPolygon: [],
@@ -142,7 +140,6 @@ describe('PlantService', () => {
           items: [
             {
               id: VARIETY_ID,
-              varietyCode: 'RI6',
               varietyName: 'Ri6 Durian',
               fruitTypeId: 'ft-1',
               fruitTypeName: 'Durian',
@@ -165,7 +162,6 @@ describe('PlantService', () => {
             {
               id: ROW_ID,
               zoneId: ZONE_ID,
-              rowCode: 'R1',
               rowName: 'Row One',
               positionCount: 10,
               isConfigured: true,
@@ -242,10 +238,9 @@ describe('PlantService', () => {
           positionId: POS_ID,
           positionCode: 1,
           varietyId: VARIETY_ID,
-          varietyCode: 'RI6',
           varietyName: 'Ri6 Durian',
-          rowCode: 'R1',
-          zoneCode: 'ZA',
+          rowName: 'Row 1',
+          zoneName: 'Zone A',
           lifecycleStatus: 'Active',
           plantingDate: '2026-11-26',
           statusEffectiveDate: '2026-11-26',
@@ -441,7 +436,6 @@ describe('PlantService', () => {
       items: [
         {
           id: ZONE_ID,
-          zoneCode: 'ZA',
           zoneName: 'Zone Alpha',
           centroid: { latitude: 10, longitude: 106 },
           boundaryPolygon: [],

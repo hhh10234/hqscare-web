@@ -103,7 +103,6 @@ export interface CapturedDeleteRowContext {
   readonly orchardId: string;
   readonly zoneId: string;
   readonly rowId: string;
-  readonly rowCode: string;
   readonly rowName: string;
   readonly rowVersion: string;
 }
@@ -137,7 +136,6 @@ export function mapPlantingRowDtoToRowItemModel(dto: PlantingRowDto): RowItemMod
   if (
     !dto.id ||
     !dto.zoneId ||
-    !dto.rowCode ||
     !dto.rowName ||
     !dto.rowVersion ||
     dto.rowLineGeometry?.type !== 'LineString' ||
@@ -156,7 +154,6 @@ export function mapPlantingRowDtoToRowItemModel(dto: PlantingRowDto): RowItemMod
   return {
     id: dto.id,
     zoneId: dto.zoneId,
-    rowCode: dto.rowCode,
     rowName: dto.rowName,
     coordinates,
     rowVersion: dto.rowVersion,
@@ -2383,12 +2380,28 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Saves zone modifications.
+   * Saves the zone and establishes the row context for its confirmed identity.
    *
-   * @returns {Promise<void>}
+   * @returns {Promise<void>} Resolves after the save and any initial row load.
    */
   public async onSaveZone(): Promise<void> {
-    await this.zoneCoordinator.save();
+    const orchardId = this.contextService.orchardId();
+    const sessionEpoch = this.authService.sessionEpoch();
+    if (!orchardId || !(await this.zoneCoordinator.save())) return;
+
+    const zoneId = this.zoneCoordinator.selectedZoneId();
+    if (
+      this.isDestroyed ||
+      this.authService.sessionEpoch() !== sessionEpoch ||
+      this.contextService.orchardId() !== orchardId ||
+      this.zoneCoordinator.currentOrchardId() !== orchardId ||
+      !zoneId ||
+      this.zoneCoordinator.selectedZone()?.id !== zoneId
+    ) {
+      return;
+    }
+
+    await this.rowCoordinator.setContext(orchardId, zoneId);
   }
 
   /**
@@ -2427,16 +2440,6 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   }
 
   // --- Row Presenter & Table Actions ---
-
-  /**
-   * Updates row code form input in Row Coordinator.
-   *
-   * @param {string} code - The new row code.
-   */
-  public onRowCodeChange(code: string): void {
-    this.incrementRevision();
-    this.rowCoordinator.setFormRowCode(code);
-  }
 
   /**
    * Updates row name form input in Row Coordinator.
@@ -2545,7 +2548,6 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
       orchardId,
       zoneId,
       rowId: row.id,
-      rowCode: row.rowCode ?? '',
       rowName: row.rowName ?? '',
       rowVersion: row.rowVersion,
     };
@@ -2711,28 +2713,11 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Applies manual numerical coordinates (longitude, latitude) to a vertex.
-   *
-   * @param {Object} event - The coordinate event.
-   * @param {number} event.index - Target vertex index.
-   * @param {[number, number]} event.coordinate - [lon, lat] coordinate pair.
-   */
-  public onApplyManualRowCoordinate(event: { index: number; coordinate: [number, number] }): void {
-    this.incrementRevision();
-    const canon = this.rowCoordinator.draftCanonical();
-    if (event.index < canon.length) {
-      this.rowCoordinator.editVertex(event.index, event.coordinate);
-    } else {
-      this.rowCoordinator.insertVertex(event.index, event.coordinate);
-    }
-  }
-
-  /**
-   * Deletes a vertex via manual controls.
+   * Deletes a vertex selected in the row panel.
    *
    * @param {number} index - Vertex index to delete.
    */
-  public onDeleteManualRowVertex(index: number): void {
+  public onDeleteRowVertex(index: number): void {
     this.incrementRevision();
     this.rowCoordinator.deleteVertex(index);
   }
@@ -2877,7 +2862,6 @@ export class OrchardMapWorkspaceComponent implements OnInit, OnDestroy {
         orchardId: startOrchardId,
         zoneId: startZoneId,
         rowId,
-        rowCode: row.rowCode ?? '',
         rowName: row.rowName ?? '',
         rowVersion,
       };

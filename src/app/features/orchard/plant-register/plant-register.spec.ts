@@ -35,7 +35,7 @@ describe('PlantRegister', () => {
   async function setup(queryParams: Record<string, string> = {}): Promise<void> {
     saving = signal(false);
     const rows: PlantingRowLookupOption[] = [
-      { id: ROW_ID, zoneId: ZONE_ID, code: 'R1', name: 'Row 1', label: 'R1 · Row 1' },
+      { id: ROW_ID, zoneId: ZONE_ID, name: 'Row 1', label: 'Row 1' },
     ];
     loadPlantingRowsSpy = vi.fn().mockResolvedValue({ ok: true, value: rows });
     loadRowPositionsSpy = vi.fn().mockResolvedValue({
@@ -81,7 +81,7 @@ describe('PlantRegister', () => {
             orchardState: signal<PlantOrchardState>('ready'),
             saving,
             zones: signal<LookupCollectionState<ZoneLookupOption>>({
-              options: [{ id: ZONE_ID, code: 'ZA', name: 'Zone A', label: 'ZA · Zone A' }],
+              options: [{ id: ZONE_ID, name: 'Zone A', label: 'Zone A' }],
               loading: false,
               failed: false,
               truncated: false,
@@ -92,7 +92,6 @@ describe('PlantRegister', () => {
                 {
                   id: VARIETY_ID,
                   name: 'Ri6 Durian',
-                  code: 'RI6',
                   fruitTypeName: 'Durian',
                   label: 'Ri6 Durian (Durian)',
                 },

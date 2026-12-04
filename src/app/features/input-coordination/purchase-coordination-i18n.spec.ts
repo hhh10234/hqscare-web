@@ -44,7 +44,6 @@ describe('purchase coordination catalog and English fallback', () => {
     'Confirmed received',
     'Remaining supplier stock',
     'Orchard',
-    'Orchard code',
     'Enter a nonnegative quantity with at most four decimal places.',
     'Complete every purchase row before reviewing.',
     'Select one to 100 rows, enter exact nonnegative quantities and provide a reason of at most 500 characters.',

@@ -21,6 +21,7 @@ import {
 import { OrchardContextService } from '../services/orchard-context.service';
 import { OrchardRowService } from '../services/orchard-row.service';
 import { OrchardZoneService } from '../services/orchard-zone.service';
+import { calculateLineStringLengthMeters } from '../utils/orchard-geo.util';
 import { OrchardRowCoordinator } from './orchard-row.coordinator';
 import { OrchardZoneCoordinator } from './orchard-zone.coordinator';
 
@@ -67,7 +68,6 @@ describe('OrchardRowCoordinator', () => {
   const mockZoneA: ZoneDto = {
     id: zoneIdA,
     orchardId: validOrchardId,
-    zoneCode: 'ZN-01',
     zoneName: 'Khu A',
     zonePolygon: {
       type: 'Polygon',
@@ -79,7 +79,6 @@ describe('OrchardRowCoordinator', () => {
   const mockZoneB: ZoneDto = {
     id: zoneIdB,
     orchardId: validOrchardId,
-    zoneCode: 'ZN-02',
     zoneName: 'Khu B',
     zonePolygon: {
       type: 'Polygon',
@@ -105,7 +104,6 @@ describe('OrchardRowCoordinator', () => {
   const mockRow1: PlantingRowDto = {
     id: rowId1,
     zoneId: zoneIdA,
-    rowCode: 'ROW-01',
     rowName: 'Hàng Cây 1',
     rowLineGeometry: {
       type: 'LineString',
@@ -117,7 +115,6 @@ describe('OrchardRowCoordinator', () => {
   const mockRow2: PlantingRowDto = {
     id: rowId2,
     zoneId: zoneIdA,
-    rowCode: 'ROW-02',
     rowName: 'Hàng Cây 2',
     rowLineGeometry: {
       type: 'LineString',
@@ -348,7 +345,7 @@ describe('OrchardRowCoordinator', () => {
       await flushMicrotasks();
 
       coordinator.startCreate();
-      coordinator.setFormRowCode('NEW-ROW');
+      coordinator.setFormRowName('NEW-ROW');
       expect(coordinator.isDirty()).toBe(true);
 
       const noopPromise = coordinator.setContext(validOrchardId, zoneIdA);
@@ -437,7 +434,7 @@ describe('OrchardRowCoordinator', () => {
 
       // Start create and make draft dirty
       coordinator.startCreate();
-      coordinator.setFormRowCode('DIRTY-ROW');
+      coordinator.setFormRowName('DIRTY-ROW');
       expect(coordinator.isDirty()).toBe(true);
 
       // Temporary incomplete via resetContext
@@ -448,7 +445,7 @@ describe('OrchardRowCoordinator', () => {
       // Context is masked, and public isDirty is masked to false
       expect(coordinator.isContextValid()).toBe(false);
       expect(coordinator.isDirty()).toBe(false);
-      expect(coordinator.formRowCode()).toBe('');
+      expect(coordinator.formRowName()).toBe('');
 
       // Attempted context switch during incomplete is rejected to protect dirty content
       const switchAttempt = await coordinator.setContext(validOrchardId, zoneIdB);
@@ -470,7 +467,7 @@ describe('OrchardRowCoordinator', () => {
       expect(coordinator.isContextValid()).toBe(true);
       expect(coordinator.isDirty()).toBe(true);
       expect(coordinator.mode()).toBe('CREATE');
-      expect(coordinator.formRowCode()).toBe('DIRTY-ROW');
+      expect(coordinator.formRowName()).toBe('DIRTY-ROW');
     });
 
     it('should invalidate context and not resurrect if zone is removed from complete collection', async () => {
@@ -493,7 +490,6 @@ describe('OrchardRowCoordinator', () => {
         {
           id: zoneIdB,
           orchardId: validOrchardId,
-          zoneCode: 'Z-02',
           zoneName: 'Zone B',
           polygonGeometry: {
             type: 'Polygon',
@@ -603,7 +599,7 @@ describe('OrchardRowCoordinator', () => {
           {
             ...mockRow2,
             id: 'r3333333-3333-3333-3333-333333333333',
-            rowCode: 'ROW-03',
+            rowName: 'Hàng Cây 3',
           },
         ],
         metadata: {
@@ -625,7 +621,7 @@ describe('OrchardRowCoordinator', () => {
       expect(success).toBe(true);
       expect(coordinator.pageIndex()).toBe(1);
       expect(coordinator.rows()).toHaveLength(1);
-      expect(coordinator.rows()[0].rowCode).toBe('ROW-03');
+      expect(coordinator.rows()[0].rowName).toBe('Hàng Cây 3');
     });
 
     it('should clear rows and set rowsError on changePage failure and allow retry', async () => {
@@ -665,7 +661,7 @@ describe('OrchardRowCoordinator', () => {
 
     it('should reject changePage when dirty or index is negative', async () => {
       coordinator.startCreate();
-      coordinator.setFormRowCode('DIRTY-ROW');
+      coordinator.setFormRowName('DIRTY-ROW');
       expect(coordinator.isDirty()).toBe(true);
 
       const rejected = await coordinator.changePage(1);
@@ -683,7 +679,7 @@ describe('OrchardRowCoordinator', () => {
 
     it('should reject retryLoadRows and retryLoadDetail when dirty or in invalid mode', async () => {
       coordinator.startCreate();
-      coordinator.setFormRowCode('DIRTY-ROW');
+      coordinator.setFormRowName('DIRTY-ROW');
       expect(coordinator.isDirty()).toBe(true);
 
       expect(await coordinator.retryLoadRows()).toBe(false);
@@ -870,15 +866,10 @@ describe('OrchardRowCoordinator', () => {
       const started = coordinator.startEditing();
       expect(started).toBe(true);
       expect(coordinator.mode()).toBe('EDIT');
-      expect(coordinator.formRowCode()).toBe('ROW-01');
       expect(coordinator.formRowName()).toBe('Hàng Cây 1');
       expect(coordinator.draftCoords()).toEqual(validLineCoords1);
       expect(coordinator.draftCanonical()).toHaveLength(2);
       expect(coordinator.isDirty()).toBe(false);
-
-      // In EDIT, rowCode is immutable
-      coordinator.setFormRowCode('NEW-CODE');
-      expect(coordinator.formRowCode()).toBe('ROW-01');
 
       // Modifying row name triggers isDirty
       coordinator.setFormRowName('Hàng Cây Sửa');
@@ -971,7 +962,6 @@ describe('OrchardRowCoordinator', () => {
       await flushMicrotasks();
 
       coordinator.startCreate();
-      coordinator.setFormRowCode('ROW-03');
       coordinator.setFormRowName('Hàng Mới');
       coordinator.setDraftCoords([
         [106.681, 10.771],
@@ -1204,7 +1194,6 @@ describe('OrchardRowCoordinator', () => {
       await flushMicrotasks();
 
       coordinator.startCreate();
-      coordinator.setFormRowCode('ROW-VAL');
       coordinator.setFormRowName('Validation Row');
     });
 
@@ -1384,7 +1373,6 @@ describe('OrchardRowCoordinator', () => {
     const mockCreatedRow: PlantingRowDto = {
       id: 'row-new-01',
       zoneId: zoneIdA,
-      rowCode: 'ROW-03',
       rowName: 'Hàng Cây Mới',
       rowLineGeometry: {
         type: 'LineString',
@@ -1415,12 +1403,14 @@ describe('OrchardRowCoordinator', () => {
         await setupLoadedContext();
 
         expect(coordinator.startCreate()).toBe(true);
-        coordinator.setFormRowCode('ROW-03');
         coordinator.setFormRowName('Hàng Cây Mới');
         coordinator.insertVertex(0, [106.685, 10.775]);
         coordinator.insertVertex(1, [106.686, 10.776]);
 
         expect(coordinator.canSave()).toBe(true);
+        const draftLength = calculateLineStringLengthMeters(coordinator.draftCoords());
+        expect(draftLength).toBeGreaterThan(0);
+        expect(coordinator.lengthMeters()).toBe(draftLength);
 
         const savePromise = coordinator.save();
         expect(coordinator.isOperationPending()).toBe(true);
@@ -1439,7 +1429,6 @@ describe('OrchardRowCoordinator', () => {
         );
         expect(createReq.request.method).toBe('POST');
         expect(createReq.request.body).toEqual({
-          rowCode: 'ROW-03',
           rowName: 'Hàng Cây Mới',
           rowLineGeometry: {
             type: 'LineString',
@@ -1477,13 +1466,13 @@ describe('OrchardRowCoordinator', () => {
         expect(coordinator.rowVersion()).toBe('TOKEN_ROW_NEW_1=');
         expect(coordinator.isDirty()).toBe(false);
         expect(coordinator.draftCoords()).toEqual([]);
+        expect(coordinator.lengthMeters()).toBe(draftLength);
       });
 
       it('should retain saved detail in VIEW when background list refresh fails', async () => {
         await setupLoadedContext();
 
         expect(coordinator.startCreate()).toBe(true);
-        coordinator.setFormRowCode('ROW-03');
         coordinator.setFormRowName('Hàng Cây Mới');
         coordinator.insertVertex(0, [106.685, 10.775]);
         coordinator.insertVertex(1, [106.686, 10.776]);
@@ -1540,7 +1529,6 @@ describe('OrchardRowCoordinator', () => {
         await setupLoadedContext();
 
         expect(coordinator.startCreate()).toBe(true);
-        coordinator.setFormRowCode('ROW-03');
         coordinator.setFormRowName('Hàng Cây Mới');
         coordinator.insertVertex(0, [106.685, 10.775]);
         coordinator.insertVertex(1, [106.686, 10.776]);
@@ -1549,7 +1537,7 @@ describe('OrchardRowCoordinator', () => {
         const createReq = httpTesting.expectOne(
           `/api/orchards/${validOrchardId}/zones/${zoneIdA}/rows`,
         );
-        createReq.flush({ id: undefined, rowCode: 'ROW-03' });
+        createReq.flush({ id: undefined, rowName: 'Hàng Cây Mới' });
 
         const res = await savePromise;
         expect(res).toBe(false);
@@ -1562,7 +1550,6 @@ describe('OrchardRowCoordinator', () => {
         await setupLoadedContext();
 
         expect(coordinator.startCreate()).toBe(true);
-        coordinator.setFormRowCode('ROW-03');
         coordinator.setFormRowName('Hàng Cây Mới');
         coordinator.insertVertex(0, [106.685, 10.775]);
         coordinator.insertVertex(1, [106.686, 10.776]);
@@ -1584,7 +1571,6 @@ describe('OrchardRowCoordinator', () => {
         await setupLoadedContext();
 
         expect(coordinator.startCreate()).toBe(true);
-        coordinator.setFormRowCode('ROW-03');
         coordinator.setFormRowName('Hàng Cây Mới');
         coordinator.insertVertex(0, [106.685, 10.775]);
         coordinator.insertVertex(1, [106.686, 10.776]);
@@ -1644,7 +1630,6 @@ describe('OrchardRowCoordinator', () => {
         updateReq.flush({
           id: rowId1,
           zoneId: zoneIdA,
-          rowCode: 'ROW-01',
           rowName: 'Hàng 1 Đổi Tên',
           rowLineGeometry: {
             type: 'LineString',
@@ -1674,6 +1659,7 @@ describe('OrchardRowCoordinator', () => {
         const res = await savePromise;
         expect(res).toBe(true);
         expect(coordinator.mode()).toBe('VIEW');
+        expect(coordinator.lengthMeters()).toBe(calculateLineStringLengthMeters(validLineCoords1));
         expect(coordinator.hasFarPositions()).toBe(true);
         const far = coordinator.farPositions();
         expect(far).toHaveLength(1);
@@ -1773,36 +1759,38 @@ describe('OrchardRowCoordinator', () => {
     });
 
     describe('UNKNOWN Outcome Reconcile & Owner Decision APIs', () => {
-      it('should survey 5 pages on CREATE, record observation, and accept observed state', async () => {
+      it('observes a matching CREATE record only after explicit selection and keeps the draft locked', async () => {
         await setupLoadedContext();
+        const rowsUrl = `/api/orchards/${validOrchardId}/zones/${zoneIdA}/rows`;
+        const candidateId = mockCreatedRow.id ?? '';
+        const draftName = 'Hàng Cây Mới';
+        const initialRows = coordinator.rows();
 
         expect(coordinator.startCreate()).toBe(true);
-        coordinator.setFormRowCode('ROW-03');
-        coordinator.setFormRowName('Hàng Cây Mới');
+        coordinator.setFormRowName(draftName);
         coordinator.insertVertex(0, [106.685, 10.775]);
         coordinator.insertVertex(1, [106.686, 10.776]);
+        const draft = coordinator.draftCoords();
+        const matchingRow: PlantingRowDto = {
+          ...mockCreatedRow,
+          rowName: draftName,
+          rowLineGeometry: { type: 'LineString', coordinates: draft },
+        };
 
         const savePromise = coordinator.save();
-        const createReq = httpTesting.expectOne(
-          `/api/orchards/${validOrchardId}/zones/${zoneIdA}/rows`,
-        );
-        createReq.flush('Server Error', { status: 500, statusText: 'Server Error' });
-        await savePromise;
-
+        const createReq = httpTesting.expectOne({ url: rowsUrl, method: 'POST' });
+        expect(createReq.request.body).toEqual({
+          rowName: draftName,
+          rowLineGeometry: matchingRow.rowLineGeometry,
+        });
+        createReq.error(new ProgressEvent('error'));
+        expect(await savePromise).toBe(false);
         expect(coordinator.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
-
-        // reviewDraft populates working draft without unlocking
         expect(coordinator.reviewDraft()).toBe(true);
-        expect(coordinator.formRowCode()).toBe('ROW-03');
-        expect(coordinator.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
 
-        // reconcileUnknown runs diagnostic survey
         const recPromise = coordinator.reconcileUnknown();
-        const page0Req = httpTesting.expectOne(
-          `/api/orchards/${validOrchardId}/zones/${zoneIdA}/rows?pageNumber=1&pageSize=50`,
-        );
-        page0Req.flush({
-          items: [mockCreatedRow],
+        httpTesting.expectOne({ url: `${rowsUrl}?pageNumber=1&pageSize=50`, method: 'GET' }).flush({
+          items: [matchingRow],
           metadata: {
             pageNumber: 1,
             pageSize: 50,
@@ -1813,33 +1801,34 @@ describe('OrchardRowCoordinator', () => {
           },
         });
         await flushMicrotasks();
+        httpTesting.expectNone(`${rowsUrl}/${candidateId}`);
+        expect(await recPromise).toBe(true);
+        expect(coordinator.unknownObservation()?.candidates).toEqual([
+          { id: candidateId, name: draftName },
+        ]);
+        expect(coordinator.unknownObservation()?.candidateRow).toBeNull();
+        expect(await coordinator.observeCreateCandidate(rowId1)).toBe(false);
+        httpTesting.expectNone(`${rowsUrl}/${rowId1}`);
 
-        // Detail request for candidate
-        const candidateDetailReq = httpTesting.expectOne(
-          `/api/orchards/${validOrchardId}/zones/${zoneIdA}/rows/${mockCreatedRow.id}`,
-        );
-        candidateDetailReq.flush(mockCreatedRow);
-
-        const recRes = await recPromise;
-        expect(recRes).toBe(true);
-        // Does NOT auto-unlock or transition to SAVE_SUCCESS
+        const detailPromise = coordinator.observeCreateCandidate(candidateId);
+        httpTesting
+          .expectOne({ url: `${rowsUrl}/${candidateId}`, method: 'GET' })
+          .flush(matchingRow);
+        expect(await detailPromise).toBe(true);
+        const observation = coordinator.unknownObservation();
+        expect(observation?.candidateRow?.id).toBe(candidateId);
+        expect(observation?.isAbsent).toBe(false);
+        expect(coordinator.acceptObservedState(observation?.observationId)).toBe(false);
+        expect(coordinator.rows()).toEqual(initialRows);
+        expect(coordinator.selectedRowId()).toBeNull();
+        expect(coordinator.selectedRowDetail()).toBeNull();
+        expect(coordinator.rowVersion()).toBeUndefined();
+        expect(coordinator.formRowName()).toBe(draftName);
+        expect(coordinator.draftCoords()).toEqual(draft);
         expect(coordinator.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
-
-        const obs = coordinator.unknownObservation();
-        expect(obs).not.toBeNull();
-        expect(obs?.candidateRow?.id).toBe(mockCreatedRow.id);
-        expect(obs?.isAbsent).toBe(false);
-
-        // Mismatched observationId rejected
-        expect(coordinator.acceptObservedState('wrong-id')).toBe(false);
-
-        // Explicit accept
-        expect(coordinator.acceptObservedState(obs?.observationId)).toBe(true);
-        expect(coordinator.saveState()).toBe('IDLE_PRISTINE');
-        expect(coordinator.mode()).toBe('VIEW');
-        expect(coordinator.selectedRowId()).toBe(mockCreatedRow.id);
-        expect(coordinator.selectedRowDetail()?.id).toBe(mockCreatedRow.id);
-        expect(coordinator.hasUnknownOutcome()).toBe(false);
+        expect(coordinator.hasUnknownOutcome()).toBe(true);
+        expect(await coordinator.save()).toBe(false);
+        httpTesting.expectNone({ url: rowsUrl, method: 'POST' });
       });
 
       it('should handle DELETE unknown outcome with 404 observed absence', async () => {
@@ -1954,7 +1943,6 @@ describe('OrchardRowCoordinator', () => {
         await setupLoadedContext();
 
         expect(coordinator.startCreate()).toBe(true);
-        coordinator.setFormRowCode('ROW-99');
         coordinator.setFormRowName('Hàng Test Mask');
         coordinator.insertVertex(0, [106.685, 10.775]);
         coordinator.insertVertex(1, [106.686, 10.776]);
@@ -1972,7 +1960,6 @@ describe('OrchardRowCoordinator', () => {
         const mockMaskCandidateRow: PlantingRowDto = {
           id: 'ROW-99',
           zoneId: zoneIdA,
-          rowCode: 'ROW-99',
           rowName: 'Hàng Test Mask',
           rowVersion: 'TOKEN_ROW_99=',
           rowLineGeometry: {
@@ -2000,11 +1987,10 @@ describe('OrchardRowCoordinator', () => {
           },
         });
         await flushMicrotasks();
-        const detailReq = httpTesting.expectOne(
+        httpTesting.expectNone(
           `/api/orchards/${validOrchardId}/zones/${zoneIdA}/rows/${mockMaskCandidateRow.id}`,
         );
-        detailReq.flush(mockMaskCandidateRow);
-        await recPromise;
+        expect(await recPromise).toBe(true);
 
         // Observation exists and is visible when authenticated and zone complete
         expect(coordinator.unknownObservation()).not.toBeNull();
@@ -2100,7 +2086,6 @@ describe('OrchardRowCoordinator', () => {
         await setupLoadedContext();
 
         expect(coordinator.startCreate()).toBe(true);
-        coordinator.setFormRowCode('ROW-03');
         coordinator.setFormRowName('Hàng Cây Mới');
         coordinator.insertVertex(0, [106.685, 10.775]);
         coordinator.insertVertex(1, [106.686, 10.776]);
@@ -2131,7 +2116,6 @@ describe('OrchardRowCoordinator', () => {
         await setupLoadedContext();
 
         expect(coordinator.startCreate()).toBe(true);
-        coordinator.setFormRowCode('ROW-ERR');
         coordinator.setFormRowName('Row Error 500');
         coordinator.insertVertex(0, [106.685, 10.775]);
         coordinator.insertVertex(1, [106.686, 10.776]);
@@ -2211,11 +2195,10 @@ describe('OrchardRowCoordinator', () => {
         expect(coordinator.saveState()).toBe('CONFLICT_409');
       });
 
-      it('should mark survey truncated and return false when candidate is not found within 5-page budget', async () => {
+      it('publishes multiple observed rows within the five-page budget without changing the lock', async () => {
         await setupLoadedContext();
 
         expect(coordinator.startCreate()).toBe(true);
-        coordinator.setFormRowCode('ROW-NOT-FOUND');
         coordinator.setFormRowName('Hàng Không Thấy');
         coordinator.insertVertex(0, [106.685, 10.775]);
         coordinator.insertVertex(1, [106.686, 10.776]);
@@ -2250,16 +2233,21 @@ describe('OrchardRowCoordinator', () => {
         }
 
         const recRes = await recPromise;
-        expect(recRes).toBe(false);
+        expect(recRes).toBe(true);
         expect(coordinator.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
-        expect(coordinator.unknownObservation()).toBeNull();
+        expect(coordinator.unknownObservation()?.isTruncated).toBe(true);
+        expect(coordinator.unknownObservation()?.candidates?.map(({ id }) => id)).toEqual([
+          rowId1,
+          rowId2,
+        ]);
+        expect(coordinator.unknownObservation()?.candidateRow).toBeNull();
+        expect(coordinator.selectedRowId()).toBeNull();
       });
 
-      it('should return false and clear observation when candidate is present on page 1 but totalPages exceeds 5-page budget', async () => {
+      it('keeps the first observed record in a truncated survey without reading detail automatically', async () => {
         await setupLoadedContext();
 
         expect(coordinator.startCreate()).toBe(true);
-        coordinator.setFormRowCode('ROW-TRUNC');
         coordinator.setFormRowName('Hàng Truncated');
         coordinator.insertVertex(0, [106.685, 10.775]);
         coordinator.insertVertex(1, [106.686, 10.776]);
@@ -2276,7 +2264,6 @@ describe('OrchardRowCoordinator', () => {
         const candidateTruncRow: PlantingRowDto = {
           id: 'ROW-TRUNC',
           zoneId: zoneIdA,
-          rowCode: 'ROW-TRUNC',
           rowName: 'Hàng Truncated',
           rowVersion: 'TOKEN_TRUNC_1=',
           rowLineGeometry: {
@@ -2313,9 +2300,15 @@ describe('OrchardRowCoordinator', () => {
         );
 
         const recRes = await recPromise;
-        expect(recRes).toBe(false);
+        expect(recRes).toBe(true);
         expect(coordinator.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
-        expect(coordinator.unknownObservation()).toBeNull();
+        expect(coordinator.unknownObservation()?.isTruncated).toBe(true);
+        expect(coordinator.unknownObservation()?.candidates?.map(({ id }) => id)).toEqual([
+          candidateTruncRow.id,
+          rowId1,
+        ]);
+        expect(coordinator.unknownObservation()?.candidateRow).toBeNull();
+        expect(coordinator.selectedRowId()).toBeNull();
       });
 
       it('should reject generic 404 or parent 404 and retain UNKNOWN outcome on DELETE', async () => {
@@ -2442,7 +2435,6 @@ describe('OrchardRowCoordinator', () => {
         updateReq.flush({
           id: rowId1,
           zoneId: zoneIdA,
-          rowCode: 'ROW-01',
           rowName: 'Hàng 1 Test Far',
           rowLineGeometry: {
             type: 'LineString',
@@ -2655,11 +2647,10 @@ describe('OrchardRowCoordinator', () => {
         expect(coordinator.selectedRowId()).toBeNull();
       });
 
-      it('should reject accept/confirm when external loadRowDetail switches service zone', async () => {
+      it('should reject an observed CREATE selection when another read switches the service zone', async () => {
         await setupLoadedContext();
 
         expect(coordinator.startCreate()).toBe(true);
-        coordinator.setFormRowCode('ROW-TAKEOVER');
         coordinator.setFormRowName('Row Takeover Test');
         coordinator.insertVertex(0, [106.685, 10.775]);
         coordinator.insertVertex(1, [106.686, 10.776]);
@@ -2674,7 +2665,6 @@ describe('OrchardRowCoordinator', () => {
         const candidateRow: PlantingRowDto = {
           id: 'ROW-TAKEOVER-1',
           zoneId: zoneIdA,
-          rowCode: 'ROW-TAKEOVER',
           rowName: 'Row Takeover Test',
           rowVersion: 'TOKEN_1=',
           rowLineGeometry: {
@@ -2702,11 +2692,10 @@ describe('OrchardRowCoordinator', () => {
           },
         });
         await flushMicrotasks();
-        const detailReq = httpTesting.expectOne(
+        httpTesting.expectNone(
           `/api/orchards/${validOrchardId}/zones/${zoneIdA}/rows/${candidateRow.id}`,
         );
-        detailReq.flush(candidateRow);
-        await recPromise;
+        expect(await recPromise).toBe(true);
 
         expect(coordinator.unknownObservation()).not.toBeNull();
 
@@ -2724,7 +2713,6 @@ describe('OrchardRowCoordinator', () => {
         extReq.flush({
           id: 'ROW-EXT-B',
           zoneId: zoneIdB,
-          rowCode: 'ROW-EXT-B',
           rowName: 'Row External B',
           rowVersion: 'TOKEN_B=',
           rowLineGeometry: {
@@ -2740,6 +2728,10 @@ describe('OrchardRowCoordinator', () => {
         expect(rowService.selectedZoneId()).toBe(zoneIdB);
         expect(coordinator.selectedZoneId()).toBe(zoneIdA);
 
+        expect(await coordinator.observeCreateCandidate(candidateRow.id ?? '')).toBe(false);
+        httpTesting.expectNone(
+          `/api/orchards/${validOrchardId}/zones/${zoneIdA}/rows/${candidateRow.id}`,
+        );
         expect(coordinator.acceptObservedState()).toBe(false);
         expect(coordinator.confirmConflictDraft()).toBe(false);
         expect(coordinator.acceptConflictObservedState()).toBe(false);
@@ -2806,7 +2798,6 @@ describe('OrchardRowCoordinator', () => {
         extReq.flush({
           id: 'ROW-EXT-B',
           zoneId: zoneIdB,
-          rowCode: 'ROW-EXT-B',
           rowName: 'Row External B',
           rowVersion: 'TOKEN_B=',
           rowLineGeometry: {
@@ -2890,7 +2881,6 @@ describe('OrchardRowCoordinator', () => {
         extReq.flush({
           id: 'ROW-EXT-B',
           zoneId: zoneIdB,
-          rowCode: 'ROW-EXT-B',
           rowName: 'Row External B',
           rowVersion: 'TOKEN_B=',
           rowLineGeometry: {
@@ -3101,7 +3091,6 @@ describe('OrchardRowCoordinator', () => {
         const updatePayload1: UpdatePlantingRowResponseDto = {
           id: rowId1,
           zoneId: zoneIdA,
-          rowCode: 'ROW-01',
           rowName: 'Row 1 Edit',
           rowLineGeometry: mockRow1.rowLineGeometry,
           rowVersion: 'TOKEN_REC_1=',
@@ -3173,7 +3162,6 @@ describe('OrchardRowCoordinator', () => {
         const updatePayload2: UpdatePlantingRowResponseDto = {
           id: rowId2,
           zoneId: zoneIdA,
-          rowCode: 'ROW-02',
           rowName: 'Row 2 Edit',
           rowLineGeometry: mockRow2.rowLineGeometry,
           rowVersion: 'TOKEN_REC_2=',
@@ -3256,7 +3244,6 @@ describe('OrchardRowCoordinator', () => {
         const updatePayloadMeta: UpdatePlantingRowResponseDto = {
           id: rowId1,
           zoneId: zoneIdA,
-          rowCode: 'ROW-01',
           rowName: 'Row 1 Meta Mismatch',
           rowLineGeometry: mockRow1.rowLineGeometry,
           rowVersion: 'TOKEN_REC_META_1=',
@@ -3351,7 +3338,6 @@ describe('OrchardRowCoordinator', () => {
 
         // Simulate CREATE mutation timing out into UNKNOWN state
         expect(coordinator.startCreate()).toBe(true);
-        coordinator.setFormRowCode('ROW-09');
         coordinator.setFormRowName('Row Nine');
         coordinator.insertVertex(0, [106.685, 10.775]);
         coordinator.insertVertex(1, [106.686, 10.776]);
@@ -3368,7 +3354,6 @@ describe('OrchardRowCoordinator', () => {
         const candidateRow: PlantingRowDto = {
           id: 'ROW-CANDIDATE-09',
           zoneId: zoneIdA,
-          rowCode: 'ROW-09',
           rowName: 'Row Nine',
           rowVersion: 'TOKEN_REC_09=',
           rowLineGeometry: {
@@ -3414,7 +3399,8 @@ describe('OrchardRowCoordinator', () => {
         expect(coordinator.isOperationPending()).toBe(false);
         expect(coordinator.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
         expect(coordinator.hasUnknownOutcome()).toBe(true);
-        expect(coordinator.unknownObservation()).toBeNull();
+        expect(coordinator.unknownObservation()?.error).toBe('Failed to load rows');
+        expect(coordinator.unknownObservation()?.isAbsent).toBe(false);
 
         // Retry reconcile after settlement using real service HTTP
         const recPromise3 = coordinator.reconcileUnknown();
@@ -3434,23 +3420,29 @@ describe('OrchardRowCoordinator', () => {
           },
         });
         await flushMicrotasks();
-        const survey3DetailReq = httpTesting.expectOne(
-          `/api/orchards/${validOrchardId}/zones/${zoneIdA}/rows/${candidateRow.id}`,
-        );
-        survey3DetailReq.flush(candidateRow);
-        const recRes3 = await recPromise3;
+        const detailUrl = `/api/orchards/${validOrchardId}/zones/${zoneIdA}/rows/${candidateRow.id}`;
+        httpTesting.expectNone(detailUrl);
+        expect(await recPromise3).toBe(true);
+        expect(coordinator.unknownObservation()?.candidateRow).toBeNull();
 
-        expect(recRes3).toBe(true);
-        expect(coordinator.unknownObservation()).not.toBeNull();
-        expect(coordinator.unknownObservation()?.rowId).toBe(candidateRow.id);
+        const detailPromise = coordinator.observeCreateCandidate(candidateRow.id ?? '');
+        httpTesting
+          .expectOne({ url: detailUrl, method: 'GET' })
+          .flush(
+            { status: 404, errorCode: 'PlantingRow.NotFound', traceId: 'trace-observed-row' },
+            { status: 404, statusText: 'Not Found' },
+          );
+        expect(await detailPromise).toBe(false);
+        expect(coordinator.unknownObservation()).toMatchObject({
+          candidateRow: null,
+          isAbsent: false,
+          traceId: 'trace-observed-row',
+        });
+        expect(coordinator.acceptObservedState()).toBe(false);
         expect(coordinator.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
         expect(coordinator.hasUnknownOutcome()).toBe(true);
-
-        // Explicit owner accept transitions to IDLE_PRISTINE without replay
-        expect(coordinator.acceptObservedState()).toBe(true);
-        expect(coordinator.saveState()).toBe('IDLE_PRISTINE');
-        expect(coordinator.hasUnknownOutcome()).toBe(false);
-        expect(coordinator.selectedRowId()).toBe(candidateRow.id);
+        expect(coordinator.selectedRowId()).toBeNull();
+        expect(coordinator.formRowName()).toBe('Row Nine');
       });
     });
   });

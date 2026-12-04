@@ -604,7 +604,6 @@ export const SYNTHETIC_COOPERATIVE_OVERVIEW: CooperativeCoordinationDashboardDto
     items: [
       {
         orchardId: 'unpub-01',
-        orchardCode: 'ORCH-002',
         orchardName: 'Vườn Xoài Tân Thuận Đông',
       },
     ],

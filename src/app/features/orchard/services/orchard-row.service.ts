@@ -80,6 +80,7 @@ export class OrchardRowService implements OnDestroy {
   // Mutation and safe-save state machine
   private readonly _saveState = signal<SafeSaveState>('IDLE_PRISTINE');
   private readonly _saveError = signal<string | null>(null);
+  private hasUnknownCreate = false;
   private readonly _fieldErrors = signal<Record<string, string[]>>({});
   private readonly _unmappedErrors = signal<string[]>([]);
   private readonly _traceId = signal<string | null>(null);
@@ -298,6 +299,7 @@ export class OrchardRowService implements OnDestroy {
     this._loadError.set(null);
     this._loadErrorTraceId.set(null);
 
+    this.hasUnknownCreate = false;
     this._saveState.set('IDLE_PRISTINE');
     this._saveError.set(null);
     this._fieldErrors.set({});
@@ -315,6 +317,7 @@ export class OrchardRowService implements OnDestroy {
    * @param {SafeSaveState} state - New safe-save state.
    */
   setSaveState(state: SafeSaveState): void {
+    if (this.hasUnknownCreate) return;
     this._saveState.set(state);
     if (state === 'EDITING_DIRTY' || state === 'IDLE_PRISTINE') {
       this._saveError.set(null);
@@ -371,6 +374,7 @@ export class OrchardRowService implements OnDestroy {
     this._isLoading.set(false);
     this._loadError.set(null);
     this._loadErrorTraceId.set(null);
+    this.hasUnknownCreate = false;
     this._saveState.set('IDLE_PRISTINE');
     this._saveError.set(null);
     this._fieldErrors.set({});
@@ -600,6 +604,7 @@ export class OrchardRowService implements OnDestroy {
    * @param {number} pageIndex - 0-based page index.
    * @param {number} pageSize - Number of items per page.
    * @param {number} [expectedEpoch] - Optional caller session epoch guard.
+   * @param {boolean} [observeOnly] - Whether to read without updating the current page or draft state.
    * @returns {Promise<PaginatedListOfPlantingRowDto>} Paginated list of rows.
    */
   async loadRows(
@@ -608,7 +613,14 @@ export class OrchardRowService implements OnDestroy {
     pageIndex = this._pageIndex(),
     pageSize = this._pageSize(),
     expectedEpoch?: number,
+    observeOnly = false,
   ): Promise<PaginatedListOfPlantingRowDto> {
+    if (
+      observeOnly &&
+      (this._currentOrchardId() !== orchardId || this._selectedZoneId() !== zoneId)
+    ) {
+      throw new Error('STALE_REQUEST');
+    }
     const requestEpoch = this.syncEpochOrReset(orchardId, zoneId);
     if (
       (expectedEpoch !== undefined && expectedEpoch !== requestEpoch) ||
@@ -624,9 +636,10 @@ export class OrchardRowService implements OnDestroy {
 
     // Clear FarPositions when changing page index or changing context
     if (
-      this._pageIndex() !== pageIndex ||
-      this._currentOrchardId() !== orchardId ||
-      this._selectedZoneId() !== zoneId
+      !observeOnly &&
+      (this._pageIndex() !== pageIndex ||
+        this._currentOrchardId() !== orchardId ||
+        this._selectedZoneId() !== zoneId)
     ) {
       this._farPositions.set([]);
       this._hasFarPositions.set(false);
@@ -643,6 +656,7 @@ export class OrchardRowService implements OnDestroy {
       this._pageIndex.set(0);
       this._selectedRow.set(null);
       this._selectedRowId.set(null);
+      this.hasUnknownCreate = false;
       this._saveState.set('IDLE_PRISTINE');
       this._saveError.set(null);
       this._loadError.set(null);
@@ -696,10 +710,12 @@ export class OrchardRowService implements OnDestroy {
         throw new Error('MALFORMED_ROW_LIST_RESPONSE');
       }
 
-      this._rows.set(body.items);
-      this._totalCount.set(body.metadata?.totalCount ?? 0);
-      this._pageIndex.set(pageIndex);
-      this._pageSize.set(pageSize);
+      if (!observeOnly) {
+        this._rows.set(body.items);
+        this._totalCount.set(body.metadata?.totalCount ?? 0);
+        this._pageIndex.set(pageIndex);
+        this._pageSize.set(pageSize);
+      }
       this._isLoading.set(false);
 
       return body;
@@ -837,7 +853,7 @@ export class OrchardRowService implements OnDestroy {
   async createRow(
     orchardId: string,
     zoneId: string,
-    draft: { rowCode: string; rowName: string; coordinates: LineStringCoordinates },
+    draft: { rowName: string; coordinates: LineStringCoordinates },
     expectedEpoch?: number,
     options?: RowMutationOptions,
   ): Promise<PlantingRowDto> {
@@ -858,7 +874,6 @@ export class OrchardRowService implements OnDestroy {
     this._traceId.set(null);
 
     const body: CreatePlantingRowRequest = {
-      rowCode: draft.rowCode.trim(),
       rowName: draft.rowName.trim(),
       rowLineGeometry: {
         type: 'LineString',
@@ -904,6 +919,7 @@ export class OrchardRowService implements OnDestroy {
         throw err;
       }
       this.handleMutationError(err);
+      this.hasUnknownCreate = this._saveState() === 'UNKNOWN_OUTCOME_LOCKED';
       throw err;
     }
 
@@ -1142,7 +1158,6 @@ export class OrchardRowService implements OnDestroy {
       this._selectedRow.set({
         id: updated.id,
         zoneId: updated.zoneId,
-        rowCode: updated.rowCode,
         rowName: updated.rowName,
         rowLineGeometry: updated.rowLineGeometry,
         rowVersion: updated.rowVersion,
@@ -1284,6 +1299,7 @@ export class OrchardRowService implements OnDestroy {
   async reconcileUnknown(orchardId: string, zoneId: string, expectedEpoch?: number): Promise<void> {
     const requestEpoch = this.ensureMutationSessionValid(orchardId, expectedEpoch);
     if (this._currentOrchardId() !== orchardId || this._selectedZoneId() !== zoneId) {
+      if (this.hasUnknownCreate) throw new Error('STALE_REQUEST');
       this.contextGeneration++;
       this.currentRequestToken++;
       this.detailRequestToken++;
@@ -1308,11 +1324,7 @@ export class OrchardRowService implements OnDestroy {
       ) {
         throw new Error('STALE_REQUEST');
       }
-      this._saveState.set('IDLE_PRISTINE');
-      this._saveError.set(null);
-      this._fieldErrors.set({});
-      this._unmappedErrors.set([]);
-      this._traceId.set(null);
+      this.setSaveState('IDLE_PRISTINE');
     } catch (err: unknown) {
       if (err instanceof Error && err.message === 'STALE_REQUEST') {
         throw err;
@@ -1386,6 +1398,10 @@ export class OrchardRowService implements OnDestroy {
         this._saveError.set(
           'The planting row was updated by another session. Please reload to review the latest state.',
         );
+      } else if (parsed.errorCode === 'PlantingRow.NameAlreadyExists') {
+        this._saveState.set('BUSINESS_ERROR_409');
+        this._fieldErrors.set({ rowName: ['This name is already in use.'] });
+        this._saveError.set('This name is already in use.');
       } else {
         this._saveState.set('BUSINESS_ERROR_409');
         this._saveError.set(parsed.errorCode || 'Conflict while mutating planting row.');
@@ -1525,8 +1541,6 @@ export class OrchardRowService implements OnDestroy {
       dto.id.length > 0 &&
       (!expectedRowId || dto.id === expectedRowId) &&
       dto.zoneId === expectedZoneId &&
-      typeof dto.rowCode === 'string' &&
-      dto.rowCode.length > 0 &&
       typeof dto.rowName === 'string' &&
       dto.rowName.length > 0 &&
       typeof dto.rowVersion === 'string' &&

@@ -52,6 +52,7 @@ import { OrchardRowService } from '../services/orchard-row.service';
 import {
   formatOrchardToastError,
   ORCHARD_VALIDATION_ERROR_MESSAGES,
+  parseOrchardError,
 } from '../utils/orchard-error.util';
 import {
   calculateLineStringLengthMeters,
@@ -268,8 +269,23 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
   readonly editingRowVersion = signal<string | null>(null);
 
   // Form input signals
-  readonly formRowCode = signal<string>('');
   readonly formRowName = signal<string>('');
+  private readonly _createObservation = signal<{
+    context: CapturedRowCallbackContext;
+    candidates: readonly PlantingRowDto[];
+    detail?: PlantingRowDto;
+    isTruncated?: boolean;
+  } | null>(null);
+  readonly isObservingCreate = signal(false);
+  readonly createObservation = computed(() => {
+    const observation = this._createObservation();
+    return observation &&
+      this.isCallbackContextValid(observation.context) &&
+      this.effectivePanelMode() === 'create' &&
+      this.rowService.saveState() === 'UNKNOWN_OUTCOME_LOCKED'
+      ? observation
+      : null;
+  });
 
   // Polyline geometry draft signals
   readonly draftCoords = signal<LineStringCoordinates>([]);
@@ -278,20 +294,16 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
   readonly undoStack = signal<CanonicalVertex[][]>([]);
   readonly originalSavedBaseline = signal<LineStringCoordinates | null>(null);
 
-  // Manual vertex keyboard buffer input signals
-  readonly inputLon = signal<number | null>(null);
-  readonly inputLat = signal<number | null>(null);
-
   // Active session epoch tracking and lifecycle state
   private activeEpoch = this.authService.sessionEpoch();
   private isDestroyed = false;
-  private vertexSequence = 0;
   private panelIntentGeneration = 0;
   private confirmDialogGeneration = 0;
   private detailOperationCounter = 0;
   private activeDetailOperationId = 0;
   private lastTriggerElement: HTMLElement | null = null;
   private pendingOpenFocusRef: AfterRenderRef | null = null;
+  private unknownDelete: CapturedRowCallbackContext | null = null;
   private pendingCloseFocusRef: AfterRenderRef | null = null;
   private pendingDiscardResolver: ((value: boolean) => void) | null = null;
 
@@ -329,11 +341,6 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
     return [
       {
         kind: 'data',
-        field: 'rowCode',
-        name: this.translate.instant('Row Code') || 'Row Code',
-      },
-      {
-        kind: 'data',
         field: 'rowName',
         name: this.translate.instant('Row Name') || 'Row Name',
       },
@@ -354,7 +361,7 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
   /**
    * Unique row identity key extractor for AppTableComponent.
    */
-  readonly getRowKey: RowKeyFn<PlantingRowDto> = (row) => row.id || row.rowCode || '';
+  readonly getRowKey: RowKeyFn<PlantingRowDto> = (row) => row.id || '';
 
   /**
    * Computed list of rows mapped into RowItemModel for MapEditorComponent layer.
@@ -365,7 +372,6 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
       return {
         id: r.id || '',
         zoneId: r.zoneId || '',
-        rowCode: r.rowCode || '',
         rowName: r.rowName || '',
         coordinates: isLineStringCoordinates(coords) ? coords : [],
         rowVersion: r.rowVersion || '',
@@ -482,8 +488,7 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
     const validGeom = isStructurallyValidLineString(this.draftCoords());
 
     if (mode === 'create') {
-      const code = this.formRowCode().trim();
-      return !code || !name || !validGeom;
+      return !name || !validGeom;
     }
 
     if (mode === 'edit') {
@@ -503,9 +508,7 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
     }
 
     if (mode === 'create') {
-      return (
-        !!this.formRowCode().trim() || !!this.formRowName().trim() || this.draftCoords().length > 0
-      );
+      return !!this.formRowName().trim() || this.draftCoords().length > 0;
     }
 
     // Edit mode
@@ -1117,15 +1120,12 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
     this.rowService.setSelectedRow(row, preserveFarPositions);
     this.editingRowId.set(null);
     this.editingRowVersion.set(null);
-    this.formRowCode.set('');
     this.formRowName.set('');
     this.draftCoords.set([]);
     this.draftCanonical.set([]);
     this.undoStack.set([]);
     this.originalSavedBaseline.set(null);
     this.selectedVertexIndex.set(null);
-    this.inputLon.set(null);
-    this.inputLat.set(null);
     this.isDrawing.set(false);
     this.transitionPanelToOpen('detail');
   }
@@ -1194,15 +1194,12 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
     this.rowService.setSelectedRow(null);
     this.editingRowId.set(null);
     this.editingRowVersion.set(null);
-    this.formRowCode.set('');
     this.formRowName.set('');
     this.draftCoords.set([]);
     this.draftCanonical.set([]);
     this.undoStack.set([]);
     this.originalSavedBaseline.set(null);
     this.selectedVertexIndex.set(null);
-    this.inputLon.set(null);
-    this.inputLat.set(null);
     this.isDrawing.set(true); // Default to draw mode for new row
     this.transitionPanelToOpen('create');
   }
@@ -1251,15 +1248,12 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
 
       this.editingRowId.set(freshDto.id || rowId);
       this.editingRowVersion.set(freshDto.rowVersion || null);
-      this.formRowCode.set(freshDto.rowCode || '');
       this.formRowName.set(freshDto.rowName || '');
       this.draftCoords.set(initialCoords);
       this.draftCanonical.set(initialCanonical);
       this.originalSavedBaseline.set(deepCloneLineString(initialCoords));
       this.undoStack.set([initialCanonical]);
       this.selectedVertexIndex.set(null);
-      this.inputLon.set(null);
-      this.inputLat.set(null);
       this.isDrawing.set(false); // Edit mode uses modify interaction
       this.transitionPanelToOpen('edit');
     } catch (err: unknown) {
@@ -1303,7 +1297,6 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
     this.retainedScope.set(null);
     this.retainedSelectedRow.set(null);
     this.isDrawing.set(false);
-    this.formRowCode.set('');
     this.formRowName.set('');
     this.draftCoords.set([]);
     this.draftCanonical.set([]);
@@ -1330,8 +1323,6 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
     this.undoStack.set([]);
     this.originalSavedBaseline.set(null);
     this.selectedVertexIndex.set(null);
-    this.inputLon.set(null);
-    this.inputLat.set(null);
     this.panelMode.set('closed');
 
     if (
@@ -1381,37 +1372,7 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
   }
 
   /**
-   * Updates longitude input signal from native input event.
-   *
-   * @param {Event} event - Input DOM event.
-   */
-  onLonInputChange(event: Event): void {
-    if (this.isSaveLocked()) {
-      return;
-    }
-    const target = event.target;
-    const val = target instanceof HTMLInputElement ? target.value : '';
-    const num = val !== '' && !isNaN(Number(val)) ? Number(val) : null;
-    this.inputLon.set(num);
-  }
-
-  /**
-   * Updates latitude input signal from native input event.
-   *
-   * @param {Event} event - Input DOM event.
-   */
-  onLatInputChange(event: Event): void {
-    if (this.isSaveLocked()) {
-      return;
-    }
-    const target = event.target;
-    const val = target instanceof HTMLInputElement ? target.value : '';
-    const num = val !== '' && !isNaN(Number(val)) ? Number(val) : null;
-    this.inputLat.set(num);
-  }
-
-  /**
-   * Selects a vertex from the keyboard buffer vertex list.
+   * Selects a vertex from the draft vertex list.
    *
    * @param {number} index - Vertex index.
    */
@@ -1420,74 +1381,6 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
       return;
     }
     this.selectedVertexIndex.set(index);
-    const v = this.draftCanonical()[index];
-    if (v) {
-      this.inputLon.set(v.lon);
-      this.inputLat.set(v.lat);
-    }
-  }
-
-  /**
-   * Adds a vertex via keyboard buffer coordinate entry.
-   * Inserts at selected vertex index or appends to end with monotonic token.
-   */
-  addVertexFromInput(): void {
-    if (this.isSaveLocked()) {
-      return;
-    }
-    const lon = this.inputLon();
-    const lat = this.inputLat();
-    if (lon === null || lat === null) {
-      return;
-    }
-    if (lon < -180 || lon > 180 || lat < -90 || lat > 90) {
-      return;
-    }
-
-    this.pushUndoSnapshot(this.draftCanonical());
-    const nextToken = `v-manual-${++this.vertexSequence}`;
-    const selectedIdx = this.selectedVertexIndex();
-    const insertIndex = selectedIdx !== null ? selectedIdx + 1 : this.draftCanonical().length;
-
-    const updated = PlantingRowCanonicalUtil.insertVertex(
-      this.draftCanonical(),
-      insertIndex,
-      [lon, lat],
-      nextToken,
-    );
-    this.draftCanonical.set(updated);
-    this.draftCoords.set(PlantingRowCanonicalUtil.toLineStringCoordinates(updated));
-    this.inputLon.set(null);
-    this.inputLat.set(null);
-    this.selectedVertexIndex.set(null);
-  }
-
-  /**
-   * Updates the coordinates of the selected vertex via keyboard buffer.
-   */
-  editSelectedVertex(): void {
-    if (this.isSaveLocked()) {
-      return;
-    }
-    const index = this.selectedVertexIndex();
-    if (index === null) {
-      return;
-    }
-    const lon = this.inputLon();
-    const lat = this.inputLat();
-    if (lon === null || lat === null) {
-      return;
-    }
-    if (lon < -180 || lon > 180 || lat < -90 || lat > 90) {
-      return;
-    }
-
-    this.pushUndoSnapshot(this.draftCanonical());
-    const updated = PlantingRowCanonicalUtil.editVertex(this.draftCanonical(), index, [lon, lat]);
-    if (updated) {
-      this.draftCanonical.set(updated);
-      this.draftCoords.set(PlantingRowCanonicalUtil.toLineStringCoordinates(updated));
-    }
   }
 
   /**
@@ -1507,8 +1400,6 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
     }
     if (this.selectedVertexIndex() === index) {
       this.selectedVertexIndex.set(null);
-      this.inputLon.set(null);
-      this.inputLat.set(null);
     }
   }
 
@@ -1566,7 +1457,6 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
           orchardId,
           zoneId,
           {
-            rowCode: this.formRowCode(),
             rowName: this.formRowName(),
             coordinates: this.draftCoords(),
           },
@@ -1659,7 +1549,6 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
           {
             id: updated.id,
             zoneId: updated.zoneId,
-            rowCode: updated.rowCode,
             rowName: updated.rowName,
             rowLineGeometry: updated.rowLineGeometry,
             rowVersion: updated.rowVersion,
@@ -1732,8 +1621,8 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
     }
 
     this.openGuardedConfirmation({
-      message: this.translate.instant('Are you sure you want to delete planting row {{rowCode}}?', {
-        rowCode: freshRow.rowCode || row.rowCode,
+      message: this.translate.instant('Are you sure you want to delete planting row {{rowName}}?', {
+        rowName: freshRow.rowName || row.rowName || this.translate.instant('Not available'),
       }),
       header: this.translate.instant('Confirm Delete'),
       rowId,
@@ -1782,6 +1671,9 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
               intentGen: acceptCapture.intentGen,
             })
           ) {
+            if (this.rowService.saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
+              this.unknownDelete = { ...acceptCapture, dialogGen: undefined };
+            }
             this.showErrorToast(err);
           }
         } finally {
@@ -1805,10 +1697,13 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
    * and reconciling from the server.
    */
   retryReconcile(): void {
-    const targetRowId = this.editingRowId() || this.rowService.selectedRowId();
+    const observeOnly = this.effectivePanelMode() === 'create';
+    const targetRowId = this.getReconcileTarget();
     this.openGuardedConfirmation({
       message: this.translate.instant(
-        'Reconciling with the server will reload the latest planting rows and discard your locked local draft. Continue?',
+        observeOnly
+          ? 'Read server records without discarding the local draft?'
+          : 'Reconciling with the server will reload the latest planting rows and discard your locked local draft. Continue?',
       ),
       header: this.translate.instant('Confirm Reconcile'),
       rowId: targetRowId,
@@ -1828,43 +1723,121 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
       return;
     }
 
-    const targetRowId = this.editingRowId() || this.rowService.selectedRowId();
-    const captured = this.captureCallbackContext(targetRowId);
+    const targetRowId = this.getReconcileTarget();
+    const captured = { ...this.captureCallbackContext(targetRowId), dialogGen: undefined };
+    if (
+      this.effectivePanelMode() === 'create' &&
+      this.rowService.saveState() === 'UNKNOWN_OUTCOME_LOCKED'
+    ) {
+      await this.observeCreate(orchardId, zoneId, captured);
+      return;
+    }
+    if (!targetRowId || !this.isCallbackContextValid(captured)) return;
+
+    const isDeleteRecovery =
+      this.unknownDelete?.rowId === targetRowId && this.isCallbackContextValid(this.unknownDelete);
     try {
-      await this.rowService.reconcileUnknown(orchardId, zoneId, captured.epoch);
-      if (
-        !this.isCallbackContextValid({
-          epoch: captured.epoch,
-          orchardId: captured.orchardId,
-          zoneId: captured.zoneId,
-          contextGen: captured.contextGen,
-          intentGen: captured.intentGen,
-        })
-      ) {
-        return;
+      let detail: PlantingRowDto | null;
+      try {
+        detail = await this.rowService.loadRowDetail(orchardId, zoneId, targetRowId, {
+          applySelection: false,
+          expectedEpoch: captured.epoch,
+        });
+      } catch (err: unknown) {
+        const parsed = parseOrchardError(err);
+        if (parsed.status !== 404 || parsed.errorCode !== 'PlantingRow.NotFound') throw err;
+        detail = null;
       }
-      if (targetRowId) {
-        const matched = this.rowService.rows().find((r) => r.id === targetRowId);
-        if (matched) {
-          this.executeOpenDetail(matched, false);
-        } else {
-          this.closePanelSilently(false);
-        }
-      } else {
+      if (!this.isCallbackContextValid(captured)) return;
+
+      await this.rowService.reconcileUnknown(orchardId, zoneId, captured.epoch);
+      if (!this.isCallbackContextValid(captured)) return;
+
+      if (isDeleteRecovery) this.unknownDelete = null;
+      if (detail && !isDeleteRecovery) {
+        this.executeOpenDetail(detail, false);
+      } else if (!isDeleteRecovery || this.rowService.selectedRowId() === targetRowId) {
         this.closePanelSilently(false);
       }
     } catch (err: unknown) {
-      if (
-        this.isCallbackContextValid({
-          epoch: captured.epoch,
-          orchardId: captured.orchardId,
-          zoneId: captured.zoneId,
-          contextGen: captured.contextGen,
-          intentGen: captured.intentGen,
-        })
-      ) {
-        this.showErrorToast(err);
+      if (this.isCallbackContextValid(captured)) this.showErrorToast(err);
+    }
+  }
+
+  /**
+   * Finds the exact mutation target, preferring a captured delete over the open panel.
+   * @returns The known target ID, or null if no target is available.
+   */
+  private getReconcileTarget(): string | null {
+    const deletion = this.unknownDelete;
+    if (deletion?.rowId && this.isCallbackContextValid(deletion)) return deletion.rowId;
+    return this.editingRowId() || this.rowService.selectedRowId();
+  }
+
+  /**
+   * Lists row records for a locked CREATE without adopting a candidate.
+   * @param orchardId - Owning orchard ID.
+   * @param zoneId - Owning zone ID.
+   * @param captured - Context captured before starting the observation.
+   * @returns Resolves after the read settles.
+   */
+  private async observeCreate(
+    orchardId: string,
+    zoneId: string,
+    captured: CapturedRowCallbackContext,
+  ): Promise<void> {
+    if (this.isObservingCreate()) return;
+    const context = { ...captured, dialogGen: undefined };
+    this.isObservingCreate.set(true);
+    this._createObservation.set(null);
+    try {
+      const result = await this.rowService.loadRows(orchardId, zoneId, 0, 50, context.epoch, true);
+      if (this.isCallbackContextValid(context)) {
+        this._createObservation.set({
+          context,
+          candidates: result.items ?? [],
+          isTruncated: !!result.metadata?.hasNextPage,
+        });
       }
+    } catch (err: unknown) {
+      if (this.isCallbackContextValid(context)) this.showErrorToast(err);
+    } finally {
+      this.isObservingCreate.set(false);
+    }
+  }
+
+  /**
+   * Reads detail for the row the owner selected from the observation list.
+   * @param rowId - Observed row identifier.
+   * @returns Resolves after the read settles.
+   */
+  async observeCandidate(rowId: string): Promise<void> {
+    const observation = this.createObservation();
+    const orchardId = observation?.context.orchardId;
+    const zoneId = observation?.context.zoneId;
+    if (
+      !observation ||
+      !orchardId ||
+      !zoneId ||
+      this.isObservingCreate() ||
+      !observation.candidates.some((row) => row.id === rowId)
+    )
+      return;
+    const { context } = observation;
+    this.isObservingCreate.set(true);
+    this._createObservation.set({ ...observation, detail: undefined });
+    try {
+      const detail = await this.rowService.loadRowDetail(orchardId, zoneId, rowId, {
+        applySelection: false,
+        expectedEpoch: context.epoch,
+      });
+      if (this.isCallbackContextValid(context) && detail.id === rowId && detail.zoneId === zoneId) {
+        this._createObservation.set({ ...observation, detail });
+      }
+    } catch (err: unknown) {
+      if (this.isCallbackContextValid(context)) this.showErrorToast(err);
+    } finally {
+      this.isObservingCreate.set(false);
     }
   }
 

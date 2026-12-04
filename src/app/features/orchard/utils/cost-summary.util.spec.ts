@@ -60,7 +60,6 @@ function makeRow(overrides: Partial<CostSummaryRowDto> = {}): CostSummaryRowDto 
     targetId: 'target',
     taskStatus: null,
     taskType: null,
-    zoneCode: null,
     zoneId: null,
     zoneName: null,
     ...overrides,
@@ -307,11 +306,10 @@ describe('cost summary utilities', () => {
     ).toEqual({ amount: 2.345, unknown: true, count: 0 });
     expect(toolPurchaseView(makeSummary())).toEqual({ amount: 0, unknown: false, count: 0 });
   });
-  it('zoneLabel joins code and name and falls back to a dash', () => {
-    expect(zoneLabel({ zoneCode: 'Z1', zoneName: 'North' })).toBe('Z1 · North');
-    expect(zoneLabel({ zoneCode: 'Z1', zoneName: null })).toBe('Z1');
-    expect(zoneLabel({ zoneCode: '', zoneName: 'North' })).toBe('North');
-    expect(zoneLabel({ zoneCode: null, zoneName: '' })).toBe('—');
+  it('zoneLabel uses the trimmed name and falls back to a dash', () => {
+    expect(zoneLabel({ zoneName: ' North ' })).toBe('North');
+    expect(zoneLabel({ zoneName: null })).toBe('—');
+    expect(zoneLabel({ zoneName: '   ' })).toBe('—');
   });
   it('seasonPeriodLabel formats both ends and marks a missing end', () => {
     expect(seasonPeriodLabel({ startDate: '2026-01-02', endDate: '2026-03-04' })).toBe(

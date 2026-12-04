@@ -93,7 +93,7 @@ describe('CareTaskList', () => {
     loading = signal(false);
     loadError = signal<CareTaskFailure | null>(null);
     zones = signal<LookupCollectionState<ZoneLookupOption>>({
-      options: [{ id: ZONE_ID, code: 'Z1', name: 'Zone A', label: 'Z1 · Zone A' }],
+      options: [{ id: ZONE_ID, name: 'Zone A', label: 'Zone A' }],
       loading: false,
       failed: false,
       truncated: false,

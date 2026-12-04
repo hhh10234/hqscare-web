@@ -25,7 +25,6 @@ export interface OrchardContextData {
   /** Canonical UUID identifier of the member orchard. */
   orchardId: string;
   /** Human-readable short code for the orchard. */
-  orchardCode: string;
   /** Name of the orchard. */
   orchardName: string;
   /** Whether an authoritative boundary polygon has been configured. */
@@ -235,7 +234,6 @@ export class OrchardContextService {
 
         const contextData: OrchardContextData = {
           orchardId: mapDto.orchardId,
-          orchardCode: mapDto.orchardCode || '',
           orchardName: mapDto.orchardName || '',
           hasBoundary: Boolean(mapDto.hasBoundary),
         };

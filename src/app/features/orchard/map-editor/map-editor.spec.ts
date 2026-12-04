@@ -1,5 +1,6 @@
 import { Component, ComponentRef } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import Feature from 'ol/Feature';
 import LineString from 'ol/geom/LineString';
@@ -18,6 +19,7 @@ import VectorSource from 'ol/source/Vector';
 import XYZ from 'ol/source/XYZ';
 import { Circle as CircleStyle, Stroke, Style } from 'ol/style';
 import TileState from 'ol/TileState';
+import { Dialog } from 'primeng/dialog';
 import { vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
@@ -360,10 +362,7 @@ describe('MapEditorComponent', () => {
         'Delete Hole': 'Xóa lỗ thủng này',
         'Add Vertex': 'Thêm điểm',
         'Delete Vertex': 'Xóa điểm',
-        Longitude: 'Kinh độ',
-        Latitude: 'Vĩ độ',
         Actions: 'Thao tác',
-        'No coordinates defined': 'Chưa có tọa độ',
         View: 'Xem',
         'Draw Boundary': 'Vẽ ranh giới',
         'Add Hole': 'Vẽ lỗ thủng',
@@ -476,29 +475,57 @@ describe('MapEditorComponent', () => {
     expect(emitted).toBe(false);
   });
 
-  it('should update coordinate via table and preserve polygon closure', () => {
+  it('keeps boundary and zone vertex controls and summaries free of coordinate values', () => {
+    const coordinates: PolygonCoordinates = [
+      [
+        [106.123456, 10.654321],
+        [106.234567, 10.654321],
+        [106.234567, 10.765432],
+        [106.123456, 10.765432],
+        [106.123456, 10.654321],
+      ],
+    ];
+    const host: HTMLElement = fixture.nativeElement;
+    componentRef.setInput('coordinates', coordinates);
+    component.openPanel();
+    for (const entityType of ['boundary', 'zone']) {
+      for (const readOnly of [true, false]) {
+        componentRef.setInput('entityType', entityType);
+        componentRef.setInput('readOnly', readOnly);
+        fixture.detectChanges();
+        expect(host.querySelector('[data-testid="ring-vertex-count"]')?.textContent).toContain('4');
+        const buttons = host.querySelectorAll<HTMLButtonElement>(
+          '[data-testid="ring-vertex-list"] button',
+        );
+        expect(buttons).toHaveLength(readOnly ? 0 : 4);
+        if (!readOnly) {
+          expect(buttons[0].getAttribute('aria-label')).toBeTruthy();
+          expect(buttons[0].disabled).toBe(false);
+        }
+        expect(host.querySelector('input[type="number"]')).toBeNull();
+        expect(host.innerHTML).not.toMatch(/106\.12345|10\.65432/);
+      }
+    }
+  });
+
+  it('shows a separate vertex count only when the selected ring needs its own count', () => {
+    const exterior = validPolygonCoords[0];
+    const host: HTMLElement = fixture.nativeElement;
+    componentRef.setInput('coordinates', [exterior]);
+    componentRef.setInput('showsTotalVertexCount', true);
+    component.openPanel();
+    fixture.detectChanges();
+
+    expect(host.querySelector('[data-testid="ring-vertex-count"]')).toBeNull();
+    expect(host.querySelector('[data-testid="ring-vertex-list"]')).not.toBeNull();
+
     componentRef.setInput('coordinates', validPolygonCoords);
     fixture.detectChanges();
 
-    let emittedCoords: PolygonCoordinates | undefined;
-    component.coordinatesChange.subscribe((c) => (emittedCoords = c));
-
-    // Update vertex 0 longitude
-    const mockInput = document.createElement('input');
-    mockInput.value = '106.681';
-    const mockEvent = new Event('change');
-    Object.defineProperty(mockEvent, 'target', { value: mockInput, writable: false });
-
-    component.updateVertexCoordinate(0, 0, mockEvent);
-
-    expect(emittedCoords).toBeTruthy();
-    if (!emittedCoords) {
-      throw new Error('Expected emittedCoords to be defined');
-    }
-    const updatedRing = emittedCoords[0];
-    expect(updatedRing[0][0]).toBe(106.681);
-    // Closure preservation: vertex 4 (last) must match vertex 0
-    expect(updatedRing[4][0]).toBe(106.681);
+    expect(host.querySelector('[data-testid="ring-vertex-count"]')?.textContent).toBe(
+      'Số đỉnh của vòng đang chọn: 4',
+    );
+    expect(host.querySelector('[data-testid="ring-select-btn-1"]')).not.toBeNull();
   });
 
   it('should add vertex to the selected ring', () => {
@@ -633,64 +660,6 @@ describe('MapEditorComponent', () => {
     expect(component.tileError()).toBe(false);
   });
 
-  it('should open uncommitted keyboard buffer when starting keyboard ring on empty polygon without fabricating dummy geometry', () => {
-    componentRef.setInput('coordinates', []);
-    fixture.detectChanges();
-
-    let emittedCoords: PolygonCoordinates | undefined;
-    component.coordinatesChange.subscribe((c) => (emittedCoords = c));
-
-    component.startKeyboardRing(0, false);
-    fixture.detectChanges();
-
-    // Buffer is open for user manual entry
-    expect(component.keyboardBuffer()).not.toBeNull();
-    expect(component.keyboardBuffer()?.isHole).toBe(false);
-    expect(component.keyboardBuffer()?.ringIndex).toBe(0);
-
-    // No fabricated coordinates are emitted to parent
-    expect(emittedCoords).toBeUndefined();
-
-    // Incomplete buffer cannot be committed
-    component.commitKeyboardBuffer();
-    expect(emittedCoords).toBeUndefined();
-    expect(component.keyboardBuffer()?.errors.length).toBeGreaterThan(0);
-
-    // Cancel closes buffer without emitting
-    component.cancelKeyboardBuffer();
-    expect(component.keyboardBuffer()).toBeNull();
-    expect(emittedCoords).toBeUndefined();
-  });
-
-  it('should commit valid ring from keyboard buffer and emit coordinates', () => {
-    componentRef.setInput('coordinates', []);
-    fixture.detectChanges();
-
-    let emittedCoords: PolygonCoordinates | undefined;
-    component.coordinatesChange.subscribe((c) => (emittedCoords = c));
-
-    component.startKeyboardRing(0, false);
-    // Add 4 closed points to buffer
-    component.keyboardBuffer.set({
-      ringIndex: 0,
-      isHole: false,
-      vertices: [
-        [106.68, 10.77],
-        [106.69, 10.77],
-        [106.69, 10.78],
-        [106.68, 10.77],
-      ],
-      errors: [],
-    });
-
-    component.commitKeyboardBuffer();
-    expect(emittedCoords).toBeDefined();
-    expect(emittedCoords).toHaveLength(1);
-    const firstRing = emittedCoords?.[0];
-    expect(firstRing).toHaveLength(4);
-    expect(component.keyboardBuffer()).toBeNull();
-  });
-
   it('should detect extreme latitudes and compute hasExtremeCoordinates without projection crash', () => {
     componentRef.setInput('coordinates', [
       [
@@ -703,6 +672,13 @@ describe('MapEditorComponent', () => {
     fixture.detectChanges();
 
     expect(component.hasExtremeCoordinates()).toBe(true);
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.textContent).toContain(
+      viCatalog[
+        'This shape is outside the map display bounds and cannot be shown or edited on the map.'
+      ],
+    );
+    expect(host.innerHTML).not.toMatch(/86\.5|86\.6|85\.05/);
   });
 
   it('should preserve untouched canonical coordinates bit-exact on modifyend while updating moved vertices', () => {
@@ -929,13 +905,6 @@ describe('MapEditorComponent', () => {
       }).not.toThrow();
 
       expect(component.validationResult().isValid).toBe(false);
-
-      // Verify template formatCoord helper safely handles invalid coordinates without throwing
-      expect(component.formatCoord(null)).toBe('');
-      expect(component.formatCoord(undefined)).toBe('');
-      expect(component.formatCoord(NaN)).toBe('');
-      expect(component.formatCoord(Infinity)).toBe('');
-      expect(component.formatCoord(106.1234567)).toBe('106.123457');
     });
   });
 
@@ -3033,6 +3002,35 @@ describe('MapEditorComponent', () => {
       isolateContainer.appendChild(fixture.nativeElement);
       fixture.detectChanges();
 
+      const dialog = fixture.debugElement.query(By.directive(Dialog)).injector.get(Dialog);
+
+      /**
+       * Performs a native action and waits for the dialog's motion lifecycle event.
+       * @param action - Native interaction that changes the dialog visibility.
+       * @param opening - Whether to wait for the show or hide event.
+       * @returns A promise that resolves after the event and Angular rendering.
+       */
+      const runDialogAction = async (
+        action: () => Promise<void>,
+        opening: boolean,
+      ): Promise<void> => {
+        let resolveMotion: (() => void) | undefined;
+        const motionDone = new Promise<void>((resolve) => {
+          resolveMotion = resolve;
+        });
+        const subscription = (opening ? dialog.onShow : dialog.onHide).subscribe(() =>
+          resolveMotion?.(),
+        );
+        try {
+          await action();
+          expect(component.showTilePrivacyNotice()).toBe(opening);
+          await motionDone;
+          await fixture.whenStable();
+        } finally {
+          subscription.unsubscribe();
+        }
+      };
+
       try {
         // 1. Prove background controls are clickable before modal is opened
         await userEvent.click(headerBtn);
@@ -3052,10 +3050,7 @@ describe('MapEditorComponent', () => {
         triggerBtn.focus();
         expect(document.activeElement).toBe(triggerBtn);
 
-        await userEvent.click(triggerBtn);
-        fixture.detectChanges();
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        fixture.detectChanges();
+        await runDialogAction(() => userEvent.click(triggerBtn), true);
         expect(component.showTilePrivacyNotice()).toBe(true);
 
         // 3. Verify dialog mask is appended to document.body and covers the viewport
@@ -3139,10 +3134,7 @@ describe('MapEditorComponent', () => {
         }
 
         // 6. Escape dismissal, settled lifecycle, and focus restoration to the trigger element
-        await userEvent.keyboard('{Escape}');
-        fixture.detectChanges();
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        fixture.detectChanges();
+        await runDialogAction(() => userEvent.keyboard('{Escape}'), false);
 
         expect(component.showTilePrivacyNotice()).toBe(false);
         expect(component.isTilesEnabled()).toBe(false);
@@ -3153,10 +3145,7 @@ describe('MapEditorComponent', () => {
         }
 
         // 7. Re-open natively via trigger, dismiss via Dialog Close Button, settle lifecycle, and verify focus restoration
-        await userEvent.click(triggerBtn);
-        fixture.detectChanges();
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        fixture.detectChanges();
+        await runDialogAction(() => userEvent.click(triggerBtn), true);
         expect(component.showTilePrivacyNotice()).toBe(true);
 
         const closeBtn = document.querySelector<HTMLElement>(
@@ -3166,10 +3155,7 @@ describe('MapEditorComponent', () => {
         if (!closeBtn) {
           throw new Error('closeBtn not found');
         }
-        await userEvent.click(closeBtn);
-        fixture.detectChanges();
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        fixture.detectChanges();
+        await runDialogAction(() => userEvent.click(closeBtn), false);
 
         expect(component.showTilePrivacyNotice()).toBe(false);
         expect(component.isTilesEnabled()).toBe(false);
@@ -3180,10 +3166,7 @@ describe('MapEditorComponent', () => {
         }
 
         // 8. Re-open natively via trigger, dismiss via Cancel Button, settle lifecycle, and verify focus restoration
-        await userEvent.click(triggerBtn);
-        fixture.detectChanges();
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        fixture.detectChanges();
+        await runDialogAction(() => userEvent.click(triggerBtn), true);
         expect(component.showTilePrivacyNotice()).toBe(true);
 
         const cancelBtn: HTMLButtonElement | null =
@@ -3194,10 +3177,7 @@ describe('MapEditorComponent', () => {
         if (!cancelBtn) {
           throw new Error('cancelBtn not found');
         }
-        await userEvent.click(cancelBtn);
-        fixture.detectChanges();
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        fixture.detectChanges();
+        await runDialogAction(() => userEvent.click(cancelBtn), false);
 
         expect(component.showTilePrivacyNotice()).toBe(false);
         expect(component.isTilesEnabled()).toBe(false);
@@ -3504,7 +3484,7 @@ describe('MapEditorComponent', () => {
 
       // Display array omits duplicate closing point -> exactly 3 distinct rows
       expect(component.displayRingVertices().length).toBe(3);
-      const rows = fixture.nativeElement.querySelectorAll('.panel-body table tbody tr');
+      const rows = fixture.nativeElement.querySelectorAll('[data-testid="ring-vertex-list"] li');
       expect(rows.length).toBe(3);
 
       // Underlying coordinates remain closed with 4 positions
@@ -3512,37 +3492,12 @@ describe('MapEditorComponent', () => {
 
       // Vertex removal buttons are disabled at minimum display 3 vertices
       const removalButtons = fixture.nativeElement.querySelectorAll(
-        '.panel-body table tbody tr button[severity="danger"]',
+        '[data-testid="ring-vertex-list"] li button[severity="danger"]',
       );
       expect(removalButtons.length).toBe(3);
       removalButtons.forEach((btn: HTMLButtonElement) => {
         expect(btn.disabled || btn.hasAttribute('disabled')).toBe(true);
       });
-
-      // 2. Editing first vertex via actual DOM input control maintains closure on last position
-      const emittedClosureList: PolygonCoordinates[] = [];
-      component.coordinatesChange.subscribe((c) => {
-        emittedClosureList.push(c);
-      });
-
-      const firstLngInput = fixture.nativeElement.querySelector(
-        '.panel-body table tbody tr:first-child input',
-      );
-      expect(firstLngInput instanceof HTMLInputElement).toBe(true);
-      if (firstLngInput instanceof HTMLInputElement) {
-        firstLngInput.value = '106.685';
-        firstLngInput.dispatchEvent(new Event('change'));
-      }
-      fixture.detectChanges();
-
-      expect(emittedClosureList.length).toBeGreaterThan(0);
-      const latest = emittedClosureList[emittedClosureList.length - 1];
-      expect(latest.length).toBeGreaterThan(0);
-      const ring = latest[0];
-      expect(ring.length).toBe(4);
-      expect(ring[0][0]).toBe(106.685);
-      // Last vertex matches updated first vertex, preserving closure
-      expect(ring[3][0]).toBe(106.685);
 
       // 3. Interior hole selected triangle: 4 model positions -> exactly 3 display rows
       const polyWithHole: PolygonCoordinates = [
@@ -3566,11 +3521,13 @@ describe('MapEditorComponent', () => {
 
       expect(component.currentRingVertices().length).toBe(4);
       expect(component.displayRingVertices().length).toBe(3);
-      const holeRows = fixture.nativeElement.querySelectorAll('.panel-body table tbody tr');
+      const holeRows = fixture.nativeElement.querySelectorAll(
+        '[data-testid="ring-vertex-list"] li',
+      );
       expect(holeRows.length).toBe(3);
 
       const holeRemovalButtons = fixture.nativeElement.querySelectorAll(
-        '.panel-body table tbody tr button[severity="danger"]',
+        '[data-testid="ring-vertex-list"] li button[severity="danger"]',
       );
       expect(holeRemovalButtons.length).toBe(3);
       holeRemovalButtons.forEach((btn: HTMLButtonElement) => {
@@ -4731,7 +4688,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'test-row-1',
           zoneId: 'zone-1',
-          rowCode: 'ROW-01',
           rowName: 'Row One',
           coordinates: [
             [106.68, 10.77],
@@ -4742,7 +4698,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'test-row-2',
           zoneId: 'zone-1',
-          rowCode: 'ROW-02',
           rowName: 'Row Two',
           coordinates: [
             [106.685, 10.775],
@@ -4819,7 +4774,6 @@ describe('MapEditorComponent', () => {
           {
             id: 'row-hit-123',
             zoneId: 'z1',
-            rowCode: 'R-1',
             rowName: 'Row 1',
             coordinates: [ptA, ptB],
             rowVersion: 'v1',
@@ -4866,7 +4820,6 @@ describe('MapEditorComponent', () => {
       {
         id: 'zone-alpha',
         orchardId: 'orchard-1',
-        zoneCode: 'Z-01',
         zoneName: 'Zone Alpha',
         zonePolygon: {
           type: 'Polygon',
@@ -4894,7 +4847,6 @@ describe('MapEditorComponent', () => {
       {
         id: 'zone-beta',
         orchardId: 'orchard-1',
-        zoneCode: 'Z-02',
         zoneName: 'Zone Beta',
         zonePolygon: {
           type: 'Polygon',
@@ -5289,7 +5241,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'row-test-1',
           zoneId: 'zone-1',
-          rowCode: 'R01',
           rowName: 'Row 01',
           coordinates: [
             [106.68, 10.77],
@@ -5343,18 +5294,19 @@ describe('MapEditorComponent', () => {
       expect(rowsLayer.getSource()?.getFeatures()).toHaveLength(1);
     });
 
-    it('should reset keyboard buffer and selectedRingIndex when switching between boundary and zone entities', () => {
+    it('should reset selectedRingIndex when switching between boundary and zone entities', () => {
       componentRef.setInput('entityType', 'boundary');
       fixture.detectChanges();
 
-      component.startKeyboardRing(0, false);
-      expect(component.keyboardBuffer()).not.toBeNull();
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.selectedRingIndex.set(1);
+      fixture.detectChanges();
+      expect(component.selectedRingIndex()).toBe(1);
 
-      // Switch to zone: uncommitted keyboard buffer from boundary must be discarded
+      // The new entity starts with its exterior ring selected
       componentRef.setInput('entityType', 'zone');
       fixture.detectChanges();
 
-      expect(component.keyboardBuffer()).toBeNull();
       expect(component.selectedRingIndex()).toBe(0);
     });
 
@@ -5535,7 +5487,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'readonly-row-hit',
           zoneId: 'z1',
-          rowCode: 'RO-01',
           rowName: 'Readonly Row',
           coordinates: [ptA, ptB],
           rowVersion: 'v1',
@@ -5557,106 +5508,10 @@ describe('MapEditorComponent', () => {
       expect(selectedRowId).toBe('readonly-row-hit');
     });
 
-    it('should not reset context, refit, or clear completeZones when keyboard buffer opens, edits, commits, or cancels', () => {
-      const mockZone: ZoneDto = {
-        id: 'cz-1',
-        orchardId: 'orchard-1',
-        zoneCode: 'Z01',
-        zoneName: 'Zone One',
-        zonePolygon: {
-          type: 'Polygon',
-          coordinates: [
-            [
-              [106.68, 10.77],
-              [106.7, 10.77],
-              [106.7, 10.79],
-              [106.68, 10.79],
-              [106.68, 10.77],
-            ],
-          ],
-        },
-      };
-      componentRef.setInput('entityType', 'zone');
-      componentRef.setInput('coordinates', validPolygonCoords);
-      componentRef.setInput('completeZones', [mockZone]);
-      fixture.detectChanges();
-
-      const czSource = Reflect.get(component, 'completeZonesSource');
-      expect(czSource?.getFeatures()).toHaveLength(1);
-
-      const mapInstance = Reflect.get(component, 'mapInstance');
-      if (!(mapInstance instanceof Map)) {
-        throw new Error('Expected mapInstance to be an instance of Map');
-      }
-
-      const fitSpy = vi.spyOn(mapInstance.getView(), 'fit');
-      const resetContextSpy = vi.spyOn(component.rowLineController, 'resetContext');
-
-      // 1. Open keyboard buffer
-      component.startKeyboardRing(0, false);
-      fixture.detectChanges();
-
-      expect(component.keyboardBuffer()).not.toBeNull();
-      expect(czSource?.getFeatures()).toHaveLength(1);
-      expect(resetContextSpy).not.toHaveBeenCalled();
-      expect(fitSpy).not.toHaveBeenCalled();
-
-      // 2. Edit coordinate via HTMLInputElement event and verify buffer values
-      const inputLng = document.createElement('input');
-      inputLng.value = '106.685';
-      inputLng.addEventListener('input', (e) => component.updateBufferVertexCoordinate(1, 0, e));
-      inputLng.dispatchEvent(new Event('input'));
-
-      const inputLat = document.createElement('input');
-      inputLat.value = '10.775';
-      inputLat.addEventListener('input', (e) => component.updateBufferVertexCoordinate(1, 1, e));
-      inputLat.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-
-      const buf = component.keyboardBuffer();
-      expect(buf).not.toBeNull();
-      expect(buf?.vertices[1][0]).toBeCloseTo(106.685, 5);
-      expect(buf?.vertices[1][1]).toBeCloseTo(10.775, 5);
-      expect(czSource?.getFeatures()).toHaveLength(1);
-      expect(resetContextSpy).not.toHaveBeenCalled();
-      expect(fitSpy).not.toHaveBeenCalled();
-
-      // 3. Commit keyboard buffer
-      const emittedCoords: PolygonCoordinates[] = [];
-      component.coordinatesChange.subscribe((coords) => {
-        emittedCoords.push(coords);
-      });
-      component.commitKeyboardBuffer();
-      fixture.detectChanges();
-
-      expect(component.keyboardBuffer()).toBeNull();
-      expect(emittedCoords).toHaveLength(1);
-      const committed = emittedCoords[0];
-      expect(committed[0][1][0]).toBeCloseTo(106.685, 5);
-      expect(committed[0][1][1]).toBeCloseTo(10.775, 5);
-      expect(czSource?.getFeatures()).toHaveLength(1);
-      expect(resetContextSpy).not.toHaveBeenCalled();
-      expect(fitSpy).not.toHaveBeenCalled();
-
-      // 4. Open and Cancel buffer
-      component.startKeyboardRing(0, false);
-      fixture.detectChanges();
-      expect(component.keyboardBuffer()).not.toBeNull();
-
-      component.cancelKeyboardBuffer();
-      fixture.detectChanges();
-
-      expect(component.keyboardBuffer()).toBeNull();
-      expect(czSource?.getFeatures()).toHaveLength(1);
-      expect(resetContextSpy).not.toHaveBeenCalled();
-      expect(fitSpy).not.toHaveBeenCalled();
-    });
-
-    it('should not clear context sources on selectedRingIndex changes, but actual contextEpoch change cancels buffer and clears sources', () => {
+    it('should not clear context sources on selectedRingIndex changes, but actual contextEpoch change resets selection and clears sources', () => {
       const mockZone2: ZoneDto = {
         id: 'cz-2',
         orchardId: 'orchard-1',
-        zoneCode: 'Z02',
         zoneName: 'Zone Two',
         zonePolygon: {
           type: 'Polygon',
@@ -5681,12 +5536,10 @@ describe('MapEditorComponent', () => {
       expect(czSource?.getFeatures()).toHaveLength(1);
       expect(vSource?.getFeatures()).toHaveLength(1);
 
-      // Open buffer and select different ring
-      component.startKeyboardRing(1, true);
+      // Select a different ring
       component.selectedRingIndex.set(1);
       fixture.detectChanges();
 
-      expect(component.keyboardBuffer()).not.toBeNull();
       expect(czSource?.getFeatures()).toHaveLength(1);
       expect(vSource?.getFeatures()).toHaveLength(1);
 
@@ -5694,8 +5547,7 @@ describe('MapEditorComponent', () => {
       componentRef.setInput('contextEpoch', 99);
       fixture.detectChanges();
 
-      // Keyboard buffer cancelled, sources cleared
-      expect(component.keyboardBuffer()).toBeNull();
+      // Context sources are cleared
       expect(czSource?.getFeatures()).toHaveLength(0);
       expect(vSource?.getFeatures()).toHaveLength(0);
       expect(component.selectedRingIndex()).toBe(0);
@@ -5708,7 +5560,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'row-pre',
           zoneId: 'z1',
-          rowCode: 'R-PRE',
           rowName: 'Pre Row',
           coordinates: [
             [106.68, 10.77],
@@ -5762,7 +5613,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'row-fresh',
           zoneId: 'z1',
-          rowCode: 'R-FRESH',
           rowName: 'Fresh Row',
           coordinates: [
             [106.681, 10.771],
@@ -6052,7 +5902,6 @@ describe('MapEditorComponent', () => {
     it('should suppress singleclick hit-test on completeZonesLayer when layer is hidden', () => {
       const mockZone: ZoneDto = {
         id: 'zone-hit-test-1',
-        zoneCode: 'Z-HIT',
         zoneName: 'Zone Hit Test',
         zonePolygon: {
           type: 'Polygon',
@@ -7191,7 +7040,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'zone-42',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-42',
           zoneName: 'Zone 42',
           zonePolygon: {
             type: 'Polygon',
@@ -7206,7 +7054,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'row-99',
           zoneId: 'zone-42',
-          rowCode: 'R-99',
           rowName: 'Row 99',
           coordinates: [toPt(90, 100), toPt(110, 100)],
           rowVersion: 'v1',
@@ -7269,7 +7116,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'zone-hole-1',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-01',
           zoneName: 'Zone Hole',
           zonePolygon: {
             type: 'Polygon',
@@ -7321,7 +7167,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'zone-large',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-01',
           zoneName: 'Zone Large',
           zonePolygon: {
             type: 'Polygon',
@@ -7334,7 +7179,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'zone-small',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-02',
           zoneName: 'Zone Small',
           zonePolygon: {
             type: 'Polygon',
@@ -7673,90 +7517,6 @@ describe('MapEditorComponent', () => {
       expect(Reflect.get(component, 'userHasInteracted')).toBe(true);
     });
 
-    it('should prefix hole keyboard buffer errors with Hole #N: and render localized Vietnamese messages via formatGeometryError pipe', () => {
-      translate.setTranslation(
-        'vi',
-        {
-          'Exterior ring requires at least 3 distinct vertices and must be closed.':
-            'Đường biên ranh giới cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
-          'Hole #{{ringIndex}} requires at least 3 distinct vertices and must be closed.':
-            'Vùng loại trừ #{{ringIndex}} cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
-        },
-        true,
-      );
-
-      // Case 1: New hole #1 when polygon has only exterior ring
-      componentRef.setInput('coordinates', [validPolygonCoords[0]]);
-      componentRef.setInput('readOnly', false);
-      fixture.detectChanges();
-
-      component.startKeyboardRing(-1, true);
-      component.keyboardBuffer.set({
-        ringIndex: -1,
-        isHole: true,
-        vertices: [
-          [106.682, 10.772],
-          [106.683, 10.772],
-        ],
-        errors: [],
-      });
-      component.commitKeyboardBuffer();
-      fixture.detectChanges();
-
-      const hole1Errors = component.keyboardBuffer()?.errors ?? [];
-      expect(hole1Errors.length).toBeGreaterThan(0);
-      expect(hole1Errors.every((e) => e.startsWith('Hole #1: '))).toBe(true);
-      const alertText1 =
-        fixture.nativeElement.querySelector('p-message[role="alert"]')?.textContent ?? '';
-      expect(alertText1).toContain(
-        'Vùng loại trừ #1 cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
-      );
-
-      // Case 2: New hole #2 when polygon already has 1 exterior + 1 hole
-      component.cancelKeyboardBuffer();
-      componentRef.setInput('coordinates', validPolygonCoords);
-      fixture.detectChanges();
-
-      component.startKeyboardRing(-1, true);
-      component.keyboardBuffer.set({
-        ringIndex: -1,
-        isHole: true,
-        vertices: [
-          [106.684, 10.774],
-          [106.685, 10.774],
-        ],
-        errors: [],
-      });
-      component.commitKeyboardBuffer();
-      fixture.detectChanges();
-
-      const hole2Errors = component.keyboardBuffer()?.errors ?? [];
-      expect(hole2Errors.every((e) => e.startsWith('Hole #2: '))).toBe(true);
-      const alertText2 =
-        fixture.nativeElement.querySelector('p-message[role="alert"]')?.textContent ?? '';
-      expect(alertText2).toContain(
-        'Vùng loại trừ #2 cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
-      );
-
-      // Case 3: Exterior ring buffer error formatted via pipe
-      component.cancelKeyboardBuffer();
-      component.startKeyboardRing(0, false);
-      component.keyboardBuffer.set({
-        ringIndex: 0,
-        isHole: false,
-        vertices: [[106.68, 10.77]],
-        errors: [],
-      });
-      component.commitKeyboardBuffer();
-      fixture.detectChanges();
-
-      const alertTextExt =
-        fixture.nativeElement.querySelector('p-message[role="alert"]')?.textContent ?? '';
-      expect(alertTextExt).toContain(
-        'Đường biên ranh giới cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
-      );
-    });
-
     it('should reset selectedRingIndex on selectedZoneId change and clamp to 0 when coordinates ring count shrinks', () => {
       componentRef.setInput('entityType', 'zone');
       componentRef.setInput('selectedZoneId', 'zone-1');
@@ -7902,7 +7662,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'nav-row',
           zoneId: 'nav-zone',
-          rowCode: 'R',
           rowName: 'Row',
           coordinates: [toPt(5, 40), toPt(5, 80)],
           rowVersion: 'v1',
@@ -7987,23 +7746,9 @@ describe('MapEditorComponent', () => {
       expect(component.selectedRingIndex()).toBe(1);
       expect(component.currentRingVertices()).toEqual(validPolygonCoords[1]);
       expect(component.displayRingVertices()).toEqual(validPolygonCoords[1].slice(0, 4));
-
-      // 4. Negative control: click while keyboardBuffer is active does not change ring
-      component.keyboardBuffer.set({
-        ringIndex: 0,
-        isHole: false,
-        vertices: [[106.68, 10.77]],
-        errors: [],
-      });
-      component.selectedRingIndex.set(0);
-      fixture.detectChanges();
-
-      map.dispatchEvent(holeClickEvent);
-      fixture.detectChanges();
-      expect(component.selectedRingIndex()).toBe(0);
     });
 
-    it('should support readOnly inspection of multi-ring polygons without delete or keyboard modification actions', () => {
+    it('should support readOnly inspection of multi-ring polygons without vertex modification actions', () => {
       componentRef.setInput('entityType', 'boundary');
       componentRef.setInput('coordinates', validPolygonCoords);
       componentRef.setInput('readOnly', true);
@@ -8238,92 +7983,150 @@ describe('MapEditorComponent', () => {
     };
 
     /**
-     * Samples DOM geometry during CSS transitions using native requestAnimationFrame until settled.
-     * Arms sampling immediately prior to native interaction.
-     *
-     * @param {HTMLElement} panelEl - Side panel element.
-     * @param {HTMLElement} mapEl - Map column element.
-     * @param {number} [maxDurationMs=800] - Maximum sampling duration in ms.
-     * @returns {{ samples: TransitionGeometrySample[]; settled: Promise<TransitionGeometrySample[]> }} Sampling controller.
+     * Captures CSS transitions in the native click dispatch, before the frame clock advances.
+     * @param toggle - Native toggle button.
+     * @param panel - Panel whose CSS transitions are captured.
+     * @returns The real transitions paused at their starting point.
      */
-    const sampleTransitionsUntilSettled = (
-      panelEl: HTMLElement,
-      mapEl: HTMLElement,
-      maxDurationMs = 800,
-    ): {
-      samples: TransitionGeometrySample[];
-      settled: Promise<TransitionGeometrySample[]>;
-    } => {
-      const samples: TransitionGeometrySample[] = [];
-      const start = performance.now();
-      let lastWidth = -1;
-      let lastOpacity = -1;
-      let stableFrames = 0;
-      let widthTransitionEnded = false;
-      let opacityTransitionEnded = false;
-
-      const onTransitionEnd = (e: TransitionEvent) => {
-        if (e.target === panelEl) {
-          if (e.propertyName === 'width' || e.propertyName === 'max-width') {
-            widthTransitionEnded = true;
-          }
-          if (e.propertyName === 'opacity') {
-            opacityTransitionEnded = true;
+    const clickAndCaptureTransitions = async (
+      toggle: HTMLButtonElement,
+      panel: HTMLElement,
+    ): Promise<CSSTransition[]> => {
+      const transitions: CSSTransition[] = [];
+      /** Flushes the click's Angular update and pauses the resulting CSS transitions. */
+      const captureTransitions = (): void => {
+        fixture.detectChanges();
+        for (const animation of panel.getAnimations()) {
+          if (animation instanceof CSSTransition) {
+            animation.pause();
+            transitions.push(animation);
           }
         }
       };
-      panelEl.addEventListener('transitionend', onTransitionEnd);
+      toggle.addEventListener('click', captureTransitions, { once: true });
+      try {
+        await userEvent.click(toggle);
+      } finally {
+        toggle.removeEventListener('click', captureTransitions);
+      }
+      for (const property of ['width', 'opacity']) {
+        expect(
+          transitions.some((animation) => animation.transitionProperty === property),
+          'Native CSS transition for ' + property,
+        ).toBe(true);
+      }
+      return transitions;
+    };
 
-      const settled = new Promise<TransitionGeometrySample[]>((resolve) => {
-        const step = (now: number) => {
-          const docEl = document.documentElement;
-          const panelRect = panelEl.getBoundingClientRect();
-          const mapRect = mapEl.getBoundingClientRect();
-          const panelStyle = getComputedStyle(panelEl);
-          const currentWidth = panelRect.width;
-          const currentOpacity = parseFloat(panelStyle.opacity) || 0;
+    /**
+     * Reads the active duration on Chromium's document timeline.
+     * @param transition - Browser-owned CSS transition.
+     * @returns The positive duration in milliseconds.
+     */
+    const transitionDuration = (transition: CSSTransition): number => {
+      const duration = transition.effect?.getComputedTiming().activeDuration;
+      if (typeof duration !== 'number' || duration <= 0 || !Number.isFinite(duration)) {
+        throw new Error('Expected an active CSS transition for ' + transition.transitionProperty);
+      }
+      return duration;
+    };
 
-          samples.push({
-            timestamp: now - start,
-            docScrollHeight: docEl.scrollHeight,
-            docClientHeight: docEl.clientHeight,
-            panelWidth: currentWidth,
-            panelOpacity: currentOpacity,
-            mapHeight: mapRect.height,
-          });
+    /**
+     * Reads the geometry produced by the browser at the current transition time.
+     * @param panel - Side panel element.
+     * @param map - Map column element.
+     * @param timestamp - Elapsed CSS transition time in ms.
+     * @returns Current document, panel and map geometry.
+     */
+    const readGeometry = (
+      panel: HTMLElement,
+      map: HTMLElement,
+      timestamp: number,
+    ): TransitionGeometrySample => ({
+      timestamp,
+      docScrollHeight: document.documentElement.scrollHeight,
+      docClientHeight: document.documentElement.clientHeight,
+      panelWidth: panel.getBoundingClientRect().width,
+      panelOpacity: Number(getComputedStyle(panel).opacity),
+      mapHeight: map.getBoundingClientRect().height,
+    });
 
-          if (
-            samples.length > 5 &&
-            Math.abs(currentWidth - lastWidth) < 0.5 &&
-            Math.abs(currentOpacity - lastOpacity) < 0.01
-          ) {
-            stableFrames++;
-          } else {
-            stableFrames = 0;
-          }
-
-          lastWidth = currentWidth;
-          lastOpacity = currentOpacity;
-
-          const elapsed = now - start;
-          const isTimedOut = elapsed >= maxDurationMs;
-          // Settled if both width and opacity completed transitions and stabilized, or hard bounded deadline reached
-          const isSettled =
-            (widthTransitionEnded && opacityTransitionEnded && stableFrames >= 2) ||
-            (isTimedOut && stableFrames >= 2) ||
-            elapsed >= maxDurationMs + 200; // Hard bounded stop: prevents indefinite RAF loop
-
-          if (isSettled) {
-            panelEl.removeEventListener('transitionend', onTransitionEnd);
-            resolve(samples);
-          } else {
-            requestAnimationFrame(step);
-          }
-        };
-        requestAnimationFrame(step);
+    /**
+     * Seeks the CSS transition clock and measures the DOM at known progress values.
+     * @param transitions - Paused transitions created by the native interaction.
+     * @param panel - Side panel element.
+     * @param map - Map column element.
+     * @param fractions - Progress values before natural completion.
+     * @returns Geometry rendered by the real transitions at each progress value.
+     */
+    const sampleTransitions = (
+      transitions: readonly CSSTransition[],
+      panel: HTMLElement,
+      map: HTMLElement,
+      fractions: readonly number[],
+    ): TransitionGeometrySample[] => {
+      const duration = Math.min(...transitions.map(transitionDuration));
+      return fractions.map((fraction) => {
+        const timestamp = duration * fraction;
+        for (const transition of transitions) transition.currentTime = timestamp;
+        return readGeometry(panel, map, timestamp);
       });
+    };
 
-      return { samples, settled };
+    /**
+     * Resumes playback and waits for trusted completion and Angular rendering.
+     * @param transitions - Paused CSS transitions near the end of their timeline.
+     * @param panel - Side panel that emits the completion event.
+     * @returns A promise that resolves after native completion is rendered.
+     */
+    const finishTransitions = async (
+      transitions: readonly CSSTransition[],
+      panel: HTMLElement,
+    ): Promise<void> => {
+      const listeners = new AbortController();
+      try {
+        const completed = new Promise<void>((resolve) => {
+          panel.addEventListener(
+            'transitionend',
+            (event) => {
+              if (
+                event.isTrusted &&
+                event.target === panel &&
+                (event.propertyName === 'width' || event.propertyName === 'opacity')
+              ) {
+                resolve();
+              }
+            },
+            { signal: listeners.signal },
+          );
+        });
+        for (const transition of transitions) transition.play();
+        await completed;
+        await fixture.whenStable();
+      } finally {
+        listeners.abort();
+      }
+    };
+
+    /**
+     * Measures the native toggle from its starting layout through CSS motion to the endpoint.
+     * @param toggle - Native toggle button.
+     * @param panel - Side panel element.
+     * @param map - Map column element.
+     * @returns Starting, intermediate and settled geometry.
+     */
+    const measurePanelToggle = async (
+      toggle: HTMLButtonElement,
+      panel: HTMLElement,
+      map: HTMLElement,
+    ): Promise<TransitionGeometrySample[]> => {
+      const baseline = readGeometry(panel, map, 0);
+      const transitions = await clickAndCaptureTransitions(toggle, panel);
+      const progressSamples = Array.from({ length: 30 }, (_, index) => index / 30);
+      const samples = sampleTransitions(transitions, panel, map, progressSamples);
+      const duration = Math.max(...transitions.map(transitionDuration));
+      await finishTransitions(transitions, panel);
+      return [baseline, ...samples, readGeometry(panel, map, duration)];
     };
 
     it('should eliminate transient document overflow and map height jumps during panel open/close transitions on desktop 1920x897', async () => {
@@ -8357,13 +8160,10 @@ describe('MapEditorComponent', () => {
         const baselineMapH = mapCol.getBoundingClientRect().height;
         expect(baselineMapH).toBeGreaterThan(600);
 
-        // Arm RAF sampler BEFORE native click
-        const openRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
-        await userEvent.click(toggleBtn);
-        const openSamples = await openRun.settled;
+        const openSamples = await measurePanelToggle(toggleBtn, panelCol, mapCol);
         expect(openSamples.length).toBeGreaterThan(5);
 
-        // All intermediate frames must maintain document containment (no transient overflow to 1005px)
+        // Each sampled transition state must keep the document and map at their baseline heights.
         for (const s of openSamples) {
           expect(
             s.docScrollHeight,
@@ -8390,10 +8190,7 @@ describe('MapEditorComponent', () => {
         expect(openSamples[openSamples.length - 1].panelWidth).toBeGreaterThanOrEqual(418);
         expect(openSamples[openSamples.length - 1].panelOpacity).toBeCloseTo(1, 1);
 
-        // Now close the panel and verify the closing transition (arm sampler BEFORE click)
-        const closeRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
-        await userEvent.click(toggleBtn);
-        const closeSamples = await closeRun.settled;
+        const closeSamples = await measurePanelToggle(toggleBtn, panelCol, mapCol);
 
         for (const s of closeSamples) {
           expect(
@@ -8457,9 +8254,7 @@ describe('MapEditorComponent', () => {
 
         const baselineScrollH = document.documentElement.scrollHeight;
 
-        const openRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
-        await userEvent.click(toggleBtn);
-        const openSamples = await openRun.settled;
+        const openSamples = await measurePanelToggle(toggleBtn, panelCol, mapCol);
 
         for (const s of openSamples) {
           expect(
@@ -8468,9 +8263,7 @@ describe('MapEditorComponent', () => {
           ).toBeLessThanOrEqual(1.5);
         }
 
-        const closeRun = sampleTransitionsUntilSettled(panelCol, mapCol, 500);
-        await userEvent.click(toggleBtn);
-        const closeSamples = await closeRun.settled;
+        const closeSamples = await measurePanelToggle(toggleBtn, panelCol, mapCol);
 
         for (const s of closeSamples) {
           expect(
@@ -8506,82 +8299,68 @@ describe('MapEditorComponent', () => {
           throw new Error('Expected reversal test elements');
         }
 
-        // Arm sampler before initial native click to open
-        const reversalRun = sampleTransitionsUntilSettled(panelCol, mapCol, 1200);
+        const clicks = vi.fn((event: MouseEvent) => ({
+          trusted: event.isTrusted,
+          panelOpen: component.isPanelOpen(),
+          width: panelCol.getBoundingClientRect().width,
+        }));
+        const listeners = new AbortController();
+        toggleBtn.addEventListener('click', clicks, { capture: true, signal: listeners.signal });
 
-        let observerRafId = 0;
-        const earlyObserverPromise = new Promise<{ width: number; opacity: number }>(
-          (resolve, reject) => {
-            const observerStartTime = performance.now();
-            const maxObserverWaitMs = 1200;
-
-            /**
-             * Inspects panel geometry on each animation frame until early transition bounds are reached.
-             *
-             * @param now - Timestamp supplied by requestAnimationFrame.
-             */
-            const checkEarlyTransitionWindow = (now: number): void => {
-              try {
-                const currentWidth = panelCol.getBoundingClientRect().width;
-                const currentOpacity = parseFloat(getComputedStyle(panelCol).opacity) || 0;
-                if (
-                  currentWidth > 25 &&
-                  currentWidth < 260 &&
-                  currentOpacity > 0.05 &&
-                  currentOpacity < 0.85
-                ) {
-                  resolve({ width: currentWidth, opacity: currentOpacity });
-                  return;
-                }
-                if (now - observerStartTime > maxObserverWaitMs) {
-                  reject(
-                    new Error(
-                      `Timed out waiting for early transition window: width=${currentWidth}, opacity=${currentOpacity} after ${maxObserverWaitMs}ms`,
-                    ),
-                  );
-                  return;
-                }
-                observerRafId = requestAnimationFrame(checkEarlyTransitionWindow);
-              } catch (err) {
-                reject(err instanceof Error ? err : new Error(String(err)));
-              }
-            };
-
-            observerRafId = requestAnimationFrame(checkEarlyTransitionWindow);
-          },
-        );
-
-        let observedGeometry = { width: 0, opacity: 0 };
+        const reversalSamples: TransitionGeometrySample[] = [];
         try {
-          const openClickPromise = userEvent.click(toggleBtn);
-
-          const [, observed] = await Promise.all([openClickPromise, earlyObserverPromise]);
-          observedGeometry = observed;
-        } finally {
-          if (observerRafId !== 0) {
-            cancelAnimationFrame(observerRafId);
-            observerRafId = 0;
-          }
-        }
-
-        // Check actual geometry immediately before requesting reverse and fail with contextual diagnostics if outside bounds
-        const preReverseWidth = panelCol.getBoundingClientRect().width;
-        const preReverseOpacity = parseFloat(getComputedStyle(panelCol).opacity) || 0;
-        if (
-          preReverseWidth <= 25 ||
-          preReverseWidth >= 380 ||
-          preReverseOpacity <= 0.05 ||
-          preReverseOpacity >= 0.95
-        ) {
-          throw new Error(
-            `Panel geometry outside intermediate bounds before reverse click: preReverseWidth=${preReverseWidth}, preReverseOpacity=${preReverseOpacity}, observedWidth=${observedGeometry.width}, observedOpacity=${observedGeometry.opacity}`,
+          reversalSamples.push(readGeometry(panelCol, mapCol, 0));
+          const opening = await clickAndCaptureTransitions(toggleBtn, panelCol);
+          reversalSamples.push(
+            ...sampleTransitions(opening, panelCol, mapCol, [0, 0.1, 0.2, 0.25]),
           );
+          const observed = reversalSamples[reversalSamples.length - 1];
+          expect(observed.panelWidth).toBeGreaterThan(25);
+          expect(observed.panelWidth).toBeLessThan(260);
+          expect(observed.panelOpacity).toBeGreaterThan(0.05);
+          expect(observed.panelOpacity).toBeLessThan(0.85);
+
+          // Hold real intermediate geometry across the round trip for the second native click.
+          const closing = await clickAndCaptureTransitions(toggleBtn, panelCol);
+          expect(component.isPanelOpen()).toBe(false);
+          expect(component.isPanelCollapsed()).toBe(false);
+          expect(clicks).toHaveBeenCalledTimes(2);
+          expect(clicks).toHaveNthReturnedWith(1, { trusted: true, panelOpen: false, width: 0 });
+          expect(clicks).toHaveNthReturnedWith(2, {
+            trusted: true,
+            panelOpen: true,
+            width: observed.panelWidth,
+          });
+          for (const property of ['width', 'opacity']) {
+            const forward = opening.find(
+              (transition) => transition.transitionProperty === property,
+            );
+            const backward = closing.find(
+              (transition) => transition.transitionProperty === property,
+            );
+            if (!forward || !backward)
+              throw new Error('Missing reversal transition for ' + property);
+            expect(backward).not.toBe(forward);
+            expect(transitionDuration(backward)).toBeLessThan(transitionDuration(forward));
+          }
+
+          const [turn, retreat, nearClosed] = sampleTransitions(
+            closing,
+            panelCol,
+            mapCol,
+            [0, 0.5, 0.9],
+          );
+          expect(turn.panelWidth).toBeCloseTo(observed.panelWidth, 1);
+          expect(turn.panelOpacity).toBeCloseTo(observed.panelOpacity, 2);
+          expect(retreat.panelWidth).toBeLessThan(turn.panelWidth);
+          expect(retreat.panelOpacity).toBeLessThan(turn.panelOpacity);
+          expect(nearClosed.panelWidth).toBeLessThan(retreat.panelWidth);
+          reversalSamples.push(turn, retreat, nearClosed);
+          await finishTransitions(closing, panelCol);
+          reversalSamples.push(readGeometry(panelCol, mapCol, 0));
+        } finally {
+          listeners.abort();
         }
-
-        // Trigger native reverse click mid-flight without awaiting animation stability
-        await userEvent.click(toggleBtn, { force: true });
-
-        const reversalSamples = await reversalRun.settled;
 
         expect(reversalSamples.length).toBeGreaterThan(5);
         for (const s of reversalSamples) {
@@ -8602,6 +8381,7 @@ describe('MapEditorComponent', () => {
 
         expect(component.isPanelOpen()).toBe(false);
         expect(component.isPanelCollapsed()).toBe(true);
+        expect(getComputedStyle(panelCol).display).toBe('none');
         expect(document.activeElement).toBe(toggleBtn);
       } finally {
         shell.cleanup();
@@ -9091,9 +8871,9 @@ describe('MapEditorComponent', () => {
       expect(container?.getAttribute('aria-label')).toBe(viCatalog['Geometry Map']);
       expect(viCatalog['Geometry Map']).toBe('Bản đồ hình học');
 
-      // "No coordinates defined" -> "Chưa có tọa độ đỉnh nào" (not synthetic "Chưa có tọa độ")
-      expect(textContent).toContain(viCatalog['No coordinates defined']);
-      expect(viCatalog['No coordinates defined']).toBe('Chưa có tọa độ đỉnh nào');
+      expect(textContent).toContain(viCatalog['Boundary Details']);
+      expect(viCatalog['Boundary Details']).toBe('Chi tiết ranh giới');
+      expect(hostEl.querySelector('[data-testid="ring-vertex-list"]')).toBeNull();
 
       // Verify "Delete Hole" catalog value is "Xóa vùng loại trừ" (not synthetic "Xóa lỗ thủng này")
       expect(viCatalog['Delete Hole']).toBe('Xóa vùng loại trừ');

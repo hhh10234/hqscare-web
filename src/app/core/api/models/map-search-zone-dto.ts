@@ -5,6 +5,5 @@ import { GeoJsonPolygonDto } from '../models/geo-json-polygon-dto';
 export interface MapSearchZoneDto {
   id: string;
   polygon: GeoJsonPolygonDto;
-  zoneCode: string;
   zoneName: string;
 }

@@ -1,13 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  input,
-  output,
-  signal,
-  untracked,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
@@ -16,6 +7,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { TagModule } from 'primeng/tag';
 import { MessageModule } from 'primeng/message';
 import { Tooltip } from 'primeng/tooltip';
+import { GeometryErrorFormatPipe } from '../geometry-error-format.pipe';
 import { PlantingRowDto } from '@api/models/planting-row-dto';
 import {
   CanonicalVertex,
@@ -43,6 +35,7 @@ import {
     TagModule,
     MessageModule,
     Tooltip,
+    GeometryErrorFormatPipe,
   ],
   templateUrl: './row-panel.presenter.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -52,7 +45,6 @@ export class RowPanelPresenter {
   public readonly selectedRow = input<PlantingRowDto | null>(null);
   public readonly isEditing = input<boolean>(false);
   public readonly isCreateMode = input<boolean>(false);
-  public readonly draftRowCode = input<string>('');
   public readonly draftRowName = input<string>('');
   public readonly canonicalVertices = input<readonly CanonicalVertex[]>([]);
   public readonly selectedVertexIndex = input<number | null>(null);
@@ -64,6 +56,7 @@ export class RowPanelPresenter {
   public readonly saveState = input<string>('IDLE_PRISTINE');
   public readonly saveError = input<string | null>(null);
   public readonly traceId = input<string | null>(null);
+  public readonly observeCandidate = output<string>();
   public readonly unknownObservation = input<RowUnknownObservation | null>(null);
   public readonly conflictObservation = input<RowConflictObservation | null>(null);
   public readonly fieldErrors = input<Record<string, string[]>>({});
@@ -74,7 +67,6 @@ export class RowPanelPresenter {
   public readonly isAdmissionLocked = input<boolean>(false);
 
   // Outputs
-  public readonly rowCodeChange = output<string>();
   public readonly rowNameChange = output<string>();
   public readonly startCreate = output<void>();
   public readonly startEdit = output<void>();
@@ -89,19 +81,7 @@ export class RowPanelPresenter {
   public readonly confirmConflictDraft = output<string | undefined>();
   public readonly acceptConflictObservedState = output<string | undefined>();
   public readonly finishDraw = output<void>();
-  public readonly applyManualCoordinate = output<{ index: number; coordinate: [number, number] }>();
-  public readonly deleteManualVertex = output<number>();
-
-  // Local state for manual coordinate buffer
-  public readonly manualLon = signal<number | null>(null);
-  public readonly manualLat = signal<number | null>(null);
-
-  private lastTrackedRowId: string | null = null;
-  private lastTrackedRowVersion: string | null = null;
-  private lastTrackedVertexIndex: number | null = null;
-  private lastTrackedVertexId: string | null = null;
-  private lastTrackedVertexLon: number | null = null;
-  private lastTrackedVertexLat: number | null = null;
+  public readonly deleteVertex = output<number>();
 
   /**
    * Evaluates whether keeping the local conflicting draft and adopting the row version
@@ -118,64 +98,6 @@ export class RowPanelPresenter {
     }
     return true;
   });
-
-  constructor() {
-    effect(() => {
-      const idx = this.selectedVertexIndex();
-      const vertices = this.canonicalVertices();
-      const row = this.selectedRow();
-      const currentRowId = row?.id ?? null;
-      const currentRowVersion = row?.rowVersion ?? null;
-
-      untracked(() => {
-        const rowChanged =
-          currentRowId !== this.lastTrackedRowId ||
-          currentRowVersion !== this.lastTrackedRowVersion;
-        const indexChanged = idx !== this.lastTrackedVertexIndex;
-
-        if (idx !== null && idx >= 0 && idx < vertices.length) {
-          const v = vertices[idx];
-          const vertexCoordChanged =
-            v.id !== this.lastTrackedVertexId ||
-            v.lon !== this.lastTrackedVertexLon ||
-            v.lat !== this.lastTrackedVertexLat;
-
-          if (rowChanged || indexChanged || vertexCoordChanged) {
-            this.lastTrackedRowId = currentRowId;
-            this.lastTrackedRowVersion = currentRowVersion;
-            this.lastTrackedVertexIndex = idx;
-            this.lastTrackedVertexId = v.id ?? null;
-            this.lastTrackedVertexLon = v.lon;
-            this.lastTrackedVertexLat = v.lat;
-
-            this.manualLon.set(v.lon);
-            this.manualLat.set(v.lat);
-          }
-        } else {
-          if (rowChanged || indexChanged || this.lastTrackedVertexIndex !== null) {
-            this.lastTrackedRowId = currentRowId;
-            this.lastTrackedRowVersion = currentRowVersion;
-            this.lastTrackedVertexIndex = null;
-            this.lastTrackedVertexId = null;
-            this.lastTrackedVertexLon = null;
-            this.lastTrackedVertexLat = null;
-
-            this.manualLon.set(null);
-            this.manualLat.set(null);
-          }
-        }
-      });
-    });
-  }
-
-  /**
-   * Handles user text input for row code in create mode.
-   *
-   * @param {string} code - The new row code.
-   */
-  public onCodeChange(code: string): void {
-    this.rowCodeChange.emit(code);
-  }
 
   /**
    * Handles user text input for row name.
@@ -252,28 +174,12 @@ export class RowPanelPresenter {
   }
 
   /**
-   * Emits selectVertex to focus a specific vertex or null for new vertex.
+   * Emits selectVertex to focus a specific vertex or null to clear selection.
    *
    * @param {number | null} index - Vertex index in the canonical array, or null for new vertex.
    */
   public onSelectVertex(index: number | null): void {
     this.selectVertex.emit(index);
-    if (index !== null && index >= 0 && index < this.canonicalVertices().length) {
-      const v = this.canonicalVertices()[index];
-      this.lastTrackedVertexIndex = index;
-      this.lastTrackedVertexId = v.id ?? null;
-      this.lastTrackedVertexLon = v.lon;
-      this.lastTrackedVertexLat = v.lat;
-      this.manualLon.set(v.lon);
-      this.manualLat.set(v.lat);
-    } else {
-      this.lastTrackedVertexIndex = null;
-      this.lastTrackedVertexId = null;
-      this.lastTrackedVertexLon = null;
-      this.lastTrackedVertexLat = null;
-      this.manualLon.set(null);
-      this.manualLat.set(null);
-    }
   }
 
   /**
@@ -284,10 +190,14 @@ export class RowPanelPresenter {
   }
 
   /**
-   * Emits acceptObservedState with displayed observationId to adopt candidate server state after an UNKNOWN save outcome.
+   * Emits the displayed observation ID when a known-target operation can accept it.
+   * @returns {void}
    */
   public onAcceptObservedState(): void {
-    this.acceptObservedState.emit(this.unknownObservation()?.observationId);
+    const observation = this.unknownObservation();
+    if (!this.isCreateMode() && !this.isSaving() && observation && !observation.isTruncated) {
+      this.acceptObservedState.emit(observation.observationId);
+    }
   }
 
   /**
@@ -319,26 +229,17 @@ export class RowPanelPresenter {
   }
 
   /**
-   * Emits applyManualCoordinate to insert or update a vertex coordinate at the chosen index.
-   */
-  public onApplyManualCoordinate(): void {
-    const lon = this.manualLon();
-    const lat = this.manualLat();
-    if (lon !== null && lat !== null && Number.isFinite(lon) && Number.isFinite(lat)) {
-      const idx = this.selectedVertexIndex() ?? this.canonicalVertices().length;
-      this.applyManualCoordinate.emit({ index: idx, coordinate: [lon, lat] });
-      this.manualLon.set(null);
-      this.manualLat.set(null);
-    }
-  }
-
-  /**
-   * Emits deleteManualVertex to delete the selected vertex if count permits.
+   * Emits deleteVertex to delete the selected vertex if count permits.
    */
   public onDeleteSelectedVertex(): void {
     const idx = this.selectedVertexIndex();
-    if (idx !== null && idx >= 0 && this.canonicalVertices().length > 2) {
-      this.deleteManualVertex.emit(idx);
+    if (
+      idx !== null &&
+      idx >= 0 &&
+      idx < this.canonicalVertices().length &&
+      this.canonicalVertices().length > 2
+    ) {
+      this.deleteVertex.emit(idx);
     }
   }
 }

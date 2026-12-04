@@ -696,9 +696,8 @@ export function toVarietyLookupOptions(varieties: readonly VarietyDto[]): Variet
     .map((variety) => ({
       id: variety.id,
       name: variety.name,
-      code: variety.code,
       fruitTypeName: variety.fruitTypeName,
-      label: `${variety.name} (${variety.fruitTypeName})`,
+      label: variety.name?.trim() || '—',
     }));
 }
 

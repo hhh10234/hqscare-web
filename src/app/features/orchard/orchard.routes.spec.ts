@@ -994,10 +994,8 @@ describe('ORCHARD_ROUTES', () => {
               location: { type: 'Point', coordinates: [106, 10] },
               positionCode: 1,
               positionId: positionHistoryId,
-              rowCode: 'R1',
               rowId: '22222222-2222-4222-8222-222222222222',
               rowName: 'Row 1',
-              zoneCode: 'Z1',
               zoneId: '33333333-3333-4333-8333-333333333333',
               zoneName: 'Zone 1',
             },
@@ -1379,7 +1377,6 @@ describe('ORCHARD_ROUTES', () => {
             {
               id: `zone-1-${orchardId}`,
               orchardId,
-              zoneCode: 'Z-01',
               zoneName: 'Zone One',
               zonePolygon: {
                 type: 'Polygon',
@@ -1410,7 +1407,6 @@ describe('ORCHARD_ROUTES', () => {
             {
               id: `row-1-${orchardId}`,
               zoneId: `zone-1-${orchardId}`,
-              rowCode: 'ROW-01',
               rowName: 'Row Alpha',
               rowVersion: `VER_ROW_${orchardId}`,
               rowLineGeometry: {
@@ -1455,7 +1451,6 @@ describe('ORCHARD_ROUTES', () => {
         state: signal<OrchardContextState>('READY'),
         data: signal<OrchardContextData | null>({
           orchardId: orchardA,
-          orchardCode: 'ORCH-A',
           orchardName: 'Orchard A',
           hasBoundary: true,
         }),
@@ -1568,7 +1563,7 @@ describe('ORCHARD_ROUTES', () => {
       await flushHarness(harness);
       expect(await contextPromise).toBe(true);
       expect(comp.rowCoordinator.startCreate()).toBe(true);
-      comp.rowCoordinator.setFormRowCode('ROW-DIRTY-MOUNTED');
+      comp.rowCoordinator.setFormRowName('Unsubmitted row name');
       expect(comp.hasUnsavedChanges()).toBe(true);
 
       // Trigger same-mode navigation with extra query keys, duplicate mode, and hash
@@ -1580,7 +1575,7 @@ describe('ORCHARD_ROUTES', () => {
       expect(comp.activeTab()).toBe('rows');
       expect(comp.isDiscardDialogOpen()).toBe(false);
       expect(comp.hasUnsavedChanges()).toBe(true);
-      expect(comp.rowCoordinator.formRowCode()).toBe('ROW-DIRTY-MOUNTED');
+      expect(comp.rowCoordinator.formRowName()).toBe('Unsubmitted row name');
     });
 
     it('should navigate between tabs on reused route, update activeTab on NavigationEnd, and reset local map modes', async () => {
@@ -1626,7 +1621,6 @@ describe('ORCHARD_ROUTES', () => {
       // Context changes to Orchard B
       mockContextService.data.set({
         orchardId: orchardB,
-        orchardCode: 'ORCH-B',
         orchardName: 'Orchard B',
         hasBoundary: false,
       });
@@ -1638,7 +1632,6 @@ describe('ORCHARD_ROUTES', () => {
       // Context changes back to Orchard A
       mockContextService.data.set({
         orchardId: orchardA,
-        orchardCode: 'ORCH-A',
         orchardName: 'Orchard A',
         hasBoundary: true,
       });
@@ -1748,7 +1741,7 @@ describe('ORCHARD_ROUTES', () => {
       await flushHarness(harness);
       expect(await contextPromise).toBe(true);
       expect(comp.rowCoordinator.startCreate()).toBe(true);
-      comp.rowCoordinator.setFormRowCode('ROW-99');
+      comp.rowCoordinator.setFormRowName('Unsubmitted history row');
       expect(comp.hasUnsavedChanges()).toBe(true);
 
       // Trigger history Back towards B (zones)
@@ -1773,7 +1766,7 @@ describe('ORCHARD_ROUTES', () => {
       expect(location.path()).toBe('/orchard/map?mode=rows');
       expect(comp.activeTab()).toBe('rows');
       expect(comp.hasUnsavedChanges()).toBe(true);
-      expect(comp.rowCoordinator.formRowCode()).toBe('ROW-99');
+      expect(comp.rowCoordinator.formRowName()).toBe('Unsubmitted history row');
 
       // 2. Trigger history Back again and confirm discard -> advances to B (zones)
       const guardCheck2 = firstValueFrom(
@@ -1930,7 +1923,6 @@ describe('ORCHARD_ROUTES', () => {
       // Context switches to Orchard B
       mockContextService.data.set({
         orchardId: orchardB,
-        orchardCode: 'ORCH-B',
         orchardName: 'Orchard B',
         hasBoundary: false,
       });
@@ -1968,7 +1960,6 @@ describe('ORCHARD_ROUTES', () => {
       // Context switches back to Orchard A
       mockContextService.data.set({
         orchardId: orchardA,
-        orchardCode: 'ORCH-A',
         orchardName: 'Orchard A',
         hasBoundary: true,
       });
@@ -2120,7 +2111,6 @@ describe('ORCHARD_ROUTES', () => {
         // 5. Context changes from Orchard A to Orchard B before later guard settles
         mockContextService.data.set({
           orchardId: orchardB,
-          orchardCode: 'ORCH-B',
           orchardName: 'Orchard B',
           hasBoundary: true,
         });
@@ -2195,7 +2185,6 @@ describe('ORCHARD_ROUTES', () => {
         // 3. Context switches to Orchard B while later guard is pending
         mockContextService.data.set({
           orchardId: orchardB,
-          orchardCode: 'ORCH-B',
           orchardName: 'Orchard B',
           hasBoundary: true,
         });

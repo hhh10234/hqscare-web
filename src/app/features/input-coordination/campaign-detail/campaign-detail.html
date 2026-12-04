@@ -287,7 +287,7 @@
             <p-message severity="error">{{ error.key | translate }}</p-message
             ><p-button [label]="'Retry' | translate" (onClick)="loadOwner()" />
           } @else if (orchard(); as owner) {
-            <p class="font-medium">{{ owner.orchardName }} · {{ owner.orchardCode }}</p>
+            <p class="font-medium">{{ owner.orchardName }}</p>
             @if (owner.status !== 'Active') {
               <p-message severity="warn">{{
                 'Your orchard is inactive. Demand registration is unavailable.' | translate
@@ -315,7 +315,7 @@
                 @for (demand of mine(); track demand.id) {
                   <li class="flex flex-wrap justify-between gap-3 py-3">
                     <div>
-                      <p>{{ demand.orchardName }} · {{ demand.orchardCode }}</p>
+                      <p>{{ demand.orchardName }}</p>
                       <p class="break-all text-sm text-muted-color">
                         {{ 'Campaign item ID' | translate }}: {{ demand.campaignItemId }}
                       </p>

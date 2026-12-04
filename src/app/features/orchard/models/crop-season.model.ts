@@ -35,8 +35,6 @@ export type CropSeasonOrchardState = InventoryOrchardState;
 export interface ZoneLookupOption {
   /** Zone UUID. */
   readonly id: string;
-  /** Zone short code. */
-  readonly code: string;
   /** Zone display name. */
   readonly name: string;
   /** Formatted label for PrimeNG select filtering. */

@@ -59,7 +59,6 @@ describe('Catalog generated transport', () => {
     expect(request.request.context.get(FEATURE_FORM_ERRORS)).toBe(true);
     request.flush({
       id,
-      code: 'A',
       name: 'Name',
       description: null,
       status: 'Active',
@@ -67,7 +66,6 @@ describe('Catalog generated transport', () => {
     });
     await expect(result).resolves.toEqual({
       id,
-      code: 'A',
       name: 'Name',
       description: null,
       status: 'Active',
@@ -75,7 +73,7 @@ describe('Catalog generated transport', () => {
     });
   });
   it('fruitTypesCreate: uses the correct route, query and write contract', async () => {
-    const body = { code: 'A', name: 'Name', description: null };
+    const body = { name: 'Name', description: null };
     const result = service.fruitTypesCreate({ body });
     const request = http.expectOne(`/api/fruit-types`);
     expect(request.request.method).toBe('POST');
@@ -150,7 +148,6 @@ describe('Catalog generated transport', () => {
     expect(request.request.context.get(FEATURE_FORM_ERRORS)).toBe(true);
     request.flush({
       id,
-      code: 'A',
       name: 'Name',
       description: null,
       status: 'Active',
@@ -160,7 +157,6 @@ describe('Catalog generated transport', () => {
     });
     await expect(result).resolves.toEqual({
       id,
-      code: 'A',
       name: 'Name',
       description: null,
       status: 'Active',
@@ -170,7 +166,7 @@ describe('Catalog generated transport', () => {
     });
   });
   it('varietiesCreate: uses the correct route, query and write contract', async () => {
-    const body = { code: 'A', name: 'Name', description: null, fruitTypeId: id };
+    const body = { name: 'Name', description: null, fruitTypeId: id };
     const result = service.varietiesCreate({ body });
     const request = http.expectOne(`/api/varieties`);
     expect(request.request.method).toBe('POST');

@@ -1,3 +1,4 @@
+import type { ZoneCreateObservation } from '../orchard-zone.coordinator';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -53,6 +54,8 @@ export class ZonePanelPresenter {
   public readonly isSaving = input<boolean>(false);
   public readonly isSaveLocked = input<boolean>(false);
   public readonly saveState = input<string>('IDLE');
+  public readonly createObservation = input<ZoneCreateObservation | null>(null);
+  public readonly isRecoveryPending = input(false);
   public readonly saveError = input<string | null>(null);
   public readonly fieldErrors = input<Record<string, string[]>>({});
   public readonly validation = input<GeometryValidationResult | null>(null);
@@ -77,6 +80,7 @@ export class ZonePanelPresenter {
   public readonly save = output<void>();
   public readonly cancelEdit = output<void>();
   public readonly delete = output<void>();
+  public readonly observeCandidate = output<string>();
   public readonly reload = output<void>();
   public readonly createRow = output<void>();
   public readonly viewRows = output<void>();

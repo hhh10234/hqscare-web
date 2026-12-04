@@ -12,6 +12,7 @@ import { LoginCommand } from '@api/models/login-command';
 import { extractProblemDetails, parseRetryAfterHeader } from '@core/http/utils/http-error.util';
 import { LanguageService } from '@core/i18n/language.service';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { EXPLICIT_LOGOUT_NAVIGATION } from '@core/routing/utils/logout-navigation.util';
 import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import {
@@ -1483,7 +1484,13 @@ export class AuthService implements OnDestroy {
     this._currentRole.set(null);
     this._expiresAt.set(null);
     this._sessionState.set('anonymous');
-    void this.router.navigate([ROUTES_REGISTRY.login.router]);
+    if (explicitTargetEpoch === undefined) {
+      void this.router.navigate([ROUTES_REGISTRY.login.router], {
+        info: EXPLICIT_LOGOUT_NAVIGATION,
+      });
+    } else {
+      void this.router.navigate([ROUTES_REGISTRY.login.router]);
+    }
 
     let snapshotRefreshToken: string | null = null;
     let proceedToHttp = false;

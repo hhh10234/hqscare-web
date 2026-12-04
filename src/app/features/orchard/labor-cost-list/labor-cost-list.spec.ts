@@ -68,10 +68,8 @@ function makeTask(overrides: Partial<ExecutedCareTaskDto> = {}): ExecutedCareTas
     cropSeasonId: 'season-001',
     cropSeasonName: 'Vụ Thu Đông 2026',
     zoneId: 'zone-001',
-    zoneCode: 'Z1',
-    zoneName: 'Khu A',
+    zoneName: 'A',
     rowId: null,
-    rowCode: null,
     rowName: null,
     plantId: null,
     plantPositionCode: null,
@@ -312,8 +310,7 @@ describe('LaborCostList', () => {
       taskType: 'RoutineCare',
       cropSeasonName: 'Vụ Thu Đông 2026',
       targetScope: 'Zone',
-      zoneCode: 'Z1',
-      zoneName: 'Khu A',
+      zoneName: 'A',
       executionMethod: 'Worker',
       workerCount: 5,
       completedAt: '2026-11-10T14:30:00Z',
@@ -328,7 +325,7 @@ describe('LaborCostList', () => {
     const text = fixture.nativeElement.textContent;
     expect(text).toContain(viCatalog['Routine care']);
     expect(text).toContain('Vụ Thu Đông 2026');
-    expect(text).toContain('Vùng Z1 · Khu A');
+    expect(text).toContain('Khu A');
     expect(text).toContain('Thuê nhân công · 5 người');
     expect(text).toContain(viCatalog['Awaiting verification']);
     expect(text).toContain('500.000 đ');
@@ -375,27 +372,26 @@ describe('LaborCostList', () => {
     const zoneTask = makeTask({
       taskId: 't-zone',
       targetScope: 'Zone',
-      zoneCode: 'Z01',
-      zoneName: 'Khu Bắc',
+      zoneName: 'Bắc',
     });
     const rowTask = makeTask({
       taskId: 't-row',
       targetScope: 'Row',
-      rowCode: 'R05',
-      zoneCode: 'Z01',
+      rowName: 'Ven suối',
+      zoneName: 'Bắc',
     });
     const plantTask = makeTask({
       taskId: 't-plant',
       targetScope: 'Plant',
       plantPositionCode: 12,
-      rowCode: 'R05',
+      rowName: 'Ven suối',
     });
     const specificTask = makeTask({
       taskId: 't-specific',
       targetScope: 'SpecificPlants',
       targetPlantCount: 8,
-      zoneCode: 'Z01',
-      rowCode: 'R05',
+      zoneName: 'Bắc',
+      rowName: 'Ven suối',
     });
     mockItems.set([zoneTask, rowTask, plantTask, specificTask]);
     mockTotalCount.set(4);
@@ -403,10 +399,10 @@ describe('LaborCostList', () => {
     await fixture.whenStable();
 
     const text = fixture.nativeElement.textContent;
-    expect(text).toContain('Vùng Z01 · Khu Bắc');
-    expect(text).toContain('Hàng R05 · Vùng Z01');
-    expect(text).toContain('Cây vị trí 12 · Hàng R05');
-    expect(text).toContain('8 cây · Vùng Z01 · Hàng R05');
+    expect(text).toContain('Khu Bắc');
+    expect(text).toContain('Luống Ven suối · Khu Bắc');
+    expect(text).toContain('Cây tại vị trí 12 · Luống Ven suối');
+    expect(text).toContain('8 cây · Khu Bắc · Luống Ven suối');
   });
 
   it('maps applied filters to status, laborCostRecorded and dates', () => {
@@ -554,12 +550,12 @@ describe('LaborCostList', () => {
       'Hired workers · {{count}}',
       'Record cost',
       'tasks',
-      'Zone {{zoneCode}} · {{zoneName}}',
-      'Row {{rowCode}} · Zone {{zoneCode}}',
-      'Plant at position {{position}} · Row {{rowCode}}',
-      'Plant at position {{position}} · Zone {{zoneCode}}',
-      '{{count}} plants · Zone {{zoneCode}} · Row {{rowCode}}',
-      '{{count}} plants · Zone {{zoneCode}}',
+      'Zone {{zoneName}}',
+      'Row {{rowName}} · Zone {{zoneName}}',
+      'Plant at position {{position}} · Row {{rowName}}',
+      'Plant at position {{position}} · Zone {{zoneName}}',
+      '{{count}} plants · Zone {{zoneName}} · Row {{rowName}}',
+      '{{count}} plants · Zone {{zoneName}}',
       'No executed tasks yet',
       'Completed tasks appear here so you can record their labor cost.',
       'No tasks match the filters',

@@ -351,7 +351,6 @@ describe('variety-lifecycle.util', () => {
       const varieties: VarietyDto[] = [
         {
           id: 'v1',
-          code: 'XOAI-CL',
           name: 'Xoài Cát Lộc',
           description: null,
           fruitTypeId: 'ft1',
@@ -364,9 +363,8 @@ describe('variety-lifecycle.util', () => {
         {
           id: 'v1',
           name: 'Xoài Cát Lộc',
-          code: 'XOAI-CL',
           fruitTypeName: 'Xoài',
-          label: 'Xoài Cát Lộc (Xoài)',
+          label: 'Xoài Cát Lộc',
         },
       ]);
 

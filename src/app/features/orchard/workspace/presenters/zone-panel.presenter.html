@@ -57,12 +57,47 @@
             ('Cannot determine save outcome on server. Save is locked to preserve your local draft.'
               | translate)
         }}</span>
+        @if (createObservation(); as observation) {
+          @for (item of observation.candidates; track item.id) {
+            <button
+              pButton
+              type="button"
+              size="small"
+              [disabled]="isRecoveryPending()"
+              (click)="observeCandidate.emit(item.id)"
+            >
+              {{ item.name || ('Not available' | translate) }}
+            </button>
+          } @empty {
+            @if (!observation.error) {
+              <span>{{
+                'No records returned. The save result is still unknown.' | translate
+              }}</span>
+            }
+          }
+          @if (observation.detail; as detail) {
+            <span
+              >{{ 'Observed Server Zone' | translate }}:
+              {{ detail.zoneName || ('Not available' | translate) }}</span
+            >
+            @if (detail.rowVersion) {
+              <span class="text-xs text-muted-color">Version: {{ detail.rowVersion }}</span>
+            }
+          }
+          @if (observation.error) {
+            <span>{{ observation.error | translate }}</span>
+            @if (observation.traceId) {
+              <span class="text-xs text-muted-color">Trace ID: {{ observation.traceId }}</span>
+            }
+          }
+        }
         <button
           pButton
           type="button"
           severity="danger"
           size="small"
           icon="pi pi-refresh"
+          [disabled]="isRecoveryPending()"
           (click)="onReload()"
           class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
         >
@@ -100,43 +135,6 @@
         }
       </div>
 
-      <!-- Zone Code Input / Help text -->
-      <div class="flex flex-col gap-1">
-        <label for="zone-code-input" class="text-xs font-semibold text-color">
-          {{ 'Zone Code' | translate }}
-        </label>
-        @if (isCreateMode()) {
-          <div
-            class="p-2 rounded bg-surface-50 dark:bg-surface-800 border border-surface text-xs text-muted-color"
-            data-testid="zone-code-auto-note"
-          >
-            <i class="pi pi-info-circle mr-1"></i>
-            {{ 'Zone code will be automatically generated upon creation.' | translate }}
-          </div>
-        } @else {
-          <input
-            id="zone-code-input"
-            pInputText
-            type="text"
-            class="w-full"
-            [value]="selectedZone()?.zoneCode ?? ''"
-            [disabled]="true"
-            [readonly]="true"
-            data-testid="zone-code-readonly-input"
-          />
-          <span class="text-xs text-muted-color">
-            {{ 'Zone code is immutable and cannot be changed after creation.' | translate }}
-          </span>
-        }
-        @if (fieldErrors()['zoneCode']; as codeErrors) {
-          @for (err of codeErrors; track err) {
-            <span class="text-xs text-red-500 font-medium" data-testid="zone-code-error">{{
-              err | translate
-            }}</span>
-          }
-        }
-      </div>
-
       <!-- Geometry Validation Feedback -->
       @if (validation() && !validation()?.isValid) {
         <div
@@ -152,8 +150,12 @@
       <!-- Vertex Metrics -->
       <div class="grid grid-cols-2 gap-2 text-xs mt-1">
         <div class="bg-surface-50 dark:bg-surface-800 p-2 rounded border border-surface">
-          <span class="text-muted-color block">{{ 'Vertices' | translate }}</span>
-          <span class="font-semibold text-sm text-color mt-0.5 block">{{ vertexCount() }}</span>
+          <span class="text-muted-color block">{{ 'Total Vertices' | translate }}</span>
+          <span
+            class="font-semibold text-sm text-color mt-0.5 block"
+            data-testid="zone-vertex-count"
+            >{{ vertexCount() }}</span
+          >
         </div>
         <div class="bg-surface-50 dark:bg-surface-800 p-2 rounded border border-surface">
           <span class="text-muted-color block">{{ 'Holes' | translate }}</span>

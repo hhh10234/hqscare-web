@@ -75,7 +75,6 @@ const demand: InputDemandDto = {
   campaignItemId: itemId,
   targetOrchardId: id,
   orchardName: 'Orchard',
-  orchardCode: 'O',
   requestedQuantity: 10,
   allocatedQuantity: null,
   registrationDate: '2026-11-10',
@@ -453,7 +452,6 @@ describe('CampaignAllocations selected patch lifecycle', () => {
       kind: 'orchard',
       value: {
         id,
-        orchardCode: 'O',
         orchardName: 'Orchard',
         address: 'Address',
         approximateArea: null,
@@ -472,7 +470,6 @@ describe('CampaignAllocations selected patch lifecycle', () => {
       kind: 'orchard',
       value: {
         id,
-        orchardCode: 'O',
         orchardName: 'Orchard',
         address: 'Address',
         approximateArea: null,

@@ -59,12 +59,11 @@ describe('PlantingRowLineController', () => {
     expect(layers).toHaveLength(3);
   });
 
-  it('should update page rows and render line features with rowCode', () => {
+  it('should update page rows and render line features with row names', () => {
     const sampleRows: RowItemModel[] = [
       {
         id: 'test-row-1',
         zoneId: 'zone-1',
-        rowCode: 'ROW-01',
         rowName: 'Row One',
         coordinates: [
           [106.68, 10.77],
@@ -75,7 +74,6 @@ describe('PlantingRowLineController', () => {
       {
         id: 'test-row-2',
         zoneId: 'zone-1',
-        rowCode: 'ROW-02',
         rowName: 'Row Two',
         coordinates: [
           [106.685, 10.775],
@@ -92,7 +90,7 @@ describe('PlantingRowLineController', () => {
     expect(source?.getFeatures()).toHaveLength(2);
 
     const feature1 = source?.getFeatureById('test-row-1');
-    expect(feature1?.get('rowCode')).toBe('ROW-01');
+    expect(feature1?.get('rowName')).toBe(sampleRows[0].rowName);
     expect(feature1?.getGeometry()).toBeInstanceOf(LineString);
   });
 
@@ -162,7 +160,6 @@ describe('PlantingRowLineController', () => {
       {
         id: 'row-target',
         zoneId: 'zone-1',
-        rowCode: 'R-01',
         rowName: 'Target Row',
         coordinates: [toPt(90, 100), toPt(110, 100)],
         rowVersion: 'v1',
@@ -401,7 +398,6 @@ describe('PlantingRowLineController', () => {
         {
           id: 'row-1',
           zoneId: 'z-1',
-          rowCode: 'R1',
           rowName: 'Row 1',
           coordinates: [
             [106.68, 10.77],
@@ -527,7 +523,6 @@ describe('PlantingRowLineController', () => {
       {
         id: 'selected-row',
         zoneId: 'zone-1',
-        rowCode: 'ROW-01',
         rowName: 'Row One',
         coordinates: [
           [106.68, 10.77],
@@ -538,7 +533,6 @@ describe('PlantingRowLineController', () => {
       {
         id: 'unselected-row',
         zoneId: 'zone-1',
-        rowCode: 'ROW-02',
         rowName: 'Row Two',
         coordinates: [
           [106.685, 10.775],
@@ -617,7 +611,6 @@ describe('PlantingRowLineController', () => {
       {
         id: 'row-hidden-test',
         zoneId: 'zone-1',
-        rowCode: 'ROW-HIDDEN',
         rowName: 'Hidden Row',
         coordinates: [
           [106.68, 10.77],
@@ -711,7 +704,6 @@ describe('PlantingRowLineController', () => {
       {
         id: 'row-b',
         zoneId: 'zone-1',
-        rowCode: 'ROW-B',
         rowName: 'Row B',
         coordinates: [toPt(100, 100), toPt(200, 100)],
         rowVersion: 'v1',
@@ -719,7 +711,6 @@ describe('PlantingRowLineController', () => {
       {
         id: 'row-a',
         zoneId: 'zone-1',
-        rowCode: 'ROW-A',
         rowName: 'Row A',
         coordinates: [toPt(100, 110), toPt(200, 110)],
         rowVersion: 'v1',

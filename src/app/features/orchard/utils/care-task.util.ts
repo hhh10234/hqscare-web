@@ -326,7 +326,7 @@ export function extractExpectedCareOptions(
 }
 
 /**
- * Maps planting row DTOs into PrimeNG Select options (`code · name`).
+ * Maps planting row DTOs into PrimeNG Select options by name.
  *
  * @param rows - Planting row DTOs returned by `plantingRowsGetRows`.
  * @returns {PlantingRowLookupOption[]} Normalized row options preserving input order.
@@ -339,20 +339,11 @@ export function toPlantingRowLookupOptions(
     if (typeof row.id !== 'string' || row.id.trim().length === 0) {
       continue;
     }
-    const code = row.rowCode?.trim() ?? '';
     const name = row.rowName?.trim() ?? '';
-    let label = '—';
-    if (code && name) {
-      label = `${code} · ${name}`;
-    } else if (code) {
-      label = code;
-    } else if (name) {
-      label = name;
-    }
+    const label = name || '—';
     options.push({
       id: row.id,
       zoneId: row.zoneId ?? '',
-      code,
       name,
       label,
     });
@@ -373,18 +364,18 @@ export function toPlantLookupOptions(plants: readonly MapSearchPlantDto[]): Plan
       continue;
     }
     const positionLabel = `#${plant.positionCode}`;
-    const varietyName = plant.varietyName?.trim() || plant.varietyCode?.trim() || '—';
-    const rowCode = plant.rowCode?.trim() ?? '';
-    const zoneCode = plant.zoneCode?.trim() ?? '';
-    const location = [rowCode, zoneCode].filter(Boolean).join(' / ');
+    const varietyName = plant.varietyName?.trim() || '—';
+    const rowName = plant.rowName?.trim() ?? '';
+    const zoneName = plant.zoneName?.trim() ?? '';
+    const location = [rowName, zoneName].filter(Boolean).join(' / ');
     options.push({
       id: plant.id,
       zoneId: plant.zoneId,
       rowId: plant.rowId,
       positionCode: plant.positionCode,
       varietyName,
-      rowCode,
-      zoneCode,
+      rowName,
+      zoneName,
       label: location
         ? `${positionLabel} · ${varietyName} (${location})`
         : `${positionLabel} · ${varietyName}`,

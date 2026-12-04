@@ -3,7 +3,6 @@
 
 import { GeoJsonLineStringDto } from '../models/geo-json-line-string-dto';
 export interface CreatePlantingRowRequest {
-  rowCode: string;
   rowLineGeometry: GeoJsonLineStringDto;
   rowName: string;
 }

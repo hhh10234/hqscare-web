@@ -302,7 +302,7 @@ export class SeasonCompareService implements OnDestroy {
             if (id && !zoneOptions.some((existing) => existing.id === id)) {
               zoneOptions.push({
                 id,
-                name: z.zoneName ?? z.zoneCode ?? id,
+                name: z.zoneName?.trim() || this.translate.instant('Not available'),
               });
             }
           }

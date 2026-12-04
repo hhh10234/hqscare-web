@@ -42,14 +42,6 @@ export const ROUTES_REGISTRY = {
     icon: 'pi pi-home',
     protected: false,
   },
-  demo: {
-    path: 'demo',
-    router: '/demo',
-    title: 'Demo',
-    displayInNav: true,
-    icon: 'pi pi-box',
-    protected: false,
-  },
   orchards: {
     path: 'member-orchards',
     router: '/member-orchards',
@@ -256,7 +248,7 @@ export const ROUTES_REGISTRY = {
     path: 'auth/login',
     router: '/auth/login',
     title: 'Login',
-    displayInNav: true,
+    displayInNav: false,
     icon: 'pi pi-sign-in',
     protected: false,
     guestOnly: true,

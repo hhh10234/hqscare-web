@@ -108,11 +108,9 @@ export interface PlantingRowLookupOption {
   readonly id: string;
   /** Owning zone UUID. */
   readonly zoneId: string;
-  /** Row short code. */
-  readonly code: string;
   /** Row display name. */
   readonly name: string;
-  /** Formatted label (`code · name`). */
+  /** Formatted row name or missing-data label. */
   readonly label: string;
 }
 
@@ -130,10 +128,10 @@ export interface PlantLookupOption {
   readonly positionCode: number;
   /** Plant variety display name. */
   readonly varietyName: string;
-  /** Owning row code. */
-  readonly rowCode: string;
-  /** Owning zone code. */
-  readonly zoneCode: string;
+  /** Owning row display name. */
+  readonly rowName: string;
+  /** Owning zone display name. */
+  readonly zoneName: string;
   /** Combined searchable label for PrimeNG Select / MultiSelect filtering. */
   readonly label: string;
 }

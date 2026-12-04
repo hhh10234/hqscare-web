@@ -455,8 +455,11 @@ describe('OrchardGeoUtil', () => {
 
     describe('ORCHARD_VALIDATION_ERROR_MESSAGES PlantingRow codes', () => {
       it('should map published PlantingRow.* wire error codes to English translation keys', () => {
-        expect(ORCHARD_VALIDATION_ERROR_MESSAGES['PlantingRow.RowCodeAlreadyExists']).toBe(
-          'This row code already exists in the zone. Please choose a different code.',
+        expect(ORCHARD_VALIDATION_ERROR_MESSAGES['PlantingRow.NameAlreadyExists']).toBe(
+          'This name is already in use.',
+        );
+        expect(ORCHARD_VALIDATION_ERROR_MESSAGES['Zone.NameAlreadyExists']).toBe(
+          'This name is already in use.',
         );
         expect(ORCHARD_VALIDATION_ERROR_MESSAGES['PlantingRow.InvalidGeometry']).toBe(
           'Planting row geometry is invalid or empty.',

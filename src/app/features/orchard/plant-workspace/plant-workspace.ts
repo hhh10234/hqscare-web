@@ -86,6 +86,7 @@ export class PlantWorkspace implements OnInit {
   private readonly langTick = toSignal(this.translate.onLangChange, { initialValue: null });
   private initializedOrchardId: string | null = null;
   private destroyed = false;
+  private searchToken = 0;
 
   /** Plant search filter form controls mapped to `orchardMapSearch`. */
   readonly searchForm = new FormGroup({
@@ -106,12 +107,6 @@ export class PlantWorkspace implements OnInit {
   readonly searchTruncated = signal(false);
   readonly searchError = signal<PlantFailure | null>(null);
   readonly hasSearched = signal(false);
-  readonly activeSearchFilter = signal<PlantSearchFilter>({
-    zoneId: null,
-    rowId: null,
-    lifecycleStatuses: [],
-    searchTerm: '',
-  });
 
   readonly searchRowOptions = signal<PlantingRowLookupOption[]>([]);
   readonly searchRowsLoading = signal(false);
@@ -181,17 +176,6 @@ export class PlantWorkspace implements OnInit {
   /** Mutable shallow copy of matched search results passed to `app-table`. */
   readonly searchTableRows = computed<MapSearchPlantDto[]>(() => [...this.searchItems()]);
 
-  /** True when at least one search criterion is currently active. */
-  readonly hasActiveSearchCriteria = computed<boolean>(() => {
-    const f = this.activeSearchFilter();
-    return (
-      f.zoneId !== null ||
-      f.rowId !== null ||
-      f.lifecycleStatuses.length > 0 ||
-      f.searchTerm.trim().length > 0
-    );
-  });
-
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
@@ -215,7 +199,6 @@ export class PlantWorkspace implements OnInit {
         untracked(() => {
           this.resetWorkspaceState();
           void this.service.ensureZones();
-          void this.executeSearch();
         });
       }
     });
@@ -232,30 +215,14 @@ export class PlantWorkspace implements OnInit {
    */
   private isOwned = (): boolean => !this.destroyed;
 
-  /**
-   * Resets workspace search and inspector state when orchard context changes.
-   *
-   * @returns {void}
-   */
+  /** Resets workspace search and inspector state when orchard context changes. */
   private resetWorkspaceState(): void {
-    this.searchForm.reset({
-      zoneId: null,
-      rowId: null,
-      lifecycleStatuses: [],
-      searchTerm: '',
-    });
-    this.searchForm.controls.rowId.disable({ emitEvent: false });
+    this.resetSearch();
     this.inspectorForm.reset({
       zoneId: null,
       rowId: null,
     });
     this.inspectorForm.controls.rowId.disable({ emitEvent: false });
-    this.searchItems.set([]);
-    this.searchTruncated.set(false);
-    this.searchError.set(null);
-    this.hasSearched.set(false);
-    this.searchRowOptions.set([]);
-    this.searchRowsFailed.set(false);
     this.inspectorRowOptions.set([]);
     this.inspectorRowsFailed.set(false);
     this.positionsSnapshot.set(null);
@@ -322,12 +289,8 @@ export class PlantWorkspace implements OnInit {
     await this.executeSearch();
   }
 
-  /**
-   * Resets all plant search criteria and reloads the unfiltered orchard plant list.
-   *
-   * @returns {Promise<void>} Completes once reset search finishes.
-   */
-  async resetSearch(): Promise<void> {
+  /** Clears search criteria and returns to the search guidance without fetching plants. */
+  resetSearch(): void {
     this.searchForm.reset({
       zoneId: null,
       rowId: null,
@@ -337,35 +300,66 @@ export class PlantWorkspace implements OnInit {
     this.searchForm.controls.rowId.disable({ emitEvent: false });
     this.searchRowOptions.set([]);
     this.searchRowsFailed.set(false);
-    await this.executeSearch();
+    this.clearSearchResults();
+  }
+
+  /** Invalidates pending searches and removes the previous results, warning, and error. */
+  private clearSearchResults(): void {
+    this.searchToken++;
+    this.searchLoading.set(false);
+    this.searchItems.set([]);
+    this.searchTruncated.set(false);
+    this.searchError.set(null);
+    this.hasSearched.set(false);
   }
 
   /**
-   * Executes `PlantService.searchPlants` using current normalized search form values.
+   * Searches only when normalized form values supply at least one API criterion.
    *
-   * @returns {Promise<void>} Completes once result state updates.
+   * @returns {Promise<void>} Completes after restoring guidance or settling the search.
    */
   async executeSearch(): Promise<void> {
     const raw = this.searchForm.getRawValue();
     const filter: PlantSearchFilter = {
-      zoneId: raw.zoneId,
-      rowId: raw.rowId,
+      zoneId: raw.zoneId?.trim() || null,
+      rowId: raw.rowId?.trim() || null,
       lifecycleStatuses: [...raw.lifecycleStatuses],
       searchTerm: raw.searchTerm.trim(),
     };
 
-    this.activeSearchFilter.set(filter);
+    if (!filter.zoneId && !filter.rowId && !filter.lifecycleStatuses.length && !filter.searchTerm) {
+      this.clearSearchResults();
+      return;
+    }
+
+    const orchardId = this.service.orchardId();
+    if (!orchardId || this.service.orchardState() !== 'ready') {
+      return;
+    }
+    const token = ++this.searchToken;
+
+    /**
+     * Checks that the current search still owns its results and HTTP error feedback.
+     *
+     * @returns {boolean} True until reset, replacement search, context change, or destroy.
+     */
+    const ownsSearch = (): boolean =>
+      this.isOwned() &&
+      token === this.searchToken &&
+      this.service.orchardState() === 'ready' &&
+      this.service.orchardId() === orchardId;
+
     this.searchLoading.set(true);
     this.searchError.set(null);
 
-    const res = await this.service.searchPlants(filter, this.isOwned);
-    if (!this.isOwned()) {
+    const res = await this.service.searchPlants(filter, ownsSearch);
+    if (!ownsSearch()) {
       return;
     }
     this.searchLoading.set(false);
-    this.hasSearched.set(true);
 
     if (res.ok) {
+      this.hasSearched.set(true);
       this.searchItems.set([...res.value.items]);
       this.searchTruncated.set(res.value.truncated);
       return;

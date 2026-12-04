@@ -31,7 +31,7 @@
     @if (orchard(); as ownerOrchard) {
       <div class="rounded-lg border border-surface p-4">
         <p class="text-sm text-muted-color">{{ 'Your orchard' | translate }}</p>
-        <p class="font-medium">{{ ownerOrchard.orchardName }} · {{ ownerOrchard.orchardCode }}</p>
+        <p class="font-medium">{{ ownerOrchard.orchardName }}</p>
       </div>
     }
     @if (ready() && !eligible()) {

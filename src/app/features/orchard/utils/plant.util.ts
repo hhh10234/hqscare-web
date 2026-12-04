@@ -162,16 +162,14 @@ export function mergePlantVarietyOptions(
   if (activeOptions.some((opt) => opt.id === detail.varietyId)) {
     return [...activeOptions];
   }
-  const name = detail.varietyName?.trim() || detail.varietyId;
-  const code = detail.varietyCode?.trim() || '';
+  const name = detail.varietyName?.trim() || '—';
   return [
     ...activeOptions,
     {
       id: detail.varietyId,
       name,
-      code,
       fruitTypeName: '',
-      label: code ? `${name} (${code})` : name,
+      label: name,
     },
   ];
 }

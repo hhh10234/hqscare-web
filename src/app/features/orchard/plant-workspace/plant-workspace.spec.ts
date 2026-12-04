@@ -1,10 +1,10 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { provideTranslateService } from '@ngx-translate/core';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { PlantingRowLookupOption } from '../models/care-task.model';
 import { ZoneLookupOption } from '../models/crop-season.model';
-import { PlantOrchardState } from '../models/plant.model';
+import { PlantOrchardState, PlantSearchFilter } from '../models/plant.model';
 import { LookupCollectionState } from '../models/variety-lifecycle.model';
 import { PlantService } from '../services/plant.service';
 import { PlantWorkspace } from './plant-workspace';
@@ -15,20 +15,24 @@ const ROW_ID = '33333333-3333-4333-8333-333333333333';
 const PLANT_ID = '44444444-4444-4444-8444-444444444444';
 const POS_OCCUPIED_ID = '55555555-5555-4555-8555-555555555551';
 const POS_EMPTY_ID = '55555555-5555-4555-8555-555555555552';
+const SEARCH_GUIDANCE = 'Enter a keyword or select a filter to find plants.';
+const NO_MATCHES = 'No plants match the active filters';
 
 describe('PlantWorkspace', () => {
   let fixture: ComponentFixture<PlantWorkspace>;
   let component: PlantWorkspace;
   let orchardState: ReturnType<typeof signal<PlantOrchardState>>;
   let orchardId: ReturnType<typeof signal<string | null>>;
-  let searchPlantsSpy: ReturnType<typeof vi.fn>;
+  let searchPlantsSpy: ReturnType<typeof vi.fn<PlantService['searchPlants']>>;
+  let ensureZonesSpy: ReturnType<typeof vi.fn<PlantService['ensureZones']>>;
   let loadPlantingRowsSpy: ReturnType<typeof vi.fn>;
   let loadRowPositionsSpy: ReturnType<typeof vi.fn>;
 
   beforeEach(async () => {
     orchardState = signal<PlantOrchardState>('ready');
     orchardId = signal<string | null>(ORCHARD_ID);
-    searchPlantsSpy = vi.fn().mockResolvedValue({
+    ensureZonesSpy = vi.fn<PlantService['ensureZones']>().mockResolvedValue(undefined);
+    searchPlantsSpy = vi.fn<PlantService['searchPlants']>().mockResolvedValue({
       ok: true,
       value: {
         truncated: true,
@@ -40,10 +44,9 @@ describe('PlantWorkspace', () => {
             positionId: POS_OCCUPIED_ID,
             positionCode: 12,
             varietyId: '66666666-6666-4666-8666-666666666666',
-            varietyCode: 'RI6',
             varietyName: 'Ri6 Durian',
-            rowCode: 'R1',
-            zoneCode: 'ZA',
+            rowName: 'Row 1',
+            zoneName: 'Zone A',
             lifecycleStatus: 'Active',
             plantingDate: '2026-11-26',
             statusEffectiveDate: '2026-11-26',
@@ -53,7 +56,7 @@ describe('PlantWorkspace', () => {
       },
     });
     const rows: PlantingRowLookupOption[] = [
-      { id: ROW_ID, zoneId: ZONE_ID, code: 'R1', name: 'Row 1', label: 'R1 · Row 1' },
+      { id: ROW_ID, zoneId: ZONE_ID, name: 'Row 1', label: 'Row 1' },
     ];
     loadPlantingRowsSpy = vi.fn().mockResolvedValue({ ok: true, value: rows });
     loadRowPositionsSpy = vi.fn().mockResolvedValue({
@@ -80,7 +83,7 @@ describe('PlantWorkspace', () => {
     });
 
     const zonesState = signal<LookupCollectionState<ZoneLookupOption>>({
-      options: [{ id: ZONE_ID, code: 'ZA', name: 'Zone A', label: 'ZA · Zone A' }],
+      options: [{ id: ZONE_ID, name: 'Zone A', label: 'Zone A' }],
       loading: false,
       failed: false,
       truncated: false,
@@ -108,7 +111,7 @@ describe('PlantWorkspace', () => {
             }),
             init: vi.fn().mockResolvedValue(ORCHARD_ID),
             retryContext: vi.fn().mockResolvedValue(ORCHARD_ID),
-            ensureZones: vi.fn().mockResolvedValue(undefined),
+            ensureZones: ensureZonesSpy,
             reloadZones: vi.fn().mockResolvedValue(undefined),
             searchPlants: searchPlantsSpy,
             loadPlantingRows: loadPlantingRowsSpy,
@@ -127,15 +130,47 @@ describe('PlantWorkspace', () => {
     vi.restoreAllMocks();
   });
 
-  it('loads plant search results, renders truncatedTypes warning, and links to detail and position history', async () => {
+  it('loads zone options on entry but does not search without a criterion', async () => {
     fixture.detectChanges();
     await fixture.whenStable();
-    fixture.detectChanges();
 
-    expect(searchPlantsSpy).toHaveBeenCalledTimes(1);
+    expect(ensureZonesSpy).toHaveBeenCalledTimes(1);
+    expect(searchPlantsSpy).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain(SEARCH_GUIDANCE);
+    expect(fixture.nativeElement.textContent).not.toContain(NO_MATCHES);
+  });
+
+  it('does not search on empty or whitespace-only submit', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root: unknown = fixture.nativeElement;
+    if (!(root instanceof HTMLElement)) throw new Error('Expected plant workspace element');
+    const searchForm = root.querySelector('form');
+    expect(searchForm).not.toBeNull();
+    searchForm?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    component.searchForm.controls.searchTerm.setValue('  \t  ');
+    searchForm?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+
+    expect(searchPlantsSpy).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain(SEARCH_GUIDANCE);
+    expect(component.hasSearched()).toBe(false);
+  });
+
+  it('searches with a trimmed keyword and renders results, truncation, and detail links', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    component.searchForm.controls.searchTerm.setValue('  Ri6  ');
+    await component.applySearch();
+    await fixture.whenStable();
+
+    expect(searchPlantsSpy).toHaveBeenCalledExactlyOnceWith(
+      { zoneId: null, rowId: null, lifecycleStatuses: [], searchTerm: 'Ri6' },
+      expect.any(Function),
+    );
     const text = fixture.nativeElement.textContent ?? '';
     expect(text).toContain('#12');
-    expect(text).toContain('ZA / R1');
+    expect(text).toContain('Zone A / Row 1');
     expect(text).toContain('Ri6 Durian');
     expect(text).toContain('26/11/2026');
     expect(text).toContain('Search results reached the maximum display limit');
@@ -147,6 +182,120 @@ describe('PlantWorkspace', () => {
         : [];
     expect(hrefs).toContain(`/orchard/plants/${PLANT_ID}`);
     expect(hrefs).toContain(`/orchard/plants/positions/${POS_OCCUPIED_ID}`);
+  });
+
+  it.each<{ name: string; filter: Partial<PlantSearchFilter> }>([
+    { name: 'zone', filter: { zoneId: ZONE_ID } },
+    { name: 'row', filter: { rowId: ROW_ID } },
+    { name: 'lifecycle status', filter: { lifecycleStatuses: ['Active'] } },
+  ])(
+    'searches by $name without a keyword and shows a distinct no-results state',
+    async ({ filter }) => {
+      searchPlantsSpy.mockResolvedValue({ ok: true, value: { items: [], truncated: false } });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      component.searchForm.patchValue({
+        ...filter,
+        lifecycleStatuses: [...(filter.lifecycleStatuses ?? [])],
+        searchTerm: '  ',
+      });
+      await component.applySearch();
+      await fixture.whenStable();
+
+      expect(searchPlantsSpy).toHaveBeenCalledExactlyOnceWith(
+        { zoneId: null, rowId: null, lifecycleStatuses: [], ...filter, searchTerm: '' },
+        expect.any(Function),
+      );
+      const root: unknown = fixture.nativeElement;
+      if (!(root instanceof HTMLElement)) throw new Error('Expected plant workspace element');
+      expect(root.textContent).toContain(NO_MATCHES);
+      expect(root.textContent).not.toContain(SEARCH_GUIDANCE);
+
+      const clearFilters = Array.from(root.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === 'Clear filters',
+      );
+      expect(clearFilters).toBeDefined();
+      clearFilters?.click();
+      await fixture.whenStable();
+
+      expect(searchPlantsSpy).toHaveBeenCalledTimes(1);
+      expect(root.textContent).toContain(SEARCH_GUIDANCE);
+      expect(root.textContent).not.toContain(NO_MATCHES);
+    },
+  );
+
+  it('shows a real search failure and trace, then clears them on Reset without searching again', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', { 'Trace ID: {{traceId}}': 'Trace ID: {{traceId}}' });
+    translate.use('en');
+    searchPlantsSpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'validation',
+        messageKey: 'Submitted data is invalid.',
+        traceId: 'trace-search',
+        fieldErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    component.searchForm.controls.searchTerm.setValue('pomelo');
+    await component.applySearch();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).toContain('Submitted data is invalid.');
+    expect(fixture.nativeElement.textContent).toContain('trace-search');
+    expect(fixture.nativeElement.textContent).not.toContain(NO_MATCHES);
+    expect(fixture.nativeElement.textContent).not.toContain(SEARCH_GUIDANCE);
+
+    component.resetSearch();
+    await fixture.whenStable();
+
+    expect(searchPlantsSpy).toHaveBeenCalledTimes(1);
+    expect(component.searchError()).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('trace-search');
+    expect(fixture.nativeElement.textContent).toContain(SEARCH_GUIDANCE);
+  });
+
+  it('ignores a search response that arrives after Reset, even without a replacement search', async () => {
+    type SearchResult = Awaited<ReturnType<PlantService['searchPlants']>>;
+    let resolveSearch: (result: SearchResult) => void = () => undefined;
+    searchPlantsSpy.mockReturnValueOnce(
+      new Promise<SearchResult>((resolve) => {
+        resolveSearch = resolve;
+      }),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    component.searchForm.controls.searchTerm.setValue('pomelo');
+    const pendingSearch = component.applySearch();
+    const ownsSearch = searchPlantsSpy.mock.calls[0]?.[1];
+    expect(ownsSearch?.()).toBe(true);
+    expect(component.searchLoading()).toBe(true);
+    await fixture.whenStable();
+
+    const root: unknown = fixture.nativeElement;
+    if (!(root instanceof HTMLElement)) throw new Error('Expected plant workspace element');
+    const reset = Array.from(root.querySelectorAll('button')).find(
+      (button) => button.textContent?.trim() === 'Reset',
+    );
+    expect(reset?.disabled).toBe(false);
+    reset?.click();
+    expect(ownsSearch?.()).toBe(false);
+    expect(searchPlantsSpy).toHaveBeenCalledTimes(1);
+    expect(component.searchLoading()).toBe(false);
+
+    resolveSearch({ ok: true, value: { items: [], truncated: true } });
+    await pendingSearch;
+    await fixture.whenStable();
+
+    expect(component.hasSearched()).toBe(false);
+    expect(component.searchTruncated()).toBe(false);
+    expect(root.textContent).toContain(SEARCH_GUIDANCE);
+    expect(root.textContent).not.toContain(NO_MATCHES);
   });
 
   it('inspects physical row positions with links to history and registration, and renders map CTA when empty', async () => {

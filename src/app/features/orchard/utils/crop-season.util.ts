@@ -67,7 +67,7 @@ export function buildCropSeasonsPagedQuery(
 
 /**
  * Converts orchard zone DTOs into filterable PrimeNG select options.
- * Skips items lacking a non-empty identifier and formats `zoneCode · zoneName`.
+ * Skips items lacking a non-empty identifier and uses the zone name as the label.
  *
  * @param zones - Orchard zone DTOs returned by `orchardsGetAllZones`.
  * @returns {ZoneLookupOption[]} Normalized zone options preserving backend order.
@@ -78,19 +78,10 @@ export function toZoneLookupOptions(zones: readonly ZoneDto[]): ZoneLookupOption
     if (typeof zone.id !== 'string' || zone.id.trim().length === 0) {
       continue;
     }
-    const code = zone.zoneCode?.trim() ?? '';
     const name = zone.zoneName?.trim() ?? '';
-    let label = '—';
-    if (code && name) {
-      label = `${code} · ${name}`;
-    } else if (name) {
-      label = name;
-    } else if (code) {
-      label = code;
-    }
+    const label = name || '—';
     options.push({
       id: zone.id,
-      code,
       name,
       label,
     });

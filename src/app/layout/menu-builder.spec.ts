@@ -11,7 +11,6 @@ import {
 describe('menu-builder', () => {
   const mockNavLabelsVi: Record<string, string> = {
     Home: 'Trang chủ',
-    Demo: 'Trang mẫu',
     Login: 'Đăng nhập',
     Logout: 'Đăng xuất',
     '404 - Not Found': 'Không tìm thấy trang',
@@ -20,9 +19,7 @@ describe('menu-builder', () => {
   it('should build menu items from ROUTES_REGISTRY when user is anonymous (not authenticated)', () => {
     const items = buildMenuItems(ROUTES_REGISTRY, mockNavLabelsVi, false);
 
-    // Displays Home, Demo, Login (notFound, forbidden, and removed register are excluded)
-    expect(items.map((item) => item.routerLink)).toEqual(['/home', '/demo', '/auth/login']);
-    expect(items).toHaveLength(3);
+    expect(items.map((item) => item.routerLink)).toEqual(['/home']);
 
     const homeItem = items.find((i) => i.routerLink === '/home');
     expect(homeItem).toBeDefined();
@@ -31,18 +28,11 @@ describe('menu-builder', () => {
     expect(homeItem?.routerLinkActiveOptions).toBeUndefined();
     expect(homeItem?.items).toBeUndefined();
 
-    const demoItem = items.find((i) => i.routerLink === '/demo');
-    expect(demoItem).toBeDefined();
-    expect(demoItem?.label).toBe('Trang mẫu');
-    expect(demoItem?.icon).toBe('pi pi-box');
-    expect(demoItem?.items).toBeUndefined();
-
     const notFoundItem = items.find((i) => i.routerLink === '/404');
     expect(notFoundItem).toBeUndefined();
 
     const loginItem = items.find((i) => i.routerLink === '/auth/login');
-    expect(loginItem).toBeDefined();
-    expect(loginItem?.label).toBe('Đăng nhập');
+    expect(loginItem).toBeUndefined();
 
     const registerItem = items.find((i) => i.routerLink === '/auth/register');
     expect(registerItem).toBeUndefined();
@@ -68,7 +58,6 @@ describe('menu-builder', () => {
     // Cooperative representatives see shared pages and member orchards.
     expect(items.map((item) => item.routerLink).filter(Boolean)).toEqual([
       '/home',
-      '/demo',
       '/member-orchards',
       '/orchard-owners',
       '/profile',
@@ -81,16 +70,13 @@ describe('menu-builder', () => {
       '/monitoring/cooperative',
       '/notifications',
     ]);
-    expect(items).toHaveLength(14);
+    expect(items).toHaveLength(13);
 
     const homeItem = items.find((i) => i.routerLink === '/home');
     expect(homeItem).toBeDefined();
 
     const inputProductsItem = items.find((i) => i.routerLink === '/input-products');
     expect(inputProductsItem).toBeDefined();
-
-    const demoItem = items.find((i) => i.routerLink === '/demo');
-    expect(demoItem).toBeDefined();
 
     const loginItem = items.find((i) => i.routerLink === '/auth/login');
     expect(loginItem).toBeUndefined();
@@ -128,7 +114,6 @@ describe('menu-builder', () => {
     const shared = userRole === 'OrchardOwner' || userRole === 'CooperativeRepresentative';
     expect(links).toEqual([
       '/home',
-      '/demo',
       ...(memberOrchards ? ['/member-orchards', '/orchard-owners'] : []),
       ...(shared
         ? [
@@ -169,7 +154,7 @@ describe('menu-builder', () => {
       undefined,
       { userRole: 'OrchardOwner' },
     );
-    expect(items.map((item) => item.id)).toEqual(['home', 'demo', 'login']);
+    expect(items.map((item) => item.id)).toEqual(['home']);
   });
 
   it('filters nested roles without opening a restricted parent or retaining empty groups', () => {
@@ -341,7 +326,15 @@ describe('menu-builder', () => {
   it('should attach onItemSelect command to link items when callback is provided', () => {
     const onItemSelectSpy = vi.fn();
     const items = buildMenuItems(
-      ROUTES_REGISTRY,
+      {
+        home: ROUTES_REGISTRY.home,
+        second: {
+          title: 'Second public page',
+          router: '/second',
+          displayInNav: true,
+          protected: false,
+        },
+      },
       mockNavLabelsVi,
       false,
       undefined,
@@ -355,11 +348,11 @@ describe('menu-builder', () => {
     homeItem?.command?.({ item: homeItem });
     expect(onItemSelectSpy).toHaveBeenCalledTimes(1);
 
-    const demoItem = items.find((i) => i.routerLink === '/demo');
-    expect(demoItem).toBeDefined();
-    expect(demoItem?.command).toBeDefined();
+    const secondItem = items.find((i) => i.routerLink === '/second');
+    expect(secondItem).toBeDefined();
+    expect(secondItem?.command).toBeDefined();
 
-    demoItem?.command?.({ item: demoItem });
+    secondItem?.command?.({ item: secondItem });
     expect(onItemSelectSpy).toHaveBeenCalledTimes(2);
   });
 
@@ -518,9 +511,9 @@ describe('menu-builder', () => {
       expect(servicesItem?.isAncestorActive).toBe(false);
     });
 
-    it('should ignore query params and fragments in route active predicate and select Demo', () => {
-      // Simulating router.isActive('/demo', { paths: 'exact', queryParams: 'ignored', fragment: 'ignored' })
-      const isRouteActive = (path: string) => path === '/demo';
+    it('should not mark a hidden Login route as current', () => {
+      // Simulating router.isActive('/auth/login', { paths: 'exact', queryParams: 'ignored', fragment: 'ignored' })
+      const isRouteActive = (path: string) => path === '/auth/login';
       const items = buildMenuItems(
         ROUTES_REGISTRY,
         mockNavLabelsVi,
@@ -530,17 +523,17 @@ describe('menu-builder', () => {
         isRouteActive,
       );
 
-      const demoItem = items.find((i) => i.routerLink === '/demo');
-      expect(demoItem?.isCurrentRoute).toBe(true);
-      expect(demoItem?.styleClass).toContain('current-route');
+      const loginItem = items.find((i) => i.routerLink === '/auth/login');
+      expect(loginItem).toBeUndefined();
+      expect(items.filter((item) => item.isCurrentRoute)).toHaveLength(0);
 
       const homeItem = items.find((i) => i.routerLink === '/home');
       expect(homeItem?.isCurrentRoute).toBe(false);
       expect(homeItem?.styleClass).not.toContain('current-route');
     });
 
-    it('should reject near-prefix paths like /demo-extra and select exactly 0 current items', () => {
-      const isRouteActive = (path: string) => path === '/demo-extra';
+    it('should reject near-prefix paths like /home-extra and select exactly 0 current items', () => {
+      const isRouteActive = (path: string) => path === '/home-extra';
       const items = buildMenuItems(
         ROUTES_REGISTRY,
         mockNavLabelsVi,

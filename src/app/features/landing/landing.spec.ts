@@ -1,8 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import {
   MissingTranslationHandler,
@@ -19,7 +17,6 @@ describe('Landing', () => {
   const mockTranslations = {
     HQSCare: 'HQSCare',
     'Welcome to {{brand}}': 'Chào mừng bạn đến với {{brand}}',
-    'View Demo': 'Xem trang mẫu',
   };
 
   beforeEach(async () => {
@@ -28,7 +25,6 @@ describe('Landing', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        provideRouter([]),
         provideTranslateService({
           missingTranslationHandler: {
             provide: MissingTranslationHandler,
@@ -65,7 +61,7 @@ describe('Landing', () => {
     expect(heading?.textContent?.trim()).toBe('Chào mừng bạn đến với HQSCare');
   });
 
-  it('should have a navigation link targeting ROUTES_REGISTRY.demo.router with single tab stop', async () => {
+  it('should not render a link to /demo', async () => {
     const fixture = TestBed.createComponent(Landing);
     fixture.detectChanges();
 
@@ -74,16 +70,6 @@ describe('Landing', () => {
     await fixture.whenStable();
 
     const compiled: HTMLElement = fixture.nativeElement;
-    const link: HTMLAnchorElement | null = compiled.querySelector('a');
-    expect(link).toBeTruthy();
-    expect(link?.getAttribute('href')).toBe(ROUTES_REGISTRY.demo.router);
-    expect(link?.tabIndex).toBe(0);
-
-    // Assert only 1 tab stop in sequential focus order and it is the link
-    const focusable = Array.from(
-      compiled.querySelectorAll('a, button, input, select, textarea, [tabindex]'),
-    ).filter((el) => el instanceof HTMLElement && el.tabIndex >= 0);
-    expect(focusable).toHaveLength(1);
-    expect(focusable[0]).toBe(link);
+    expect(compiled.querySelector('a[href="/demo"]')).toBeNull();
   });
 });

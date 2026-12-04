@@ -396,9 +396,7 @@ export class OutputContractsService {
       units: units.map((u) => option(u.id, `${u.name} (${u.code})`, u.status === 'Active')),
       fruitTypes: fruitTypes.map((f) => option(f.id, f.name, f.status === 'Active')),
       varieties: varieties.map((v) => option(v.id, v.name, v.status === 'Active', v.fruitTypeId)),
-      orchards: orchards.map((o) =>
-        option(o.id, `${o.orchardName} (${o.orchardCode})`, o.status === 'Active'),
-      ),
+      orchards: orchards.map((o) => option(o.id, o.orchardName, o.status === 'Active')),
     };
   }
 }

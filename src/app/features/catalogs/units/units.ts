@@ -80,7 +80,7 @@ export class Units {
   protected readonly status = new FormControl('', { nonNullable: true });
   protected readonly parentFilter = signal('');
   protected readonly pageSize = signal<PageSize>(25);
-  protected readonly form = catalogForm(100, false);
+  protected readonly form = catalogForm(100);
   protected readonly formTick = signal(0);
   protected readonly controlError = controlError;
   protected readonly fields = [

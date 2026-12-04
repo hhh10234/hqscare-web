@@ -40,10 +40,8 @@ describe('PlantPositionHistory', () => {
     location: { type: 'Point', coordinates: [106, 10] },
     positionCode: 4,
     positionId: POS_ID,
-    rowCode: 'R1',
     rowId: ROW_ID,
     rowName: 'Row 1',
-    zoneCode: 'ZA',
     zoneId: ZONE_ID,
     zoneName: 'Zone A',
   };
@@ -61,7 +59,6 @@ describe('PlantPositionHistory', () => {
       {
         plantId: PLANT_ACTIVE_ID,
         varietyId: VARIETY_ID,
-        varietyCode: 'RI6',
         varietyName: 'Ri6 Durian',
         lifecycleStatus: 'Active',
         plantingDate: '2026-11-01',
@@ -79,7 +76,6 @@ describe('PlantPositionHistory', () => {
       {
         plantId: PLANT_ENDED_ID,
         varietyId: VARIETY_ID,
-        varietyCode: 'RI6',
         varietyName: 'Ri6 Durian',
         lifecycleStatus: 'Removed',
         plantingDate: '2026-10-01',
@@ -101,7 +97,6 @@ describe('PlantPositionHistory', () => {
     replacesPlantId: null,
     rowVersion: 'rv-active-9',
     varietyId: VARIETY_ID,
-    varietyCode: 'RI6',
     varietyName: 'Ri6 Durian',
     location: baseLocation,
     positionHistory: [],
@@ -142,7 +137,6 @@ describe('PlantPositionHistory', () => {
                 {
                   id: VARIETY_ID,
                   name: 'Ri6 Durian',
-                  code: 'RI6',
                   fruitTypeName: 'Durian',
                   label: 'Ri6 Durian (Durian)',
                 },
