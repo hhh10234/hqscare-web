@@ -8,10 +8,12 @@ import { InventoryItemFormValue } from '../models/inventory-item.model';
 import {
   buildInventoryItemsQuery,
   isValidConversionFactor,
+  packageRuleError,
   toCreateInventoryItemRequest,
   toInventoryItemFormValue,
   toInventoryItemSort,
   toUpdateInventoryItemRequest,
+  withRetainedPackageUnit,
 } from './inventory-item-form.util';
 
 const draft: InventoryItemFormValue = {
@@ -19,7 +21,7 @@ const draft: InventoryItemFormValue = {
   itemName: ' Fertilizer ',
   stockUnitId: 'unit-1',
   inputProductId: 'product-1',
-  purchasePackage: ' 25 kg ',
+  purchasePackageUnitId: 'unit-bag',
   conversionFactor: 25.1234,
 };
 
@@ -40,6 +42,10 @@ const item = {
   lostQuantity: 0,
   retiredQuantity: 0,
   weightedAverageCost: null,
+  conversionFactorLocked: false,
+  purchasePackage: null,
+  purchasePackageUnitId: 'unit-bag',
+  purchasePackageUnitName: 'Bao',
 } satisfies InventoryItemDto;
 
 describe('inventory item form mapping', () => {
@@ -49,7 +55,7 @@ describe('inventory item form mapping', () => {
       itemName: 'Fertilizer',
       stockUnitId: 'unit-1',
       inputProductId: null,
-      purchasePackage: null,
+      purchasePackageUnitId: null,
       conversionFactor: null,
     });
     expect(toUpdateInventoryItemRequest(draft, 'ReusableTool', '+/AQ==')).toEqual({
@@ -57,7 +63,7 @@ describe('inventory item form mapping', () => {
       stockUnitId: 'unit-1',
       rowVersion: '+/AQ==',
       inputProductId: null,
-      purchasePackage: null,
+      purchasePackageUnitId: null,
       conversionFactor: null,
     });
   });
@@ -93,7 +99,7 @@ describe('inventory item form mapping', () => {
       stockUnitId: 'unit-1',
       rowVersion: '+/AQ==',
       inputProductId: 'product-1',
-      purchasePackage: '25 kg',
+      purchasePackageUnitId: 'unit-bag',
       conversionFactor: 25.1234,
     });
   });
@@ -101,18 +107,18 @@ describe('inventory item form mapping', () => {
   it('trims text and preserves nullable defaults and unlinking', () => {
     expect(toCreateInventoryItemRequest(draft)).toMatchObject({
       itemName: 'Fertilizer',
-      purchasePackage: '25 kg',
+      purchasePackageUnitId: 'unit-bag',
     });
     expect(
       toCreateInventoryItemRequest({
         ...draft,
         inputProductId: '',
-        purchasePackage: ' ',
+        purchasePackageUnitId: '',
         conversionFactor: null,
       }),
     ).toMatchObject({
       inputProductId: null,
-      purchasePackage: null,
+      purchasePackageUnitId: null,
       conversionFactor: null,
     });
     expect(
@@ -122,12 +128,12 @@ describe('inventory item form mapping', () => {
 
   it('populates consumable fields and clears unsupported tool fields', () => {
     expect(toInventoryItemFormValue(item)).toEqual({ ...draft, itemName: 'Fertilizer' });
-    expect(toInventoryItemFormValue({ ...item, purchasePackage: null })).toMatchObject({
-      purchasePackage: '',
+    expect(toInventoryItemFormValue({ ...item, purchasePackageUnitId: null })).toMatchObject({
+      purchasePackageUnitId: null,
     });
     expect(toInventoryItemFormValue({ ...item, itemType: 'ReusableTool' })).toMatchObject({
       inputProductId: null,
-      purchasePackage: '',
+      purchasePackageUnitId: null,
       conversionFactor: null,
     });
   });
@@ -220,5 +226,59 @@ describe('inventory item form mapping', () => {
     it('returns null for a key that is not a sortable column', () => {
       expect(toInventoryItemSort({ sortBy: 'searchTerm', sortType: 'ASC' })).toBeNull();
     });
+  });
+});
+
+describe('packageRuleError', () => {
+  it('accepts an empty or unit factor without a package unit', () => {
+    expect(packageRuleError(null, 'kg', null)).toBeNull();
+    expect(packageRuleError(null, 'kg', 1)).toBeNull();
+  });
+
+  it('requires a package unit when the factor is not 1', () => {
+    expect(packageRuleError(null, 'kg', 25)).toBe('requiresPackageUnit');
+    expect(packageRuleError('', 'kg', 25)).toBe('requiresPackageUnit');
+  });
+
+  it('rejects a factor other than 1 when the package unit is the stock unit', () => {
+    expect(packageRuleError('kg', 'kg', 2)).toBe('invalidPackageSize');
+    expect(packageRuleError('kg', 'kg', 1)).toBeNull();
+  });
+
+  it('accepts a factor with a different package unit', () => {
+    expect(packageRuleError('bag', 'kg', 25)).toBeNull();
+  });
+});
+
+describe('withRetainedPackageUnit', () => {
+  const active = [
+    { id: 'bag', label: 'BAG — Bag' },
+    { id: 'box', label: 'BOX — Box' },
+  ];
+
+  it('marks active units as not retired and adds nothing without a retained unit', () => {
+    expect(withRetainedPackageUnit(active, null, null)).toEqual([
+      { id: 'bag', label: 'BAG — Bag', retired: false },
+      { id: 'box', label: 'BOX — Box', retired: false },
+    ]);
+  });
+
+  it('does not duplicate a retained unit that is still active', () => {
+    const result = withRetainedPackageUnit(active, 'bag', 'Bag');
+    expect(result).toHaveLength(2);
+    expect(result).toEqual([
+      { id: 'bag', label: 'BAG — Bag', retired: false },
+      { id: 'box', label: 'BOX — Box', retired: false },
+    ]);
+  });
+
+  it('appends a retired retained unit at the end, labelled by its name or id', () => {
+    const withName = withRetainedPackageUnit(active, 'sack', 'Sack');
+    expect(withName).toHaveLength(3);
+    expect(withName[2]).toEqual({ id: 'sack', label: 'Sack', retired: true });
+
+    const withNullName = withRetainedPackageUnit(active, 'sack', null);
+    expect(withNullName).toHaveLength(3);
+    expect(withNullName[2]).toEqual({ id: 'sack', label: 'sack', retired: true });
   });
 });

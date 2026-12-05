@@ -3090,6 +3090,25 @@ export const API_ERROR_CODES = {
    */
   InventoryItem_ConversionFactor_Required: 'InventoryItem.ConversionFactor.Required',
   /**
+   * Conversion factor requires a purchase package unit.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: No purchase package unit is supplied while conversionFactor is supplied and not equal to 1.
+   */
+  InventoryItem_ConversionFactor_RequiresPackageUnit:
+    'InventoryItem.ConversionFactor.RequiresPackageUnit',
+  /**
+   * Conversion factor is locked.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The item already has at least one Receipt movement and the requested default conversion factor differs from the stored one.
+   */
+  InventoryItem_ConversionFactorLocked: 'InventoryItem.ConversionFactorLocked',
+  /**
+   * Inventory item name is already used.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Another Active inventory item of the same orchard has the same normalized name (case-insensitive by database collation).
+   */
+  InventoryItem_DuplicateName: 'InventoryItem.DuplicateName',
+  /**
    * Period start date is outside the supported range.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: fromDate is earlier than 2000-01-01 or later than 2100-12-31.
@@ -3143,6 +3162,12 @@ export const API_ERROR_CODES = {
    * Conditions: Attempting to perform a material operation on a tool or a tool operation on a material.
    */
   InventoryItem_InvalidItemType: 'InventoryItem.InvalidItemType',
+  /**
+   * Purchase package size is invalid.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Only one of package unit and quantity per package was supplied, or the package unit equals the stock unit while the quantity per package is not 1.
+   */
+  InventoryItem_InvalidPackageSize: 'InventoryItem.InvalidPackageSize',
   /**
    * Invalid receipt quantity or price.
    * HTTP 400 | Default location hint: errorCode
@@ -3270,6 +3295,24 @@ export const API_ERROR_CODES = {
    */
   InventoryItem_PackageQuantity_Required: 'InventoryItem.PackageQuantity.Required',
   /**
+   * Package unit identifier is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: packageUnitId is provided as an empty GUID on a stock receipt.
+   */
+  InventoryItem_PackageUnitId_InvalidValue: 'InventoryItem.PackageUnitId.InvalidValue',
+  /**
+   * Package unit identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: quantityPerPackage is supplied on a stock receipt without packageUnitId.
+   */
+  InventoryItem_PackageUnitId_Required: 'InventoryItem.PackageUnitId.Required',
+  /**
+   * Purchase package unit is inactive.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: A newly selected purchase package unit (item default or receipt package unit) exists but is not Active.
+   */
+  InventoryItem_PackageUnitInactive: 'InventoryItem.PackageUnitInactive',
+  /**
    * Page number is out of range.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Page number is less than 1.
@@ -3306,6 +3349,13 @@ export const API_ERROR_CODES = {
    */
   InventoryItem_PurchasePackage_TooLong: 'InventoryItem.PurchasePackage.TooLong',
   /**
+   * Purchase package unit identifier is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: purchasePackageUnitId is provided as an empty GUID.
+   */
+  InventoryItem_PurchasePackageUnitId_InvalidValue:
+    'InventoryItem.PurchasePackageUnitId.InvalidValue',
+  /**
    * Purchase timestamp is out of range.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: purchasedAt is DateTimeOffset.MinValue in UTC or later than current system time.
@@ -3329,6 +3379,18 @@ export const API_ERROR_CODES = {
    * Conditions: quantity is missing or null.
    */
   InventoryItem_Quantity_Required: 'InventoryItem.Quantity.Required',
+  /**
+   * Quantity per package is out of range.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Not greater than zero, greater than 99999999999999.9999, or more than four decimal places.
+   */
+  InventoryItem_QuantityPerPackage_OutOfRange: 'InventoryItem.QuantityPerPackage.OutOfRange',
+  /**
+   * Quantity per package is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: packageUnitId is supplied on a stock receipt without quantityPerPackage.
+   */
+  InventoryItem_QuantityPerPackage_Required: 'InventoryItem.QuantityPerPackage.Required',
   /**
    * Adjustment reason is not a supported value.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -7033,10 +7095,13 @@ export const ROOT_ERROR_CODES = {
   InventoryItem_AdjustmentValueOutOfRange: 'InventoryItem.AdjustmentValueOutOfRange',
   InventoryItem_AlreadyActive: 'InventoryItem.AlreadyActive',
   InventoryItem_AlreadyRetired: 'InventoryItem.AlreadyRetired',
+  InventoryItem_ConversionFactorLocked: 'InventoryItem.ConversionFactorLocked',
+  InventoryItem_DuplicateName: 'InventoryItem.DuplicateName',
   InventoryItem_InputProductInactive: 'InventoryItem.InputProductInactive',
   InventoryItem_InsufficientSourcePool: 'InventoryItem.InsufficientSourcePool',
   InventoryItem_InvalidConversionFactor: 'InventoryItem.InvalidConversionFactor',
   InventoryItem_InvalidItemType: 'InventoryItem.InvalidItemType',
+  InventoryItem_InvalidPackageSize: 'InventoryItem.InvalidPackageSize',
   InventoryItem_InvalidReceiptPrice: 'InventoryItem.InvalidReceiptPrice',
   InventoryItem_InvalidToolPrice: 'InventoryItem.InvalidToolPrice',
   InventoryItem_InvalidToolQuantity: 'InventoryItem.InvalidToolQuantity',
@@ -7045,6 +7110,7 @@ export const ROOT_ERROR_CODES = {
   InventoryItem_ItemRetired: 'InventoryItem.ItemRetired',
   InventoryItem_NegativePhysicalCount: 'InventoryItem.NegativePhysicalCount',
   InventoryItem_NotFound: 'InventoryItem.NotFound',
+  InventoryItem_PackageUnitInactive: 'InventoryItem.PackageUnitInactive',
   InventoryItem_ProductAlreadyMapped: 'InventoryItem.ProductAlreadyMapped',
   InventoryItem_ReceiptValueOutOfRange: 'InventoryItem.ReceiptValueOutOfRange',
   InventoryItem_StockUnitInactive: 'InventoryItem.StockUnitInactive',
@@ -7629,6 +7695,8 @@ export const VALIDATION_ERROR_CODES = {
   InventoryItem_ConversionFactor_PrecisionInvalid:
     'InventoryItem.ConversionFactor.PrecisionInvalid',
   InventoryItem_ConversionFactor_Required: 'InventoryItem.ConversionFactor.Required',
+  InventoryItem_ConversionFactor_RequiresPackageUnit:
+    'InventoryItem.ConversionFactor.RequiresPackageUnit',
   InventoryItem_FromDate_OutOfRange: 'InventoryItem.FromDate.OutOfRange',
   InventoryItem_FromStatus_InvalidValue: 'InventoryItem.FromStatus.InvalidValue',
   InventoryItem_FromStatus_Required: 'InventoryItem.FromStatus.Required',
@@ -7647,15 +7715,21 @@ export const VALIDATION_ERROR_CODES = {
   InventoryItem_PackagePrice_Required: 'InventoryItem.PackagePrice.Required',
   InventoryItem_PackageQuantity_OutOfRange: 'InventoryItem.PackageQuantity.OutOfRange',
   InventoryItem_PackageQuantity_Required: 'InventoryItem.PackageQuantity.Required',
+  InventoryItem_PackageUnitId_InvalidValue: 'InventoryItem.PackageUnitId.InvalidValue',
+  InventoryItem_PackageUnitId_Required: 'InventoryItem.PackageUnitId.Required',
   InventoryItem_PageNumber_OutOfRange: 'InventoryItem.PageNumber.OutOfRange',
   InventoryItem_PageSize_OutOfRange: 'InventoryItem.PageSize.OutOfRange',
   InventoryItem_PhysicalQuantity_OutOfRange: 'InventoryItem.PhysicalQuantity.OutOfRange',
   InventoryItem_PhysicalQuantity_Required: 'InventoryItem.PhysicalQuantity.Required',
   InventoryItem_PurchasePackage_TooLong: 'InventoryItem.PurchasePackage.TooLong',
+  InventoryItem_PurchasePackageUnitId_InvalidValue:
+    'InventoryItem.PurchasePackageUnitId.InvalidValue',
   InventoryItem_PurchasedAt_OutOfRange: 'InventoryItem.PurchasedAt.OutOfRange',
   InventoryItem_PurchasedAt_Required: 'InventoryItem.PurchasedAt.Required',
   InventoryItem_Quantity_OutOfRange: 'InventoryItem.Quantity.OutOfRange',
   InventoryItem_Quantity_Required: 'InventoryItem.Quantity.Required',
+  InventoryItem_QuantityPerPackage_OutOfRange: 'InventoryItem.QuantityPerPackage.OutOfRange',
+  InventoryItem_QuantityPerPackage_Required: 'InventoryItem.QuantityPerPackage.Required',
   InventoryItem_Reason_InvalidValue: 'InventoryItem.Reason.InvalidValue',
   InventoryItem_Reason_Required: 'InventoryItem.Reason.Required',
   InventoryItem_ReceivedAt_OutOfRange: 'InventoryItem.ReceivedAt.OutOfRange',

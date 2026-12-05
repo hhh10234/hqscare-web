@@ -397,4 +397,89 @@ describe('parseStockMovementError', () => {
       formErrors: [],
     });
   });
+
+  it('maps receipt package size codes to their controls', () => {
+    const pairs: [string, StockMovementField][] = [
+      ['InventoryItem.PackageUnitId.Required', 'packageUnitId'],
+      ['InventoryItem.PackageUnitId.InvalidValue', 'packageUnitId'],
+      ['InventoryItem.QuantityPerPackage.Required', 'quantityPerPackage'],
+      ['InventoryItem.QuantityPerPackage.OutOfRange', 'quantityPerPackage'],
+    ];
+
+    for (const [code, field] of pairs) {
+      const expectedMessage = STOCK_MOVEMENT_ERROR_MESSAGES[code];
+      const fromValidation = parseStockMovementError(new ValidationErrors([{ field, code }]));
+      expect(fromValidation).toMatchObject({
+        kind: 'validation',
+        status: 400,
+        fieldErrors: { [field]: [expectedMessage] },
+        formErrors: [],
+      });
+
+      const fromHttp = parseStockMovementError(
+        new HandledHttpError({ status: 400, errorCode: code }),
+      );
+      expect(fromHttp).toMatchObject({
+        kind: 'validation',
+        status: 400,
+        fieldErrors: { [field]: [expectedMessage] },
+        formErrors: [],
+      });
+    }
+  });
+
+  it('maps a domain InvalidPackageSize 400 to stock units per package', () => {
+    const code = 'InventoryItem.InvalidPackageSize';
+    const message = STOCK_MOVEMENT_ERROR_MESSAGES[code];
+    const parsed = parseStockMovementError(new HandledHttpError({ status: 400, errorCode: code }));
+    expect(parsed).toMatchObject({
+      kind: 'validation',
+      fieldErrors: { quantityPerPackage: [message] },
+      formErrors: [],
+    });
+  });
+
+  it('keeps the dialog open for a retired or missing package unit', () => {
+    const cases: [string, number][] = [
+      ['InventoryItem.PackageUnitInactive', 409],
+      ['Unit.NotFound', 404],
+    ];
+
+    for (const [code, status] of cases) {
+      const message = STOCK_MOVEMENT_ERROR_MESSAGES[code];
+      const parsed = parseStockMovementError(new HandledHttpError({ status, errorCode: code }));
+      expect(parsed).toMatchObject({
+        kind: 'packageUnit',
+        fieldErrors: { packageUnitId: [message] },
+        formErrors: [],
+      });
+    }
+  });
+
+  it('still maps a missing item 404 to notFound', () => {
+    const parsed = parseStockMovementError(
+      new HandledHttpError({ status: 404, errorCode: 'InventoryItem.NotFound' }),
+    );
+    expect(parsed).toMatchObject({
+      kind: 'notFound',
+      formErrors: ['The item no longer exists.'],
+    });
+  });
+
+  it('accepts packageUnitId and quantityPerPackage validation fields', () => {
+    const parsed = parseStockMovementError(
+      new ValidationErrors([
+        { field: 'packageUnitId', code: 'X.Unknown' },
+        { field: 'quantityPerPackage', code: 'X.Unknown' },
+      ]),
+    );
+    expect(parsed).toMatchObject({
+      kind: 'validation',
+      fieldErrors: {
+        packageUnitId: ['Invalid value.'],
+        quantityPerPackage: ['Invalid value.'],
+      },
+      formErrors: [],
+    });
+  });
 });

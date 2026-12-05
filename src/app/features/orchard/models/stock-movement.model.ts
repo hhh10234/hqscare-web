@@ -11,6 +11,10 @@ export interface MaterialReceiptFormValue {
   receivedAt: Date;
   packageQuantity: number;
   packagePrice: number;
+  /** Package unit of this receipt; null together with `quantityPerPackage` uses the item's default package. */
+  packageUnitId: string | null;
+  /** Stock units in one package of this receipt; null together with `packageUnitId` uses the item's conversion factor. */
+  quantityPerPackage: number | null;
   note: string;
 }
 
@@ -56,6 +60,8 @@ export type StockMovementField =
   | 'receivedAt'
   | 'packageQuantity'
   | 'packagePrice'
+  | 'packageUnitId'
+  | 'quantityPerPackage'
   | 'purchasedAt'
   | 'quantity'
   | 'amount'
@@ -68,6 +74,7 @@ export type StockMovementField =
 export type StockMovementErrorKind =
   | 'validation'
   | 'retired'
+  | 'packageUnit'
   | 'conflict'
   | 'notFound'
   | 'orchardNotFound'
@@ -92,4 +99,5 @@ export type StockMovementResult<T> =
 export interface ReceiptEstimate {
   readonly stockQuantity: number;
   readonly totalCost: number;
+  readonly stockUnitCost: number;
 }

@@ -129,8 +129,8 @@ describe('api-error-codes contract and type parity', () => {
     const rootExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'errorCode' || e.defaultLocation === 'both',
     );
-    expect(rootExpected.length).toBe(471);
-    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(471);
+    expect(rootExpected.length).toBe(475);
+    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(475);
     const rootCodesRecord: Record<string, string> = ROOT_ERROR_CODES;
     const generatedRootKeys = Object.keys(ROOT_ERROR_CODES);
     const expectedRootKeys = rootExpected.map((e) => e.code.replace(/\./g, '_'));
@@ -148,8 +148,8 @@ describe('api-error-codes contract and type parity', () => {
     const validationExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'validationErrorItem' || e.defaultLocation === 'both',
     );
-    expect(validationExpected.length).toBe(660);
-    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(660);
+    expect(validationExpected.length).toBe(666);
+    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(666);
     const validationCodesRecord: Record<string, string> = VALIDATION_ERROR_CODES;
     const generatedValidationKeys = Object.keys(VALIDATION_ERROR_CODES);
     const expectedValidationKeys = validationExpected.map((e) => e.code.replace(/\./g, '_'));

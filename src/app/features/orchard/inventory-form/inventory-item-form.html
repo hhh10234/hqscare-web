@@ -265,34 +265,64 @@
     <!-- 5. Consumable Row: Purchase package & Conversion factor -->
     @if (formValue().itemType !== 'ReusableTool') {
       <div class="grid grid-cols-2 gap-3">
-        <!-- Purchase Package -->
+        <!-- Package Unit -->
         <div class="flex flex-col gap-1">
-          <app-form-label for="purchasePackage">
-            {{ 'Purchase package' | translate }}
+          <app-form-label id="purchasePackageUnitId-label" for="purchasePackageUnitId">
+            {{ 'Package unit' | translate }}
           </app-form-label>
-          <input
-            pInputText
-            id="purchasePackage"
-            type="text"
-            formControlName="purchasePackage"
-            class="w-full"
-            [invalid]="hasError('purchasePackage')"
-            [attr.maxlength]="limits.purchasePackage"
-            [attr.aria-invalid]="hasError('purchasePackage') ? 'true' : null"
-            [attr.aria-describedby]="getDescribedBy('purchasePackage')"
-            (input)="clearFieldError('purchasePackage')"
+          <p-select
+            inputId="purchasePackageUnitId"
+            ariaLabelledBy="purchasePackageUnitId-label"
+            formControlName="purchasePackageUnitId"
+            [options]="packageUnitOptions()"
+            optionLabel="label"
+            optionValue="id"
+            [filter]="true"
+            filterBy="label"
+            [showClear]="true"
+            [placeholder]="'None — bought in the stock unit' | translate"
+            [invalid]="hasError('purchasePackageUnitId')"
+            [pt]="{
+              label: {
+                'aria-invalid': hasError('purchasePackageUnitId') ? 'true' : null,
+                'aria-describedby': getDescribedBy('purchasePackageUnitId'),
+              },
+            }"
+            (onChange)="onPackageUnitChange()"
+            styleClass="w-full"
           />
-          <div class="flex items-center justify-between gap-2 mt-1">
-            @if (hasError('purchasePackage')) {
-              <p-message severity="error" size="small" variant="simple" id="purchasePackage-error">
-                {{ getFieldError('purchasePackage') | translate }}
+          <div class="mt-1">
+            @if (hasError('purchasePackageUnitId')) {
+              <p-message
+                severity="error"
+                size="small"
+                variant="simple"
+                id="purchasePackageUnitId-error"
+                role="alert"
+              >
+                {{ getFieldError('purchasePackageUnitId') | translate }}
               </p-message>
             } @else {
-              <span></span>
+              <small
+                class="flex flex-col gap-1 text-xs text-muted-color"
+                id="purchasePackageUnitId-help"
+              >
+                <span>
+                  {{ 'Only units in use. Leave empty when you buy in the stock unit.' | translate }}
+                </span>
+                @if (selectedPackageUnitRetired()) {
+                  <span>
+                    {{
+                      'This package unit is no longer in use. You can keep it, but cannot select it again after changing.'
+                        | translate
+                    }}
+                  </span>
+                }
+                @if (legacyPackage(); as legacy) {
+                  <span>{{ legacyPackageKey | translate: legacy }}</span>
+                }
+              </small>
             }
-            <span class="text-xs text-muted-color whitespace-nowrap">
-              {{ formValue().purchasePackage.length }}/{{ limits.purchasePackage }}
-            </span>
           </div>
         </div>
 
@@ -329,11 +359,7 @@
               </p-message>
             } @else {
               <small class="text-xs text-muted-color" id="conversionFactor-help">
-                @if (factorHint(); as hint) {
-                  {{ factorHintKey | translate: hint }}
-                } @else {
-                  {{ 'Leave empty for 1.' | translate }}
-                }
+                {{ factorHelp().key | translate: factorHelp().params }}
               </small>
             }
           </div>

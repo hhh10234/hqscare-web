@@ -3,7 +3,6 @@ import { InventoryItemFilter } from '../models/inventory-item.model';
 
 export const INVENTORY_ITEM_LIMITS = {
   itemName: 150,
-  purchasePackage: 100,
   searchTerm: 100,
 } as const;
 

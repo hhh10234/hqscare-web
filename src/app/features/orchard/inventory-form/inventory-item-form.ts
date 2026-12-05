@@ -36,16 +36,14 @@ import { RadioButton } from 'primeng/radiobutton';
 import { Select } from 'primeng/select';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
 import { INVENTORY_ITEM_LIMITS } from '../constants/inventory-item.constants';
-import {
-  InventoryItemField,
-  InventoryItemFormValue,
-  ParsedInventoryItemError,
-} from '../models/inventory-item.model';
+import { InventoryItemField, ParsedInventoryItemError } from '../models/inventory-item.model';
 import { InventoryItemService } from '../services/inventory-item.service';
 import { InventoryLookupService } from '../services/inventory-lookup.service';
 import {
   isValidConversionFactor,
+  packageRuleError,
   toInventoryItemFormValue,
+  withRetainedPackageUnit,
 } from '../utils/inventory-item-form.util';
 
 /**
@@ -58,6 +56,28 @@ function conversionFactorValidator(
   control: AbstractControl<number | null>,
 ): ValidationErrors | null {
   return isValidConversionFactor(control.value) ? null : { invalidConversionFactor: true };
+}
+
+/**
+ * Validates the purchase package rule across the item type, stock unit, package unit and conversion factor.
+ *
+ * @param group - Inventory item form group.
+ * @returns {ValidationErrors | null} `{ requiresPackageUnit: true }` or `{ invalidPackageSize: true }` when broken, otherwise null.
+ */
+function packageRuleValidator(group: AbstractControl): ValidationErrors | null {
+  const factor = group.get('conversionFactor');
+  if (group.get('itemType')?.value === 'ReusableTool' || !factor || factor.errors !== null) {
+    return null;
+  }
+  const packageUnitId: unknown = group.get('purchasePackageUnitId')?.value;
+  const stockUnitId: unknown = group.get('stockUnitId')?.value;
+  const factorValue: unknown = factor.value;
+  const rule = packageRuleError(
+    typeof packageUnitId === 'string' ? packageUnitId : null,
+    typeof stockUnitId === 'string' ? stockUnitId : '',
+    typeof factorValue === 'number' ? factorValue : null,
+  );
+  return rule ? { [rule]: true } : null;
 }
 
 /**
@@ -103,21 +123,24 @@ export class InventoryItemForm {
 
   protected readonly limits = INVENTORY_ITEM_LIMITS;
 
-  protected readonly form = this.fb.group({
-    itemType: this.fb.control<InventoryItemType>('ConsumableMaterial'),
-    itemName: [
-      '',
-      [
-        Validators.required,
-        Validators.pattern(/\S/),
-        Validators.maxLength(INVENTORY_ITEM_LIMITS.itemName),
+  protected readonly form = this.fb.group(
+    {
+      itemType: this.fb.control<InventoryItemType>('ConsumableMaterial'),
+      itemName: [
+        '',
+        [
+          Validators.required,
+          Validators.pattern(/\S/),
+          Validators.maxLength(INVENTORY_ITEM_LIMITS.itemName),
+        ],
       ],
-    ],
-    stockUnitId: ['', [Validators.required]],
-    inputProductId: this.fb.control<string | null>(null),
-    purchasePackage: ['', [Validators.maxLength(INVENTORY_ITEM_LIMITS.purchasePackage)]],
-    conversionFactor: this.fb.control<number | null>(null, [conversionFactorValidator]),
-  });
+      stockUnitId: ['', [Validators.required]],
+      inputProductId: this.fb.control<string | null>(null),
+      purchasePackageUnitId: this.fb.control<string | null>(null),
+      conversionFactor: this.fb.control<number | null>(null, [conversionFactorValidator]),
+    },
+    { validators: [packageRuleValidator] },
+  );
 
   protected readonly formValue = toSignal(
     merge(this.form.valueChanges, this.form.statusChanges).pipe(map(() => this.form.getRawValue())),
@@ -154,16 +177,83 @@ export class InventoryItemForm {
   });
 
   /** Translation key of the conversion hint; kept here because `}}` cannot appear inside a template interpolation. */
-  protected readonly factorHintKey = '1 purchase package = {{factor}} {{unit}}';
+  protected readonly factorHintKey = '1 {{package}} = {{factor}} {{unit}}';
 
-  protected readonly factorHint = computed<{ factor: number; unit: string } | null>(() => {
-    const factor = this.formValue().conversionFactor;
-    const unit = this.selectedUnitCode();
-    if (factor === null || factor === undefined || !unit) {
+  /** Translation key of the legacy package text; kept here because it contains `{{text}}`. */
+  protected readonly legacyPackageKey =
+    'Old package description: "{{text}}". Choose a package unit to replace it; the description is removed when you save.';
+
+  /** True when editing an item whose conversion factor the backend locked after the first receipt. */
+  protected readonly factorLocked = computed(
+    () => this.mode() === 'edit' && this.item()?.conversionFactorLocked === true,
+  );
+
+  protected readonly packageUnitOptions = computed(() => {
+    const current = this.mode() === 'edit' ? this.item() : null;
+    return withRetainedPackageUnit(
+      this.unitOptions(),
+      current?.purchasePackageUnitId ?? null,
+      current?.purchasePackageUnitName ?? null,
+    );
+  });
+
+  /** True when the selected package unit is the edited item's unit that is no longer active (only once units are loaded). */
+  protected readonly selectedPackageUnitRetired = computed(() => {
+    if (this.lookup.loading() || this.lookup.units().length === 0) {
+      return false;
+    }
+    const unitId = this.formValue().purchasePackageUnitId;
+    return this.packageUnitOptions().some((option) => option.id === unitId && option.retired);
+  });
+
+  /** Translation params of the legacy free-text package shown while editing an item without a package unit. */
+  protected readonly legacyPackage = computed<{ text: string } | null>(() => {
+    const current = this.item();
+    if (this.mode() !== 'edit' || !current || current.purchasePackageUnitId !== null) {
       return null;
     }
-    return { factor, unit };
+    const text = current.purchasePackage?.trim();
+    return text ? { text } : null;
   });
+
+  private readonly selectedPackageUnitName = computed(() => {
+    const unitId = this.formValue().purchasePackageUnitId;
+    if (!unitId) {
+      return null;
+    }
+    const match = this.lookup.units().find((unit) => unit.id === unitId);
+    if (match) {
+      return match.name;
+    }
+    const current = this.item();
+    return this.mode() === 'edit' && current?.purchasePackageUnitId === unitId
+      ? (current.purchasePackageUnitName ?? unitId)
+      : null;
+  });
+
+  /** Help text under the conversion factor: lock notice, no-package rule, or the conversion of one package. */
+  protected readonly factorHelp = computed(
+    (): { key: string; params: Record<string, string | number> } => {
+      if (this.factorLocked()) {
+        return {
+          key: 'Locked after the first stock receipt. You can still change the package unit.',
+          params: {},
+        };
+      }
+      if (!this.formValue().purchasePackageUnitId) {
+        return { key: 'Without a package unit the factor is 1.', params: {} };
+      }
+      const unit = this.selectedUnitCode();
+      const packageName = this.selectedPackageUnitName();
+      if (!unit || !packageName) {
+        return { key: 'Leave empty for 1.', params: {} };
+      }
+      return {
+        key: this.factorHintKey,
+        params: { package: packageName, factor: this.formValue().conversionFactor ?? 1, unit },
+      };
+    },
+  );
 
   protected readonly serverErrors = signal<Partial<Record<InventoryItemField, readonly string[]>>>(
     {},
@@ -183,11 +273,11 @@ export class InventoryItemForm {
         if (type === 'ReusableTool') {
           this.form.patchValue({
             inputProductId: null,
-            purchasePackage: '',
+            purchasePackageUnitId: null,
             conversionFactor: null,
           });
           this.clearFieldError('inputProductId');
-          this.clearFieldError('purchasePackage');
+          this.clearFieldError('purchasePackageUnitId');
           this.clearFieldError('conversionFactor');
         }
       });
@@ -215,23 +305,29 @@ export class InventoryItemForm {
       if (currentItem) {
         this.form.reset(toInventoryItemFormValue(currentItem));
         this.form.controls.itemType.disable();
+        if (currentItem.conversionFactorLocked) {
+          this.form.controls.conversionFactor.disable();
+        } else {
+          this.form.controls.conversionFactor.enable();
+        }
         return;
       }
     }
 
     this.form.controls.itemType.enable();
+    this.form.controls.conversionFactor.enable();
     this.form.reset({
       itemType: 'ConsumableMaterial',
       itemName: '',
       stockUnitId: '',
       inputProductId: null,
-      purchasePackage: '',
+      purchasePackageUnitId: null,
       conversionFactor: null,
     });
   }
 
   /**
-   * Handles selection of a shared product, prefilling item name and purchase package when empty.
+   * Handles selection of a shared product, prefilling the item name when it is empty.
    *
    * @param value - Selected product identifier or null.
    */
@@ -244,19 +340,9 @@ export class InventoryItemForm {
     if (!product) {
       return;
     }
-    const currentName = this.form.controls.itemName.value;
-    const currentPackage = this.form.controls.purchasePackage.value;
-    const patch: Partial<InventoryItemFormValue> = {};
-    if (!currentName.trim()) {
-      patch.itemName = product.productName;
+    if (!this.form.controls.itemName.value.trim()) {
+      this.form.patchValue({ itemName: product.productName });
       this.clearFieldError('itemName');
-    }
-    if (!currentPackage.trim()) {
-      patch.purchasePackage = product.purchasePackage ?? '';
-      this.clearFieldError('purchasePackage');
-    }
-    if (Object.keys(patch).length > 0) {
-      this.form.patchValue(patch);
     }
   }
 
@@ -276,6 +362,14 @@ export class InventoryItemForm {
   }
 
   /**
+   * Clears server errors tied to the package unit and the conversion factor after the package unit changes.
+   */
+  protected onPackageUnitChange(): void {
+    this.clearFieldError('purchasePackageUnitId');
+    this.clearFieldError('conversionFactor');
+  }
+
+  /**
    * Determines the translation key of the error to display for a field, prioritizing server errors.
    *
    * @param field - Field to evaluate.
@@ -285,6 +379,12 @@ export class InventoryItemForm {
     const server = this.serverErrors()[field];
     if (server && server.length > 0) {
       return server[0];
+    }
+    if (field === 'conversionFactor') {
+      const rule = this.packageRuleKey();
+      if (rule) {
+        return rule;
+      }
     }
     const control = this.form.controls[field];
     if (!control.invalid || (!control.touched && !this.submitted())) {
@@ -306,14 +406,32 @@ export class InventoryItemForm {
       switch (field) {
         case 'itemName':
           return 'Item name must not exceed 150 characters.';
-        case 'purchasePackage':
-          return 'Purchase package must not exceed 100 characters.';
         default:
           return 'Invalid value.';
       }
     }
     if (control.hasError('invalidConversionFactor')) {
       return 'Conversion factor must be greater than 0 with at most 4 decimal places.';
+    }
+    return null;
+  }
+
+  /**
+   * Resolves the translation key of a broken package rule once the user has touched the related controls or submitted.
+   *
+   * @returns {string | null} Translation key of the cross-field error, or null when none should be shown.
+   */
+  private packageRuleKey(): string | null {
+    const factor = this.form.controls.conversionFactor;
+    const packageUnit = this.form.controls.purchasePackageUnitId;
+    if (factor.errors !== null || (!this.submitted() && !factor.touched && !packageUnit.touched)) {
+      return null;
+    }
+    if (this.form.hasError('requiresPackageUnit')) {
+      return 'Choose a package unit when the conversion factor is not 1.';
+    }
+    if (this.form.hasError('invalidPackageSize')) {
+      return 'When the package unit is the stock unit, the conversion factor must be 1.';
     }
     return null;
   }
@@ -341,6 +459,7 @@ export class InventoryItemForm {
     if (
       field === 'inputProductId' ||
       field === 'stockUnitId' ||
+      field === 'purchasePackageUnitId' ||
       field === 'conversionFactor' ||
       field === 'itemType'
     ) {
@@ -422,7 +541,9 @@ export class InventoryItemForm {
       case 'validation':
       case 'mapping':
       case 'unit':
-      case 'unitLocked': {
+      case 'unitLocked':
+      case 'factorLocked':
+      case 'duplicateName': {
         this.serverErrors.set(error.fieldErrors);
         this.formErrors.set(
           error.formErrors.length > 0 ? error.formErrors : ['Please check the highlighted fields.'],

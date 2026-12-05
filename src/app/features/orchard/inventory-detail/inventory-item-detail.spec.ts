@@ -57,7 +57,10 @@ const sampleConsumable: InventoryItemDto = {
   inputProductId: 'prod-001',
   inputProductName: 'NPK 16-16-8 Standard',
   purchasePackage: 'Bao 50kg',
+  purchasePackageUnitId: null,
+  purchasePackageUnitName: null,
   conversionFactor: 50,
+  conversionFactorLocked: false,
   onHandQuantity: 1234.5678,
   reservedQuantity: 100,
   availableQuantity: 1134.5678,
@@ -79,7 +82,10 @@ const sampleTool: InventoryItemDto = {
   inputProductId: null,
   inputProductName: null,
   purchasePackage: null,
+  purchasePackageUnitId: null,
+  purchasePackageUnitName: null,
   conversionFactor: 1,
+  conversionFactorLocked: false,
   onHandQuantity: 25.5,
   reservedQuantity: 5.25,
   availableQuantity: 20.25,
@@ -212,7 +218,9 @@ describe('InventoryItemDetail', () => {
     expect(dds.length).toBe(5);
     expect(dds[0].nativeElement.textContent.trim()).toBe('NPK 16-16-8 Standard');
     expect(dds[1].nativeElement.textContent.trim()).toBe('Bao');
-    expect(dds[2].nativeElement.textContent.trim()).toBe('Bao 50kg');
+    expect(dds[2].nativeElement.textContent.trim()).toBe(
+      viCatalog['Old description: {{text}}'].replace('{{text}}', 'Bao 50kg'),
+    );
     expect(dds[3].nativeElement.textContent.trim()).toContain('50');
 
     const quantityCards = fixture.debugElement.queryAll(By.css('.grid.grid-cols-3 > div'));
@@ -1839,5 +1847,86 @@ describe('InventoryItemDetail', () => {
     expect(viCatalog['Short by {{value}} {{unit}} against the quantity reserved for tasks.']).toBe(
       'Thiếu {{value}} {{unit}} so với số đang giữ chỗ cho công việc.',
     );
+  });
+
+  it('shows the structured package unit and the conversion of one package', async () => {
+    const structuredItem: InventoryItemDto = {
+      ...sampleConsumable,
+      stockUnitName: 'kg',
+      purchasePackage: null,
+      purchasePackageUnitId: 'unit-bag',
+      purchasePackageUnitName: 'Bao',
+    };
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: structuredItem,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const dds = fixture.debugElement.queryAll(By.css('dd'));
+    expect(dds[2].nativeElement.textContent.trim()).toBe('Bao');
+    expect(dds[3].nativeElement.textContent.trim()).toContain('1 Bao = 50 kg');
+  });
+
+  it('shows a dash and the plain factor without any package', async () => {
+    const unpackagedItem: InventoryItemDto = {
+      ...sampleConsumable,
+      purchasePackage: null,
+      conversionFactor: 1,
+    };
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: unpackagedItem,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const dds = fixture.debugElement.queryAll(By.css('dd'));
+    expect(dds[2].nativeElement.textContent.trim()).toBe('—');
+    expect(dds[3].nativeElement.textContent.trim()).toBe('1');
+  });
+
+  it('notes a conversion factor locked after the first stock receipt', async () => {
+    const lockedItem: InventoryItemDto = {
+      ...sampleConsumable,
+      conversionFactorLocked: true,
+    };
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: lockedItem,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+
+    fixture.componentRef.setInput('itemId', 'item-001');
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const lockedDds = fixture.debugElement.queryAll(By.css('dd'));
+    expect(lockedDds[3].nativeElement.textContent).toContain(
+      viCatalog['Locked after the first stock receipt.'],
+    );
+
+    fakeService.getById.mockResolvedValue({
+      ok: true,
+      value: sampleConsumable,
+    } satisfies InventoryItemResult<InventoryItemDto>);
+    component.visible.set(false);
+    await fixture.whenStable();
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const unlockedDds = fixture.debugElement.queryAll(By.css('dd'));
+    expect(unlockedDds[3].nativeElement.textContent).not.toContain(
+      viCatalog['Locked after the first stock receipt.'],
+    );
+  });
+
+  it('package detail keys exist in vi.json', () => {
+    expect(viCatalog['Old description: {{text}}']).toBeDefined();
+    expect(viCatalog['Locked after the first stock receipt.']).toBeDefined();
   });
 });

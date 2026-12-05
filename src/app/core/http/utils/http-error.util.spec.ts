@@ -489,6 +489,12 @@ describe('http-error.util', () => {
         'Không thể cấp phát mã phân vùng duy nhất. Vui lòng thử lưu lại.',
       ' (Trace ID: {{traceId}})': ' (Mã vết: {{traceId}})',
       'Password is required.': 'Mật khẩu là bắt buộc.',
+      'Another active item in this orchard already has this name. Choose a different name.':
+        'Vườn đã có một mặt hàng đang dùng mang tên này. Hãy đặt tên khác.',
+      'This item already has stock receipts, so its conversion factor cannot be changed.':
+        'Vật tư đã có lần nhập kho nên không thể đổi hệ số quy đổi.',
+      'The package unit was just retired. Choose another unit.':
+        'Đơn vị bao vừa bị ngưng dùng. Hãy chọn đơn vị khác.',
     };
 
     beforeEach(() => {
@@ -520,6 +526,22 @@ describe('http-error.util', () => {
         expect(resolveErrorMessage(problem, 409, translate)).toBe(
           'Không thể cấp phát mã phân vùng duy nhất. Vui lòng thử lưu lại. (Mã vết: tr-alloc-1)',
         );
+      });
+
+      it('should return specific messages for FE-05 inventory 409 conflicts', () => {
+        expect(
+          resolveErrorMessage({ errorCode: 'InventoryItem.DuplicateName' }, 409, translate),
+        ).toBe('Vườn đã có một mặt hàng đang dùng mang tên này. Hãy đặt tên khác.');
+        expect(
+          resolveErrorMessage(
+            { errorCode: 'InventoryItem.ConversionFactorLocked' },
+            409,
+            translate,
+          ),
+        ).toBe('Vật tư đã có lần nhập kho nên không thể đổi hệ số quy đổi.');
+        expect(
+          resolveErrorMessage({ errorCode: 'InventoryItem.PackageUnitInactive' }, 409, translate),
+        ).toBe('Đơn vị bao vừa bị ngưng dùng. Hãy chọn đơn vị khác.');
       });
 
       it('should fallback to HTTP status message when errorCode is missing in dictionary or undefined', () => {

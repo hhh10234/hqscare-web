@@ -21,11 +21,20 @@ export const INVENTORY_ITEM_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   'InventoryItem.ItemName.TooLong': 'Item name must not exceed 150 characters.',
   'InventoryItem.StockUnitId.Required': 'Stock unit is required.',
   'InventoryItem.InputProductId.InvalidValue': 'The selected shared product is invalid.',
-  'InventoryItem.PurchasePackage.TooLong': 'Purchase package must not exceed 100 characters.',
   'InventoryItem.ConversionFactor.OutOfRange':
     'Conversion factor must be greater than 0 with at most 4 decimal places.',
   'InventoryItem.InvalidConversionFactor':
     'Conversion factor must be greater than 0 with at most 4 decimal places.',
+  'InventoryItem.PurchasePackageUnitId.InvalidValue': 'The selected package unit is invalid.',
+  'InventoryItem.ConversionFactor.RequiresPackageUnit':
+    'Choose a package unit when the conversion factor is not 1.',
+  'InventoryItem.InvalidPackageSize':
+    'When the package unit is the stock unit, the conversion factor must be 1.',
+  'InventoryItem.PackageUnitInactive': 'The package unit was just retired. Choose another unit.',
+  'InventoryItem.ConversionFactorLocked':
+    'This item already has stock receipts, so its conversion factor cannot be changed.',
+  'InventoryItem.DuplicateName':
+    'Another active item in this orchard already has this name. Choose a different name.',
   'InventoryItem.InvalidItemType':
     'Tools cannot be linked to a shared product, have a purchase package or a conversion factor other than 1.',
   'InventoryItem.RowVersion.Required':
@@ -38,7 +47,7 @@ export const INVENTORY_ITEM_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     'The shared product was just retired. Choose another product.',
   'InputProduct.NotFound': 'The product no longer exists.',
   'InventoryItem.StockUnitInactive': 'The stock unit was just retired. Choose another unit.',
-  'Unit.NotFound': 'The stock unit no longer exists. Choose another unit.',
+  'Unit.NotFound': 'The selected unit no longer exists. Choose another unit.',
   'InventoryItem.UnitCannotBeChanged':
     'This item already has stock movements, so its stock unit cannot be changed.',
   'InventoryItem.ItemRetired': 'This item is retired and cannot be edited. Reactivate it first.',
@@ -71,7 +80,7 @@ function isInventoryItemField(field: string | undefined): field is InventoryItem
     field === 'itemName' ||
     field === 'stockUnitId' ||
     field === 'inputProductId' ||
-    field === 'purchasePackage' ||
+    field === 'purchasePackageUnitId' ||
     field === 'conversionFactor'
   );
 }
@@ -117,6 +126,7 @@ function parseValidation(
     if (errorCode === 'InventoryItem.ItemNameRequired') fieldErrors.itemName = [key];
     else if (errorCode === 'InventoryItem.InvalidConversionFactor')
       fieldErrors.conversionFactor = [key];
+    else if (errorCode === 'InventoryItem.InvalidPackageSize') fieldErrors.conversionFactor = [key];
     else formErrors.push(key);
   }
   return {
@@ -151,13 +161,27 @@ function parseHttp(status: number, errorCode?: string, traceId?: string): Parsed
     kind = 'mapping';
     reloadLookups = errorCode !== 'InventoryItem.ProductAlreadyMapped';
     if (key) fieldErrors.inputProductId = [key];
-  } else if (errorCode === 'InventoryItem.StockUnitInactive' || errorCode === 'Unit.NotFound') {
+  } else if (errorCode === 'InventoryItem.StockUnitInactive') {
     kind = 'unit';
     reloadLookups = true;
     if (key) fieldErrors.stockUnitId = [key];
+  } else if (errorCode === 'InventoryItem.PackageUnitInactive') {
+    kind = 'unit';
+    reloadLookups = true;
+    if (key) fieldErrors.purchasePackageUnitId = [key];
+  } else if (errorCode === 'Unit.NotFound') {
+    // The form cannot tell whether the stock or the package unit is gone; show the message on the banner.
+    kind = 'unit';
+    reloadLookups = true;
   } else if (errorCode === 'InventoryItem.UnitCannotBeChanged') {
     kind = 'unitLocked';
     if (key) fieldErrors.stockUnitId = [key];
+  } else if (errorCode === 'InventoryItem.ConversionFactorLocked') {
+    kind = 'factorLocked';
+    if (key) fieldErrors.conversionFactor = [key];
+  } else if (errorCode === 'InventoryItem.DuplicateName') {
+    kind = 'duplicateName';
+    if (key) fieldErrors.itemName = [key];
   } else if (errorCode === 'InventoryItem.ItemRetired') kind = 'retired';
   else if (
     errorCode === 'InventoryItem.AlreadyRetired' ||

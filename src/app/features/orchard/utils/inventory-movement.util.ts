@@ -94,6 +94,8 @@ export function toMovementRow(dto: InventoryMovementDto): MovementRow {
     unitPrice: dto.unitPrice,
     amount: dto.amount,
     packageQuantity: dto.packageQuantity,
+    packageUnitName: dto.packageUnitName,
+    quantityPerPackage: dto.quantityPerPackage,
     sourceLabel: MOVEMENT_SOURCE_LABELS[dto.sourceType],
     reason,
     reasonIsKey,

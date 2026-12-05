@@ -31,6 +31,10 @@ export interface MovementRow {
   readonly unitPrice: number | null;
   readonly amount: number | null;
   readonly packageQuantity: number | null;
+  /** Package unit name of a receipt recorded with a structured package; null for older receipts and cooperative handovers. */
+  readonly packageUnitName: string | null;
+  /** Stock units per package of the receipt; null when the backend did not record it. */
+  readonly quantityPerPackage: number | null;
   /** English-text i18n key of the movement source. */
   readonly sourceLabel: string;
   /** Adjustment reason: an English-text i18n key when `reasonIsKey`, otherwise raw backend text; null when absent. */
