@@ -39,6 +39,10 @@ import {
   CompleteContractDialog,
   CompletionLine,
 } from '../components/complete-contract-dialog/complete-contract-dialog';
+import {
+  CloseContractDialog,
+  CloseContractMode,
+} from '../components/close-contract-dialog/close-contract-dialog';
 
 /** Tabs of the contract workspace, in display order. */
 export type ContractTab =
@@ -67,6 +71,7 @@ export type ContractTab =
     ContributionPanel,
     AttachmentPanel,
     CompleteContractDialog,
+    CloseContractDialog,
   ],
   templateUrl: './contract-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -85,6 +90,8 @@ export class ContractDetail {
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly tab = signal<ContractTab>('supply');
   protected readonly completing = signal(false);
+  protected readonly closing = signal(false);
+  protected readonly closeMode = signal<CloseContractMode>('closeShort');
   protected readonly statusLabel = contractStatusLabel;
   protected readonly statusSeverity = contractStatusSeverity;
   protected readonly percent = progressPercent;
@@ -116,6 +123,11 @@ export class ContractDetail {
       };
     });
   });
+
+  /** Whether any lot was recorded for the contract; such a contract can only be closed short (GBR-121). */
+  protected readonly hasDeliveries = computed(() =>
+    this.progressRows().some((row) => row.totalDelivered > 0 || row.pendingInspectionQuantity > 0),
+  );
 
   /** Contract items with their accepted totals, for the completion form. */
   protected readonly completionLines = computed<CompletionLine[]>(() =>
@@ -176,6 +188,17 @@ export class ContractDetail {
   protected onCompleted(detail: OutputContractDetailDto): void {
     this.contract.set(detail);
     void this.load();
+  }
+
+  /**
+   * Opens the close dialog in the given mode.
+   * @param mode - Close short or cancel.
+   * @returns {void}
+   */
+  protected openClose(mode: CloseContractMode): void {
+    this.completing.set(false);
+    this.closeMode.set(mode);
+    this.closing.set(true);
   }
 
   /**

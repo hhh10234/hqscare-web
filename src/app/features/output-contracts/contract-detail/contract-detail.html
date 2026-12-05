@@ -47,6 +47,26 @@
           [disabled]="loading() || !progressRows().length"
           (onClick)="completing.set(true)"
         />
+        <p-button
+          icon="pi pi-flag"
+          severity="warn"
+          [outlined]="true"
+          [label]="'Close contract short' | translate"
+          [disabled]="loading() || !progressRows().length"
+          (onClick)="openClose('closeShort')"
+        />
+        <p-button
+          icon="pi pi-ban"
+          severity="danger"
+          [text]="true"
+          [label]="'Cancel contract' | translate"
+          [disabled]="loading() || hasDeliveries()"
+          [title]="
+            (hasDeliveries() ? 'A contract with delivery lots can only be closed short.' : '')
+              | translate
+          "
+          (onClick)="openClose('cancel')"
+        />
       }
       <p-button
         icon="pi pi-refresh"
@@ -93,6 +113,23 @@
           }}
         }
       </p-message>
+    } @else if (c.status === 'ClosedShort' || c.status === 'Cancelled') {
+      <p-message [severity]="c.status === 'Cancelled' ? 'error' : 'warn'" size="small"
+        >{{
+          (c.status === 'Cancelled'
+            ? 'This contract was cancelled. Its data is locked.'
+            : 'This contract was closed short. Its data is locked and no new delivery lots can be created.'
+          ) | translate
+        }}
+        @if (c.closedAt) {
+          {{ 'Ended on {{date}}' | translate: { date: (c.closedAt | date: 'dd/MM/yyyy') } }}
+        }
+        @if (c.closureReason) {
+          <span class="mt-1 block whitespace-pre-line"
+            >{{ 'Reason' | translate }}: {{ c.closureReason }}</span
+          >
+        }
+      </p-message>
     } @else if (contractId(); as id) {
       <app-complete-contract-dialog
         [(visible)]="completing"
@@ -100,6 +137,15 @@
         [rowVersion]="c.rowVersion ?? ''"
         [lines]="completionLines()"
         (completed)="onCompleted($event)"
+        (closeShortRequested)="openClose('closeShort')"
+      />
+      <app-close-contract-dialog
+        [(visible)]="closing"
+        [mode]="closeMode()"
+        [contractId]="id"
+        [rowVersion]="c.rowVersion ?? ''"
+        [lines]="completionLines()"
+        (closed)="onCompleted($event)"
       />
     }
   }

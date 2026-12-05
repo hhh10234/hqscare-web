@@ -88,7 +88,11 @@
               <td class="px-4 py-2">{{ r.requestDate | date: 'dd/MM/yyyy' }}</td>
               <td class="px-4 py-2">{{ r.deliveryDeadline | date: 'dd/MM/yyyy' }}</td>
               <td class="px-4 py-2">
-                <p-tag [value]="'Open request' | translate" severity="info" [rounded]="true" />
+                <p-tag
+                  [value]="supplementaryLabel(r.status) | translate"
+                  [severity]="supplementarySeverity(r.status)"
+                  [rounded]="true"
+                />
               </td>
             </tr>
           } @empty {
