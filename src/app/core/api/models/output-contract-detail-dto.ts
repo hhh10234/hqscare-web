@@ -5,6 +5,8 @@ import { OutputContractItemDto } from '../models/output-contract-item-dto';
 import { OutputContractStatus } from '../models/output-contract-status';
 export interface OutputContractDetailDto {
   buyerName?: string;
+  closedAt?: (string | null);
+  closureReason?: (string | null);
   completedAt?: (string | null);
   contractCode?: string;
   expiryDate?: string;

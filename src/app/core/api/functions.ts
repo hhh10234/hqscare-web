@@ -367,6 +367,10 @@ export type { OutputContractsGetById$Params as OutputContractsGetById$Params } f
 export { outputContractsGetById as outputContractsGetById } from './fn/output-contracts/output-contracts-get-by-id';
 export type { OutputContractsComplete$Params as OutputContractsComplete$Params } from './fn/output-contracts/output-contracts-complete';
 export { outputContractsComplete as outputContractsComplete } from './fn/output-contracts/output-contracts-complete';
+export type { OutputContractsCloseShort$Params as OutputContractsCloseShort$Params } from './fn/output-contracts/output-contracts-close-short';
+export { outputContractsCloseShort as outputContractsCloseShort } from './fn/output-contracts/output-contracts-close-short';
+export type { OutputContractsCancel$Params as OutputContractsCancel$Params } from './fn/output-contracts/output-contracts-cancel';
+export { outputContractsCancel as outputContractsCancel } from './fn/output-contracts/output-contracts-cancel';
 export type { OutputContractsGetAttachments$Params as OutputContractsGetAttachments$Params } from './fn/output-contracts/output-contracts-get-attachments';
 export { outputContractsGetAttachments as outputContractsGetAttachments } from './fn/output-contracts/output-contracts-get-attachments';
 export type { OutputContractsGetAttachmentContent$Params as OutputContractsGetAttachmentContent$Params } from './fn/output-contracts/output-contracts-get-attachment-content';

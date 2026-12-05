@@ -4411,6 +4411,12 @@ export const API_ERROR_CODES = {
    */
   OutputContract_BuyerDeliveries_Required: 'OutputContract.BuyerDeliveries.Required',
   /**
+   * Buyer delivery lines must cover every contract item exactly once.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Closing short with a missing contract item or a line for an item of another contract.
+   */
+  OutputContract_BuyerDeliveriesMismatch: 'OutputContract.BuyerDeliveriesMismatch',
+  /**
    * Buyer delivery quantity cannot exceed the accepted quantity.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: A buyer delivery quantity is greater than the QC accepted total of its contract item.
@@ -4461,11 +4467,29 @@ export const API_ERROR_CODES = {
   OutputContract_ContractCompletionConditionsNotMet:
     'OutputContract.ContractCompletionConditionsNotMet',
   /**
+   * The contract already has delivery lots and cannot be cancelled.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Cancelling a contract for which at least one delivery lot has been recorded.
+   */
+  OutputContract_ContractHasDeliveryLots: 'OutputContract.ContractHasDeliveryLots',
+  /**
+   * The output contract has been closed short or cancelled.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Any FE-02 mutation targets a contract in Closed Short or Cancelled status.
+   */
+  OutputContract_ContractNotOpen: 'OutputContract.ContractNotOpen',
+  /**
    * Delivery deadline must not be in the past.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Item deadline precedes the current Vietnam business date.
    */
   OutputContract_DeliveryDeadline_InPast: 'OutputContract.DeliveryDeadline.InPast',
+  /**
+   * A delivery lot of the contract is still awaiting inspection.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Closing the contract short while at least one delivery lot is in Delivered status.
+   */
+  OutputContract_DeliveryLotAwaitingInspection: 'OutputContract.DeliveryLotAwaitingInspection',
   /**
    * Expiry date must not precede signing date.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -4557,6 +4581,18 @@ export const API_ERROR_CODES = {
    */
   OutputContract_PrimaryFinalUploadId_NotInFinalUploads:
     'OutputContract.PrimaryFinalUploadId.NotInFinalUploads',
+  /**
+   * A closure reason is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Reason is missing, empty or whitespace when closing short or cancelling.
+   */
+  OutputContract_Reason_Required: 'OutputContract.Reason.Required',
+  /**
+   * The closure reason must not exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Reason exceeds 500 characters.
+   */
+  OutputContract_Reason_TooLong: 'OutputContract.Reason.TooLong',
   /**
    * Contract row version is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -5762,6 +5798,12 @@ export const API_ERROR_CODES = {
    */
   SupplementaryRequest_AdditionalQuantityMustBePositive:
     'SupplementaryRequest.AdditionalQuantityMustBePositive',
+  /**
+   * The supplementary request is already closed.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Closing a supplementary request that is not open.
+   */
+  SupplementaryRequest_AlreadyClosed: 'SupplementaryRequest.AlreadyClosed',
   /**
    * Supplementary request input is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -7521,12 +7563,16 @@ export const ROOT_ERROR_CODES = {
   OutputCommitment_QuantityMustBePositive: 'OutputCommitment.QuantityMustBePositive',
   OutputCommitment_QuantityPrecisionInvalid: 'OutputCommitment.QuantityPrecisionInvalid',
   OutputCommitment_ResponseDeadlineExpired: 'OutputCommitment.ResponseDeadlineExpired',
+  OutputContract_BuyerDeliveriesMismatch: 'OutputContract.BuyerDeliveriesMismatch',
   OutputContract_BuyerDeliveryExceedsAcceptedQuantity:
     'OutputContract.BuyerDeliveryExceedsAcceptedQuantity',
   OutputContract_CodeAlreadyExists: 'OutputContract.CodeAlreadyExists',
   OutputContract_ContractAlreadyCompleted: 'OutputContract.ContractAlreadyCompleted',
   OutputContract_ContractCompletionConditionsNotMet:
     'OutputContract.ContractCompletionConditionsNotMet',
+  OutputContract_ContractHasDeliveryLots: 'OutputContract.ContractHasDeliveryLots',
+  OutputContract_ContractNotOpen: 'OutputContract.ContractNotOpen',
+  OutputContract_DeliveryLotAwaitingInspection: 'OutputContract.DeliveryLotAwaitingInspection',
   OutputContract_ExpiryDatePrecedesSigning: 'OutputContract.ExpiryDatePrecedesSigning',
   OutputContract_FinalHandoverDocumentRequired: 'OutputContract.FinalHandoverDocumentRequired',
   OutputContract_NotFound: 'OutputContract.NotFound',
@@ -7648,6 +7694,7 @@ export const ROOT_ERROR_CODES = {
   Storage_PayloadTooLarge: 'Storage.PayloadTooLarge',
   SupplementaryRequest_AdditionalQuantityMustBePositive:
     'SupplementaryRequest.AdditionalQuantityMustBePositive',
+  SupplementaryRequest_AlreadyClosed: 'SupplementaryRequest.AlreadyClosed',
   SupplementaryRequest_NotFound: 'SupplementaryRequest.NotFound',
   SupplementaryRequest_QuantityExceedsRemaining: 'SupplementaryRequest.QuantityExceedsRemaining',
   SupplementaryRequest_ResponseInformationRequired:
@@ -8239,6 +8286,8 @@ export const VALIDATION_ERROR_CODES = {
   OutputContract_Notes_TooLong: 'OutputContract.Notes.TooLong',
   OutputContract_PrimaryFinalUploadId_NotInFinalUploads:
     'OutputContract.PrimaryFinalUploadId.NotInFinalUploads',
+  OutputContract_Reason_Required: 'OutputContract.Reason.Required',
+  OutputContract_Reason_TooLong: 'OutputContract.Reason.TooLong',
   OutputContract_RowVersion_Required: 'OutputContract.RowVersion.Required',
   OutputContract_SigningDate_Required: 'OutputContract.SigningDate.Required',
   OutputContract_UploadRowVersions_InvalidValue: 'OutputContract.UploadRowVersions.InvalidValue',
