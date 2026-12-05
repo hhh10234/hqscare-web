@@ -58,6 +58,17 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'The handover date cannot be in the future.',
   [API_ERROR_CODES.OutputContract_BuyerDeliveries_InvalidValue]:
     'Enter a non-negative quantity with at most four decimal places.',
+  // FE-02 contract closure (AMENDMENT-v0.5 §1).
+  [API_ERROR_CODES.OutputContract_ContractNotOpen]:
+    'This contract has been closed short or cancelled and can no longer change.',
+  [API_ERROR_CODES.OutputContract_DeliveryLotAwaitingInspection]:
+    'A delivery lot is still awaiting inspection. Inspect it before closing the contract.',
+  [API_ERROR_CODES.OutputContract_ContractHasDeliveryLots]:
+    'This contract already has delivery lots. Close it short instead of cancelling.',
+  [API_ERROR_CODES.OutputContract_BuyerDeliveriesMismatch]:
+    'Enter the quantity delivered to the buyer for every contract item.',
+  [API_ERROR_CODES.OutputContract_Reason_Required]: 'Enter a reason of at most 500 characters.',
+  [API_ERROR_CODES.OutputContract_Reason_TooLong]: 'Enter a reason of at most 500 characters.',
   [API_ERROR_CODES.Attachment_UnsupportedFileType]:
     'Only PDF, JPEG, PNG, DOCX and XLSX files are accepted.',
   [API_ERROR_CODES.Attachment_InvalidFileContent]:
@@ -131,6 +142,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.SupplementaryRequest_ResponseInformationRequired]:
     'Enter how orchards should respond (at most 500 characters).',
   [API_ERROR_CODES.SupplementaryRequest_NotFound]: 'The supplementary request was not found.',
+  [API_ERROR_CODES.SupplementaryRequest_AlreadyClosed]:
+    'This supplementary request has already been closed.',
   [API_ERROR_CODES.CampaignItem_AllocationExceedsPurchasedQuantity]:
     'Total allocations cannot exceed the purchased quantity, including unchanged rows.',
   [API_ERROR_CODES.CampaignItem_PurchasedQuantityAndPriceRequired]:
