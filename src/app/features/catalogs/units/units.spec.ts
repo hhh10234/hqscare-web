@@ -76,6 +76,7 @@ describe('Units page behavior', () => {
     unitsGetPaged: vi.fn(),
     unitsGetById: vi.fn(),
     unitsCreate: vi.fn(),
+    unitsCreateByName: vi.fn(),
     unitsUpdate: vi.fn(),
     unitsUpdateStatus: vi.fn(),
   };
@@ -85,6 +86,7 @@ describe('Units page behavior', () => {
     service.unitsGetPaged.mockResolvedValue(page);
     service.unitsGetById.mockResolvedValue(row);
     service.unitsCreate.mockResolvedValue({ id: row.id });
+    service.unitsCreateByName.mockResolvedValue({ id: row.id });
     service.unitsUpdate.mockResolvedValue(undefined);
     service.unitsUpdateStatus.mockResolvedValue(undefined);
     TestBed.configureTestingModule({
@@ -145,6 +147,7 @@ describe('Units page behavior', () => {
     await unit.open(row.id, true);
     await unit.save();
     await unit.statusDialog(row);
+    expect(service.unitsCreateByName).not.toHaveBeenCalled();
     expect(service.unitsCreate).not.toHaveBeenCalled();
     expect(service.unitsUpdate).not.toHaveBeenCalled();
     expect(service.unitsGetById).not.toHaveBeenCalled();
@@ -186,21 +189,34 @@ describe('Units page behavior', () => {
     expect(service.unitsUpdate).toHaveBeenCalledTimes(1);
     expect(service.unitsUpdate).toHaveBeenCalledTimes(1);
   });
-  it('does not duplicate a pending create and refreshes detail by the returned ID', async () => {
+  it('creates by name without a code field, avoids duplicate pending submits, and maps Unit.NameAlreadyExists inline', async () => {
     const unit = TestBed.runInInjectionContext(() => new UnitsHarness()).testing;
     unit.create();
-    unit.form.patchValue({ code: ' KG ', name: ' Kilogram ', description: ' ' });
+    expect('code' in unit.form.controls).toBe(false);
+    unit.form.patchValue({ name: ' Kilogram ', description: ' ' });
     const pending = deferred<{ id: string }>();
-    service.unitsCreate.mockReturnValue(pending.promise);
+    service.unitsCreateByName.mockReturnValue(pending.promise);
     const saving = unit.save();
     const second = unit.save();
-    expect(service.unitsCreate).toHaveBeenCalledTimes(1);
+    expect(service.unitsCreateByName).toHaveBeenCalledTimes(1);
     pending.resolve({ id: row.id });
     await Promise.all([saving, second]);
-    expect(service.unitsCreate).toHaveBeenCalledWith({
-      body: { code: 'KG', name: 'Kilogram', description: null },
+    expect(service.unitsCreateByName).toHaveBeenCalledWith({
+      body: { name: 'Kilogram', description: null },
     });
+    expect(service.unitsCreate).not.toHaveBeenCalled();
     expect(service.unitsGetById).toHaveBeenCalledWith({ id: row.id });
+
+    unit.create();
+    unit.form.patchValue({ name: 'Kilogram', description: '' });
+    service.unitsCreateByName.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 409,
+        error: { errorCode: 'Unit.NameAlreadyExists' },
+      }),
+    );
+    await unit.save();
+    expect(unit.error()?.fields['name']).toBeTruthy();
   });
   it('uses false for deactivation and does not retry a stale status write', async () => {
     const unit = TestBed.runInInjectionContext(() => new UnitsHarness()).testing;

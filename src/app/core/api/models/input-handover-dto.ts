@@ -11,7 +11,6 @@ export interface InputHandoverDto {
   id: string;
   lineCount: number;
   notes: (string | null);
-  orchardCode: string;
   orchardName: string;
   status: HandoverStatus;
   targetOrchardId: string;

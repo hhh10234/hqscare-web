@@ -35,7 +35,6 @@ describe('VarietyLifecycleCreate', () => {
         {
           id: VARIETY_ID,
           name: 'Ri6 Durian',
-          code: 'DR-6',
           fruitTypeName: 'Durian',
           label: 'Ri6 Durian (Durian)',
         },

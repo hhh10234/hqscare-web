@@ -11,11 +11,16 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
+import {
+  PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
+  PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY,
+} from '@core/http/constants/http-error.constants';
 import { LanguageService } from '@core/i18n/language.service';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { RouterChildModel } from '@core/routing/models/router-item.model';
 import { ThemeService } from '@core/theme/theme.service';
 import { TranslateService } from '@ngx-translate/core';
+import { MessageService } from 'primeng/api';
 import { filter, merge } from 'rxjs';
 
 import { Sidebar } from './sidebar/sidebar';
@@ -48,6 +53,7 @@ export class AppLayout {
   protected readonly routesRegistry = inject(APP_ROUTES_REGISTRY);
   private readonly router = inject(Router);
   private readonly translateService = inject(TranslateService);
+  private readonly messageService = inject(MessageService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
   @ViewChild('topBar')
@@ -87,6 +93,22 @@ export class AppLayout {
         this.currentTitleKey.set(this.getCurrentRouteTitleKey());
         if (this.isMobileDrawerOpen()) {
           this.closeMobileDrawer();
+        }
+        const currentPath = (this.router.url || '').split(/[?#;]/)[0];
+        if (
+          this.authService.sessionState() === 'authenticated' &&
+          (this.authService.mustChangePassword?.() ?? false) &&
+          Boolean(currentPath) &&
+          currentPath !== ROUTES_REGISTRY.profile.router
+        ) {
+          const summary =
+            this.translateService.instant(PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY) ||
+            PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY;
+          const detail =
+            this.translateService.instant(PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY) ||
+            PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY;
+          this.messageService?.add({ severity: 'warn', summary, detail });
+          void this.router.navigate([ROUTES_REGISTRY.profile.router]);
         }
       });
 

@@ -30,6 +30,7 @@ import { purchaseCoordinationFailure } from '../utils/purchase-coordination-erro
 import { purchaseCoordinationUrl } from '../utils/purchase-coordination-url.util';
 import { coordinationNumber } from '../utils/coordination-number.util';
 import { canConfirmPurchase } from '../utils/coordination-state.util';
+import { CoordinationDocuments } from '../components/coordination-documents/coordination-documents';
 import { validCoordinationPage, sameCoordinationSnapshot } from '../utils/coordination-page.util';
 import {
   campaignUrlQuery,
@@ -51,6 +52,7 @@ import {
     DatePicker,
     Message,
     Dialog,
+    CoordinationDocuments,
   ],
   templateUrl: './campaign-purchase.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -67,6 +69,9 @@ export class CampaignPurchase {
   private destroyed = false;
   private generation = 0;
   private readonly formRevision = signal(0);
+  /** @returns {boolean} Whether this purchased campaign remains owned by the current cooperative session. */
+  protected readonly ownsDocuments = (): boolean =>
+    this.owns() && this.snapshot()?.campaign.effectiveStatus === 'Purchased';
   private discardResolve: ((value: boolean) => void) | null = null;
   protected readonly id = signal('');
   protected readonly sessionValid = computed(
@@ -332,11 +337,21 @@ export class CampaignPurchase {
         error,
         body.items?.map((item) => item.campaignItemId) ?? [],
       );
-      this.failure.set(failure);
+      const presentation = failure?.conflict
+        ? {
+            ...failure,
+            key: 'This purchase round changed while you were reviewing. Your entries are kept on this page. Review the latest state before confirming again.',
+          }
+        : failure;
+      this.failure.set(presentation);
       this.state.set(
         failure?.conflict ? 'conflict' : failure?.uncertain ? 'outcome-unknown' : 'idle',
       );
       this.review.set(null);
+      if (failure?.conflict) {
+        this.latest.set(null);
+        await this.compare(presentation);
+      }
     } finally {
       if (owns() && this.state() === 'idle') this.form.enable({ emitEvent: false });
     }
@@ -375,8 +390,12 @@ export class CampaignPurchase {
       if (owns()) this.loading.set(false);
     }
   }
-  /** @returns {Promise<void>} Resolves after read-only comparison while retaining the original draft and token. */
-  protected async compare(): Promise<void> {
+  /**
+   * Loads comparison data without accepting its token or resending the purchase.
+   * @param retainedFailure - Original conflict presentation and trace to keep during automatic reads.
+   * @returns {Promise<void>} Resolves after read-only comparison while retaining the original draft and token.
+   */
+  protected async compare(retainedFailure: CoordinationFailure | null = null): Promise<void> {
     if (
       !this.owns() ||
       this.loading() ||
@@ -388,7 +407,7 @@ export class CampaignPurchase {
     /** @returns {boolean} Whether the comparison still owns its original record. */
     const owns = () => this.owns() && generation === this.generation && id === this.id();
     this.loading.set(true);
-    this.failure.set(null);
+    this.failure.set(retainedFailure);
     try {
       const latest = await this.service.loadPurchaseSnapshot(id, owns, false);
       if (owns()) this.latest.set(latest);

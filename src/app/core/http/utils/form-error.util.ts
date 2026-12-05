@@ -1,8 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { AbstractControl } from '@angular/forms';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
-import { getBackendErrorMessageKey } from '../constants/http-error.constants';
-import { extractProblemDetails, HandledHttpError } from './http-error.util';
+import {
+  getBackendErrorMessageKey,
+  PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
+} from '../constants/http-error.constants';
+import {
+  extractProblemDetails,
+  HandledHttpError,
+  isPasswordChangeRequiredProblem,
+} from './http-error.util';
 import { SessionDiscardedError } from '@core/auth/utils/auth-errors.util';
 
 export interface FeatureError {
@@ -32,9 +39,11 @@ export function featureError(
   if (businessField)
     fields[businessField] =
       getBackendErrorMessageKey(problem?.errorCode) ?? 'Submitted data is invalid.';
-  let key =
-    getBackendErrorMessageKey(problem?.errorCode) ??
-    'The request could not be completed. Please try again.';
+  const status = error instanceof HttpErrorResponse ? error.status : problem?.status;
+  let key = isPasswordChangeRequiredProblem(problem, status)
+    ? PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY
+    : (getBackendErrorMessageKey(problem?.errorCode) ??
+      'The request could not be completed. Please try again.');
   for (const item of problem?.validationErrors ?? []) {
     const messageKey = getBackendErrorMessageKey(item.code) ?? 'Submitted data is invalid.';
     if (item.field && item.code && !item.code.startsWith('Common.'))

@@ -30,7 +30,6 @@ describe('InspectionService', () => {
     mockOrchardId = signal<string | null>(orchardA);
     mockContextData = signal<OrchardContextData | null>({
       orchardId: orchardA,
-      orchardCode: 'ORCH-A',
       orchardName: 'Orchard Alpha',
       hasBoundary: true,
     });
@@ -196,7 +195,7 @@ describe('InspectionService', () => {
       r.url.includes(`/api/orchards/${orchardA}/zones/${zoneId}/rows`),
     );
     rowsReq.flush({
-      items: [{ id: rowId, zoneId, rowCode: 'R01', rowName: 'Row 1' }],
+      items: [{ id: rowId, zoneId, rowName: 'Row 1' }],
       metadata: { pageNumber: 1, pageSize: 100, totalCount: 1 },
     });
     const rowsRes = await rowsPromise;
@@ -217,8 +216,8 @@ describe('InspectionService', () => {
           rowId,
           positionCode: 12,
           varietyName: 'Cat Chu',
-          rowCode: 'R01',
-          zoneCode: 'Z01',
+          rowName: 'Row 1',
+          zoneName: 'Zone Alpha',
         },
       ],
       truncatedTypes: ['Plant'],

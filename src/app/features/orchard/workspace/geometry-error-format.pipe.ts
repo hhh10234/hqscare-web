@@ -9,7 +9,7 @@ interface ParsedErrorDescriptor {
 /**
  * Impure pipe that formats raw geometric validation errors into catalog-based localized messages.
  * Maps exact validation patterns from orchard-geo.util into stable English-as-key catalog entries
- * with named interpolation parameters, and preserves unknown strings truthfully.
+ * with named interpolation parameters for geometry indexes.
  */
 @Pipe({
   name: 'formatGeometryError',
@@ -23,7 +23,7 @@ export class GeometryErrorFormatPipe implements PipeTransform {
    * Transforms a raw validation error string into a localized, user-friendly message.
    *
    * @param {string | null | undefined} error - Raw error string from geometry validation.
-   * @returns {string} Localized message from the i18n catalog or truthful fallback.
+   * @returns {string} Localized message from the i18n catalog or a generic geometry validation message.
    */
   public transform(error: string | null | undefined): string {
     if (!error || typeof error !== 'string') {
@@ -44,8 +44,7 @@ export class GeometryErrorFormatPipe implements PipeTransform {
       return translated;
     }
 
-    // Truthful fallback: try direct translate.instant or return error verbatim
-    return this.translate.instant(error) || error;
+    return this.translate.instant('Geometry validation failed.');
   }
 
   /**
@@ -55,6 +54,47 @@ export class GeometryErrorFormatPipe implements PipeTransform {
    * @returns {ParsedErrorDescriptor | null} Catalog key and interpolation parameters, or null if unknown.
    */
   private resolveErrorDescriptor(error: string): ParsedErrorDescriptor | null {
+    if (
+      error === 'Polygon coordinates must contain at least one exterior linear ring.' ||
+      error === 'LineString must contain at least 2 positions.' ||
+      error === 'LineString must contain at least 2 distinct positions.' ||
+      error === 'Planting row line must not self-intersect or fold back on itself.' ||
+      error === 'Planting row intersects or overlaps another row in this zone.'
+    ) {
+      return { key: error };
+    }
+
+    const rowOverlapMatch = error.match(
+      /^Planting row intersects or overlaps existing row "(.+)"\.$/,
+    );
+    if (rowOverlapMatch) {
+      return {
+        key: 'Planting row intersects or overlaps existing row "{{rowName}}".',
+        params: { rowName: rowOverlapMatch[1] },
+      };
+    }
+
+    const linePosition = error.match(/^LineString position at index (\d+) (.*)$/);
+    if (linePosition) {
+      const params = { posIndex: linePosition[1] };
+      const issue = linePosition[2];
+      if (issue === 'must be a 2D coordinate pair [lng, lat].') {
+        return { key: 'Row position at index {{posIndex}} must be a 2D coordinate pair.', params };
+      }
+      if (issue === 'contains non-finite numerical coordinates.') {
+        return {
+          key: 'Row position at index {{posIndex}} contains non-finite numerical coordinates.',
+          params,
+        };
+      }
+      if (/^longitude .* is outside valid WGS84 range \[-180, 180\]\.$/.test(issue)) {
+        return { key: 'Row position at index {{posIndex}} has an out-of-range longitude.', params };
+      }
+      if (/^latitude .* is outside valid WGS84 range \[-90, 90\]\.$/.test(issue)) {
+        return { key: 'Row position at index {{posIndex}} has an out-of-range latitude.', params };
+      }
+    }
+
     // 1. Hole indexed errors
     const holeMatch = error.match(/^Hole\s*#(\d+):\s*(.*)$/i);
     if (holeMatch) {
@@ -85,6 +125,11 @@ export class GeometryErrorFormatPipe implements PipeTransform {
         key: 'Exterior ring must contain at least 3 distinct vertices before closing.',
       };
     }
+    if (error === 'Exterior ring must not self-intersect.') {
+      return {
+        key: 'Exterior ring must not self-intersect.',
+      };
+    }
     if (
       error === 'Exterior ring must not be empty.' ||
       error === 'Linear ring must be a non-empty array of coordinates.'
@@ -97,7 +142,7 @@ export class GeometryErrorFormatPipe implements PipeTransform {
     );
     if (extPos2DMatch) {
       return {
-        key: 'Exterior ring position at index {{posIndex}} must be a 2D coordinate pair [lng, lat].',
+        key: 'Exterior ring position at index {{posIndex}} must be a 2D coordinate pair.',
         params: { posIndex: extPos2DMatch[1] },
       };
     }
@@ -113,22 +158,22 @@ export class GeometryErrorFormatPipe implements PipeTransform {
     }
 
     const extPosLngMatch = error.match(
-      /^Exterior ring position at index (\d+) longitude (.*?) is outside valid WGS84 range \[-180, 180\]\.$/,
+      /^Exterior ring position at index (\d+) longitude .*? is outside valid WGS84 range \[-180, 180\]\.$/,
     );
     if (extPosLngMatch) {
       return {
-        key: 'Exterior ring position at index {{posIndex}} longitude {{val}} is outside valid WGS84 range [-180, 180].',
-        params: { posIndex: extPosLngMatch[1], val: extPosLngMatch[2] },
+        key: 'Exterior ring position at index {{posIndex}} has an out-of-range longitude.',
+        params: { posIndex: extPosLngMatch[1] },
       };
     }
 
     const extPosLatMatch = error.match(
-      /^Exterior ring position at index (\d+) latitude (.*?) is outside valid WGS84 range \[-90, 90\]\.$/,
+      /^Exterior ring position at index (\d+) latitude .*? is outside valid WGS84 range \[-90, 90\]\.$/,
     );
     if (extPosLatMatch) {
       return {
-        key: 'Exterior ring position at index {{posIndex}} latitude {{val}} is outside valid WGS84 range [-90, 90].',
-        params: { posIndex: extPosLatMatch[1], val: extPosLatMatch[2] },
+        key: 'Exterior ring position at index {{posIndex}} has an out-of-range latitude.',
+        params: { posIndex: extPosLatMatch[1] },
       };
     }
 
@@ -170,6 +215,12 @@ export class GeometryErrorFormatPipe implements PipeTransform {
         params: { ringIndex },
       };
     }
+    if (inner === 'Hole ring must not self-intersect.') {
+      return {
+        key: 'Hole #{{ringIndex}} must not self-intersect.',
+        params: { ringIndex },
+      };
+    }
     if (
       inner === 'Hole ring must not be empty.' ||
       inner === 'Linear ring must be a non-empty array of coordinates.'
@@ -185,7 +236,7 @@ export class GeometryErrorFormatPipe implements PipeTransform {
     );
     if (holePos2DMatch) {
       return {
-        key: 'Hole #{{ringIndex}} position at index {{posIndex}} must be a 2D coordinate pair [lng, lat].',
+        key: 'Hole #{{ringIndex}} position at index {{posIndex}} must be a 2D coordinate pair.',
         params: { ringIndex, posIndex: holePos2DMatch[1] },
       };
     }
@@ -201,29 +252,27 @@ export class GeometryErrorFormatPipe implements PipeTransform {
     }
 
     const holePosLngMatch = inner.match(
-      /^Hole ring position at index (\d+) longitude (.*?) is outside valid WGS84 range \[-180, 180\]\.$/,
+      /^Hole ring position at index (\d+) longitude .*? is outside valid WGS84 range \[-180, 180\]\.$/,
     );
     if (holePosLngMatch) {
       return {
-        key: 'Hole #{{ringIndex}} position at index {{posIndex}} longitude {{val}} is outside valid WGS84 range [-180, 180].',
+        key: 'Hole #{{ringIndex}} position at index {{posIndex}} has an out-of-range longitude.',
         params: {
           ringIndex,
           posIndex: holePosLngMatch[1],
-          val: holePosLngMatch[2],
         },
       };
     }
 
     const holePosLatMatch = inner.match(
-      /^Hole ring position at index (\d+) latitude (.*?) is outside valid WGS84 range \[-90, 90\]\.$/,
+      /^Hole ring position at index (\d+) latitude .*? is outside valid WGS84 range \[-90, 90\]\.$/,
     );
     if (holePosLatMatch) {
       return {
-        key: 'Hole #{{ringIndex}} position at index {{posIndex}} latitude {{val}} is outside valid WGS84 range [-90, 90].',
+        key: 'Hole #{{ringIndex}} position at index {{posIndex}} has an out-of-range latitude.',
         params: {
           ringIndex,
           posIndex: holePosLatMatch[1],
-          val: holePosLatMatch[2],
         },
       };
     }

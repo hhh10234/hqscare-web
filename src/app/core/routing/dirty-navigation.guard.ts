@@ -1,4 +1,7 @@
-import { CanDeactivateFn } from '@angular/router';
+import { inject } from '@angular/core';
+import { CanDeactivateFn, Router } from '@angular/router';
+import { AuthService } from '@core/auth/auth.service';
+import { isExplicitLogoutNavigation } from './utils/logout-navigation.util';
 
 /**
  * Interface implemented by components that manage dirty draft state
@@ -41,16 +44,26 @@ function hasUnsavedChangesGuard(target: unknown): target is HasUnsavedChanges {
  * from a component with unsaved draft changes.
  *
  * @param component - The active component implementing HasUnsavedChanges.
+ * @param _currentRoute - The current activated route.
+ * @param _currentState - The current router state.
+ * @param nextState - The router state being entered.
  * @returns {boolean | Promise<boolean>} True if navigation is permitted; otherwise false.
  */
 export const dirtyNavigationGuard: CanDeactivateFn<unknown> = (
-  component: unknown,
+  component,
+  _currentRoute,
+  _currentState,
+  nextState,
 ): boolean | Promise<boolean> => {
   if (!hasUnsavedChangesGuard(component)) {
     return true;
   }
 
   if (!component.hasUnsavedChanges()) {
+    return true;
+  }
+
+  if (isExplicitLogoutNavigation(inject(Router), nextState, inject(AuthService).sessionState())) {
     return true;
   }
 

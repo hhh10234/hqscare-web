@@ -50,6 +50,7 @@ import {
   requiredTrimmedMaxLengthValidator,
   toCreateFindingRequest,
 } from '../utils/inspection-finding.util';
+import { ZoneMapPicker } from '@shared/components/app-zone-map-picker/zone-map-picker';
 
 interface SelectButtonOption<T> {
   readonly value: T;
@@ -79,6 +80,7 @@ interface SelectButtonOption<T> {
     MessageModule,
     SkeletonModule,
     AppFormLabelComponent,
+    ZoneMapPicker,
   ],
   templateUrl: './finding-create.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -367,6 +369,19 @@ export class FindingCreate implements OnInit, HasUnsavedChanges {
   }
 
   /**
+   * Updates `affectedZoneId` when a zone is chosen or cleared from the visual map picker
+   * and propagates cascading Row/Plant state updates.
+   *
+   * @param zoneId - Selected orchard zone UUID or null when cleared.
+   */
+  onZonePickedFromMap(zoneId: string | null): void {
+    this.form.controls.affectedZoneId.setValue(zoneId);
+    this.form.controls.affectedZoneId.markAsDirty();
+    this.form.controls.affectedZoneId.markAsTouched();
+    this.onZoneChange(zoneId);
+  }
+
+  /**
    * Handles cascading zone selection, resetting downstream row/plant controls and loading child rows/plants.
    *
    * @param zoneId - Selected orchard zone UUID or null when cleared.
@@ -651,9 +666,9 @@ export class FindingCreate implements OnInit, HasUnsavedChanges {
           rowId: loc.rowId,
           positionCode: loc.positionCode,
           varietyName: plantRes.value.varietyName,
-          rowCode: loc.rowCode,
-          zoneCode: loc.zoneCode,
-          label: `#${loc.positionCode} · ${plantRes.value.varietyName} (${loc.rowCode} / ${loc.zoneCode})`,
+          rowName: loc.rowName,
+          zoneName: loc.zoneName,
+          label: `#${loc.positionCode} · ${plantRes.value.varietyName} (${loc.rowName} / ${loc.zoneName})`,
         };
       }
     } else if (scope === 'Row' && rowId && !zoneId) {

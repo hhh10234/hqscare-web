@@ -4,13 +4,16 @@
 import { InputCampaignMode } from '../models/input-campaign-mode';
 import { InputCampaignStatus } from '../models/input-campaign-status';
 export interface CampaignDetailDto {
+  campaignCode: string;
   campaignName: string;
   deliveryWindowNote: (string | null);
   effectiveStatus: InputCampaignStatus;
+  expectedDeliveryDate: (string | null);
   id: string;
   mode: InputCampaignMode;
   notes: (string | null);
   registrationDeadline: string;
+  registrationStartDate: (string | null);
   serverBusinessDate: string;
   storedStatus: InputCampaignStatus;
   supplierArrangement: string;

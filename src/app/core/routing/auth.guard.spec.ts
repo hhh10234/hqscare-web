@@ -9,6 +9,12 @@ import {
 } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
 import { SessionState } from '@core/auth/models/auth.model';
+import {
+  PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
+  PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY,
+} from '@core/http/constants/http-error.constants';
+import { TranslateService } from '@ngx-translate/core';
+import { MessageService } from 'primeng/api';
 import { authGuard } from './auth.guard';
 import { ROUTES_REGISTRY } from './constants/routes.constants';
 import { sanitizeReturnUrl, validateReturnUrl } from './utils/return-url.util';
@@ -17,19 +23,30 @@ describe('authGuard', () => {
   let authServiceMock: {
     sessionState: ReturnType<typeof signal<SessionState>>;
     role: ReturnType<typeof signal<string | null>>;
+    mustChangePassword: ReturnType<typeof signal<boolean>>;
     bootstrap: ReturnType<typeof vi.fn>;
   };
+  let messageServiceMock: { add: ReturnType<typeof vi.fn> };
   let router: Router;
 
   beforeEach(() => {
     authServiceMock = {
       sessionState: signal<SessionState>('authenticated'),
       role: signal<string | null>('OrchardOwner'),
+      mustChangePassword: signal<boolean>(false),
       bootstrap: vi.fn().mockResolvedValue(undefined),
     };
+    messageServiceMock = { add: vi.fn() };
 
     TestBed.configureTestingModule({
-      providers: [{ provide: AuthService, useValue: authServiceMock }],
+      providers: [
+        { provide: AuthService, useValue: authServiceMock },
+        { provide: MessageService, useValue: messageServiceMock },
+        {
+          provide: TranslateService,
+          useValue: { instant: (key: string) => key },
+        },
+      ],
     });
 
     router = TestBed.inject(Router);
@@ -344,6 +361,39 @@ describe('authGuard', () => {
       if (result instanceof UrlTree) {
         expect(result.toString()).toBe('/auth/login');
       }
+    });
+
+    it('redirects authenticated temporary-password user from /orchard/map to /profile with warning toast', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.mustChangePassword.set(true);
+
+      const route = createRouteSnapshot({ roles: ['OrchardOwner'] });
+      const state = createStateSnapshot('/orchard/map?mode=boundary');
+
+      const result = await TestBed.runInInjectionContext(() => authGuard(route, state));
+
+      expect(result).toBeInstanceOf(UrlTree);
+      if (result instanceof UrlTree) {
+        expect(result.toString()).toBe(ROUTES_REGISTRY.profile.router);
+      }
+      expect(messageServiceMock.add).toHaveBeenCalledWith({
+        severity: 'warn',
+        summary: PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY,
+        detail: PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
+      });
+    });
+
+    it('allows authenticated temporary-password user to access /profile without warning toast', async () => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.mustChangePassword.set(true);
+
+      const route = createRouteSnapshot();
+      const state = createStateSnapshot(`${ROUTES_REGISTRY.profile.router}?tab=security`);
+
+      const result = await TestBed.runInInjectionContext(() => authGuard(route, state));
+
+      expect(result).toBe(true);
+      expect(messageServiceMock.add).not.toHaveBeenCalled();
     });
   });
 });

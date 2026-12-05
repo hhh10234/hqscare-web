@@ -1,5 +1,19 @@
+import { DatePipe, DecimalPipe, registerLocaleData } from '@angular/common';
+import viLocale from '@angular/common/locales/vi';
+import { ReactiveFormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { TranslatePipe } from '@ngx-translate/core';
+import { Button, ButtonDirective } from 'primeng/button';
+import { InputText } from 'primeng/inputtext';
+import { Textarea } from 'primeng/textarea';
+import { DatePicker } from 'primeng/datepicker';
+import { Select } from 'primeng/select';
+import { Message } from 'primeng/message';
+import { Dialog } from 'primeng/dialog';
+import { CoordinationReferencePicker } from '../components/coordination-reference-picker/coordination-reference-picker';
+import { By } from '@angular/platform-browser';
 import { TestBed } from '@angular/core/testing';
-import { signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '@core/auth/auth.service';
@@ -9,6 +23,28 @@ import { CampaignCreate } from './campaign-create';
 import { CampaignDraftRow } from '../models/coordination-ui.model';
 import { provideTranslateService } from '@ngx-translate/core';
 
+registerLocaleData(viLocale);
+@Component({
+  selector: 'app-create-harness',
+  templateUrl: './campaign-create.html',
+  imports: [
+    DatePipe,
+    DecimalPipe,
+    ReactiveFormsModule,
+    RouterLink,
+    TranslatePipe,
+    Button,
+    ButtonDirective,
+    InputText,
+    Textarea,
+    DatePicker,
+    Select,
+    Message,
+    Dialog,
+    CoordinationReferencePicker,
+  ],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
 class Harness extends CampaignCreate {
   readonly t = {
     form: this.form,
@@ -35,6 +71,12 @@ class Harness extends CampaignCreate {
     discard: this.discard.bind(this),
     numberError: this.numberError.bind(this),
     owns: this.ownsPicker,
+    dateError: this.dateErrorKey.bind(this),
+    closeReview: this.closeReview.bind(this),
+    today: this.today,
+    earliestDeadline: this.earliestDeadline,
+    earliestDelivery: this.earliestDelivery,
+    latestStart: this.latestStart,
   };
 }
 const id = '11111111-1111-4111-8111-111111111111';
@@ -81,6 +123,8 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
   let page: Harness;
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 12, 9));
     vi.stubGlobal('matchMedia', (media: string): MediaQueryList => ({
       media,
       matches: false,
@@ -97,6 +141,9 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
     service.detail.mockResolvedValue({
       id,
       campaignName: 'Round',
+      campaignCode: 'IC-' + 'A'.repeat(32),
+      registrationStartDate: null,
+      expectedDeliveryDate: null,
       mode: 'DemandCollection',
       registrationDeadline: '2026-11-13',
       serverBusinessDate: '2026-11-12',
@@ -110,6 +157,7 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
+        provideTranslateService(),
         {
           provide: AuthService,
           useValue: { sessionState: signal('authenticated'), sessionEpoch: epoch, role },
@@ -124,6 +172,7 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
   /** Builds a valid local draft using generated reference records. */
   function validDraft(): void {
@@ -131,6 +180,8 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
       campaignName: ' Round ',
       supplierArrangement: ' Supplier ',
       registrationDeadline: new Date(2026, 10, 13),
+      registrationStartDate: new Date(2026, 10, 12),
+      expectedDeliveryDate: null,
       deliveryWindowNote: '',
       notes: '',
     });
@@ -143,12 +194,46 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
     validDraft();
     page.t.prepare();
     expect(page.t.review()?.body.items?.[0]?.estimatedUnitPrice).toBe(0);
+    expect(page.t.review()?.body.registrationStartDate).toBe('2026-11-12');
+    expect(page.t.review()?.body.expectedDeliveryDate).toBeNull();
     await page.t.submit();
     expect(service.create).toHaveBeenCalledTimes(1);
     expect(service.detail).toHaveBeenCalledWith(id, expect.any(Function));
     expect(page.t.state()).toBe('synchronized');
     expect(page.hasUnsavedChanges()).toBe(false);
     expect(TestBed.inject(Router).navigateByUrl).toHaveBeenCalledWith('/input-campaigns/' + id);
+  });
+  it('validates date fields after interaction and requires delivery on or after the deadline', () => {
+    expect(page.t.dateError('registrationStartDate')).toBeNull();
+    page.t.form.controls.registrationStartDate.markAsDirty();
+    expect(page.t.dateError('registrationStartDate')).toBe(
+      'Choose a valid registration start date.',
+    );
+    validDraft();
+    page.t.form.controls.registrationStartDate.setValue(new Date(2026, 10, 14));
+    page.t.prepare();
+    expect(page.t.form.hasError('invalidPeriod')).toBe(true);
+    expect(page.t.dateError('registrationStartDate')).toBe(
+      'Registration must start on or before its deadline.',
+    );
+    expect(page.t.review()).toBeNull();
+    page.t.form.controls.registrationStartDate.setValue(new Date(2026, 10, 13));
+    page.t.form.controls.expectedDeliveryDate.setValue(new Date(2026, 9, 20));
+    page.t.prepare();
+    expect(page.t.review()).toBeNull();
+    expect(page.t.dateError('expectedDeliveryDate')).toBe('Choose today or a future date.');
+    page.t.form.controls.expectedDeliveryDate.setValue(new Date(2026, 11, 25));
+    expect(page.t.review()).toBeNull();
+    page.t.prepare();
+    expect(page.t.review()?.body.expectedDeliveryDate).toBe('2026-12-25');
+    page.t.form.controls.expectedDeliveryDate.setValue(new Date(Number.NaN));
+    page.t.prepare();
+    expect(page.t.review()).toBeNull();
+    expect(page.t.dateError('expectedDeliveryDate')).toBe('Choose a valid expected delivery date.');
+    page.t.form.controls.expectedDeliveryDate.setValue(null);
+    page.t.form.controls.registrationDeadline.setValue(new Date(Number.NaN));
+    page.t.prepare();
+    expect(page.t.dateError('registrationDeadline')).toBe('Choose a valid registration deadline.');
   });
   it('freezes pending payload and rejects duplicate submission', async () => {
     validDraft();
@@ -202,6 +287,7 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
     await page.t.submit();
     expect(page.t.failure()?.rows['stable']?.['estimatedUnitPrice']).toBeDefined();
     expect(page.t.form.enabled).toBe(true);
+    expect(page.t.review()).toBeNull();
     expect(page.t.numberError(row, 'price')).toBeDefined();
   });
   it('rejects invalid references, duplicate products and missing fields before creating', () => {
@@ -308,5 +394,113 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
     expect(link?.tabIndex).toBe(0);
     expect(link?.querySelector('button, [tabindex]')).toBeNull();
     expect(fixture.nativeElement.querySelector('#round-name')).not.toBeNull();
+    const element: HTMLElement = fixture.nativeElement;
+    const start = element.querySelector('#round-start');
+    const delivery = element.querySelector('#round-expected-delivery');
+    expect(start).toBeInstanceOf(HTMLInputElement);
+    expect(delivery).toBeInstanceOf(HTMLInputElement);
+    expect(start?.getAttribute('aria-describedby')).toBeNull();
+    expect(element.querySelector('label[for="round-start"]')?.textContent).toContain(
+      'Registration start date',
+    );
+    if (!(start instanceof HTMLInputElement)) throw new Error('Start input not rendered');
+    start.dispatchEvent(new Event('blur'));
+    await fixture.whenStable();
+    expect(start.getAttribute('aria-invalid')).toBe('true');
+    expect(start.getAttribute('aria-describedby')).toBe('round-start-error');
+    expect(element.querySelector('#round-start-error')?.textContent).toContain(
+      'Choose a valid registration start date.',
+    );
+  });
+  it('blocks past dates and delivery before deadline, including hand-entered values', () => {
+    validDraft();
+    page.t.form.controls.registrationStartDate.setValue(new Date(2026, 10, 11));
+    page.t.prepare();
+    expect(page.t.review()).toBeNull();
+    expect(page.t.dateError('registrationStartDate')).toBe('Choose today or a future date.');
+    validDraft();
+    page.t.form.controls.expectedDeliveryDate.setValue(new Date(2026, 10, 12));
+    page.t.prepare();
+    expect(page.t.review()).toBeNull();
+    expect(page.t.dateError('expectedDeliveryDate')).toBe(
+      'Expected delivery must be on or after the registration deadline.',
+    );
+    page.t.form.controls.registrationDeadline.setValue(new Date(2026, 10, 11));
+    page.t.prepare();
+    expect(page.t.dateError('registrationDeadline')).toBe('Choose today or a future date.');
+  });
+  it('rechecks the date before writing when a review remains open across midnight', async () => {
+    validDraft();
+    page.t.prepare();
+    expect(page.t.review()).not.toBeNull();
+    vi.setSystemTime(new Date(2026, 10, 13, 1));
+    await page.t.submit();
+    expect(service.create).not.toHaveBeenCalled();
+    expect(page.t.review()).toBeNull();
+    expect(page.t.dateError('registrationStartDate')).toBe('Choose today or a future date.');
+  });
+  it('opens a modal review with every material, closes back to editing and keeps pending review locked', async () => {
+    const fixture = TestBed.createComponent(Harness);
+    page = fixture.componentInstance;
+    validDraft();
+    await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
+    const reviewButton = element.querySelector('button[type=submit]');
+    if (!(reviewButton instanceof HTMLButtonElement)) throw new Error('Review trigger missing');
+    reviewButton.click();
+    await fixture.whenStable();
+    const modal = element.querySelector('[role="dialog"]');
+    expect(modal).not.toBeNull();
+    expect(modal?.getAttribute('aria-modal')).toBe('true');
+    const dialog = fixture.debugElement
+      .queryAll(By.directive(Dialog))
+      .map((node) => node.injector.get(Dialog))
+      .find((value) => value.header === 'Review before creating');
+    expect(dialog?.modal).toBe(true);
+    expect(modal?.textContent).toContain('NPK');
+    expect(modal?.textContent).toContain('Kilogram');
+    expect(element.querySelector('form [role="dialog"]')).toBeNull();
+    expect(element.textContent).not.toContain(
+      'Prices are estimates in VND. Creating a draft does not publish it.',
+    );
+    expect(service.create).not.toHaveBeenCalled();
+    const back = [...(modal?.querySelectorAll('button') ?? [])].find((button) =>
+      button.textContent?.includes('Back to editing'),
+    );
+    if (!(back instanceof HTMLButtonElement)) throw new Error('Back to editing trigger missing');
+    back.click();
+    await fixture.whenStable();
+    expect(page.t.review()).toBeNull();
+    expect(page.t.form.controls.campaignName.value).toBe(' Round ');
+    page.t.prepare();
+    const wait = deferred();
+    service.create.mockImplementation(async () => {
+      await wait.promise;
+      return { id };
+    });
+    const pending = page.t.submit();
+    page.t.closeReview();
+    expect(page.t.review()).not.toBeNull();
+    wait.resolve();
+    await pending;
+  });
+  it('binds all picker floors and updates dependent bounds immediately', async () => {
+    const fixture = TestBed.createComponent(Harness);
+    page = fixture.componentInstance;
+    validDraft();
+    await fixture.whenStable();
+    const pickers = fixture.debugElement.queryAll(By.directive(DatePicker));
+    const start: DatePicker | undefined = pickers[0]?.injector.get(DatePicker);
+    const deadline: DatePicker | undefined = pickers[1]?.injector.get(DatePicker);
+    const delivery: DatePicker | undefined = pickers[2]?.injector.get(DatePicker);
+    expect(start?.minDate).toEqual(new Date(2026, 10, 12));
+    expect(start?.maxDate).toEqual(new Date(2026, 10, 13));
+    expect(deadline?.minDate).toEqual(new Date(2026, 10, 12));
+    expect(delivery?.minDate).toEqual(new Date(2026, 10, 13));
+    page.t.form.controls.registrationStartDate.setValue(new Date(2026, 10, 15));
+    page.t.form.controls.registrationDeadline.setValue(new Date(2026, 10, 17));
+    await fixture.whenStable();
+    expect(deadline?.minDate).toEqual(new Date(2026, 10, 15));
+    expect(delivery?.minDate).toEqual(new Date(2026, 10, 17));
   });
 });

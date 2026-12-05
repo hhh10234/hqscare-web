@@ -80,6 +80,8 @@
           [text]="true"
           [ariaLabel]="'Remove growth stage' | translate"
           [pTooltip]="'Remove growth stage' | translate"
+          tooltipPosition="top"
+          appendTo="body"
           [disabled]="disabled()"
           (onClick)="removeGrowthStage(stageIdx)"
         />
@@ -304,6 +306,8 @@
                 [text]="true"
                 [ariaLabel]="'Remove seasonal stage' | translate"
                 [pTooltip]="'Remove seasonal stage' | translate"
+                tooltipPosition="top"
+                appendTo="body"
                 [disabled]="disabled()"
                 (onClick)="removeSeasonalStage(stageCtrl, seasonalIdx)"
               />
@@ -473,6 +477,8 @@
                       [text]="true"
                       [ariaLabel]="'Remove care action' | translate"
                       [pTooltip]="'Remove care action' | translate"
+                      tooltipPosition="top"
+                      appendTo="body"
                       [disabled]="disabled()"
                       (onClick)="removeCareAction(seasonalCtrl, actionIdx)"
                     />

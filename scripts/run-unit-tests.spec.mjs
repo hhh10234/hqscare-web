@@ -30,7 +30,7 @@ function makeRegularFileSet(allowedPaths) {
  *
  * @param {string} repoRoot - Repository root path.
  * @param {string} chromePath - Valid Chrome executable path to include.
- * @returns {Set<string>} Set containing ng.js, all 9 browser specs, and Chrome.
+ * @returns {Set<string>} Set containing ng.js, all 10 browser specs, and Chrome.
  */
 function createRequiredFilesSet(repoRoot, chromePath) {
   const files = new Set([
@@ -45,8 +45,8 @@ function createRequiredFilesSet(repoRoot, chromePath) {
 
 describe('run-unit-tests', () => {
   describe('BROWSER_SPECS', () => {
-    it('should contain the exact 9 browser specs and all 9 must exist on disk as regular non-symlink files', () => {
-      assert.equal(BROWSER_SPECS.length, 9);
+    it('should contain the exact 10 browser specs and all 10 must exist on disk as regular non-symlink files', () => {
+      assert.equal(BROWSER_SPECS.length, 10);
       for (const relPath of BROWSER_SPECS) {
         const absPath = resolve(REPO_ROOT, relPath);
         const stat = lstatSync(absPath);
@@ -133,7 +133,7 @@ describe('run-unit-tests', () => {
   });
 
   describe('runUnitTests', () => {
-    it('should execute Pass 1 jsdom (--exclude x9) then Pass 2 ChromiumHeadless (--include x9 + CHROME_BIN)', () => {
+    it('should execute Pass 1 jsdom (--exclude x10) then Pass 2 ChromiumHeadless (--include x10 + CHROME_BIN)', () => {
       const chromePath = '/usr/bin/google-chrome';
       const files = createRequiredFilesSet(REPO_ROOT, chromePath);
       const calls = [];

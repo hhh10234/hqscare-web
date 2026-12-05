@@ -39,7 +39,7 @@ describe('InspectionCreate', () => {
     orchardId = signal<string | null>('00000000-0000-4000-8000-000000000001');
     saving = signal(false);
     zones = signal<LookupCollectionState<ZoneLookupOption>>({
-      options: [{ id: zoneId, code: 'Z01', name: 'Zone Alpha', label: 'Z01 · Zone Alpha' }],
+      options: [{ id: zoneId, name: 'Zone Alpha', label: 'Zone Alpha' }],
       loading: false,
       failed: false,
       truncated: false,
@@ -60,7 +60,7 @@ describe('InspectionCreate', () => {
     loadPlantingRowsSpy = vi.fn().mockResolvedValue({
       ok: true,
       value: {
-        options: [{ id: rowId, zoneId, code: 'R01', name: 'Row 1', label: 'R01 · Row 1' }],
+        options: [{ id: rowId, zoneId, name: 'Row 1', label: 'Row 1' }],
         truncated: false,
       },
     } satisfies InspectionFindingResult<{
@@ -77,9 +77,9 @@ describe('InspectionCreate', () => {
             rowId,
             positionCode: 8,
             varietyName: 'Cat Chu',
-            rowCode: 'R01',
-            zoneCode: 'Z01',
-            label: '#8 · Cat Chu (R01 / Z01)',
+            rowName: 'Row 1',
+            zoneName: 'Zone Alpha',
+            label: '#8 · Cat Chu (Row 1 / Zone Alpha)',
           },
         ],
         truncated: false,
@@ -263,5 +263,29 @@ describe('InspectionCreate', () => {
       'Selected planned care action was not found.',
     );
     expect(comp.hasUnsavedChanges()).toBe(true);
+  });
+
+  it('updates targetZoneId and cascades loadPlantingRows when picking a zone from map in Row scope', async () => {
+    await mountCreate();
+    const comp = fixture.componentInstance;
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="inspection-create-zone-map-btn"]'),
+    ).not.toBeNull();
+
+    comp.onScopeChange('Row');
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="inspection-create-row-zone-map-btn"]'),
+    ).not.toBeNull();
+
+    comp.onZonePickedFromMap(zoneId);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(comp.form.controls.targetZoneId.value).toBe(zoneId);
+    expect(comp.selectedZoneId()).toBe(zoneId);
+    expect(loadPlantingRowsSpy).toHaveBeenCalledWith(zoneId, expect.any(Function));
   });
 });

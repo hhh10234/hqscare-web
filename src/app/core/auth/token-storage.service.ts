@@ -26,6 +26,18 @@ export class TokenStorageService {
   readonly isRevoked = this._isRevoked.asReadonly();
   private _revokedAtEpoch: number | null = null;
 
+  private readonly _mustChangePassword = signal<boolean>(false);
+  readonly mustChangePassword = this._mustChangePassword.asReadonly();
+
+  /**
+   * Updates whether the active authenticated session requires changing a temporary password.
+   *
+   * @param required - True when the user must change password before accessing other features.
+   */
+  setMustChangePassword(required: boolean): void {
+    this._mustChangePassword.set(Boolean(required));
+  }
+
   /**
    * Sets the short-lived access token in reactive memory state.
    *
@@ -40,6 +52,7 @@ export class TokenStorageService {
    */
   clearAccessToken(): void {
     this._accessToken.set(null);
+    this._mustChangePassword.set(false);
   }
 
   /**
@@ -54,6 +67,7 @@ export class TokenStorageService {
       this._revokedAtEpoch = null;
       return;
     }
+    this._mustChangePassword.set(false);
     if (typeof epoch === 'number' && Number.isFinite(epoch)) {
       this._revokedAtEpoch = epoch;
     } else {

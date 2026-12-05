@@ -4,7 +4,7 @@
 import { OrchardObjectType } from '../models/orchard-object-type';
 import { PlantLifecycleStatus } from '../models/plant-lifecycle-status';
 export interface SpatialLocateCriteriaDto {
-  fruitType: (string | null);
+  fruitTypeId?: (string | null);
   isEmptyPosition: (boolean | null);
   lifecycleStatuses: Array<PlantLifecycleStatus>;
   objectTypes: Array<OrchardObjectType>;

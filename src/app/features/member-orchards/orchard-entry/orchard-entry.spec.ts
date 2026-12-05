@@ -52,7 +52,6 @@ function deferred<T>() {
 }
 const row = {
   id: '11111111-1111-4111-8111-111111111111',
-  orchardCode: 'ORCH-1',
   orchardName: 'Orchard',
   address: 'Address',
   approximateArea: null,
@@ -248,7 +247,9 @@ describe('Orchard list rendered navigation', () => {
     await harness.fixture.whenStable();
     const root = harness.routeNativeElement;
     if (!root) throw new Error('Missing routed list');
-    expect(root.textContent).toContain('ORCH-1');
+    const bodyText = root.querySelector('tbody')?.textContent ?? '';
+    expect(bodyText).toContain(row.orchardName);
+    expect(root.textContent).not.toContain('ORCH-1');
     expect(root.textContent).not.toContain('Waiting for the orchard list API.');
     const detail = root.querySelector('a[href*="/member-orchards/' + row.id + '"]');
     const registration = root.querySelector('a[href*="/member-orchards/register"]');

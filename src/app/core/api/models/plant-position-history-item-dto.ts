@@ -9,7 +9,6 @@ export interface PlantPositionHistoryItemDto {
   replacesPlantId: (string | null);
   statusEffectiveDate: string;
   statusReason: (string | null);
-  varietyCode: string;
   varietyId: string;
   varietyName: string;
 }

@@ -50,7 +50,7 @@ function makeTaskDetail(taskType: string): WorkerTaskDetailDto {
     target: {
       scope: 'Zone',
       zoneName: 'Zone A',
-      rowCode: null,
+      rowName: null,
       plantCode: null,
       targetZoneId: '22222222-2222-4222-8222-222222222222',
       targetRowId: null,

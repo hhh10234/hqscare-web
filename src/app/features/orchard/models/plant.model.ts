@@ -32,6 +32,10 @@ export interface PlantSearchFilter {
   readonly zoneId: string | null;
   /** Optional planting row UUID filter within the selected zone. */
   readonly rowId: string | null;
+  /** Optional fruit type UUID filter. */
+  readonly fruitTypeId?: string | null;
+  /** Optional variety UUID filter. */
+  readonly varietyId?: string | null;
   /** Selected plant lifecycle statuses; empty array omits filter parameter. */
   readonly lifecycleStatuses: readonly PlantLifecycleStatus[];
   /** Optional search keyword (trimmed, up to 100 characters). */

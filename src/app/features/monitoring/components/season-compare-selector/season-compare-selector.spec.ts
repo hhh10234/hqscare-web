@@ -142,4 +142,21 @@ describe('SeasonCompareSelector', () => {
       'Fewer than 2 seasons available in this zone for comparison (Dependency B1).',
     );
   });
+
+  it('renders map picker button and emits zoneChange when picking a zone from map', () => {
+    fixture.componentRef.setInput('zones', mockZones);
+    fixture.componentRef.setInput('selectedZoneId', 'zone-1');
+    fixture.detectChanges();
+
+    const mapBtn = fixture.nativeElement.querySelector(
+      '[data-testid="season-compare-zone-map-btn"]',
+    );
+    expect(mapBtn).not.toBeNull();
+
+    let emitted = '';
+    component.zoneChange.subscribe((id) => (emitted = id));
+
+    component.onZonePickedFromMap('zone-2');
+    expect(emitted).toBe('zone-2');
+  });
 });

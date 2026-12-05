@@ -1,6 +1,7 @@
 import { HttpContext } from '@angular/common/http';
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Api } from '@api/api';
+import { fruitTypesGetPaged } from '@api/fn/fruit-types/fruit-types-get-paged';
 import { orchardMapSearch } from '@api/fn/orchard-map/orchard-map-search';
 import { orchardsGetAllZones } from '@api/fn/orchards/orchards-get-all-zones';
 import { plantPositionsGetPositions } from '@api/fn/plant-positions/plant-positions-get-positions';
@@ -36,12 +37,16 @@ import {
   PlantSearchFilter,
   PlantSearchResult,
 } from '../models/plant.model';
-import { LookupCollectionState, VarietyLookupOption } from '../models/variety-lifecycle.model';
+import {
+  FruitTypeLookupOption,
+  LookupCollectionState,
+  VarietyLookupOption,
+} from '../models/variety-lifecycle.model';
 import { toPlantingRowLookupOptions } from '../utils/care-task.util';
 import { toZoneLookupOptions } from '../utils/crop-season.util';
 import { parsePlantError } from '../utils/plant-error.util';
 import { buildPlantSearchParams, toPlantPositionOptions } from '../utils/plant.util';
-import { toVarietyLookupOptions } from '../utils/variety-lifecycle.util';
+import { toFruitTypeLookupOptions, toVarietyLookupOptions } from '../utils/variety-lifecycle.util';
 import { OrchardContextService } from './orchard-context.service';
 
 const EMPTY_ZONE_LOOKUP: LookupCollectionState<ZoneLookupOption> = {
@@ -53,6 +58,14 @@ const EMPTY_ZONE_LOOKUP: LookupCollectionState<ZoneLookupOption> = {
 };
 
 const EMPTY_VARIETY_LOOKUP: LookupCollectionState<VarietyLookupOption> = {
+  options: [],
+  loading: false,
+  failed: false,
+  truncated: false,
+  loaded: false,
+};
+
+const EMPTY_FRUIT_TYPE_LOOKUP: LookupCollectionState<FruitTypeLookupOption> = {
   options: [],
   loading: false,
   failed: false,
@@ -113,6 +126,7 @@ export class PlantService {
   private zonesToken = 0;
   private rowsToken = 0;
   private varietiesToken = 0;
+  private fruitTypesToken = 0;
   private positionsToken = 0;
   private searchToken = 0;
   private detailToken = 0;
@@ -121,6 +135,8 @@ export class PlantService {
 
   private readonly _orchardState = signal<PlantOrchardState>('idle');
   private readonly _zones = signal<LookupCollectionState<ZoneLookupOption>>(EMPTY_ZONE_LOOKUP);
+  private readonly _fruitTypes =
+    signal<LookupCollectionState<FruitTypeLookupOption>>(EMPTY_FRUIT_TYPE_LOOKUP);
   private readonly _varieties =
     signal<LookupCollectionState<VarietyLookupOption>>(EMPTY_VARIETY_LOOKUP);
   private readonly _rows = signal<LookupCollectionState<PlantingRowLookupOption>>(EMPTY_ROW_LOOKUP);
@@ -130,6 +146,7 @@ export class PlantService {
   readonly orchardId = computed(() => this.context.orchardId());
   readonly orchardName = computed(() => this.context.data()?.orchardName ?? '');
   readonly zones = this._zones.asReadonly();
+  readonly fruitTypes = this._fruitTypes.asReadonly();
   readonly varieties = this._varieties.asReadonly();
   readonly rows = this._rows.asReadonly();
   readonly saving = this._saving.asReadonly();
@@ -160,6 +177,7 @@ export class PlantService {
       this.zonesToken++;
       this.rowsToken++;
       this.varietiesToken++;
+      this.fruitTypesToken++;
       this.positionsToken++;
       this.searchToken++;
       this.detailToken++;
@@ -168,6 +186,7 @@ export class PlantService {
       this._orchardState.set('idle');
       this._saving.set(false);
       this._zones.set(EMPTY_ZONE_LOOKUP);
+      this._fruitTypes.set(EMPTY_FRUIT_TYPE_LOOKUP);
       this._varieties.set(EMPTY_VARIETY_LOOKUP);
       this._rows.set(EMPTY_ROW_LOOKUP);
       return { epoch, orchardId };
@@ -299,6 +318,56 @@ export class PlantService {
         return;
       }
       this._zones.set({ ...EMPTY_ZONE_LOOKUP, failed: true });
+    }
+  }
+
+  /**
+   * Ensures catalog fruit types are loaded (`fruitTypesGetPaged`).
+   *
+   * @returns {Promise<void>} Resolves once cached or freshly loaded.
+   */
+  ensureFruitTypes(): Promise<void> {
+    this.synchronizeSession();
+    if (this._fruitTypes().loaded || this._fruitTypes().loading) {
+      return Promise.resolve();
+    }
+    return this.reloadFruitTypes();
+  }
+
+  /**
+   * Forces reloading catalog fruit types via `fruitTypesGetPaged`.
+   *
+   * @returns {Promise<void>} Resolves once fruit type lookup state settles.
+   */
+  async reloadFruitTypes(): Promise<void> {
+    const { epoch } = this.synchronizeSession();
+    const token = ++this.fruitTypesToken;
+    this._fruitTypes.set({ ...EMPTY_FRUIT_TYPE_LOOKUP, loading: true });
+
+    try {
+      const res = await this.api.invoke(
+        fruitTypesGetPaged,
+        {
+          PageNumber: 1,
+          PageSize: PLANT_LIMITS.lookupPageSize,
+        },
+        buildFeatureHttpContext(),
+      );
+      if (token !== this.fruitTypesToken || epoch !== this.authService.sessionEpoch()) {
+        return;
+      }
+      this._fruitTypes.set({
+        options: toFruitTypeLookupOptions(res.items),
+        loading: false,
+        failed: false,
+        truncated: res.metadata.totalCount > res.items.length,
+        loaded: true,
+      });
+    } catch {
+      if (token !== this.fruitTypesToken || epoch !== this.authService.sessionEpoch()) {
+        return;
+      }
+      this._fruitTypes.set({ ...EMPTY_FRUIT_TYPE_LOOKUP, failed: true });
     }
   }
 

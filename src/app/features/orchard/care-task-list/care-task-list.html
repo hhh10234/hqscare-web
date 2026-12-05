@@ -87,21 +87,33 @@
 
             <div class="flex flex-col gap-1">
               <app-form-label for="care-task-filter-zone">{{ 'Zone' | translate }}</app-form-label>
-              <p-select
-                inputId="care-task-filter-zone"
-                formControlName="zoneId"
-                [options]="zoneOptions()"
-                optionLabel="label"
-                optionValue="id"
-                [filter]="true"
-                filterBy="label"
-                [showClear]="true"
-                [loading]="service.zones().loading"
-                appendTo="body"
-                [placeholder]="'All zones' | translate"
-                [emptyMessage]="'No zones found.' | translate"
-                class="w-full"
-              />
+              <div class="flex items-stretch gap-1.5">
+                <div class="flex-1 min-w-0">
+                  <p-select
+                    inputId="care-task-filter-zone"
+                    formControlName="zoneId"
+                    [options]="zoneOptions()"
+                    optionLabel="label"
+                    optionValue="id"
+                    [filter]="true"
+                    filterBy="label"
+                    [showClear]="true"
+                    [loading]="service.zones().loading"
+                    appendTo="body"
+                    [placeholder]="'All zones' | translate"
+                    [emptyMessage]="'No zones found.' | translate"
+                    class="w-full"
+                  />
+                </div>
+                <app-zone-map-picker
+                  [options]="zoneOptions()"
+                  [selectedZoneId]="selectedFilterZoneId()"
+                  [allowClear]="true"
+                  [disabled]="service.zones().loading"
+                  triggerTestId="care-task-filter-zone-map-btn"
+                  (zoneSelected)="onZonePickedFromMap($event)"
+                />
+              </div>
             </div>
 
             <div class="flex flex-col gap-1">

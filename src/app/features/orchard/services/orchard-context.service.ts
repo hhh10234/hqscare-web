@@ -3,13 +3,20 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { Api } from '@api/api';
 import { orchardMapGetMap } from '@api/fn/orchard-map/orchard-map-get-map';
+import { MapPositionDto } from '@api/models/map-position-dto';
+import { MapRowDto } from '@api/models/map-row-dto';
+import { MapZoneDto } from '@api/models/map-zone-dto';
+import { OrchardMapDto } from '@api/models/orchard-map-dto';
+import { OrchardMapLayer } from '@api/models/orchard-map-layer';
 import { AuthService } from '@core/auth/auth.service';
 import {
   getBackendErrorMessageKey,
   getHttpStatusMessageKey,
   NETWORK_ERROR_MESSAGE,
+  PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
   UNKNOWN_ERROR_MESSAGE,
 } from '@core/http/constants/http-error.constants';
+import { isPasswordChangeRequiredProblem } from '@core/http/utils/http-error.util';
 import { isValidUuid } from '@core/routing/utils/route-param.util';
 import { ORCHARD_VALIDATION_ERROR_MESSAGES, parseOrchardError } from '../utils/orchard-error.util';
 
@@ -25,7 +32,6 @@ export interface OrchardContextData {
   /** Canonical UUID identifier of the member orchard. */
   orchardId: string;
   /** Human-readable short code for the orchard. */
-  orchardCode: string;
   /** Name of the orchard. */
   orchardName: string;
   /** Whether an authoritative boundary polygon has been configured. */
@@ -53,6 +59,13 @@ export class OrchardContextService {
   private readonly _errorMessage = signal<string | null>(null);
   private readonly _errorCode = signal<string | null>(null);
   private readonly _traceId = signal<string | null>(null);
+  private readonly _mapSummary = signal<OrchardMapDto | null>(null);
+  private readonly _isMapSummarySettled = signal<boolean>(false);
+  private readonly _isMapSummaryLoading = signal<boolean>(false);
+  private readonly _mapSummaryError = signal<string | null>(null);
+  private readonly _isMapPositionsSettled = signal<boolean>(false);
+  private readonly _isMapPositionsLoading = signal<boolean>(false);
+  private readonly _mapPositionsError = signal<string | null>(null);
 
   // Active identity tracking
   private readonly _activeEpoch = signal<number>(this.authService.sessionEpoch());
@@ -93,6 +106,44 @@ export class OrchardContextService {
   readonly traceId = computed<string | null>(() =>
     this.isSessionIdentityValid() ? this._traceId() : null,
   );
+  /** Authoritative multi-layer map summary (`Boundary`, `Zones`, `Rows`, `Positions`). */
+  readonly mapSummary = computed<OrchardMapDto | null>(() =>
+    this.isSessionIdentityValid() ? this._mapSummary() : null,
+  );
+  /** Whether the multi-layer summary fetch settled cleanly at least once for the current session. */
+  readonly isMapSummarySettled = computed<boolean>(() =>
+    this.isSessionIdentityValid() ? this._isMapSummarySettled() : false,
+  );
+  /** Whether a multi-layer summary refresh request is currently active. */
+  readonly isMapSummaryLoading = computed<boolean>(() =>
+    this.isSessionIdentityValid() ? this._isMapSummaryLoading() : false,
+  );
+  /** Error message key from the most recent failed map summary fetch; null when clean. */
+  readonly mapSummaryError = computed<string | null>(() =>
+    this.isSessionIdentityValid() ? this._mapSummaryError() : null,
+  );
+  /** Whether background or full map positions summary settled cleanly for the current session. */
+  readonly isMapPositionsSettled = computed<boolean>(() =>
+    this.isSessionIdentityValid() ? this._isMapPositionsSettled() : false,
+  );
+  /** Whether the `Positions` layer summary fetch is currently active. */
+  readonly isMapPositionsLoading = computed<boolean>(() =>
+    this.isSessionIdentityValid() ? this._isMapPositionsLoading() : false,
+  );
+  /** Error message key from the most recent failed `Positions` summary fetch; null when clean. */
+  readonly mapPositionsError = computed<string | null>(() =>
+    this.isSessionIdentityValid() ? this._mapPositionsError() : null,
+  );
+  /** Boundary presence indicator derived from the multi-layer summary. */
+  readonly summaryHasBoundary = computed<boolean>(() => Boolean(this.mapSummary()?.hasBoundary));
+  /** Summary zone snapshots returned from the multi-layer summary. */
+  readonly summaryZones = computed<readonly MapZoneDto[]>(() => this.mapSummary()?.zones ?? []);
+  /** Summary planting row snapshots returned across all orchard zones. */
+  readonly summaryRows = computed<readonly MapRowDto[]>(() => this.mapSummary()?.rows ?? []);
+  /** Summary plant position snapshots returned across all orchard rows. */
+  readonly summaryPositions = computed<readonly MapPositionDto[]>(
+    () => this.mapSummary()?.positions ?? [],
+  );
 
   /** Convenience signal returning the orchard UUID string or null. */
   readonly orchardId = computed<string | null>(() => this.data()?.orchardId ?? null);
@@ -111,6 +162,8 @@ export class OrchardContextService {
   // Internal concurrency and epoch synchronization state
   private requestGeneration = 0;
   private pendingPromise: Promise<OrchardContextData | null> | null = null;
+  private summaryRequestGeneration = 0;
+  private positionsRequestGeneration = 0;
 
   constructor() {
     effect(() => {
@@ -163,11 +216,20 @@ export class OrchardContextService {
   public reset(): void {
     ++this.requestGeneration;
     this.pendingPromise = null;
+    ++this.summaryRequestGeneration;
+    ++this.positionsRequestGeneration;
     this._state.set('IDLE');
     this._data.set(null);
     this._errorMessage.set(null);
     this._errorCode.set(null);
     this._traceId.set(null);
+    this._mapSummary.set(null);
+    this._isMapSummarySettled.set(false);
+    this._isMapSummaryLoading.set(false);
+    this._mapSummaryError.set(null);
+    this._isMapPositionsSettled.set(false);
+    this._isMapPositionsLoading.set(false);
+    this._mapPositionsError.set(null);
   }
 
   /**
@@ -235,7 +297,6 @@ export class OrchardContextService {
 
         const contextData: OrchardContextData = {
           orchardId: mapDto.orchardId,
-          orchardCode: mapDto.orchardCode || '',
           orchardName: mapDto.orchardName || '',
           hasBoundary: Boolean(mapDto.hasBoundary),
         };
@@ -288,7 +349,9 @@ export class OrchardContextService {
             : undefined;
         const statusMsg = getHttpStatusMessageKey(parsed.status);
 
-        if (backendMsg) {
+        if (isPasswordChangeRequiredProblem(parsed, parsed.status)) {
+          safeMessageKey = PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY;
+        } else if (backendMsg) {
           safeMessageKey = backendMsg;
         } else if (validationMsg) {
           safeMessageKey = validationMsg;
@@ -327,5 +390,360 @@ export class OrchardContextService {
     }
     this.reset();
     return this.ensureInitialized();
+  }
+
+  /**
+   * Fetches a fresh orchard summary snapshot via
+   * `GET /api/orchardmap?Layers=Boundary&Layers=Zones&Layers=Rows&Layers=Positions`
+   * (including `'Positions'`), updating summary signals and context boundary flags on success.
+   *
+   * @returns {Promise<OrchardMapDto | null>} Resolves with the validated map summary DTO or null on error/cancellation.
+   */
+  public async refreshMapSummary(): Promise<OrchardMapDto | null> {
+    this.syncSessionIdentity();
+
+    if (
+      this.authService.sessionState() !== 'authenticated' ||
+      this.authService.currentRole() !== 'OrchardOwner'
+    ) {
+      return null;
+    }
+
+    const currentGen = ++this.summaryRequestGeneration;
+    const currentPosGen = ++this.positionsRequestGeneration;
+    const currentEpoch = this._activeEpoch();
+    this._isMapSummaryLoading.set(true);
+    this._mapSummaryError.set(null);
+    this._isMapPositionsLoading.set(true);
+    this._mapPositionsError.set(null);
+
+    try {
+      const res = await firstValueFrom(
+        orchardMapGetMap(this.http, this.api.rootUrl, {
+          Layers: ['Boundary', 'Zones', 'Rows', 'Positions'],
+        }),
+      );
+
+      if (
+        this.summaryRequestGeneration !== currentGen ||
+        !this.isCurrentOwnerSession(currentEpoch)
+      ) {
+        return null;
+      }
+
+      const mapDto = res.body;
+      if (!mapDto || !isValidUuid(mapDto.orchardId)) {
+        this._mapSummaryError.set('An error occurred while loading orchard details.');
+        this._mapPositionsError.set('An error occurred while loading orchard details.');
+        return null;
+      }
+
+      this._mapSummary.set(mapDto);
+      this._isMapSummarySettled.set(true);
+      this._mapSummaryError.set(null);
+      this._isMapPositionsSettled.set(true);
+      this._mapPositionsError.set(null);
+      this.applySummaryOwnerReadyData(mapDto);
+      return mapDto;
+    } catch (err: unknown) {
+      if (
+        this.summaryRequestGeneration !== currentGen ||
+        !this.isCurrentOwnerSession(currentEpoch)
+      ) {
+        return null;
+      }
+
+      const parsed = parseOrchardError(err);
+      if (parsed.isSessionDiscarded) {
+        return null;
+      }
+
+      if (parsed.status === 404 && parsed.errorCode === 'MemberOrchard.NotFoundForOwner') {
+        this.transitionToNoOrchardState();
+        return null;
+      }
+
+      const errorKey = this.resolveErrorMessageKey(parsed);
+      this._mapSummaryError.set(errorKey);
+      this._mapPositionsError.set(errorKey);
+      return null;
+    } finally {
+      if (this.summaryRequestGeneration === currentGen) {
+        this._isMapSummaryLoading.set(false);
+      }
+      if (this.positionsRequestGeneration === currentPosGen) {
+        this._isMapPositionsLoading.set(false);
+      }
+    }
+  }
+
+  /**
+   * Fetches the fast structural orchard map summary (`Boundary`, `Zones`, `Rows`) without waiting on
+   * `Positions`, enabling progressive rendering while preserving cached positions across warm reloads
+   * for the same orchard.
+   *
+   * @returns {Promise<OrchardMapDto | null>} Resolves with the merged summary DTO or null on error/cancellation.
+   */
+  public async refreshMapBaseSummary(): Promise<OrchardMapDto | null> {
+    this.syncSessionIdentity();
+
+    if (
+      this.authService.sessionState() !== 'authenticated' ||
+      this.authService.currentRole() !== 'OrchardOwner'
+    ) {
+      return null;
+    }
+
+    const currentGen = ++this.summaryRequestGeneration;
+    ++this.positionsRequestGeneration;
+    const currentEpoch = this._activeEpoch();
+    this._isMapSummaryLoading.set(true);
+    this._mapSummaryError.set(null);
+    this._isMapPositionsLoading.set(false);
+    this._mapPositionsError.set(null);
+
+    try {
+      const res = await firstValueFrom(
+        orchardMapGetMap(this.http, this.api.rootUrl, {
+          Layers: ['Boundary', 'Zones', 'Rows'],
+        }),
+      );
+
+      if (
+        this.summaryRequestGeneration !== currentGen ||
+        !this.isCurrentOwnerSession(currentEpoch)
+      ) {
+        return null;
+      }
+
+      const mapDto = res.body;
+      if (!mapDto || !isValidUuid(mapDto.orchardId)) {
+        this._mapSummaryError.set('An error occurred while loading orchard details.');
+        return null;
+      }
+
+      const prevSummary = this._mapSummary();
+      const sameOrchardPrev =
+        prevSummary !== null && prevSummary.orchardId === mapDto.orchardId ? prevSummary : null;
+      const hasRows = Boolean(mapDto.hasBoundary) && (mapDto.rows?.length ?? 0) > 0;
+      const preservedPositions =
+        hasRows && sameOrchardPrev ? (sameOrchardPrev.positions ?? []) : [];
+      const preservedPosTruncated =
+        hasRows && Boolean(sameOrchardPrev?.truncatedLayers?.includes('Positions'));
+      const mergedTruncated: OrchardMapLayer[] = (mapDto.truncatedLayers ?? []).filter(
+        (l) => l !== 'Positions',
+      );
+      if (preservedPosTruncated) {
+        mergedTruncated.push('Positions');
+      }
+      const mergedDto: OrchardMapDto = {
+        ...mapDto,
+        positions: preservedPositions,
+        truncatedLayers: mergedTruncated,
+      };
+
+      this._mapSummary.set(mergedDto);
+      this._isMapSummarySettled.set(true);
+      this._mapSummaryError.set(null);
+
+      if (!hasRows) {
+        this._isMapPositionsSettled.set(true);
+        this._mapPositionsError.set(null);
+      } else if (!sameOrchardPrev) {
+        this._isMapPositionsSettled.set(false);
+      }
+
+      this.applySummaryOwnerReadyData(mergedDto);
+      return mergedDto;
+    } catch (err: unknown) {
+      if (
+        this.summaryRequestGeneration !== currentGen ||
+        !this.isCurrentOwnerSession(currentEpoch)
+      ) {
+        return null;
+      }
+
+      const parsed = parseOrchardError(err);
+      if (parsed.isSessionDiscarded) {
+        return null;
+      }
+
+      if (parsed.status === 404 && parsed.errorCode === 'MemberOrchard.NotFoundForOwner') {
+        this.transitionToNoOrchardState();
+        return null;
+      }
+
+      this._mapSummaryError.set(this.resolveErrorMessageKey(parsed));
+      return null;
+    } finally {
+      if (this.summaryRequestGeneration === currentGen) {
+        this._isMapSummaryLoading.set(false);
+      }
+    }
+  }
+
+  /**
+   * Fetches only the `Positions` layer snapshot in the background and merges it into the active
+   * orchard summary without clobbering already-loaded `Boundary`, `Zones`, or `Rows` data on error.
+   *
+   * @returns {Promise<OrchardMapDto | null>} Resolves with the updated summary DTO or null on error/cancellation.
+   */
+  public async refreshMapPositionsSummary(): Promise<OrchardMapDto | null> {
+    this.syncSessionIdentity();
+
+    if (
+      this.authService.sessionState() !== 'authenticated' ||
+      this.authService.currentRole() !== 'OrchardOwner'
+    ) {
+      return null;
+    }
+
+    const currentPosGen = ++this.positionsRequestGeneration;
+    const currentEpoch = this._activeEpoch();
+    this._isMapPositionsLoading.set(true);
+    this._mapPositionsError.set(null);
+
+    try {
+      const res = await firstValueFrom(
+        orchardMapGetMap(this.http, this.api.rootUrl, {
+          Layers: ['Positions'],
+        }),
+      );
+
+      if (
+        this.positionsRequestGeneration !== currentPosGen ||
+        !this.isCurrentOwnerSession(currentEpoch)
+      ) {
+        return null;
+      }
+
+      const mapDto = res.body;
+      if (!mapDto || !isValidUuid(mapDto.orchardId)) {
+        this._mapPositionsError.set('An error occurred while loading orchard details.');
+        return null;
+      }
+
+      const currentSummary = this._mapSummary();
+      if (currentSummary !== null && currentSummary.orchardId === mapDto.orchardId) {
+        const nextTruncated: OrchardMapLayer[] = (currentSummary.truncatedLayers ?? []).filter(
+          (l) => l !== 'Positions',
+        );
+        if ((mapDto.truncatedLayers ?? []).includes('Positions')) {
+          nextTruncated.push('Positions');
+        }
+        this._mapSummary.set({
+          ...currentSummary,
+          positions: mapDto.positions ?? [],
+          truncatedLayers: nextTruncated,
+        });
+      } else if (currentSummary === null) {
+        this._mapSummary.set(mapDto);
+        this._isMapSummarySettled.set(true);
+      } else {
+        return null;
+      }
+
+      this._isMapPositionsSettled.set(true);
+      this._mapPositionsError.set(null);
+      return this._mapSummary();
+    } catch (err: unknown) {
+      if (
+        this.positionsRequestGeneration !== currentPosGen ||
+        !this.isCurrentOwnerSession(currentEpoch)
+      ) {
+        return null;
+      }
+
+      const parsed = parseOrchardError(err);
+      if (parsed.isSessionDiscarded) {
+        return null;
+      }
+
+      if (parsed.status === 404 && parsed.errorCode === 'MemberOrchard.NotFoundForOwner') {
+        this.transitionToNoOrchardState();
+        return null;
+      }
+
+      this._mapPositionsError.set(this.resolveErrorMessageKey(parsed));
+      return null;
+    } finally {
+      if (this.positionsRequestGeneration === currentPosGen) {
+        this._isMapPositionsLoading.set(false);
+      }
+    }
+  }
+
+  /**
+   * Checks whether the current authenticated OrchardOwner session still matches the captured epoch.
+   *
+   * @param {number} epoch - Captured session epoch token.
+   * @returns {boolean} True when the session remains valid for in-flight async completion.
+   */
+  private isCurrentOwnerSession(epoch: number): boolean {
+    return (
+      this.authService.sessionEpoch() === epoch &&
+      this.authService.sessionState() === 'authenticated' &&
+      this.authService.currentRole() === 'OrchardOwner'
+    );
+  }
+
+  /**
+   * Synchronizes READY context metadata from an authoritative orchard summary payload.
+   *
+   * @param {OrchardMapDto} mapDto - Validated orchard summary DTO.
+   */
+  private applySummaryOwnerReadyData(mapDto: OrchardMapDto): void {
+    if (this._data() === null || this._data()?.orchardId === mapDto.orchardId) {
+      this._data.set({
+        orchardId: mapDto.orchardId,
+        orchardName: mapDto.orchardName || '',
+        hasBoundary: Boolean(mapDto.hasBoundary),
+      });
+      this._state.set('READY');
+    }
+  }
+
+  /**
+   * Clears cached orchard and summary signals when the owner has no assigned orchard (`404 NotFoundForOwner`).
+   */
+  private transitionToNoOrchardState(): void {
+    this._state.set('NO_ORCHARD');
+    this._data.set(null);
+    this._mapSummary.set(null);
+    this._isMapSummarySettled.set(false);
+    this._mapSummaryError.set(null);
+    this._isMapPositionsSettled.set(false);
+    this._mapPositionsError.set(null);
+  }
+
+  /**
+   * Maps a parsed HTTP/domain error to a safe i18n message key without leaking raw backend messages.
+   *
+   * @param {ReturnType<typeof parseOrchardError>} parsed - Normalized error details.
+   * @returns {string} Localized fallback message key.
+   */
+  private resolveErrorMessageKey(parsed: ReturnType<typeof parseOrchardError>): string {
+    const backendMsg = getBackendErrorMessageKey(parsed.errorCode);
+    const validationMsg =
+      parsed.errorCode &&
+      Object.prototype.hasOwnProperty.call(ORCHARD_VALIDATION_ERROR_MESSAGES, parsed.errorCode) &&
+      typeof ORCHARD_VALIDATION_ERROR_MESSAGES[parsed.errorCode] === 'string'
+        ? ORCHARD_VALIDATION_ERROR_MESSAGES[parsed.errorCode]
+        : undefined;
+    const statusMsg = getHttpStatusMessageKey(parsed.status);
+
+    if (backendMsg) {
+      return backendMsg;
+    }
+    if (validationMsg) {
+      return validationMsg;
+    }
+    if (parsed.status === 0) {
+      return NETWORK_ERROR_MESSAGE;
+    }
+    if (statusMsg) {
+      return statusMsg;
+    }
+    return UNKNOWN_ERROR_MESSAGE;
   }
 }

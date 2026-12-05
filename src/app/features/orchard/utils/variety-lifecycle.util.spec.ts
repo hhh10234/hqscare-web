@@ -1,4 +1,5 @@
 import { FormBuilder } from '@angular/forms';
+import { FruitTypeDto } from '@api/models/fruit-type-dto';
 import { InventoryItemDto } from '@api/models/inventory-item-dto';
 import { LifecycleStageDto } from '@api/models/lifecycle-stage-dto';
 import { VarietyDto } from '@api/models/variety-dto';
@@ -21,6 +22,7 @@ import {
   parseCalendarDateInput,
   syncCareActionRecurrenceControls,
   toCreateVarietyLifecycleCommand,
+  toFruitTypeLookupOptions,
   toInventoryItemLookupOptions,
   toUpdateVarietyLifecycleRequest,
   toVarietyLookupOptions,
@@ -351,7 +353,6 @@ describe('variety-lifecycle.util', () => {
       const varieties: VarietyDto[] = [
         {
           id: 'v1',
-          code: 'XOAI-CL',
           name: 'Xoài Cát Lộc',
           description: null,
           fruitTypeId: 'ft1',
@@ -360,13 +361,30 @@ describe('variety-lifecycle.util', () => {
           status: 'Active',
         },
       ];
+      const fruitTypes: FruitTypeDto[] = [
+        {
+          id: 'ft1',
+          name: 'Xoài',
+          description: null,
+          rowVersion: 'rv-ft1',
+          status: 'Active',
+        },
+      ];
+      expect(toFruitTypeLookupOptions(fruitTypes)).toEqual([
+        {
+          id: 'ft1',
+          name: 'Xoài',
+          label: 'Xoài',
+        },
+      ]);
+
       expect(toVarietyLookupOptions(varieties)).toEqual([
         {
           id: 'v1',
           name: 'Xoài Cát Lộc',
-          code: 'XOAI-CL',
+          fruitTypeId: 'ft1',
           fruitTypeName: 'Xoài',
-          label: 'Xoài Cát Lộc (Xoài)',
+          label: 'Xoài Cát Lộc',
         },
       ]);
 

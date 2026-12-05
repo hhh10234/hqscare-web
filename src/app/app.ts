@@ -1,5 +1,13 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import {
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  inject,
+} from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { connectNativeScrollbarFade } from '@core/theme/native-scrollbar-fade';
 import { Toast, type ToastPassThroughOptions } from 'primeng/toast';
 
 /**
@@ -32,4 +40,10 @@ export const APP_TOAST_PT: ToastPassThroughOptions = {
 export class App {
   protected readonly toastBreakpoints = APP_TOAST_BREAKPOINTS;
   protected readonly toastPt = APP_TOAST_PT;
+
+  constructor() {
+    const documentRef = inject(DOCUMENT);
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => destroyRef.onDestroy(connectNativeScrollbarFade(documentRef)));
+  }
 }

@@ -4,10 +4,12 @@ import { PlantPositionHistoryDto } from '@api/models/plant-position-history-dto'
 import {
   buildPlantSearchParams,
   findLatestEndedPlant,
+  formatPlantZoneRowLabel,
   isCalendarDateNotInFutureVietnam,
   isDateWithinInclusiveBounds,
   isPlantTerminalLocked,
   mergePlantVarietyOptions,
+  readOptionalStringField,
   resolvePlantLifecycleDisplay,
   resolvePositionReplaceBranch,
   selectedPositionIdsValidator,
@@ -44,7 +46,7 @@ describe('plant.util', () => {
     );
   });
 
-  it('builds orchardMapSearch params scoped to Plant and omits empty fields', () => {
+  it('builds orchardMapSearch params scoped to Plant and defaults LifecycleStatuses when all criteria are empty', () => {
     expect(
       buildPlantSearchParams({
         zoneId: null,
@@ -52,12 +54,29 @@ describe('plant.util', () => {
         lifecycleStatuses: [],
         searchTerm: '   ',
       }),
-    ).toEqual({ ObjectTypes: ['Plant'] });
+    ).toEqual({
+      ObjectTypes: ['Plant'],
+      LifecycleStatuses: ['Active', 'Dead', 'Removed', 'Ended'],
+    });
+
+    expect(
+      buildPlantSearchParams({
+        zoneId,
+        rowId: null,
+        lifecycleStatuses: [],
+        searchTerm: '   ',
+      }),
+    ).toEqual({
+      ObjectTypes: ['Plant'],
+      ZoneId: zoneId,
+    });
 
     expect(
       buildPlantSearchParams({
         zoneId,
         rowId,
+        fruitTypeId: 'ft-1',
+        varietyId,
         lifecycleStatuses: ['Active', 'Removed'],
         searchTerm: '  Ri6  ',
       }),
@@ -65,8 +84,24 @@ describe('plant.util', () => {
       ObjectTypes: ['Plant'],
       ZoneId: zoneId,
       RowId: rowId,
+      FruitTypeId: 'ft-1',
+      VarietyId: varietyId,
       LifecycleStatuses: ['Active', 'Removed'],
       SearchTerm: 'Ri6',
+    });
+
+    expect(
+      buildPlantSearchParams({
+        zoneId: null,
+        rowId: null,
+        fruitTypeId: '  ft-only  ',
+        varietyId: null,
+        lifecycleStatuses: [],
+        searchTerm: '   ',
+      }),
+    ).toEqual({
+      ObjectTypes: ['Plant'],
+      FruitTypeId: 'ft-only',
     });
   });
 
@@ -183,16 +218,13 @@ describe('plant.util', () => {
       replacesPlantId: null,
       rowVersion: 'rv-1',
       varietyId,
-      varietyCode: 'VAR-OLD',
       varietyName: 'Old Mango',
       location: {
         location: { type: 'Point', coordinates: [106, 10] },
         positionCode: 1,
         positionId: pos1Id,
-        rowCode: 'R1',
         rowId,
         rowName: 'Row 1',
-        zoneCode: 'Z1',
         zoneId,
         zoneName: 'Zone 1',
       },
@@ -217,12 +249,12 @@ describe('plant.util', () => {
     expect(isPlantTerminalLocked({ isEnded: false, lifecycleStatus: 'Dead' })).toBe(true);
 
     const merged = mergePlantVarietyOptions(
-      [{ id: 'other', name: 'Ri6', code: 'RI6', fruitTypeName: 'Durian', label: 'Ri6 (Durian)' }],
+      [{ id: 'other', name: 'Ri6', fruitTypeName: 'Durian', label: 'Ri6 (Durian)' }],
       detail,
     );
     expect(merged).toHaveLength(2);
     expect(merged[1]?.id).toBe(varietyId);
-    expect(merged[1]?.label).toBe('Old Mango (VAR-OLD)');
+    expect(merged[1]?.label).toBe('Old Mango');
   });
 
   it('enforces Dead|Removed in toChangePlantStatusRequest and null rowVersion/currentPlantId in Branch B of toReplacePlantRequest', () => {
@@ -297,10 +329,8 @@ describe('plant.util', () => {
         location: { type: 'Point', coordinates: [106, 10] },
         positionCode: 1,
         positionId: pos1Id,
-        rowCode: 'R1',
         rowId,
         rowName: 'Row 1',
-        zoneCode: 'Z1',
         zoneId,
         zoneName: 'Zone 1',
       },
@@ -316,7 +346,6 @@ describe('plant.util', () => {
         {
           plantId: 'p-1',
           varietyId,
-          varietyCode: 'V1',
           varietyName: 'Variety 1',
           lifecycleStatus: 'Dead',
           plantingDate: '2024-01-01',
@@ -327,7 +356,6 @@ describe('plant.util', () => {
         {
           plantId: 'p-2',
           varietyId,
-          varietyCode: 'V2',
           varietyName: 'Variety 2',
           lifecycleStatus: 'Removed',
           plantingDate: '2025-04-01',
@@ -347,5 +375,33 @@ describe('plant.util', () => {
       labelKey: 'Active plant',
       severity: 'success',
     });
+  });
+
+  it('reads optional string fields safely and formats zone/row name labels without stray separators', () => {
+    const record: object = { zoneName: '  Trồng cam  ', empty: '   ', num: 42 };
+    expect(readOptionalStringField(record, 'zoneName')).toBe('Trồng cam');
+    expect(readOptionalStringField(record, 'empty')).toBe('');
+    expect(readOptionalStringField(record, 'num')).toBe('');
+    expect(readOptionalStringField(record, 'missing')).toBe('');
+
+    expect(
+      formatPlantZoneRowLabel({
+        zoneName: 'Trồng cam',
+        rowName: 'Cam lọa 1',
+      }),
+    ).toBe('Trồng cam / Cam lọa 1');
+    expect(
+      formatPlantZoneRowLabel({
+        zoneName: '  Trồng cam  ',
+        rowName: '   ',
+      }),
+    ).toBe('Trồng cam');
+    expect(
+      formatPlantZoneRowLabel({
+        zoneName: null,
+        rowName: 'Cam lọa 1',
+      }),
+    ).toBe('Cam lọa 1');
+    expect(formatPlantZoneRowLabel({ zoneName: '', rowName: null })).toBe('');
   });
 });

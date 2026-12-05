@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -8,9 +9,9 @@ import {
   HostListener,
   inject,
   input,
+  linkedSignal,
   output,
   signal,
-  untracked,
   ViewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -20,11 +21,13 @@ import { AuthService } from '@core/auth/auth.service';
 import { SITE_IDENTITY } from '@core/constants/site-identity.constants';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { RouterChildModel } from '@core/routing/models/router-item.model';
+import { observeSidebarScrollbar } from '@core/theme/native-scrollbar-fade';
 import { TranslateService } from '@ngx-translate/core';
 import { Avatar } from 'primeng/avatar';
-import { Button, ButtonProps } from 'primeng/button';
+import { ButtonDirective, ButtonProps } from 'primeng/button';
 import { Drawer } from 'primeng/drawer';
 import { PanelMenu } from 'primeng/panelmenu';
+import { Tooltip } from 'primeng/tooltip';
 import { filter, fromEvent, merge } from 'rxjs';
 import { ProfileService } from '@core/profile/profile.service';
 import { getRoleDisplayKey } from '@core/auth/utils/role-label.util';
@@ -51,6 +54,8 @@ const EXACT_MATCH = {
 const TRANSPARENT_BG = 'border-none bg-transparent';
 const ROUNDED_ITEM_PT = { class: `${TRANSPARENT_BG} rounded-md` };
 const TRANSPARENT_PT = { class: TRANSPARENT_BG };
+// Give each child row its leading gap inside the collapsible list.
+const CHILD_LIST_PT = { class: 'flex flex-col p-0 [&>li]:mt-[2px]' };
 
 /**
  * Context options passed into PrimeNG PanelMenu PassThrough callbacks.
@@ -72,6 +77,9 @@ export interface PanelMenuPassThrough {
   panel: { class: string };
   header: { class: string };
   headerContent: { class: string };
+  contentWrapper: { class: string };
+  rootList: { class: string };
+  submenu: { class: string };
   headerLink: (options?: PanelMenuPassThroughOption) => {
     'aria-current': string | null;
     'data-route-id'?: string;
@@ -102,16 +110,18 @@ export interface PanelMenuPassThrough {
 /**
  * Authoritative PassThrough configuration factory for PrimeNG PanelMenu.
  *
- * @param {string | undefined} activeId - The currently active route identifier.
- * @param {ReadonlySet<string>} [ancestorIds] - The ancestor route identifiers of the active route.
+ * @param activeId - The current route identifier or its live signal.
+ * @param ancestorIds - The ancestor route identifiers or their live signal.
  * @returns {PanelMenuPassThrough} PassThrough configuration object.
  */
 export function createPanelMenuPt(
-  activeId?: string,
-  ancestorIds?: ReadonlySet<string>,
+  activeId?: string | (() => string | undefined),
+  ancestorIds?: ReadonlySet<string> | (() => ReadonlySet<string>),
 ): PanelMenuPassThrough {
-  const isCur = (o?: { context?: { item?: { id?: string; routerLink?: string } } }): boolean =>
-    !!activeId && !!o?.context?.item?.routerLink && o?.context?.item?.id === activeId;
+  const isCur = (o?: PanelMenuPassThroughOption): boolean => {
+    const id = typeof activeId === 'function' ? activeId() : activeId;
+    return !!id && !!o?.context?.item?.routerLink && o?.context?.item?.id === id;
+  };
   const linkFn = (o?: { context?: { item?: { id?: string; routerLink?: string } } }) => ({
     'aria-current': isCur(o) ? 'page' : null,
     'data-route-id': o?.context?.item?.id,
@@ -119,10 +129,11 @@ export function createPanelMenuPt(
   });
   const iconFn = (o?: { context?: { item?: { id?: string } } }) => {
     const id = o?.context?.item?.id;
+    const ancestors = typeof ancestorIds === 'function' ? ancestorIds() : ancestorIds;
     return {
       class: isCur(o)
         ? 'text-primary-contrast'
-        : id && ancestorIds?.has(id)
+        : id && ancestors?.has(id)
           ? 'text-primary'
           : 'text-surface-500',
     };
@@ -131,12 +142,15 @@ export function createPanelMenuPt(
     class: `order-last ms-auto ${iconFn(o).class}`,
   });
   return {
-    root: { class: `${TRANSPARENT_BG} w-full` },
-    panel: { class: `${TRANSPARENT_BG} mb-1` },
+    root: { class: `${TRANSPARENT_BG} gap-[2px]` },
+    panel: { class: `${TRANSPARENT_BG} p-0` },
     header: {
       class: `${TRANSPARENT_BG} rounded-md focus-visible:ring-2 focus-visible:ring-primary`,
     },
     headerContent: ROUNDED_ITEM_PT,
+    contentWrapper: { class: 'min-w-0' },
+    rootList: CHILD_LIST_PT,
+    submenu: CHILD_LIST_PT,
     item: TRANSPARENT_PT,
     itemContent: ROUNDED_ITEM_PT,
     itemcontent: ROUNDED_ITEM_PT,
@@ -154,7 +168,7 @@ export function createPanelMenuPt(
 const DRAWER_PT = {
   mask: { 'aria-hidden': 'true' },
   header: { class: 'p-4 border-b border-surface flex items-center justify-between min-h-14' },
-  content: { class: 'p-0 overflow-y-auto' },
+  content: { class: 'app-sidebar-scrollport p-0 overflow-y-auto' },
   footer: { class: 'p-0 border-t border-surface' },
   root: {
     id: 'app-mobile-drawer',
@@ -172,7 +186,7 @@ const ITEM_LINK_BASE =
  */
 @Component({
   selector: 'app-sidebar',
-  imports: [PanelMenu, Drawer, Button, Avatar, RouterLink, NgTemplateOutlet],
+  imports: [PanelMenu, Drawer, ButtonDirective, Avatar, Tooltip, RouterLink, NgTemplateOutlet],
   templateUrl: './sidebar.html',
   styles: [':host { display: contents; }'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -200,6 +214,7 @@ export class Sidebar {
   @ViewChild('drawerRef')
   public drawerComponent?: Drawer;
 
+  protected readonly hoveredOverflowingLabel = signal<HTMLElement | null>(null);
   protected readonly siteIdentity = SITE_IDENTITY;
   protected readonly currentUrl = signal(this.router.url);
   public readonly expandedItemIds = signal<Set<string>>(new Set<string>());
@@ -243,6 +258,8 @@ export class Sidebar {
   private lastCompletedGeneration = 0;
   public isReopenPending = false;
   public closeCompletionObserver?: MutationObserver;
+  private drawerScrollTop = 0;
+  private stopObservingDrawerScrollbar?: () => void;
 
   /**
    * Internal effective visibility signal bound directly to PrimeNG Drawer.
@@ -340,9 +357,10 @@ export class Sidebar {
     },
   });
 
-  public readonly panelMenuPt = computed(() =>
-    createPanelMenuPt(this.currentActiveRouteId(), this.ancestorRouteIds()),
-  );
+  // Keep the PassThrough input stable: changes cause PrimeNG to recreate its processed rows.
+  public readonly panelMenuPt = signal(
+    createPanelMenuPt(this.currentActiveRouteId, this.ancestorRouteIds),
+  ).asReadonly();
 
   /**
    * Synchronizes aria-current state across navigation anchors.
@@ -352,7 +370,12 @@ export class Sidebar {
     // Handled declaratively via template bindings
   }
 
-  private getMenuItems(scope: 'desktop' | 'mobile', onItemSelect?: () => void): AppNavMenuItem[] {
+  /**
+   * Builds the navigation model for the current session, language, route and expanded groups.
+   * @param scope - Navigation surface whose item IDs and callbacks are being built.
+   * @returns Navigation items for that surface.
+   */
+  private getMenuItems(scope: 'desktop' | 'mobile'): AppNavMenuItem[] {
     this.langChangeTrigger();
     const isAuth = this.authService.sessionState() === 'authenticated';
     const role = this.authService.currentRole();
@@ -365,9 +388,9 @@ export class Sidebar {
       (key: string) => this.translateService.instant(key),
       isAuth,
       undefined,
-      onItemSelect,
+      () => this.closeDrawerForNavigation(),
       (path) => this.isRouteActive(path),
-      untracked(() => this.expandedItemIds()),
+      this.expandedItemIds(),
       (id) => this.toggleExpandItem(id),
       {
         orchardId,
@@ -380,16 +403,12 @@ export class Sidebar {
   /**
    * Desktop navigation menu items, incorporating contextual orchard management items for OrchardOwner.
    */
-  public readonly desktopMenuItems = computed<AppNavMenuItem[]>(() =>
-    this.getMenuItems('desktop', () => this.requestCloseDrawer()),
-  );
+  public readonly desktopMenuItems = computed<AppNavMenuItem[]>(() => this.getMenuItems('desktop'));
 
   /**
    * Mobile navigation menu items, incorporating contextual orchard management items with automatic drawer closing.
    */
-  public readonly mobileMenuItems = computed<AppNavMenuItem[]>(() =>
-    this.getMenuItems('mobile', () => this.requestCloseDrawer()),
-  );
+  public readonly mobileMenuItems = computed<AppNavMenuItem[]>(() => this.getMenuItems('mobile'));
 
   /**
    * Adapts navigation menu items for PrimeNG PanelMenu.
@@ -399,33 +418,57 @@ export class Sidebar {
    * All items (root, child, nested) have their targetRoute populated recursively.
    *
    * @param {AppNavMenuItem[]} items - Input menu items to adapt.
-   * @returns {AppNavMenuItem[]} Adapted items preventing duplicate native link rendering.
+   * @param previous - Items already mounted by PrimeNG and tracked by object identity.
+   * @param isRoot - Whether these items are rendered as PanelMenu headers.
+   * @returns Adapted items that retain DOM identity across route changes.
    */
-  private adaptItemsForPanelMenu(items: AppNavMenuItem[]): AppNavMenuItem[] {
-    const adapt = (item: AppNavMenuItem, isRoot: boolean): AppNavMenuItem => ({
-      ...item,
-      targetRoute: item.targetRoute || item.routerLink,
-      routerLink: isRoot ? undefined : item.routerLink,
-      isChild: !isRoot,
-      expanded: item.items?.length ? item.expanded : false,
-      items: item.items?.map((c) => adapt(c, false)),
+  private adaptItemsForPanelMenu(
+    items: AppNavMenuItem[],
+    previous: AppNavMenuItem[] = [],
+    isRoot = true,
+  ): AppNavMenuItem[] {
+    const previousById = new Map(previous.map((item) => [item.id, item]));
+    let changed = previous.length !== items.length;
+    const adapted = items.map((item, index) => {
+      const existing = previousById.get(item.id);
+      const children =
+        item.items && this.adaptItemsForPanelMenu(item.items, existing?.items, false);
+      const expanded = item.items?.length ? item.expanded : false;
+      changed ||=
+        existing !== previous[index] ||
+        !existing ||
+        existing.label !== item.label ||
+        existing.expanded !== expanded ||
+        existing.items !== children;
+
+      // The nested list caches processed items until its input array changes. Preserve that array
+      // on route-only updates so PrimeNG retains its rows and the browser retains focus and scroll.
+      return Object.assign(existing ?? {}, item, {
+        targetRoute: item.targetRoute || item.routerLink,
+        routerLink: isRoot ? undefined : item.routerLink,
+        isChild: !isRoot,
+        expanded,
+        items: children,
+      });
     });
-    return items.map((item) => adapt(item, true));
+    return isRoot || changed ? adapted : previous;
   }
 
   /**
    * Desktop menu items specifically adapted for PrimeNG PanelMenu model binding.
    */
-  public readonly panelDesktopMenuItems = computed<AppNavMenuItem[]>(() =>
-    this.adaptItemsForPanelMenu(this.desktopMenuItems()),
-  );
+  public readonly panelDesktopMenuItems = linkedSignal<AppNavMenuItem[], AppNavMenuItem[]>({
+    source: this.desktopMenuItems,
+    computation: (items, previous) => this.adaptItemsForPanelMenu(items, previous?.value),
+  }).asReadonly();
 
   /**
    * Mobile menu items specifically adapted for PrimeNG PanelMenu model binding.
    */
-  public readonly panelMobileMenuItems = computed<AppNavMenuItem[]>(() =>
-    this.adaptItemsForPanelMenu(this.mobileMenuItems()),
-  );
+  public readonly panelMobileMenuItems = linkedSignal<AppNavMenuItem[], AppNavMenuItem[]>({
+    source: this.mobileMenuItems,
+    computation: (items, previous) => this.adaptItemsForPanelMenu(items, previous?.value),
+  }).asReadonly();
 
   /**
    * Primary menu items signal maintaining compatibility with consumers and unit tests.
@@ -438,6 +481,14 @@ export class Sidebar {
   public readonly contextualOrchardItems = computed<AppNavMenuItem | undefined>(() =>
     this.desktopMenuItems().find((item) => item.id === 'orchardManagement'),
   );
+
+  /**
+   * Tracks the clipped label of the hovered row so it can supply the tooltip content.
+   * @param label - The element that renders the single-line label.
+   */
+  protected updateHoveredLabel(label: HTMLElement): void {
+    this.hoveredOverflowingLabel.set(label.scrollWidth > label.clientWidth ? label : null);
+  }
 
   /**
    * Handles user click on a navigation menu item link.
@@ -455,10 +506,37 @@ export class Sidebar {
     const isGroup = !!item?.items?.length;
     if (!isGroup) {
       event?.stopPropagation();
-      if (this.isMobileDrawerOpen()) {
-        this.requestCloseDrawer();
-      }
+      this.closeDrawerForNavigation();
     }
+  }
+
+  /**
+   * Lets Enter activate a focused child link through the browser instead of the tree's virtual focus.
+   * @param event - Key event from the link itself.
+   * @param item - The focused menu item.
+   */
+  protected onItemEnter(event: Event, item: AppNavMenuItem): void {
+    if (item.isChild && item.targetRoute && !item.items?.length) {
+      event.stopPropagation();
+    }
+  }
+
+  /**
+   * Indicates whether a rendered item links to the current route.
+   * @param item - Menu item rendered by the custom item template.
+   * @returns Whether the link represents the current page.
+   */
+  protected isCurrentItem(item: AppNavMenuItem): boolean {
+    return !!item.targetRoute && item.id === this.currentActiveRouteId();
+  }
+
+  /**
+   * Indicates whether a rendered group is an ancestor of the current route.
+   * @param item - Menu item rendered by the custom item template.
+   * @returns Whether the group contains the current page.
+   */
+  private isAncestorItem(item: AppNavMenuItem): boolean {
+    return !!item.id && this.ancestorRouteIds().has(item.id);
   }
 
   /**
@@ -470,9 +548,9 @@ export class Sidebar {
    */
   public getItemClass(item: AppNavMenuItem): string {
     const padding = item.isChild ? 'ps-8 pe-3.5 py-2.5' : 'px-3.5 py-2.5';
-    const state = item.isCurrentRoute
+    const state = this.isCurrentItem(item)
       ? 'bg-primary text-primary-contrast font-semibold shadow-xs'
-      : item.isAncestorActive
+      : this.isAncestorItem(item)
         ? 'bg-primary-50 text-primary dark:bg-primary-950 dark:text-primary-300 font-medium'
         : 'text-color hover:bg-surface-100 dark:hover:bg-surface-800';
     return `${ITEM_LINK_BASE} ${padding} ${state}`;
@@ -485,32 +563,12 @@ export class Sidebar {
    * @returns {string} CSS class string for the icon element.
    */
   protected getItemIconClass(item: AppNavMenuItem): string {
-    const color = item.isCurrentRoute
+    const color = this.isCurrentItem(item)
       ? '!text-primary-contrast dark:!text-inherit'
-      : item.isAncestorActive
+      : this.isAncestorItem(item)
         ? 'text-primary dark:text-primary-300'
         : 'text-surface-500 dark:text-surface-400';
     return `p-panelmenu-item-icon shrink-0 ${item.icon} ${color}`;
-  }
-
-  /**
-   * Resolves chevron icon name according to expanded state.
-   *
-   * @param {AppNavMenuItem} item - The menu item containing the submenu.
-   * @returns {string} Chevron icon identifier.
-   */
-  protected getChevronIcon(item: AppNavMenuItem): string {
-    return item.expanded ? 'chevron-down' : 'chevron-right';
-  }
-
-  /**
-   * Resolves CSS classes applied to a navigation submenu chevron icon based on expanded state.
-   *
-   * @param {AppNavMenuItem} item - The menu item containing the submenu.
-   * @returns {string} CSS class string for the submenu icon.
-   */
-  protected getSubmenuIconClass(item: AppNavMenuItem): string {
-    return `p-panelmenu-submenu-icon pi order-last ms-auto text-xs shrink-0 pi-${this.getChevronIcon(item)}`;
   }
 
   constructor() {
@@ -531,9 +589,17 @@ export class Sidebar {
     this.router.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((e) => {
       if (e instanceof NavigationEnd) {
         this.currentUrl.set(this.router.url);
-        if (this.isMobileDrawerOpen()) {
-          this.requestCloseDrawer();
-        }
+        this.closeDrawerForNavigation();
+      }
+    });
+
+    afterNextRender(() => {
+      const scrollport = this.elRef.nativeElement.querySelector<HTMLElement>(
+        'nav[data-layout-nav="desktop"]',
+      );
+      const menu = scrollport?.querySelector<HTMLElement>('p-panelmenu');
+      if (scrollport && menu) {
+        this.destroyRef.onDestroy(observeSidebarScrollbar(scrollport, menu));
       }
     });
 
@@ -609,6 +675,7 @@ export class Sidebar {
       this.cancelCloseCompletionObserver();
       this.drawerState = 'closed';
       this.isReopenPending = false;
+      this.stopObservingDrawerScrollbar?.();
     });
   }
 
@@ -697,10 +764,36 @@ export class Sidebar {
   public onDrawerShow(): void {
     this.drawerState = 'open';
     this.cancelCloseCompletionObserver();
-    const focusable = this.drawerHost?.nativeElement?.querySelector<HTMLElement>(
+    const host = this.drawerHost?.nativeElement;
+    const scrollport = host?.querySelector<HTMLElement>('.app-sidebar-scrollport');
+    const menu = scrollport?.querySelector<HTMLElement>('p-panelmenu');
+    if (scrollport && menu) {
+      scrollport.scrollTop = this.drawerScrollTop;
+      this.drawerScrollTop = 0;
+      this.stopObservingDrawerScrollbar?.();
+      this.stopObservingDrawerScrollbar = observeSidebarScrollbar(scrollport, menu);
+    }
+    const focusable = host?.querySelector<HTMLElement>(
       'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
     );
-    if (focusable?.isConnected) focusable.focus();
+    if (focusable?.isConnected) focusable.focus({ preventScroll: true });
+  }
+
+  /**
+   * Saves the open drawer's scroll position before dismissing it for navigation.
+   */
+  private closeDrawerForNavigation(): void {
+    if (
+      !this.isMobileDrawerOpen() ||
+      this.drawerState === 'closing' ||
+      this.drawerState === 'closed'
+    ) {
+      return;
+    }
+    const scrollport =
+      this.drawerHost?.nativeElement.querySelector<HTMLElement>('.app-sidebar-scrollport');
+    this.drawerScrollTop = scrollport?.scrollTop ?? 0;
+    this.requestCloseDrawer();
   }
 
   /**
@@ -758,6 +851,8 @@ export class Sidebar {
       this.lastCompletedGeneration !== gen
     ) {
       this.lastCompletedGeneration = gen;
+      this.stopObservingDrawerScrollbar?.();
+      this.stopObservingDrawerScrollbar = undefined;
       if (this.isReopenPending || this.isMobileDrawerOpen()) {
         this.isReopenPending = false;
         this.drawerState = 'open';

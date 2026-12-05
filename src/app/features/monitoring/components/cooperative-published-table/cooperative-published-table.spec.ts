@@ -32,7 +32,6 @@ describe('CooperativePublishedTable', () => {
   const mockUnpublished: UnpublishedOrchardSummaryDto = {
     orchardId: 'orchard-2',
     orchardName: 'Sunny Hill Orchard',
-    orchardCode: 'ORC-002',
   };
 
   beforeEach(async () => {
@@ -62,7 +61,7 @@ describe('CooperativePublishedTable', () => {
     expect(compiled.textContent).toContain('Durian Season 2026');
     expect(compiled.textContent).toContain('25.000');
     expect(compiled.textContent).toContain('Sunny Hill Orchard');
-    expect(compiled.textContent).toContain('ORC-002');
+    expect(compiled.textContent).not.toContain('ORC-002');
   });
 
   it('emits selectSummary when View Details is clicked', () => {

@@ -48,14 +48,14 @@
     <div class="border-b border-surface p-5 sm:p-6">
       <form (ngSubmit)="filter()" class="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div class="flex min-w-0 flex-col gap-2 lg:col-span-2">
-          <label for="orchard-search">{{ 'Search code or name' | translate }}</label>
+          <label for="orchard-search">{{ 'Search by name' | translate }}</label>
           <input
             pInputText
             id="orchard-search"
             [formControl]="search"
             maxlength="100"
             class="w-full"
-            [placeholder]="'Type a code or name…' | translate"
+            [placeholder]="'Type a name…' | translate"
             [invalid]="search.invalid && (search.touched || search.dirty)"
             [attr.aria-invalid]="search.invalid && (search.touched || search.dirty)"
             [attr.aria-describedby]="
@@ -117,7 +117,6 @@
     <app-table
       [data]="rows()"
       [columns]="[
-        { kind: 'custom', key: 'code', name: ('Orchard code' | translate) },
         { kind: 'custom', key: 'identity', name: ('Orchard name' | translate) },
         {
           kind: 'data',
@@ -142,12 +141,6 @@
         (loadFailed() ? 'The list could not be loaded.' : 'No records found.') | translate
       "
     >
-      <ng-template appTableCell="code" [appTableCellType]="rows()" let-row
-        ><span
-          class="inline-flex rounded-md bg-emphasis px-2 py-1 font-mono text-xs font-medium tracking-wide"
-          >{{ row.orchardCode }}</span
-        ></ng-template
-      >
       <ng-template appTableCell="identity" [appTableCellType]="rows()" let-row
         ><div class="flex min-w-48 items-center gap-3 py-2">
           <span

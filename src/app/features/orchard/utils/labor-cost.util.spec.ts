@@ -34,7 +34,6 @@ function makeTask(overrides: Partial<ExecutedCareTaskDto> = {}): ExecutedCareTas
     executionMethod: 'Personal',
     plantId: null,
     plantPositionCode: null,
-    rowCode: null,
     rowId: null,
     rowName: null,
     status: 'Completed',
@@ -45,7 +44,6 @@ function makeTask(overrides: Partial<ExecutedCareTaskDto> = {}): ExecutedCareTas
     totalLaborCost: null,
     verifiedAt: null,
     workerCount: 0,
-    zoneCode: 'Z01',
     zoneId: 'zone-1',
     zoneName: 'Vùng A',
     ...overrides,
@@ -186,97 +184,103 @@ describe('labor-cost.util', () => {
   });
 
   it('targetLabel builds the zone label', () => {
-    const task = makeTask({ targetScope: 'Zone', zoneCode: 'Z01', zoneName: 'Vùng A' });
+    const task = makeTask({ targetScope: 'Zone', zoneName: 'North Orchard' });
     expect(targetLabel(task)).toEqual({
-      key: 'Zone {{zoneCode}} · {{zoneName}}',
-      params: { zoneCode: 'Z01', zoneName: 'Vùng A' },
+      key: 'Zone {{zoneName}}',
+      params: { zoneName: 'North Orchard' },
     });
   });
 
+  it('targetLabel does not substitute the zone ID when its name is blank', () => {
+    const task = makeTask({ targetScope: 'Zone', zoneId: 'zone-1', zoneName: '   ' });
+    expect(targetLabel(task)).toEqual({ key: 'Zone {{zoneName}}', params: { zoneName: '—' } });
+  });
+
   it('targetLabel builds row, plant and specific plant labels with and without a row', () => {
-    const rowTask = makeTask({ targetScope: 'Row', rowCode: 'R01', zoneCode: 'Z01' });
+    const rowTask = makeTask({
+      targetScope: 'Row',
+      rowName: 'East Row',
+      zoneName: 'North Orchard',
+    });
     expect(targetLabel(rowTask)).toEqual({
-      key: 'Row {{rowCode}} · Zone {{zoneCode}}',
-      params: { rowCode: 'R01', zoneCode: 'Z01' },
+      key: 'Row {{rowName}} · Zone {{zoneName}}',
+      params: { rowName: 'East Row', zoneName: 'North Orchard' },
     });
 
     const plantWithRow = makeTask({
       targetScope: 'Plant',
       plantPositionCode: 15,
-      rowCode: 'R01',
-      zoneCode: 'Z01',
+      rowName: 'East Row',
+      zoneName: 'North Orchard',
     });
     expect(targetLabel(plantWithRow)).toEqual({
-      key: 'Plant at position {{position}} · Row {{rowCode}}',
-      params: { position: 15, rowCode: 'R01' },
+      key: 'Plant at position {{position}} · Row {{rowName}}',
+      params: { position: 15, rowName: 'East Row' },
     });
 
     const plantWithoutRow = makeTask({
       targetScope: 'Plant',
       plantPositionCode: 15,
-      rowCode: null,
-      zoneCode: 'Z01',
+      rowName: null,
+      zoneName: 'North Orchard',
     });
     expect(targetLabel(plantWithoutRow)).toEqual({
-      key: 'Plant at position {{position}} · Zone {{zoneCode}}',
-      params: { position: 15, zoneCode: 'Z01' },
+      key: 'Plant at position {{position}} · Zone {{zoneName}}',
+      params: { position: 15, zoneName: 'North Orchard' },
     });
 
     const specificWithRow = makeTask({
       targetScope: 'SpecificPlants',
       targetPlantCount: 10,
-      rowCode: 'R01',
-      zoneCode: 'Z01',
+      rowName: 'East Row',
+      zoneName: 'North Orchard',
     });
     expect(targetLabel(specificWithRow)).toEqual({
-      key: '{{count}} plants · Zone {{zoneCode}} · Row {{rowCode}}',
-      params: { count: 10, zoneCode: 'Z01', rowCode: 'R01' },
+      key: '{{count}} plants · Zone {{zoneName}} · Row {{rowName}}',
+      params: { count: 10, zoneName: 'North Orchard', rowName: 'East Row' },
     });
 
     const specificWithoutRow = makeTask({
       targetScope: 'SpecificPlants',
       targetPlantCount: 10,
-      rowCode: null,
-      zoneCode: 'Z01',
+      rowName: null,
+      zoneName: 'North Orchard',
     });
     expect(targetLabel(specificWithoutRow)).toEqual({
-      key: '{{count}} plants · Zone {{zoneCode}}',
-      params: { count: 10, zoneCode: 'Z01' },
+      key: '{{count}} plants · Zone {{zoneName}}',
+      params: { count: 10, zoneName: 'North Orchard' },
     });
   });
 
   it('targetLabel falls back to the zone label when scope data is missing', () => {
     const rowMissing = makeTask({
       targetScope: 'Row',
-      rowCode: null,
-      zoneCode: 'Z01',
-      zoneName: 'Vùng A',
+      rowName: null,
+      zoneName: 'North Orchard',
     });
     expect(targetLabel(rowMissing)).toEqual({
-      key: 'Zone {{zoneCode}} · {{zoneName}}',
-      params: { zoneCode: 'Z01', zoneName: 'Vùng A' },
+      key: 'Zone {{zoneName}}',
+      params: { zoneName: 'North Orchard' },
     });
 
     const plantMissing = makeTask({
       targetScope: 'Plant',
       plantPositionCode: null,
-      zoneCode: 'Z01',
-      zoneName: 'Vùng A',
+      zoneName: 'North Orchard',
     });
     expect(targetLabel(plantMissing)).toEqual({
-      key: 'Zone {{zoneCode}} · {{zoneName}}',
-      params: { zoneCode: 'Z01', zoneName: 'Vùng A' },
+      key: 'Zone {{zoneName}}',
+      params: { zoneName: 'North Orchard' },
     });
 
     const specificMissing = makeTask({
       targetScope: 'SpecificPlants',
       targetPlantCount: null,
-      zoneCode: 'Z01',
-      zoneName: 'Vùng A',
+      zoneName: 'North Orchard',
     });
     expect(targetLabel(specificMissing)).toEqual({
-      key: 'Zone {{zoneCode}} · {{zoneName}}',
-      params: { zoneCode: 'Z01', zoneName: 'Vùng A' },
+      key: 'Zone {{zoneName}}',
+      params: { zoneName: 'North Orchard' },
     });
   });
 

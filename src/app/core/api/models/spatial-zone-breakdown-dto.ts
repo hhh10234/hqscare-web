@@ -9,7 +9,6 @@ export interface SpatialZoneBreakdownDto {
   occupiedPositions: number;
   rowCount: number;
   totalPositions: number;
-  zoneCode: string;
   zoneId: string;
   zoneName: string;
 }

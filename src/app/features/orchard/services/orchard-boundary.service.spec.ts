@@ -277,5 +277,37 @@ describe('OrchardBoundaryService', () => {
       expect(service.currentOrchardId()).toBe(orchardIdB);
       expect(service.saveState()).toBe('IDLE_PRISTINE');
     });
+
+    it('should relocate orchard boundary cleanly and update boundary signal + rowVersion', async () => {
+      const relocatedPromise = service.relocateOrchard(
+        orchardIdA,
+        { longitude: 106.8, latitude: 10.9 },
+        'AAAAAAAABBB=',
+      );
+
+      expect(service.saveState()).toBe('SAVING_LOCKED');
+      const req = httpTesting.expectOne(`/api/orchards/${orchardIdA}/relocate`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({
+        targetCenter: { longitude: 106.8, latitude: 10.9 },
+        boundaryRowVersion: 'AAAAAAAABBB=',
+      });
+
+      req.flush({
+        orchardId: orchardIdA,
+        boundary: { type: 'Polygon', coordinates: mockCoords },
+        boundaryRowVersion: 'RELOCATED_VER=',
+        relocatedZoneCount: 3,
+        relocatedRowCount: 9,
+        relocatedPositionCount: 45,
+        capturedPreRelocateVersionId: 'ver-pre-1',
+      });
+
+      const res = await relocatedPromise;
+      expect(res.boundaryRowVersion).toBe('RELOCATED_VER=');
+      expect(res.capturedPreRelocateVersionId).toBe('ver-pre-1');
+      expect(service.saveState()).toBe('SAVE_SUCCESS');
+      expect(service.boundary()?.rowVersion).toBe('RELOCATED_VER=');
+    });
   });
 });

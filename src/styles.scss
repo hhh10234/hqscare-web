@@ -1,8 +1,110 @@
 /**
  * Global SCSS Entry Point.
- * Global base browser resets, print styles, and global accessibility fallbacks only.
  * No Tailwind imports, no @apply, no ::ng-deep.
  */
+
+:root {
+  --app-scrollbar-size: 7px;
+}
+
+:is(#app-desktop-sidebar, #app-mobile-drawer) {
+  container-type: inline-size;
+}
+
+.app-sidebar-scrollport {
+  scrollbar-gutter: stable both-edges;
+  overflow-anchor: none;
+
+  // Classic scrollbars reserve both gutters. Overlay scrollbars need the inset in the menu itself.
+  p-panelmenu {
+    margin-inline: max(4px, calc(4px + var(--app-scrollbar-size) - (100cqi - 100%) / 2));
+  }
+}
+
+.p-tooltip {
+  max-inline-size: 50vw;
+}
+
+.p-tooltip-text {
+  // Keep the overlay's intrinsic width stable while PrimeNG positions it on-screen.
+  inline-size: max-content;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@property --app-scrollbar-opacity {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@media (forced-colors: none) {
+  :root {
+    --app-scrollbar-thumb-color: var(--p-surface-700, var(--p-text-color, CanvasText));
+    --app-scrollbar-hover-color: var(--p-surface-900, CanvasText);
+  }
+
+  :root.app-dark {
+    --app-scrollbar-thumb-color: var(--p-text-muted-color, GrayText);
+    --app-scrollbar-hover-color: var(--p-text-color, CanvasText);
+  }
+
+  :where(*) {
+    --app-scrollbar-opacity: 0;
+  }
+
+  [data-app-scrollbar-visible] {
+    --app-scrollbar-opacity: 1;
+  }
+
+  @supports selector(::-webkit-scrollbar) {
+    :where(*) {
+      // Standard sizing overrides the WebKit scrollbar parts when set to thin.
+      scrollbar-width: auto;
+    }
+
+    ::-webkit-scrollbar {
+      width: var(--app-scrollbar-size);
+      height: var(--app-scrollbar-size);
+    }
+
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      border-radius: 0;
+      background-color: color-mix(
+        in srgb,
+        var(--app-scrollbar-thumb-color) calc(var(--app-scrollbar-opacity, 0) * 100%),
+        transparent
+      );
+    }
+
+    ::-webkit-scrollbar-thumb:hover,
+    ::-webkit-scrollbar-thumb:active {
+      background-color: var(--app-scrollbar-hover-color);
+    }
+
+    ::-webkit-scrollbar-button {
+      display: none;
+    }
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    :where(*) {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(
+          in srgb,
+          var(--app-scrollbar-thumb-color) calc(var(--app-scrollbar-opacity, 0) * 100%),
+          transparent
+        )
+        transparent;
+    }
+  }
+}
 
 /* Forced colors fallback for form fields (box-shadow is stripped by browsers in forced-colors mode) */
 @media (forced-colors: active) {
@@ -12,4 +114,25 @@
     outline: 2px solid Highlight;
     outline-offset: 1px;
   }
+}
+
+/* Keep PrimeNG tooltip labels horizontal instead of collapsing near narrow/overflow containers */
+.p-tooltip .p-tooltip-text {
+  width: max-content;
+  max-width: min(18rem, 85vw);
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+/* Prevent PrimeNG loading buttons from flex-shrinking due to overflow: hidden and align spinner icons */
+.p-button.p-button-loading:not(.p-button-fluid) {
+  flex-shrink: 0;
+}
+
+.p-button .p-button-loading-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  flex-shrink: 0;
 }
