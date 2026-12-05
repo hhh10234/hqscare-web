@@ -160,29 +160,41 @@
               <app-form-label id="create-zoneId-label" for="create-zoneId" [required]="true">
                 {{ 'Zone' | translate }}
               </app-form-label>
-              <p-select
-                inputId="create-zoneId"
-                ariaLabelledBy="create-zoneId-label"
-                formControlName="zoneId"
-                [options]="zoneOptions()"
-                optionValue="id"
-                optionLabel="label"
-                [filter]="true"
-                filterBy="label"
-                [showClear]="true"
-                [loading]="service.zones().loading"
-                [placeholder]="'Select a zone' | translate"
-                [fluid]="true"
-                class="w-full"
-                [invalid]="hasFieldError('zoneId')"
-                [pt]="{
-                  label: {
-                    'aria-invalid': hasFieldError('zoneId') ? 'true' : null,
-                    'aria-describedby': getDescribedBy('zoneId', 'create-zoneId-error'),
-                  },
-                }"
-                (onChange)="clearFieldError('zoneId')"
-              />
+              <div class="flex items-stretch gap-1.5">
+                <div class="flex-1 min-w-0">
+                  <p-select
+                    inputId="create-zoneId"
+                    ariaLabelledBy="create-zoneId-label"
+                    formControlName="zoneId"
+                    [options]="zoneOptions()"
+                    optionValue="id"
+                    optionLabel="label"
+                    [filter]="true"
+                    filterBy="label"
+                    [showClear]="true"
+                    [loading]="service.zones().loading"
+                    [placeholder]="'Select a zone' | translate"
+                    [fluid]="true"
+                    class="w-full"
+                    [invalid]="hasFieldError('zoneId')"
+                    [pt]="{
+                      label: {
+                        'aria-invalid': hasFieldError('zoneId') ? 'true' : null,
+                        'aria-describedby': getDescribedBy('zoneId', 'create-zoneId-error'),
+                      },
+                    }"
+                    (onChange)="clearFieldError('zoneId')"
+                  />
+                </div>
+                <app-zone-map-picker
+                  [options]="zoneOptions()"
+                  [selectedZoneId]="selectedZoneId()"
+                  [allowClear]="false"
+                  [disabled]="service.zones().loading"
+                  triggerTestId="cs-create-zone-map-btn"
+                  (zoneSelected)="onZonePickedFromMap($event)"
+                />
+              </div>
               @if (getFieldError('zoneId'); as zoneErr) {
                 <p-message
                   id="create-zoneId-error"

@@ -86,7 +86,6 @@ export class OrchardRegister implements OnInit {
   protected readonly pageLabel = 'Page {{page}} of {{total}}';
   protected readonly registry = ROUTES_REGISTRY;
   protected readonly fields = [
-    { key: 'orchardCode', label: 'Orchard code' },
     { key: 'orchardName', label: 'Orchard name' },
     { key: 'address', label: 'Address' },
     { key: 'approximateArea', label: 'Area (m²)' },
@@ -128,7 +127,7 @@ export class OrchardRegister implements OnInit {
       if (!this.destroy.destroyed)
         this.error.set(
           featureError(error, {
-            [API_ERROR_CODES.MemberOrchard_CodeAlreadyExists]: 'orchardCode',
+            [API_ERROR_CODES.MemberOrchard_NameAlreadyExists]: 'orchardName',
             [API_ERROR_CODES.MemberOrchard_TargetOwnerId_Required]: 'targetOwnerId',
             [API_ERROR_CODES.MemberOrchard_OwnerInactive]: 'targetOwnerId',
             [API_ERROR_CODES.MemberOrchard_OwnerAlreadyAssigned]: 'targetOwnerId',

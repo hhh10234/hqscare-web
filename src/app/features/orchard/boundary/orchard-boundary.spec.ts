@@ -57,7 +57,6 @@ describe('OrchardBoundaryComponent', () => {
   const mockContextState = signal<OrchardContextState>('READY');
   const mockContextData = signal<OrchardContextData | null>({
     orchardId: validOrchardId,
-    orchardCode: 'ORCH-01',
     orchardName: 'Green Valley Orchard',
     hasBoundary: true,
   });
@@ -125,14 +124,12 @@ describe('OrchardBoundaryComponent', () => {
       mockContextState.set('READY');
       mockContextData.set({
         orchardId: routeParam,
-        orchardCode: 'ORCH-01',
         orchardName: 'Green Valley Orchard',
         hasBoundary: true,
       });
       mockContextErrorCode.set(null);
       mockContextService.ensureInitialized.mockResolvedValue({
         orchardId: routeParam,
-        orchardCode: 'ORCH-01',
         orchardName: 'Green Valley Orchard',
         hasBoundary: true,
       });
@@ -235,13 +232,11 @@ describe('OrchardBoundaryComponent', () => {
     mockContextState.set('READY');
     mockContextData.set({
       orchardId: validOrchardId,
-      orchardCode: 'ORCH-01',
       orchardName: 'Green Valley Orchard',
       hasBoundary: true,
     });
     mockContextService.retry.mockResolvedValue({
       orchardId: validOrchardId,
-      orchardCode: 'ORCH-01',
       orchardName: 'Green Valley Orchard',
       hasBoundary: true,
     });
@@ -831,7 +826,7 @@ describe('OrchardBoundaryComponent', () => {
       expect(headerSlot.textContent).toContain('Đã cấu hình');
     });
 
-    it('should display No Boundary banner and Not Configured tag when isConfigured is false', async () => {
+    it('should display map drawing instructions and the Not Configured tag when the boundary is empty', async () => {
       await setupTestBed(validOrchardId);
       vi.spyOn(boundaryService, 'loadBoundary').mockResolvedValue({
         coordinates: [],
@@ -845,6 +840,9 @@ describe('OrchardBoundaryComponent', () => {
       const noBoundaryBanner = fixture.nativeElement.querySelector('p-message[severity="info"]');
       expect(noBoundaryBanner).toBeTruthy();
       expect(noBoundaryBanner.textContent).toContain('Vườn chưa cấu hình ranh giới');
+      expect(noBoundaryBanner.textContent).toContain(
+        'Trong chế độ vẽ, nhấp hoặc chạm vào bản đồ để đặt ít nhất ba đỉnh, rồi chọn lại đỉnh đầu tiên để khép kín ranh giới.',
+      );
 
       const headerSlot = fixture.nativeElement.querySelector('[editor-header]');
       expect(headerSlot.textContent).toContain('Chưa cấu hình');

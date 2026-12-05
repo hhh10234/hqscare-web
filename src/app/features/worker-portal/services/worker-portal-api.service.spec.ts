@@ -406,7 +406,7 @@ describe('WorkerPortalApiService', () => {
         target: {
           scope: 'Orchard',
           zoneName: null,
-          rowCode: null,
+          rowName: null,
           plantCode: null,
           targetZoneId: null,
           targetRowId: null,

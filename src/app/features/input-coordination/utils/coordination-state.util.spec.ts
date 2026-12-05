@@ -25,7 +25,6 @@ const campaign: CampaignDetailDto = {
 const orchard: OrchardMapDto = {
   orchardId: 'o',
   orchardName: 'Orchard',
-  orchardCode: 'V1',
   status: 'Active',
   hasBoundary: false,
   boundary: null,

@@ -21,7 +21,6 @@ export interface PlantDetailDto {
   statusEffectiveDate: string;
   statusHistory: Array<PlantStatusHistoryItemDto>;
   statusReason: (string | null);
-  varietyCode: string;
   varietyId: string;
   varietyName: string;
 }

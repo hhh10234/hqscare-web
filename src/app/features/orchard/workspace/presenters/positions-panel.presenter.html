@@ -27,6 +27,7 @@
         <div class="flex items-center gap-1.5">
           <p-select
             inputId="positions-zone-select"
+            name="positionsZoneId"
             ariaLabelledBy="positions-zone-select-label"
             [options]="zoneOptions()"
             [ngModel]="selectedZoneId()"
@@ -68,6 +69,7 @@
         <div class="flex items-center gap-1.5">
           <p-select
             inputId="positions-row-select"
+            name="positionsRowId"
             ariaLabelledBy="positions-row-select-label"
             [options]="rowOptions()"
             [ngModel]="selectedRowId()"
@@ -162,6 +164,33 @@
         </div>
       </div>
 
+      @if (coord.positions().length > 0) {
+        <div class="flex items-center justify-end">
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            [outlined]="true"
+            size="small"
+            icon="pi pi-trash"
+            [label]="'Clear All Positions' | translate"
+            [attr.aria-label]="'Clear All Positions' | translate"
+            [pTooltip]="
+              plantedCount() > 0
+                ? ('Cannot clear row positions while active plants exist.' | translate)
+                : ('Clear all empty/historical positions in this row' | translate)
+            "
+            tooltipPosition="top"
+            appendTo="body"
+            [disabled]="
+              plantedCount() > 0 || !activeRowVersion() || coord.isSaving() || isAdmissionLocked()
+            "
+            (click)="onRequestClearRow()"
+            data-testid="positions-clear-row-btn"
+          ></button>
+        </div>
+      }
+
       @if (coord.positions().length === 0) {
         <p-message severity="info" size="small" class="w-full">
           {{ 'No plant positions configured on this row yet.' | translate }}
@@ -253,6 +282,26 @@
                   (click)="onOpenHistory(pos.id)"
                   [attr.data-testid]="'position-history-btn-' + pos.id"
                 ></button>
+                <button
+                  pButton
+                  type="button"
+                  [text]="true"
+                  severity="danger"
+                  size="small"
+                  icon="pi pi-trash"
+                  class="min-w-9 min-h-9 !p-0 flex items-center justify-center"
+                  [pTooltip]="positionDeleteTooltip(pos)"
+                  tooltipPosition="top"
+                  appendTo="body"
+                  [attr.aria-label]="
+                    'Delete position #{{code}}' | translate: { code: pos.positionCode }
+                  "
+                  [disabled]="
+                    pos.hasPlant || !pos.rowVersion || coord.isSaving() || isAdmissionLocked()
+                  "
+                  (click)="onRequestDeletePosition(pos.id)"
+                  [attr.data-testid]="'position-delete-btn-' + pos.id"
+                ></button>
               </div>
             </li>
           }
@@ -284,6 +333,7 @@
           {{ 'Configuration Mode' | translate }}
         </span>
         <p-selectbutton
+          name="positionsConfigureMode"
           ariaLabelledBy="positions-configure-mode-label"
           [options]="configureModeOptions()"
           [ngModel]="coord.configureMode()"
@@ -313,6 +363,7 @@
         </label>
         <p-inputnumber
           inputId="positions-configure-count"
+          name="positionsConfigureCount"
           [ngModel]="coord.configureCount()"
           (ngModelChange)="onConfigureCountChange($event)"
           [min]="1"
@@ -408,6 +459,8 @@
       </button>
       @if (positionSwitchOptions().length > 0) {
         <p-select
+          inputId="positions-coord-target-select-input"
+          name="positionCoordTarget"
           [options]="positionSwitchOptions()"
           optionLabel="label"
           optionValue="id"
@@ -438,6 +491,7 @@
           <p-checkbox
             [binary]="true"
             inputId="position-snap-to-row"
+            name="positionsSnapToRow"
             [ngModel]="coord.snapToRow()"
             (ngModelChange)="onSnapToRowChange($event)"
             [disabled]="coord.isSaving()"
@@ -460,6 +514,7 @@
           </div>
           <input
             id="position-along-row-slider"
+            name="positionsAlongRowSlider"
             type="range"
             class="w-full accent-primary cursor-pointer"
             [min]="0"
@@ -475,6 +530,7 @@
           </label>
           <p-inputnumber
             inputId="position-along-row-input"
+            name="positionsAlongRowMeters"
             [ngModel]="proj.distanceAlongMeters"
             (ngModelChange)="onAlongRowDistanceInput($event)"
             [min]="0"
@@ -529,6 +585,7 @@
         </label>
         <p-inputnumber
           inputId="position-coord-lon"
+          name="positionsCoordLon"
           [ngModel]="coord.draftLongitude()"
           (ngModelChange)="coord.updateDraftLongitude($event)"
           [min]="-180"
@@ -553,6 +610,7 @@
         </label>
         <p-inputnumber
           inputId="position-coord-lat"
+          name="positionsCoordLat"
           [ngModel]="coord.draftLatitude()"
           (ngModelChange)="coord.updateDraftLatitude($event)"
           [min]="-90"
@@ -642,6 +700,7 @@
             {{ 'Registration Mode' | translate }}
           </span>
           <p-selectbutton
+            name="positionsRegisterMode"
             ariaLabelledBy="positions-register-mode-label"
             [options]="registerModeOptions()"
             [ngModel]="coord.registerModeSignal()"
@@ -704,6 +763,7 @@
                   <span class="flex items-center gap-2">
                     <p-checkbox
                       [inputId]="'register-pos-cb-' + pos.id"
+                      [name]="'registerPos_' + pos.id"
                       [binary]="true"
                       [ngModel]="isPositionChecked(pos.id)"
                       [ngModelOptions]="{ standalone: true }"
@@ -749,6 +809,7 @@
           </span>
           <p-select
             inputId="positions-reg-variety"
+            name="positionsRegVarietyId"
             ariaLabelledBy="positions-reg-variety-label"
             formControlName="varietyId"
             [options]="varietyOptions()"
@@ -756,6 +817,7 @@
             optionValue="id"
             [filter]="true"
             filterBy="label"
+            [pt]="registerVarietySelectPt"
             [placeholder]="'Select variety' | translate"
             [loading]="coord.varietiesState().loading"
             appendTo="body"
@@ -836,6 +898,7 @@
           </span>
           <p-select
             inputId="positions-reg-initial-status"
+            name="positionsRegInitialStatus"
             ariaLabelledBy="positions-reg-initial-status-label"
             [options]="initialStatusOptions()"
             [ngModel]="coord.registerInitialStatusSignal()"
@@ -1027,17 +1090,42 @@
         class="rounded border border-surface bg-surface-50 dark:bg-surface-800 p-2.5 flex flex-col gap-1 text-xs"
       >
         <div class="flex items-center justify-between gap-2">
-          <span class="font-semibold text-sm text-color">
-            #{{ current.location.positionCode }}
-          </span>
-          <span class="text-muted-color">
-            {{ 'Total records: {{count}}' | translate: { count: current.plantCount } }}
-          </span>
+          <div class="flex items-center gap-2">
+            <span class="font-semibold text-sm text-color">
+              #{{ current.location.positionCode }}
+            </span>
+            @if (current.isPositionDeleted) {
+              <p-tag
+                severity="danger"
+                size="small"
+                [value]="'Deleted Position' | translate"
+                data-testid="positions-history-deleted-tag"
+              />
+            }
+          </div>
+          <span
+            class="text-muted-color"
+            [textContent]="'Total records: {{count}}' | translate: { count: current.plantCount }"
+          ></span>
         </div>
         <span class="text-muted-color">
           {{ current.location.zoneName }} · {{ current.location.rowName }}
         </span>
       </div>
+
+      @if (current.isPositionDeleted) {
+        <p-message
+          severity="warn"
+          size="small"
+          class="w-full"
+          data-testid="positions-history-deleted-banner"
+        >
+          {{
+            'This position has been deleted from the current orchard map. Historical plant records remain read-only for traceability.'
+              | translate
+          }}
+        </p-message>
+      }
 
       @if (branch.kind === 'emptyPosition') {
         <p-message severity="info" size="small" class="w-full">
@@ -1111,6 +1199,7 @@
             </span>
             <p-select
               inputId="positions-replace-variety"
+              name="positionsReplaceVarietyId"
               ariaLabelledBy="positions-replace-variety-label"
               formControlName="varietyId"
               [options]="varietyOptions()"
@@ -1118,6 +1207,7 @@
               optionValue="id"
               [filter]="true"
               filterBy="label"
+              [pt]="replaceVarietySelectPt"
               [placeholder]="'Select variety' | translate"
               [loading]="coord.varietiesState().loading"
               appendTo="body"
@@ -1265,6 +1355,8 @@
     [modal]="true"
     [draggable]="false"
     [closable]="!coord.isSaving()"
+    appendTo="body"
+    [style]="{ width: '92vw', maxWidth: '32rem' }"
     [header]="'Some selected positions already have plants' | translate"
     class="w-full max-w-lg"
   >
@@ -1307,6 +1399,119 @@
     }
   </p-dialog>
 
+  <!-- Delete Individual Plant Position Confirmation Dialog -->
+  <p-dialog
+    [visible]="coord.deletePositionDialogVisible()"
+    (visibleChange)="onDeletePositionDialogVisibleChange($event)"
+    [modal]="true"
+    [draggable]="false"
+    [closable]="!coord.isSaving()"
+    appendTo="body"
+    [style]="{ width: '92vw', maxWidth: '30rem' }"
+    [header]="'Delete Plant Position' | translate"
+    data-testid="positions-delete-dialog"
+  >
+    @if (coord.deletePositionDialogVisible() && coord.pendingDeletePosition(); as targetPos) {
+      <div class="flex flex-col gap-3 pt-1 text-sm">
+        <p class="m-0 text-color leading-normal">
+          {{
+            'Confirm removing plant position from the current planting row. If the position never had a plant, it will be permanently deleted; if it has ended plant history, it will be archived off the map while preserving history.'
+              | translate
+          }}
+        </p>
+        <div
+          class="rounded border border-surface bg-surface-50 dark:bg-surface-800 p-2.5 text-xs flex items-center justify-between"
+        >
+          <span class="text-muted-color">{{ 'Position' | translate }}:</span>
+          <span class="font-semibold text-color">#{{ targetPos.positionCode }}</span>
+        </div>
+        @if (coord.deletePositionError(); as dErr) {
+          <p-message severity="error" size="small" role="alert" class="w-full">
+            {{ dErr | translate }}
+          </p-message>
+        }
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Cancel' | translate"
+            [attr.aria-label]="'Cancel' | translate"
+            [disabled]="coord.isSaving()"
+            (click)="coord.cancelDeletePosition()"
+            data-testid="positions-delete-cancel-btn"
+          ></button>
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            [label]="'Delete Position' | translate"
+            [attr.aria-label]="'Delete Position' | translate"
+            [loading]="coord.isSaving()"
+            [disabled]="coord.isSaving()"
+            (click)="onConfirmDeletePosition()"
+            data-testid="positions-delete-confirm-btn"
+          ></button>
+        </div>
+      </div>
+    }
+  </p-dialog>
+
+  <!-- Clear All Row Positions Confirmation Dialog -->
+  <p-dialog
+    [visible]="coord.clearRowDialogVisible()"
+    (visibleChange)="onClearRowDialogVisibleChange($event)"
+    [modal]="true"
+    [draggable]="false"
+    [closable]="!coord.isSaving()"
+    appendTo="body"
+    [style]="{ width: '92vw', maxWidth: '30rem' }"
+    [header]="'Clear Row Plant Positions' | translate"
+    data-testid="positions-clear-row-dialog"
+  >
+    @if (coord.clearRowDialogVisible()) {
+      <div class="flex flex-col gap-3 pt-1 text-sm">
+        <p
+          class="m-0 text-color leading-normal"
+          [textContent]="
+            'Remove all {{count}} plant position(s) from this planting row? Positions without plant history are permanently removed, and positions with ended history are preserved in archives.'
+              | translate: { count: coord.positions().length }
+          "
+        ></p>
+        @if (coord.clearRowError(); as cRowErr) {
+          <p-message severity="error" size="small" role="alert" class="w-full">
+            {{ cRowErr | translate }}
+          </p-message>
+        }
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Cancel' | translate"
+            [attr.aria-label]="'Cancel' | translate"
+            [disabled]="coord.isSaving()"
+            (click)="coord.cancelClearRowPositions()"
+            data-testid="positions-clear-row-cancel-btn"
+          ></button>
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            [label]="'Clear All Positions' | translate"
+            [attr.aria-label]="'Clear All Positions' | translate"
+            [loading]="coord.isSaving()"
+            [disabled]="coord.isSaving() || !activeRowVersion()"
+            (click)="onConfirmClearRow()"
+            data-testid="positions-clear-row-confirm-btn"
+          ></button>
+        </div>
+      </div>
+    }
+  </p-dialog>
+
   <!-- Projected Footer Actions Template (`[editor-footer]`) -->
   <ng-template #actionsTemplate>
     @let actionCoord = coordinator();
@@ -1328,7 +1533,7 @@
         [attr.aria-label]="'Cancel' | translate"
         [disabled]="actionCoord.isSaving()"
         (click)="onCancel()"
-        class="mr-auto shrink-0 whitespace-nowrap"
+        class="shrink-0 whitespace-nowrap"
         data-testid="positions-cancel-btn"
       ></button>
     }
@@ -1374,7 +1579,7 @@
         [loading]="actionCoord.isPreviewLoading()"
         [disabled]="!actionCoord.canRunPreview() || isAdmissionLocked()"
         (click)="actionCoord.runPreview()"
-        class="shrink-0 whitespace-nowrap"
+        class="min-w-[10.5rem] justify-center shrink-0 whitespace-nowrap"
         data-testid="positions-preview-btn"
       ></button>
       <button
@@ -1437,7 +1642,7 @@
           class="shrink-0 whitespace-nowrap"
           data-testid="positions-submit-replace-btn"
         ></button>
-      } @else if (actionCoord.history()) {
+      } @else if (actionCoord.history() && !actionCoord.isHistoryPositionDeleted()) {
         <button
           pButton
           type="button"

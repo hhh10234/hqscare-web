@@ -9,6 +9,8 @@ import {
 } from '@angular/forms';
 import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
+import { ClearRowPositionsResponseDto } from '@api/models/clear-row-positions-response-dto';
+import { DeletePlantPositionResponseDto } from '@api/models/delete-plant-position-response-dto';
 import { PlantDetailDto } from '@api/models/plant-detail-dto';
 import { PlantLifecycleStatus } from '@api/models/plant-lifecycle-status';
 import { PlantPositionHistoryDto } from '@api/models/plant-position-history-dto';
@@ -17,6 +19,7 @@ import { PlantPositionPreviewResponse } from '@api/models/plant-position-preview
 import { RegisterPlantsRegistrationMode } from '@api/models/register-plants-registration-mode';
 import { RegisterPlantsResponseDto } from '@api/models/register-plants-response-dto';
 import { AuthService } from '@core/auth/auth.service';
+import { TRACE_ID_SUFFIX_TEMPLATE } from '@core/http/constants/http-error.constants';
 import {
   compareCalendarDates,
   formatLocalDate,
@@ -339,6 +342,17 @@ export class OrchardPositionCoordinator {
   public readonly replaceUnmappedErrors = signal<readonly string[]>([]);
   public readonly openTasksDialogVisible = signal<boolean>(false);
   public readonly openTasksConfirmation = signal<PlantOpenTasksConfirmation | null>(null);
+
+  // Hybrid Position Deletion & Clear Row State
+  public readonly deletePositionDialogVisible = signal<boolean>(false);
+  public readonly pendingDeletePosition = signal<PlantPositionListItemDto | null>(null);
+  public readonly deletePositionError = signal<string | null>(null);
+  public readonly clearRowDialogVisible = signal<boolean>(false);
+  public readonly clearRowError = signal<string | null>(null);
+
+  public readonly isHistoryPositionDeleted = computed<boolean>(
+    () => this.history()?.isPositionDeleted === true,
+  );
 
   public readonly replaceBranch = computed<PlantReplaceBranch>(() =>
     resolvePositionReplaceBranch(this.history(), this.activePlantDetail()),
@@ -783,10 +797,12 @@ export class OrchardPositionCoordinator {
       if (res.error.kind === 'layoutStale' || res.error.kind === 'conflict') {
         this.previewResponse.set(null);
         this.applyConfigureFailure(res.error);
+        this.notifyPositionFailureToast(res.error);
         await this.reloadPositions();
         return;
       }
       this.applyConfigureFailure(res.error);
+      this.notifyPositionFailureToast(res.error);
       return;
     }
 
@@ -941,6 +957,7 @@ export class OrchardPositionCoordinator {
       this.coordTraceId.set(res.error.traceId ?? null);
       this.coordFieldErrors.set(res.error.fieldErrors);
       this.coordUnmappedErrors.set(res.error.unmappedErrors);
+      this.notifyPositionFailureToast(res.error);
       if (res.error.kind === 'conflict') {
         await this.reloadPositions();
         const refreshed = this.positions().find((p) => p.id === pos.id);
@@ -1214,6 +1231,7 @@ export class OrchardPositionCoordinator {
         ]);
         this.registerErrorKey.set(result.error.messageKey);
         this.registerTraceId.set(result.error.traceId ?? null);
+        this.notifyPlantFailureToast(result.error);
         return;
       }
 
@@ -1225,6 +1243,7 @@ export class OrchardPositionCoordinator {
         this.occupiedConfirmation.set(null);
         this.registerErrorKey.set(result.error.messageKey);
         this.registerTraceId.set(result.error.traceId ?? null);
+        this.notifyPlantFailureToast(result.error);
         await this.reloadPositions();
         return;
       }
@@ -1234,6 +1253,7 @@ export class OrchardPositionCoordinator {
       this.registerUnmappedErrors.set(result.error.unmappedErrors);
       this.registerErrorKey.set(result.error.messageKey);
       this.registerTraceId.set(result.error.traceId ?? null);
+      this.notifyPlantFailureToast(result.error);
       return;
     }
 
@@ -1421,7 +1441,7 @@ export class OrchardPositionCoordinator {
    */
   public openReplaceForm(): void {
     const branch = this.replaceBranch();
-    if (branch.kind === 'emptyPosition' || this.isSaving()) {
+    if (branch.kind === 'emptyPosition' || this.isHistoryPositionDeleted() || this.isSaving()) {
       return;
     }
 
@@ -1468,6 +1488,11 @@ export class OrchardPositionCoordinator {
     this.replaceUnmappedErrors.set([]);
     this.openTasksDialogVisible.set(false);
     this.openTasksConfirmation.set(null);
+    this.deletePositionDialogVisible.set(false);
+    this.pendingDeletePosition.set(null);
+    this.deletePositionError.set(null);
+    this.clearRowDialogVisible.set(false);
+    this.clearRowError.set(null);
   }
 
   /**
@@ -1480,7 +1505,12 @@ export class OrchardPositionCoordinator {
   public async submitReplace(confirmedOpenTasksVersion: string | null = null): Promise<void> {
     const posId = this.selectedPositionId();
     const branch = this.replaceBranch();
-    if (!posId || branch.kind === 'emptyPosition' || this.isSaving()) {
+    if (
+      !posId ||
+      branch.kind === 'emptyPosition' ||
+      this.isHistoryPositionDeleted() ||
+      this.isSaving()
+    ) {
       return;
     }
     if (branch.kind === 'activePlant' && !branch.rowVersion) {
@@ -1546,6 +1576,7 @@ export class OrchardPositionCoordinator {
       this.replaceUnmappedErrors.set(err.unmappedErrors);
       this.replaceErrorKey.set(err.messageKey);
       this.replaceTraceId.set(err.traceId ?? null);
+      this.notifyPlantFailureToast(err);
 
       if (
         err.kind === 'currentPlantChanged' ||
@@ -1563,6 +1594,11 @@ export class OrchardPositionCoordinator {
     this.replaceExpanded.set(false);
     this.openTasksDialogVisible.set(false);
     this.openTasksConfirmation.set(null);
+    this.deletePositionDialogVisible.set(false);
+    this.pendingDeletePosition.set(null);
+    this.deletePositionError.set(null);
+    this.clearRowDialogVisible.set(false);
+    this.clearRowError.set(null);
     this.notifySuccess('Success', 'Plant replaced successfully.');
 
     await Promise.all([this.loadHistoryInternal(posId, true), this.reloadPositions()]);
@@ -1622,6 +1658,188 @@ export class OrchardPositionCoordinator {
   public displayPositionLabel(positionId: string): string {
     const match = this.positions().find((p) => p.id === positionId);
     return match ? `#${match.positionCode}` : positionId;
+  }
+
+  /**
+   * Opens confirmation dialog to delete an individual plant position.
+   * Guards against deleting a position currently occupied by an active plant.
+   *
+   * @param {string} positionId - Plant position UUID to delete.
+   * @returns {void}
+   */
+  public requestDeletePosition(positionId: string): void {
+    if (this.isSaving()) {
+      return;
+    }
+    const target = this.positions().find((p) => p.id === positionId);
+    if (!target || target.hasPlant || !target.rowVersion) {
+      return;
+    }
+    this.deletePositionError.set(null);
+    this.pendingDeletePosition.set(target);
+    this.deletePositionDialogVisible.set(true);
+  }
+
+  /**
+   * Dismisses the single-position deletion confirmation modal cleanly.
+   *
+   * @returns {void}
+   */
+  public cancelDeletePosition(): void {
+    if (this.isSaving()) {
+      return;
+    }
+    this.deletePositionDialogVisible.set(false);
+    this.pendingDeletePosition.set(null);
+    this.deletePositionError.set(null);
+  }
+
+  /**
+   * Executes hybrid position deletion (`PlantPositions_DeletePosition`).
+   * Distinguishes `HardDeleted` vs `SoftDeleted` outcomes in user feedback and refreshes row positions.
+   *
+   * @returns {Promise<DeletePlantPositionResponseDto | null>} Server summary on success, else null.
+   */
+  public async confirmDeletePosition(): Promise<DeletePlantPositionResponseDto | null> {
+    const orchardId = this.currentOrchardId();
+    const zoneId = this.selectedZoneId();
+    const rowId = this.selectedRowId();
+    const target = this.pendingDeletePosition();
+    if (!orchardId || !zoneId || !rowId || !target?.rowVersion || this.isSaving()) {
+      return null;
+    }
+
+    const gen = this.contextGeneration;
+    this._isSaving.set(true);
+    this.deletePositionError.set(null);
+
+    const res = await this.positionService.deletePosition(
+      orchardId,
+      zoneId,
+      rowId,
+      target.id,
+      target.rowVersion,
+      this.owns,
+    );
+
+    if (!this.owns() || gen !== this.contextGeneration) {
+      this._isSaving.set(false);
+      return null;
+    }
+
+    this._isSaving.set(false);
+    if (!res.ok) {
+      if (res.error.kind === 'discarded') {
+        return null;
+      }
+      this.deletePositionError.set(res.error.messageKey);
+      this.notifyPositionFailureToast(res.error);
+      if (res.error.kind === 'conflict' || res.error.kind === 'notFound') {
+        await this.reloadPositions();
+      }
+      return null;
+    }
+
+    this.deletePositionDialogVisible.set(false);
+    this.pendingDeletePosition.set(null);
+    this.deletePositionError.set(null);
+    if (this.selectedPositionId() === target.id) {
+      this.selectedPositionId.set(null);
+    }
+
+    const detailKey =
+      res.value.deletionMode === 'SoftDeleted'
+        ? 'Plant position removed from map; historical plant records are preserved.'
+        : 'Plant position permanently deleted.';
+    this.notifySuccess('Success', detailKey);
+    await this.reloadPositions();
+    return res.value;
+  }
+
+  /**
+   * Opens confirmation dialog to clear all plant positions from the active planting row.
+   *
+   * @returns {void}
+   */
+  public requestClearRowPositions(): void {
+    if (this.isSaving() || this.positions().length === 0 || this.hasAnyPlantedPosition()) {
+      return;
+    }
+    this.clearRowError.set(null);
+    this.clearRowDialogVisible.set(true);
+  }
+
+  /**
+   * Dismisses the clear-all-positions confirmation dialog cleanly.
+   *
+   * @returns {void}
+   */
+  public cancelClearRowPositions(): void {
+    if (this.isSaving()) {
+      return;
+    }
+    this.clearRowDialogVisible.set(false);
+    this.clearRowError.set(null);
+  }
+
+  /**
+   * Clears all configured positions on the selected planting row (`PlantPositions_ClearRowPositions`).
+   *
+   * @param {string} rowVersion - Latest optimistic concurrency token of the planting row.
+   * @returns {Promise<ClearRowPositionsResponseDto | null>} Server clear result or null.
+   */
+  public async confirmClearRowPositions(
+    rowVersion: string,
+  ): Promise<ClearRowPositionsResponseDto | null> {
+    const orchardId = this.currentOrchardId();
+    const zoneId = this.selectedZoneId();
+    const rowId = this.selectedRowId();
+    if (!orchardId || !zoneId || !rowId || !rowVersion.trim() || this.isSaving()) {
+      return null;
+    }
+
+    const gen = this.contextGeneration;
+    this._isSaving.set(true);
+    this.clearRowError.set(null);
+
+    const res = await this.positionService.clearRowPositions(
+      orchardId,
+      zoneId,
+      rowId,
+      rowVersion.trim(),
+      this.owns,
+    );
+
+    if (!this.owns() || gen !== this.contextGeneration) {
+      this._isSaving.set(false);
+      return null;
+    }
+
+    this._isSaving.set(false);
+    if (!res.ok) {
+      if (res.error.kind === 'discarded') {
+        return null;
+      }
+      this.clearRowError.set(res.error.messageKey);
+      this.notifyPositionFailureToast(res.error);
+      if (res.error.kind === 'conflict' || res.error.kind === 'businessConflict') {
+        await this.reloadPositions();
+      }
+      return null;
+    }
+
+    this.clearRowDialogVisible.set(false);
+    this.clearRowError.set(null);
+    this.selectedPositionId.set(null);
+    this.positions.set([]);
+    this.loadedRowPositionsSnapshot.set({ orchardId, rowId, positions: [] });
+    const summary = this.translate.instant('Success') || 'Success';
+    const detail =
+      this.translate.instant('Cleared {{count}} plant position(s) from the row.', {
+        count: res.value.deletedCount,
+      }) || `Cleared ${res.value.deletedCount} plant position(s) from the row.`;
+    this.messageService.add({ severity: 'success', summary, detail });
+    return res.value;
   }
 
   /**
@@ -1864,6 +2082,11 @@ export class OrchardPositionCoordinator {
     this.replaceUnmappedErrors.set([]);
     this.openTasksDialogVisible.set(false);
     this.openTasksConfirmation.set(null);
+    this.deletePositionDialogVisible.set(false);
+    this.pendingDeletePosition.set(null);
+    this.deletePositionError.set(null);
+    this.clearRowDialogVisible.set(false);
+    this.clearRowError.set(null);
     this.replaceForm.reset(
       {
         varietyId: null,
@@ -2062,5 +2285,91 @@ export class OrchardPositionCoordinator {
       summary: this.translate.instant(summaryKey) || summaryKey,
       detail: this.translate.instant(detailKey) || detailKey,
     });
+  }
+
+  /**
+   * Resolves the most actionable failure message key (field validation message first) for toast body display.
+   *
+   * @param {object} failure - Normalized position or plant failure descriptor.
+   * @returns {string} Translation key for toast detail.
+   */
+  private resolveFailureToastDetailKey(failure: {
+    readonly kind: string;
+    readonly messageKey: string;
+    readonly fieldErrors: Readonly<Record<string, string>>;
+    readonly unmappedErrors: readonly string[];
+  }): string {
+    if (failure.kind === 'validation') {
+      const firstFieldErr = Object.values(failure.fieldErrors)[0];
+      if (firstFieldErr) {
+        return firstFieldErr;
+      }
+      if (failure.unmappedErrors[0]) {
+        return failure.unmappedErrors[0];
+      }
+    }
+    return failure.messageKey;
+  }
+
+  /**
+   * Emits a localized error toast notification via PrimeNG `MessageService`, appending Trace ID when present.
+   *
+   * @param {string} detailKey - Translation key for toast body detail.
+   * @param {string} [traceId] - Optional RFC 9457 Trace ID returned by the backend.
+   * @returns {void}
+   */
+  private emitErrorToast(detailKey: string, traceId?: string): void {
+    const summary = this.translate.instant('Error') || 'Error';
+    let detail = this.translate.instant(detailKey) || detailKey;
+    if (traceId && !detail.includes(traceId)) {
+      const suffix = this.translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId });
+      detail += suffix && suffix !== TRACE_ID_SUFFIX_TEMPLATE ? suffix : ` (Trace ID: ${traceId})`;
+    }
+    this.messageService.add({
+      severity: 'error',
+      summary,
+      detail,
+    });
+  }
+
+  /**
+   * Emits an error toast for feature-handled `400`/`404`/`409` position failures (`FEATURE_FORM_ERRORS = true`),
+   * skipping errors already handled globally by `errorInterceptor` or discarded due to stale context.
+   *
+   * @param {OrchardPositionFailure} failure - Normalized position failure payload.
+   * @returns {void}
+   */
+  private notifyPositionFailureToast(failure: OrchardPositionFailure): void {
+    if (
+      failure.kind === 'discarded' ||
+      failure.kind === 'forbidden' ||
+      failure.kind === 'error' ||
+      failure.uncertain
+    ) {
+      return;
+    }
+    this.emitErrorToast(this.resolveFailureToastDetailKey(failure), failure.traceId);
+  }
+
+  /**
+   * Emits an error toast for feature-handled `400`/`404`/`409` plant registration/replacement failures,
+   * skipping interactive confirmation dialogs (`409` occupied/open tasks) and globally handled failures.
+   *
+   * @param {PlantFailure} failure - Normalized plant failure payload.
+   * @returns {void}
+   */
+  private notifyPlantFailureToast(failure: PlantFailure): void {
+    if (
+      failure.kind === 'discarded' ||
+      failure.kind === 'orchardNotFound' ||
+      failure.kind === 'forbidden' ||
+      failure.kind === 'error' ||
+      failure.kind === 'occupiedConfirmationRequired' ||
+      failure.kind === 'openTasksNotConfirmed' ||
+      failure.uncertain
+    ) {
+      return;
+    }
+    this.emitErrorToast(this.resolveFailureToastDetailKey(failure), failure.traceId);
   }
 }

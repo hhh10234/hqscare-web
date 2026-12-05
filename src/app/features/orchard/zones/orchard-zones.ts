@@ -100,13 +100,12 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
   private activeEpoch = this.authService.sessionEpoch();
 
   /** Row key extractor providing a unique identifier for each zone in the table. */
-  readonly getZoneRowKey: RowKeyFn<ZoneDto> = (zone) => zone.id ?? zone.zoneCode ?? '';
+  readonly getZoneRowKey: RowKeyFn<ZoneDto> = (zone) => zone.id ?? '';
 
   /** Table columns definition dynamically translated on language change. */
   readonly columns = computed<readonly AppTableColumn<ZoneDto>[]>(() => {
     this.languageService.currentLang();
     return [
-      { kind: 'data', field: 'zoneCode', name: this.translate.instant('Zone Code') || 'Zone Code' },
       { kind: 'data', field: 'zoneName', name: this.translate.instant('Zone Name') || 'Zone Name' },
       { kind: 'custom', key: 'geometry', name: this.translate.instant('Geometry') || 'Geometry' },
       {
@@ -128,8 +127,26 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
 
   // Panel state signals (list, detail, create, edit)
   readonly panelMode = signal<'list' | 'detail' | 'create' | 'edit'>('list');
-  readonly dialogZoneCode = signal<string>('');
   readonly dialogZoneName = signal<string>('');
+  private readonly _createObservation = signal<{
+    orchardId: string;
+    epoch: number;
+    generation: number;
+    candidates: readonly ZoneDto[];
+    detail?: ZoneDto;
+  } | null>(null);
+  readonly createObservation = computed(() => {
+    const observation = this._createObservation();
+    return observation &&
+      observation.orchardId === this.orchardId() &&
+      observation.epoch === this.authService.sessionEpoch() &&
+      this.authService.sessionState() === 'authenticated' &&
+      this.authService.currentRole() === 'OrchardOwner' &&
+      this.panelMode() === 'create' &&
+      this.saveState() === 'UNKNOWN_OUTCOME_LOCKED'
+      ? observation
+      : null;
+  });
   readonly dialogCoordinates = signal<PolygonCoordinates>([]);
   readonly dialogIsGeometryValid = signal<boolean>(false);
   readonly editingZoneId = signal<string | null>(null);
@@ -164,6 +181,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
   private saveGeneration = 0;
   private deleteGeneration = 0;
   private dialogGeneration = 0;
+  private unknownDelete: { orchardId: string; zoneId: string; epoch: number } | null = null;
 
   // Computed state
   readonly zones = this.zoneService.zones;
@@ -293,6 +311,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
     ++this.loadGeneration;
     ++this.saveGeneration;
     ++this.deleteGeneration;
+    this.unknownDelete = null;
     this.contextEpoch.update((e) => e + 1);
     this.isDeleting.set(false);
     this.isDeleteConfirmOpen.set(false);
@@ -488,11 +507,11 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
       this.confirmationService.confirm({
         key: 'reconcile',
         header: this.translate.instant('Confirm Reconcile') || 'Confirm Reconcile',
-        message:
-          this.translate.instant(
-            'Saving outcome was unknown due to connection interruption. Discard local draft and fetch latest server state?',
-          ) ||
-          'Saving outcome was unknown due to connection interruption. Discard local draft and fetch latest server state?',
+        message: this.translate.instant(
+          this.panelMode() === 'create'
+            ? 'Read server records without discarding the local draft?'
+            : 'Saving outcome was unknown due to connection interruption. Discard local draft and fetch latest server state?',
+        ),
       });
       return;
     }
@@ -531,37 +550,53 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
     const epochAtStart = this.authService.sessionEpoch();
     this.isReconciling.set(true);
     const gen = ++this.loadGeneration;
+    const deletion = this.unknownDelete;
+    const deletedTargetId =
+      deletion?.orchardId === id && deletion.epoch === epochAtStart ? deletion.zoneId : undefined;
+    const observeOnly =
+      !deletedTargetId &&
+      this.panelMode() === 'create' &&
+      this.saveState() === 'UNKNOWN_OUTCOME_LOCKED';
+    const targetId = deletedTargetId ?? this.editingZoneId();
+
+    if (observeOnly) this._createObservation.set(null);
     try {
-      await this.zoneService.reconcileUnknown(id);
-      if (
-        gen === this.loadGeneration &&
-        this.orchardId() === id &&
-        this.authService.sessionEpoch() === epochAtStart &&
-        this.authService.sessionState() === 'authenticated' &&
-        this.authService.currentRole() === 'OrchardOwner'
-      ) {
-        if (this.isDialogOpen()) {
+      if (observeOnly) {
+        const snapshot = await this.zoneService.reconcileUnknownAll(id);
+        if (!this.isCurrentLoadContext(gen, id, epochAtStart)) return;
+        if (!Array.isArray(snapshot?.items)) throw new Error('MALFORMED_ZONE_LIST_RESPONSE');
+        this._createObservation.set({
+          orchardId: id,
+          epoch: epochAtStart,
+          generation: gen,
+          candidates: snapshot.items,
+        });
+      } else {
+        if (!targetId) return;
+        try {
+          await this.zoneService.loadZoneDetail(id, targetId, false);
+        } catch (err: unknown) {
+          const parsed = parseOrchardError(err);
+          if (parsed.status !== 404 || parsed.errorCode !== 'Zone.NotFound') throw err;
+        }
+        if (!this.isCurrentLoadContext(gen, id, epochAtStart)) return;
+        await this.zoneService.reconcileUnknown(id);
+        if (!this.isCurrentLoadContext(gen, id, epochAtStart)) return;
+        if (deletedTargetId) {
+          this.unknownDelete = null;
+          this.closeDeleteConfirm(true);
+        } else if (this.isDialogOpen()) {
           this.forceCloseDialog();
         }
-        this.isReconcileConfirmOpen.set(false);
-        this.confirmationService.close();
       }
+      this.isReconcileConfirmOpen.set(false);
+      this.confirmationService.close();
     } catch (err) {
-      if (
-        gen === this.loadGeneration &&
-        this.orchardId() === id &&
-        this.authService.sessionEpoch() === epochAtStart &&
-        this.authService.sessionState() === 'authenticated' &&
-        this.authService.currentRole() === 'OrchardOwner'
-      ) {
-        if (parseOrchardError(err).isSessionDiscarded) {
-          return;
-        }
+      if (this.isCurrentLoadContext(gen, id, epochAtStart)) {
+        const parsed = parseOrchardError(err);
+        if (parsed.isSessionDiscarded) return;
         if (!(err instanceof HandledHttpError)) {
-          const traceId =
-            err && typeof err === 'object' && 'traceId' in err && typeof err.traceId === 'string'
-              ? err.traceId
-              : undefined;
+          const traceId = parsed.traceId;
           const baseMsg =
             this.translate.instant('Cannot reconcile zones with server state.') ||
             'Cannot reconcile zones with server state.';
@@ -588,6 +623,51 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
   }
 
   /**
+   * Reads a zone selected from the CREATE observation without replacing the draft.
+   * @param zoneId - Observed record identifier.
+   * @returns Resolves after the read settles.
+   */
+  async observeCandidate(zoneId: string): Promise<void> {
+    const observation = this.createObservation();
+    if (
+      !observation ||
+      this.isReconciling() ||
+      this.loadGeneration !== observation.generation ||
+      !observation.candidates.some((zone) => zone.id === zoneId)
+    )
+      return;
+    this.isReconciling.set(true);
+    this._createObservation.set({ ...observation, detail: undefined });
+    try {
+      const detail = await this.zoneService.loadZoneDetail(observation.orchardId, zoneId, false);
+      if (
+        detail.id === zoneId &&
+        this.createObservation() &&
+        this.loadGeneration === observation.generation
+      ) {
+        this._createObservation.set({ ...observation, detail });
+      }
+    } catch (err: unknown) {
+      if (
+        this.createObservation() &&
+        this.loadGeneration === observation.generation &&
+        !(err instanceof HandledHttpError)
+      ) {
+        const parsed = parseOrchardError(err);
+        this.messageService?.add({
+          severity: 'error',
+          summary: this.translate.instant('Failed to load zone detail'),
+          detail: parsed.traceId
+            ? this.translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId: parsed.traceId })
+            : undefined,
+        });
+      }
+    } finally {
+      if (this.loadGeneration === observation.generation) this.isReconciling.set(false);
+    }
+  }
+
+  /**
    * Closes reconcile confirmation dialog.
    */
   closeReconcileConfirm(): void {
@@ -604,7 +684,6 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
   openCreateDialog(): void {
     ++this.dialogGeneration;
     this.panelMode.set('create');
-    this.dialogZoneCode.set('');
     this.dialogZoneName.set('');
     this.dialogCoordinates.set([]);
     this.dialogIsGeometryValid.set(false);
@@ -641,7 +720,6 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
         return;
       }
       this.panelMode.set('edit');
-      this.dialogZoneCode.set(detail.zoneCode ?? '');
       this.dialogZoneName.set(detail.zoneName ?? '');
       const coords = deepCloneCoordinates(detail.zonePolygon?.coordinates);
       this.dialogCoordinates.set(coords);
@@ -681,7 +759,6 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
     this.actionLoadingZoneId.set(zone.id);
     this.selectedZone.set(null);
     this.panelMode.set('detail');
-    this.dialogZoneCode.set(zone.zoneCode ?? '');
     this.dialogZoneName.set(zone.zoneName ?? '');
     const initialCoords = deepCloneCoordinates(zone.zonePolygon?.coordinates);
     this.dialogCoordinates.set(initialCoords);
@@ -703,7 +780,6 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
       ) {
         return;
       }
-      this.dialogZoneCode.set(detail.zoneCode ?? '');
       this.dialogZoneName.set(detail.zoneName ?? '');
       const detailCoords = deepCloneCoordinates(detail.zonePolygon?.coordinates);
       this.dialogCoordinates.set(detailCoords);
@@ -760,7 +836,6 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
     ++this.dialogGeneration;
     this.actionLoadingZoneId.set(null);
     this.panelMode.set('list');
-    this.dialogZoneCode.set('');
     this.dialogZoneName.set('');
     this.dialogCoordinates.set([]);
     this.dialogIsGeometryValid.set(false);
@@ -769,21 +844,6 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
     this.selectedZone.set(null);
     this.mapMode.set('view');
     this.isPanelOpen.set(false);
-  }
-
-  /**
-   * Handles user input into zone code field.
-   *
-   * @param {Event} event - HTML input event.
-   */
-  onZoneCodeInput(event: Event): void {
-    if (this.isSaveLocked()) {
-      return;
-    }
-    if (event.target instanceof HTMLInputElement) {
-      this.dialogZoneCode.set(event.target.value);
-      this.zoneService.setSaveState('EDITING_DIRTY');
-    }
   }
 
   /**
@@ -959,7 +1019,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
       this.confirmationService.confirm({
         key: 'delete',
         header: this.translate.instant('Confirm Zone Deletion') || 'Confirm Zone Deletion',
-        message: `${this.translate.instant('Are you sure you want to delete zone') || 'Are you sure you want to delete zone'}: ${detail.zoneCode} - ${detail.zoneName}?`,
+        message: `${this.translate.instant('Are you sure you want to delete zone') || 'Are you sure you want to delete zone'}: ${detail.zoneName || this.translate.instant('Not available')}?`,
       });
     } catch {
       // Do not open delete confirmation dialog on failure
@@ -1040,6 +1100,9 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
         this.authService.sessionState() === 'authenticated' &&
         this.authService.currentRole() === 'OrchardOwner'
       ) {
+        if (this.saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
+          this.unknownDelete = { orchardId, zoneId: targetZoneId, epoch: epochAtStart };
+        }
         // Retain targetZoneToDelete and keep isDeleteConfirmOpen true.
         // Record error detail in deleteError to display in dialog and prevent stale replay.
         const parsed = parseOrchardError(err);
@@ -1058,7 +1121,7 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
         this.confirmationService.confirm({
           key: 'delete',
           header: this.translate.instant('Confirm Zone Deletion') || 'Confirm Zone Deletion',
-          message: `${this.translate.instant('Are you sure you want to delete zone') || 'Are you sure you want to delete zone'}: ${zone.zoneCode} - ${zone.zoneName}?`,
+          message: `${this.translate.instant('Are you sure you want to delete zone') || 'Are you sure you want to delete zone'}: ${zone.zoneName || this.translate.instant('Not available')}?`,
         });
 
         if (!(err instanceof HandledHttpError)) {
@@ -1224,14 +1287,6 @@ export class OrchardZonesComponent implements OnInit, OnDestroy, HasUnsavedChang
         this.translate.instant(
           'Zone geometry overlaps with another zone in the orchard. Please adjust the boundary.',
         ) || 'Zone geometry overlaps with another zone in the orchard. Please adjust the boundary.'
-      );
-    }
-
-    if (error === 'Zone.ZoneCodeAlreadyExists') {
-      return (
-        this.translate.instant(
-          'This zone code already exists in the orchard. Please choose a different code.',
-        ) || 'This zone code already exists in the orchard. Please choose a different code.'
       );
     }
 

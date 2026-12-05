@@ -5,7 +5,6 @@ export interface InputDemandDto {
   allocatedQuantity: (number | null);
   campaignItemId: string;
   id: string;
-  orchardCode: string;
   orchardName: string;
   registrationDate: string;
   requestedQuantity: number;

@@ -10,7 +10,6 @@ import { OrchardStatus } from '../models/orchard-status';
 export interface OrchardMapDto {
   boundary: (null | GeoJsonPolygonDto);
   hasBoundary: boolean;
-  orchardCode: string;
   orchardId: string;
   orchardName: string;
   positions: Array<MapPositionDto>;

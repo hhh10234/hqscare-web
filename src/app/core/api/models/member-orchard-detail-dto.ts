@@ -7,7 +7,6 @@ export interface MemberOrchardDetailDto {
   approximateArea: (number | null);
   contactInformation: (string | null);
   id: string;
-  orchardCode: string;
   orchardName: string;
   rowVersion: string;
   status: OrchardStatus;

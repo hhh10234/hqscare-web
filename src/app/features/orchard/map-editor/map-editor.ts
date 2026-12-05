@@ -19,9 +19,9 @@ import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ButtonDirective } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
-import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { MultiSelect, MultiSelectPassThrough } from 'primeng/multiselect';
+import { Popover } from 'primeng/popover';
 import { SelectButton, SelectButtonPassThrough } from 'primeng/selectbutton';
 import { Tag } from 'primeng/tag';
 import { Tooltip } from 'primeng/tooltip';
@@ -29,6 +29,7 @@ import type { EventsKey } from 'ol/events.js';
 import Feature from 'ol/Feature';
 import LineString from 'ol/geom/LineString';
 import MultiPoint from 'ol/geom/MultiPoint';
+import Point from 'ol/geom/Point';
 import Polygon from 'ol/geom/Polygon';
 import ImageTile from 'ol/ImageTile';
 import Draw, { DrawEvent } from 'ol/interaction/Draw';
@@ -61,10 +62,12 @@ import {
   MapSurface,
   PolygonCoordinates,
   Position2D,
+  PositionHoverSummary,
   RowItemModel,
   RowMapInteractionMode,
-  toPosition2D,
 } from '../models/orchard-geo.model';
+import { resolvePlantLifecycleDisplay } from '../utils/plant.util';
+import { formatCalendarDateDisplay } from '../utils/variety-lifecycle.util';
 import {
   calculateLineStringExtent,
   calculatePolygonExtent,
@@ -74,10 +77,8 @@ import {
   isStructurallyValidPolygon,
   untangleLinearRing,
   untangleLinearRingOrder,
-  validateLinearRing,
   validatePolygonCoordinates,
 } from '../utils/orchard-geo.util';
-import { GeometryErrorFormatPipe } from '../workspace/geometry-error-format.pipe';
 import {
   MapTilerTileSize,
   SafeAttributionSegment,
@@ -123,18 +124,6 @@ export interface RingOption {
   label: string;
   isHole: boolean;
   vertexCount: number;
-}
-
-/**
- * Dedicated keyboard editing buffer for exterior and hole rings.
- * Allows entering and adjusting coordinates with explicit commit/cancel,
- * eliminating fabricated dummy coordinates.
- */
-export interface KeyboardRingBuffer {
-  ringIndex: number;
-  isHole: boolean;
-  vertices: Position2D[];
-  errors: string[];
 }
 
 /**
@@ -490,7 +479,7 @@ interface MapToolbarModeOption {
 
 /**
  * Lazy-loaded OpenLayers desktop map component supporting RFC 7946 Polygon geometry,
- * exclusion holes drawing, vertex manipulation, and full keyboard-accessible coordinate table editing.
+ * drawing exclusion holes, manipulating vertices, and managing polygon rings.
  */
 @Component({
   selector: 'app-map-editor',
@@ -498,15 +487,14 @@ interface MapToolbarModeOption {
   imports: [
     TranslatePipe,
     ButtonDirective,
-    InputText,
     Message,
     MultiSelect,
     SelectButton,
     Tag,
     FormsModule,
     Tooltip,
+    Popover,
     Dialog,
-    GeometryErrorFormatPipe,
   ],
   templateUrl: './map-editor.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -525,6 +513,10 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly legendToggleBtn = viewChild<ElementRef<HTMLButtonElement>>('legendToggleBtn');
   readonly legendPanel = viewChild<ElementRef<HTMLDivElement>>('legendPanel');
   readonly panelColumn = viewChild<ElementRef<HTMLDivElement>>('panelColumn');
+  readonly rowTooltipAnchor = viewChild<ElementRef<HTMLDivElement>>('rowTooltipAnchor');
+  readonly rowHoverTooltip = viewChild('rowTooltipAnchor', { read: Tooltip });
+  readonly positionPopoverAnchor = viewChild<ElementRef<HTMLDivElement>>('positionPopoverAnchor');
+  readonly positionHoverPopover = viewChild<Popover>('positionHoverPopover');
   private readonly translate = inject(TranslateService);
   private readonly mapConfigService = inject(MapConfigService);
   private readonly authService = inject(AuthService, { optional: true });
@@ -532,8 +524,8 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
   // Inputs & Model
   readonly coordinates = input<PolygonCoordinates>([]);
+  readonly showsTotalVertexCount = input(false);
   readonly backgroundCoordinates = input<PolygonCoordinates | null>(null);
-  readonly showCoordinates = input<boolean>(true);
   readonly mode = model<MapInteractionMode>('view');
   readonly readOnly = input<boolean>(false);
   readonly isConfigured = input<boolean>(false);
@@ -545,7 +537,12 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly canonicalVertices = input<readonly CanonicalVertex[]>([]);
   readonly farPositions = input<readonly FarPlantPosition[]>([]);
   readonly rowMode = input<RowMapInteractionMode>('view');
+  readonly canUndoRow = input<boolean>(false);
+  readonly selectedRowVertexIndex = input<number | null>(null);
   readonly positions = input<readonly PlantPositionListItemDto[]>([]);
+  readonly positionHoverSummaries = input<ReadonlyMap<string, PositionHoverSummary>>(
+    new globalThis.Map<string, PositionHoverSummary>(),
+  );
   readonly selectedPositionId = input<string | null>(null);
   readonly multiSelectedPositionIds = input<readonly string[]>([]);
   readonly previewPositions = input<readonly PositionPreviewDto[]>([]);
@@ -555,6 +552,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly snapPositionToRow = input<boolean>(true);
   readonly enableTiles = input<boolean>(false);
   readonly title = input<string>('');
+  readonly panelTitle = input<string>('');
   readonly hasActiveDraft = input<boolean | undefined>(undefined);
   readonly isPanelOpen = model<boolean>(false);
   readonly isPanelCollapsed = signal<boolean>(!this.isPanelOpen());
@@ -594,6 +592,11 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly positionCoordinateDraftChange = output<PositionLonLat>();
   readonly rowDraftChange = output<LineStringCoordinates>();
   readonly canonicalUpdate = output<CanonicalVertex[]>();
+  readonly rowFinishDraw = output<void>();
+  readonly rowUndo = output<void>();
+  readonly rowDeleteVertex = output<number>();
+  readonly rowVertexSelect = output<number | null>();
+  readonly rowRedraw = output<void>();
   readonly boundaryLayerToggle = output<void>();
   readonly zonesLayerToggle = output<void>();
   readonly rowsLayerToggle = output<void>();
@@ -612,10 +615,33 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   readonly tileError = signal<boolean>(false);
   readonly showTileConfigBanner = signal<boolean>(false);
   readonly verifiedSatelliteAttribution = signal<SafeAttributionSegment[]>([]);
-  readonly keyboardBuffer = signal<KeyboardRingBuffer | null>(null);
   readonly isLegendClosing = signal<boolean>(false);
   readonly isLegendRendered = computed<boolean>(
     () => this.isLegendOpen() || this.isLegendClosing(),
+  );
+  readonly hoveredRowTooltipText = signal<string>('');
+  readonly hoveredRowPixel = signal<readonly [number, number] | null>(null);
+  readonly hoveredPositionSummary = signal<PositionHoverSummary | null>(null);
+  readonly hoveredPositionPixel = signal<readonly [number, number] | null>(null);
+  readonly hoveredPositionLifecycle = computed(() => {
+    const status = this.hoveredPositionSummary()?.lifecycleStatus;
+    return status ? resolvePlantLifecycleDisplay(status) : null;
+  });
+  readonly hoveredPositionLocation = computed<string>(() => {
+    const info = this.hoveredPositionSummary();
+    if (!info) {
+      return '';
+    }
+    return [info.zoneName, info.rowName].filter((part) => part.trim().length > 0).join(' · ');
+  });
+  readonly hoveredPositionDateText = computed<string>(() => {
+    const raw = this.hoveredPositionSummary()?.plantingDate;
+    return raw ? formatCalendarDateDisplay(raw) : '';
+  });
+  readonly activeRowDrawPointCount = signal<number>(0);
+  readonly canUndoRowToolbar = computed<boolean>(
+    () =>
+      this.canUndoRow() || (this.rowMode() === 'draw-line' && this.activeRowDrawPointCount() > 0),
   );
 
   readonly mapConfigState = this.mapConfigService.configState;
@@ -701,7 +727,16 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   });
 
   readonly hasActionToolbar = computed<boolean>(() => {
-    return !this.readOnly() && (this.entityType() === 'boundary' || this.entityType() === 'zone');
+    if (this.readOnly()) {
+      return false;
+    }
+    if (this.entityType() === 'boundary' || this.entityType() === 'zone') {
+      return true;
+    }
+    if (this.entityType() === 'row') {
+      return this.rowMode() !== 'view';
+    }
+    return false;
   });
 
   readonly configureActionLabel = computed<string>(() => {
@@ -709,7 +744,13 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   });
 
   readonly editActionLabel = computed<string>(() => {
-    return this.entityType() === 'zone' ? 'Edit Zone' : 'Edit Boundary';
+    if (this.entityType() === 'zone') {
+      return 'Edit Zone';
+    }
+    if (this.entityType() === 'row') {
+      return 'Edit Planting Row';
+    }
+    return 'Edit Boundary';
   });
 
   readonly drawActionLabel = computed<string>(() => {
@@ -723,7 +764,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     if (this.isConfigured()) {
       const disableGeometryActions = this.ringCount() === 0;
       return [
-        { value: 'view', labelKey: 'Map View Mode', icon: 'pi pi-eye', disabled: false },
         {
           value: 'modify',
           labelKey: 'Modify Vertices',
@@ -739,26 +779,25 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       ];
     }
     const options: MapToolbarModeOption[] = [
-      { value: 'view', labelKey: 'Map View Mode', icon: 'pi pi-eye', disabled: false },
       {
         value: 'draw-exterior',
         labelKey: this.drawActionLabel(),
-        icon: 'pi pi-pencil',
+        icon: this.ringCount() > 0 ? 'pi pi-refresh' : 'pi pi-pencil',
         disabled: false,
       },
     ];
     if (this.ringCount() > 0) {
       options.push(
         {
-          value: 'draw-hole',
-          labelKey: 'Add Hole',
-          icon: 'pi pi-minus-circle',
-          disabled: false,
-        },
-        {
           value: 'modify',
           labelKey: 'Modify Vertices',
           icon: 'pi pi-arrows-alt',
+          disabled: false,
+        },
+        {
+          value: 'draw-hole',
+          labelKey: 'Add Hole',
+          icon: 'pi pi-minus-circle',
           disabled: false,
         },
       );
@@ -768,7 +807,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
   readonly toolbarSelectButtonPt: SelectButtonPassThrough = {
     root: {
-      class: 'flex items-center gap-0.5 rounded-full',
+      class: 'flex items-center gap-0.5 rounded-md',
     },
     pcToggleButton: {
       root: (options) => {
@@ -776,15 +815,15 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         const disabled = this.isToolbarToggleDisabled(options);
         return {
           class: checked
-            ? 'rounded-full border-0 p-0 whitespace-nowrap transition-colors duration-150 bg-primary text-primary-contrast shadow-xs'
+            ? 'min-h-[49px] rounded-md border-0 p-0 whitespace-nowrap transition-colors duration-150 bg-primary text-primary-contrast shadow-xs'
             : disabled
-              ? 'rounded-full border-0 p-0 whitespace-nowrap transition-colors duration-150 bg-transparent text-muted-color opacity-60 cursor-not-allowed'
-              : 'rounded-full border-0 p-0 whitespace-nowrap transition-colors duration-150 bg-transparent text-color hover:bg-surface-100/80 dark:hover:bg-surface-800/80',
+              ? 'min-h-[49px] rounded-md border-0 p-0 whitespace-nowrap transition-colors duration-150 bg-transparent text-muted-color opacity-60 cursor-not-allowed'
+              : 'min-h-[49px] rounded-md border-0 p-0 whitespace-nowrap transition-colors duration-150 bg-transparent text-color hover:bg-surface-100 dark:hover:bg-surface-800',
         };
       },
       content: {
         class:
-          'rounded-full bg-transparent shadow-none px-3 py-1.5 inline-flex items-center gap-1.5 text-xs font-medium leading-tight',
+          'min-h-[49px] rounded-md bg-transparent shadow-none px-2.5 py-2 inline-flex items-center gap-1.5 text-sm font-medium leading-tight',
       },
     },
   };
@@ -796,7 +835,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       return explicit;
     }
     if (this.entityType() === 'zone') {
-      return this.showCoordinates();
+      return true;
     }
     return (
       this.isConfigured() ||
@@ -851,9 +890,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   });
 
   /**
-   * Computed display vertices for the currently selected ring in the table.
+   * Lists the vertices in the currently selected ring.
    * If the ring is a closed polygon linear ring [A, B, C, A], hides the duplicate closing position [A]
-   * from the display table while preserving full closure in the underlying model and payload.
+   * from the vertex list while preserving closure in the model and payload.
    */
   readonly displayRingVertices = computed<Position2D[]>(() => {
     const rawRing = this.currentRingVertices();
@@ -869,19 +908,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
     return rawRing;
   });
-
-  /**
-   * Safely formats numerical coordinate values without throwing TypeError on raw null/undefined.
-   *
-   * @param val - Coordinate value of unknown type.
-   * @returns {string} Formatted coordinate string or empty string.
-   */
-  formatCoord(val: unknown): string {
-    if (typeof val === 'number' && Number.isFinite(val)) {
-      return val.toFixed(6);
-    }
-    return '';
-  }
 
   public static readonly HOLE_EDGE_TOLERANCE_PX = 4;
 
@@ -953,12 +979,26 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     });
     this.rowLineController.setOnDraftChange((coords) => {
       this.rowDraftChange.emit(coords);
+      if (this.showSidePanel() && !this.isPanelOpen()) {
+        this.openPanel();
+      }
     });
     this.rowLineController.setOnCanonicalUpdate((vertices) => {
       this.canonicalUpdate.emit(vertices);
+      if (this.showSidePanel() && !this.isPanelOpen()) {
+        this.openPanel();
+      }
+    });
+    this.rowLineController.setOnDrawPointCountChange((count) => {
+      this.activeRowDrawPointCount.set(count);
     });
     this.positionController.setOnDraftCoordinateChange(([lng, lat]) => {
       this.positionCoordinateDraftChange.emit([lng, lat]);
+    });
+    this.positionController.setOnDraftInteractionEnd(() => {
+      if (this.showSidePanel() && !this.isPanelOpen()) {
+        this.openPanel();
+      }
     });
 
     // Reset user interaction, invalidates interactions, and clears transient geometry on context epoch changes
@@ -974,9 +1014,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         this.preEditDraft = [];
         this.preEditProjected = [];
         this.projectedBaseline = [];
-        if (this.keyboardBuffer() !== null) {
-          this.keyboardBuffer.set(null);
-        }
         if (this.vectorSource) {
           this.vectorSource.clear();
         }
@@ -1109,9 +1146,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
             this.preEditDraft = [];
             this.preEditProjected = [];
             this.projectedBaseline = [];
-            if (this.keyboardBuffer() !== null) {
-              this.keyboardBuffer.set(null);
-            }
             this.selectedRingIndex.set(0);
             this.updateHighlightFeature(null);
 
@@ -1139,9 +1173,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
             this.preEditDraft = [];
             this.preEditProjected = [];
             this.projectedBaseline = [];
-            if (this.keyboardBuffer() !== null) {
-              this.keyboardBuffer.set(null);
-            }
             this.selectedRingIndex.set(0);
             this.updateHighlightFeature(null);
           }
@@ -1151,9 +1182,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
           if (isEntitySwitch) {
             this.clearInteractions();
-            if (this.keyboardBuffer() !== null) {
-              this.keyboardBuffer.set(null);
-            }
             this.selectedRingIndex.set(0);
             this.updateHighlightFeature(null);
             this.preEditDraft = [];
@@ -1165,13 +1193,13 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
           if (isReadOnly) {
             this.clearInteractions();
-            if (this.keyboardBuffer() !== null) {
-              this.keyboardBuffer.set(null);
-            }
           } else {
             this.updateInteractions(currentMode);
           }
         }
+        this.completeZonesLayer?.changed();
+        this.highlightLayer?.changed();
+        this.vectorLayer?.changed();
       });
     });
 
@@ -1188,10 +1216,12 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     effect(() => {
       const coords = this.rowLineCoordinates();
       const canonical = this.canonicalVertices();
+      const selectedIdx = this.selectedRowVertexIndex();
       const entity = this.entityType();
       if (entity === 'row') {
         untracked(() => {
           this.rowLineController.updateActiveDraft(coords, canonical);
+          this.rowLineController.setSelectedVertexIndex(selectedIdx);
         });
       }
     });
@@ -1869,6 +1899,62 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
+   * Finishes the active planting row draw sketch from the floating map toolbar.
+   *
+   * @returns {void}
+   */
+  onRowToolbarFinishDraw(): void {
+    if (this.readOnly()) {
+      return;
+    }
+    this.finishActiveDraw();
+    this.rowFinishDraw.emit();
+  }
+
+  /**
+   * Triggers undo for planting row vertex modifications from the map toolbar.
+   *
+   * @returns {void}
+   */
+  onRowToolbarUndo(): void {
+    if (this.readOnly()) {
+      return;
+    }
+    if (this.rowMode() === 'draw-line' && this.rowLineController.undoLastDrawPoint()) {
+      return;
+    }
+    if (!this.canUndoRow()) {
+      return;
+    }
+    this.rowUndo.emit();
+  }
+
+  /**
+   * Deletes the currently selected planting row vertex when > 2 vertices remain.
+   *
+   * @returns {void}
+   */
+  onRowToolbarDeleteVertex(): void {
+    const idx = this.selectedRowVertexIndex();
+    if (this.readOnly() || idx === null || this.canonicalVertices().length <= 2) {
+      return;
+    }
+    this.rowDeleteVertex.emit(idx);
+  }
+
+  /**
+   * Restarts planting row drawing from scratch when creating a new row.
+   *
+   * @returns {void}
+   */
+  onRowToolbarRedraw(): void {
+    if (this.readOnly() || this.isConfigured()) {
+      return;
+    }
+    this.rowRedraw.emit();
+  }
+
+  /**
    * Checks whether a PrimeNG ToggleButton PassThrough context represents a checked option.
    *
    * @param {unknown} options - PrimeNG PassThrough callback context.
@@ -2181,58 +2267,67 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Updates a single coordinate value (longitude or latitude) of a vertex in the selected ring.
-   * Maintains polygon closure if modifying first or last vertex.
+   * Focuses the map viewport smoothly onto the given WGS84 `[longitude, latitude]` coordinates
+   * (e.g. from Spatial Summary Locate or Map Search results).
    *
-   * @param {number} vertexIndex - 0-based index of vertex.
-   * @param {0 | 1} coordIndex - 0 for Longitude, 1 for Latitude.
-   * @param {Event} event - HTML input change event.
+   * @param {readonly Position2D[]} points - Valid WGS84 `[longitude, latitude]` points to frame.
    */
-  updateVertexCoordinate(vertexIndex: number, coordIndex: 0 | 1, event: Event): void {
-    if (this.readOnly()) {
+  focusLonLatBounds(points: readonly Position2D[]): void {
+    const view = this.mapInstance?.getView();
+    if (!view || points.length === 0) {
       return;
     }
-    if (!(event.target instanceof HTMLInputElement)) {
+    const valid = points.filter(
+      (pt) =>
+        Number.isFinite(pt[0]) &&
+        Number.isFinite(pt[1]) &&
+        pt[0] >= -180 &&
+        pt[0] <= 180 &&
+        pt[1] >= -85 &&
+        pt[1] <= 85,
+    );
+    if (valid.length === 0) {
       return;
     }
 
-    const newVal = parseFloat(event.target.value);
-    if (isNaN(newVal)) {
+    this.userHasInteracted = true;
+    let minLon = valid[0][0];
+    let maxLon = valid[0][0];
+    let minLat = valid[0][1];
+    let maxLat = valid[0][1];
+    for (const [lon, lat] of valid) {
+      if (lon < minLon) minLon = lon;
+      if (lon > maxLon) maxLon = lon;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    }
+
+    if (Math.abs(maxLon - minLon) < 1e-7 && Math.abs(maxLat - minLat) < 1e-7) {
+      view.animate({
+        center: fromLonLat([minLon, minLat]),
+        zoom: Math.max(view.getZoom() ?? 18, 18),
+        duration: 300,
+      });
       return;
     }
 
-    const nextCoords = deepCloneCoordinates(this.coordinates());
-    const ringIdx = this.selectedRingIndex();
-    if (!nextCoords[ringIdx] || !nextCoords[ringIdx][vertexIndex]) {
-      return;
-    }
-
-    nextCoords[ringIdx][vertexIndex][coordIndex] = newVal;
-
-    // Preserve closure: if first vertex is changed, update last vertex too
-    if (vertexIndex === 0 && nextCoords[ringIdx].length > 1) {
-      nextCoords[ringIdx][nextCoords[ringIdx].length - 1][coordIndex] = newVal;
-    } else if (vertexIndex === nextCoords[ringIdx].length - 1 && nextCoords[ringIdx].length > 1) {
-      nextCoords[ringIdx][0][coordIndex] = newVal;
-    }
-
-    this.coordinatesChange.emit(nextCoords);
+    const min3857 = fromLonLat([minLon, minLat]);
+    const max3857 = fromLonLat([maxLon, maxLat]);
+    view.fit([min3857[0], min3857[1], max3857[0], max3857[1]], {
+      padding: this.getFitPadding(),
+      maxZoom: 19,
+      duration: 300,
+    });
   }
 
   /**
    * Appends a vertex to the currently selected ring before the closing point.
-   * If polygon is empty, activates the dedicated keyboard editing buffer without injecting dummy coordinates.
    */
   addVertexToSelectedRing(): void {
     if (this.readOnly() || this.entityType() === 'row') {
       return;
     }
     const current = this.coordinates();
-    if (current.length === 0 || !current[0] || current[0].length === 0) {
-      // Empty polygon: start dedicated keyboard creation buffer without injecting fabricated coordinates
-      this.startKeyboardRing(0, false);
-      return;
-    }
 
     const nextCoords = deepCloneCoordinates(current);
     const ringIdx = this.selectedRingIndex();
@@ -2248,180 +2343,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
     ring.splice(ring.length - 1, 0, newPoint);
     this.coordinatesChange.emit(nextCoords);
-  }
-
-  /**
-   * Starts a dedicated keyboard ring editing buffer for exterior or hole rings.
-   *
-   * @param {number} ringIndex - Index of ring to edit, or -1 to add a new hole ring.
-   * @param {boolean} isHole - Whether the ring is an interior exclusion hole.
-   */
-  startKeyboardRing(ringIndex: number, isHole: boolean): void {
-    if (this.readOnly() || this.entityType() === 'row') {
-      return;
-    }
-    const coords = this.coordinates();
-    let initialVertices: Position2D[] = [];
-    if (ringIndex >= 0 && coords.length > ringIndex && Array.isArray(coords[ringIndex])) {
-      initialVertices = coords[ringIndex].map((p) => toPosition2D(p[0], p[1]));
-    }
-    this.keyboardBuffer.set({
-      ringIndex,
-      isHole,
-      vertices: initialVertices,
-      errors: [],
-    });
-  }
-
-  /**
-   * Adds a new vertex entry to the uncommitted keyboard buffer.
-   */
-  addBufferVertex(): void {
-    if (this.readOnly() || this.entityType() === 'row') {
-      return;
-    }
-    const buf = this.keyboardBuffer();
-    if (!buf) {
-      return;
-    }
-    const verts: Position2D[] = buf.vertices.map((v) => toPosition2D(v[0], v[1]));
-    if (verts.length > 0) {
-      const last = verts[verts.length - 1];
-      verts.push([last[0], last[1]]);
-    } else {
-      verts.push([0, 0]);
-    }
-    this.keyboardBuffer.set({
-      ...buf,
-      vertices: verts,
-      errors: [],
-    });
-  }
-
-  /**
-   * Updates a single coordinate value of a vertex in the keyboard buffer.
-   *
-   * @param {number} vertexIndex - 0-based index in buffer.
-   * @param {0 | 1} coordIndex - 0 for Lng, 1 for Lat.
-   * @param {Event} event - HTML input change event.
-   */
-  updateBufferVertexCoordinate(vertexIndex: number, coordIndex: 0 | 1, event: Event): void {
-    if (this.readOnly() || this.entityType() === 'row') {
-      return;
-    }
-    const buf = this.keyboardBuffer();
-    if (!buf || !(event.target instanceof HTMLInputElement)) {
-      return;
-    }
-    const newVal = parseFloat(event.target.value);
-    if (isNaN(newVal)) {
-      return;
-    }
-    const verts: Position2D[] = buf.vertices.map((v) => toPosition2D(v[0], v[1]));
-    if (verts[vertexIndex]) {
-      verts[vertexIndex][coordIndex] = newVal;
-      // Auto-close if first or last modified and ring has at least 2 points
-      if (vertexIndex === 0 && verts.length > 1) {
-        verts[verts.length - 1][coordIndex] = newVal;
-      } else if (vertexIndex === verts.length - 1 && verts.length > 1) {
-        verts[0][coordIndex] = newVal;
-      }
-    }
-    this.keyboardBuffer.set({
-      ...buf,
-      vertices: verts,
-      errors: [],
-    });
-  }
-
-  /**
-   * Removes a vertex from the keyboard buffer.
-   *
-   * @param {number} vertexIndex - Index to remove.
-   */
-  removeBufferVertex(vertexIndex: number): void {
-    if (this.readOnly() || this.entityType() === 'row') {
-      return;
-    }
-    const buf = this.keyboardBuffer();
-    if (!buf) {
-      return;
-    }
-    const verts = buf.vertices.filter((_, idx) => idx !== vertexIndex);
-    this.keyboardBuffer.set({
-      ...buf,
-      vertices: verts,
-      errors: [],
-    });
-  }
-
-  /**
-   * Validates and commits the keyboard buffer to canonical polygon coordinates,
-   * automatically untangling closed finite rings with at least 5 positions before validation.
-   */
-  commitKeyboardBuffer(): void {
-    if (this.readOnly() || this.entityType() === 'row') {
-      return;
-    }
-    const buf = this.keyboardBuffer();
-    if (!buf) {
-      return;
-    }
-
-    let candidateVertices: Position2D[] = buf.vertices.map((p) => toPosition2D(p[0], p[1]));
-    if (candidateVertices.length >= 5) {
-      const first = candidateVertices[0];
-      const last = candidateVertices[candidateVertices.length - 1];
-      const allFinite2D = candidateVertices.every(
-        (p) => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]),
-      );
-      if (allFinite2D && first[0] === last[0] && first[1] === last[1]) {
-        candidateVertices = untangleLinearRing(candidateVertices);
-      }
-    }
-
-    const valResult = validateLinearRing(candidateVertices, buf.isHole);
-    if (!valResult.isValid) {
-      const holeNumber = buf.ringIndex > 0 ? buf.ringIndex : Math.max(1, this.coordinates().length);
-      const formattedErrors = buf.isHole
-        ? valResult.errors.map((err) =>
-            /^Hole\s*#\d+:/i.test(err) ? err : `Hole #${holeNumber}: ${err}`,
-          )
-        : valResult.errors;
-      this.keyboardBuffer.set({
-        ...buf,
-        errors: formattedErrors,
-      });
-      return;
-    }
-
-    const nextCoords = deepCloneCoordinates(this.coordinates());
-    if (buf.ringIndex === 0) {
-      if (nextCoords.length === 0) {
-        nextCoords.push(candidateVertices);
-      } else {
-        nextCoords[0] = candidateVertices;
-      }
-      this.selectedRingIndex.set(0);
-    } else if (buf.ringIndex === -1) {
-      nextCoords.push(candidateVertices);
-      this.selectedRingIndex.set(nextCoords.length - 1);
-    } else if (buf.ringIndex > 0 && nextCoords.length > buf.ringIndex) {
-      nextCoords[buf.ringIndex] = candidateVertices;
-    }
-
-    this.coordinatesChange.emit(nextCoords);
-    this.keyboardBuffer.set(null);
-  }
-
-  /**
-   * Cancels and discards the keyboard buffer without making any modifications.
-   */
-  cancelKeyboardBuffer(): void {
-    if (this.readOnly() || this.entityType() === 'row') {
-      return;
-    }
-    this.keyboardBuffer.set(null);
   }
 
   /**
@@ -2629,6 +2550,14 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
           this.currentHoverWinner?.type === 'zone' &&
           (id === this.currentHoverWinner.id || feature === this.currentHoverWinner.feature);
         const isSelected = Boolean(this.selectedZoneId() && id === this.selectedZoneId());
+        if (
+          isSelected &&
+          this.entityType() === 'zone' &&
+          !this.readOnly() &&
+          this.mode() !== 'view'
+        ) {
+          return [];
+        }
         const surface = this.mapSurface();
         const casingColor = this.getSurfaceCasingColor(surface);
         const holeFillColor = this.getHoleCutoutFillColor(surface);
@@ -2914,20 +2843,25 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     this.highlightSource = new VectorSource();
     this.highlightLayer = new VectorLayer({
       source: this.highlightSource,
-      style: () => [
-        new Style({
-          stroke: new Stroke({
-            color: this.getSurfaceCasingColor(this.mapSurface()),
-            width: 7,
+      style: () => {
+        if (!this.readOnly() && this.mode() !== 'view' && this.ringCount() <= 1) {
+          return [];
+        }
+        return [
+          new Style({
+            stroke: new Stroke({
+              color: this.getSurfaceCasingColor(this.mapSurface()),
+              width: 7,
+            }),
           }),
-        }),
-        new Style({
-          stroke: new Stroke({
-            color: '#f59e0b', // Amber selection highlight
-            width: 4.5,
+          new Style({
+            stroke: new Stroke({
+              color: '#f59e0b', // Amber selection highlight
+              width: 4.5,
+            }),
           }),
-        }),
-      ],
+        ];
+      },
     });
 
     this.hoverHighlightSource = new VectorSource();
@@ -3014,9 +2948,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     }
 
     this.singleClickKey = this.mapInstance.on('singleclick', (evt) => {
-      if (this.keyboardBuffer() !== null) {
-        return;
-      }
       if (this.activeDrawInteraction) {
         return;
       }
@@ -3026,6 +2957,25 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
       if (this.entityType() === 'row' && this.rowMode() !== 'view') {
         this.rowLineController.handleMapClick(evt);
+        if (this.rowMode() === 'modify' && evt.pixel) {
+          const hitVertexIdx = this.rowLineController.findHitActiveDraftVertexIndex({
+            pixel: evt.pixel,
+          });
+          if (hitVertexIdx !== null) {
+            this.rowVertexSelect.emit(hitVertexIdx);
+            if (this.showSidePanel() && !this.isPanelOpen()) {
+              this.openPanel();
+            }
+            return;
+          }
+          if (
+            this.showSidePanel() &&
+            !this.isPanelOpen() &&
+            this.rowLineController.isHitActiveDraft({ pixel: evt.pixel })
+          ) {
+            this.openPanel();
+          }
+        }
         return;
       }
 
@@ -3035,6 +2985,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         this.isEditingPositionCoordinates()
       ) {
         if (evt.coordinate && this.positionController.handleMapClickMoveDraft(evt.coordinate)) {
+          if (this.showSidePanel() && !this.isPanelOpen()) {
+            this.openPanel();
+          }
           return;
         }
       }
@@ -3048,6 +3001,8 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       if (!pixel || !coord) {
         return;
       }
+
+      this.hideHoverOverlays();
 
       // Priority 1: In view mode, Plant Position (~10px) > Planting Row (8px) > Zone > Boundary
       const topHit = this.mode() === 'view' ? this.findTopFeatureAtPixel(pixel) : null;
@@ -3069,7 +3024,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         this.vectorLayer &&
         this.vectorLayer.getVisible() &&
         currentCoords &&
-        currentCoords.length > 1
+        (currentCoords.length > 1 || (this.mode() === 'modify' && currentCoords.length > 0))
       ) {
         const features = this.vectorSource?.getFeatures();
         if (features && features.length > 0) {
@@ -3139,7 +3094,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
         if (nearestRingIndex !== null) {
           this.selectedRingIndex.set(nearestRingIndex);
-          this.isPanelOpen.set(true);
+          this.openPanel();
           return;
         }
       }
@@ -3202,6 +3157,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
     if (this.entityType() === 'row') {
       this.rowLineController.setActive(true);
       this.rowLineController.updateActiveDraft(this.rowLineCoordinates(), this.canonicalVertices());
+      this.rowLineController.setSelectedVertexIndex(this.selectedRowVertexIndex());
       this.rowLineController.updateFarPositions(this.farPositions());
       const effectiveRowMode = this.readOnly() ? 'view' : this.rowMode();
       this.rowLineController.setInteractionMode(effectiveRowMode);
@@ -3300,7 +3256,6 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       const feature = new Feature({
         geometry: polyGeom,
         id: zone.id,
-        zoneCode: zone.zoneCode,
         zoneName: zone.zoneName,
       });
       feature.setId(zone.id);
@@ -3484,9 +3439,18 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
               this.projectedBaseline = rawOlCoords.map((ring) => ring.map((pt) => [pt[0], pt[1]]));
             }
 
+            for (const existing of this.vectorSource?.getFeatures() ?? []) {
+              if (existing !== feature) {
+                this.vectorSource?.removeFeature(existing);
+              }
+            }
+            this.selectedRingIndex.set(0);
             this.isInternalMapUpdate = true;
             this.coordinatesChange.emit([untangled.ring]);
-            this.setMode('view');
+            this.setMode('modify');
+            if (this.showSidePanel() && !this.isPanelOpen()) {
+              this.openPanel();
+            }
             this.isInternalMapUpdate = false;
           }
         }
@@ -3532,7 +3496,10 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
               this.selectedRingIndex.set(nextCoords.length - 1);
               this.renderPolygonFeature(nextCoords);
               this.coordinatesChange.emit(nextCoords);
-              this.setMode('view');
+              this.setMode('modify');
+              if (this.showSidePanel() && !this.isPanelOpen()) {
+                this.openPanel();
+              }
               this.isInternalMapUpdate = false;
             }
           }
@@ -3658,6 +3625,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
             this.isInternalMapUpdate = true;
             this.coordinatesChange.emit(result4326);
+            if (this.showSidePanel() && !this.isPanelOpen()) {
+              this.openPanel();
+            }
             this.isInternalMapUpdate = false;
           }
         }
@@ -4305,6 +4275,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    */
   private disposeMap(): void {
     this.isDestroyed = true;
+    this.hideHoverOverlays();
     this.clearInteractions();
     this.cleanupTileResources();
     this.rowLineController.dispose();
@@ -4458,6 +4429,7 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
    * @returns {void}
    */
   public clearHighlight(): void {
+    this.hideHoverOverlays();
     if (this.hoverHighlightSource) {
       this.hoverHighlightSource.clear();
     }
@@ -4765,6 +4737,9 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
       this.currentHoverWinner.id === hit.id &&
       this.currentHoverWinner.feature === hit.feature
     ) {
+      if (hit.type === 'row') {
+        this.updateRowHoverTooltipPosition(evt.pixel);
+      }
       return;
     }
 
@@ -4774,10 +4749,12 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
 
     if (hit.type === 'position' && hit.id) {
       this.positionController.setHoveredPositionId(hit.id);
+      this.showPositionHoverPopover(hit.id, hit.feature, evt.pixel);
       return;
     }
     if (hit.type === 'row' && hit.id) {
       this.rowLineController.setHoveredRowId(hit.id);
+      this.showRowHoverTooltip(hit.feature, evt.pixel);
     } else if (hit.type === 'zone') {
       if (this.completeZonesLayer) {
         this.completeZonesLayer.changed();
@@ -4800,6 +4777,130 @@ export class MapEditorComponent implements AfterViewInit, OnDestroy {
         geometry: geom.clone(),
       });
       this.hoverHighlightSource.addFeature(highlightClone);
+    }
+  }
+
+  /**
+   * Hides active row hover tooltip and plant position hover popover cleanly.
+   *
+   * @returns {void}
+   */
+  private hideHoverOverlays(): void {
+    this.hoveredRowTooltipText.set('');
+    this.hoveredRowPixel.set(null);
+    this.hoveredPositionSummary.set(null);
+    this.hoveredPositionPixel.set(null);
+    const tip = this.rowHoverTooltip();
+    tip?.setOption({ tooltipLabel: '' });
+    tip?.deactivate();
+    this.positionHoverPopover()?.hide();
+  }
+
+  /**
+   * Synchronizes an invisible 1x1 hover overlay anchor to exact OpenLayers viewport pixel coordinates.
+   *
+   * @param {HTMLElement | undefined} anchorEl - Floating 1x1 anchor element inside canvas container.
+   * @param {readonly [number, number]} pixel - Pixel coordinates [x, y] relative to map viewport.
+   */
+  private syncHoverAnchorCoordinates(
+    anchorEl: HTMLElement | undefined,
+    pixel: readonly [number, number],
+  ): void {
+    if (anchorEl) {
+      anchorEl.style.left = `${pixel[0]}px`;
+      anchorEl.style.top = `${pixel[1]}px`;
+    }
+  }
+
+  /**
+   * Updates the active planting row tooltip anchor position while moving across the same row.
+   *
+   * @param {number[]} pixel - Current pointer pixel coordinates [x, y].
+   */
+  private updateRowHoverTooltipPosition(pixel: number[]): void {
+    if (pixel.length < 2 || !this.hoveredRowTooltipText()) {
+      return;
+    }
+    const coords: readonly [number, number] = [pixel[0], pixel[1]];
+    this.hoveredRowPixel.set(coords);
+    this.syncHoverAnchorCoordinates(this.rowTooltipAnchor()?.nativeElement, coords);
+    const tip = this.rowHoverTooltip();
+    if (tip?.active && tip.container) {
+      tip.align();
+    }
+  }
+
+  /**
+   * Shows the floating PrimeNG tooltip displaying the hovered planting row's name.
+   *
+   * @param {Feature} feature - Winning hovered row feature.
+   * @param {number[]} pixel - Current pointer pixel coordinates [x, y].
+   */
+  private showRowHoverTooltip(feature: Feature, pixel: number[]): void {
+    const rawName: unknown = feature.get('rowName');
+    const rowName = typeof rawName === 'string' ? rawName.trim() : '';
+    if (!rowName || pixel.length < 2) {
+      return;
+    }
+    const coords: readonly [number, number] = [pixel[0], pixel[1]];
+    this.hoveredRowTooltipText.set(rowName);
+    this.hoveredRowPixel.set(coords);
+    this.syncHoverAnchorCoordinates(this.rowTooltipAnchor()?.nativeElement, coords);
+    const tip = this.rowHoverTooltip();
+    if (tip) {
+      tip.setOption({ tooltipLabel: rowName });
+      if (tip.active && tip.container) {
+        tip.updateText();
+        tip.align();
+      } else {
+        tip.activate();
+      }
+    }
+  }
+
+  /**
+   * Displays the read-only PrimeNG hover popover anchored to the hovered plant position dot.
+   *
+   * @param {string} positionId - Hovered plant position UUID.
+   * @param {Feature} feature - OpenLayers Point feature for the hovered position.
+   * @param {number[]} fallbackPixel - Pointer pixel fallback when map projection is unavailable.
+   */
+  private showPositionHoverPopover(
+    positionId: string,
+    feature: Feature,
+    fallbackPixel: number[],
+  ): void {
+    const geom = feature.getGeometry();
+    const projectedPixel =
+      geom instanceof Point && this.mapInstance
+        ? (this.mapInstance.getPixelFromCoordinate(geom.getCoordinates()) ?? fallbackPixel)
+        : fallbackPixel;
+    if (projectedPixel.length < 2) {
+      return;
+    }
+    const coords: readonly [number, number] = [projectedPixel[0], projectedPixel[1]];
+    const summary: PositionHoverSummary = this.positionHoverSummaries().get(positionId) ?? {
+      positionId,
+      positionCode: Number(feature.get('positionCode') ?? 0),
+      hasPlant: Boolean(feature.get('hasPlant')),
+      rowId: '',
+      rowName: '',
+      zoneName: '',
+      careAttentionCount: 0,
+      unresolvedFindingCount: 0,
+    };
+    this.hoveredPositionSummary.set(summary);
+    this.hoveredPositionPixel.set(coords);
+    const anchorEl = this.positionPopoverAnchor()?.nativeElement;
+    this.syncHoverAnchorCoordinates(anchorEl, coords);
+    const pop = this.positionHoverPopover();
+    if (pop && anchorEl) {
+      pop.show(null, anchorEl);
+      queueMicrotask(() => {
+        if (!this.isDestroyed && this.hoveredPositionSummary()?.positionId === positionId) {
+          pop.align();
+        }
+      });
     }
   }
 }

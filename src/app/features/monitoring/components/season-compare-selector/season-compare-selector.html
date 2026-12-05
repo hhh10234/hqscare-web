@@ -12,17 +12,27 @@
       >
         {{ 'Select Zone' | translate }}:
       </label>
-      <div class="w-64">
-        <p-select
-          id="zone-select"
+      <div class="flex items-stretch gap-1.5 w-72 sm:w-80">
+        <div class="flex-1 min-w-0">
+          <p-select
+            id="zone-select"
+            [options]="selectOptions()"
+            optionLabel="name"
+            optionValue="id"
+            [ngModel]="selectedZoneId()"
+            [placeholder]="'-- Select Zone --' | translate"
+            styleClass="w-full data-zone-select"
+            [disabled]="loading()"
+            (ngModelChange)="onZoneSelect($event)"
+          />
+        </div>
+        <app-zone-map-picker
           [options]="selectOptions()"
-          optionLabel="name"
-          optionValue="id"
-          [ngModel]="selectedZoneId()"
-          [placeholder]="'-- Select Zone --' | translate"
-          styleClass="w-full data-zone-select"
+          [selectedZoneId]="selectedZoneId()"
+          [allowClear]="false"
           [disabled]="loading()"
-          (ngModelChange)="onZoneSelect($event)"
+          triggerTestId="season-compare-zone-map-btn"
+          (zoneSelected)="onZonePickedFromMap($event)"
         />
       </div>
     </div>

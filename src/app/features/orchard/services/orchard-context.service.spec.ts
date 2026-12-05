@@ -36,7 +36,6 @@ describe('OrchardContextService', () => {
 
   const mockMapDto: OrchardMapDto = {
     orchardId: validOrchardId,
-    orchardCode: 'ORCH-01',
     orchardName: 'Green Valley Orchard',
     hasBoundary: true,
     boundary: null,
@@ -113,7 +112,6 @@ describe('OrchardContextService', () => {
 
     expect(result).toEqual({
       orchardId: validOrchardId,
-      orchardCode: 'ORCH-01',
       orchardName: 'Green Valley Orchard',
       hasBoundary: true,
     });
@@ -464,7 +462,6 @@ describe('OrchardContextService', () => {
       zones: [
         {
           id: 'zone-1',
-          zoneCode: 'Z1',
           zoneName: 'Zone 1',
           careAttentionCount: 0,
           unresolvedFindingCount: 0,
@@ -486,7 +483,6 @@ describe('OrchardContextService', () => {
         {
           id: 'row-1',
           zoneId: 'zone-1',
-          rowCode: 'R1',
           rowName: 'Row 1',
           careAttentionCount: 0,
           unresolvedFindingCount: 0,
@@ -614,7 +610,6 @@ describe('OrchardContextService', () => {
       zones: [
         {
           id: 'zone-empty',
-          zoneCode: 'Z-E',
           zoneName: 'Zone Empty',
           careAttentionCount: 0,
           unresolvedFindingCount: 0,
@@ -661,7 +656,6 @@ describe('OrchardContextService', () => {
       zones: [
         {
           id: 'zone-1',
-          zoneCode: 'Z1',
           zoneName: 'Zone 1',
           careAttentionCount: 0,
           unresolvedFindingCount: 0,
@@ -683,7 +677,6 @@ describe('OrchardContextService', () => {
         {
           id: 'row-1',
           zoneId: 'zone-1',
-          rowCode: 'R1',
           rowName: 'Row 1',
           careAttentionCount: 0,
           unresolvedFindingCount: 0,
@@ -750,7 +743,6 @@ describe('OrchardContextService', () => {
         {
           id: 'row-keep',
           zoneId: 'zone-1',
-          rowCode: 'R-KEEP',
           rowName: 'Row Keep',
           careAttentionCount: 0,
           unresolvedFindingCount: 0,
@@ -795,7 +787,6 @@ describe('OrchardContextService', () => {
         {
           id: 'row-warm-1',
           zoneId: 'zone-1',
-          rowCode: 'R-W1',
           rowName: 'Warm Row 1',
           careAttentionCount: 0,
           unresolvedFindingCount: 0,

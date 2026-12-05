@@ -83,7 +83,6 @@ const demand = {
   campaignItemId: itemId,
   targetOrchardId: id,
   orchardName: 'Orchard',
-  orchardCode: 'O',
   requestedQuantity: 10,
   allocatedQuantity: null,
   registrationDate: '2026-11-10',

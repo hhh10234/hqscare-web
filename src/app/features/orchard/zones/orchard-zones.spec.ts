@@ -61,7 +61,6 @@ describe('OrchardZonesComponent', () => {
   const mockContextState = signal<OrchardContextState>('READY');
   const mockContextData = signal<OrchardContextData | null>({
     orchardId: validOrchardId,
-    orchardCode: 'ORCH-01',
     orchardName: 'Green Valley Orchard',
     hasBoundary: true,
   });
@@ -99,7 +98,6 @@ describe('OrchardZonesComponent', () => {
   const mockZone: ZoneDto = {
     id: validZoneId,
     orchardId: validOrchardId,
-    zoneCode: 'ZONE-A1',
     zoneName: 'Khu A1',
     zonePolygon: {
       type: 'Polygon',
@@ -141,14 +139,12 @@ describe('OrchardZonesComponent', () => {
       mockContextState.set('READY');
       mockContextData.set({
         orchardId: routeParam,
-        orchardCode: 'ORCH-01',
         orchardName: 'Green Valley Orchard',
         hasBoundary: true,
       });
       mockContextErrorCode.set(null);
       mockContextService.ensureInitialized.mockResolvedValue({
         orchardId: routeParam,
-        orchardCode: 'ORCH-01',
         orchardName: 'Green Valley Orchard',
         hasBoundary: true,
       });
@@ -223,8 +219,7 @@ describe('OrchardZonesComponent', () => {
         'Cannot delete this zone because it contains planting rows. Please move or delete the rows first.',
       'Zone geometry overlaps with another zone in the orchard. Please adjust the boundary.':
         'Zone geometry overlaps with another zone in the orchard. Please adjust the boundary.',
-      'This zone code already exists in the orchard. Please choose a different code.':
-        'This zone code already exists in the orchard. Please choose a different code.',
+      'This name is already in use.': 'This name is already in use.',
       Delete: 'Delete',
       'Zones Table': 'Zones Table',
       'Zoom In': 'Zoom In',
@@ -284,13 +279,11 @@ describe('OrchardZonesComponent', () => {
     mockContextState.set('READY');
     mockContextData.set({
       orchardId: validOrchardId,
-      orchardCode: 'ORCH-01',
       orchardName: 'Green Valley Orchard',
       hasBoundary: true,
     });
     mockContextService.retry.mockResolvedValue({
       orchardId: validOrchardId,
-      orchardCode: 'ORCH-01',
       orchardName: 'Green Valley Orchard',
       hasBoundary: true,
     });
@@ -334,7 +327,7 @@ describe('OrchardZonesComponent', () => {
     expect(loadSpy).toHaveBeenCalledWith(validOrchardId, 1, 12);
   });
 
-  it('should open create dialog, validate form without requiring zone code, omit zoneCode in createZone, and render helper text in DOM', async () => {
+  it('should open create dialog, validate only the name and geometry and omit zoneCode', async () => {
     await setupTestBed(validOrchardId);
     await flushInit();
     component.orchardId.set(validOrchardId);
@@ -348,14 +341,11 @@ describe('OrchardZonesComponent', () => {
     expect(component.panelMode()).toBe('create');
     expect(component.isDialogFormValid()).toBe(false);
 
-    // Assert DOM in create mode: code input control is NOT rendered; auto-code helper text is rendered
-    const codeInput = fixture.nativeElement.querySelector('#zoneCodeInput');
-    expect(codeInput).toBeNull();
-    const helperText = fixture.nativeElement.textContent;
-    expect(
-      helperText?.includes('Zone code will be automatically generated upon creation.') ||
-        helperText?.includes('Mã phân vùng sẽ được hệ thống tự động tạo khi lưu.'),
-    ).toBe(true);
+    expect(fixture.nativeElement.querySelector('#zoneCodeInput')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#zoneNameInput')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain(
+      'Zone code will be automatically generated upon creation.',
+    );
 
     // Provide name and geometry
     component.dialogZoneName.set('Khu B1');
@@ -382,7 +372,7 @@ describe('OrchardZonesComponent', () => {
     expect(component.isDialogOpen()).toBe(false);
   });
 
-  it('should open edit dialog with immutable zone code and call updateZone', async () => {
+  it('should open edit dialog with the authoritative name and call updateZone', async () => {
     await setupTestBed(validOrchardId);
     component.orchardId.set(validOrchardId);
     vi.spyOn(zoneService, 'loadZoneDetail').mockResolvedValue(mockZone);
@@ -394,7 +384,6 @@ describe('OrchardZonesComponent', () => {
     await component.openEditDialog(mockZone);
     expect(component.isDialogOpen()).toBe(true);
     expect(component.dialogMode()).toBe('edit');
-    expect(component.dialogZoneCode()).toBe('ZONE-A1');
     expect(component.dialogZoneName()).toBe('Khu A1');
     expect(component.isDialogFormValid()).toBe(true);
 
@@ -488,7 +477,6 @@ describe('OrchardZonesComponent', () => {
     fixture.detectChanges();
 
     component.openCreateDialog();
-    component.dialogZoneCode.set('ZONE-HOLE');
     component.dialogZoneName.set('Zone with Hole H0');
 
     // Initial polygon: Outer ring + 1 interior hole (length 2)
@@ -605,8 +593,8 @@ describe('OrchardZonesComponent', () => {
     expect(component.formatBusinessError('Zone.OverlapsWithExistingZone')).toContain(
       'chồng lấn với một phân vùng khác',
     );
-    expect(component.formatBusinessError('Zone.ZoneCodeAlreadyExists')).toContain(
-      'đã tồn tại trong vườn',
+    expect(component.formatBusinessError('Zone.NameAlreadyExists')).toBe(
+      'Tên này đã được sử dụng.',
     );
     // Safe translated fallback for unknown code (must never leak raw code)
     expect(component.formatBusinessError('Zone.UnknownRule')).toBe('Dữ liệu gửi lên không hợp lệ.');
@@ -666,27 +654,48 @@ describe('OrchardZonesComponent', () => {
     expect(headerReloadBtn).toBeNull();
   });
 
-  it('should open reconcile dialog and reconcile unknown outcome upon explicit executeReconcile', async () => {
+  it('observes a zone only after explicit selection without resolving an unknown CREATE', async () => {
     await setupTestBed(validOrchardId);
     component.orchardId.set(validOrchardId);
-    zoneService.setSaveState('UNKNOWN_OUTCOME_LOCKED');
-    const reconcileSpy = vi.spyOn(zoneService, 'reconcileUnknown').mockImplementation(async () => {
-      zoneService.setSaveState('IDLE_PRISTINE');
-    });
-
+    const http = TestBed.inject(HttpTestingController);
+    const path = `/api/orchards/${validOrchardId}/zones`;
     component.openCreateDialog();
+    component.dialogZoneName.set(mockZone.zoneName ?? 'Khu A1');
+    component.onDialogCoordinatesChange(mockCoords);
+    component.dialogIsGeometryValid.set(true);
+
+    const save = component.saveZoneFromDialog();
+    const create = http.expectOne({ method: 'POST', url: path });
+    expect(create.request.body).toEqual({
+      zoneName: mockZone.zoneName,
+      zonePolygon: mockZone.zonePolygon,
+    });
+    create.error(new ProgressEvent('error'));
+    await save;
+
     await component.reloadZones();
-
-    // Reconcile dialog is opened, but reconcileUnknown is not called without explicit accept
     expect(component.isReconcileConfirmOpen()).toBe(true);
-    expect(reconcileSpy).not.toHaveBeenCalled();
+    http.expectNone(`${path}/all`);
 
-    // Explicit accept invokes executeReconcile
-    await component.executeReconcile();
+    const reconcile = component.executeReconcile();
+    http.expectOne({ method: 'GET', url: `${path}/all` }).flush({ items: [mockZone] });
+    await reconcile;
+    http.expectNone(`${path}/${validZoneId}`);
+    expect(component.createObservation()?.detail).toBeUndefined();
 
-    expect(reconcileSpy).toHaveBeenCalledWith(validOrchardId);
+    const read = component.observeCandidate(validZoneId);
+    http.expectOne({ method: 'GET', url: `${path}/${validZoneId}` }).flush(mockZone);
+    await read;
+    expect(component.createObservation()?.detail).toEqual(mockZone);
     expect(component.isReconcileConfirmOpen()).toBe(false);
-    expect(component.isDialogOpen()).toBe(false);
+    expect(component.isDialogOpen()).toBe(true);
+    expect(component.dialogZoneName()).toBe(mockZone.zoneName);
+    expect(component.dialogCoordinates()).toEqual(mockCoords);
+    expect(zoneService.selectedZone()).toBeNull();
+    expect(zoneService.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+    await component.saveZoneFromDialog();
+    http.expectNone({ method: 'POST', url: path });
+    http.verify();
   });
 
   it('should render HTTP 400 validation banner and field errors in dialog', async () => {
@@ -699,7 +708,6 @@ describe('OrchardZonesComponent', () => {
       'Zone validation failed',
       'TRACE-ZONE-777',
       {
-        zoneCode: ['Zone code must be unique'],
         zoneName: ['Zone name is required'],
       },
       ['zonePolygon.coordinates[0]: Linear ring must be closed', 'Unmapped entity rule failed'],
@@ -727,14 +735,14 @@ describe('OrchardZonesComponent', () => {
 
       await setupTestBed(validOrchardId);
       component.openCreateDialog();
-      component.dialogZoneCode.set('ZONE-TEST');
+      component.dialogZoneName.set('Draft before session loss');
       expect(component.isDialogOpen()).toBe(true);
 
       mockAuth.sessionState.set('unauthenticated');
       fixture.detectChanges();
 
       expect(component.isDialogOpen()).toBe(false);
-      expect(component.dialogZoneCode()).toBe('');
+      expect(component.dialogZoneName()).toBe('');
       expect(component.dialogCoordinates()).toEqual([]);
     });
 
@@ -745,7 +753,6 @@ describe('OrchardZonesComponent', () => {
 
       await setupTestBed(validOrchardId);
       component.openCreateDialog();
-      component.dialogZoneCode.set('ZONE-1');
       component.dialogZoneName.set('Zone 1');
       component.dialogCoordinates.set(mockCoords);
       component.dialogIsGeometryValid.set(true);
@@ -765,7 +772,6 @@ describe('OrchardZonesComponent', () => {
       resolveCreate({
         id: 'new-zone-id',
         orchardId: validOrchardId,
-        zoneCode: 'ZONE-1',
         zoneName: 'Zone 1',
         zonePolygon: { type: 'Polygon', coordinates: mockCoords },
         rowVersion: 'VER_NEW=',
@@ -787,14 +793,12 @@ describe('OrchardZonesComponent', () => {
       const zoneA: ZoneDto = {
         ...mockZone,
         id: '11111111-aaaa-1111-1111-111111111111',
-        zoneCode: 'ZONE-A',
         zoneName: 'Zone A',
       };
       const zoneB: ZoneDto = {
         ...mockZone,
         id: '22222222-bbbb-2222-2222-222222222222',
         orchardId: '33333333-3333-3333-3333-333333333333',
-        zoneCode: 'ZONE-B',
         zoneName: 'Zone B',
       };
 
@@ -844,12 +848,10 @@ describe('OrchardZonesComponent', () => {
       const zoneA: ZoneDto = {
         ...mockZone,
         id: '11111111-aaaa-1111-1111-111111111111',
-        zoneCode: 'ZONE-A',
       };
       const zoneB: ZoneDto = {
         ...mockZone,
         id: '22222222-bbbb-2222-2222-222222222222',
-        zoneCode: 'ZONE-B',
       };
 
       vi.spyOn(zoneService, 'loadZoneDetail').mockImplementation(async (_oId, zId) => {
@@ -892,7 +894,6 @@ describe('OrchardZonesComponent', () => {
       const zoneA: ZoneDto = {
         ...mockZone,
         id: '11111111-aaaa-1111-1111-111111111111',
-        zoneCode: 'ZONE-A',
       };
       vi.spyOn(zoneService, 'loadZoneDetail').mockResolvedValue(zoneA);
 
@@ -933,7 +934,6 @@ describe('OrchardZonesComponent', () => {
       const zoneA: ZoneDto = {
         ...mockZone,
         id: '11111111-aaaa-1111-1111-111111111111',
-        zoneCode: 'ZONE-A',
       };
       vi.spyOn(zoneService, 'loadZoneDetail').mockResolvedValue(zoneA);
       vi.spyOn(zoneService, 'deleteZone').mockRejectedValue({
@@ -983,7 +983,6 @@ describe('OrchardZonesComponent', () => {
 
       // Open dialog (generation 1), enter draft, and trigger save
       component.openCreateDialog();
-      component.dialogZoneCode.set('ZONE-DRAFT1');
       component.dialogZoneName.set('Name 1');
       component.dialogCoordinates.set(mockCoords);
       component.dialogIsGeometryValid.set(true);
@@ -993,14 +992,12 @@ describe('OrchardZonesComponent', () => {
       // User closes dialog and opens a new create dialog (generation 2)
       component.closeDialog();
       component.openCreateDialog();
-      component.dialogZoneCode.set('ZONE-DRAFT2');
       component.dialogZoneName.set('Name 2');
 
       // Late response from generation 1 arrives
       resolveCreate({
         id: 'zone-1-id',
         orchardId: validOrchardId,
-        zoneCode: 'ZONE-DRAFT1',
         zoneName: 'Name 1',
         zonePolygon: { type: 'Polygon', coordinates: mockCoords },
         rowVersion: 'VER1=',
@@ -1010,7 +1007,6 @@ describe('OrchardZonesComponent', () => {
 
       // Generation 2 dialog must remain open and draft 2 preserved
       expect(component.isDialogOpen()).toBe(true);
-      expect(component.dialogZoneCode()).toBe('ZONE-DRAFT2');
       expect(component.dialogZoneName()).toBe('Name 2');
     });
 
@@ -1027,7 +1023,6 @@ describe('OrchardZonesComponent', () => {
 
       // 1. Create mode with AttemptCancelledError
       component.openCreateDialog();
-      component.dialogZoneCode.set('ZONE-CANCEL-1');
       component.dialogZoneName.set('Name Cancel');
       component.dialogCoordinates.set(mockCoords);
       component.dialogIsGeometryValid.set(true);
@@ -1161,7 +1156,6 @@ describe('OrchardZonesComponent', () => {
         expect(saveButton.disabled).toBe(true);
 
         // Fill form fields
-        component.dialogZoneCode.set('ZONE-NEW');
         component.dialogZoneName.set('Zone New Name');
         component.dialogCoordinates.set(mockCoords);
         component.dialogIsGeometryValid.set(true);
@@ -1201,7 +1195,6 @@ describe('OrchardZonesComponent', () => {
         req.flush({
           ...mockZone,
           id: '33333333-3333-3333-3333-333333333333',
-          zoneCode: 'ZONE-NEW',
           zoneName: 'Zone New Name',
         });
         await fixture.whenStable();
@@ -1656,17 +1649,17 @@ describe('OrchardZonesComponent', () => {
           expect(tableAriaLabel).not.toBe('Zones Table');
 
           // Delete action button aria-label
-          const expectedCode = mockZone.zoneCode ?? 'ZONE-A1';
+          const expectedName = 'Khu A1';
           const deleteButtons = fixture.nativeElement.querySelectorAll('button[severity="danger"]');
           const deleteBtn = Array.from(deleteButtons).find(
             (btn) =>
-              btn instanceof Element && btn.getAttribute('aria-label')?.includes(expectedCode),
+              btn instanceof Element && btn.getAttribute('aria-label')?.includes(expectedName),
           );
           expect(deleteBtn).toBeTruthy();
           const deleteAriaLabel =
             deleteBtn instanceof Element ? deleteBtn.getAttribute('aria-label') : null;
-          expect(deleteAriaLabel).toBe(`${viCatalog['Delete']} ${expectedCode}`);
-          expect(deleteAriaLabel).not.toMatch(/^Delete ZONE-A1$/);
+          expect(deleteAriaLabel).toBe(`${viCatalog['Delete']} ${expectedName}`);
+          expect(deleteAriaLabel).not.toBe(`Delete ${expectedName}`);
         });
       });
 
@@ -1812,7 +1805,6 @@ describe('OrchardZonesComponent', () => {
         describe('R1-C: Cancel and Close Confirmation with Draft Preservation', () => {
           it('should prompt confirm and preserve draft intact when user cancels confirmation', async () => {
             component.panelMode.set('edit');
-            component.dialogZoneCode.set('ZONE-A1');
             component.dialogZoneName.set('Dirty Draft Name');
             component.dialogCoordinates.set(mockCoords);
             component.dialogIsGeometryValid.set(true);
@@ -1838,7 +1830,6 @@ describe('OrchardZonesComponent', () => {
 
           it('should discard draft and return to list mode when user confirms confirmation', async () => {
             component.panelMode.set('edit');
-            component.dialogZoneCode.set('ZONE-A1');
             component.dialogZoneName.set('Dirty Draft Name');
             component.dialogCoordinates.set(mockCoords);
             component.dialogIsGeometryValid.set(true);
@@ -1880,19 +1871,17 @@ describe('OrchardZonesComponent', () => {
             fixture.detectChanges();
 
             const viCols = component.columns();
-            expect(viCols[0].name).toBe('Mã phân vùng');
-            expect(viCols[1].name).toBe('Tên phân vùng');
-            expect(viCols[2].name).toBe('Hình học');
-            expect(viCols[3].name).toBe('Thao tác');
+            expect(viCols.map(({ name }) => name)).toEqual([
+              'Tên phân vùng',
+              'Hình học',
+              'Thao tác',
+            ]);
 
             translate.use('en');
             fixture.detectChanges();
 
             const enCols = component.columns();
-            expect(enCols[0].name).toBe('Zone Code');
-            expect(enCols[1].name).toBe('Zone Name');
-            expect(enCols[2].name).toBe('Geometry');
-            expect(enCols[3].name).toBe('Actions');
+            expect(enCols.map(({ name }) => name)).toEqual(['Zone Name', 'Geometry', 'Actions']);
 
             translate.use('vi');
           });
@@ -2185,7 +2174,6 @@ describe('OrchardZonesComponent', () => {
 
         it('R2-D: should test native Cancel and Close button dirty confirmation workflow', async () => {
           component.openCreateDialog();
-          component.dialogZoneCode.set('ZONE-DIRTY');
           component.dialogZoneName.set('Dirty Zone');
           component.dialogCoordinates.set(mockCoords);
           component.dialogIsGeometryValid.set(true);
@@ -2213,7 +2201,7 @@ describe('OrchardZonesComponent', () => {
 
             expect(confirmSpy).toHaveBeenCalled();
             expect(component.isDialogOpen()).toBe(true);
-            expect(component.dialogZoneCode()).toBe('ZONE-DIRTY');
+            expect(component.dialogZoneName()).toBe('Dirty Zone');
 
             // User clicks Cancel again and confirms discard (returns true)
             confirmSpy.mockImplementation((options) => {
@@ -2225,7 +2213,7 @@ describe('OrchardZonesComponent', () => {
             fixture.detectChanges();
 
             expect(component.isDialogOpen()).toBe(false);
-            expect(component.dialogZoneCode()).toBe('');
+            expect(component.dialogZoneName()).toBe('');
           }
         });
       });
@@ -2420,7 +2408,7 @@ describe('OrchardZonesComponent', () => {
 
         it('should clear loading on Close "X" and allow new request on another zone, with stale first request completion not overwriting new loading ownership', async () => {
           const zone2Id = '33333333-3333-3333-3333-333333333333';
-          const zone2: ZoneDto = { ...mockZone, id: zone2Id, zoneCode: 'ZONE-B2' };
+          const zone2: ZoneDto = { ...mockZone, id: zone2Id, zoneName: 'Khu B2' };
 
           // 1. Start View on Zone 1
           const p1 = component.openDetailDialog(mockZone);
@@ -2473,7 +2461,6 @@ describe('OrchardZonesComponent', () => {
 
           if (cards.length > 0) {
             const firstCard = cards[0];
-            expect(firstCard.textContent).toContain('ZONE-A1');
             expect(firstCard.textContent).toContain('Khu A1');
 
             const actionButtons = firstCard.querySelectorAll('button');
@@ -2567,7 +2554,6 @@ describe('OrchardZonesComponent', () => {
 
         it('R3-B: should block save and dispatch 0 HTTP requests when zone geometry is degenerate 2-vertex loop [p0, p1, p0], and recover on 3-vertex repair', async () => {
           component.openCreateDialog();
-          component.dialogZoneCode.set('ZONE-DEGEN');
           component.dialogZoneName.set('Degenerate Zone');
 
           // 1. Initial valid triangle [p0, p1, p2, p0]
@@ -2594,17 +2580,12 @@ describe('OrchardZonesComponent', () => {
           expect(component.dialogIsGeometryValid()).toBe(true);
           expect(component.isDialogFormValid()).toBe(true);
 
-          // 2. Native degenerate geometry via numeric input change in DOM:
-          // Change vertex 2 latitude from 10.78 to 10.77 (matching vertex 1 [106.69, 10.77])
-          // [p0, p1, p2, p0] -> degenerate 2-vertex closed loop [p0, p1, p1, p0]
+          // 2. The map emits a degenerate loop where two vertices coincide.
           const createSpy = vi.spyOn(zoneService, 'createZone');
-          const tableInputs = Array.from(
-            fixture.nativeElement.querySelectorAll('table input[type="number"]'),
-          ).filter((el): el is HTMLInputElement => el instanceof HTMLInputElement);
-          const targetLatInput = tableInputs.find((i) => i.value === '10.78') ?? tableInputs[5];
-          expect(targetLatInput).toBeTruthy();
-          targetLatInput.value = '10.77';
-          targetLatInput.dispatchEvent(new Event('change'));
+          const host: HTMLElement = fixture.nativeElement;
+          expect(host.querySelector('.panel-body input[type="number"]')).toBeNull();
+          const [first, second] = validTriangleCoords[0];
+          mapEditor.coordinatesChange.emit([[first, second, second, first]]);
           fixture.detectChanges();
           await fixture.whenStable();
 
@@ -2629,9 +2610,8 @@ describe('OrchardZonesComponent', () => {
           await component.saveZoneFromDialog();
           expect(createSpy).not.toHaveBeenCalled();
 
-          // 3. Native repair by restoring 3rd distinct vertex coordinate via DOM input change
-          targetLatInput.value = '10.78';
-          targetLatInput.dispatchEvent(new Event('change'));
+          // 3. The map emits the repaired triangle with three distinct vertices.
+          mapEditor.coordinatesChange.emit(validTriangleCoords);
           fixture.detectChanges();
           await fixture.whenStable();
 
@@ -2648,7 +2628,6 @@ describe('OrchardZonesComponent', () => {
           );
           postReq.flush({
             id: '33333333-3333-3333-3333-333333333333',
-            zoneCode: 'ZONE-DEGEN',
             zoneName: 'Degenerate Zone',
             coordinates: validTriangleCoords,
             rowVersion: 'VER_NEW=',
@@ -2675,7 +2654,6 @@ describe('OrchardZonesComponent', () => {
 
         it('R7-B: should handle native Delete Vertex to closed 3-position loop [p0, p1, p0], preserve editable OpenLayers vector feature geometry, block Save, and restore validity via UI repair', async () => {
           component.openCreateDialog();
-          component.dialogZoneCode.set('ZONE-DEL-VTX');
           component.dialogZoneName.set('Delete Vertex Zone');
 
           const validQuadCoords: PolygonCoordinates = [
@@ -2701,12 +2679,12 @@ describe('OrchardZonesComponent', () => {
 
           const createSpy = vi.spyOn(zoneService, 'createZone');
 
-          // 1. Native Delete Vertex button click in DOM vertex table
+          // 1. Native Delete Vertex button click in the vertex list
           // Ring has 5 positions [p0, p1, p2, p3, p0] (4 display vertices).
           // Clicking Delete Vertex on index 1 reduces coordinates to 4 positions [p0, p2, p3, p0]
           // and disables the remaining 3 DOM Delete Vertex buttons (displayRingVertices().length <= 3).
           /**
-           * Queries rendered vertex delete buttons in the MapEditor table.
+           * Queries rendered vertex delete buttons in the map editor.
            *
            * @returns {HTMLButtonElement[]} Rendered delete-vertex buttons.
            */
@@ -2791,21 +2769,15 @@ describe('OrchardZonesComponent', () => {
           expect(component.isDialogFormValid()).toBe(false);
           expect(saveBtn?.disabled || saveBtn?.hasAttribute('disabled')).toBe(true);
 
-          // Move newly inserted vertex (index 2, "Latitude 3" / "Vĩ độ 3") off the collinear diagonal
-          const allInputs: HTMLInputElement[] = Array.from(
-            fixture.nativeElement.querySelectorAll('input'),
-          ).filter((el): el is HTMLInputElement => el instanceof HTMLInputElement);
-          const thirdLatInput = allInputs.find(
-            (el) =>
-              el.getAttribute('aria-label') === 'Latitude 3' ||
-              el.getAttribute('aria-label') === 'Vĩ độ 3',
-          );
-          expect(thirdLatInput).toBeTruthy();
-          if (!thirdLatInput) {
-            throw new Error('Expected Latitude 3 / Vĩ độ 3 input in vertex table');
-          }
-          thirdLatInput.value = '10.77';
-          thirdLatInput.dispatchEvent(new Event('change'));
+          // Move newly inserted 3rd vertex off the collinear diagonal via MapEditor coordinatesChange (No-Coordinates UI)
+          mapEditor.coordinatesChange.emit([
+            [
+              [106.68, 10.77],
+              [106.69, 10.78],
+              [106.685, 10.77],
+              [106.68, 10.77],
+            ],
+          ]);
           fixture.detectChanges();
           await fixture.whenStable();
 
@@ -2829,7 +2801,6 @@ describe('OrchardZonesComponent', () => {
           );
           postReq.flush({
             id: '44444444-4444-4444-4444-444444444444',
-            zoneCode: 'ZONE-DEL-VTX',
             zoneName: 'Delete Vertex Zone',
             coordinates: component.dialogCoordinates(),
             rowVersion: 'VER_NEW=',
@@ -2982,7 +2953,6 @@ describe('OrchardZonesComponent', () => {
           const toastSpy = vi.spyOn(messageService, 'add');
 
           component.openCreateDialog();
-          component.dialogZoneCode.set('Z-TEST');
           component.dialogZoneName.set('Test Zone');
           component.dialogCoordinates.set(mockCoords);
           component.dialogIsGeometryValid.set(true);
@@ -3074,7 +3044,6 @@ describe('OrchardZonesComponent', () => {
           try {
             await TestBed.inject(MapConfigService).reload();
             component.openCreateDialog();
-            component.dialogZoneCode.set('ZONE-BASEMAP-TEST');
             component.dialogZoneName.set('Basemap Test Zone');
             component.dialogCoordinates.set(mockCoords);
             component.dialogIsGeometryValid.set(true);
@@ -3120,7 +3089,6 @@ describe('OrchardZonesComponent', () => {
             expect(Reflect.get(mapEditor, 'vectorSource')).toBe(initialVectorSource);
             expect(initialVectorSource.getFeatures()[0]).toBe(initialFeature);
             expect(component.dialogCoordinates()).toEqual(mockCoords);
-            expect(component.dialogZoneCode()).toBe('ZONE-BASEMAP-TEST');
             expect(component.dialogZoneName()).toBe('Basemap Test Zone');
             expect(component.isDialogFormValid()).toBe(true);
 
@@ -3137,7 +3105,6 @@ describe('OrchardZonesComponent', () => {
             expect(Reflect.get(mapEditor, 'vectorSource')).toBe(initialVectorSource);
             expect(initialVectorSource.getFeatures()[0]).toBe(initialFeature);
             expect(component.dialogCoordinates()).toEqual(mockCoords);
-            expect(component.dialogZoneCode()).toBe('ZONE-BASEMAP-TEST');
             expect(component.dialogZoneName()).toBe('Basemap Test Zone');
             expect(component.isDialogFormValid()).toBe(true);
           } finally {

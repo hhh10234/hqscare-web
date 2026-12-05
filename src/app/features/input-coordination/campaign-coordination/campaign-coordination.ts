@@ -172,7 +172,6 @@ export class CampaignCoordination {
   ];
   protected readonly demandColumns: readonly AppTableColumn<InputDemandDto>[] = [
     { kind: 'data', field: 'orchardName', name: 'Orchard' },
-    { kind: 'data', field: 'orchardCode', name: 'Orchard code' },
     { kind: 'custom', key: 'item', name: 'Input product' },
     {
       kind: 'data',

@@ -26,11 +26,13 @@ import { from, of, throwError } from 'rxjs';
 import { catchError, map, mergeMap, take, timeout } from 'rxjs/operators';
 import { normalizeBlobError } from './utils/blob-error.util';
 import { API_ERROR_CODES } from './api-error-codes';
+import { PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY } from './constants/http-error.constants';
 import {
   createSafeProblemFallback,
   extractProblemDetails,
   extractValidationErrors,
   HandledHttpError,
+  isPasswordChangeRequiredProblem,
   parseRetryAfterHeader,
   resolveErrorMessage,
   ValidationErrors,
@@ -331,6 +333,28 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
       // HTTP 403 Forbidden
       if (err.status === 403) {
+        if (isPasswordChangeRequiredProblem(problem, 403)) {
+          if (!checkSessionEpochDiscard()) {
+            tokenStorage.setMustChangePassword(true);
+            void router?.navigate([ROUTES_REGISTRY.profile.router]);
+          }
+          scheduleToast(() => {
+            if (checkSessionEpochDiscard()) return;
+            const summary = getTranslation(PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY);
+            const detail = resolveErrorMessage(problem, 403, translate);
+            messageService?.add({ severity: 'warn', summary, detail });
+          });
+          return throwError(
+            () =>
+              new HandledHttpError({
+                status: 403,
+                traceId: problem.traceId,
+                errorCode: problem.errorCode,
+                problem,
+              }),
+          );
+        }
+
         if (problem.errorCode === 'User.AccountLockedTemporarily') {
           scheduleToast(() => {
             if (checkSessionEpochDiscard()) return;
@@ -378,6 +402,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             new HandledHttpError({
               status: 403,
               traceId: problem.traceId,
+              errorCode: problem.errorCode,
               problem,
             }),
         );
@@ -420,6 +445,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             new HandledHttpError({
               status: 409,
               traceId: problem.traceId,
+              errorCode: problem.errorCode,
               problem,
             }),
         );
@@ -452,6 +478,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
               status: 429,
               traceId: problem.traceId,
               retryAfter,
+              errorCode: problem.errorCode,
               problem,
             }),
         );
@@ -473,6 +500,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             new HandledHttpError({
               status: err.status,
               traceId: problem.traceId,
+              errorCode: problem.errorCode,
               problem,
             }),
         );
@@ -490,6 +518,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           new HandledHttpError({
             status: err.status,
             traceId: problem.traceId,
+            errorCode: problem.errorCode,
             problem,
           }),
       );

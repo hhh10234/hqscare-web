@@ -21,7 +21,6 @@ import { InventoryItemService } from './inventory-item.service';
 
 const orchard: OrchardContextData = {
   orchardId: 'orchard-1',
-  orchardCode: 'OR1',
   orchardName: 'Test orchard',
   hasBoundary: true,
 };

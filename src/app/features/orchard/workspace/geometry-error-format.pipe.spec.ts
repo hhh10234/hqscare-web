@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
@@ -21,11 +21,12 @@ let viCatalog: Record<string, string> = {};
 @Component({
   standalone: true,
   imports: [GeometryErrorFormatPipe],
-  template: `<div id="error-output">{{ error | formatGeometryError }}</div>`,
+  template: `<div id="error-output">{{ error() | formatGeometryError }}</div>`,
 })
 class TestHostComponent {
-  public error =
-    'Hole #1: Hole ring must contain at least 4 positions (at least 3 distinct vertices plus closing vertex).';
+  public readonly error = signal(
+    'Hole #1: Hole ring must contain at least 4 positions (at least 3 distinct vertices plus closing vertex).',
+  );
 }
 
 describe('GeometryErrorFormatPipe', () => {
@@ -129,6 +130,26 @@ describe('GeometryErrorFormatPipe', () => {
     );
   });
 
+  it('should format planting row self-intersection and row-overlap errors in Vietnamese and English', () => {
+    expect(
+      pipe.transform('Planting row line must not self-intersect or fold back on itself.'),
+    ).toBe('Đường luống cây không được tự cắt nhau hoặc gập đè lên chính nó.');
+    expect(pipe.transform('Planting row intersects or overlaps another row in this zone.')).toBe(
+      'Đường luống cây đang cắt hoặc chồng lên luống khác trong phân vùng này.',
+    );
+    expect(pipe.transform('Planting row intersects or overlaps existing row "Cam lóa 1".')).toBe(
+      'Đường luống cây đang cắt hoặc chồng lên luống "Cam lóa 1".',
+    );
+
+    translate.use('en');
+    expect(
+      pipe.transform('Planting row line must not self-intersect or fold back on itself.'),
+    ).toBe('Planting row line must not self-intersect or fold back on itself.');
+    expect(pipe.transform('Planting row intersects or overlaps existing row "Cam lóa 1".')).toBe(
+      'Planting row intersects or overlaps existing row "Cam lóa 1".',
+    );
+  });
+
   it('should include all R58 Vietnamese catalog translations without untranslated fallback', () => {
     const requiredKeys = [
       'Creating',
@@ -156,10 +177,38 @@ describe('GeometryErrorFormatPipe', () => {
     expect(formatted).toBe('Hole #1 requires at least 3 distinct vertices and must be closed.');
   });
 
-  it('should return fallback translation or original string truthfully for unknown errors', () => {
-    const customError = 'Custom unknown validation problem';
-    const formatted = pipe.transform(customError);
-    expect(formatted).toBe(customError);
+  it('keeps range errors specific to the position without disclosing geometry values', () => {
+    const cases = [
+      [
+        'Exterior ring position at index 3 longitude 181.123456 is outside valid WGS84 range [-180, 180].',
+        'Đường biên ranh giới tại vị trí 3 có kinh độ ngoài phạm vi hợp lệ.',
+      ],
+      [
+        'Hole #2: Hole ring position at index 1 latitude -92.654321 is outside valid WGS84 range [-90, 90].',
+        'Vùng loại trừ #2 tại vị trí 1 có vĩ độ ngoài phạm vi hợp lệ.',
+      ],
+      [
+        'LineString position at index 4 latitude -92.654321 is outside valid WGS84 range [-90, 90].',
+        'Đường luống tại vị trí 4 có vĩ độ ngoài phạm vi hợp lệ.',
+      ],
+    ];
+    const host: HTMLElement = hostFixture.nativeElement;
+    for (const [error, expected] of cases) {
+      hostFixture.componentInstance.error.set(error);
+      hostFixture.detectChanges();
+      expect(host.textContent?.trim()).toBe(expected);
+      expect(host.innerHTML).not.toMatch(/181\.123456|-92\.654321/);
+    }
+    translate.use('en');
+    expect(pipe.transform(cases[0][0])).toBe(
+      'Exterior ring position at index 3 has an out-of-range longitude.',
+    );
+  });
+
+  it('uses a generic message when an unmapped validator error could include geometry values', () => {
+    expect(pipe.transform('Unexpected pair: [106.123456, 10.654321]')).toBe(
+      'Không thể xác thực hình học.',
+    );
   });
 
   it('should return empty string for null or undefined', () => {

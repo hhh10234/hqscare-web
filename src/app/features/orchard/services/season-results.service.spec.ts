@@ -12,7 +12,6 @@ import { SeasonResultsService } from './season-results.service';
 
 const orchard: OrchardContextData = {
   orchardId: 'orchard-1',
-  orchardCode: 'OR1',
   orchardName: 'Test orchard',
   hasBoundary: true,
 };

@@ -1,5 +1,6 @@
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { EXPLICIT_LOGOUT_NAVIGATION } from '@core/routing/utils/logout-navigation.util';
 import { ApiConfiguration } from '@api/api-configuration';
 import { authLogin } from '@api/fn/auth/auth-login';
 import { computed } from '@angular/core';
@@ -404,7 +405,9 @@ describe('AuthService', () => {
       expect(tokenStorage.accessToken()).toBeNull();
       expect(service.currentRole()).toBeNull();
       expect(service.expiresAt()).toBeNull();
-      expect(routerMock.navigate).toHaveBeenCalledWith(['/auth/login']);
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/auth/login'], {
+        info: EXPLICIT_LOGOUT_NAVIGATION,
+      });
 
       // Phase 2 & 3 verification: Shared state updated, cookie deleted, epoch incremented
       expect(tokenStorage.readCookie(REFRESH_COOKIE_NAME)).toBeNull();
@@ -456,13 +459,25 @@ describe('AuthService', () => {
       // Local state is cleared
       expect(service.sessionState()).toBe('anonymous');
       expect(tokenStorage.accessToken()).toBeNull();
-      expect(routerMock.navigate).toHaveBeenCalledWith(['/auth/login']);
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/auth/login'], {
+        info: EXPLICIT_LOGOUT_NAVIGATION,
+      });
 
       // 0 HTTP requests emitted!
       expect(apiMock.invoke).not.toHaveBeenCalled();
 
       // Invariant check: New session cookie in tab B must NOT be deleted or touched!
       expect(tokenStorage.readCookie(REFRESH_COOKIE_NAME)).toBe('refresh-epoch-new-session');
+    });
+
+    it('does not mark a logout from the refresh interceptor as user initiated', async () => {
+      const originEpoch = service.currentEpoch;
+      tokenStorage.setSharedEpoch(originEpoch);
+      routerMock.navigate.mockClear();
+
+      await service.logout(originEpoch);
+
+      expect(routerMock.navigate).toHaveBeenCalledExactlyOnceWith(['/auth/login']);
     });
 
     it('should emit 0 HTTP logout requests when refresh token cookie is missing', async () => {
@@ -473,7 +488,9 @@ describe('AuthService', () => {
 
       expect(service.sessionState()).toBe('anonymous');
       expect(tokenStorage.accessToken()).toBeNull();
-      expect(routerMock.navigate).toHaveBeenCalledWith(['/auth/login']);
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/auth/login'], {
+        info: EXPLICIT_LOGOUT_NAVIGATION,
+      });
       expect(apiMock.invoke).not.toHaveBeenCalled();
     });
   });

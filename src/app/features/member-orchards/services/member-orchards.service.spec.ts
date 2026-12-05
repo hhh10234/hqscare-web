@@ -100,7 +100,6 @@ describe('Member orchard generated transport', () => {
     expect(request.request.context.get(FEATURE_FORM_ERRORS)).toBe(true);
     request.flush({
       id,
-      orchardCode: 'A',
       orchardName: 'Name',
       address: 'Address',
       approximateArea: null,
@@ -110,7 +109,6 @@ describe('Member orchard generated transport', () => {
     });
     await expect(result).resolves.toEqual({
       id,
-      orchardCode: 'A',
       orchardName: 'Name',
       address: 'Address',
       approximateArea: null,
@@ -121,7 +119,6 @@ describe('Member orchard generated transport', () => {
   });
   it('calls POST /api/member-orchards-register with exact typed payload', async () => {
     const body = {
-      orchardCode: 'A',
       orchardName: 'Name',
       address: 'Address',
       approximateArea: 12.5,
@@ -135,7 +132,6 @@ describe('Member orchard generated transport', () => {
     expect(request.request.body).toEqual(body);
     request.flush({
       id,
-      orchardCode: 'A',
       orchardName: 'Name',
       address: 'Address',
       approximateArea: 12.5,
@@ -144,7 +140,6 @@ describe('Member orchard generated transport', () => {
     });
     await expect(result).resolves.toEqual({
       id,
-      orchardCode: 'A',
       orchardName: 'Name',
       address: 'Address',
       approximateArea: 12.5,

@@ -17,7 +17,6 @@ class PageHarness extends FruitTypes {
 const id = '11111111-1111-4111-8111-111111111111';
 const row = {
   id,
-  code: 'A',
   name: 'Name',
   description: null,
   status: 'Active',
@@ -58,17 +57,17 @@ describe('FruitTypes page contract', () => {
   it('creates normalized fields and reloads the returned ID', async () => {
     const page = TestBed.runInInjectionContext(() => new PageHarness()).testing;
     page.create();
-    page.form.patchValue({ code: ' A ', name: ' Name ', description: ' ' });
+    page.form.patchValue({ name: ' Name ', description: ' ' });
     await page.save();
     expect(service.fruitTypesCreate).toHaveBeenCalledWith({
-      body: { code: 'A', name: 'Name', description: null },
+      body: { name: 'Name', description: null },
     });
     expect(service.fruitTypesGetById).toHaveBeenCalledWith({ id });
   });
   it('keeps immutable fields out of updates', async () => {
     const page = TestBed.runInInjectionContext(() => new PageHarness()).testing;
     await page.open(id, true);
-    expect(page.form.controls.code.disabled).toBe(true);
+    expect(page.form.contains('code')).toBe(false);
     page.form.controls.name.setValue('Updated');
     await page.save();
     expect(service.fruitTypesUpdate).toHaveBeenCalledWith({

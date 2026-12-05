@@ -59,12 +59,11 @@ describe('PlantingRowLineController', () => {
     expect(layers).toHaveLength(3);
   });
 
-  it('should update page rows and render line features with rowCode', () => {
+  it('should update page rows and render line features with row names', () => {
     const sampleRows: RowItemModel[] = [
       {
         id: 'test-row-1',
         zoneId: 'zone-1',
-        rowCode: 'ROW-01',
         rowName: 'Row One',
         coordinates: [
           [106.68, 10.77],
@@ -75,7 +74,6 @@ describe('PlantingRowLineController', () => {
       {
         id: 'test-row-2',
         zoneId: 'zone-1',
-        rowCode: 'ROW-02',
         rowName: 'Row Two',
         coordinates: [
           [106.685, 10.775],
@@ -92,7 +90,7 @@ describe('PlantingRowLineController', () => {
     expect(source?.getFeatures()).toHaveLength(2);
 
     const feature1 = source?.getFeatureById('test-row-1');
-    expect(feature1?.get('rowCode')).toBe('ROW-01');
+    expect(feature1?.get('rowName')).toBe(sampleRows[0].rowName);
     expect(feature1?.getGeometry()).toBeInstanceOf(LineString);
   });
 
@@ -167,7 +165,6 @@ describe('PlantingRowLineController', () => {
       {
         id: 'row-target',
         zoneId: 'zone-1',
-        rowCode: 'R-01',
         rowName: 'Target Row',
         coordinates: [toPt(90, 100), toPt(110, 100)],
         rowVersion: 'v1',
@@ -406,7 +403,6 @@ describe('PlantingRowLineController', () => {
         {
           id: 'row-1',
           zoneId: 'z-1',
-          rowCode: 'R1',
           rowName: 'Row 1',
           coordinates: [
             [106.68, 10.77],
@@ -532,7 +528,6 @@ describe('PlantingRowLineController', () => {
       {
         id: 'selected-row',
         zoneId: 'zone-1',
-        rowCode: 'ROW-01',
         rowName: 'Row One',
         coordinates: [
           [106.68, 10.77],
@@ -543,7 +538,6 @@ describe('PlantingRowLineController', () => {
       {
         id: 'unselected-row',
         zoneId: 'zone-1',
-        rowCode: 'ROW-02',
         rowName: 'Row Two',
         coordinates: [
           [106.685, 10.775],
@@ -602,9 +596,10 @@ describe('PlantingRowLineController', () => {
     const darkArr = Array.isArray(darkUnsel) ? darkUnsel : darkUnsel ? [darkUnsel] : [];
     expect(darkArr[1]?.getStroke()?.getColor()).toBe('#fde047');
 
-    // Declutter and along-line label placement
+    // Declutter enabled and static canvas line labels omitted (shown via hover tooltip instead)
     expect(Boolean(layer.getDeclutter())).toBe(true);
-    expect(styleArrSel[1]?.getText()?.getPlacement()).toBe('line');
+    expect(styleArrSel.every((s) => !s.getText())).toBe(true);
+    expect(styleArrUnsel.every((s) => !s.getText())).toBe(true);
   });
 
   it('should toggle visibility across all three planting row layers synchronously', () => {
@@ -635,7 +630,6 @@ describe('PlantingRowLineController', () => {
       {
         id: 'row-hidden-test',
         zoneId: 'zone-1',
-        rowCode: 'ROW-HIDDEN',
         rowName: 'Hidden Row',
         coordinates: [
           [106.68, 10.77],
@@ -729,7 +723,6 @@ describe('PlantingRowLineController', () => {
       {
         id: 'row-b',
         zoneId: 'zone-1',
-        rowCode: 'ROW-B',
         rowName: 'Row B',
         coordinates: [toPt(100, 100), toPt(200, 100)],
         rowVersion: 'v1',
@@ -737,7 +730,6 @@ describe('PlantingRowLineController', () => {
       {
         id: 'row-a',
         zoneId: 'zone-1',
-        rowCode: 'ROW-A',
         rowName: 'Row A',
         coordinates: [toPt(100, 110), toPt(200, 110)],
         rowVersion: 'v1',
@@ -766,11 +758,10 @@ describe('PlantingRowLineController', () => {
     expect(hit).toBeNull();
   });
 
-  it('should fall back to rowName when rowCode is empty for page row labels', () => {
+  it('omits static canvas labels from page row styles while preserving rowName metadata for hover tooltips', () => {
     const rowWithoutCode: RowItemModel = {
       id: 'row-name-fallback',
       zoneId: 'zone-1',
-      rowCode: '',
       rowName: 'Cam lọa 1',
       coordinates: [
         [106.68, 10.77],
@@ -787,8 +778,62 @@ describe('PlantingRowLineController', () => {
       throw new Error('Expected styleFn and fallback-label row feature');
     }
 
+    expect(feature.get('rowName')).toBe('Cam lọa 1');
     const styles = styleFn(feature, 1);
     const styleArr = Array.isArray(styles) ? styles : styles ? [styles] : [];
-    expect(styleArr[1]?.getText()?.getText()).toBe('Cam lọa 1');
+    expect(styleArr.every((s) => !s.getText())).toBe(true);
+
+    controller.setHoveredRowId('row-name-fallback');
+    const hoverStyles = styleFn(feature, 1);
+    const hoverArr = Array.isArray(hoverStyles) ? hoverStyles : hoverStyles ? [hoverStyles] : [];
+    expect(hoverArr).toHaveLength(0);
+  });
+
+  it('tracks active draw point counts and undoes last point or aborts when 1 point remains', () => {
+    const counts: number[] = [];
+    controller.setOnDrawPointCountChange((count) => counts.push(count));
+    controller.setInteractionMode('draw-line');
+
+    const draw = map
+      .getInteractions()
+      .getArray()
+      .find((interaction): interaction is Draw => interaction instanceof Draw);
+    expect(draw).toBeDefined();
+    if (!draw) {
+      return;
+    }
+
+    // Before drawstart, undoLastDrawPoint is a no-op
+    expect(controller.undoLastDrawPoint()).toBe(false);
+
+    const sketchGeom = new LineString([
+      [0, 0],
+      [1, 1],
+      [2, 2],
+    ]);
+    const sketchFeature = new Feature({ geometry: sketchGeom });
+    draw.dispatchEvent(new DrawEvent('drawstart', sketchFeature));
+    expect(counts[counts.length - 1]).toBe(2);
+
+    const removeLastSpy = vi.spyOn(draw, 'removeLastPoint').mockImplementation(() => {
+      sketchGeom.setCoordinates([
+        [0, 0],
+        [2, 2],
+      ]);
+    });
+    const abortSpy = vi.spyOn(draw, 'abortDrawing').mockImplementation(() => {
+      draw.dispatchEvent(new DrawEvent('drawabort', sketchFeature));
+    });
+
+    // Undo second point -> drops to 1 placed point
+    expect(controller.undoLastDrawPoint()).toBe(true);
+    expect(removeLastSpy).toHaveBeenCalledTimes(1);
+    expect(counts[counts.length - 1]).toBe(1);
+
+    // Undo final remaining point -> aborts sketch and resets count to 0
+    expect(controller.undoLastDrawPoint()).toBe(true);
+    expect(abortSpy).toHaveBeenCalledTimes(1);
+    expect(counts[counts.length - 1]).toBe(0);
+    expect(controller.undoLastDrawPoint()).toBe(false);
   });
 });

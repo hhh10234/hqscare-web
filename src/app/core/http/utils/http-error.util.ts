@@ -6,9 +6,37 @@ import {
   getBackendErrorMessageKey,
   getHttpStatusMessageKey,
   NETWORK_ERROR_MESSAGE,
+  PASSWORD_CHANGE_REQUIRED_DETAIL_SENTINEL,
+  PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
   TRACE_ID_SUFFIX_TEMPLATE,
   UNKNOWN_ERROR_MESSAGE,
 } from '../constants/http-error.constants';
+
+/**
+ * Checks whether an HTTP 403 ProblemDetails payload represents Backend's temporary-password access gate
+ * (`Auth.Forbidden` with `"Password change is required before accessing other resources."`).
+ *
+ * @param problem - Parsed ProblemDetails or compatible error metadata.
+ * @param status - Explicit HTTP status code override when available.
+ * @returns {boolean} True when the error indicates the user must change their temporary password first.
+ */
+export function isPasswordChangeRequiredProblem(
+  problem:
+    { status?: number | null; errorCode?: string; detail?: string | null } | null | undefined,
+  status?: number | null,
+): boolean {
+  if (!problem) {
+    return false;
+  }
+  const effectiveStatus = status ?? problem.status;
+  if (effectiveStatus !== undefined && effectiveStatus !== null && effectiveStatus !== 403) {
+    return false;
+  }
+  if (problem.errorCode !== undefined && problem.errorCode !== 'Auth.Forbidden') {
+    return false;
+  }
+  return problem.detail?.trim() === PASSWORD_CHANGE_REQUIRED_DETAIL_SENTINEL;
+}
 
 /**
  * Concrete error class representing field-level and form-level API validation failures (HTTP 400).
@@ -232,8 +260,13 @@ export function resolveErrorMessage(
 
   let baseMessage: string | null = null;
 
+  // 0. Distinguish temporary-password 403 gate before generic Auth.Forbidden lookup
+  if (isPasswordChangeRequiredProblem(problem, status)) {
+    baseMessage = translate.instant(PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY);
+  }
+
   // 1. Try backend errorCode mapping
-  if (problem?.errorCode) {
+  if (!baseMessage && problem?.errorCode) {
     const englishKey = getBackendErrorMessageKey(problem.errorCode);
     if (englishKey) {
       baseMessage = translate.instant(englishKey);

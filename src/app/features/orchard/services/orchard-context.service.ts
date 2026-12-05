@@ -13,8 +13,10 @@ import {
   getBackendErrorMessageKey,
   getHttpStatusMessageKey,
   NETWORK_ERROR_MESSAGE,
+  PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
   UNKNOWN_ERROR_MESSAGE,
 } from '@core/http/constants/http-error.constants';
+import { isPasswordChangeRequiredProblem } from '@core/http/utils/http-error.util';
 import { isValidUuid } from '@core/routing/utils/route-param.util';
 import { ORCHARD_VALIDATION_ERROR_MESSAGES, parseOrchardError } from '../utils/orchard-error.util';
 
@@ -30,7 +32,6 @@ export interface OrchardContextData {
   /** Canonical UUID identifier of the member orchard. */
   orchardId: string;
   /** Human-readable short code for the orchard. */
-  orchardCode: string;
   /** Name of the orchard. */
   orchardName: string;
   /** Whether an authoritative boundary polygon has been configured. */
@@ -296,7 +297,6 @@ export class OrchardContextService {
 
         const contextData: OrchardContextData = {
           orchardId: mapDto.orchardId,
-          orchardCode: mapDto.orchardCode || '',
           orchardName: mapDto.orchardName || '',
           hasBoundary: Boolean(mapDto.hasBoundary),
         };
@@ -349,7 +349,9 @@ export class OrchardContextService {
             : undefined;
         const statusMsg = getHttpStatusMessageKey(parsed.status);
 
-        if (backendMsg) {
+        if (isPasswordChangeRequiredProblem(parsed, parsed.status)) {
+          safeMessageKey = PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY;
+        } else if (backendMsg) {
           safeMessageKey = backendMsg;
         } else if (validationMsg) {
           safeMessageKey = validationMsg;
@@ -694,7 +696,6 @@ export class OrchardContextService {
     if (this._data() === null || this._data()?.orchardId === mapDto.orchardId) {
       this._data.set({
         orchardId: mapDto.orchardId,
-        orchardCode: mapDto.orchardCode || '',
         orchardName: mapDto.orchardName || '',
         hasBoundary: Boolean(mapDto.hasBoundary),
       });

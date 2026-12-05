@@ -28,7 +28,6 @@ describe('OrchardRowService', () => {
   const mockRow: PlantingRowDto = {
     id: mockRowId,
     zoneId: mockZoneId,
-    rowCode: 'ROW-01',
     rowName: 'Hàng 01',
     rowLineGeometry: {
       type: 'LineString',
@@ -52,14 +51,12 @@ describe('OrchardRowService', () => {
   const mockZone1: ZoneDto = {
     id: mockZoneId,
     orchardId: mockOrchardId,
-    zoneCode: 'ZONE-A',
     zoneName: 'Khu A',
   };
 
   const mockZone2: ZoneDto = {
     id: 'zone-9999-9999',
     orchardId: mockOrchardId,
-    zoneCode: 'ZONE-B',
     zoneName: 'Khu B',
   };
 
@@ -194,7 +191,7 @@ describe('OrchardRowService', () => {
       const result = await loadPromise;
       expect(service.isLoading()).toBe(false);
       expect(service.rows()).toHaveLength(1);
-      expect(service.rows()[0].rowCode).toBe('ROW-01');
+      expect(service.rows()[0].rowName).toBe(mockRow.rowName);
       expect(service.totalCount()).toBe(1);
       expect(service.pageIndex()).toBe(0);
       expect(result.items).toHaveLength(1);
@@ -374,7 +371,7 @@ describe('OrchardRowService', () => {
       expect(service.loadError()).toContain('Contract violation');
     });
 
-    it('should accept loadRows and loadRowDetail when rowCode is omitted (undefined)', async () => {
+    it('should accept loadRows and loadRowDetail under B6 name-only contract without rowCode', async () => {
       const rowWithoutCode: PlantingRowDto = {
         id: mockRowId,
         zoneId: mockZoneId,
@@ -405,7 +402,7 @@ describe('OrchardRowService', () => {
       expect(listResult.items).toHaveLength(1);
       expect(service.rows()).toHaveLength(1);
       expect(service.rows()[0].rowName).toBe('Hàng cam 01');
-      expect(service.rows()[0].rowCode).toBeUndefined();
+      expect('rowCode' in service.rows()[0]).toBe(false);
 
       const detailPromise = service.loadRowDetail(mockOrchardId, mockZoneId, mockRowId);
       httpTesting
@@ -414,15 +411,15 @@ describe('OrchardRowService', () => {
 
       const detailResult = await detailPromise;
       expect(detailResult.id).toBe(mockRowId);
-      expect(service.selectedRow()?.rowName).toBe('Hàng cam 01');
-      expect(service.selectedRow()?.rowCode).toBeUndefined();
+      const selected = service.selectedRow();
+      expect(selected?.rowName).toBe('Hàng cam 01');
+      expect(selected ? 'rowCode' in selected : true).toBe(false);
     });
   });
 
   describe('createRow', () => {
     it('should create planting row, update state to SAVE_SUCCESS, and reload list', async () => {
       const draft = {
-        rowCode: 'ROW-02',
         rowName: 'Hàng 02',
         coordinates: mockLineCoords,
       };
@@ -430,7 +427,6 @@ describe('OrchardRowService', () => {
       const createdDto: PlantingRowDto = {
         id: 'new-row-id',
         zoneId: mockZoneId,
-        rowCode: 'ROW-02',
         rowName: 'Hàng 02',
         rowLineGeometry: { type: 'LineString', coordinates: mockLineCoords },
         rowVersion: 'NEW_VER=',
@@ -442,7 +438,6 @@ describe('OrchardRowService', () => {
       const req = httpTesting.expectOne(`/api/orchards/${mockOrchardId}/zones/${mockZoneId}/rows`);
       expect(req.request.method).toBe('POST');
       expect(req.request.body).toEqual({
-        rowCode: 'ROW-02',
         rowName: 'Hàng 02',
         rowLineGeometry: {
           type: 'LineString',
@@ -478,7 +473,6 @@ describe('OrchardRowService', () => {
 
     it('should bypass list reload when refreshPolicy is none', async () => {
       const draft = {
-        rowCode: 'ROW-02',
         rowName: 'Hàng 02',
         coordinates: mockLineCoords,
       };
@@ -486,7 +480,6 @@ describe('OrchardRowService', () => {
       const createdDto: PlantingRowDto = {
         id: 'new-row-id',
         zoneId: mockZoneId,
-        rowCode: 'ROW-02',
         rowName: 'Hàng 02',
         rowLineGeometry: { type: 'LineString', coordinates: mockLineCoords },
         rowVersion: 'NEW_VER=',
@@ -521,7 +514,6 @@ describe('OrchardRowService', () => {
       const responseDto: UpdatePlantingRowResponseDto = {
         id: mockRowId,
         zoneId: mockZoneId,
-        rowCode: 'ROW-01',
         rowName: 'Hàng 01 Sửa',
         rowLineGeometry: { type: 'LineString', coordinates: mockLineCoords },
         rowVersion: 'ROW_VER_2=',
@@ -566,7 +558,6 @@ describe('OrchardRowService', () => {
       const responseDto: UpdatePlantingRowResponseDto = {
         id: mockRowId,
         zoneId: mockZoneId,
-        rowCode: 'ROW-01',
         rowName: 'Hàng 01 Sửa',
         rowLineGeometry: { type: 'LineString', coordinates: mockLineCoords },
         rowVersion: 'ROW_VER_2=',
@@ -605,7 +596,6 @@ describe('OrchardRowService', () => {
       const malformedDto: UpdatePlantingRowResponseDto = {
         id: mockRowId,
         zoneId: mockZoneId,
-        rowCode: 'ROW-01',
         rowName: 'Hàng 01',
         rowLineGeometry: { type: 'LineString', coordinates: mockLineCoords },
         rowVersion: 'ROW_VER_2=',
@@ -636,7 +626,6 @@ describe('OrchardRowService', () => {
       const responseDto: UpdatePlantingRowResponseDto = {
         id: mockRowId,
         zoneId: mockZoneId,
-        rowCode: 'ROW-01',
         rowName: 'Hàng 01',
         rowLineGeometry: { type: 'LineString', coordinates: mockLineCoords },
         rowVersion: 'ROW_VER_2=',
@@ -795,9 +784,8 @@ describe('OrchardRowService', () => {
       expect(service.saveState()).toBe('IDLE_PRISTINE');
     });
 
-    it('should map 409 business error codes (e.g. PlantingRow.RowCodeAlreadyExists) to BUSINESS_ERROR_409', async () => {
+    it('should map 409 business error codes (e.g. PlantingRow.NameAlreadyExists) to BUSINESS_ERROR_409', async () => {
       const draft = {
-        rowCode: 'ROW-DUPLICATE',
         rowName: 'Tên',
         coordinates: mockLineCoords,
       };
@@ -806,20 +794,20 @@ describe('OrchardRowService', () => {
       const req = httpTesting.expectOne((r) => r.method === 'POST');
       req.flush(
         {
-          errorCode: 'PlantingRow.RowCodeAlreadyExists',
-          detail: 'Row code already exists in this zone.',
+          errorCode: 'PlantingRow.NameAlreadyExists',
+          detail: 'Row name already exists in this zone.',
         },
         { status: 409, statusText: 'Conflict' },
       );
 
       await expect(createPromise).rejects.toThrow();
       expect(service.saveState()).toBe('BUSINESS_ERROR_409');
-      expect(service.saveError()).toBe('PlantingRow.RowCodeAlreadyExists');
+      expect(service.saveError()).toBe('This name is already in use.');
+      expect(service.fieldErrors()).toEqual({ rowName: ['This name is already in use.'] });
     });
 
     it('should map 400 validation errors to EDITING_DIRTY with fieldErrors', async () => {
       const draft = {
-        rowCode: '',
         rowName: 'Tên',
         coordinates: mockLineCoords,
       };
@@ -831,9 +819,9 @@ describe('OrchardRowService', () => {
           errorCode: 'Common.ValidationFailed',
           validationErrors: [
             {
-              field: 'rowCode',
-              code: 'PlantingRow.RowCode.Required',
-              message: 'Row code is required.',
+              field: 'rowName',
+              code: 'PlantingRow.RowName.Required',
+              message: 'Row name is required.',
             },
           ],
         },
@@ -842,12 +830,11 @@ describe('OrchardRowService', () => {
 
       await expect(createPromise).rejects.toThrow();
       expect(service.saveState()).toBe('EDITING_DIRTY');
-      expect(service.fieldErrors()['rowCode']).toContain('Row code is required.');
+      expect(service.fieldErrors()['rowName']).toContain('Row name is required.');
     });
 
     it('should map status 0 or 500 to UNKNOWN_OUTCOME_LOCKED', async () => {
       const draft = {
-        rowCode: 'ROW-01',
         rowName: 'Tên',
         coordinates: mockLineCoords,
       };
@@ -905,7 +892,6 @@ describe('OrchardRowService', () => {
 
     it('should reject createRow when response payload is null or malformed', async () => {
       const draft = {
-        rowCode: 'ROW-02',
         rowName: 'Hàng 02',
         coordinates: mockLineCoords,
       };
@@ -916,6 +902,91 @@ describe('OrchardRowService', () => {
 
       await expect(createPromise).rejects.toThrow('MALFORMED_ROW_CREATE_RESPONSE');
       expect(service.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+    });
+
+    it('supports previewAutoGenerateLayout, autoGenerateLayout, and copyLayoutFromVersion', async () => {
+      const loadPromise = service.loadRows(mockOrchardId, mockZoneId);
+      const listReq = httpTesting.expectOne((r) => r.method === 'GET' && r.url.includes('/rows'));
+      listReq.flush(mockPaginatedRows);
+      await loadPromise;
+
+      const autoReqBody = {
+        directionMode: 'LongestZoneEdge',
+        referenceEdgeIndex: null,
+        bearingDegrees: null,
+        rowSizingMode: 'BySpacing',
+        rowCount: null,
+        rowSpacingMeters: 6,
+        positionSizingMode: 'BySpacing',
+        positionsPerRow: null,
+        plantSpacingMeters: 5,
+        boundaryMarginMeters: 1.5,
+        rowNamePrefix: 'Hàng',
+        zoneRowVersion: 'ZV1',
+      };
+
+      const previewPromise = service.previewAutoGenerateLayout(
+        mockOrchardId,
+        mockZoneId,
+        autoReqBody,
+      );
+      const previewReq = httpTesting.expectOne(
+        (r) =>
+          r.method === 'POST' &&
+          r.url.endsWith(
+            `/api/orchards/${mockOrchardId}/zones/${mockZoneId}/rows/auto-generate/preview`,
+          ),
+      );
+      previewReq.flush({
+        effectiveBearingDegrees: 90,
+        rows: [],
+        totalPositionCount: 12,
+        totalRowCount: 3,
+        zoneRowVersion: 'ZV2',
+      });
+      const preview = await previewPromise;
+      expect(preview.totalRowCount).toBe(3);
+      expect(preview.zoneRowVersion).toBe('ZV2');
+
+      const applyPromise = service.autoGenerateLayout(mockOrchardId, mockZoneId, {
+        ...autoReqBody,
+        zoneRowVersion: 'ZV2',
+      });
+      const applyReq = httpTesting.expectOne(
+        (r) =>
+          r.method === 'POST' &&
+          r.url.endsWith(`/api/orchards/${mockOrchardId}/zones/${mockZoneId}/rows/auto-generate`),
+      );
+      applyReq.flush({
+        rows: [],
+        totalPositionCount: 12,
+        totalRowCount: 3,
+        zoneId: mockZoneId,
+        zoneRowVersion: 'ZV3',
+      });
+      expect((await applyPromise).totalPositionCount).toBe(12);
+
+      const copyPromise = service.copyLayoutFromVersion(mockOrchardId, mockZoneId, {
+        versionId: '44444444-4444-4444-4444-444444444444',
+        sourceZoneId: '55555555-5555-5555-5555-555555555555',
+        includePositions: true,
+        zoneRowVersion: 'ZV3',
+      });
+      const copyReq = httpTesting.expectOne(
+        (r) =>
+          r.method === 'POST' &&
+          r.url.endsWith(
+            `/api/orchards/${mockOrchardId}/zones/${mockZoneId}/rows/copy-from-version`,
+          ),
+      );
+      copyReq.flush({
+        rows: [],
+        totalPositionCount: 10,
+        totalRowCount: 2,
+        zoneId: mockZoneId,
+        zoneRowVersion: 'ZV4',
+      });
+      expect((await copyPromise).totalRowCount).toBe(2);
     });
   });
 });

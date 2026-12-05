@@ -64,7 +64,7 @@ describe('WorkerPortalFacadeService', () => {
           target: {
             scope: 'Zone',
             zoneName: 'Zone A',
-            rowCode: null,
+            rowName: null,
             plantCode: null,
             targetZoneId: 'z-1',
             targetRowId: null,

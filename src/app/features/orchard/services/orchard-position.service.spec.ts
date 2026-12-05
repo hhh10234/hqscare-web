@@ -213,4 +213,104 @@ describe('OrchardPositionService', () => {
       expect(r2.error.kind).toBe('discarded');
     }
   });
+
+  it('deletes an individual plant position (HardDeleted/SoftDeleted) and maps active-plant 409 conflict', async () => {
+    const deletePromise = service.deletePosition('orchard-1', 'zone-1', 'row-1', 'pos-1', 'rv-1');
+    const delReq = httpMock.expectOne(
+      (r) =>
+        r.url === '/api/orchards/orchard-1/zones/zone-1/rows/row-1/positions/pos-1' &&
+        r.params.get('rowVersion') === 'rv-1',
+    );
+    expect(delReq.request.method).toBe('DELETE');
+    delReq.flush({
+      positionId: 'pos-1',
+      deletionMode: 'SoftDeleted',
+      remainingPositionCount: 4,
+    });
+
+    const delResult = await deletePromise;
+    expect(delResult.ok).toBe(true);
+    if (delResult.ok) {
+      expect(delResult.value.deletionMode).toBe('SoftDeleted');
+      expect(delResult.value.remainingPositionCount).toBe(4);
+    }
+
+    const activeConflictPromise = service.deletePosition(
+      'orchard-1',
+      'zone-1',
+      'row-1',
+      'pos-2',
+      'rv-2',
+    );
+    const conflictReq = httpMock.expectOne(
+      (r) =>
+        r.url === '/api/orchards/orchard-1/zones/zone-1/rows/row-1/positions/pos-2' &&
+        r.params.get('rowVersion') === 'rv-2',
+    );
+    conflictReq.flush(
+      {
+        status: 409,
+        errorCode: 'PlantPosition.CannotDeleteWithActivePlant',
+        traceId: 'trace-del-active',
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+
+    const activeConflictResult = await activeConflictPromise;
+    expect(activeConflictResult.ok).toBe(false);
+    if (!activeConflictResult.ok) {
+      expect(activeConflictResult.error.kind).toBe('businessConflict');
+      expect(activeConflictResult.error.errorCode).toBe(
+        'PlantPosition.CannotDeleteWithActivePlant',
+      );
+    }
+  });
+
+  it('clears all positions on a planting row and classifies CannotClearRowWithActivePlants 409', async () => {
+    const clearPromise = service.clearRowPositions('orchard-1', 'zone-1', 'row-1', 'row-rv-1');
+    const clearReq = httpMock.expectOne(
+      (r) =>
+        r.url === '/api/orchards/orchard-1/zones/zone-1/rows/row-1/positions' &&
+        r.params.get('rowVersion') === 'row-rv-1',
+    );
+    expect(clearReq.request.method).toBe('DELETE');
+    clearReq.flush({
+      rowId: 'row-1',
+      deletedCount: 5,
+      rowVersion: 'row-rv-2',
+    });
+
+    const clearResult = await clearPromise;
+    expect(clearResult.ok).toBe(true);
+    if (clearResult.ok) {
+      expect(clearResult.value.deletedCount).toBe(5);
+      expect(clearResult.value.rowVersion).toBe('row-rv-2');
+    }
+
+    const activeClearPromise = service.clearRowPositions(
+      'orchard-1',
+      'zone-1',
+      'row-1',
+      'row-rv-2',
+    );
+    const activeReq = httpMock.expectOne(
+      (r) =>
+        r.url === '/api/orchards/orchard-1/zones/zone-1/rows/row-1/positions' &&
+        r.params.get('rowVersion') === 'row-rv-2',
+    );
+    activeReq.flush(
+      {
+        status: 409,
+        errorCode: 'PlantPosition.CannotClearRowWithActivePlants',
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+
+    const activeRes = await activeClearPromise;
+    expect(activeRes.ok).toBe(false);
+    if (!activeRes.ok) {
+      expect(activeRes.error.kind).toBe('businessConflict');
+      expect(activeRes.error.errorCode).toBe('PlantPosition.CannotClearRowWithActivePlants');
+    }
+  });
 });

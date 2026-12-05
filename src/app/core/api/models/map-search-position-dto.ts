@@ -8,8 +8,8 @@ export interface MapSearchPositionDto {
   id: string;
   location: GeoJsonPointDto;
   positionCode: number;
-  rowCode: string;
   rowId: string;
-  zoneCode: string;
+  rowName: string;
   zoneId: string;
+  zoneName: string;
 }

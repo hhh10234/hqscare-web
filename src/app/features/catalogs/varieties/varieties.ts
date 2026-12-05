@@ -17,7 +17,7 @@ import { AuthService } from '@core/auth/auth.service';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { FeatureError, featureError, controlError } from '@core/http/utils/form-error.util';
 import { CatalogsService } from '../services/catalogs.service';
-import { catalogForm } from '../utils/catalog-form.util';
+import { varietyForm } from '../utils/catalog-form.util';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppPaginationComponent } from '@shared/components/app-pagination/app-pagination';
@@ -87,14 +87,13 @@ export class Varieties {
   protected readonly status = new FormControl('', { nonNullable: true });
   protected readonly parentFilter = signal('');
   protected readonly pageSize = signal<PageSize>(25);
-  protected readonly form = catalogForm(150, true);
+  protected readonly form = varietyForm();
   protected readonly formTick = signal(0);
   protected readonly controlError = controlError;
   protected readonly fields = [
-    { key: 'code', label: 'Code' },
     { key: 'name', label: 'Name' },
     { key: 'description', label: 'Description' },
-  ] satisfies { key: keyof ReturnType<typeof catalogForm>['controls']; label: string }[];
+  ] satisfies { key: keyof ReturnType<typeof varietyForm>['controls']; label: string }[];
   /**
    * Supplies generated paginated fruit types to the parent picker without cross-feature imports.
    * @param params - Generated fruit-type search parameters.
@@ -184,7 +183,7 @@ export class Varieties {
     this.notice.set('');
     this.mode.set('create');
     this.form.enable();
-    this.form.reset({ code: '', name: '', description: '', fruitTypeId: '' });
+    this.form.reset();
     this.versionReady.set(true);
     this.visible.set(true);
   }
@@ -234,12 +233,10 @@ export class Varieties {
   private apply(value: VarietyDto): void {
     this.selected.set(value);
     this.form.reset({
-      code: value.code,
       name: value.name,
       description: value.description ?? '',
       fruitTypeId: value.fruitTypeId,
     });
-    this.form.controls.code.disable();
     this.form.controls.fruitTypeId.disable();
     this.versionReady.set(true);
     this.latest.set(null);
@@ -282,7 +279,6 @@ export class Varieties {
       if (this.mode() === 'create') {
         const result = await this.service.varietiesCreate({
           body: {
-            code: raw.code.trim(),
             name: raw.name.trim(),
             description: raw.description.trim() || null,
             fruitTypeId: raw.fruitTypeId,
@@ -307,7 +303,6 @@ export class Varieties {
     } catch (error: unknown) {
       if (!this.destroy.destroyed && ticket === this.detailSequence) {
         const failure = featureError(error, {
-          [API_ERROR_CODES.Variety_CodeAlreadyExists]: 'code',
           [API_ERROR_CODES.Variety_NameAlreadyExists]: 'name',
           [API_ERROR_CODES.FruitType_NotFound]: 'fruitTypeId',
         });

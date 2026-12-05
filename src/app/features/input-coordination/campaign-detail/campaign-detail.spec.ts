@@ -96,7 +96,6 @@ const metadata = {
 };
 const orchard = {
   orchardId: 'orchard',
-  orchardCode: 'V1',
   orchardName: 'Orchard',
   status: 'Active',
   hasBoundary: false,

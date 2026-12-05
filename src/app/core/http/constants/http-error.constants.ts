@@ -270,6 +270,7 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.MemberOrchard_ContactInformation_TooLong]: 'This value is too long.',
   [API_ERROR_CODES.MemberOrchard_Id_Required]: 'This field is required.',
   [API_ERROR_CODES.MemberOrchard_IsActive_Required]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_NameAlreadyExists]: 'This name is already in use.',
   [API_ERROR_CODES.MemberOrchard_NotFound]: 'Requested resource not found.',
   [API_ERROR_CODES.MemberOrchard_OrchardCode_Required]: 'This field is required.',
   [API_ERROR_CODES.MemberOrchard_OrchardCode_TooLong]: 'This value is too long.',
@@ -357,6 +358,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   'User.PhoneNumber.TooLong': 'Phone number is too long.',
   'User.PhoneNumber.InvalidFormat': 'Invalid phone number format.',
   'Common.ConcurrencyConflict': 'Concurrency conflict. Please try again.',
+  [API_ERROR_CODES.PlantingRow_NameAlreadyExists]: 'This name is already in use.',
+  [API_ERROR_CODES.Zone_NameAlreadyExists]: 'This name is already in use.',
   [API_ERROR_CODES.Zone_ZoneCodeAllocationFailed]:
     'Failed to allocate a unique zone code. Please try saving again.',
   'Common.UnexpectedError': 'An unexpected system error occurred.',
@@ -516,6 +519,444 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Unexpected multipart upload format.',
   [CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES.UploadInProgress]:
     'This photo upload is already in progress. Wait a moment before retrying.',
+  // Synchronized OpenAPI business & validation error codes from feature error catalogs.
+  [API_ERROR_CODES.CareAction_NotFound]: 'Selected planned care action was not found.',
+  [API_ERROR_CODES.CareSchedule_ConsistentReadUnavailable]:
+    'Care schedule snapshot read is temporarily unavailable. No data was changed; try again.',
+  [API_ERROR_CODES.CareTask_AmbiguousCarePlanAdjustment]:
+    'Multiple care plan adjustments conflict on the same effective date.',
+  [API_ERROR_CODES.CareTask_CancellationReasonRequired]: 'Cancellation reason is required.',
+  [API_ERROR_CODES.CareTask_CropSeasonNotActive]:
+    'Routine care tasks can only be created for an active crop season.',
+  [API_ERROR_CODES.CareTask_CropSeasonRequired]:
+    'Crop season and stage are required for routine care tasks.',
+  [API_ERROR_CODES.CareTask_CrossOrchardTarget]:
+    'The selected target or resource does not belong to this orchard.',
+  [API_ERROR_CODES.CareTask_DetailsLockedAfterStart]:
+    'This care task is no longer scheduled, so details and schedule changes are locked.',
+  [API_ERROR_CODES.CareTask_DuplicateAssignment]:
+    'Duplicate inventory item or worker assignment on the care task.',
+  [API_ERROR_CODES.CareTask_InsufficientMaterialReservation]:
+    'Insufficient reserved material quantity to release.',
+  [API_ERROR_CODES.CareTask_InvalidLaborCost]:
+    'Total labor cost must be 0 or more with at most 2 decimal places.',
+  [API_ERROR_CODES.CareTask_InvalidPlannedQuantity]: 'Planned quantity must be greater than 0.',
+  [API_ERROR_CODES.CareTask_InvalidResourceQuantity]: 'Resource quantity is invalid.',
+  [API_ERROR_CODES.CareTask_InvalidStructuralAdjustmentInterval]:
+    'Care plan adjustment interval must be greater than 0.',
+  [API_ERROR_CODES.CareTask_InvitationInvalid]: 'Worker invitation is invalid or inactive.',
+  [API_ERROR_CODES.CareTask_InvitationNotAllowed]:
+    'Worker invitations are only allowed while the care task is scheduled or in progress.',
+  [API_ERROR_CODES.CareTask_LaborCostCorrectionReasonRequired]:
+    'Enter a reason for changing the recorded cost.',
+  [API_ERROR_CODES.CareTask_LaborCostNotAllowed]:
+    'This task is not completed or verified, so its labor cost cannot be recorded.',
+  [API_ERROR_CODES.CareTask_LaborCostUnchanged]: 'The amount and note have not changed.',
+  [API_ERROR_CODES.CareTask_OnlyOwnerCanVerify]:
+    'Only the orchard owner can verify or request rework on a task.',
+  [API_ERROR_CODES.CareTask_PastExecutionDateNotAllowed]:
+    'Execution date cannot be earlier than today.',
+  [API_ERROR_CODES.CareTask_ReworkReasonRequired]: 'Rework reason is required.',
+  [API_ERROR_CODES.CareTask_ToolQuantityMismatch]:
+    'Returned, damaged, and lost quantities must sum to the planned tool quantity.',
+  [API_ERROR_CODES.CareTask_TreatmentRequired]:
+    'Corrective care tasks require an active finding and treatment.',
+  [API_ERROR_CODES.CropSeason_ActiveSeasonAlreadyExists]:
+    'An active crop season already exists for this zone and variety.',
+  [API_ERROR_CODES.CropSeason_ActiveStageAlreadyExists]:
+    'An active stage already exists for this crop season.',
+  [API_ERROR_CODES.CropSeason_AdjustmentAlreadyExistsForDate]:
+    'An adjustment already exists for this care action on the selected effective date.',
+  [API_ERROR_CODES.CropSeason_AdjustmentBacklogPending]:
+    'Too many pending adjustments are queued for this care action (maximum 50).',
+  [API_ERROR_CODES.CropSeason_AdjustmentChainBlocked]:
+    'Adjustments for this care action are blocked by a previously failed adjustment.',
+  [API_ERROR_CODES.CropSeason_AdjustmentOrderViolation]:
+    'An earlier due pending adjustment exists and must be applied first.',
+  [API_ERROR_CODES.CropSeason_AdjustmentReasonRequired]: 'Adjustment reason is required.',
+  [API_ERROR_CODES.CropSeason_AppliedTimestampRequired]:
+    'A valid UTC timestamp is required for applying the adjustment.',
+  [API_ERROR_CODES.CropSeason_BackdatedAdjustmentConflict]:
+    'Effective date cannot be on or before an adjustment that has already been applied.',
+  [API_ERROR_CODES.CropSeason_BaselineLifecycleMismatch]:
+    'Baseline lifecycle template does not match this crop season.',
+  [API_ERROR_CODES.CropSeason_BaselineLifecycleRequired]:
+    'A baseline lifecycle template is required to transition to the next stage.',
+  [API_ERROR_CODES.CropSeason_CareActionNotFound]:
+    'Care action was not found in the seasonal care plan.',
+  [API_ERROR_CODES.CropSeason_CarePlanAlreadyApplied]:
+    'A seasonal care plan has already been applied to this crop season.',
+  [API_ERROR_CODES.CropSeason_CarePlanReadLimitExceeded]:
+    'This seasonal care plan exceeds the display read limit of 200 expected care items.',
+  [API_ERROR_CODES.CropSeason_CycleIntervalNotAllowedForOneTime]:
+    'Cycle interval cannot be set for a one-time care action.',
+  [API_ERROR_CODES.CropSeason_InitialSeasonalStageMismatch]:
+    'Initial seasonal stage does not belong to the selected growth stage.',
+  [API_ERROR_CODES.CropSeason_InvalidAdjustmentPayload]:
+    'Adjustment details are invalid or mutually exclusive fields were provided.',
+  [API_ERROR_CODES.CropSeason_InvalidAdjustmentStatusTransition]:
+    'This care plan adjustment is already finalized and cannot transition.',
+  [API_ERROR_CODES.CropSeason_InvalidCareActionInOneTimeDates]:
+    'One or more one-time care actions do not belong to the initial seasonal stage.',
+  [API_ERROR_CODES.CropSeason_InvalidCycleIntervalDays]:
+    'Cycle interval must be a whole number greater than 0 days.',
+  [API_ERROR_CODES.CropSeason_InvalidDates]: 'Season end date must be on or after the start date.',
+  [API_ERROR_CODES.CropSeason_InvalidFailureErrorCode]: 'The adjustment failure code is invalid.',
+  [API_ERROR_CODES.CropSeason_InvalidSeasonalStageInExpectedReviewDates]:
+    'One or more seasonal stages in expected review dates do not belong to the pinned growth stage.',
+  [API_ERROR_CODES.CropSeason_InvalidStageTransition]:
+    'The selected stage cannot transition in its current status.',
+  [API_ERROR_CODES.CropSeason_KeepReviewRequiresReasonAndNextDate]:
+    'Keeping the current stage requires a reason and a next review date after the review date.',
+  [API_ERROR_CODES.CropSeason_LifecycleStageNotFound]:
+    'Selected growth stage does not belong to the baseline lifecycle.',
+  [API_ERROR_CODES.CropSeason_NoActivePlantsInZone]:
+    'The selected zone does not contain any active plants of the selected variety.',
+  [API_ERROR_CODES.CropSeason_NoCarePlan]:
+    'Seasonal care plan has not been applied to this crop season yet.',
+  [API_ERROR_CODES.CropSeason_NotFound]:
+    'The selected crop season no longer exists. Select another one.',
+  [API_ERROR_CODES.CropSeason_ObservationsRequired]: 'Field observations are required.',
+  [API_ERROR_CODES.CropSeason_OneTimeDateNotAllowedForRecurring]:
+    'A one-time date cannot be set for a recurring care action.',
+  [API_ERROR_CODES.CropSeason_OneTimeExpectedDateRequired]:
+    'Provide an expected date for every one-time care action in the initial seasonal stage.',
+  [API_ERROR_CODES.CropSeason_SeasonNameRequired]: 'Season name is required.',
+  [API_ERROR_CODES.CropSeason_SeasonNotActive]:
+    'This operation is only available for active crop seasons.',
+  [API_ERROR_CODES.CropSeason_SeasonalStageNotFound]:
+    'The next seasonal stage was not found in the baseline lifecycle.',
+  [API_ERROR_CODES.CropSeason_StageNotFound]: 'Crop season stage was not found.',
+  [API_ERROR_CODES.CropSeason_TargetStageMismatch]:
+    'The target stage is inactive or does not match the active stage.',
+  [API_ERROR_CODES.CropSeason_UnfinishedTasksRemain]:
+    'All care tasks in the current stage must be verified or cancelled before transitioning stages.',
+  [API_ERROR_CODES.CropSeason_VarietyMismatch]:
+    'Baseline lifecycle variety does not match the selected crop season variety.',
+  [API_ERROR_CODES.Finding_AlreadyResolved]:
+    'This finding is already resolved and can no longer be modified.',
+  [API_ERROR_CODES.Finding_CrossOrchardTarget]:
+    'The selected target or linked inspection does not belong to this orchard.',
+  [API_ERROR_CODES.Finding_InvalidScope]:
+    'Provide exactly one affected target matching the selected scope.',
+  [API_ERROR_CODES.Finding_NotFound]: 'Finding was not found.',
+  [API_ERROR_CODES.Finding_ObservationRequired]: 'Observation is required.',
+  [API_ERROR_CODES.Finding_PhotoNotFound]: 'Finding photo was not found.',
+  [API_ERROR_CODES.Finding_TooManyPhotos]:
+    'Maximum limit of 10 photos per finding has been reached.',
+  [API_ERROR_CODES.HarvestGrade_AlreadyRetired]: 'This grade was already retired.',
+  [API_ERROR_CODES.HarvestGrade_CannotDeleteReferenced]:
+    'This harvest grade has been used in harvest data and cannot be deleted. Please retire it instead.',
+  [API_ERROR_CODES.HarvestGrade_DuplicateName]:
+    'This grade name already exists for the variety (including retired grades).',
+  [API_ERROR_CODES.HarvestGrade_LimitExceeded]:
+    'This variety already has the maximum of 50 grades (including retired grades). Delete an unused grade to add a new one.',
+  [API_ERROR_CODES.HarvestGrade_NotFound]: 'This grade no longer exists.',
+  [API_ERROR_CODES.HarvestRecord_AccumulationOverflow]: 'The quantities are too large to add up.',
+  [API_ERROR_CODES.HarvestRecord_DiscardedQuantityExceedsAllowedRange]:
+    'The discarded quantity is too large.',
+  [API_ERROR_CODES.HarvestRecord_DiscardedQuantityMustBeNonNegative]:
+    'The discarded quantity cannot be negative.',
+  [API_ERROR_CODES.HarvestRecord_DiscardedQuantityScaleExceeded]: 'Use at most 4 decimal places.',
+  [API_ERROR_CODES.HarvestRecord_EnteredQuantityExceedsAllowedRange]:
+    'The total harvested quantity is too large.',
+  [API_ERROR_CODES.HarvestRecord_EnteredQuantityMustBePositive]:
+    'The total harvested quantity must be greater than 0.',
+  [API_ERROR_CODES.HarvestRecord_EnteredQuantityScaleExceeded]: 'Use at most 4 decimal places.',
+  [API_ERROR_CODES.HarvestRecord_ExceedsTotalHarvested]:
+    'Graded and discarded quantities exceed the total harvested quantity.',
+  [API_ERROR_CODES.HarvestRecord_GradeQuantityExceedsAllowedRange]:
+    'A grade quantity is too large.',
+  [API_ERROR_CODES.HarvestRecord_GradeQuantityMustBePositive]:
+    'Quantity must be greater than 0; leave it blank if none.',
+  [API_ERROR_CODES.HarvestRecord_GradeQuantityScaleExceeded]:
+    'Grade quantities allow at most 4 decimal places.',
+  [API_ERROR_CODES.HarvestRecord_GradeVarietyMismatch]:
+    'The grade list has changed. It has been reloaded; please check again.',
+  [API_ERROR_CODES.HarvestRecord_HarvestDateBeforeSeasonStart]:
+    'The harvest date cannot be before the crop season start date.',
+  [API_ERROR_CODES.HarvestRecord_InvalidMassUnit]: 'Choose kg, quintal or tonne.',
+  [API_ERROR_CODES.HarvestRecord_MeasurementUnitInactive]:
+    'This unit is no longer in use. Choose another unit.',
+  [API_ERROR_CODES.HarvestRecord_NormalizedQuantityOverflow]:
+    'The total harvested quantity is too large.',
+  [API_ERROR_CODES.HarvestRecord_NotFound]: 'This harvest record no longer exists.',
+  [API_ERROR_CODES.HarvestRecord_RetiredGradeNotAllowedForNewSelection]:
+    'The grade list has changed. It has been reloaded; please check again.',
+  [API_ERROR_CODES.HarvestRecord_SeasonClosed]:
+    'The crop season is closed, so new harvests cannot be recorded. You can still correct recorded harvests.',
+  [API_ERROR_CODES.InputProduct_AlreadyActive]: 'The product is already in use.',
+  [API_ERROR_CODES.InputProduct_AlreadyInactive]: 'The product is already retired.',
+  [API_ERROR_CODES.InputProduct_InUse]:
+    'This product is used by input campaigns or orchard inventory and cannot be deleted. Retire it instead.',
+  [API_ERROR_CODES.InputProduct_NameAlreadyExists]:
+    'A product with the same name and manufacturer already exists (it may be retired). Change the name or manufacturer.',
+  [API_ERROR_CODES.Inspection_CrossOrchardTarget]:
+    'The selected target does not belong to this orchard.',
+  [API_ERROR_CODES.Inspection_FutureDateNotAllowed]: 'Inspection date cannot be in the future.',
+  [API_ERROR_CODES.Inspection_InvalidScope]:
+    'Provide exactly one target matching the selected inspection scope.',
+  [API_ERROR_CODES.Inspection_NotFound]: 'Inspection was not found.',
+  [API_ERROR_CODES.InventoryItem_AdjustmentNoChange]:
+    'The physical quantity equals the current stock. There is nothing to adjust.',
+  [API_ERROR_CODES.InventoryItem_AdjustmentValueOutOfRange]:
+    'The adjustment is outside the range the system can store. Check the physical quantity.',
+  [API_ERROR_CODES.InventoryItem_AlreadyActive]: 'The item is already active.',
+  [API_ERROR_CODES.InventoryItem_AlreadyRetired]: 'The item is already retired.',
+  [API_ERROR_CODES.InventoryItem_InputProductInactive]:
+    'The shared product was just retired. Choose another product.',
+  [API_ERROR_CODES.InventoryItem_InsufficientSourcePool]:
+    'Insufficient reusable tool inventory pool quantity to record the selected status.',
+  [API_ERROR_CODES.InventoryItem_InvalidConversionFactor]:
+    'Conversion factor must be greater than 0 with at most 4 decimal places.',
+  [API_ERROR_CODES.InventoryItem_InvalidItemType]:
+    'Tools cannot be linked to a shared product, have a purchase package or a conversion factor other than 1.',
+  [API_ERROR_CODES.InventoryItem_InvalidReceiptPrice]:
+    'The package price is invalid for this item.',
+  [API_ERROR_CODES.InventoryItem_InvalidToolPrice]: 'The total amount is invalid for this tool.',
+  [API_ERROR_CODES.InventoryItem_InvalidToolQuantity]: 'The quantity is invalid for this tool.',
+  [API_ERROR_CODES.InventoryItem_InvalidTransition]:
+    'This status change is not allowed. Choose another pair.',
+  [API_ERROR_CODES.InventoryItem_ItemNameRequired]: 'Item name is required.',
+  [API_ERROR_CODES.InventoryItem_ItemRetired]:
+    'This item is retired and cannot be edited. Reactivate it first.',
+  [API_ERROR_CODES.InventoryItem_NotFound]: 'The item no longer exists.',
+  [API_ERROR_CODES.InventoryItem_ProductAlreadyMapped]:
+    'This shared product is already linked to another item of this orchard (including retired items). Choose another product or remove the link.',
+  [API_ERROR_CODES.InventoryItem_ReceiptValueOutOfRange]:
+    'The received quantity or total value is out of range. Check the package quantity and price.',
+  [API_ERROR_CODES.InventoryItem_StockUnitInactive]:
+    'The stock unit was just retired. Choose another unit.',
+  [API_ERROR_CODES.InventoryItem_ToolPurchaseValueOutOfRange]:
+    'The purchase value is out of range. Check the quantity and total amount.',
+  [API_ERROR_CODES.InventoryItem_ToolStatusValueOutOfRange]:
+    'The status change is outside the range the system can store.',
+  [API_ERROR_CODES.InventoryItem_UnitCannotBeChanged]:
+    'This item already has stock movements, so its stock unit cannot be changed.',
+  [API_ERROR_CODES.MemberOrchard_ZonesOutsideCorrectedBoundary]:
+    'Boundary adjustment rejected: some existing zones fall outside the new boundary.',
+  [API_ERROR_CODES.OperationalExpense_NotFound]: 'This expense no longer exists.',
+  [API_ERROR_CODES.OperationalExpense_RelatedCareTaskCancelled]:
+    'The selected task was cancelled, so the expense cannot be linked to it. Select another task.',
+  [API_ERROR_CODES.Plant_ActivePlantAlreadyExistsAtPosition]:
+    'An active plant already exists at this plant position.',
+  [API_ERROR_CODES.Plant_AllPositionsOccupied]:
+    'All selected plant positions are already occupied by active plants.',
+  [API_ERROR_CODES.Plant_AlreadyActive]: 'This plant is already active.',
+  [API_ERROR_CODES.Plant_BatchSizeExceeded]:
+    'You can register at most 500 plant positions in one request.',
+  [API_ERROR_CODES.Plant_CannotChangeTerminalPlant]:
+    'This plant has already ended its lifecycle and cannot be modified.',
+  [API_ERROR_CODES.Plant_CannotEndNonActivePlant]:
+    'Only active plants can transition to a terminal status.',
+  [API_ERROR_CODES.Plant_CurrentPlantChanged]:
+    'The plant at this position changed in another session. Reload position history before continuing.',
+  [API_ERROR_CODES.Plant_InvalidLifecycleStatus]: 'The plant lifecycle status is invalid.',
+  [API_ERROR_CODES.Plant_InvalidReplacementTerminalStatus]:
+    'Replacing an active plant must end the previous plant as Removed or Ended.',
+  [API_ERROR_CODES.Plant_InvalidTerminalStatus]:
+    'Select a valid terminal status (Dead or Removed).',
+  [API_ERROR_CODES.Plant_NoPlantToReplace]:
+    'This position has never had a plant. Register a new plant instead of replacing.',
+  [API_ERROR_CODES.Plant_NotFound]: 'Plant was not found.',
+  [API_ERROR_CODES.Plant_OccupiedPositionsConfirmationRequired]:
+    'Some selected positions are already occupied. Confirm skipping them to plant the remaining empty positions.',
+  [API_ERROR_CODES.Plant_OpenTasksNotConfirmed]:
+    'This plant has open care or corrective tasks that must be confirmed before continuing.',
+  [API_ERROR_CODES.Plant_PlantingDateInFuture]: 'Planting date cannot be in the future.',
+  [API_ERROR_CODES.Plant_PositionRequiresReplacement]:
+    'One or more positions previously had plants and must be handled via the plant replacement workflow.',
+  [API_ERROR_CODES.Plant_ReplacementPlantingDateBeforeOldPlantEffectiveDate]:
+    'Replacement planting date cannot be earlier than the previous plant status effective date.',
+  [API_ERROR_CODES.Plant_RowHasNoPositions]:
+    'This planting row has no configured physical plant positions. Configure row positions on the map first.',
+  [API_ERROR_CODES.Plant_StaleConfirmationSnapshot]:
+    'Position occupancy changed before confirmation. Positions have been refreshed; review and try again.',
+  [API_ERROR_CODES.Plant_StatusEffectiveDateBeforePlantingDate]:
+    'Status effective date cannot be earlier than the planting date.',
+  [API_ERROR_CODES.Plant_StatusEffectiveDateInFuture]:
+    'Status effective date cannot be in the future.',
+  [API_ERROR_CODES.Plant_StatusEffectiveDateMismatchWithPlantingDate]:
+    'For an active plant, status effective date must match the planting date.',
+  [API_ERROR_CODES.Plant_StatusReasonNotAllowedForActiveStatus]:
+    'Status reason is not allowed when initial status is Active.',
+  [API_ERROR_CODES.Plant_StatusReasonRequired]: 'Status reason is required.',
+  [API_ERROR_CODES.PlantPosition_AppendRequiresExistingPositions]:
+    'Appending positions requires existing positions on the planting row.',
+  [API_ERROR_CODES.PlantPosition_CannotRegenerateWithPlants]:
+    'Cannot regenerate positions for a row that already has plants.',
+  [API_ERROR_CODES.PlantPosition_ConcurrencyConflict]:
+    'Plant position was updated by another session. Reload the latest data.',
+  [API_ERROR_CODES.PlantPosition_InvalidCoordinates]: 'Plant position coordinates are invalid.',
+  [API_ERROR_CODES.PlantPosition_InvalidPositionCode]: 'Plant position code must be positive.',
+  [API_ERROR_CODES.PlantPosition_InvalidSrid]: 'Plant position coordinates must use SRID 4326.',
+  [API_ERROR_CODES.PlantPosition_LayoutStale]:
+    'Row layout changed in another session. Reload before continuing.',
+  [API_ERROR_CODES.PlantPosition_NotFound]: 'Plant position was not found.',
+  [API_ERROR_CODES.PlantPosition_NotWithinZonePolygon]:
+    'Plant position coordinates must be inside the zone polygon.',
+  [API_ERROR_CODES.PlantPosition_ReductionNotSupported]:
+    'Reducing the number of positions on a planting row is not supported.',
+  [API_ERROR_CODES.PlantPosition_ResourceBudgetExceeded]:
+    'Position generation exceeds resource budget limits.',
+  [API_ERROR_CODES.PlantPosition_RowLengthExhausted]:
+    'Planting row length cannot accommodate more positions.',
+  [API_ERROR_CODES.PlantingRow_CannotDeleteWithHistory]:
+    'Cannot delete planting row with historical data.',
+  [API_ERROR_CODES.PlantingRow_CannotDeleteWithPositions]:
+    'Cannot delete this planting row because it contains plant positions.',
+  [API_ERROR_CODES.PlantingRow_DistanceCalculationFailed]:
+    'Geodesic distance calculation failed on server.',
+  [API_ERROR_CODES.PlantingRow_InvalidGeometry]: 'Planting row geometry is invalid or empty.',
+  [API_ERROR_CODES.PlantingRow_NotFound]: 'Planting row was not found.',
+  [API_ERROR_CODES.PlantingRow_NotWithinZonePolygon]:
+    'Planting row line must be entirely within the zone polygon.',
+  [API_ERROR_CODES.PlantingRow_RowCodeAlreadyExists]:
+    'This row code already exists in the zone. Please choose a different code.',
+  [API_ERROR_CODES.SeasonProductionSummary_AlreadyPublished]:
+    'Production summary has already been published for this crop season.',
+  [API_ERROR_CODES.SeasonProductionSummary_CropSeasonIdRequired]: 'Crop season ID is required.',
+  [API_ERROR_CODES.SeasonProductionSummary_NoHarvestRecords]:
+    'No harvest records exist for this crop season yet.',
+  [API_ERROR_CODES.SeasonProductionSummary_NotFound]:
+    'Production summary has not been published for this crop season yet.',
+  [API_ERROR_CODES.SeasonProductionSummary_PublishedByUserIdRequired]:
+    'Publisher user account is required to publish production summary.',
+  [API_ERROR_CODES.SeasonProductionSummary_PublisherUnauthorized]:
+    'You are not authorized to publish the production summary for this crop season.',
+  [API_ERROR_CODES.SeasonProductionSummary_TotalYieldExceedsAllowedRange]:
+    'Total yield exceeds the allowed range.',
+  [API_ERROR_CODES.SeasonProductionSummary_TotalYieldMustBePositive]:
+    'Total yield must be greater than 0.',
+  [API_ERROR_CODES.SeasonProductionSummary_TotalYieldScaleExceeded]:
+    'Total yield has too many decimal places.',
+  [API_ERROR_CODES.SeasonProductionSummaryGrades_GradeIdRequired]: 'Harvest grade ID is required.',
+  [API_ERROR_CODES.SeasonProductionSummaryGrades_GradeNameExceedsLength]:
+    'Harvest grade name exceeds maximum allowed length.',
+  [API_ERROR_CODES.SeasonProductionSummaryGrades_GradeNameRequired]:
+    'Harvest grade name is required.',
+  [API_ERROR_CODES.SeasonProductionSummaryGrades_QuantityExceedsAllowedRange]:
+    'Grade quantity exceeds the allowed range.',
+  [API_ERROR_CODES.SeasonProductionSummaryGrades_QuantityMustBePositive]:
+    'Grade quantity must be greater than 0.',
+  [API_ERROR_CODES.SeasonProductionSummaryGrades_QuantityScaleExceeded]:
+    'Grade quantity has too many decimal places.',
+  [API_ERROR_CODES.SeasonProductionSummaryGrades_SummaryIdRequired]:
+    'Production summary ID is required.',
+  [API_ERROR_CODES.Variety_Inactive]: 'The selected variety is inactive. Choose an active variety.',
+  [API_ERROR_CODES.VarietyLifecycle_ActiveLifecycleAlreadyExists]:
+    'An active lifecycle template already exists for this variety in the orchard.',
+  [API_ERROR_CODES.VarietyLifecycle_CannotUpdateHistoricalVersion]:
+    'Historical lifecycle versions are read-only and cannot be updated.',
+  [API_ERROR_CODES.VarietyLifecycle_CareTypeRequired]: 'Care type is required.',
+  [API_ERROR_CODES.VarietyLifecycle_CrossOrchardInventoryItem]:
+    'Default inventory item must belong to the current orchard.',
+  [API_ERROR_CODES.VarietyLifecycle_DuplicateStageOrder]:
+    'Stage order must be unique within the same parent scope.',
+  [API_ERROR_CODES.VarietyLifecycle_EffectiveDatePrecedesCurrent]:
+    'New version effective date must be on or after the current version effective date.',
+  [API_ERROR_CODES.VarietyLifecycle_InvalidDefaultQuantity]:
+    'Default quantity must be greater than 0.',
+  [API_ERROR_CODES.VarietyLifecycle_InvalidRecurrenceRule]:
+    'Care action recurrence configuration is invalid.',
+  [API_ERROR_CODES.VarietyLifecycle_InvalidStageOrder]: 'Stage order must be greater than 0.',
+  [API_ERROR_CODES.VarietyLifecycle_InvalidVersion]: 'Lifecycle version must be at least 1.',
+  [API_ERROR_CODES.VarietyLifecycle_NotFound]: 'Variety lifecycle template was not found.',
+  [API_ERROR_CODES.VarietyLifecycle_SeasonalStagesRequired]:
+    'At least one growth stage must contain at least one seasonal stage.',
+  [API_ERROR_CODES.VarietyLifecycle_StageNameRequired]: 'Growth stage name is required.',
+  [API_ERROR_CODES.VarietyLifecycle_StagesRequired]: 'At least one growth stage is required.',
+  [API_ERROR_CODES.Zone_CannotDeleteWithHistory]: 'Cannot delete zone with historical data.',
+  [API_ERROR_CODES.Zone_CannotDeleteWithRows]:
+    'Cannot delete this zone because it contains planting rows.',
+  [API_ERROR_CODES.Zone_DoesNotContainAllPlantingRows]: 'Zone does not contain all planting rows.',
+  [API_ERROR_CODES.Zone_NotFound]: 'Selected zone was not found.',
+  [API_ERROR_CODES.Zone_NotWithinOrchardBoundary]:
+    'Zone polygon is not within member orchard boundary.',
+  [API_ERROR_CODES.Zone_OrchardBoundaryRequired]: 'Orchard boundary is required.',
+  [API_ERROR_CODES.Zone_OverlapsWithExistingZone]: 'Zone polygon overlaps with an existing zone.',
+  [API_ERROR_CODES.Zone_ZoneCodeAlreadyExists]:
+    'This zone code already exists in the orchard. Please choose a different code.',
+  [API_ERROR_CODES.Attachment_ContentNotFound]: 'The attached file content could not be found.',
+  [API_ERROR_CODES.Attachment_NotFound]: 'The attachment was not found.',
+  [API_ERROR_CODES.CampaignItem_NotFound]: 'The purchase round item was not found.',
+  [API_ERROR_CODES.Dashboard_NotFound]: 'The requested dashboard data was not found.',
+  [API_ERROR_CODES.Dashboard_OrchardNotFound]:
+    'Your account is not linked to any member orchard yet. Please contact the cooperative.',
+  [API_ERROR_CODES.HarvestGrade_InvalidStatusTransition]:
+    'This operation is not allowed in the current harvest grade status.',
+  [API_ERROR_CODES.HarvestGrade_OrchardOwnershipMismatch]:
+    'The harvest grade does not belong to your orchard.',
+  [API_ERROR_CODES.HarvestRecord_OrchardOwnershipMismatch]:
+    'The harvest record does not belong to your orchard.',
+  [API_ERROR_CODES.InputHandover_AlreadyConfirmed]:
+    'This material handover has already been confirmed.',
+  [API_ERROR_CODES.InputHandover_NotFound]: 'The material handover record was not found.',
+  [API_ERROR_CODES.MemberOrchard_BoundaryRequiresActiveOrchard]:
+    'The orchard must be active before configuring its boundary.',
+  [API_ERROR_CODES.MemberOrchard_NotFoundForOwner]:
+    'Your account is not linked to any member orchard yet. Please contact the cooperative.',
+  [API_ERROR_CODES.Notification_NotFound]: 'The notification was not found.',
+  [API_ERROR_CODES.Orchard_BoundaryModificationForbidden]:
+    'Orchard boundary cannot be modified from administrative settings. Use the Orchard Map instead.',
+  [API_ERROR_CODES.RevenueTransaction_NotFound]: 'The revenue transaction was not found.',
+  [API_ERROR_CODES.RevenueTransaction_OrchardOwnershipMismatch]:
+    'The revenue transaction does not belong to your orchard.',
+  [API_ERROR_CODES.SecurityOperation_BindingConflict]:
+    'This security request conflicts with an earlier attempt. Reload and try again.',
+  [API_ERROR_CODES.SecurityOperation_CredentialAlreadyIssued]:
+    'A temporary password was already issued for this reset request.',
+  [API_ERROR_CODES.SecurityOperation_NotAuthorized]:
+    'Only cooperative representatives are authorized to perform this security action.',
+  [API_ERROR_CODES.SecurityOperation_Pending]:
+    'A previous security operation is still being processed. Please wait and try again.',
+  [API_ERROR_CODES.SupplierDelivery_NotFound]: 'The supplier delivery record was not found.',
+  [API_ERROR_CODES.User_AccessResetDeliveryFailed]:
+    'Could not send the access reset email right now. Please try again later.',
+  [API_ERROR_CODES.User_ContactEmailNotVerified]: 'The account email has not been verified yet.',
+  [API_ERROR_CODES.User_EmailAlreadyVerified]: 'This email address is already verified.',
+  [API_ERROR_CODES.User_EmailUnchanged]:
+    'Enter a different email address from the current account email.',
+  [API_ERROR_CODES.User_EmailVerificationCooldown]:
+    'Please wait before requesting another email verification code.',
+  [API_ERROR_CODES.Worker_DuplicatePhoneInOrchard]:
+    'A worker with this phone number already exists in your orchard.',
+  [API_ERROR_CODES.Zone_MapReadLimitExceeded]:
+    'The orchard zone data exceeds the map display limit.',
+  [API_ERROR_CODES.User_InvalidEmailVerificationCode]:
+    'The email verification code is invalid or has expired.',
+  [API_ERROR_CODES.User_InvalidAccessResetToken]:
+    'The access reset link is invalid or has expired.',
+  [API_ERROR_CODES.User_CannotDeleteSelf]: 'You cannot delete your own account.',
+  [API_ERROR_CODES.MemberOrchard_InvalidBoundaryGeometry]: 'Boundary geometry is invalid or empty.',
+  [API_ERROR_CODES.MemberOrchard_InvalidBoundarySrid]:
+    'Boundary coordinates must use WGS84 (SRID 4326).',
+  [API_ERROR_CODES.MemberOrchard_InvalidOwnerId]: 'Select a valid orchard owner account.',
+  [API_ERROR_CODES.Zone_InvalidGeometry]: 'Zone polygon geometry is invalid or empty.',
+  [API_ERROR_CODES.Zone_InvalidSrid]: 'Zone polygon coordinates must use WGS84 (SRID 4326).',
+  [API_ERROR_CODES.PlantingRow_InsufficientPoints]:
+    'Planting row line must contain at least 2 points.',
+  [API_ERROR_CODES.PlantingRow_InvalidSrid]: 'Planting row coordinates must use WGS84 (SRID 4326).',
+  [API_ERROR_CODES.PlantPosition_CannotDeleteWithActivePlant]:
+    'Cannot delete a plant position that currently has an active plant.',
+  [API_ERROR_CODES.PlantPosition_CannotClearRowWithActivePlants]:
+    'Cannot clear positions from a planting row that still has active plants.',
+  [API_ERROR_CODES.MemberOrchard_BoundaryRequiredForRelocation]:
+    'Configure an orchard boundary first before relocating the orchard.',
+  [API_ERROR_CODES.Zone_AlreadyHasPlantingRows]:
+    'This zone already contains planting rows. Clear or use a zone without existing rows.',
+  [API_ERROR_CODES.Zone_InsufficientAreaForAutoLayout]:
+    'The zone polygon is too small for the requested boundary margin and layout spacing.',
+  [API_ERROR_CODES.Zone_VersionLayoutIncompatibleWithCurrentPolygon]:
+    'The layout from the selected version does not fit cleanly inside the current zone polygon.',
+  [API_ERROR_CODES.OrchardLayoutVersion_NotFound]: 'The orchard layout version was not found.',
+  [API_ERROR_CODES.OrchardLayoutVersion_CannotDeleteSystemVersion]:
+    'System-generated layout versions cannot be deleted.',
+  [API_ERROR_CODES.OrchardLayoutVersion_MaxManualVersionsExceeded]:
+    'Maximum manual layout versions reached. Delete an older manual version before creating a new one.',
+  [API_ERROR_CODES.OrchardLayoutVersion_SourceZoneNotFoundInVersion]:
+    'The selected source zone was not found in this layout version.',
+  'Contract.NotImplemented': 'This feature is awaiting backend core processing completion.',
 };
 
 /**
@@ -541,6 +982,22 @@ export const NETWORK_ERROR_MESSAGE =
  * Standard English text key for unclassified or unexpected errors.
  */
 export const UNKNOWN_ERROR_MESSAGE = 'An unexpected error occurred.';
+/**
+ * Server detail sentinel returned by Backend temporary-password middleware on HTTP 403 Auth.Forbidden.
+ */
+export const PASSWORD_CHANGE_REQUIRED_DETAIL_SENTINEL =
+  'Password change is required before accessing other resources.';
+
+/**
+ * Translated summary heading key shown when an account must change its temporary password first.
+ */
+export const PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY = 'Change your temporary password';
+
+/**
+ * Translated detail message key instructing newly created accounts to change temporary password in My Profile.
+ */
+export const PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY =
+  'Your account uses a temporary password. Please change your password in My Profile before using other features.';
 
 /**
  * English translation key template for appending RFC 9457 traceId suffix.

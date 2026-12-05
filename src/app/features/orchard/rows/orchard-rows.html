@@ -108,10 +108,7 @@
               class="w-64 zone-select-field row-touch-target"
             >
               <ng-template #item let-zone>
-                <div class="flex items-center justify-between gap-2 w-full">
-                  <span>{{ zone.zoneName }}</span>
-                  <span class="text-xs text-muted-color font-mono">({{ zone.zoneCode }})</span>
-                </div>
+                <span>{{ zone.zoneName || ('Not available' | translate) }}</span>
               </ng-template>
               @if (rowService.zoneOptionsPage() < rowService.zoneOptionsTotalPages()) {
                 <ng-template #footer>
@@ -268,6 +265,36 @@
               (click)="retryReconcile()"
             ></button>
           </div>
+          @if (createObservation(); as observation) {
+            <div class="flex flex-col gap-2">
+              @for (record of observation.candidates; track record.id) {
+                @if (record.id; as id) {
+                  <button
+                    pButton
+                    type="button"
+                    size="small"
+                    [disabled]="isObservingCreate()"
+                    (click)="observeCandidate(id)"
+                  >
+                    {{ record.rowName || ('Not available' | translate) }}
+                  </button>
+                }
+              } @empty {
+                <span>{{
+                  'No records returned. The save result is still unknown.' | translate
+                }}</span>
+              }
+              @if (observation.isTruncated) {
+                <span>{{ 'Observation query was truncated or unresolved' | translate }}</span>
+              }
+              @if (observation.detail; as detail) {
+                <span
+                  >{{ 'Observed Server Row' | translate }}:
+                  {{ detail.rowName || ('Not available' | translate) }}</span
+                >
+              }
+            </div>
+          }
         </p-message>
       }
 
@@ -300,6 +327,9 @@
             class="w-full h-full flex flex-col min-h-0"
             [entityType]="'row'"
             [rowMode]="rowInteractionMode()"
+            [isConfigured]="effectivePanelMode() === 'edit'"
+            [canUndoRow]="undoStack().length > 0"
+            [selectedRowVertexIndex]="selectedVertexIndex()"
             [selectedRowId]="rowService.selectedRowId()"
             [pageRows]="pageRowItems()"
             [backgroundZoneCoordinates]="backgroundZoneCoordinates()"
@@ -312,6 +342,11 @@
             (rowSelect)="onRowSelectFromMap($event)"
             (rowDraftChange)="onRowDraftChange($event)"
             (canonicalUpdate)="onCanonicalUpdate($event)"
+            (rowFinishDraw)="finishDrawing()"
+            (rowUndo)="undo()"
+            (rowDeleteVertex)="deleteVertex($event)"
+            (rowVertexSelect)="selectVertex($event)"
+            (rowRedraw)="redrawRow()"
           />
         </div>
 
@@ -367,14 +402,6 @@
             @if (effectivePanelMode() === 'detail') {
               @if (effectiveSelectedRow(); as row) {
                 <div class="flex flex-col gap-3">
-                  <div>
-                    <span class="text-xs font-medium text-muted-color block">{{
-                      'Row Code' | translate
-                    }}</span>
-                    <div class="text-base font-semibold text-color font-mono">
-                      {{ row.rowCode }}
-                    </div>
-                  </div>
                   <div>
                     <span class="text-xs font-medium text-muted-color block">{{
                       'Row Name' | translate
@@ -458,42 +485,6 @@
                   </p-message>
                 }
 
-                @if (effectivePanelMode() === 'create') {
-                  <div>
-                    <app-form-label [for]="'row-code-input'" [required]="true">
-                      {{ 'Row Code' | translate }}
-                    </app-form-label>
-                    <app-input-text
-                      [inputId]="'row-code-input'"
-                      [ngModel]="formRowCode()"
-                      [disabled]="isSaveLocked()"
-                      (ngModelChange)="formRowCode.set($event)"
-                      [placeholder]="'e.g. ROW-01' | translate"
-                      class="block w-full row-input-touch"
-                    />
-                    @if (rowService.fieldErrors()['rowCode']; as errors) {
-                      <p-message
-                        severity="error"
-                        variant="simple"
-                        size="small"
-                        class="mt-1"
-                        role="alert"
-                      >
-                        {{ resolveRowErrorKey(errors[0]) | translate }}
-                      </p-message>
-                    }
-                  </div>
-                } @else {
-                  <div>
-                    <span class="text-xs font-medium text-muted-color block">{{
-                      'Row Code' | translate
-                    }}</span>
-                    <div class="text-sm font-semibold text-color font-mono py-1">
-                      {{ formRowCode() }}
-                    </div>
-                  </div>
-                }
-
                 <div>
                   <app-form-label [for]="'row-name-input'" [required]="true">
                     {{ 'Row Name' | translate }}
@@ -569,12 +560,12 @@
                   </div>
                 </div>
 
-                <!-- Keyboard Buffer Coordinate Editor -->
+                <!-- Vertex controls -->
                 <div
                   class="p-2 rounded bg-surface-50 dark:bg-surface-900 border border-surface flex flex-col gap-2"
                 >
                   <div class="text-xs font-semibold text-color">
-                    {{ 'Keyboard Buffer Editor' | translate }}
+                    {{ 'Vertices' | translate }}
                   </div>
 
                   <!-- Vertex List -->
@@ -591,10 +582,13 @@
                           type="button"
                           class="flex-1 row-touch-target flex items-center px-2 font-mono text-color vertex-item-btn"
                           [disabled]="isSaveLocked()"
-                          [attr.aria-label]="('Select vertex' | translate) + ' #' + (i + 1)"
+                          [attr.aria-label]="
+                            'Select vertex #{{index}}' | translate: { index: i + 1 }
+                          "
+                          [attr.aria-pressed]="selectedVertexIndex() === i"
                           (click)="selectVertex(i)"
                         >
-                          #{{ i + 1 }}: [{{ v.lon.toFixed(5) }}, {{ v.lat.toFixed(5) }}]
+                          {{ 'Vertex #{{index}}' | translate: { index: i + 1 } }}
                         </button>
                         <button
                           pButton
@@ -605,72 +599,13 @@
                           icon="pi pi-times"
                           class="row-touch-target-sq"
                           [disabled]="draftCanonical().length <= 2 || isSaveLocked()"
-                          [attr.aria-label]="('Delete vertex' | translate) + ' #' + (i + 1)"
+                          [attr.aria-label]="
+                            'Delete Vertex #{{index}}' | translate: { index: i + 1 }
+                          "
                           (click)="deleteVertex(i)"
                         ></button>
                       </div>
                     }
-                  </div>
-
-                  <!-- Coordinate Inputs -->
-                  <div class="grid grid-cols-2 gap-2 mt-1">
-                    <div>
-                      <label for="buffer-lon-input" class="text-xs text-muted-color block">{{
-                        'Longitude' | translate
-                      }}</label>
-                      <input
-                        id="buffer-lon-input"
-                        type="number"
-                        step="0.00001"
-                        [value]="inputLon() ?? ''"
-                        [disabled]="isSaveLocked()"
-                        (input)="onLonInputChange($event)"
-                        placeholder="106.68..."
-                        class="w-full text-xs px-2 row-touch-target rounded border border-surface bg-surface-0 dark:bg-surface-900 text-color"
-                      />
-                    </div>
-                    <div>
-                      <label for="buffer-lat-input" class="text-xs text-muted-color block">{{
-                        'Latitude' | translate
-                      }}</label>
-                      <input
-                        id="buffer-lat-input"
-                        type="number"
-                        step="0.00001"
-                        [value]="inputLat() ?? ''"
-                        [disabled]="isSaveLocked()"
-                        (input)="onLatInputChange($event)"
-                        placeholder="10.77..."
-                        class="w-full text-xs px-2 row-touch-target rounded border border-surface bg-surface-0 dark:bg-surface-900 text-color"
-                      />
-                    </div>
-                  </div>
-
-                  <div class="flex items-center justify-between gap-2 mt-1">
-                    @if (selectedVertexIndex() !== null) {
-                      <button
-                        pButton
-                        type="button"
-                        severity="secondary"
-                        icon="pi pi-check"
-                        [label]="'Update Vertex' | translate"
-                        [attr.aria-label]="'Update Vertex' | translate"
-                        class="row-touch-target px-3"
-                        [disabled]="isSaveLocked()"
-                        (click)="editSelectedVertex()"
-                      ></button>
-                    }
-                    <button
-                      pButton
-                      type="button"
-                      severity="secondary"
-                      icon="pi pi-plus"
-                      [label]="'Add Vertex' | translate"
-                      [attr.aria-label]="'Add Vertex' | translate"
-                      class="row-touch-target px-3"
-                      [disabled]="isSaveLocked()"
-                      (click)="addVertexFromInput()"
-                    ></button>
                   </div>
                 </div>
 
@@ -740,9 +675,6 @@
               [loading]="rowService.isLoading()"
               [rowKey]="getRowKey"
             >
-              <ng-template appTableCell="rowCode" [appTableCellType]="rowService.rows()" let-row>
-                <span class="font-mono font-semibold">{{ row.rowCode }}</span>
-              </ng-template>
               <ng-template appTableCell="rowName" [appTableCellType]="rowService.rows()" let-row>
                 <span>{{ row.rowName }}</span>
               </ng-template>
@@ -799,12 +731,13 @@
                 class="p-3 border border-surface rounded-lg bg-surface-0 dark:bg-surface-900 flex flex-col gap-2"
               >
                 <div class="flex items-center justify-between">
-                  <span class="font-semibold font-mono text-base">{{ row.rowCode }}</span>
+                  <span class="font-semibold font-mono text-base">{{
+                    row.rowName || ('Not available' | translate)
+                  }}</span>
                   <span class="text-xs text-muted-color">
                     {{ row.rowLineGeometry?.coordinates?.length || 0 }} {{ 'points' | translate }}
                   </span>
                 </div>
-                <div class="text-sm text-color">{{ row.rowName }}</div>
                 <div class="flex items-center gap-2 mt-2 pt-2 border-t border-surface">
                   <button
                     pButton

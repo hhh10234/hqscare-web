@@ -6,21 +6,21 @@ import { controlError, featureError } from './form-error.util';
 import { HandledHttpError } from './http-error.util';
 
 describe('Feature error presentation', () => {
-  it('maps duplicate codes to fields without exposing server messages', () => {
+  it('maps duplicate orchard names to fields without exposing server messages', () => {
     const error = new HttpErrorResponse({
       status: 409,
       error: {
-        errorCode: 'MemberOrchard.CodeAlreadyExists',
+        errorCode: 'MemberOrchard.NameAlreadyExists',
         traceId: 'safe-trace',
         title: 'Untrusted title',
       },
     });
     expect(
-      featureError(error, { [API_ERROR_CODES.MemberOrchard_CodeAlreadyExists]: 'orchardCode' }),
+      featureError(error, { [API_ERROR_CODES.MemberOrchard_NameAlreadyExists]: 'orchardName' }),
     ).toEqual({
-      key: 'This code is already in use.',
+      key: 'This name is already in use.',
       traceId: 'safe-trace',
-      fields: { orchardCode: 'This code is already in use.' },
+      fields: { orchardName: 'This name is already in use.' },
       conflict: false,
     });
     expect(featureError(error)?.conflict).toBe(false);

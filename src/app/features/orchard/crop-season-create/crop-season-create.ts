@@ -7,6 +7,7 @@ import {
   OnInit,
   signal,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   FormControl,
@@ -49,6 +50,7 @@ import {
   toCreateCropSeasonCommand,
 } from '../utils/crop-season.util';
 import { requiredTrimmedValidator } from '../utils/variety-lifecycle.util';
+import { ZoneMapPicker } from '@shared/components/app-zone-map-picker/zone-map-picker';
 
 type CreateFormField =
   | 'seasonName'
@@ -80,6 +82,7 @@ type CreateFormField =
     Skeleton,
     Tag,
     AppFormLabelComponent,
+    ZoneMapPicker,
   ],
   templateUrl: './crop-season-create.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -150,6 +153,23 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
     startDate: new FormControl<Date | null>(null, { validators: [Validators.required] }),
     endDate: new FormControl<Date | null>(null, { validators: [this.endDateAfterStartValidator] }),
   });
+
+  /** Reactive zone ID synced from `form.controls.zoneId` for companion map picker highlight. */
+  protected readonly selectedZoneId = toSignal(this.form.controls.zoneId.valueChanges, {
+    initialValue: this.form.controls.zoneId.value,
+  });
+
+  /**
+   * Updates `zoneId` when picked from the map modal, marking the field touched/dirty and clearing errors.
+   *
+   * @param zoneId - Selected zone UUID or null.
+   */
+  protected onZonePickedFromMap(zoneId: string | null): void {
+    this.form.controls.zoneId.setValue(zoneId);
+    this.form.controls.zoneId.markAsDirty();
+    this.form.controls.zoneId.markAsTouched();
+    this.clearFieldError('zoneId');
+  }
 
   /** Active baseline lifecycle UUID resolved from `varietyLifecyclesGetCurrentByVariety`. */
   protected readonly baselineLifecycleId = computed<string | null>(() => {

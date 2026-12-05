@@ -224,17 +224,7 @@ export function toZoneOptions(zones: readonly ZoneDto[]): ExpenseTargetOption[] 
       continue;
     }
 
-    const code = zone.zoneCode;
-    const name = zone.zoneName;
-    let text = '—';
-    if (code && name) {
-      text = `${code} · ${name}`;
-    } else if (code) {
-      text = code;
-    } else if (name) {
-      text = name;
-    }
-
+    const text = zone.zoneName?.trim() || '—';
     options.push({
       id: zone.id,
       typeKey: null,

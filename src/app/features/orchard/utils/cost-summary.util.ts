@@ -171,9 +171,8 @@ export function toolPurchaseView(dto: OperationalCostSummaryDto): ToolPurchaseVi
  * @param row - Zone code and name from a summary row.
  * @returns {string} Zone label or a dash when both are missing.
  */
-export function zoneLabel(row: Pick<CostSummaryRowDto, 'zoneCode' | 'zoneName'>): string {
-  if (row.zoneCode && row.zoneName) return `${row.zoneCode} · ${row.zoneName}`;
-  return row.zoneCode || row.zoneName || '—';
+export function zoneLabel(row: Pick<CostSummaryRowDto, 'zoneName'>): string {
+  return row.zoneName?.trim() || '—';
 }
 
 /**

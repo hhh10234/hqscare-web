@@ -4,6 +4,6 @@
 export interface WorkerTargetPlantItemDto {
   plantCode: string;
   plantId: string;
-  rowCode: (string | null);
+  rowName: (string | null);
   zoneName: (string | null);
 }

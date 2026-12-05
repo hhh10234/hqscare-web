@@ -56,7 +56,6 @@ const campaign = {
 } satisfies Awaited<ReturnType<InputCampaignsService['detail']>>;
 const orchard = {
   orchardId: 'orchard',
-  orchardCode: 'V1',
   orchardName: 'Orchard',
   status: 'Active',
   hasBoundary: false,
@@ -87,7 +86,6 @@ const demand: InputDemandDto = {
   requestedQuantity: 1.25,
   allocatedQuantity: null,
   version: 'demand-version',
-  orchardCode: 'V1',
   orchardName: 'Orchard',
   registrationDate: '2026-11-12',
 };

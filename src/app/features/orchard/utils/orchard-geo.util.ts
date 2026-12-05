@@ -903,6 +903,11 @@ export function validateLineStringCoordinates(
       );
     if (!hasDistinct) {
       errors.push('LineString must contain at least 2 distinct positions.');
+    } else if (
+      isStructurallyValidLineString(coordinates) &&
+      hasLineStringSelfIntersection(coordinates)
+    ) {
+      errors.push('Planting row line must not self-intersect or fold back on itself.');
     }
   }
 
@@ -944,6 +949,159 @@ export function isStructurallyValidLineString(
 
 function isLineStringCoordinates(val: unknown): val is LineStringCoordinates {
   return Array.isArray(val);
+}
+
+/**
+ * Lightweight descriptor of an existing peer planting row used for non-overlap checks.
+ */
+export interface PeerPlantingRowLine {
+  readonly id: string;
+  readonly rowName?: string;
+  readonly coordinates: LineStringCoordinates;
+}
+
+/**
+ * Checks whether an open LineString contains collinear fold-backs onto the preceding segment
+ * or non-adjacent self-intersections. Consecutive adjacent bit-exact duplicate vertices
+ * (such as [A, A, B]) are collapsed prior to inspection while still catching reversals like [A, B, B, A].
+ *
+ * @param {readonly Position2D[]} coords - Open LineString coordinate sequence.
+ * @returns {boolean} True when the LineString self-intersects or folds back on itself.
+ */
+export function hasLineStringSelfIntersection(coords: readonly Position2D[]): boolean {
+  if (!Array.isArray(coords) || coords.length < 3) {
+    return false;
+  }
+
+  const vertices: Position2D[] = [];
+  for (const pos of coords) {
+    const prev = vertices[vertices.length - 1];
+    if (!prev || !arePositionsBitExactEqual(prev, pos)) {
+      vertices.push(pos);
+    }
+  }
+  if (vertices.length < 3) {
+    return false;
+  }
+
+  for (let i = 0; i < vertices.length - 2; i++) {
+    const a = vertices[i];
+    const b = vertices[i + 1];
+    const c = vertices[i + 2];
+    const v1x = a[0] - b[0];
+    const v1y = a[1] - b[1];
+    const v2x = c[0] - b[0];
+    const v2y = c[1] - b[1];
+    const cross = v1x * v2y - v1y * v2x;
+    const dot = v1x * v2x + v1y * v2y;
+    if (Math.abs(cross) <= GEOMETRY_EPSILON && dot > GEOMETRY_EPSILON) {
+      return true;
+    }
+  }
+
+  for (let i = 0; i < vertices.length - 1; i++) {
+    const p1 = vertices[i];
+    const p2 = vertices[i + 1];
+    for (let j = i + 2; j < vertices.length - 1; j++) {
+      if (doSegmentsIntersect2D(p1, p2, vertices[j], vertices[j + 1])) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Validates a planting row LineString against RFC 7946 bounds, self-intersection,
+ * and crossings/overlaps against peer planting rows in the same zone.
+ *
+ * @param {unknown} coordinates - Candidate planting row coordinates.
+ * @param {readonly PeerPlantingRowLine[]} [peerRows=[]] - Existing peer rows in the zone.
+ * @param {string | null} [excludeRowId] - Active edited row ID excluded from peer comparisons.
+ * @returns {GeometryValidationResult} Combined geometry validation report.
+ */
+export function validatePlantingRowGeometry(
+  coordinates?: unknown,
+  peerRows: readonly PeerPlantingRowLine[] = [],
+  excludeRowId?: string | null,
+): GeometryValidationResult {
+  const base = validateLineStringCoordinates(Array.isArray(coordinates) ? coordinates : null);
+  const errors = [...base.errors];
+  const warnings = [...base.warnings];
+
+  if (!isStructurallyValidLineString(coordinates) || peerRows.length === 0) {
+    return {
+      isValid: errors.length === 0,
+      errors,
+      warnings,
+    };
+  }
+
+  const draftExtent = calculateLineStringExtent(coordinates);
+  if (!draftExtent) {
+    return {
+      isValid: errors.length === 0,
+      errors,
+      warnings,
+    };
+  }
+
+  for (const peer of peerRows) {
+    if (excludeRowId && peer.id === excludeRowId) {
+      continue;
+    }
+    if (!isStructurallyValidLineString(peer.coordinates)) {
+      continue;
+    }
+    const peerExtent = calculateLineStringExtent(peer.coordinates);
+    if (!peerExtent) {
+      continue;
+    }
+    if (
+      draftExtent[2] + GEOMETRY_EPSILON < peerExtent[0] ||
+      peerExtent[2] + GEOMETRY_EPSILON < draftExtent[0] ||
+      draftExtent[3] + GEOMETRY_EPSILON < peerExtent[1] ||
+      peerExtent[3] + GEOMETRY_EPSILON < draftExtent[1]
+    ) {
+      continue;
+    }
+
+    let intersects = false;
+    for (let i = 0; i < coordinates.length - 1 && !intersects; i++) {
+      const a1 = coordinates[i];
+      const a2 = coordinates[i + 1];
+      if (arePositionsBitExactEqual(a1, a2)) {
+        continue;
+      }
+      for (let j = 0; j < peer.coordinates.length - 1; j++) {
+        const b1 = peer.coordinates[j];
+        const b2 = peer.coordinates[j + 1];
+        if (arePositionsBitExactEqual(b1, b2)) {
+          continue;
+        }
+        if (doSegmentsIntersect2D(a1, a2, b1, b2)) {
+          intersects = true;
+          break;
+        }
+      }
+    }
+
+    if (intersects) {
+      const peerName = typeof peer.rowName === 'string' ? peer.rowName.trim() : '';
+      errors.push(
+        peerName.length > 0
+          ? `Planting row intersects or overlaps existing row "${peerName}".`
+          : 'Planting row intersects or overlaps another row in this zone.',
+      );
+    }
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+    warnings,
+  };
 }
 
 /**

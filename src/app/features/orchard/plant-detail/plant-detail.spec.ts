@@ -48,16 +48,13 @@ describe('PlantDetail', () => {
     replacesPlantId: null,
     rowVersion: 'rv-1',
     varietyId: RETIRED_VARIETY_ID,
-    varietyCode: 'OLD-V',
     varietyName: 'Old Mango',
     location: {
       location: { type: 'Point', coordinates: [106, 10] },
       positionCode: 3,
       positionId: POS_ID,
-      rowCode: 'R1',
       rowId: ROW_ID,
       rowName: 'Row 1',
-      zoneCode: 'ZA',
       zoneId: ZONE_ID,
       zoneName: 'Zone A',
     },
@@ -125,7 +122,6 @@ describe('PlantDetail', () => {
                 {
                   id: VARIETY_ID,
                   name: 'Ri6 Durian',
-                  code: 'RI6',
                   fruitTypeName: 'Durian',
                   label: 'Ri6 Durian (Durian)',
                 },
@@ -318,7 +314,7 @@ describe('PlantDetail', () => {
     expect(component.detail()?.lifecycleStatus).toBe('Removed');
   });
 
-  it('formats location summary with zoneName/rowName fallback when codes are empty and avoids label[for] on p-select', async () => {
+  it('formats location summary with zoneName/rowName and avoids label[for] on p-select', async () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -326,7 +322,7 @@ describe('PlantDetail', () => {
     const locBtn = fixture.nativeElement.querySelector(
       '[data-testid="plant-location-history-btn"]',
     );
-    expect(locBtn?.textContent?.trim()).toBe('ZA / R1 · #3');
+    expect(locBtn?.textContent?.trim()).toBe('Zone A / Row 1 · #3');
 
     getByIdSpy.mockResolvedValueOnce({
       ok: true,
@@ -334,8 +330,6 @@ describe('PlantDetail', () => {
         ...activeDetail,
         location: {
           ...activeDetail.location,
-          zoneCode: '',
-          rowCode: '',
           zoneName: 'Trồng cam',
           rowName: 'Cam lọa 1',
         },

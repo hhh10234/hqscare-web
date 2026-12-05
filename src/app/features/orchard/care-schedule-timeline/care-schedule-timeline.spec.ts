@@ -141,7 +141,7 @@ describe('CareScheduleTimeline', () => {
     ]);
     scheduleStagesLoading = signal(false);
     zones = signal<LookupCollectionState<ZoneLookupOption>>({
-      options: [{ id: ZONE_ID, code: 'Z01', name: 'Zone Alpha', label: 'Z01 · Zone Alpha' }],
+      options: [{ id: ZONE_ID, name: 'Zone Alpha', label: 'Zone Alpha' }],
       loading: false,
       failed: false,
       truncated: false,

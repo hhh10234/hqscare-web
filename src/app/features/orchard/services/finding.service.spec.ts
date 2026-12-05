@@ -28,7 +28,6 @@ describe('FindingService', () => {
     mockOrchardId = signal<string | null>(orchardA);
     mockContextData = signal<OrchardContextData | null>({
       orchardId: orchardA,
-      orchardCode: 'ORCH-A',
       orchardName: 'Orchard Alpha',
       hasBoundary: true,
     });

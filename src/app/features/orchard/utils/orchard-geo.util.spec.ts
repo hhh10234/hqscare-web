@@ -15,13 +15,16 @@ import {
   deepCloneLineString,
   hasExtremeWebMercatorCoordinates,
   hasLinearRingSelfIntersection,
+  hasLineStringSelfIntersection,
   isStructurallyValidLineString,
   mergePreservedCoordinates,
   mergePreservedRing,
+  PeerPlantingRowLine,
   untangleLinearRing,
   untangleLinearRingOrder,
   validateLinearRing,
   validateLineStringCoordinates,
+  validatePlantingRowGeometry,
   validatePolygonCoordinates,
 } from './orchard-geo.util';
 
@@ -401,6 +404,113 @@ describe('OrchardGeoUtil', () => {
         expect(res.warnings.some((w) => w.includes('antimeridian'))).toBe(true);
         expect(res.warnings.some((w) => w.includes('polar latitude'))).toBe(true);
       });
+
+      it('rejects self-intersecting and collinear fold-back planting row segments while tolerating adjacent duplicate vertices', () => {
+        const bowtieLine: LineStringCoordinates = [
+          [106.68, 10.77],
+          [106.69, 10.78],
+          [106.68, 10.78],
+          [106.69, 10.77],
+        ];
+        expect(hasLineStringSelfIntersection(bowtieLine)).toBe(true);
+        const bowtieRes = validateLineStringCoordinates(bowtieLine);
+        expect(bowtieRes.isValid).toBe(false);
+        expect(bowtieRes.errors).toContain(
+          'Planting row line must not self-intersect or fold back on itself.',
+        );
+
+        const foldBackLine: LineStringCoordinates = [
+          [106.68, 10.77],
+          [106.69, 10.77],
+          [106.685, 10.77],
+        ];
+        expect(hasLineStringSelfIntersection(foldBackLine)).toBe(true);
+        expect(validateLineStringCoordinates(foldBackLine).isValid).toBe(false);
+
+        const adjacentDupLine: LineStringCoordinates = [
+          [106.68, 10.77],
+          [106.68, 10.77],
+          [106.69, 10.77],
+        ];
+        expect(hasLineStringSelfIntersection(adjacentDupLine)).toBe(false);
+        expect(validateLineStringCoordinates(adjacentDupLine).isValid).toBe(true);
+
+        const foldBackWithDupLine: LineStringCoordinates = [
+          [106.68, 10.77],
+          [106.69, 10.77],
+          [106.69, 10.77],
+          [106.685, 10.77],
+        ];
+        expect(hasLineStringSelfIntersection(foldBackWithDupLine)).toBe(true);
+        expect(validateLineStringCoordinates(foldBackWithDupLine).isValid).toBe(false);
+
+        const cleanCollinearExtension: LineStringCoordinates = [
+          [106.68, 10.77],
+          [106.685, 10.77],
+          [106.69, 10.77],
+        ];
+        expect(hasLineStringSelfIntersection(cleanCollinearExtension)).toBe(false);
+        expect(validateLineStringCoordinates(cleanCollinearExtension).isValid).toBe(true);
+      });
+    });
+
+    describe('validatePlantingRowGeometry', () => {
+      const existingPeerRows: PeerPlantingRowLine[] = [
+        {
+          id: 'row-existing-1',
+          rowName: 'Cam lóa 1',
+          coordinates: [
+            [106.68, 10.775],
+            [106.69, 10.775],
+          ],
+        },
+        {
+          id: 'row-existing-unnamed',
+          coordinates: [
+            [106.68, 10.785],
+            [106.69, 10.785],
+          ],
+        },
+      ];
+
+      it('rejects rows intersecting named and unnamed peer rows while excluding active edited row ID', () => {
+        const crossingCandidate: LineStringCoordinates = [
+          [106.685, 10.77],
+          [106.685, 10.78],
+        ];
+        const res = validatePlantingRowGeometry(crossingCandidate, existingPeerRows);
+        expect(res.isValid).toBe(false);
+        expect(res.errors).toContain(
+          'Planting row intersects or overlaps existing row "Cam lóa 1".',
+        );
+
+        const crossingUnnamed = validatePlantingRowGeometry(
+          [
+            [106.685, 10.78],
+            [106.685, 10.79],
+          ],
+          existingPeerRows,
+        );
+        expect(crossingUnnamed.isValid).toBe(false);
+        expect(crossingUnnamed.errors).toContain(
+          'Planting row intersects or overlaps another row in this zone.',
+        );
+
+        // Editing row-existing-1 excludes row-existing-1 from peer comparison
+        const editSelfRes = validatePlantingRowGeometry(
+          existingPeerRows[0].coordinates,
+          existingPeerRows,
+          'row-existing-1',
+        );
+        expect(editSelfRes.isValid).toBe(true);
+
+        // Disjoint parallel row passes cleanly
+        const parallelRow: LineStringCoordinates = [
+          [106.68, 10.772],
+          [106.69, 10.772],
+        ];
+        expect(validatePlantingRowGeometry(parallelRow, existingPeerRows).isValid).toBe(true);
+      });
     });
 
     describe('isStructurallyValidLineString', () => {
@@ -463,8 +573,11 @@ describe('OrchardGeoUtil', () => {
 
     describe('ORCHARD_VALIDATION_ERROR_MESSAGES PlantingRow codes', () => {
       it('should map published PlantingRow.* wire error codes to English translation keys', () => {
-        expect(ORCHARD_VALIDATION_ERROR_MESSAGES['PlantingRow.RowCodeAlreadyExists']).toBe(
-          'This row code already exists in the zone. Please choose a different code.',
+        expect(ORCHARD_VALIDATION_ERROR_MESSAGES['PlantingRow.NameAlreadyExists']).toBe(
+          'This name is already in use.',
+        );
+        expect(ORCHARD_VALIDATION_ERROR_MESSAGES['Zone.NameAlreadyExists']).toBe(
+          'This name is already in use.',
         );
         expect(ORCHARD_VALIDATION_ERROR_MESSAGES['PlantingRow.InvalidGeometry']).toBe(
           'Planting row geometry is invalid or empty.',

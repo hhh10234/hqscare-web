@@ -5,7 +5,6 @@ export interface RegisterMemberOrchardCommand {
   address: string;
   approximateArea: (number | null);
   contactInformation: (string | null);
-  orchardCode: string;
   orchardName: string;
   targetOwnerId: string;
 }

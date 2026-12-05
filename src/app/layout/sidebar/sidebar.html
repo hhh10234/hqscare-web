@@ -4,19 +4,27 @@
     [queryParams]="item.queryParams"
     [fragment]="item.fragment"
     [class]="getItemClass(item)"
-    [attr.aria-current]="item.isCurrentRoute ? 'page' : null"
+    [attr.aria-current]="isCurrentItem(item) ? 'page' : null"
     [attr.data-route-id]="item.id"
     [attr.data-pc-section]="item.isChild ? 'itemlink' : 'headerlink'"
+    [pTooltip]="hoveredOverflowingLabel() === label ? item.label : undefined"
+    (mouseenter)="updateHoveredLabel(label)"
+    (mouseleave)="hoveredOverflowingLabel.set(null)"
+    (keydown.enter)="onItemEnter($event, item)"
     (click)="onItemClick($event, item)"
   >
     @if (item.icon) {
-      <span [class]="getItemIconClass(item)"></span>
+      <span [class]="getItemIconClass(item)" aria-hidden="true"></span>
     }
-    <span class="p-panelmenu-item-label flex-1 min-w-0 break-words">{{ item.label }}</span>
+    <span
+      #label
+      class="p-panelmenu-item-label flex-1 min-w-0 truncate whitespace-nowrap leading-normal"
+      >{{ item.label }}</span
+    >
     @if (item.items?.length) {
       <span
-        [class]="getSubmenuIconClass(item)"
-        [attr.data-p-icon]="getChevronIcon(item)"
+        class="p-panelmenu-submenu-icon pi pi-chevron-right order-last ms-auto text-xs shrink-0 rotate-0 rtl:transform-none rtl:rotate-180 transition-transform duration-200 ease-out motion-reduce:transition-none [[aria-expanded=true]>*>a>&]:rotate-90"
+        data-p-icon="chevron-right"
         aria-hidden="true"
       ></span>
     }
@@ -48,15 +56,19 @@
         }
       </div>
     </div>
-    <p-button
+    <button
+      pButton
+      type="button"
       icon="pi pi-sign-out"
       severity="danger"
       [text]="true"
       [rounded]="true"
-      [ariaLabel]="logoutLabel()"
-      [title]="logoutLabel()"
-      (onClick)="onLogoutClick()"
-    />
+      [attr.aria-label]="logoutLabel()"
+      [pTooltip]="logoutLabel()"
+      tooltipPosition="left"
+      tooltipEvent="both"
+      (click)="onLogoutClick()"
+    ></button>
   </div>
 </ng-template>
 
@@ -75,7 +87,7 @@
     />
   </div>
   <nav
-    class="flex-1 min-h-0 overflow-y-auto p-2"
+    class="app-sidebar-scrollport flex-1 min-h-0 overflow-y-auto py-2"
     [attr.aria-label]="desktopSidebarAriaLabel()"
     data-layout-nav="desktop"
   >
@@ -123,7 +135,7 @@
       />
     </div>
   </ng-template>
-  <nav class="p-2" [attr.aria-label]="mobileDrawerAriaLabel()" data-layout-nav="mobile">
+  <nav class="py-2" [attr.aria-label]="mobileDrawerAriaLabel()" data-layout-nav="mobile">
     <p-panelmenu [model]="panelMobileMenuItems()" [multiple]="true" [pt]="panelMenuPt()">
       <ng-template #item let-item>
         <ng-container *ngTemplateOutlet="navItem; context: { $implicit: item }"></ng-container>
