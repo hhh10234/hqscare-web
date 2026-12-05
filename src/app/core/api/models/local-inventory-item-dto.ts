@@ -13,6 +13,7 @@ export interface LocalInventoryItemDto {
   memberOrchardId?: string;
   onHandQuantity?: number;
   purchasePackage?: (string | null);
+  purchasePackageUnitId?: (string | null);
   reservedQuantity?: number;
   rowVersion?: string;
   status?: InventoryItemStatus;

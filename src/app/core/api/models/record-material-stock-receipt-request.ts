@@ -6,6 +6,8 @@ export interface RecordMaterialStockReceiptRequest {
   note: (string | null);
   packagePrice: (number | null);
   packageQuantity: (number | null);
+  packageUnitId?: (string | null);
+  quantityPerPackage?: (number | null);
   receivedAt: (string | null);
   rowVersion: string;
   sourceType: (null | MovementSourceType);

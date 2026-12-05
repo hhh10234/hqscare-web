@@ -5,7 +5,7 @@ export interface UpdateInventoryItemRequest {
   conversionFactor: (number | null);
   inputProductId: (string | null);
   itemName: string;
-  purchasePackage: (string | null);
+  purchasePackageUnitId: (string | null);
   rowVersion: string;
   stockUnitId: string;
 }

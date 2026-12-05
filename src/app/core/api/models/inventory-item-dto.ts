@@ -6,6 +6,7 @@ import { InventoryItemType } from '../models/inventory-item-type';
 export interface InventoryItemDto {
   availableQuantity: number;
   conversionFactor: number;
+  conversionFactorLocked: boolean;
   damagedQuantity: number;
   id: string;
   inputProductId: (string | null);
@@ -16,6 +17,8 @@ export interface InventoryItemDto {
   onHandQuantity: number;
   orchardId: string;
   purchasePackage: (string | null);
+  purchasePackageUnitId: (string | null);
+  purchasePackageUnitName: (string | null);
   reservedQuantity: number;
   retiredQuantity: number;
   rowVersion: string;
