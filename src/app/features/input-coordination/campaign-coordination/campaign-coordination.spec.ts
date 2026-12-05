@@ -1,3 +1,5 @@
+import { HttpResponse } from '@angular/common/http';
+import { CoordinationFilesService } from '../services/coordination-files.service';
 import { registerLocaleData } from '@angular/common';
 import viLocale from '@angular/common/locales/vi';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
@@ -17,6 +19,9 @@ import { CampaignCoordination } from './campaign-coordination';
 })
 class Harness extends CampaignCoordination {
   readonly t = {
+    exportCsv: this.exportCsv.bind(this),
+    exporting: this.exporting,
+    exportFailure: this.exportFailure,
     campaign: this.campaign,
     summary: this.summary,
     demands: this.demands,
@@ -45,14 +50,14 @@ const id = '11111111-1111-4111-8111-111111111111',
   itemId = '22222222-2222-4222-8222-222222222222';
 const campaign = {
   id,
-  campaignCode: 'CMP-001',
   campaignName: 'Round',
+  campaignCode: 'IC-' + 'A'.repeat(32),
+  registrationStartDate: null,
+  expectedDeliveryDate: null,
   mode: 'DemandCollection',
   storedStatus: 'Open',
   effectiveStatus: 'RegistrationClosed',
-  registrationStartDate: null,
   registrationDeadline: '2026-11-11',
-  expectedDeliveryDate: null,
   serverBusinessDate: '2026-11-12',
   version: 'v',
   supplierArrangement: 'S',
@@ -113,10 +118,12 @@ describe('independent cooperative demand regions', () => {
     role = signal<string | null>('CooperativeRepresentative');
   const campaigns = { detail: vi.fn<InputCampaignsService['detail']>() };
   const service = {
+    exportSummary: vi.fn<CooperativeCoordinationService['exportSummary']>(),
     summary: vi.fn<CooperativeCoordinationService['summary']>(),
     demands: vi.fn<CooperativeCoordinationService['demands']>(),
     itemLabel: vi.fn<CooperativeCoordinationService['itemLabel']>(),
   };
+  const files = { download: vi.fn<CoordinationFilesService['download']>() };
   beforeEach(() => {
     vi.resetAllMocks();
     epoch.set(1);
@@ -140,6 +147,7 @@ describe('independent cooperative demand regions', () => {
         { provide: LanguageService, useValue: { currentLang: signal('vi') } },
         { provide: InputCampaignsService, useValue: campaigns },
         { provide: CooperativeCoordinationService, useValue: service },
+        { provide: CoordinationFilesService, useValue: files },
       ],
     });
   });
@@ -149,6 +157,44 @@ describe('independent cooperative demand regions', () => {
     await f.whenStable();
     return f.componentInstance;
   }
+  it('exports independently of page and filters, blocks double activation and drops a stale route response', async () => {
+    const p = await mount();
+    const body = new Blob(['csv'], { type: 'text/csv' });
+    const response = Object.assign(new HttpResponse({ body }), { body });
+    service.exportSummary.mockResolvedValueOnce(response);
+    p.t.summaryQuery.set({ ...p.t.summaryQuery(), pageNumber: 5, campaignItemId: itemId });
+    await p.t.exportCsv();
+    expect(service.exportSummary).toHaveBeenCalledWith(id, expect.any(Function));
+    expect(files.download).toHaveBeenCalledWith(
+      response,
+      'text/csv',
+      'campaign-demand-summary.csv',
+      expect.any(Function),
+    );
+    /** Completes the deferred CSV request. @param value - Generated file response. */
+    let resolve: (value: typeof response) => void = () => undefined;
+    service.exportSummary.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    const pending = p.t.exportCsv();
+    await p.t.exportCsv();
+    expect(service.exportSummary).toHaveBeenCalledTimes(2);
+    expect(p.t.exporting()).toBe(true);
+    params.next(convertToParamMap({ id: itemId }));
+    resolve(response);
+    await pending;
+    expect(files.download).toHaveBeenCalledTimes(1);
+  });
+  it('reports failed CSV requests without creating a download', async () => {
+    const p = await mount();
+    service.exportSummary.mockRejectedValueOnce(new Error('Network failed'));
+    await p.t.exportCsv();
+    expect(p.t.exportFailure()).not.toBeNull();
+    expect(p.t.exporting()).toBe(false);
+    expect(files.download).not.toHaveBeenCalled();
+  });
   it('reads authoritative context and independent regions, joining labels by campaign item ID', async () => {
     const p = await mount();
     expect(p.t.summary()[0]?.purchasedQuantity).toBeNull();
@@ -273,6 +319,8 @@ describe('independent cooperative demand regions', () => {
     const fixture = TestBed.createComponent(CampaignCoordination);
     await fixture.whenStable();
     const element: HTMLElement = fixture.nativeElement;
+    expect(element.textContent).not.toContain('Server business date');
+    expect(element.textContent).not.toContain('Reviewed version');
     expect(element.textContent).toContain('Demand by material');
     expect(element.textContent).toContain('Member demands');
     expect(element.textContent).toContain('Not recorded');

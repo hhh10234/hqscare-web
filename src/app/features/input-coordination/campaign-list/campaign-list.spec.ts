@@ -26,14 +26,14 @@ class Harness extends CampaignList {
 }
 const row = {
   id: '11111111-1111-4111-8111-111111111111',
-  campaignCode: 'CMP-001',
   campaignName: 'Round',
+  campaignCode: 'IC-' + 'A'.repeat(32),
+  registrationStartDate: null,
+  expectedDeliveryDate: null,
   mode: 'DemandCollection',
   effectiveStatus: 'Open',
   storedStatus: 'Open',
-  registrationStartDate: null,
   registrationDeadline: '2026-11-12',
-  expectedDeliveryDate: null,
   version: 'opaque',
 } satisfies Awaited<ReturnType<InputCampaignsService['list']>>['items'][number];
 const response = {
@@ -150,6 +150,13 @@ describe('CampaignList server paging and request ownership', () => {
   it('renders native detail and create links without nested tab stops', async () => {
     const fixture = TestBed.createComponent(CampaignList);
     await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.textContent).toContain(row.campaignCode);
+    expect(element.querySelectorAll('tbody tr td').length).toBeGreaterThan(0);
+    expect(element.textContent?.match(/No information available\./g)).toHaveLength(2);
+    expect(element.querySelector('label[for="campaign-search"]')?.textContent).toContain(
+      'Round name or code',
+    );
     const links: NodeListOf<HTMLAnchorElement> = fixture.nativeElement.querySelectorAll('a');
     expect(Array.from(links).map((link) => link.getAttribute('href')?.split('?')[0])).toContain(
       '/input-campaigns/create',
@@ -160,5 +167,22 @@ describe('CampaignList server paging and request ownership', () => {
     epoch.set(2);
     await fixture.whenStable();
     expect(fixture.nativeElement.querySelector('section')).toBeNull();
+  });
+  it('preserves campaign code search and renders explicit campaign dates', async () => {
+    query.next(convertToParamMap({ SearchTerm: row.campaignCode }));
+    service.list.mockResolvedValue({
+      ...response,
+      items: [{ ...row, registrationStartDate: '2026-11-01', expectedDeliveryDate: '2026-12-25' }],
+    });
+    const fixture = TestBed.createComponent(CampaignList);
+    await fixture.whenStable();
+    expect(service.list).toHaveBeenCalledWith(
+      expect.objectContaining({ SearchTerm: row.campaignCode }),
+      expect.any(Function),
+    );
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.textContent).toContain('01/11/2026');
+    expect(element.textContent).toContain('25/12/2026');
+    expect(element.textContent).not.toContain('No information available.');
   });
 });

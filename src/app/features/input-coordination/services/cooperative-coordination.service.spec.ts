@@ -17,15 +17,15 @@ const id = '11111111-1111-4111-8111-111111111111';
 const itemId = '22222222-2222-4222-8222-222222222222';
 const campaign: CampaignDetailDto = {
   id,
-  campaignCode: 'CMP-001',
   campaignName: 'Round',
+  campaignCode: 'IC-' + 'A'.repeat(32),
+  registrationStartDate: null,
+  expectedDeliveryDate: null,
   version: 'campaign-token',
   mode: 'DemandCollection',
   storedStatus: 'Open',
   effectiveStatus: 'RegistrationClosed',
-  registrationStartDate: null,
   registrationDeadline: '2026-11-11',
-  expectedDeliveryDate: null,
   serverBusinessDate: '2026-11-12',
   supplierArrangement: 'S',
   notes: null,
@@ -103,6 +103,25 @@ describe('cooperative generated wire consumers', () => {
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => http.verify());
+  it('exports the whole campaign as CSV with response headers and no page or filter query', async () => {
+    const pending = service.exportSummary(id, () => true);
+    const req = http.expectOne(`/api/input-campaigns/${id}/demand-summary/export`);
+    expect(req.request.params.keys()).toEqual([]);
+    expect(req.request.responseType).toBe('blob');
+    expect(req.request.headers.get('Accept')).toBe('text/csv');
+    expect(req.request.context.get(FEATURE_FORM_ERRORS)).toBe(true);
+    const body = new Blob(['\ufeffname,quantity\n"A,B",4'], { type: 'text/csv' });
+    req.flush(body, {
+      headers: {
+        'Content-Type': 'text/csv',
+        'Content-Disposition': 'attachment; filename="summary.csv"',
+      },
+    });
+    const response = await pending;
+    expect(response.body).toBe(body);
+    expect(response.headers.get('Content-Disposition')).toContain('summary.csv');
+    expect(() => service.exportSummary(id, () => false)).toThrow(SessionDiscardedError);
+  });
   it('sends summary filter subset and isolated ownership context', async () => {
     /** @returns {boolean} Whether this test caller owns its request. */
     const owns = () => true;

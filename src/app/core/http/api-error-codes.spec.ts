@@ -212,6 +212,18 @@ describe('api-error-codes contract and type parity', () => {
     expect(API_ERROR_CODES.Common_ConcurrencyConflict).toBe('Common.ConcurrencyConflict');
     expect(API_ERROR_CODES.Common_TooManyRequests).toBe('Common.TooManyRequests');
     expect(API_ERROR_CODES.User_Email_Required).toBe('User.Email.Required');
+    expect(ROOT_ERROR_CODES.InputCampaign_RegistrationNotStarted).toBe(
+      'InputCampaign.RegistrationNotStarted',
+    );
+    expect(ROOT_ERROR_CODES.InputCampaign_InvalidRegistrationPeriod).toBe(
+      'InputCampaign.InvalidRegistrationPeriod',
+    );
+    expect(VALIDATION_ERROR_CODES.InputCampaign_RegistrationStartDate_Required).toBe(
+      'InputCampaign.RegistrationStartDate.Required',
+    );
+    expect(VALIDATION_ERROR_CODES.InputCampaign_RegistrationStartDate_OutOfRange).toBe(
+      'InputCampaign.RegistrationStartDate.OutOfRange',
+    );
     expect(ROOT_ERROR_CODES.Auth_InvalidRefreshToken).toBe('Auth.InvalidRefreshToken');
     expect(VALIDATION_ERROR_CODES.Auth_RefreshToken_Required).toBe('Auth.RefreshToken.Required');
 

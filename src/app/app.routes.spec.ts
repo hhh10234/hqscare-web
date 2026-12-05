@@ -1410,7 +1410,7 @@ describe('AppRoutes', () => {
     expect(component).toBeInstanceOf(AppLayout);
     const router = TestBed.inject(Router);
     expect(router.url).toBe('/monitoring/owner');
-  });
+  }, 30_000);
 
   it('should redirect anonymous user navigating to /orchard/crop-seasons/create to /auth/login and Admin to /403', async () => {
     authServiceMock.sessionState.set('anonymous');

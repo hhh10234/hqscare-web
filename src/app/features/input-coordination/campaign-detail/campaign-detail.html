@@ -56,10 +56,14 @@
             <h1 id="round-detail-title" class="break-words text-2xl font-semibold tracking-tight">
               {{ round.campaignName }}
             </h1>
+            <p class="mt-2 break-all font-mono">
+              {{ 'Round code' | translate }}: {{ round.campaignCode }}
+            </p>
             <p class="mt-2 text-muted-color">
               {{ 'Registration deadline' | translate }}:
               {{
-                round.registrationDeadline | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+                round.registrationDeadline + 'T00:00:00+07:00'
+                  | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
               }}
             </p>
           </div>
@@ -72,6 +76,20 @@
           >
         }
       </header>
+      @if (registrationPending()) {
+        <p-message severity="info"
+          >{{ 'Registration has not started. Opens on {{date}}.' | translate: { date:
+          ((round.registrationStartDate + 'T00:00:00+07:00') | date: 'dd/MM/yyyy' : '+0700' :
+          language.currentLang()) } }}</p-message
+        >
+      }
+      @if (isCooperative && round.effectiveStatus === 'Purchased') {
+        <app-coordination-documents
+          targetType="InputCampaign"
+          [targetId]="round.id"
+          [owner]="ownsDocuments"
+        />
+      }
       <ol
         class="grid gap-3 rounded-xl border border-surface bg-surface-0 p-4 sm:grid-cols-4 dark:bg-surface-900"
         [attr.aria-label]="'Round progress' | translate"
@@ -109,16 +127,32 @@
           <h2 class="mb-4 font-semibold">{{ 'Round information' | translate }}</h2>
           <dl class="grid gap-4 sm:grid-cols-2">
             <div>
-              <dt class="text-sm text-muted-color">{{ 'Supplier arrangement' | translate }}</dt>
-              <dd class="mt-1 whitespace-pre-wrap">{{ round.supplierArrangement }}</dd>
+              <dt class="text-sm text-muted-color">{{ 'Registration start date' | translate }}</dt>
+              <dd class="mt-1">
+                @if (round.registrationStartDate; as day) {
+                  {{
+                    day + 'T00:00:00+07:00' | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+                  }}
+                } @else {
+                  {{ 'No information available.' | translate }}
+                }
+              </dd>
             </div>
             <div>
-              <dt class="text-sm text-muted-color">{{ 'Server business date' | translate }}</dt>
+              <dt class="text-sm text-muted-color">{{ 'Expected delivery date' | translate }}</dt>
               <dd class="mt-1">
-                {{
-                  round.serverBusinessDate | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
-                }}
+                @if (round.expectedDeliveryDate; as day) {
+                  {{
+                    day + 'T00:00:00+07:00' | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+                  }}
+                } @else {
+                  {{ 'No information available.' | translate }}
+                }
               </dd>
+            </div>
+            <div>
+              <dt class="text-sm text-muted-color">{{ 'Supplier arrangement' | translate }}</dt>
+              <dd class="mt-1 whitespace-pre-wrap">{{ round.supplierArrangement }}</dd>
             </div>
             <div>
               <dt class="text-sm text-muted-color">{{ 'Delivery window note' | translate }}</dt>
@@ -178,11 +212,9 @@
           <p>
             {{ statuses[latest.effectiveStatus] | translate }} ·
             {{
-              latest.registrationDeadline | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+              latest.registrationDeadline + 'T00:00:00+07:00'
+                | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
             }}
-          </p>
-          <p class="break-all text-sm text-muted-color">
-            {{ 'Version' | translate }}: {{ latest.version }}
           </p>
           <p-button
             class="mt-3"
@@ -194,12 +226,6 @@
       <article class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900">
         <div class="border-b border-surface p-5">
           <h2 class="font-semibold">{{ 'Materials in this round' | translate }}</h2>
-          <p class="mt-1 text-sm text-muted-color">
-            {{
-              'Offered quantities are shared across members. The server checks availability when you submit.'
-                | translate
-            }}
-          </p>
         </div>
         <div class="p-5">
           @if (itemsLoading()) {
@@ -314,18 +340,46 @@
               <ul class="divide-y divide-surface">
                 @for (demand of mine(); track demand.id) {
                   <li class="flex flex-wrap justify-between gap-3 py-3">
-                    <div>
-                      <p>{{ demand.orchardName }}</p>
-                      <p class="break-all text-sm text-muted-color">
-                        {{ 'Campaign item ID' | translate }}: {{ demand.campaignItemId }}
-                      </p>
-                      <p class="break-all text-sm text-muted-color">
-                        {{ 'Version' | translate }}: {{ demand.version }}
+                    <div class="min-w-0">
+                      @if (itemById().get(demand.campaignItemId); as material) {
+                        <p class="break-words font-semibold">{{ material.productName }}</p>
+                      } @else {
+                        <p class="break-all text-sm text-muted-color">
+                          {{ 'Campaign item ID' | translate }}: {{ demand.campaignItemId }}
+                        </p>
+                      }
+                      <p class="mt-1 text-sm text-muted-color">
+                        {{ demand.orchardName }}
                       </p>
                     </div>
-                    <p class="font-semibold">
-                      {{ demand.requestedQuantity | number: '1.0-4' : language.currentLang() }}
-                    </p>
+                    <dl class="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <dt class="text-sm text-muted-color">
+                          {{ 'Requested quantity' | translate }}
+                        </dt>
+                        <dd class="mt-1 font-semibold">
+                          {{ demand.requestedQuantity | number: '1.0-4' : language.currentLang() }}
+                          {{ itemById().get(demand.campaignItemId)?.unitName }}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt class="text-sm text-muted-color">
+                          {{ 'Allocated quantity' | translate }}
+                        </dt>
+                        <dd class="mt-1 font-semibold">
+                          @if (demand.allocatedQuantity !== null) {
+                            {{
+                              demand.allocatedQuantity | number: '1.0-4' : language.currentLang()
+                            }}
+                            {{ itemById().get(demand.campaignItemId)?.unitName }}
+                          } @else {
+                            <span class="font-normal text-muted-color">{{
+                              'Not allocated' | translate
+                            }}</span>
+                          }
+                        </dd>
+                      </div>
+                    </dl>
                   </li>
                 }
               </ul>
@@ -362,11 +416,9 @@
           <p>
             {{ 'Registration deadline' | translate }}:
             {{
-              snapshot.registrationDeadline | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+              snapshot.registrationDeadline + 'T00:00:00+07:00'
+                | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
             }}
-          </p>
-          <p class="mb-5 break-all text-sm text-muted-color">
-            {{ 'Reviewed version' | translate }}: {{ snapshot.version }}
           </p>
           <div class="flex justify-end gap-3">
             <p-button
@@ -388,6 +440,7 @@
         [owner]="ownsEditor"
         (closed)="selectedItem.set(null)"
         (saved)="loadMine()"
+        (registered)="notifyDemandRegistered()"
       />
     }
     <p-dialog

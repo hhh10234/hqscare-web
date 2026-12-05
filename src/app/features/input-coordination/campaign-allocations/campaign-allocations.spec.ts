@@ -59,14 +59,14 @@ const id = '11111111-1111-4111-8111-111111111111',
   itemId = '22222222-2222-4222-8222-222222222222';
 const campaign: CampaignDetailDto = {
   id,
-  campaignCode: 'CMP-001',
   campaignName: 'Round',
+  campaignCode: 'IC-' + 'A'.repeat(32),
+  registrationStartDate: null,
+  expectedDeliveryDate: null,
   mode: 'DemandCollection',
   storedStatus: 'Purchased',
   effectiveStatus: 'Purchased',
-  registrationStartDate: null,
   registrationDeadline: '2026-11-11',
-  expectedDeliveryDate: null,
   serverBusinessDate: '2026-11-12',
   version: 'campaign-token',
   supplierArrangement: 'S',
@@ -180,12 +180,65 @@ describe('CampaignAllocations selected patch lifecycle', () => {
     await p.t.prepare();
     expect(p.t.review()).toEqual({
       expectedVersion: 'campaign-token',
-      reason: 'Reason',
+      reason: null,
       allocations: [{ demandId: demand.id, allocatedQuantity: 0 }],
     });
     expect(service.setAllocations).not.toHaveBeenCalled();
     p.t.values.controls[demand.id]?.setValue('1');
     expect(p.t.review()).toBeNull();
+  });
+  it.each([0, 5])(
+    'requires a trimmed reason when changing a recorded allocation of %i',
+    async (allocatedQuantity) => {
+      const recorded = { ...demand, allocatedQuantity };
+      service.demands.mockResolvedValue({ items: [recorded], metadata });
+      service.loadAllocationReview.mockResolvedValue({ campaign, demands: [recorded] });
+      const p = await mount();
+      p.t.edit(recorded);
+      p.t.values.controls[recorded.id]?.setValue('2');
+      for (const reason of ['', ' ', 'a'.repeat(501)]) {
+        p.t.reason.setValue(reason);
+        await p.t.prepare();
+        expect(p.t.review()).toBeNull();
+      }
+      expect(service.loadAllocationReview).not.toHaveBeenCalled();
+      p.t.reason.setValue(' Reviewed change ');
+      await p.t.prepare();
+      expect(p.t.review()).toEqual({
+        expectedVersion: 'campaign-token',
+        reason: 'Reviewed change',
+        allocations: [{ demandId: recorded.id, allocatedQuantity: 2 }],
+      });
+      expect(service.setAllocations).not.toHaveBeenCalled();
+    },
+  );
+  it('requires a reason for a mixed selection containing an already allocated demand', async () => {
+    const recorded = {
+      ...demand,
+      id: '44444444-4444-4444-8444-444444444444',
+      allocatedQuantity: 0,
+    };
+    const p = await mount();
+    p.t.edit(demand);
+    p.t.values.controls[demand.id]?.setValue('1');
+    service.demands.mockResolvedValue({ items: [recorded], metadata });
+    await p.t.loadPage();
+    p.t.edit(recorded);
+    p.t.values.controls[recorded.id]?.setValue('2');
+    await p.t.prepare();
+    expect(p.t.review()).toBeNull();
+    expect(service.loadAllocationReview).not.toHaveBeenCalled();
+    p.t.reason.setValue(' Mixed patch ');
+    service.loadAllocationReview.mockResolvedValue({ campaign, demands: [demand, recorded] });
+    await p.t.prepare();
+    expect(p.t.review()).toEqual({
+      expectedVersion: 'campaign-token',
+      reason: 'Mixed patch',
+      allocations: [
+        { demandId: demand.id, allocatedQuantity: 1 },
+        { demandId: recorded.id, allocatedQuantity: 2 },
+      ],
+    });
   });
   it('keeps offscreen edits across filter/pages and reviews all selected IDs without capping by requested', async () => {
     const p = await mount();

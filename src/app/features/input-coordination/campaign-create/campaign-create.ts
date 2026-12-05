@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,7 +7,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { CreateCampaignInput } from '@api/models/create-campaign-input';
@@ -23,7 +23,7 @@ import { DatePicker } from 'primeng/datepicker';
 import { Select } from 'primeng/select';
 import { Message } from 'primeng/message';
 import { Dialog } from 'primeng/dialog';
-import { formatLocalDate } from '@shared/utils/calendar-date.util';
+import { formatLocalDate, isValidCalendarDateString } from '@shared/utils/calendar-date.util';
 import { InputCampaignsService } from '../services/input-campaigns.service';
 import {
   CampaignDraftRow,
@@ -42,6 +42,7 @@ import { CoordinationReferencePicker } from '../components/coordination-referenc
   selector: 'app-campaign-create',
   imports: [
     DatePipe,
+    DecimalPipe,
     ReactiveFormsModule,
     RouterLink,
     TranslatePipe,
@@ -89,22 +90,97 @@ export class CampaignCreate {
   protected readonly discardVisible = signal(false);
   protected readonly createdUrl = signal<string | null>(null);
   protected readonly dirtyRows = signal(false);
-  protected readonly form = new FormGroup({
-    campaignName: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(200)],
-    }),
-    supplierArrangement: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(250)],
-    }),
-    registrationDeadline: new FormControl<Date | null>(null, { validators: [Validators.required] }),
-    deliveryWindowNote: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.maxLength(500)],
-    }),
-    notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(1000)] }),
+  protected readonly today = signal(this.localToday());
+  protected readonly form = new FormGroup(
+    {
+      campaignName: new FormControl('', {
+        nonNullable: true,
+        validators: [Validators.required, Validators.maxLength(200)],
+      }),
+      supplierArrangement: new FormControl('', {
+        nonNullable: true,
+        validators: [Validators.required, Validators.maxLength(250)],
+      }),
+      registrationDeadline: new FormControl<Date | null>(null, {
+        validators: [Validators.required],
+      }),
+      registrationStartDate: new FormControl<Date | null>(null, {
+        validators: [Validators.required],
+      }),
+      expectedDeliveryDate: new FormControl<Date | null>(null),
+      deliveryWindowNote: new FormControl('', {
+        nonNullable: true,
+        validators: [Validators.maxLength(500)],
+      }),
+      notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(1000)] }),
+    },
+    {
+      validators: (group) => {
+        const start: unknown = group.get('registrationStartDate')?.value;
+        const deadline: unknown = group.get('registrationDeadline')?.value;
+        const delivery: unknown = group.get('expectedDeliveryDate')?.value;
+        const startDay = start instanceof Date ? formatLocalDate(start) : null;
+        const deadlineDay = deadline instanceof Date ? formatLocalDate(deadline) : null;
+        const deliveryDay = delivery instanceof Date ? formatLocalDate(delivery) : null;
+        const today = formatLocalDate(this.localToday());
+        const errors = {
+          ...(today && startDay && startDay < today ? { pastStart: true } : {}),
+          ...(today && deadlineDay && deadlineDay < today ? { pastDeadline: true } : {}),
+          ...(today && deliveryDay && deliveryDay < today ? { pastDelivery: true } : {}),
+          ...(deliveryDay && deadlineDay && deliveryDay < deadlineDay
+            ? { deliveryBeforeDeadline: true }
+            : {}),
+          ...(!isValidCalendarDateString(startDay) ? { invalidStart: true } : {}),
+          ...(!isValidCalendarDateString(deadlineDay) ? { invalidDeadline: true } : {}),
+          ...(startDay && deadlineDay && startDay > deadlineDay ? { invalidPeriod: true } : {}),
+          ...(delivery !== null && !isValidCalendarDateString(deliveryDay)
+            ? { invalidDelivery: true }
+            : {}),
+        };
+        return Object.keys(errors).length ? errors : null;
+      },
+    },
+  );
+  private readonly dateValues = toSignal(this.form.valueChanges, {
+    initialValue: this.form.getRawValue(),
   });
+  protected readonly latestStart = computed(() => {
+    const value = this.dateValues().registrationDeadline;
+    return value instanceof Date && !Number.isNaN(value.getTime()) ? value : null;
+  });
+  protected readonly earliestDeadline = computed(() =>
+    this.earliest(this.dateValues().registrationStartDate),
+  );
+  protected readonly earliestDelivery = computed(() =>
+    this.earliest(this.dateValues().registrationDeadline),
+  );
+
+  /** @returns {Date} The current local calendar day at midnight, without UTC conversion. */
+  private localToday(): Date {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+  /**
+   * Keeps a picker lower bound on or after the current local day.
+   * @param candidate - Optional preceding calendar selection.
+   * @returns {Date} The later valid bound.
+   */
+  private earliest(candidate: Date | null | undefined): Date {
+    return candidate instanceof Date &&
+      !Number.isNaN(candidate.getTime()) &&
+      candidate > this.today()
+      ? candidate
+      : this.today();
+  }
+  /** Refreshes calendar constraints when opening a picker or confirming a draft. */
+  protected refreshCalendar(): void {
+    this.today.set(this.localToday());
+    this.form.updateValueAndValidity({ emitEvent: false });
+  }
+  /** Closes a review without writing or losing the editable local draft. */
+  protected closeReview(): void {
+    if (!this.locked()) this.review.set(null);
+  }
   protected readonly mode = signal<InputCampaignMode>('DemandCollection');
   protected readonly modeControl = new FormControl<InputCampaignMode>('DemandCollection', {
     nonNullable: true,
@@ -290,9 +366,46 @@ export class CampaignCreate {
     );
     return result.ok ? null : result.key;
   }
+  /**
+   * Resolves a calendar field error only after interaction or a submitted server rejection.
+   * @param field - Calendar control to describe.
+   * @returns {string | null} Translation key for the visible error, otherwise null.
+   */
+  protected dateErrorKey(
+    field: 'registrationStartDate' | 'registrationDeadline' | 'expectedDeliveryDate',
+  ): string | null {
+    const control = this.form.controls[field];
+    if (!control.touched && !control.dirty) return null;
+    const server = this.failure()?.fields[field];
+    if (server) return server;
+    const past =
+      field === 'registrationStartDate'
+        ? 'pastStart'
+        : field === 'registrationDeadline'
+          ? 'pastDeadline'
+          : 'pastDelivery';
+    if (this.form.hasError(past)) return 'Choose today or a future date.';
+    if (field === 'expectedDeliveryDate' && this.form.hasError('deliveryBeforeDeadline'))
+      return 'Expected delivery must be on or after the registration deadline.';
+    if (field === 'registrationStartDate') {
+      if (control.hasError('required') || this.form.hasError('invalidStart'))
+        return 'Choose a valid registration start date.';
+      if (this.form.hasError('invalidPeriod'))
+        return 'Registration must start on or before its deadline.';
+    }
+    if (
+      field === 'registrationDeadline' &&
+      (control.invalid || this.form.hasError('invalidDeadline'))
+    )
+      return 'Choose a valid registration deadline.';
+    if (field === 'expectedDeliveryDate' && this.form.hasError('invalidDelivery'))
+      return 'Choose a valid expected delivery date.';
+    return null;
+  }
   /** Validates all input and freezes exactly the payload shown in review. */
   protected prepareReview(): void {
     if (!this.owns() || this.locked()) return;
+    this.refreshCalendar();
     this.attempted.set(true);
     this.form.markAllAsTouched();
     const values = this.form.getRawValue();
@@ -301,9 +414,12 @@ export class CampaignCreate {
         ...values,
         mode: this.mode(),
         registrationDeadline: formatLocalDate(values.registrationDeadline) ?? '',
+        registrationStartDate: formatLocalDate(values.registrationStartDate) ?? '',
+        expectedDeliveryDate: formatLocalDate(values.expectedDeliveryDate) ?? '',
       },
       this.rows(),
       this.inputLocale,
+      formatLocalDate(this.today()) ?? '',
     );
     if (this.form.invalid || !body) {
       this.failure.set({
@@ -322,6 +438,12 @@ export class CampaignCreate {
   protected async submit(): Promise<void> {
     const snapshot = this.review();
     if (!this.owns() || this.locked() || !snapshot) return;
+    this.refreshCalendar();
+    if (this.form.invalid) {
+      this.review.set(null);
+      this.prepareReview();
+      return;
+    }
     this.state.set('saving');
     this.form.disable({ emitEvent: false });
     this.failure.set(null);
@@ -342,6 +464,7 @@ export class CampaignCreate {
       if (!this.owns()) return;
       const failure = coordinationFailure(error, snapshot.keys);
       this.failure.set(failure);
+      this.review.set(null);
       if (this.createdUrl()) this.state.set('saved-awaiting-refresh');
       else this.state.set(failure?.uncertain ? 'outcome-unknown' : 'idle');
     } finally {

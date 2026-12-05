@@ -31,6 +31,9 @@ export function canEditDemand(campaign: CampaignDetailDto, owner: OrchardMapDto)
     campaign.effectiveStatus === 'Open' &&
     isValidCalendarDateString(campaign.registrationDeadline) &&
     isValidCalendarDateString(campaign.serverBusinessDate) &&
+    (campaign.registrationStartDate === null ||
+      (isValidCalendarDateString(campaign.registrationStartDate) &&
+        campaign.registrationStartDate <= campaign.serverBusinessDate)) &&
     campaign.registrationDeadline >= campaign.serverBusinessDate
   );
 }

@@ -22,8 +22,9 @@ import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { environment } from '@env/environment';
 import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
-import { of, throwError } from 'rxjs';
-import { catchError, map, take, timeout } from 'rxjs/operators';
+import { from, of, throwError } from 'rxjs';
+import { catchError, map, mergeMap, take, timeout } from 'rxjs/operators';
+import { normalizeBlobError } from './utils/blob-error.util';
 import { API_ERROR_CODES } from './api-error-codes';
 import { PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY } from './constants/http-error.constants';
 import {
@@ -181,6 +182,18 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
   };
 
   return next(req).pipe(
+    catchError((error: unknown) => {
+      if (
+        req.responseType !== 'blob' ||
+        !req.context.get(FEATURE_FORM_ERRORS) ||
+        !(error instanceof HttpErrorResponse) ||
+        !(error.error instanceof Blob)
+      )
+        return throwError(() => error);
+      return from(normalizeBlobError(error)).pipe(
+        mergeMap((normalized) => throwError(() => normalized)),
+      );
+    }),
     map((event: HttpEvent<unknown>) => {
       if (event instanceof HttpResponse) {
         if (!isLogoutReq && checkSessionEpochDiscard()) {

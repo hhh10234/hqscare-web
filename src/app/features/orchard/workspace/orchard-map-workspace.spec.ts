@@ -443,6 +443,12 @@ describe('OrchardMapWorkspaceComponent', () => {
     } finally {
       TestBed.resetTestingModule();
       vi.unstubAllGlobals();
+      document.body
+        .querySelectorAll(
+          '.p-drawer-mask, .p-overlay-mask, [data-testid="spatial-explorer-drawer"]',
+        )
+        .forEach((el) => el.remove());
+      document.body.classList.remove('p-overflow-hidden');
     }
   });
 
@@ -7545,6 +7551,12 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
     } finally {
       TestBed.resetTestingModule();
       vi.unstubAllGlobals();
+      document.body
+        .querySelectorAll(
+          '.p-drawer-mask, .p-overlay-mask, [data-testid="spatial-explorer-drawer"]',
+        )
+        .forEach((el) => el.remove());
+      document.body.classList.remove('p-overflow-hidden');
     }
   });
 
@@ -9648,6 +9660,7 @@ describe('OrchardMapWorkspaceComponent — Issue #64: Empty Mode Redirects, Summ
     expect(document.body.querySelector('[data-testid="spatial-explorer-drawer"]')).toBeTruthy();
     realComponent.isSpatialExplorerOpen.set(false);
     realHarness.detectChanges();
+    expect(realComponent.isSpatialExplorerOpen()).toBe(false);
 
     // 1. Clean read-only map surface + start edit & save on Boundary tab
     expect(realHarness.fixture.nativeElement.querySelector('.map-action-toolbar')).toBeNull();

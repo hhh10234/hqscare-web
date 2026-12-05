@@ -81,6 +81,15 @@
         }}</a>
       }
     }
+    @if (snapshot(); as current) {
+      @if (current.campaign.effectiveStatus === 'Purchased') {
+        <app-coordination-documents
+          targetType="InputCampaign"
+          [targetId]="current.campaign.id"
+          [owner]="ownsDocuments"
+        />
+      }
+    }
     @if (state() === 'conflict' || state() === 'outcome-unknown') {
       <p-message severity="warn">{{
         (state() === 'conflict'
@@ -102,9 +111,6 @@
         <h2 id="purchase-comparison" class="text-lg font-semibold">
           {{ 'Latest server state' | translate }}
         </h2>
-        <p class="mt-2 break-all text-sm">
-          {{ 'Campaign version' | translate }}: {{ current.campaign.version }}
-        </p>
         <p>{{ statuses[current.campaign.effectiveStatus] | translate }}</p>
         <div class="mt-4 grid gap-3 md:grid-cols-2">
           @for (item of current.items; track item.id) {
@@ -168,9 +174,7 @@
         <h2 class="text-lg font-semibold">{{ original.campaign.campaignName }}</h2>
         <p class="mt-2 text-sm text-muted-color">
           {{ 'Registration deadline' | translate }}:
-          {{ original.campaign.registrationDeadline | date: 'dd/MM/yyyy' }} ·
-          {{ 'Server business date' | translate }}:
-          {{ original.campaign.serverBusinessDate | date: 'dd/MM/yyyy' }}
+          {{ original.campaign.registrationDeadline | date: 'dd/MM/yyyy' }}
         </p>
         <p class="mt-2 text-sm text-muted-color">
           {{ 'Decimal input locale: {{locale}}. Do not use grouping separators.' | translate:

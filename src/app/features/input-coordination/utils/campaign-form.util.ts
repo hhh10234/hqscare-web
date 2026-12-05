@@ -11,20 +11,23 @@ import { isRecordId } from '@core/routing/utils/route-url.util';
  * @param info - General campaign fields.
  * @param rows - Stable local draft rows.
  * @param locale - Decimal input locale.
+ * @param minimumDate - Current local calendar day supplied by the caller.
  * @returns {CreateCampaignInput | null} Generated payload or null when validation fails.
  */
 export function campaignCreation(
   info: {
     campaignName: string;
     supplierArrangement: string;
-    registrationStartDate?: string | null;
+    registrationStartDate: string;
     registrationDeadline: string;
+    expectedDeliveryDate: string;
     deliveryWindowNote: string;
     notes: string;
     mode: InputCampaignMode;
   },
   rows: readonly CampaignDraftRow[],
   locale: string,
+  minimumDate: string,
 ): CreateCampaignInput | null {
   const name = info.campaignName.trim(),
     supplier = info.supplierArrangement.trim();
@@ -35,7 +38,16 @@ export function campaignCreation(
     supplier.length > 250 ||
     info.deliveryWindowNote.trim().length > 500 ||
     info.notes.trim().length > 1000 ||
+    !isValidCalendarDateString(minimumDate) ||
+    info.registrationStartDate < minimumDate ||
+    info.registrationDeadline < minimumDate ||
     !isValidCalendarDateString(info.registrationDeadline) ||
+    !isValidCalendarDateString(info.registrationStartDate) ||
+    info.registrationStartDate > info.registrationDeadline ||
+    (info.expectedDeliveryDate !== '' &&
+      (!isValidCalendarDateString(info.expectedDeliveryDate) ||
+        info.expectedDeliveryDate < info.registrationDeadline ||
+        info.expectedDeliveryDate < minimumDate)) ||
     rows.length < 1 ||
     rows.length > 100
   )
@@ -70,8 +82,9 @@ export function campaignCreation(
   return {
     campaignName: name,
     supplierArrangement: supplier,
-    registrationStartDate: info.registrationStartDate?.trim() || null,
+    registrationStartDate: info.registrationStartDate,
     registrationDeadline: info.registrationDeadline,
+    expectedDeliveryDate: info.expectedDeliveryDate || null,
     mode: info.mode,
     deliveryWindowNote: info.deliveryWindowNote.trim() || null,
     notes: info.notes.trim() || null,

@@ -258,7 +258,7 @@ describe('CooperativeRecordDetailDrawer', () => {
     // Real Vietnamese translations from actual vi.json
     expect(compiled.textContent).toContain('Chi tiết bản ghi');
     expect(compiled.textContent).toContain('Báo cáo tổng kết mùa vụ');
-    expect(compiled.textContent).toContain('Đã phát hành');
+    expect(compiled.textContent).toContain('Đã công bố');
 
     // +07:00 Datetime formatting with UTC rollover
     expect(compiled.textContent).toContain('00:30 06/11/2026');
@@ -281,7 +281,7 @@ describe('CooperativeRecordDetailDrawer', () => {
     expect(compiled.textContent).toContain('66.67%');
     expect(compiled.textContent).not.toContain('Chi tiết bản ghi');
     expect(compiled.textContent).not.toContain('Báo cáo tổng kết mùa vụ');
-    expect(compiled.textContent).not.toContain('Đã phát hành');
+    expect(compiled.textContent).not.toContain('Đã công bố');
     expect(compiled.textContent).not.toContain('66,67%');
   });
 
@@ -397,7 +397,7 @@ describe('CooperativeRecordDetailDrawer', () => {
     const tagInnerPublished = tagHostPublished?.querySelector('.p-tag') ?? tagHostPublished;
     expect(tagInnerPublished?.classList.contains('shrink-0')).toBe(true);
     expect(tagInnerPublished?.classList.contains('whitespace-nowrap')).toBe(true);
-    expect(tagHostPublished?.textContent?.trim()).toBe('Đã phát hành');
+    expect(tagHostPublished?.textContent?.trim()).toBe('Đã công bố');
 
     // 2. Raw fallback branch: SupplementaryRequest with unmapped status 'Pending'
     const pendingDetail: ValidatedCooperativeRecordDetail = {

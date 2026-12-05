@@ -1,6 +1,9 @@
+import { InputCampaignStatus } from '@api/models/input-campaign-status';
+import { CoordinationDocumentsService } from '../services/coordination-documents.service';
 import { registerLocaleData } from '@angular/common';
 import viLocale from '@angular/common/locales/vi';
-import { provideTranslateService } from '@ngx-translate/core';
+import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
+import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
@@ -55,14 +58,14 @@ class Harness extends CampaignDetail {
 const id = '11111111-1111-4111-8111-111111111111';
 const campaign = {
   id,
-  campaignCode: 'CMP-001',
   campaignName: 'Round',
+  campaignCode: 'IC-' + 'A'.repeat(32),
+  registrationStartDate: null,
+  expectedDeliveryDate: null,
   mode: 'DemandCollection',
   storedStatus: 'Draft',
   effectiveStatus: 'Draft',
-  registrationStartDate: null,
   registrationDeadline: '2026-11-13',
-  expectedDeliveryDate: null,
   serverBusinessDate: '2026-11-12',
   supplierArrangement: 'Supplier',
   notes: null,
@@ -114,8 +117,20 @@ describe('CampaignDetail scoped reads and versioned publication', () => {
   };
   const demands = { mine: vi.fn<InputDemandsService['mine']>() };
   const references = { owner: vi.fn<CoordinationReferencesService['owner']>() };
+  const documents = { list: vi.fn<CoordinationDocumentsService['list']>() };
   beforeEach(() => {
     vi.resetAllMocks();
+    documents.list.mockResolvedValue({
+      items: [],
+      metadata: {
+        pageNumber: 1,
+        pageSize: 25,
+        totalCount: 0,
+        totalPages: 0,
+        hasPreviousPage: false,
+        hasNextPage: false,
+      },
+    });
     params.next(convertToParamMap({ id }));
     epoch.set(1);
     role.set('CooperativeRepresentative');
@@ -131,7 +146,14 @@ describe('CampaignDetail scoped reads and versioned publication', () => {
       imports: [Harness],
       providers: [
         provideRouter([]),
-        provideTranslateService(),
+        { provide: CoordinationDocumentsService, useValue: documents },
+        provideTranslateService({
+          lang: 'en',
+          missingTranslationHandler: {
+            provide: MissingTranslationHandler,
+            useClass: AppMissingTranslationHandler,
+          },
+        }),
         {
           provide: ActivatedRoute,
           useValue: {
@@ -255,6 +277,26 @@ describe('CampaignDetail scoped reads and versioned publication', () => {
       expect.any(Function),
     );
   });
+  it('blocks an owner opening a demand before start and displays the authoritative start date', async () => {
+    role.set('OrchardOwner');
+    campaigns.detail.mockResolvedValue({
+      ...campaign,
+      storedStatus: 'Open',
+      effectiveStatus: 'Open',
+      registrationStartDate: '2026-11-13',
+    });
+    const v = (await mount()).t;
+    expect(v.canDemand()).toBe(false);
+    v.edit(item);
+    expect(v.selected()).toBeNull();
+    const fixture = TestBed.createComponent(CampaignDetail);
+    await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.textContent).not.toContain('Server business date');
+    expect(element.textContent).not.toContain('Reviewed version');
+    expect(element.textContent).toContain('Registration has not started. Opens on 13/11/2026.');
+    expect(element.textContent).toContain(campaign.campaignCode);
+  });
   it('distinguishes missing owner orchard from unrelated failures and inactive orchards', async () => {
     role.set('OrchardOwner');
     references.owner.mockRejectedValue(
@@ -305,6 +347,8 @@ describe('CampaignDetail scoped reads and versioned publication', () => {
     const fixture = TestBed.createComponent(CampaignDetail);
     await fixture.whenStable();
     const element: HTMLElement = fixture.nativeElement;
+    expect(element.textContent).not.toContain('Server business date');
+    expect(element.textContent).not.toContain('Reviewed version');
     const link = [...element.querySelectorAll('a')].find((anchor) =>
       anchor.textContent?.includes('Cooperative coordination'),
     );
@@ -324,4 +368,29 @@ describe('CampaignDetail scoped reads and versioned publication', () => {
       ),
     ).toBe(false);
   });
+  it.each(['Draft', 'Open', 'Purchased'] satisfies InputCampaignStatus[])(
+    'shows campaign documents only for cooperative Purchased context (%s)',
+    async (status) => {
+      campaigns.detail.mockResolvedValue({
+        ...campaign,
+        storedStatus: status,
+        effectiveStatus: status,
+      });
+      const fixture = TestBed.createComponent(CampaignDetail);
+      await fixture.whenStable();
+      const element: HTMLElement = fixture.nativeElement;
+      expect(element.textContent).not.toContain('Server business date');
+      expect(element.textContent).not.toContain('Reviewed version');
+      expect(element.querySelector('app-coordination-documents') !== null).toBe(
+        status === 'Purchased',
+      );
+      expect(documents.list).toHaveBeenCalledTimes(status === 'Purchased' ? 1 : 0);
+      fixture.destroy();
+      role.set('OrchardOwner');
+      const owner = TestBed.createComponent(CampaignDetail);
+      await owner.whenStable();
+      const ownerElement: HTMLElement = owner.nativeElement;
+      expect(ownerElement.querySelector('app-coordination-documents')).toBeNull();
+    },
+  );
 });
