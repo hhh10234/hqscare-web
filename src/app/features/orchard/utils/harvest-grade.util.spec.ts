@@ -55,7 +55,6 @@ function makeForm(overrides: Partial<HarvestGradeFormValue> = {}): HarvestGradeF
 function makeVariety(overrides: Partial<VarietyDto> = {}): VarietyDto {
   return {
     id: 'v1',
-    code: 'VAR01',
     name: 'Sầu riêng Ri6',
     fruitTypeId: 'ft1',
     fruitTypeName: 'Sầu riêng',

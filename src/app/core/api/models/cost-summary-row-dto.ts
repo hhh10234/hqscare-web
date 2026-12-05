@@ -23,7 +23,6 @@ export interface CostSummaryRowDto {
   taskStatus: (null | CareTaskStatus);
   taskType: (null | CareTaskType);
   unrecordedLaborTaskCount: number;
-  zoneCode: (string | null);
   zoneId: (string | null);
   zoneName: (string | null);
 }

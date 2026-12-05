@@ -3,6 +3,32 @@ import { SessionDiscardedError } from '@core/auth/utils/auth-errors.util';
 import { HandledHttpError, ValidationErrors } from '@core/http/utils/http-error.util';
 import { coordinationFailure } from './coordination-error.util';
 describe('coordination safe error mapping', () => {
+  it('maps calendar field errors by validation code and preserves registration-not-started root errors', () => {
+    const result = coordinationFailure(
+      new HttpErrorResponse({
+        status: 400,
+        error: {
+          errorCode: 'Common.ValidationFailed',
+          traceId: 'calendar-trace',
+          validationErrors: [
+            {
+              field: 'registrationStartDate',
+              code: 'InputCampaign.RegistrationStartDate.OutOfRange',
+            },
+            { field: 'expectedDeliveryDate', code: 'Unknown.Future', message: 'private' },
+          ],
+        },
+      }),
+    );
+    expect(result?.fields['registrationStartDate']).toBe(
+      'Registration must start on or before its deadline.',
+    );
+    expect(result?.fields['expectedDeliveryDate']).toBe('Submitted data is invalid.');
+    expect(result?.traceId).toBe('calendar-trace');
+    expect(
+      coordinationFailure({ status: 400, errorCode: 'InputCampaign.RegistrationNotStarted' })?.key,
+    ).toBe('Registration for this round has not started yet.');
+  });
   it('maps indexed errors to submitted stable keys without exposing backend messages', () => {
     const result = coordinationFailure(
       new HttpErrorResponse({

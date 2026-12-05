@@ -111,7 +111,6 @@ function makeMockCoopDashboard(): CooperativeCoordinationDashboardDto {
         {
           orchardId: 'orchard-9',
           orchardName: 'Highland Farm',
-          orchardCode: 'ORC-009',
         },
       ],
     },

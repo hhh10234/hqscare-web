@@ -12,12 +12,19 @@ import {
 } from '../models/orchard-geo.model';
 import { OrchardContextService } from '../services/orchard-context.service';
 import { OrchardZoneService } from '../services/orchard-zone.service';
-import { formatOrchardToastError } from '../utils/orchard-error.util';
+import { formatOrchardToastError, parseOrchardError } from '../utils/orchard-error.util';
 import {
   areCoordinatesEqual,
   deepCloneCoordinates,
   validatePolygonCoordinates,
 } from '../utils/orchard-geo.util';
+
+export interface ZoneCreateObservation {
+  readonly candidates: readonly { id: string; name: string }[];
+  readonly detail: ZoneDto | null;
+  readonly error?: string;
+  readonly traceId?: string;
+}
 
 export type ZoneCoordinatorMode = 'VIEW' | 'CREATE' | 'EDIT';
 
@@ -86,7 +93,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
 
   // Draft / Mode state
   private readonly _mode = signal<ZoneCoordinatorMode>('VIEW');
-  private readonly _zoneCode = signal<string>('');
   private readonly _rowVersion = signal<string | undefined>(undefined);
   private readonly _draftZoneName = signal<string>('');
   private readonly _canonicalCoordinates = signal<PolygonCoordinates>([]);
@@ -98,6 +104,10 @@ export class OrchardZoneCoordinator implements OnDestroy {
   private readonly _activeOperation = signal<ActiveOperationToken | null>(null);
   private _unknownOperation: UnknownOperationRecord | null = null;
   private readonly _recoveryRecord = signal<RecoveryRecord | null>(null);
+  private readonly _createObservation = signal<ZoneCreateObservation | null>(null);
+  readonly createObservation = computed(() =>
+    this.isContextValid() && this.isSaveLocked() ? this._createObservation() : null,
+  );
   private readonly _reconcileAmbiguous = signal<boolean>(false);
 
   /** Whether active orchard, session, and role ownership are valid */
@@ -177,9 +187,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
     const m = this._mode();
     return m === 'CREATE' || m === 'EDIT';
   });
-
-  /** Read-only zone code */
-  readonly zoneCode = computed<string>(() => (this.isContextValid() ? this._zoneCode() : ''));
 
   /** Concurrency row version token of the selected zone */
   readonly rowVersion = computed<string | undefined>(() =>
@@ -580,7 +587,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
       this._detailLoading.set(false);
       this._detailError.set(null);
       this._mode.set('VIEW');
-      this._zoneCode.set('');
       this._rowVersion.set(undefined);
       this._draftZoneName.set('');
       this._canonicalCoordinates.set([]);
@@ -616,7 +622,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
     this._detailLoading.set(true);
     this._detailError.set(null);
     this._mode.set('VIEW');
-    this._zoneCode.set(summaryZone.zoneCode ?? '');
     this._rowVersion.set(undefined);
     this._draftZoneName.set(summaryZone.zoneName ?? '');
     const summaryCoords = deepCloneCoordinates(summaryZone.zonePolygon?.coordinates);
@@ -643,7 +648,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
       this._selectedZoneDetail.set(detail);
       this._detailLoading.set(false);
       this._detailError.set(null);
-      this._zoneCode.set(detail.zoneCode ?? '');
       this._rowVersion.set(detail.rowVersion);
       this._draftZoneName.set(detail.zoneName ?? '');
       const detailCoords = deepCloneCoordinates(detail.zonePolygon?.coordinates);
@@ -706,7 +710,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
     this._detailLoading.set(false);
     this._detailError.set(null);
 
-    this._zoneCode.set('');
     this._rowVersion.set(undefined);
     this._draftZoneName.set('');
     this._canonicalCoordinates.set([]);
@@ -757,7 +760,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
     }
 
     this._mode.set('EDIT');
-    this._zoneCode.set(detail.zoneCode ?? '');
     this._rowVersion.set(detail.rowVersion);
     this._draftZoneName.set(detail.zoneName ?? '');
     const coords = deepCloneCoordinates(detail.zonePolygon?.coordinates);
@@ -799,7 +801,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
       this._draftCoordinates.set([]);
       this._isGeometryValid.set(false);
       this._rowVersion.set(undefined);
-      this._zoneCode.set('');
       if (this.saveState() === 'EDITING_DIRTY') {
         this.zoneService.setSaveState('IDLE_PRISTINE');
       }
@@ -1023,7 +1024,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
       this._selectedZoneDetail.set(savedZone);
       this._detailLoading.set(false);
       this._detailError.set(null);
-      this._zoneCode.set(savedZone.zoneCode ?? '');
       this._rowVersion.set(savedZone.rowVersion);
       this._draftZoneName.set(savedZone.zoneName ?? '');
       const canonicalCoords = deepCloneCoordinates(savedZone.zonePolygon?.coordinates);
@@ -1148,7 +1148,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
       this._detailLoading.set(false);
       this._detailError.set(null);
       this._mode.set('VIEW');
-      this._zoneCode.set('');
       this._rowVersion.set(undefined);
       this._draftZoneName.set('');
       this._canonicalCoordinates.set([]);
@@ -1248,105 +1247,38 @@ export class OrchardZoneCoordinator implements OnDestroy {
     this._allZonesError.set(null);
 
     try {
+      if (unknownOp.kind === 'CREATE') this._createObservation.set(null);
       const snapshot = await this.zoneService.reconcileUnknownAll(orchardId);
       if (!this.isOperationCurrent(token)) {
         return;
       }
 
-      const items = snapshot.items ?? [];
-      this.applyCollectionItemsInternal(items);
-
+      if (!Array.isArray(snapshot?.items)) throw new Error('MALFORMED_ZONE_LIST_RESPONSE');
+      const items = snapshot.items;
+      this._isLoadingAllZones.set(false);
       if (unknownOp.kind === 'CREATE') {
-        const candidates = items.filter(
-          (z) =>
-            (z.zoneName ?? '').trim() === unknownOp.draftName.trim() &&
-            areCoordinatesEqual(
-              deepCloneCoordinates(z.zonePolygon?.coordinates),
-              unknownOp.draftCoordinates,
-            ),
-        );
-
-        if (candidates.length >= 2) {
-          this._mode.set('CREATE');
-          this._reconcileAmbiguous.set(true);
-          this._unknownOperation = null;
-        } else if (candidates.length === 0) {
-          this._mode.set('CREATE');
-          this._reconcileAmbiguous.set(false);
-          this._unknownOperation = null;
-        } else {
-          const candidate = candidates[0];
-          if (!candidate.id) {
-            this._mode.set('CREATE');
-            this._unknownOperation = null;
-            return;
-          }
-          const detailRes = await this.fetchZoneDetailAuthoritative(orchardId, candidate.id, token);
-          if (!this.isOperationCurrent(token)) {
-            return;
-          }
-          if (detailRes.success && detailRes.detail) {
-            const det = detailRes.detail;
-            const isNameMatch = (det.zoneName ?? '').trim() === unknownOp.draftName.trim();
-            const isCoordsMatch = areCoordinatesEqual(
-              deepCloneCoordinates(det.zonePolygon?.coordinates),
-              unknownOp.draftCoordinates,
-            );
-            if (isNameMatch && isCoordsMatch) {
-              this._selectedZoneId.set(det.id ?? null);
-              this._selectedZoneDetail.set(det);
-              this._detailLoading.set(false);
-              this._detailError.set(null);
-              this._zoneCode.set(det.zoneCode ?? '');
-              this._rowVersion.set(det.rowVersion);
-              this._draftZoneName.set(det.zoneName ?? '');
-              const coords = deepCloneCoordinates(det.zonePolygon?.coordinates);
-              this._canonicalCoordinates.set(coords);
-              this._draftCoordinates.set(deepCloneCoordinates(coords));
-              this._isGeometryValid.set(validatePolygonCoordinates(coords).isValid);
-              this._mode.set('VIEW');
-              this._reconcileAmbiguous.set(false);
-              this._unknownOperation = null;
-              this._recoveryRecord.set(null);
-            } else {
-              this._mode.set('CREATE');
-              this._reconcileAmbiguous.set(false);
-              this._recoveryRecord.set({
-                orchardId,
-                epoch: unknownOp.epoch,
-                kind: 'CREATE',
-                targetZoneId: candidate.id,
-                draftName: unknownOp.draftName,
-                draftCoordinates: unknownOp.draftCoordinates,
-              });
-              this._unknownOperation = null;
-            }
-          } else {
-            this._mode.set('CREATE');
-            this._reconcileAmbiguous.set(false);
-            this._rowVersion.set(undefined);
-            this._detailError.set(detailRes.error ?? 'Failed to load detail');
-            this._recoveryRecord.set({
-              orchardId,
-              epoch: unknownOp.epoch,
-              kind: 'CREATE',
-              targetZoneId: candidate.id,
-              draftName: unknownOp.draftName,
-              draftCoordinates: unknownOp.draftCoordinates,
-            });
-            this._unknownOperation = null;
-          }
+        const candidates = new Map<string, { id: string; name: string }>();
+        for (const zone of items) {
+          if (zone.id) candidates.set(zone.id, { id: zone.id, name: zone.zoneName?.trim() ?? '' });
         }
-      } else if (unknownOp.kind === 'UPDATE') {
-        const targetId = unknownOp.targetZoneId;
-        const foundInList = targetId ? items.find((z) => z.id === targetId) : undefined;
-        if (!foundInList || !targetId) {
+        this._createObservation.set({ candidates: [...candidates.values()], detail: null });
+        return;
+      }
+
+      const targetId = unknownOp.targetZoneId;
+      if (!targetId) return;
+      const detailRes = await this.fetchZoneDetailAuthoritative(orchardId, targetId, token);
+      if (!this.isOperationCurrent(token)) return;
+      if (detailRes.isAbsent || items.some((zone) => zone.id === targetId)) {
+        this.applyCollectionItemsInternal(items);
+      }
+      if (unknownOp.kind === 'UPDATE') {
+        if (detailRes.isAbsent) {
           this._selectedZoneId.set(null);
           this._selectedZoneDetail.set(null);
           this._detailLoading.set(false);
           this._detailError.set(null);
           this._mode.set('VIEW');
-          this._zoneCode.set('');
           this._rowVersion.set(undefined);
           this._draftZoneName.set('');
           this._canonicalCoordinates.set([]);
@@ -1355,16 +1287,11 @@ export class OrchardZoneCoordinator implements OnDestroy {
           this._unknownOperation = null;
           this._recoveryRecord.set(null);
         } else {
-          const detailRes = await this.fetchZoneDetailAuthoritative(orchardId, targetId, token);
-          if (!this.isOperationCurrent(token)) {
-            return;
-          }
           if (detailRes.success && detailRes.detail) {
             const det = detailRes.detail;
             this._selectedZoneDetail.set(det);
             this._detailLoading.set(false);
             this._detailError.set(null);
-            this._zoneCode.set(det.zoneCode ?? '');
             this._rowVersion.set(det.rowVersion);
             const serverCoords = deepCloneCoordinates(det.zonePolygon?.coordinates);
             this._canonicalCoordinates.set(serverCoords);
@@ -1402,15 +1329,12 @@ export class OrchardZoneCoordinator implements OnDestroy {
           }
         }
       } else if (unknownOp.kind === 'DELETE') {
-        const targetId = unknownOp.targetZoneId;
-        const foundInList = targetId ? items.find((z) => z.id === targetId) : undefined;
-        if (!foundInList || !targetId) {
+        if (detailRes.isAbsent) {
           this._selectedZoneId.set(null);
           this._selectedZoneDetail.set(null);
           this._detailLoading.set(false);
           this._detailError.set(null);
           this._mode.set('VIEW');
-          this._zoneCode.set('');
           this._rowVersion.set(undefined);
           this._draftZoneName.set('');
           this._canonicalCoordinates.set([]);
@@ -1419,16 +1343,11 @@ export class OrchardZoneCoordinator implements OnDestroy {
           this._unknownOperation = null;
           this._recoveryRecord.set(null);
         } else {
-          const detailRes = await this.fetchZoneDetailAuthoritative(orchardId, targetId, token);
-          if (!this.isOperationCurrent(token)) {
-            return;
-          }
           if (detailRes.success && detailRes.detail) {
             const det = detailRes.detail;
             this._selectedZoneDetail.set(det);
             this._detailLoading.set(false);
             this._detailError.set(null);
-            this._zoneCode.set(det.zoneCode ?? '');
             this._rowVersion.set(det.rowVersion);
             this._draftZoneName.set(det.zoneName ?? '');
             const coords = deepCloneCoordinates(det.zonePolygon?.coordinates);
@@ -1459,6 +1378,16 @@ export class OrchardZoneCoordinator implements OnDestroy {
         return;
       }
       this._isLoadingAllZones.set(false);
+      if (unknownOp.kind === 'CREATE') {
+        const parsed = parseOrchardError(err);
+        this._createObservation.set({
+          candidates: [],
+          detail: null,
+          error: 'Failed to load zones',
+          traceId: parsed.traceId,
+        });
+        return;
+      }
       this._allZonesError.set(
         this.translate.instant('Failed to load zones') || 'Failed to load zones',
       );
@@ -1481,6 +1410,61 @@ export class OrchardZoneCoordinator implements OnDestroy {
       if (this.isOperationCurrent(token)) {
         this._activeOperation.set(null);
       }
+    }
+  }
+
+  /**
+   * Reads the zone explicitly selected from the current CREATE survey.
+   * @param zoneId - Observed zone identifier within the active orchard.
+   * @returns Whether read-only detail was published.
+   */
+  async observeCreateCandidate(zoneId: string): Promise<boolean> {
+    const op = this._unknownOperation;
+    const observation = this.createObservation();
+    if (
+      op?.kind !== 'CREATE' ||
+      !observation ||
+      this.isOperationPending() ||
+      this._currentOrchardId() !== op.orchardId ||
+      this.zoneService.currentOrchardId() !== op.orchardId ||
+      this.authService.sessionEpoch() !== op.epoch ||
+      this.saveState() !== 'UNKNOWN_OUTCOME_LOCKED' ||
+      !observation.candidates.some((candidate) => candidate.id === zoneId)
+    )
+      return false;
+
+    const token: ActiveOperationToken = {
+      id: ++this.operationTokenCounter,
+      orchardId: op.orchardId,
+      epoch: op.epoch,
+      loadGen: this.loadGeneration,
+      kind: 'RECONCILE',
+    };
+    this._activeOperation.set(token);
+    this._createObservation.set({ candidates: observation.candidates, detail: null });
+    try {
+      const detail = await this.zoneService.loadZoneDetail(op.orchardId, zoneId, false);
+      if (
+        !this.isOperationCurrent(token) ||
+        this._unknownOperation !== op ||
+        detail.id !== zoneId
+      ) {
+        return false;
+      }
+      this._createObservation.set({ candidates: observation.candidates, detail });
+      return true;
+    } catch (err: unknown) {
+      if (this.isOperationCurrent(token) && this._unknownOperation === op) {
+        this._createObservation.set({
+          candidates: observation.candidates,
+          detail: null,
+          error: 'Failed to load zone detail',
+          traceId: parseOrchardError(err).traceId,
+        });
+      }
+      return false;
+    } finally {
+      if (this.isOperationCurrent(token)) this._activeOperation.set(null);
     }
   }
 
@@ -1547,7 +1531,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
             this._selectedZoneDetail.set(det);
             this._detailLoading.set(false);
             this._detailError.set(null);
-            this._zoneCode.set(det.zoneCode ?? '');
             this._rowVersion.set(det.rowVersion);
             this._draftZoneName.set(det.zoneName ?? '');
             const coords = deepCloneCoordinates(det.zonePolygon?.coordinates);
@@ -1563,7 +1546,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
           this._selectedZoneDetail.set(det);
           this._detailLoading.set(false);
           this._detailError.set(null);
-          this._zoneCode.set(det.zoneCode ?? '');
           this._rowVersion.set(det.rowVersion);
           const serverCoords = deepCloneCoordinates(det.zonePolygon?.coordinates);
           this._canonicalCoordinates.set(serverCoords);
@@ -1587,7 +1569,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
           this._selectedZoneDetail.set(det);
           this._detailLoading.set(false);
           this._detailError.set(null);
-          this._zoneCode.set(det.zoneCode ?? '');
           this._rowVersion.set(det.rowVersion);
           this._draftZoneName.set(det.zoneName ?? '');
           const coords = deepCloneCoordinates(det.zonePolygon?.coordinates);
@@ -1681,26 +1662,31 @@ export class OrchardZoneCoordinator implements OnDestroy {
    * @param {string} orchardId - Orchard UUID.
    * @param {string} zoneId - Zone UUID.
    * @param {ActiveOperationToken} token - Active operation token.
-   * @returns {Promise<{ success: boolean; detail?: ZoneDto; error?: string }>} Detail fetch outcome.
+   * @returns Detail fetch outcome, with absence only for an explicit Zone.NotFound.
    */
   private async fetchZoneDetailAuthoritative(
     orchardId: string,
     zoneId: string,
     token: ActiveOperationToken,
-  ): Promise<{ success: boolean; detail?: ZoneDto; error?: string }> {
+  ): Promise<{ success: boolean; detail?: ZoneDto; error?: string; isAbsent?: boolean }> {
     try {
       const detail = await this.zoneService.loadZoneDetail(orchardId, zoneId);
-      if (!this.isOperationCurrent(token)) {
+      if (!this.isOperationCurrent(token) || detail?.id !== zoneId) {
         return { success: false, error: 'STALE' };
       }
       return { success: true, detail };
-    } catch {
+    } catch (err: unknown) {
       if (!this.isOperationCurrent(token)) {
         return { success: false, error: 'STALE' };
       }
       const msg =
         this.translate.instant('Failed to load zone detail') || 'Failed to load zone detail';
-      return { success: false, error: msg };
+      const parsed = parseOrchardError(err);
+      return {
+        success: false,
+        error: msg,
+        isAbsent: parsed.status === 404 && parsed.errorCode === 'Zone.NotFound',
+      };
     }
   }
 
@@ -1723,7 +1709,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
       this._detailLoading.set(false);
       this._detailError.set(null);
       this._mode.set('VIEW');
-      this._zoneCode.set('');
       this._rowVersion.set(undefined);
       this._draftZoneName.set('');
       this._canonicalCoordinates.set([]);
@@ -1745,7 +1730,6 @@ export class OrchardZoneCoordinator implements OnDestroy {
     this._detailError.set(null);
 
     this._mode.set('VIEW');
-    this._zoneCode.set('');
     this._rowVersion.set(undefined);
     this._draftZoneName.set('');
     this._canonicalCoordinates.set([]);
@@ -1754,6 +1738,7 @@ export class OrchardZoneCoordinator implements OnDestroy {
 
     this._activeOperation.set(null);
     this._unknownOperation = null;
+    this._createObservation.set(null);
     this._recoveryRecord.set(null);
     this._reconcileAmbiguous.set(false);
   }

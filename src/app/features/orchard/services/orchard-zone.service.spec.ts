@@ -32,7 +32,6 @@ describe('OrchardZoneService', () => {
   const mockZone: ZoneDto = {
     id: zoneId,
     orchardId,
-    zoneCode: 'ZONE-A1',
     zoneName: 'Khu A1',
     zonePolygon: {
       type: 'Polygon',
@@ -105,7 +104,7 @@ describe('OrchardZoneService', () => {
       const result = await loadPromise;
       expect(service.isLoading()).toBe(false);
       expect(service.zones()).toHaveLength(1);
-      expect(service.zones()[0].zoneCode).toBe('ZONE-A1');
+      expect(service.zones()[0].zoneName).toBe('Khu A1');
       expect(service.totalCount()).toBe(1);
       expect(service.pageIndex()).toBe(0);
       expect(result.items).toHaveLength(1);
@@ -179,7 +178,6 @@ describe('OrchardZoneService', () => {
       const detailedZone: ZoneDto = {
         id: 'zone-detailed-id',
         orchardId,
-        zoneCode: 'ZONE-DETAIL',
         zoneName: 'Detailed Zone with Hole',
         zonePolygon: {
           type: 'Polygon',
@@ -467,8 +465,55 @@ describe('OrchardZoneService', () => {
       req.flush(mockZone);
 
       const result = await detailPromise;
-      expect(result.id).toBe(zoneId);
+      expect(result).toEqual(mockZone);
       expect(service.selectedZone()).toEqual(mockZone);
+    });
+
+    describe.each([
+      { mode: 'default selection', applySelection: undefined },
+      { mode: 'observation only', applySelection: false },
+    ])('$mode', ({ applySelection }) => {
+      it.each([
+        { mismatch: 'zone ID', response: { ...mockZone, id: 'other-zone' } },
+        { mismatch: 'orchard ID', response: { ...mockZone, orchardId: 'other-orchard' } },
+        { mismatch: 'empty body', response: null },
+      ])(
+        'rejects a detail response with $mismatch and keeps the selection',
+        async ({ response }) => {
+          const previous: ZoneDto = { ...mockZone, id: 'previous-zone' };
+          const previousRead = service.loadZoneDetail(orchardId, 'previous-zone');
+          httpTesting
+            .expectOne({ method: 'GET', url: `/api/orchards/${orchardId}/zones/previous-zone` })
+            .flush(previous);
+          await previousRead;
+
+          const detail = service.loadZoneDetail(orchardId, zoneId, applySelection);
+          httpTesting
+            .expectOne({ method: 'GET', url: `/api/orchards/${orchardId}/zones/${zoneId}` })
+            .flush(response);
+
+          await expect(detail).rejects.toThrow('MALFORMED_ZONE_DETAIL_RESPONSE');
+          expect(service.selectedZone()).toEqual(previous);
+          expect(service.loadError()).toBe('MALFORMED_ZONE_DETAIL_RESPONSE');
+        },
+      );
+    });
+
+    it('returns matching detail without changing selection in observation mode', async () => {
+      const previous: ZoneDto = { ...mockZone, id: 'previous-zone' };
+      const previousRead = service.loadZoneDetail(orchardId, 'previous-zone');
+      httpTesting
+        .expectOne({ method: 'GET', url: `/api/orchards/${orchardId}/zones/previous-zone` })
+        .flush(previous);
+      await previousRead;
+
+      const observation = service.loadZoneDetail(orchardId, zoneId, false);
+      httpTesting
+        .expectOne({ method: 'GET', url: `/api/orchards/${orchardId}/zones/${zoneId}` })
+        .flush(mockZone);
+
+      await expect(observation).resolves.toEqual(mockZone);
+      expect(service.selectedZone()).toEqual(previous);
     });
   });
 
@@ -492,11 +537,9 @@ describe('OrchardZoneService', () => {
       expect(Object.prototype.hasOwnProperty.call(req.request.body, 'zoneCode')).toBe(false);
       expect('zoneCode' in req.request.body).toBe(false);
 
-      const serverGeneratedCode = 'ZN-1234567890ABCDEF1234567890ABCDEF';
       const createdZone: ZoneDto = {
         id: 'new-zone-id',
         orchardId,
-        zoneCode: serverGeneratedCode,
         zoneName: 'Khu B2',
         zonePolygon: { type: 'Polygon', coordinates: mockCoords },
         rowVersion: 'NEW_VER=',
@@ -522,7 +565,7 @@ describe('OrchardZoneService', () => {
 
       const result = await createPromise;
       expect(result).toEqual(createdZone);
-      expect(result.zoneCode).toBe(serverGeneratedCode);
+      expect(result.id).toBe(createdZone.id);
       expect(service.saveState()).toBe('SAVE_SUCCESS');
     });
 
@@ -536,7 +579,6 @@ describe('OrchardZoneService', () => {
       const createdZone: ZoneDto = {
         id: 'zone-b3-id',
         orchardId,
-        zoneCode: 'ZN-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
         zoneName: 'Khu B3',
         zonePolygon: { type: 'Polygon', coordinates: mockCoords },
         rowVersion: 'VER_B3=',
@@ -560,33 +602,32 @@ describe('OrchardZoneService', () => {
       httpTesting.expectNone(`/api/orchards/${orchardId}/zones`);
     });
 
-    it('should transition to BUSINESS_ERROR_409 and not retry on Zone.ZoneCodeAllocationFailed', async () => {
+    it('does not map a geometry conflict on CREATE to the name field or retry', async () => {
       const createPromise = service.createZone(orchardId, {
-        zoneName: 'Allocation Fail Zone',
+        zoneName: 'Conflicting zone',
         coordinates: mockCoords,
       });
 
       const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones`);
       req.flush(
         {
-          errorCode: 'Zone.ZoneCodeAllocationFailed',
-          title: 'Zone code allocation failed',
-          traceId: 'TRACE-ALLOC-FAIL',
+          errorCode: 'Zone.OverlapsWithExistingZone',
+          title: 'Zone geometry overlaps with another zone',
+          traceId: 'TRACE-GEOMETRY-409',
         },
         { status: 409, statusText: 'Conflict' },
       );
 
       await expect(createPromise).rejects.toBeTruthy();
       expect(service.saveState()).toBe('BUSINESS_ERROR_409');
-      expect(service.saveError()).toBe(
-        'Failed to allocate a unique zone code. Please try saving again.',
-      );
-      expect(service.traceId()).toBe('TRACE-ALLOC-FAIL');
+      expect(service.saveError()).toBe('Zone.OverlapsWithExistingZone');
+      expect(service.fieldErrors()).toEqual({});
+      expect(service.traceId()).toBe('TRACE-GEOMETRY-409');
       // Assert no automatic retry is attempted
       httpTesting.expectNone(`/api/orchards/${orchardId}/zones`);
     });
 
-    it('should transition to BUSINESS_ERROR_409 on duplicate zone code error', async () => {
+    it('should transition to BUSINESS_ERROR_409 on duplicate zone name error', async () => {
       const createPromise = service.createZone(orchardId, {
         zoneName: 'Duplicate',
         coordinates: mockCoords,
@@ -594,18 +635,19 @@ describe('OrchardZoneService', () => {
 
       const req = httpTesting.expectOne(`/api/orchards/${orchardId}/zones`);
       req.flush(
-        { errorCode: 'Zone.ZoneCodeAlreadyExists', title: 'Duplicate Code' },
+        { errorCode: 'Zone.NameAlreadyExists', title: 'Duplicate Name' },
         { status: 409, statusText: 'Conflict' },
       );
 
       await expect(createPromise).rejects.toBeTruthy();
       expect(service.saveState()).toBe('BUSINESS_ERROR_409');
-      expect(service.saveError()).toBe('Zone.ZoneCodeAlreadyExists');
+      expect(service.saveError()).toBe('This name is already in use.');
+      expect(service.fieldErrors()).toEqual({ zoneName: ['This name is already in use.'] });
     });
   });
 
   describe('updateZone', () => {
-    it('should PUT UpdateZoneRequest with immutable zoneCode omitted', async () => {
+    it('should PUT UpdateZoneRequest with name, geometry and the authoritative version', async () => {
       const updatePromise = service.updateZone(orchardId, zoneId, {
         zoneName: 'Khu A1 Đã Đổi Tên',
         coordinates: mockCoords,
@@ -1134,7 +1176,6 @@ describe('OrchardZoneService', () => {
       const createdZone: ZoneDto = {
         id: 'zone-ws-id',
         orchardId,
-        zoneCode: 'ZN-WORKSPACE123',
         zoneName: 'Khu Workspace',
         zonePolygon: { type: 'Polygon', coordinates: mockCoords },
         rowVersion: 'VER_WS=',

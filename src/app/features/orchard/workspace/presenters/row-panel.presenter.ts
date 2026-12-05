@@ -2,11 +2,10 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  effect,
   input,
   output,
-  signal,
-  untracked,
+  TemplateRef,
+  viewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -15,15 +14,19 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { TagModule } from 'primeng/tag';
 import { MessageModule } from 'primeng/message';
+import { Select } from 'primeng/select';
 import { Tooltip } from 'primeng/tooltip';
-import { PlantingRowDto } from '@api/models/planting-row-dto';
 import {
   CanonicalVertex,
   FarPlantPosition,
   GeometryValidationResult,
   RowUnknownObservation,
   RowConflictObservation,
+  resolveOrchardSaveErrorKey,
 } from '../workspace-transition.gate';
+import { GeometryErrorFormatPipe } from '../geometry-error-format.pipe';
+import { PlantingRowDto } from '@api/models/planting-row-dto';
+import { ZoneDto } from '@api/models/zone-dto';
 
 /**
  * Presenter component for Planting Row details, vertex inspection, draft forms,
@@ -42,17 +45,23 @@ import {
     InputTextModule,
     TagModule,
     MessageModule,
+    Select,
     Tooltip,
+    GeometryErrorFormatPipe,
   ],
   templateUrl: './row-panel.presenter.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RowPanelPresenter {
   // Inputs
+  public readonly allZones = input<readonly ZoneDto[]>([]);
+  public readonly selectedZoneId = input<string | null>(null);
+  public readonly isZonesLoading = input<boolean>(false);
+  public readonly zonesError = input<string | null>(null);
   public readonly selectedRow = input<PlantingRowDto | null>(null);
   public readonly isEditing = input<boolean>(false);
   public readonly isCreateMode = input<boolean>(false);
-  public readonly draftRowCode = input<string>('');
+  public readonly isDirty = input<boolean>(false);
   public readonly draftRowName = input<string>('');
   public readonly canonicalVertices = input<readonly CanonicalVertex[]>([]);
   public readonly selectedVertexIndex = input<number | null>(null);
@@ -64,6 +73,7 @@ export class RowPanelPresenter {
   public readonly saveState = input<string>('IDLE_PRISTINE');
   public readonly saveError = input<string | null>(null);
   public readonly traceId = input<string | null>(null);
+  public readonly observeCandidate = output<string>();
   public readonly unknownObservation = input<RowUnknownObservation | null>(null);
   public readonly conflictObservation = input<RowConflictObservation | null>(null);
   public readonly fieldErrors = input<Record<string, string[]>>({});
@@ -72,9 +82,21 @@ export class RowPanelPresenter {
   public readonly farPositions = input<readonly FarPlantPosition[]>([]);
   public readonly isDeleting = input<boolean>(false);
   public readonly isAdmissionLocked = input<boolean>(false);
+  public readonly selectedZoneHasNoRows = input<boolean>(false);
+
+  /** Human-readable translation key resolved from raw backend errorCode or message key. */
+  public readonly resolvedSaveErrorKey = computed<string | null>(() =>
+    resolveOrchardSaveErrorKey(this.saveError()),
+  );
+
+  /**
+   * Reference to the actions template projected into the editor-footer slot.
+   */
+  public readonly actionsTemplate = viewChild.required<TemplateRef<unknown>>('actionsTemplate');
 
   // Outputs
-  public readonly rowCodeChange = output<string>();
+  public readonly zoneChange = output<string | null>();
+  public readonly retryZones = output<void>();
   public readonly rowNameChange = output<string>();
   public readonly startCreate = output<void>();
   public readonly startEdit = output<void>();
@@ -89,19 +111,71 @@ export class RowPanelPresenter {
   public readonly confirmConflictDraft = output<string | undefined>();
   public readonly acceptConflictObservedState = output<string | undefined>();
   public readonly finishDraw = output<void>();
-  public readonly applyManualCoordinate = output<{ index: number; coordinate: [number, number] }>();
-  public readonly deleteManualVertex = output<number>();
+  public readonly deleteVertex = output<number>();
+  public readonly managePositions = output<void>();
+  public readonly autoLayout = output<void>();
 
-  // Local state for manual coordinate buffer
-  public readonly manualLon = signal<number | null>(null);
-  public readonly manualLat = signal<number | null>(null);
+  /**
+   * Mutable shallow copy of zone options for PrimeNG Select typing compatibility.
+   */
+  public readonly zoneSelectOptions = computed<ZoneDto[]>(() => [...this.allZones()]);
 
-  private lastTrackedRowId: string | null = null;
-  private lastTrackedRowVersion: string | null = null;
-  private lastTrackedVertexIndex: number | null = null;
-  private lastTrackedVertexId: string | null = null;
-  private lastTrackedVertexLon: number | null = null;
-  private lastTrackedVertexLat: number | null = null;
+  /**
+   * Real-time reactive status badge synchronized across user editing, validation,
+   * deletion, save/conflict/unknown states, far-position warnings, and configured baseline.
+   */
+  public readonly statusBadge = computed<{
+    readonly labelKey: string;
+    readonly severity: 'success' | 'info' | 'warn' | 'danger' | 'secondary';
+  } | null>(() => {
+    if (
+      !this.isEditing() &&
+      !this.selectedRow() &&
+      this.saveState() !== 'CONFLICT_409' &&
+      this.saveState() !== 'UNKNOWN_OUTCOME_LOCKED' &&
+      !this.conflictObservation() &&
+      !this.unknownObservation()
+    ) {
+      return null;
+    }
+    if (this.isDeleting()) {
+      return { labelKey: 'Deleting...', severity: 'danger' };
+    }
+    if (this.isSaving() || this.saveState() === 'SAVING_LOCKED') {
+      return { labelKey: 'Saving...', severity: 'info' };
+    }
+    if (this.saveState() === 'CONFLICT_409' || this.conflictObservation() !== null) {
+      return { labelKey: 'Data Version Conflict', severity: 'warn' };
+    }
+    if (this.saveState() === 'UNKNOWN_OUTCOME_LOCKED' || this.unknownObservation() !== null) {
+      return { labelKey: 'Server Connection Lost', severity: 'danger' };
+    }
+    if (this.isEditing()) {
+      const hasDraftActivity =
+        this.isDirty() || (this.isCreateMode() && this.canonicalVertices().length > 0);
+      if (
+        hasDraftActivity &&
+        ((this.validation() && !this.validation()?.isValid) ||
+          (this.canonicalVertices().length > 0 && this.canonicalVertices().length < 2))
+      ) {
+        return { labelKey: 'Invalid geometry', severity: 'danger' };
+      }
+      if (Object.keys(this.fieldErrors()).length > 0 || Boolean(this.saveError())) {
+        return { labelKey: 'Operation Failed', severity: 'danger' };
+      }
+      if (hasDraftActivity) {
+        return { labelKey: 'Unsaved changes', severity: 'warn' };
+      }
+      return { labelKey: this.isCreateMode() ? 'Creating' : 'Editing', severity: 'info' };
+    }
+    if (this.saveError()) {
+      return { labelKey: 'Operation Failed', severity: 'danger' };
+    }
+    if (this.hasFarPositions()) {
+      return { labelKey: 'Geometry warnings', severity: 'warn' };
+    }
+    return { labelKey: 'Configured', severity: 'success' };
+  });
 
   /**
    * Evaluates whether keeping the local conflicting draft and adopting the row version
@@ -119,62 +193,27 @@ export class RowPanelPresenter {
     return true;
   });
 
-  constructor() {
-    effect(() => {
-      const idx = this.selectedVertexIndex();
-      const vertices = this.canonicalVertices();
-      const row = this.selectedRow();
-      const currentRowId = row?.id ?? null;
-      const currentRowVersion = row?.rowVersion ?? null;
-
-      untracked(() => {
-        const rowChanged =
-          currentRowId !== this.lastTrackedRowId ||
-          currentRowVersion !== this.lastTrackedRowVersion;
-        const indexChanged = idx !== this.lastTrackedVertexIndex;
-
-        if (idx !== null && idx >= 0 && idx < vertices.length) {
-          const v = vertices[idx];
-          const vertexCoordChanged =
-            v.id !== this.lastTrackedVertexId ||
-            v.lon !== this.lastTrackedVertexLon ||
-            v.lat !== this.lastTrackedVertexLat;
-
-          if (rowChanged || indexChanged || vertexCoordChanged) {
-            this.lastTrackedRowId = currentRowId;
-            this.lastTrackedRowVersion = currentRowVersion;
-            this.lastTrackedVertexIndex = idx;
-            this.lastTrackedVertexId = v.id ?? null;
-            this.lastTrackedVertexLon = v.lon;
-            this.lastTrackedVertexLat = v.lat;
-
-            this.manualLon.set(v.lon);
-            this.manualLat.set(v.lat);
-          }
-        } else {
-          if (rowChanged || indexChanged || this.lastTrackedVertexIndex !== null) {
-            this.lastTrackedRowId = currentRowId;
-            this.lastTrackedRowVersion = currentRowVersion;
-            this.lastTrackedVertexIndex = null;
-            this.lastTrackedVertexId = null;
-            this.lastTrackedVertexLon = null;
-            this.lastTrackedVertexLat = null;
-
-            this.manualLon.set(null);
-            this.manualLat.set(null);
-          }
-        }
-      });
-    });
+  /**
+   * Emits zoneChange when a user switches the active parent zone inside the row panel.
+   *
+   * @param {string | null} zoneId - Selected parent zone UUID or null.
+   */
+  public onZoneChange(zoneId: string | null): void {
+    if (
+      !this.isSaving() &&
+      !this.isSaveLocked() &&
+      !this.isAdmissionLocked() &&
+      !(this.isEditing() && !this.isCreateMode())
+    ) {
+      this.zoneChange.emit(zoneId);
+    }
   }
 
   /**
-   * Handles user text input for row code in create mode.
-   *
-   * @param {string} code - The new row code.
+   * Emits retryZones when retrying zone list loading inside the row panel.
    */
-  public onCodeChange(code: string): void {
-    this.rowCodeChange.emit(code);
+  public onRetryZones(): void {
+    this.retryZones.emit();
   }
 
   /**
@@ -190,7 +229,13 @@ export class RowPanelPresenter {
    * Emits startCreate to enter row polyline drawing mode.
    */
   public onStartCreate(): void {
-    if (!this.isEditing() && !this.isSaveLocked() && !this.isAdmissionLocked()) {
+    const missingSelectedZone = this.allZones().length > 0 && !this.selectedZoneId();
+    if (
+      !this.isEditing() &&
+      !this.isSaveLocked() &&
+      !this.isAdmissionLocked() &&
+      !missingSelectedZone
+    ) {
       this.startCreate.emit();
     }
   }
@@ -228,6 +273,22 @@ export class RowPanelPresenter {
   }
 
   /**
+   * Emits managePositions to open Plant Positions panel mode for the selected planting row.
+   *
+   * @returns {void}
+   */
+  public onManagePositions(): void {
+    if (
+      !this.isEditing() &&
+      !this.isSaveLocked() &&
+      !this.isAdmissionLocked() &&
+      this.selectedRow()
+    ) {
+      this.managePositions.emit();
+    }
+  }
+
+  /**
    * Emits delete to remove the selected row.
    */
   public onDelete(): void {
@@ -252,28 +313,12 @@ export class RowPanelPresenter {
   }
 
   /**
-   * Emits selectVertex to focus a specific vertex or null for new vertex.
+   * Emits selectVertex to focus a specific vertex or null to clear selection.
    *
    * @param {number | null} index - Vertex index in the canonical array, or null for new vertex.
    */
   public onSelectVertex(index: number | null): void {
     this.selectVertex.emit(index);
-    if (index !== null && index >= 0 && index < this.canonicalVertices().length) {
-      const v = this.canonicalVertices()[index];
-      this.lastTrackedVertexIndex = index;
-      this.lastTrackedVertexId = v.id ?? null;
-      this.lastTrackedVertexLon = v.lon;
-      this.lastTrackedVertexLat = v.lat;
-      this.manualLon.set(v.lon);
-      this.manualLat.set(v.lat);
-    } else {
-      this.lastTrackedVertexIndex = null;
-      this.lastTrackedVertexId = null;
-      this.lastTrackedVertexLon = null;
-      this.lastTrackedVertexLat = null;
-      this.manualLon.set(null);
-      this.manualLat.set(null);
-    }
   }
 
   /**
@@ -284,10 +329,14 @@ export class RowPanelPresenter {
   }
 
   /**
-   * Emits acceptObservedState with displayed observationId to adopt candidate server state after an UNKNOWN save outcome.
+   * Emits the displayed observation ID when a known-target operation can accept it.
+   * @returns {void}
    */
   public onAcceptObservedState(): void {
-    this.acceptObservedState.emit(this.unknownObservation()?.observationId);
+    const observation = this.unknownObservation();
+    if (!this.isCreateMode() && !this.isSaving() && observation && !observation.isTruncated) {
+      this.acceptObservedState.emit(observation.observationId);
+    }
   }
 
   /**
@@ -319,26 +368,32 @@ export class RowPanelPresenter {
   }
 
   /**
-   * Emits applyManualCoordinate to insert or update a vertex coordinate at the chosen index.
+   * Emits deleteVertex to delete the selected vertex if count permits.
    */
-  public onApplyManualCoordinate(): void {
-    const lon = this.manualLon();
-    const lat = this.manualLat();
-    if (lon !== null && lat !== null && Number.isFinite(lon) && Number.isFinite(lat)) {
-      const idx = this.selectedVertexIndex() ?? this.canonicalVertices().length;
-      this.applyManualCoordinate.emit({ index: idx, coordinate: [lon, lat] });
-      this.manualLon.set(null);
-      this.manualLat.set(null);
+  public onDeleteSelectedVertex(): void {
+    const idx = this.selectedVertexIndex();
+    if (
+      idx !== null &&
+      idx >= 0 &&
+      idx < this.canonicalVertices().length &&
+      this.canonicalVertices().length > 2
+    ) {
+      this.deleteVertex.emit(idx);
     }
   }
 
   /**
-   * Emits deleteManualVertex to delete the selected vertex if count permits.
+   * Emits autoLayout to configure auto-generated rows or copy from a saved version on an empty zone.
    */
-  public onDeleteSelectedVertex(): void {
-    const idx = this.selectedVertexIndex();
-    if (idx !== null && idx >= 0 && this.canonicalVertices().length > 2) {
-      this.deleteManualVertex.emit(idx);
+  public onAutoLayout(): void {
+    const hasValidEmptyZone = Boolean(this.selectedZoneId()) && this.selectedZoneHasNoRows();
+    if (
+      !this.isEditing() &&
+      !this.isSaveLocked() &&
+      !this.isAdmissionLocked() &&
+      hasValidEmptyZone
+    ) {
+      this.autoLayout.emit();
     }
   }
 }

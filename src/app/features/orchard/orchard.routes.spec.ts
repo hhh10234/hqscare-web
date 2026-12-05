@@ -4,10 +4,12 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import {
+  ActivatedRouteSnapshot,
   GuardsCheckStart,
   NavigationEnd,
   NavigationSkipped,
   provideRouter,
+  RedirectCommand,
   Router,
   withRouterConfig,
 } from '@angular/router';
@@ -38,8 +40,6 @@ import { CareTaskList } from './care-task-list/care-task-list';
 import { CareTaskCreate } from './care-task-create/care-task-create';
 import { CareTaskDetail } from './care-task-detail/care-task-detail';
 import { PlantDetail } from './plant-detail/plant-detail';
-import { PlantPositionHistory } from './plant-position-history/plant-position-history';
-import { PlantRegister } from './plant-register/plant-register';
 import { PlantWorkspace } from './plant-workspace/plant-workspace';
 import { InspectionList } from './inspection-list/inspection-list';
 import { InspectionCreate } from './inspection-create/inspection-create';
@@ -47,7 +47,12 @@ import { InspectionDetail } from './inspection-detail/inspection-detail';
 import { FindingList } from './finding-list/finding-list';
 import { FindingCreate } from './finding-create/finding-create';
 import { FindingDetail } from './finding-detail/finding-detail';
-import { ORCHARD_ROUTES } from './orchard.routes';
+import {
+  ORCHARD_ROUTES,
+  plantPositionRedirectGuard,
+  plantRegisterRedirectGuard,
+} from './orchard.routes';
+import { OrchardMapDeepLinkService } from './services/orchard-map-deep-link.service';
 import { InventoryItemService } from './services/inventory-item.service';
 import { LaborCostService } from './services/labor-cost.service';
 import { OperationalExpenseService } from './services/operational-expense.service';
@@ -1020,12 +1025,10 @@ describe('ORCHARD_ROUTES', () => {
       expect(workspaceRoute?.canDeactivate).toBeUndefined();
       expect(workspaceRoute?.data?.['roles']).toEqual(['OrchardOwner']);
 
-      expect(registerRoute?.canActivate).toEqual([authGuard]);
-      expect(registerRoute?.canDeactivate).toEqual([dirtyNavigationGuard]);
+      expect(registerRoute?.canActivate).toEqual([authGuard, plantRegisterRedirectGuard]);
       expect(registerRoute?.data?.['roles']).toEqual(['OrchardOwner']);
 
-      expect(positionRoute?.canActivate).toEqual([authGuard]);
-      expect(positionRoute?.canDeactivate).toEqual([dirtyNavigationGuard]);
+      expect(positionRoute?.canActivate).toEqual([authGuard, plantPositionRedirectGuard]);
       expect(positionRoute?.data?.['roles']).toEqual(['OrchardOwner']);
 
       expect(detailRoute?.canActivate).toEqual([authGuard]);
@@ -1033,7 +1036,7 @@ describe('ORCHARD_ROUTES', () => {
       expect(detailRoute?.data?.['roles']).toEqual(['OrchardOwner']);
     });
 
-    it('lazy loads PlantWorkspace, PlantRegister, PlantPositionHistory, and PlantDetail', async () => {
+    it('lazy loads PlantWorkspace, legacy workspace targets, and PlantDetail', async () => {
       /**
        * Resolves the lazy-loaded component for a matching plant route path.
        *
@@ -1046,16 +1049,18 @@ describe('ORCHARD_ROUTES', () => {
       };
 
       expect(await load('orchard/plants')).toBe(PlantWorkspace);
-      expect(await load('orchard/plants/register')).toBe(PlantRegister);
-      expect(await load('orchard/plants/positions/:positionId')).toBe(PlantPositionHistory);
+      expect(await load('orchard/plants/register')).toBe(OrchardMapWorkspaceComponent);
+      expect(await load('orchard/plants/positions/:positionId')).toBe(OrchardMapWorkspaceComponent);
       expect(await load('orchard/plants/:id')).toBe(PlantDetail);
     });
 
     describe('real Router role navigation and dirtyNavigationGuard', () => {
       const currentRole = signal<string | null>(null);
+      const sessionState = signal<'checking' | 'authenticated' | 'anonymous'>('authenticated');
 
       beforeEach(() => {
         currentRole.set(null);
+        sessionState.set('authenticated');
         TestBed.configureTestingModule({
           providers: [
             provideHttpClient(),
@@ -1070,7 +1075,7 @@ describe('ORCHARD_ROUTES', () => {
             {
               provide: AuthService,
               useValue: {
-                sessionState: signal('authenticated'),
+                sessionState,
                 sessionEpoch: signal(1),
                 currentRole,
                 role: currentRole,
@@ -1079,7 +1084,12 @@ describe('ORCHARD_ROUTES', () => {
             },
           ],
         });
+        const contextService = TestBed.inject(OrchardContextService);
+        vi.spyOn(contextService, 'ensureInitialized').mockResolvedValue(null);
+        vi.spyOn(contextService, 'isNoOrchard').mockReturnValue(true);
+
         const plantService = TestBed.inject(PlantService);
+        vi.spyOn(plantService, 'orchardState').mockReturnValue('ready');
         vi.spyOn(plantService, 'init').mockResolvedValue(null);
         vi.spyOn(plantService, 'ensureOrchardReady').mockResolvedValue(
           '11111111-1111-4111-8111-111111111111',
@@ -1107,10 +1117,8 @@ describe('ORCHARD_ROUTES', () => {
               location: { type: 'Point', coordinates: [106, 10] },
               positionCode: 1,
               positionId: positionHistoryId,
-              rowCode: 'R1',
               rowId: '22222222-2222-4222-8222-222222222222',
               rowName: 'Row 1',
-              zoneCode: 'Z1',
               zoneId: '33333333-3333-4333-8333-333333333333',
               zoneName: 'Zone 1',
             },
@@ -1125,24 +1133,14 @@ describe('ORCHARD_ROUTES', () => {
         vi.restoreAllMocks();
       });
 
-      it('activates PlantWorkspace, PlantRegister, PlantPositionHistory, and PlantDetail without route shadowing', async () => {
+      it('activates PlantWorkspace, redirects legacy register & position history to /orchard/map?mode=positions, and loads PlantDetail without route shadowing', async () => {
         currentRole.set('OrchardOwner');
         const harness = await RouterTestingHarness.create();
+        const deepLink = TestBed.inject(OrchardMapDeepLinkService);
 
         const wsComp = await harness.navigateByUrl('/orchard/plants', PlantWorkspace);
         expect(wsComp).toBeInstanceOf(PlantWorkspace);
         expect(TestBed.inject(Router).url).toBe('/orchard/plants');
-
-        const regComp = await harness.navigateByUrl('/orchard/plants/register', PlantRegister);
-        expect(regComp).toBeInstanceOf(PlantRegister);
-        expect(TestBed.inject(Router).url).toBe('/orchard/plants/register');
-
-        const posComp = await harness.navigateByUrl(
-          `/orchard/plants/positions/${positionHistoryId}`,
-          PlantPositionHistory,
-        );
-        expect(posComp).toBeInstanceOf(PlantPositionHistory);
-        expect(TestBed.inject(Router).url).toBe(`/orchard/plants/positions/${positionHistoryId}`);
 
         const detailComp = await harness.navigateByUrl(
           `/orchard/plants/${plantDetailId}`,
@@ -1150,30 +1148,159 @@ describe('ORCHARD_ROUTES', () => {
         );
         expect(detailComp).toBeInstanceOf(PlantDetail);
         expect(TestBed.inject(Router).url).toBe(`/orchard/plants/${plantDetailId}`);
+
+        const regComp = await harness.navigateByUrl(
+          `/orchard/plants/register?zoneId=${plantDetailId}&rowId=${positionHistoryId}`,
+          OrchardMapWorkspaceComponent,
+        );
+        expect(regComp).toBeInstanceOf(OrchardMapWorkspaceComponent);
+        expect(TestBed.inject(Router).url).toBe('/orchard/map?mode=positions');
+        expect(deepLink.consumeIntent()).toMatchObject({
+          subView: 'register',
+          zoneId: plantDetailId,
+          rowId: positionHistoryId,
+        });
+
+        const posComp = await harness.navigateByUrl(
+          `/orchard/plants/positions/${positionHistoryId}`,
+          OrchardMapWorkspaceComponent,
+        );
+        expect(posComp).toBeInstanceOf(OrchardMapWorkspaceComponent);
+        expect(TestBed.inject(Router).url).toBe('/orchard/map?mode=positions');
+        expect(deepLink.consumeIntent()).toMatchObject({
+          subView: 'history',
+          positionId: positionHistoryId,
+        });
+      });
+
+      it('resolves plantRegisterRedirectGuard and plantPositionRedirectGuard without NG0203 after async bootstrap from checking state', async () => {
+        const authMock = TestBed.inject(AuthService);
+        const deepLink = TestBed.inject(OrchardMapDeepLinkService);
+        const router = TestBed.inject(Router);
+        vi.spyOn(authMock, 'bootstrap').mockImplementation(async () => {
+          await Promise.resolve();
+          sessionState.set('authenticated');
+          currentRole.set('OrchardOwner');
+        });
+
+        sessionState.set('checking');
+        currentRole.set(null);
+        const registerRouteSnapshot = new ActivatedRouteSnapshot();
+        registerRouteSnapshot.data = { roles: ['OrchardOwner'] };
+        registerRouteSnapshot.queryParams = { zoneId: plantDetailId, rowId: positionHistoryId };
+        const registerRouterState = router.routerState.snapshot;
+        registerRouterState.url = '/orchard/plants/register';
+
+        const regResult = await TestBed.runInInjectionContext(() =>
+          plantRegisterRedirectGuard(registerRouteSnapshot, registerRouterState),
+        );
+        expect(regResult).toBeInstanceOf(RedirectCommand);
+        if (regResult instanceof RedirectCommand) {
+          expect(router.serializeUrl(regResult.redirectTo)).toBe('/orchard/map?mode=positions');
+        }
+        expect(deepLink.consumeIntent()).toMatchObject({
+          subView: 'register',
+          zoneId: plantDetailId,
+          rowId: positionHistoryId,
+        });
+
+        sessionState.set('checking');
+        currentRole.set(null);
+        const positionRouteSnapshot = new ActivatedRouteSnapshot();
+        positionRouteSnapshot.data = { roles: ['OrchardOwner'] };
+        positionRouteSnapshot.params = { positionId: positionHistoryId };
+        const positionRouterState = router.routerState.snapshot;
+        positionRouterState.url = `/orchard/plants/positions/${positionHistoryId}`;
+
+        const posResult = await TestBed.runInInjectionContext(() =>
+          plantPositionRedirectGuard(positionRouteSnapshot, positionRouterState),
+        );
+        expect(posResult).toBeInstanceOf(RedirectCommand);
+        if (posResult instanceof RedirectCommand) {
+          expect(router.serializeUrl(posResult.redirectTo)).toBe('/orchard/map?mode=positions');
+        }
+        expect(deepLink.consumeIntent()).toMatchObject({
+          subView: 'history',
+          positionId: positionHistoryId,
+        });
       });
 
       it.each(['CooperativeRepresentative', 'Worker', 'Admin', 'UnknownRole'])(
-        'redirects authenticated %s to /403 before initializing plant service',
+        'redirects authenticated %s away from /orchard/plants and legacy plant routes to /403 without staging deep-link intent',
         async (role) => {
           currentRole.set(role);
           const harness = await RouterTestingHarness.create();
-          const comp = await harness.navigateByUrl('/orchard/plants', InventoryForbiddenStub);
+          const deepLink = TestBed.inject(OrchardMapDeepLinkService);
 
+          const comp = await harness.navigateByUrl('/orchard/plants', InventoryForbiddenStub);
           expect(TestBed.inject(Router).url).toBe('/403');
           expect(comp).toBeInstanceOf(InventoryForbiddenStub);
           expect(TestBed.inject(PlantService).init).not.toHaveBeenCalled();
+
+          const regForbidden = await harness.navigateByUrl(
+            '/orchard/plants/register',
+            InventoryForbiddenStub,
+          );
+          expect(TestBed.inject(Router).url).toBe('/403');
+          expect(regForbidden).toBeInstanceOf(InventoryForbiddenStub);
+          expect(deepLink.hasPendingIntent()).toBe(false);
         },
       );
 
-      it('blocks deactivation via dirtyNavigationGuard when PlantRegister has unsaved edits', async () => {
+      it('blocks deactivation via dirtyNavigationGuard when PlantDetail inline edit form has unsaved edits', async () => {
         currentRole.set('OrchardOwner');
+        const plantService = TestBed.inject(PlantService);
+        vi.spyOn(plantService, 'getById').mockResolvedValue({
+          ok: true,
+          value: {
+            id: plantDetailId,
+            varietyId: '11111111-1111-4111-8111-111111111111',
+            varietyName: 'Durian',
+            plantingDate: '2026-01-01',
+            lifecycleStatus: 'Active',
+            statusEffectiveDate: '2026-01-01',
+            statusReason: null,
+            notes: null,
+            isEnded: false,
+            replacesPlantId: null,
+            rowVersion: 'rv-1',
+            location: {
+              location: { type: 'Point', coordinates: [106, 10] },
+              positionCode: 1,
+              positionId: positionHistoryId,
+              rowId: '22222222-2222-4222-8222-222222222222',
+              rowName: 'Row 1',
+              zoneId: '33333333-3333-4333-8333-333333333333',
+              zoneName: 'Zone 1',
+            },
+            linkedHistory: {
+              careTaskCount: 0,
+              careTasks: [],
+              correctiveTaskCount: 0,
+              correctiveTasks: [],
+              findingCount: 0,
+              findings: [],
+              harvestHistoryAvailable: false,
+              inspectionCount: 0,
+              inspections: [],
+            },
+            positionHistoryCount: 0,
+            positionHistory: [],
+            statusHistory: [],
+          },
+        });
+
         const harness = await RouterTestingHarness.create();
-        const regComp = await harness.navigateByUrl('/orchard/plants/register', PlantRegister);
+        const detailComp = await harness.navigateByUrl(
+          `/orchard/plants/${plantDetailId}`,
+          PlantDetail,
+        );
         await harness.fixture.whenStable();
 
-        regComp.form.controls.notes.setValue('Unsaved draft');
-        regComp.dirty.set(true);
-        expect(regComp.hasUnsavedChanges()).toBe(true);
+        detailComp.openEditPanel();
+        detailComp.editForm.controls.notes.setValue('Unsaved draft');
+        detailComp.editForm.markAsDirty();
+        expect(detailComp.hasUnsavedChanges()).toBe(true);
 
         const navPromise = TestBed.inject(Router).navigateByUrl('/orchard/plants');
         await new Promise((resolve) => setTimeout(resolve, 20));
@@ -1186,7 +1313,7 @@ describe('ORCHARD_ROUTES', () => {
         stayBtn?.click();
 
         await expect(navPromise).resolves.toBe(false);
-        expect(TestBed.inject(Router).url).toBe('/orchard/plants/register');
+        expect(TestBed.inject(Router).url).toBe(`/orchard/plants/${plantDetailId}`);
       });
     });
   });
@@ -1773,7 +1900,6 @@ describe('ORCHARD_ROUTES', () => {
             {
               id: `zone-1-${orchardId}`,
               orchardId,
-              zoneCode: 'Z-01',
               zoneName: 'Zone One',
               zonePolygon: {
                 type: 'Polygon',
@@ -1804,7 +1930,6 @@ describe('ORCHARD_ROUTES', () => {
             {
               id: `row-1-${orchardId}`,
               zoneId: `zone-1-${orchardId}`,
-              rowCode: 'ROW-01',
               rowName: 'Row Alpha',
               rowVersion: `VER_ROW_${orchardId}`,
               rowLineGeometry: {
@@ -1849,7 +1974,6 @@ describe('ORCHARD_ROUTES', () => {
         state: signal<OrchardContextState>('READY'),
         data: signal<OrchardContextData | null>({
           orchardId: orchardA,
-          orchardCode: 'ORCH-A',
           orchardName: 'Orchard A',
           hasBoundary: true,
         }),
@@ -1962,7 +2086,7 @@ describe('ORCHARD_ROUTES', () => {
       await flushHarness(harness);
       expect(await contextPromise).toBe(true);
       expect(comp.rowCoordinator.startCreate()).toBe(true);
-      comp.rowCoordinator.setFormRowCode('ROW-DIRTY-MOUNTED');
+      comp.rowCoordinator.setFormRowName('Unsubmitted row name');
       expect(comp.hasUnsavedChanges()).toBe(true);
 
       // Trigger same-mode navigation with extra query keys, duplicate mode, and hash
@@ -1974,7 +2098,7 @@ describe('ORCHARD_ROUTES', () => {
       expect(comp.activeTab()).toBe('rows');
       expect(comp.isDiscardDialogOpen()).toBe(false);
       expect(comp.hasUnsavedChanges()).toBe(true);
-      expect(comp.rowCoordinator.formRowCode()).toBe('ROW-DIRTY-MOUNTED');
+      expect(comp.rowCoordinator.formRowName()).toBe('Unsubmitted row name');
     });
 
     it('should navigate between tabs on reused route, update activeTab on NavigationEnd, and reset local map modes', async () => {
@@ -2020,7 +2144,6 @@ describe('ORCHARD_ROUTES', () => {
       // Context changes to Orchard B
       mockContextService.data.set({
         orchardId: orchardB,
-        orchardCode: 'ORCH-B',
         orchardName: 'Orchard B',
         hasBoundary: false,
       });
@@ -2032,7 +2155,6 @@ describe('ORCHARD_ROUTES', () => {
       // Context changes back to Orchard A
       mockContextService.data.set({
         orchardId: orchardA,
-        orchardCode: 'ORCH-A',
         orchardName: 'Orchard A',
         hasBoundary: true,
       });
@@ -2142,7 +2264,7 @@ describe('ORCHARD_ROUTES', () => {
       await flushHarness(harness);
       expect(await contextPromise).toBe(true);
       expect(comp.rowCoordinator.startCreate()).toBe(true);
-      comp.rowCoordinator.setFormRowCode('ROW-99');
+      comp.rowCoordinator.setFormRowName('Unsubmitted history row');
       expect(comp.hasUnsavedChanges()).toBe(true);
 
       // Trigger history Back towards B (zones)
@@ -2167,7 +2289,7 @@ describe('ORCHARD_ROUTES', () => {
       expect(location.path()).toBe('/orchard/map?mode=rows');
       expect(comp.activeTab()).toBe('rows');
       expect(comp.hasUnsavedChanges()).toBe(true);
-      expect(comp.rowCoordinator.formRowCode()).toBe('ROW-99');
+      expect(comp.rowCoordinator.formRowName()).toBe('Unsubmitted history row');
 
       // 2. Trigger history Back again and confirm discard -> advances to B (zones)
       const guardCheck2 = firstValueFrom(
@@ -2324,7 +2446,6 @@ describe('ORCHARD_ROUTES', () => {
       // Context switches to Orchard B
       mockContextService.data.set({
         orchardId: orchardB,
-        orchardCode: 'ORCH-B',
         orchardName: 'Orchard B',
         hasBoundary: false,
       });
@@ -2362,7 +2483,6 @@ describe('ORCHARD_ROUTES', () => {
       // Context switches back to Orchard A
       mockContextService.data.set({
         orchardId: orchardA,
-        orchardCode: 'ORCH-A',
         orchardName: 'Orchard A',
         hasBoundary: true,
       });
@@ -2514,7 +2634,6 @@ describe('ORCHARD_ROUTES', () => {
         // 5. Context changes from Orchard A to Orchard B before later guard settles
         mockContextService.data.set({
           orchardId: orchardB,
-          orchardCode: 'ORCH-B',
           orchardName: 'Orchard B',
           hasBoundary: true,
         });
@@ -2589,7 +2708,6 @@ describe('ORCHARD_ROUTES', () => {
         // 3. Context switches to Orchard B while later guard is pending
         mockContextService.data.set({
           orchardId: orchardB,
-          orchardCode: 'ORCH-B',
           orchardName: 'Orchard B',
           hasBoundary: true,
         });

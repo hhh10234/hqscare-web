@@ -6,7 +6,6 @@ export interface ZoneDto {
   id?: string;
   orchardId?: string;
   rowVersion?: string;
-  zoneCode?: string;
   zoneName?: string;
   zonePolygon?: GeoJsonPolygonDto;
 }

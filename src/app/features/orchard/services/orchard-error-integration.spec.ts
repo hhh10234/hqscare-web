@@ -205,7 +205,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
 
     it('should correctly normalize ValidationErrors', () => {
       const err = new ValidationErrors(
-        [{ field: 'ZoneCode', code: 'NotEmpty', message: 'ZoneCode is required' }],
+        [{ field: 'ZoneName', code: 'NotEmpty', message: 'ZoneName is required' }],
         { errorCode: 'Common.ValidationError', traceId: 'trace-val', detail: 'Invalid input' },
       );
 
@@ -214,7 +214,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       expect(parsed.errorCode).toBe('Common.ValidationError');
       expect(parsed.traceId).toBe('trace-val');
       expect(parsed.validationErrors).toHaveLength(1);
-      expect(parsed.validationErrors?.[0].field).toBe('ZoneCode');
+      expect(parsed.validationErrors?.[0].field).toBe('ZoneName');
     });
   });
 
@@ -346,7 +346,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       expect(zoneService.saveError()).toBe('Zone.OverlapsWithExistingZone');
     });
 
-    it('should intercept 409 Zone.ZoneCodeAllocationFailed on create, retain draft, and handle via interceptor without double toast', async () => {
+    it('should intercept 409 Zone.NameAlreadyExists on create, retain draft, and handle via interceptor without double toast', async () => {
       const createPromise = zoneService.createZone(orchardId, {
         zoneName: 'Allocation Fail Zone',
         coordinates: mockCoords,
@@ -357,8 +357,8 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       );
       req.flush(
         {
-          errorCode: 'Zone.ZoneCodeAllocationFailed',
-          title: 'Zone code allocation failed',
+          errorCode: 'Zone.NameAlreadyExists',
+          title: 'Zone name already exists',
           status: 409,
           traceId: 'TRACE-ALLOC-409',
         },
@@ -368,6 +368,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       await expect(createPromise).rejects.toBeInstanceOf(HandledHttpError);
       expect(zoneService.saveState()).toBe('BUSINESS_ERROR_409');
       expect(zoneService.traceId()).toBe('TRACE-ALLOC-409');
+      expect(zoneService.fieldErrors()).toEqual({ zoneName: ['This name is already in use.'] });
       // Single request dispatched, no client-side retry loop
       httpTesting.expectNone(`${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`);
     });
@@ -416,11 +417,10 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
           traceId: 'TRACE-HTTP-400-ALL',
           validationErrors: [
             {
-              field: 'ZoneCode',
-              code: 'ZoneCode.MustBeUnique',
-              message: 'Zone code already exists',
+              field: 'ZoneName',
+              code: 'Zone.ZoneName.TooLong',
+              message: 'Zone name is too long',
             },
-            { field: 'ZoneName', code: 'ZoneName.MaxLength', message: 'Zone name is too long' },
             {
               field: 'zonePolygon.coordinates[0]',
               code: 'Coordinates.RingUnclosed',
@@ -439,16 +439,11 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
 
       await expect(createPromise).rejects.toBeInstanceOf(ValidationErrors);
       expect(zoneService.saveState()).toBe('EDITING_DIRTY');
-      // Code-first: 'Zone.ZoneCode.MustBeUnique' resolves to translated message, NOT raw server detail
-      expect(zoneService.saveError()).toBe(
-        'This zone code already exists in the orchard. Please choose a different code.',
-      );
+      expect(zoneService.saveError()).toBe('Zone name must not exceed 100 characters.');
       expect(zoneService.traceId()).toBe('TRACE-HTTP-400-ALL');
 
       const fields = zoneService.fieldErrors();
-      expect(fields['zoneCode']).toEqual([
-        'This zone code already exists in the orchard. Please choose a different code.',
-      ]);
+      expect(fields['zoneCode']).toBeUndefined();
       expect(fields['zoneName']).toEqual(['Zone name must not exceed 100 characters.']);
       expect(fields['zonePolygon']).toEqual(['Submitted data is invalid.']);
 
@@ -670,7 +665,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       await flushInit(fixture);
       component.orchardId.set(orchardId);
       component.openCreateDialog();
-      component.dialogZoneCode.set('ZONE-1');
       component.dialogZoneName.set('Zone Name');
       component.dialogCoordinates.set(mockCoords);
       component.dialogIsGeometryValid.set(true);
@@ -689,12 +683,12 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       );
       req.flush(
         {
-          errorCode: 'Zone.ZoneCodeAlreadyExists',
+          errorCode: 'Zone.NameAlreadyExists',
           title: 'Conflict',
           detail: 'STALE_ZONE_SENTINEL',
-          status: 400,
+          status: 409,
         },
-        { status: 400, statusText: 'Bad Request' },
+        { status: 409, statusText: 'Conflict' },
       );
 
       await savePromise;
@@ -996,7 +990,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       await flushInit(fixture);
       component.orchardId.set(orchardId);
       component.openCreateDialog();
-      component.dialogZoneCode.set('ZONE-1');
       component.dialogZoneName.set('Zone Name');
       component.dialogCoordinates.set(mockCoords);
       component.dialogIsGeometryValid.set(true);
@@ -1016,7 +1009,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
           status: 400,
           traceId: 'TRACE-ZONE-DOM',
           validationErrors: [
-            { field: 'ZoneCode', code: 'Zone.ZoneCode.Required' },
             { field: 'ZoneName', code: 'Zone.ZoneName.Required' },
             { field: 'coordinates[0]', code: 'Zone.ZonePolygon.InvalidFormat' },
           ],
@@ -1030,7 +1022,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const dialogEl = document.querySelector('.p-dialog') ?? fixture.nativeElement;
       const text = dialogEl.textContent;
 
-      expect(text).toContain('Mã khu vực là bắt buộc.');
+      expect(text).not.toContain('Mã khu vực');
       expect(text).toContain('Tên khu vực là bắt buộc.');
       expect(text).toContain('coordinates[0]: Định dạng GeoJSON hình học khu vực không hợp lệ.');
       expect(text).toContain('Trace ID: TRACE-ZONE-DOM');
@@ -1044,8 +1036,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const translate = TestBed.inject(TranslateService);
       translate.setTranslation('vi', {
         'Validation Error': 'Lỗi xác thực',
-        'This zone code already exists in the orchard. Please choose a different code.':
-          'Mã khu vực này đã tồn tại trong vườn. Vui lòng chọn mã khác.',
+        'Zone name must not exceed 100 characters.': 'Tên khu vực không được vượt quá 100 ký tự.',
         'Submitted data is invalid.': 'Dữ liệu đã gửi không hợp lệ.',
       });
       translate.use('vi');
@@ -1055,7 +1046,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       await flushInit(fixture);
       component.orchardId.set(orchardId);
       component.openCreateDialog();
-      component.dialogZoneCode.set('ZONE-DUPE');
       component.dialogZoneName.set('Zone Dupe');
       component.dialogCoordinates.set(mockCoords);
       component.dialogIsGeometryValid.set(true);
@@ -1077,8 +1067,8 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
           traceId: 'TRACE-RAW-CHECK',
           validationErrors: [
             {
-              field: 'ZoneCode',
-              code: 'Zone.ZoneCode.MustBeUnique',
+              field: 'ZoneName',
+              code: 'Zone.ZoneName.TooLong',
               message: 'RAW_SERVER_MESSAGE_SENTINEL_NEVER_LEAK',
             },
           ],
@@ -1093,12 +1083,12 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const text = dialogEl.textContent;
 
       // Summary and field MUST use translated text from error code
-      expect(text).toContain('Mã khu vực này đã tồn tại trong vườn. Vui lòng chọn mã khác.');
+      expect(text).toContain('Tên khu vực không được vượt quá 100 ký tự.');
 
       // Raw server detail and message sentinels MUST NOT leak into DOM
       expect(text).not.toContain('RAW_SERVER_DETAIL_SENTINEL_NEVER_LEAK');
       expect(text).not.toContain('RAW_SERVER_MESSAGE_SENTINEL_NEVER_LEAK');
-      expect(text).not.toContain('Zone.ZoneCode.MustBeUnique');
+      expect(text).not.toContain('Zone.ZoneName.TooLong');
     });
 
     it('R6-B: should render translated generic fallback in DOM for unknown or unmapped codes with raw messages', async () => {
@@ -1114,7 +1104,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       await flushInit(fixture);
       component.orchardId.set(orchardId);
       component.openCreateDialog();
-      component.dialogZoneCode.set('ZONE-UNKNOWN');
       component.dialogZoneName.set('Zone Unknown');
       component.dialogCoordinates.set(mockCoords);
       component.dialogIsGeometryValid.set(true);
@@ -1136,7 +1125,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
           traceId: 'TRACE-UNKNOWN-CHECK',
           validationErrors: [
             {
-              field: 'ZoneCode',
+              field: 'ZoneName',
               code: 'Custom.SyntheticUnmappedCode',
               message: 'SYNTHETIC_SERVER_ONLY_TEXT',
             },
@@ -1178,7 +1167,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       await flushInit(fixture);
       component.orchardId.set(orchardId);
       component.openCreateDialog();
-      component.dialogZoneCode.set('ZONE-LEGACY');
       component.dialogZoneName.set('Zone Legacy');
       component.dialogCoordinates.set(mockCoords);
       component.dialogIsGeometryValid.set(true);
@@ -1199,7 +1187,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
           traceId: 'TRACE-LEGACY-CHECK',
           validationErrors: [
             {
-              field: 'ZoneCode',
+              field: 'ZoneName',
               message: 'Legacy message when code is absent',
             },
           ],
@@ -1217,7 +1205,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       expect(text).toContain('Legacy message when code is absent');
     });
 
-    it('R3-C: should render translated Zone.ZoneCodeAllocationFailed toast in actual p-toast DOM in Vietnamese, retain component draft, and prevent retry', async () => {
+    it('R3-C: should render translated Zone.NameAlreadyExists toast in actual p-toast DOM in Vietnamese, retain component draft, and prevent retry', async () => {
       const translate = TestBed.inject(TranslateService);
       translate.setTranslation('vi', viCatalog, true);
 
@@ -1257,8 +1245,8 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
 
       req.flush(
         {
-          errorCode: 'Zone.ZoneCodeAllocationFailed',
-          title: 'Zone code allocation failed',
+          errorCode: 'Zone.NameAlreadyExists',
+          title: 'Zone name already exists',
           detail: 'RAW_BACKEND_SENTINEL_NEVER_LEAK',
           status: 409,
           traceId: 'TRACE-ALLOC-DOM-VI',
@@ -1276,9 +1264,9 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const toastDetail = fixture.nativeElement.querySelector('.p-toast-detail');
       expect(toastDetail).toBeTruthy();
       const text = toastDetail.textContent;
-      expect(text).toContain('Không thể cấp phát mã phân vùng duy nhất. Vui lòng thử lưu lại.');
+      expect(text).toContain('Tên này đã được sử dụng.');
       expect(text).toContain('TRACE-ALLOC-DOM-VI');
-      expect(text).not.toContain('Zone.ZoneCodeAllocationFailed');
+      expect(text).not.toContain('Zone.NameAlreadyExists');
       expect(text).not.toContain('RAW_BACKEND_SENTINEL_NEVER_LEAK');
 
       // Verify traceId appears EXACTLY ONCE
@@ -1297,7 +1285,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       httpTesting.expectNone(`${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`);
     });
 
-    it('R3-C: should render translated Zone.ZoneCodeAllocationFailed toast in actual p-toast DOM in English, retain component draft, and prevent retry', async () => {
+    it('R3-C: should render translated Zone.NameAlreadyExists toast in actual p-toast DOM in English, retain component draft, and prevent retry', async () => {
       const translate = TestBed.inject(TranslateService);
       translate.setTranslation('en', enCatalog, true);
 
@@ -1337,8 +1325,8 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
 
       req.flush(
         {
-          errorCode: 'Zone.ZoneCodeAllocationFailed',
-          title: 'Zone code allocation failed',
+          errorCode: 'Zone.NameAlreadyExists',
+          title: 'Zone name already exists',
           detail: 'RAW_BACKEND_SENTINEL_NEVER_LEAK',
           status: 409,
           traceId: 'TRACE-ALLOC-DOM-EN',
@@ -1356,9 +1344,9 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const toastDetail = fixture.nativeElement.querySelector('.p-toast-detail');
       expect(toastDetail).toBeTruthy();
       const text = toastDetail.textContent;
-      expect(text).toContain('Failed to allocate a unique zone code. Please try saving again.');
+      expect(text).toContain('This name is already in use.');
       expect(text).toContain('TRACE-ALLOC-DOM-EN');
-      expect(text).not.toContain('Zone.ZoneCodeAllocationFailed');
+      expect(text).not.toContain('Zone.NameAlreadyExists');
       expect(text).not.toContain('RAW_BACKEND_SENTINEL_NEVER_LEAK');
 
       // Verify traceId appears EXACTLY ONCE
@@ -1515,7 +1503,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const retryMapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
       retryMapReq.flush({
         orchardId,
-        orchardCode: 'ORCH-01',
         orchardName: 'Green Valley Orchard',
         hasBoundary: true,
         boundary: null,
@@ -1567,7 +1554,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
       mapReq.flush({
         orchardId,
-        orchardCode: 'ORCH-01',
         orchardName: 'Green Valley Orchard',
         hasBoundary: true,
       });
@@ -1655,7 +1641,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
     const mockZoneItem: ZoneDto = {
       id: zoneId,
       orchardId,
-      zoneCode: 'ZONE-A1',
       zoneName: 'Khu A1',
       zonePolygon: {
         type: 'Polygon',
@@ -1663,6 +1648,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       },
       rowVersion: 'ZONE_VER1=',
     };
+    const mockZoneADetail: ZoneDto = { ...mockZoneItem, zoneName: 'Zone Alpha 1' };
 
     beforeEach(async () => {
       authSessionState = signal<'unauthenticated' | 'authenticated' | 'expired' | 'checking'>(
@@ -1773,7 +1759,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const retryMapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
       retryMapReq.flush({
         orchardId,
-        orchardCode: 'ORCH-01',
         orchardName: 'Green Valley Orchard',
         hasBoundary: true,
         boundary: null,
@@ -1828,7 +1813,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       fixture.detectChanges();
 
       expect(component.zones().length).toBe(1);
-      expect(component.zones()[0].zoneCode).toBe('ZONE-A1');
+      expect(component.zones()[0].zoneName).toBe('Khu A1');
     });
 
     it('R3-A: should handle real DOM delete footer click -> interceptor -> HTTP reject, preserve targetZone, keep dialog open, disable replay, and clear on dismiss', async () => {
@@ -1839,7 +1824,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
       mapReq.flush({
         orchardId,
-        orchardCode: 'ORCH-01',
         orchardName: 'Green Valley Orchard',
         hasBoundary: true,
       });
@@ -1894,13 +1878,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
           r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneId}` &&
           r.method === 'GET',
       );
-      detailReq.flush({
-        id: zoneId,
-        zoneCode: 'ZONE-A1',
-        zoneName: 'Zone Alpha 1',
-        rowVersion: 'ZONE_VER1=',
-        coordinates: mockCoords,
-      });
+      detailReq.flush(mockZoneADetail);
 
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -2021,7 +1999,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
       mapReq.flush({
         orchardId,
-        orchardCode: 'ORCH-01',
         orchardName: 'Green Valley Orchard',
         hasBoundary: true,
       });
@@ -2076,13 +2053,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
           r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneId}` &&
           r.method === 'GET',
       );
-      detailReq.flush({
-        id: zoneId,
-        zoneCode: 'ZONE-A1',
-        zoneName: 'Zone Alpha 1',
-        rowVersion: 'ZONE_VER1=',
-        coordinates: mockCoords,
-      });
+      detailReq.flush(mockZoneADetail);
 
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -2283,7 +2254,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
       mapReq.flush({
         orchardId,
-        orchardCode: 'ORCH-01',
         orchardName: 'Green Valley Orchard',
         hasBoundary: true,
       });
@@ -2404,13 +2374,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
             r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneId}` &&
             r.method === 'GET',
         );
-        detailReq.flush({
-          id: zoneId,
-          zoneCode: 'ZONE-A1',
-          zoneName: 'Zone Alpha 1',
-          rowVersion: 'ZONE_VER1=',
-          coordinates: mockCoords,
-        });
+        detailReq.flush(mockZoneADetail);
 
         await fixture.whenStable();
         await new Promise((resolve) => setTimeout(resolve, 0));
@@ -2527,7 +2491,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
       mapReq.flush({
         orchardId,
-        orchardCode: 'ORCH-01',
         orchardName: 'Green Valley Orchard',
         hasBoundary: true,
       });
@@ -2580,13 +2543,7 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
           r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneId}` &&
           r.method === 'GET',
       );
-      detailReq.flush({
-        id: zoneId,
-        zoneCode: 'ZONE-A1',
-        zoneName: 'Zone Alpha 1',
-        rowVersion: 'ZONE_VER1=',
-        coordinates: mockCoords,
-      });
+      detailReq.flush(mockZoneADetail);
 
       await fixture.whenStable();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -2620,7 +2577,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
         .forEach((r) =>
           r.flush({
             orchardId,
-            orchardCode: 'ORCH-01',
             orchardName: 'Green Valley Orchard',
             hasBoundary: true,
           }),
@@ -2660,11 +2616,10 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
 
       // In the new epoch, user opens delete confirmation dialog for Zone B
       const zoneBId = '22222222-2222-2222-2222-222222222222';
-      const mockZoneB = {
+      const mockZoneB: ZoneDto = {
+        ...mockZoneItem,
         id: zoneBId,
-        zoneCode: 'ZONE-B',
         zoneName: 'Zone Beta',
-        coordinates: mockCoords,
         rowVersion: 'ZONE_B_VER1=',
       };
       const confirmBPromise = component.confirmDeleteZone(mockZoneB);
@@ -2747,7 +2702,6 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       const mapReq = httpTesting.expectOne((r) => r.url.includes('/api/orchardmap'));
       mapReq.flush({
         orchardId,
-        orchardCode: 'ORCH-01',
         orchardName: 'Green Valley Orchard',
         hasBoundary: true,
       });
@@ -2788,9 +2742,16 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       fixture.detectChanges();
 
-      // Simulate UNKNOWN_OUTCOME_LOCKED on zone service and reloadZones()
       const zoneService = TestBed.inject(OrchardZoneService);
-      zoneService.setSaveState('UNKNOWN_OUTCOME_LOCKED');
+      const detailPath = `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones/${zoneId}`;
+      const edit = component.openEditDialog(mockZoneItem);
+      httpTesting.expectOne({ method: 'GET', url: detailPath }).flush(mockZoneItem);
+      await edit;
+      component.dialogZoneName.set('Draft after interrupted update');
+      const save = component.saveZoneFromDialog();
+      httpTesting.expectOne({ method: 'PUT', url: detailPath }).error(new ProgressEvent('error'));
+      await save;
+      expect(zoneService.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
       fixture.detectChanges();
 
       void component.reloadZones();
@@ -2817,10 +2778,18 @@ describe('OrchardErrorIntegrationSpec with ErrorInterceptor', () => {
       reconcileBtn?.click();
       fixture.detectChanges();
       expect(component.isReconciling()).toBe(true);
+      expect(zoneService.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+      httpTesting.expectOne({ method: 'GET', url: detailPath }).flush({
+        ...mockZoneItem,
+        rowVersion: 'ZONE_VER2=',
+      });
 
-      const reloadReq = httpTesting.expectOne(
-        (r) => r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`,
+      const reloadReq = await vi.waitFor(() =>
+        httpTesting.expectOne(
+          (r) => r.url === `${environment.apiBaseUrl}/api/orchards/${orchardId}/zones`,
+        ),
       );
+      expect(zoneService.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
       reloadReq.flush({
         items: [{ ...mockZoneItem, rowVersion: 'ZONE_VER2=' }],
         metadata: {

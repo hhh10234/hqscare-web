@@ -46,6 +46,7 @@ import {
 } from '../models/care-task.model';
 import { ZoneLookupOption } from '../models/crop-season.model';
 import { CareTaskService } from '../services/care-task.service';
+import { ZoneMapPicker } from '@shared/components/app-zone-map-picker/zone-map-picker';
 import {
   buildCreateTaskQueryFromExpectedCare,
   formatCareTaskCalendarDate,
@@ -86,6 +87,7 @@ const EMPTY_TRANSLATION_MAP: Readonly<Record<string, string>> = {};
     Tag,
     AppFormLabelComponent,
     AppPaginationComponent,
+    ZoneMapPicker,
   ],
   templateUrl: './care-schedule-timeline.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -184,6 +186,14 @@ export class CareScheduleTimeline {
     fromDate: new FormControl<Date | null>(null),
     toDate: new FormControl<Date | null>(null),
   });
+
+  /** Reactive zone ID synced from `scheduleForm.controls.zoneId` for companion map picker highlight. */
+  protected readonly selectedFilterZoneId = toSignal(
+    this.scheduleForm.controls.zoneId.valueChanges,
+    {
+      initialValue: this.scheduleForm.controls.zoneId.value,
+    },
+  );
 
   /** Composite view state including dedicated `'consistentReadUnavailable'` for HTTP 503. */
   protected readonly viewState = computed<CareScheduleTimelineViewState>(() => {
@@ -301,6 +311,15 @@ export class CareScheduleTimeline {
         this.dateRangeErrorKey.set(null);
       }
     }
+  }
+
+  /**
+   * Updates the timeline zone filter control when a zone is chosen or cleared from the map picker.
+   *
+   * @param zoneId - Selected zone UUID or null to clear the zone filter.
+   */
+  protected onZonePickedFromMap(zoneId: string | null): void {
+    this.scheduleForm.controls.zoneId.setValue(zoneId);
   }
 
   /**

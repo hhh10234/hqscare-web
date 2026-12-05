@@ -55,10 +55,10 @@
             <p class="font-medium">{{ detail.target.zoneName }}</p>
           </div>
         }
-        @if (detail.target.rowCode) {
+        @if (detail.target.rowName) {
           <div>
             <p class="text-xs text-muted-color">{{ 'Planting row' | translate }}</p>
-            <p class="font-medium">{{ detail.target.rowCode }}</p>
+            <p class="font-medium">{{ detail.target.rowName }}</p>
           </div>
         }
         @if (detail.target.plantCode) {
@@ -175,8 +175,8 @@
                         @if (plant.zoneName) {
                           {{ plant.zoneName }}
                         }
-                        @if (plant.rowCode) {
-                          — {{ plant.rowCode }}
+                        @if (plant.rowName) {
+                          — {{ plant.rowName }}
                         }
                       </span>
                     </li>

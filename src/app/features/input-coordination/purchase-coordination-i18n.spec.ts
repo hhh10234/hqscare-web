@@ -44,7 +44,6 @@ describe('purchase coordination catalog and English fallback', () => {
     'Confirmed received',
     'Remaining supplier stock',
     'Orchard',
-    'Orchard code',
     'Enter a nonnegative quantity with at most four decimal places.',
     'Complete every purchase row before reviewing.',
     'Select one to 100 rows, enter exact nonnegative quantities and provide a reason of at most 500 characters.',
@@ -56,7 +55,9 @@ describe('purchase coordination catalog and English fallback', () => {
       ROUTES_REGISTRY.inputCampaignPurchase.title,
       ROUTES_REGISTRY.inputCampaignAllocations.title,
       ...Object.entries(BACKEND_ERROR_MESSAGES)
-        .filter(([code]) => /^(InputCampaign|InputDemand|CampaignItem)\./.test(code))
+        .filter(([code]) =>
+          /^(InputCampaign|InputDemand|CampaignItem|CoordinationDocument)\./.test(code),
+        )
         .map(([, value]) => value),
     ];
     for (const file of [
@@ -64,6 +65,7 @@ describe('purchase coordination catalog and English fallback', () => {
       'campaign-purchase/campaign-purchase',
       'campaign-allocations/campaign-allocations',
       'components/coordination-scope-picker/coordination-scope-picker',
+      'components/coordination-documents/coordination-documents',
     ]) {
       const html = fs.readFileSync('src/app/features/input-coordination/' + file + '.html', 'utf8');
       for (const match of html.matchAll(/'([^']+)'\s*\|\s*translate/g))

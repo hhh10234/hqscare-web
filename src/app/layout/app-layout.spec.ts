@@ -125,7 +125,6 @@ describe('AppLayout', () => {
         provideHttpClientTesting(),
         provideRouter([
           { path: 'home', title: 'Home', component: StubPageComponent },
-          { path: 'demo', title: 'Demo', component: StubPageComponent },
           {
             path: 'services',
             children: [
@@ -135,7 +134,7 @@ describe('AppLayout', () => {
               },
             ],
           },
-          { path: 'auth/login', component: StubPageComponent },
+          { path: 'auth/login', title: 'Login', component: StubPageComponent },
           { path: '**', component: StubPageComponent },
         ]),
         { provide: AuthService, useValue: authServiceMock },
@@ -322,8 +321,8 @@ describe('AppLayout', () => {
     fixture.componentInstance['isMobileDrawerOpen'].set(true);
     expect(fixture.componentInstance['isMobileDrawerOpen']()).toBe(true);
 
-    // Navigate to /demo
-    await router.navigateByUrl('/demo');
+    // Navigate to /auth/login
+    await router.navigateByUrl('/auth/login');
     fixture.detectChanges();
     await fixture.whenStable();
 
@@ -444,12 +443,12 @@ describe('AppLayout', () => {
 
     expect(fixture.componentInstance['currentRouteTitle']()).toBe('Trang chủ');
 
-    // Navigate to /demo
-    await router.navigateByUrl('/demo');
+    // Navigate to /auth/login
+    await router.navigateByUrl('/auth/login');
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(fixture.componentInstance['currentRouteTitle']()).toBe('Trang mẫu');
+    expect(fixture.componentInstance['currentRouteTitle']()).toBe('Đăng nhập');
 
     // Switch to English
     languageService.setLanguage('en');
@@ -457,19 +456,18 @@ describe('AppLayout', () => {
     reqEn.flush(mockTranslationsEn);
     await fixture.whenStable();
 
-    expect(fixture.componentInstance['currentRouteTitle']()).toBe('Demo');
+    expect(fixture.componentInstance['currentRouteTitle']()).toBe('Login');
   });
 
-  it('should render navigation menu dynamically for anonymous user (Home, Demo, Login)', async () => {
+  it('should render navigation menu dynamically for anonymous user (Home, Login)', async () => {
     authServiceMock.sessionState.set('anonymous');
     const fixture = TestBed.createComponent(AppLayout);
     await fixture.whenStable();
 
     const menuItems = getSidebar(fixture).menuItems();
-    expect(menuItems).toHaveLength(3);
+    expect(menuItems).toHaveLength(1);
     expect(menuItems[0]?.label).toBe('Trang chủ');
-    expect(menuItems[1]?.label).toBe('Trang mẫu');
-    expect(menuItems[2]?.label).toBe('Đăng nhập');
+    expect(menuItems.some((item) => item.id === 'login')).toBe(false);
   });
 
   it('should render navigation menu dynamically for authenticated user and call logout and close drawer via account footer native buttons', async () => {
@@ -496,7 +494,6 @@ describe('AppLayout', () => {
     // Cooperative navigation includes member orchards; logout stays in the account footer.
     expect(menuItems.map((item) => item.routerLink)).toEqual([
       '/home',
-      '/demo',
       '/member-orchards',
       '/orchard-owners',
       '/profile',
@@ -509,10 +506,9 @@ describe('AppLayout', () => {
       '/monitoring/cooperative',
       '/notifications',
     ]);
-    // All thirteen cooperative links appear once; logout remains in the account footer.
-    expect(menuItems).toHaveLength(13);
+    // All twelve cooperative links appear once; logout remains in the account footer.
+    expect(menuItems).toHaveLength(12);
     expect(menuItems[0]?.label).toBe('Trang chủ');
-    expect(menuItems[1]?.label).toBe('Trang mẫu');
     expect(menuItems.filter((item) => item.routerLink === '/input-products')).toHaveLength(1);
     expect(menuItems.find((i) => i.id === 'logout')).toBeUndefined();
 
@@ -553,7 +549,7 @@ describe('AppLayout', () => {
 
     const menuItems = getSidebar(fixture).menuItems();
     expect(menuItems[0]?.label).toBe('Trang chủ');
-    expect(menuItems[1]?.label).toBe('Trang mẫu');
+    expect(menuItems.some((item) => item.id === 'login')).toBe(false);
 
     // Switch to English
     languageService.setLanguage('en');
@@ -568,7 +564,7 @@ describe('AppLayout', () => {
 
     const menuItemsEn = getSidebar(fixture).menuItems();
     expect(menuItemsEn[0]?.label).toBe('Home');
-    expect(menuItemsEn[1]?.label).toBe('Demo');
+    expect(menuItemsEn.some((item) => item.id === 'login')).toBe(false);
 
     // Switch back to Vietnamese
     languageService.setLanguage('vi');
@@ -726,7 +722,9 @@ describe('AppLayout', () => {
       expect(pt.header.class).toContain('focus-visible:ring-2');
       expect(pt.header.class).toContain('focus-visible:ring-primary');
 
-      const itemLinkPt = pt.itemLink({ context: { item: { id: 'demo', routerLink: '/demo' } } });
+      const itemLinkPt = pt.itemLink({
+        context: { item: { id: 'login', routerLink: '/auth/login' } },
+      });
       expect(itemLinkPt.class).toContain('focus-visible:ring-2');
       expect(itemLinkPt.class).toContain('focus-visible:ring-primary');
     });
@@ -746,10 +744,10 @@ describe('AppLayout', () => {
       });
       expect(homeLinkResult['aria-current']).toBe('page');
 
-      const demoLinkResult = pt.headerLink({
-        context: { item: { id: 'demo', routerLink: '/demo' } },
+      const loginLinkResult = pt.headerLink({
+        context: { item: { id: 'login', routerLink: '/auth/login' } },
       });
-      expect(demoLinkResult['aria-current']).toBeNull();
+      expect(loginLinkResult['aria-current']).toBeNull();
 
       // Group without routerLink must return null (never 'page')
       const groupLinkResult = pt.headerLink({
@@ -761,8 +759,8 @@ describe('AppLayout', () => {
       const undefinedResult = pt.headerLink(undefined);
       expect(undefinedResult['aria-current']).toBeNull();
 
-      // Navigate to /demo
-      await router.navigateByUrl('/demo');
+      // Navigate to /auth/login
+      await router.navigateByUrl('/auth/login');
       fixture.detectChanges();
       await fixture.whenStable();
 
@@ -773,16 +771,16 @@ describe('AppLayout', () => {
         ],
       ).toBeNull();
       expect(
-        ptAfterNav.headerLink({ context: { item: { id: 'demo', routerLink: '/demo' } } })[
+        ptAfterNav.headerLink({ context: { item: { id: 'login', routerLink: '/auth/login' } } })[
           'aria-current'
         ],
-      ).toBe('page');
+      ).toBeNull();
     });
 
     it('should assert native DOM anchor adds aria-current="page" on active route and completely removes it after navigation', async () => {
       const fixture = TestBed.createComponent(AppLayout);
       const router = TestBed.inject(Router);
-      await router.navigateByUrl('/demo');
+      await router.navigateByUrl('/auth/login');
       fixture.detectChanges();
       await fixture.whenStable();
 
@@ -796,23 +794,22 @@ describe('AppLayout', () => {
       expect(homeAnchor).toBeTruthy();
       expect(homeAnchor?.getAttribute('aria-current')).toBe('page');
 
-      const demoAnchor = fixture.nativeElement.querySelector('a[href="/demo"]');
-      expect(demoAnchor).toBeTruthy();
-      expect(demoAnchor?.hasAttribute('aria-current')).toBe(false);
+      const loginAnchor = fixture.nativeElement.querySelector('a[href="/auth/login"]');
+      expect(loginAnchor).toBeNull();
 
-      // Navigate to /demo
-      await router.navigateByUrl('/demo');
+      // Navigate to /auth/login
+      await router.navigateByUrl('/auth/login');
       fixture.detectChanges();
       TestBed.flushEffects();
       await fixture.whenStable();
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
       const homeAnchorAfter = fixture.nativeElement.querySelector('a[href="/home"]');
-      const demoAnchorAfter = fixture.nativeElement.querySelector('a[href="/demo"]');
+      const loginAnchorAfter = fixture.nativeElement.querySelector('a[href="/auth/login"]');
 
       // Home anchor must now completely remove aria-current (not aria-current="null")
       expect(homeAnchorAfter?.hasAttribute('aria-current')).toBe(false);
-      expect(demoAnchorAfter?.getAttribute('aria-current')).toBe('page');
+      expect(loginAnchorAfter).toBeNull();
     });
 
     it('should configure submenuIcon PT with distinct colors for current, ancestor, and idle', () => {
@@ -1024,7 +1021,7 @@ describe('AppLayout', () => {
       fixture.componentInstance['isMobileDrawerOpen'].set(true);
       fixture.detectChanges();
 
-      await router.navigateByUrl('/demo');
+      await router.navigateByUrl('/auth/login');
       fixture.detectChanges();
       await fixture.whenStable();
 
@@ -1148,11 +1145,11 @@ describe('AppLayout', () => {
       pageHomeLink.textContent = 'Page Home Link';
       mainEl.appendChild(pageHomeLink);
 
-      const pageDemoLink = document.createElement('a');
-      pageDemoLink.setAttribute('href', '/demo');
-      pageDemoLink.setAttribute('aria-current', 'step');
-      pageDemoLink.textContent = 'Step 2';
-      mainEl.appendChild(pageDemoLink);
+      const pageOtherLink = document.createElement('a');
+      pageOtherLink.setAttribute('href', '/other-page');
+      pageOtherLink.setAttribute('aria-current', 'step');
+      pageOtherLink.textContent = 'Step 2';
+      mainEl.appendChild(pageOtherLink);
 
       // Trigger syncAriaCurrent directly on Sidebar
       const sidebar = getSidebar(fixture);
@@ -1161,7 +1158,7 @@ describe('AppLayout', () => {
       // Verify page links inside main were NOT modified or stripped
       expect(pageLocationLink.getAttribute('aria-current')).toBe('location');
       expect(pageHomeLink.hasAttribute('aria-current')).toBe(false);
-      expect(pageDemoLink.getAttribute('aria-current')).toBe('step');
+      expect(pageOtherLink.getAttribute('aria-current')).toBe('step');
 
       // Mutate attribute on page link to verify MutationObserver does not touch it
       pageLocationLink.setAttribute('data-test', 'updated');
@@ -1210,27 +1207,27 @@ describe('AppLayout', () => {
       const router = TestBed.inject(Router);
       await fixture.whenStable();
 
-      // Navigate to /demo with matrix param (;param=value), query (?tab=active&page=2), and fragment (#section)
-      await router.navigateByUrl('/demo;param=value?tab=active&page=2#section');
+      // Navigate to /home with matrix param (;param=value), query (?tab=active&page=2), and fragment (#section)
+      await router.navigateByUrl('/home;param=value?tab=active&page=2#section');
       fixture.detectChanges();
       await fixture.whenStable();
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
       const sidebar = getSidebar(fixture);
 
-      // Because matrixParams: 'ignored', /demo is recognized as active
-      expect(sidebar.isRouteActive('/demo')).toBe(true);
-      expect(sidebar.isRouteActive('/home')).toBe(false);
+      // The visible Home link remains active despite matrix, query, and fragment state.
+      expect(sidebar.isRouteActive('/home')).toBe(true);
+      expect(sidebar.isRouteActive('/auth/login')).toBe(false);
 
       const items = sidebar.menuItems();
       const currentItems = items.filter((i) => i.isCurrentRoute);
       expect(currentItems).toHaveLength(1);
-      expect(currentItems[0].routerLink).toBe('/demo');
+      expect(currentItems[0].routerLink).toBe('/home');
 
       const homeAnchor = fixture.nativeElement.querySelector('a[href="/home"]');
-      const demoAnchor = fixture.nativeElement.querySelector('a[href="/demo"]');
-      expect(demoAnchor?.getAttribute('aria-current')).toBe('page');
-      expect(homeAnchor?.hasAttribute('aria-current')).toBe(false);
+      const loginAnchor = fixture.nativeElement.querySelector('a[href="/auth/login"]');
+      expect(loginAnchor).toBeNull();
+      expect(homeAnchor?.getAttribute('aria-current')).toBe('page');
 
       // Navigate to /home with query and fragment
       await router.navigateByUrl('/home?ref=banner#intro');
@@ -1239,19 +1236,19 @@ describe('AppLayout', () => {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
 
       expect(sidebar.isRouteActive('/home')).toBe(true);
-      expect(sidebar.isRouteActive('/demo')).toBe(false);
+      expect(sidebar.isRouteActive('/auth/login')).toBe(false);
 
       const homeAnchorAfter = fixture.nativeElement.querySelector('a[href="/home"]');
-      const demoAnchorAfter = fixture.nativeElement.querySelector('a[href="/demo"]');
+      const loginAnchorAfter = fixture.nativeElement.querySelector('a[href="/auth/login"]');
       expect(homeAnchorAfter?.getAttribute('aria-current')).toBe('page');
-      expect(demoAnchorAfter?.hasAttribute('aria-current')).toBe(false);
+      expect(loginAnchorAfter).toBeNull();
 
-      // Navigate to near-prefix path /demo-extra (which does not exist in registry)
-      await router.navigateByUrl('/demo-extra');
+      // Navigate to near-prefix path /home-extra (which does not exist in registry)
+      await router.navigateByUrl('/home-extra');
       fixture.detectChanges();
       await fixture.whenStable();
 
-      expect(sidebar.isRouteActive('/demo')).toBe(false);
+      expect(sidebar.isRouteActive('/auth/login')).toBe(false);
       expect(sidebar.isRouteActive('/home')).toBe(false);
 
       const itemsAfterPrefix = sidebar.menuItems();
@@ -1302,7 +1299,6 @@ describe('AppLayout', () => {
           provideHttpClientTesting(),
           provideRouter([
             { path: '', title: 'nav.home', component: StubPageComponent },
-            { path: 'demo', title: 'nav.demo', component: StubPageComponent },
             {
               path: 'services',
               children: [

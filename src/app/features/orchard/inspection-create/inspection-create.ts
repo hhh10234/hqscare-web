@@ -45,6 +45,7 @@ import {
   optionalTrimmedMaxLengthValidator,
   toCreateInspectionRequest,
 } from '../utils/inspection-finding.util';
+import { ZoneMapPicker } from '@shared/components/app-zone-map-picker/zone-map-picker';
 
 interface SelectButtonOption<T> {
   readonly value: T;
@@ -73,6 +74,7 @@ interface SelectButtonOption<T> {
     MessageModule,
     SkeletonModule,
     AppFormLabelComponent,
+    ZoneMapPicker,
   ],
   templateUrl: './inspection-create.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -329,6 +331,19 @@ export class InspectionCreate implements OnInit, HasUnsavedChanges {
     if (nextScope === 'Plant') {
       void this.loadActivePlants();
     }
+  }
+
+  /**
+   * Updates `targetZoneId` when a zone is chosen or cleared from the visual map picker
+   * and propagates cascading Row/Plant state updates.
+   *
+   * @param zoneId - Selected orchard zone UUID or null when cleared.
+   */
+  onZonePickedFromMap(zoneId: string | null): void {
+    this.form.controls.targetZoneId.setValue(zoneId);
+    this.form.controls.targetZoneId.markAsDirty();
+    this.form.controls.targetZoneId.markAsTouched();
+    this.onZoneChange(zoneId);
   }
 
   /**

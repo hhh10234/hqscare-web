@@ -60,7 +60,7 @@
             pInputText
             [id]="field.key"
             [formControlName]="field.key"
-            [readonly]="saving() || loading() || field.key === 'orchardCode'"
+            [readonly]="saving() || loading()"
             [attr.inputmode]="field.key === 'approximateArea' ? 'decimal' : null"
             [invalid]="!!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]"
             [attr.aria-invalid]="

@@ -7,6 +7,5 @@ export interface MapZoneDto {
   id: string;
   polygon: GeoJsonPolygonDto;
   unresolvedFindingCount: number;
-  zoneCode: string;
   zoneName: string;
 }

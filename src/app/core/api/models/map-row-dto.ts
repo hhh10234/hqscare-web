@@ -6,7 +6,6 @@ export interface MapRowDto {
   careAttentionCount: number;
   id: string;
   line: GeoJsonLineStringDto;
-  rowCode: string;
   rowName: string;
   unresolvedFindingCount: number;
   zoneId: string;

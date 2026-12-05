@@ -129,8 +129,8 @@ describe('api-error-codes contract and type parity', () => {
     const rootExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'errorCode' || e.defaultLocation === 'both',
     );
-    expect(rootExpected.length).toBe(475);
-    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(475);
+    expect(rootExpected.length).toBe(493);
+    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(493);
     const rootCodesRecord: Record<string, string> = ROOT_ERROR_CODES;
     const generatedRootKeys = Object.keys(ROOT_ERROR_CODES);
     const expectedRootKeys = rootExpected.map((e) => e.code.replace(/\./g, '_'));
@@ -148,8 +148,8 @@ describe('api-error-codes contract and type parity', () => {
     const validationExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'validationErrorItem' || e.defaultLocation === 'both',
     );
-    expect(validationExpected.length).toBe(666);
-    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(666);
+    expect(validationExpected.length).toBe(719);
+    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(719);
     const validationCodesRecord: Record<string, string> = VALIDATION_ERROR_CODES;
     const generatedValidationKeys = Object.keys(VALIDATION_ERROR_CODES);
     const expectedValidationKeys = validationExpected.map((e) => e.code.replace(/\./g, '_'));
@@ -212,6 +212,18 @@ describe('api-error-codes contract and type parity', () => {
     expect(API_ERROR_CODES.Common_ConcurrencyConflict).toBe('Common.ConcurrencyConflict');
     expect(API_ERROR_CODES.Common_TooManyRequests).toBe('Common.TooManyRequests');
     expect(API_ERROR_CODES.User_Email_Required).toBe('User.Email.Required');
+    expect(ROOT_ERROR_CODES.InputCampaign_RegistrationNotStarted).toBe(
+      'InputCampaign.RegistrationNotStarted',
+    );
+    expect(ROOT_ERROR_CODES.InputCampaign_InvalidRegistrationPeriod).toBe(
+      'InputCampaign.InvalidRegistrationPeriod',
+    );
+    expect(VALIDATION_ERROR_CODES.InputCampaign_RegistrationStartDate_Required).toBe(
+      'InputCampaign.RegistrationStartDate.Required',
+    );
+    expect(VALIDATION_ERROR_CODES.InputCampaign_RegistrationStartDate_OutOfRange).toBe(
+      'InputCampaign.RegistrationStartDate.OutOfRange',
+    );
     expect(ROOT_ERROR_CODES.Auth_InvalidRefreshToken).toBe('Auth.InvalidRefreshToken');
     expect(VALIDATION_ERROR_CODES.Auth_RefreshToken_Required).toBe('Auth.RefreshToken.Required');
 

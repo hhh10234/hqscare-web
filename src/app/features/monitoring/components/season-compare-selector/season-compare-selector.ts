@@ -7,6 +7,7 @@ import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Tag } from 'primeng/tag';
 import { SeasonOption, ZoneOption } from '@app/features/monitoring/models/season-compare.model';
+import { ZoneMapPicker } from '@shared/components/app-zone-map-picker/zone-map-picker';
 
 /**
  * Presentational selector component for Zone selection and multi-season selection (2-20).
@@ -14,7 +15,16 @@ import { SeasonOption, ZoneOption } from '@app/features/monitoring/models/season
  */
 @Component({
   selector: 'app-season-compare-selector',
-  imports: [Select, Checkbox, ButtonDirective, Message, Tag, FormsModule, TranslatePipe],
+  imports: [
+    Select,
+    Checkbox,
+    ButtonDirective,
+    Message,
+    Tag,
+    FormsModule,
+    TranslatePipe,
+    ZoneMapPicker,
+  ],
   templateUrl: './season-compare-selector.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -82,6 +92,17 @@ export class SeasonCompareSelector {
   onZoneSelect(zoneId: string): void {
     if (zoneId && zoneId !== this.selectedZoneId()) {
       this.zoneChange.emit(zoneId);
+    }
+  }
+
+  /**
+   * Handles zone selection originating from `<app-zone-map-picker>`.
+   *
+   * @param {string | null} zoneId - Selected zone UUID or null.
+   */
+  onZonePickedFromMap(zoneId: string | null): void {
+    if (zoneId) {
+      this.onZoneSelect(zoneId);
     }
   }
 

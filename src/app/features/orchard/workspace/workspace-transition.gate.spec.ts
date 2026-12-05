@@ -142,7 +142,11 @@ describe('workspaceCanDeactivateGuard', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [WorkspaceTransitionGate, provideRouter([])],
+      providers: [
+        WorkspaceTransitionGate,
+        provideRouter([]),
+        { provide: AuthService, useValue: { sessionState: () => 'authenticated' } },
+      ],
     });
     gate = TestBed.inject(WorkspaceTransitionGate);
   });
@@ -426,6 +430,21 @@ describe('workspaceQueryTransitionGuard', () => {
     expect(result).toBe(true);
     expect(canTransitionSpy).toHaveBeenCalledWith({
       targetMode: 'boundary',
+      navigationId: expect.any(Number),
+    });
+  });
+
+  it('should accept ?mode=positions as canonical mode without redirecting', async () => {
+    const route = createRouteSnapshot({ mode: 'positions' });
+    const canTransitionSpy = vi.spyOn(gate, 'canTransition').mockResolvedValue(true);
+
+    const result = await TestBed.runInInjectionContext(() =>
+      workspaceQueryTransitionGuard(route, createStateSnapshot('/orchard/map?mode=positions')),
+    );
+
+    expect(result).toBe(true);
+    expect(canTransitionSpy).toHaveBeenCalledWith({
+      targetMode: 'positions',
       navigationId: expect.any(Number),
     });
   });

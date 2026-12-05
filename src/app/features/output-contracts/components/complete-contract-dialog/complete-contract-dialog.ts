@@ -107,24 +107,44 @@ export class CompleteContractDialog {
   }
 
   /**
+   * Builds a validated non-nullable quantity control initialized with the accepted amount.
+   * @param accepted - Accepted contract item quantity upper bound.
+   * @returns {FormControl<string>} Configured quantity form control.
+   */
+  private buildQuantityControl(accepted: number): FormControl<string> {
+    return new FormControl(String(accepted), {
+      nonNullable: true,
+      validators: [
+        Validators.required,
+        decimalValidator({ scale: 4, allowZero: true }),
+        atMost(accepted),
+      ],
+    });
+  }
+
+  /**
    * Prefills the form each time the dialog opens: buyer quantity defaults to the accepted quantity.
    * @param lines - Contract items with accepted totals.
    * @returns {void}
    */
   private reset(lines: readonly CompletionLine[]): void {
-    for (const key of Object.keys(this.quantities.controls)) this.quantities.removeControl(key);
+    const validIds = new Set(lines.map((line) => line.contractItemId));
+    for (const key of Object.keys(this.quantities.controls)) {
+      if (!validIds.has(key)) this.quantities.removeControl(key);
+    }
     for (const line of lines) {
-      this.quantities.addControl(
-        line.contractItemId,
-        new FormControl(String(line.accepted), {
-          nonNullable: true,
-          validators: [
-            Validators.required,
-            decimalValidator({ scale: 4, allowZero: true }),
-            atMost(line.accepted),
-          ],
-        }),
-      );
+      const existing = this.quantities.controls[line.contractItemId];
+      if (existing) {
+        existing.setValidators([
+          Validators.required,
+          decimalValidator({ scale: 4, allowZero: true }),
+          atMost(line.accepted),
+        ]);
+        existing.reset(String(line.accepted));
+        existing.updateValueAndValidity({ emitEvent: false });
+      } else {
+        this.quantities.addControl(line.contractItemId, this.buildQuantityControl(line.accepted));
+      }
     }
     this.handoverDate.setValue(this.today);
     this.uploads.set([]);
@@ -134,14 +154,18 @@ export class CompleteContractDialog {
   }
 
   /**
-   * Returns the quantity control of a contract item.
+   * Returns the quantity control of a contract item, lazily registering it if present in `lines()`.
    * @param contractItemId - Contract item UUID.
    * @returns {FormControl<string>} Quantity control.
    */
   protected quantity(contractItemId: string): FormControl<string> {
-    const control = this.quantities.controls[contractItemId];
-    if (!control) throw new Error('Unknown contract item.');
-    return control;
+    const existing = this.quantities.controls[contractItemId];
+    if (existing) return existing;
+    const line = this.lines().find((item) => item.contractItemId === contractItemId);
+    if (!line) throw new Error('Unknown contract item.');
+    const created = this.buildQuantityControl(line.accepted);
+    this.quantities.addControl(contractItemId, created);
+    return created;
   }
 
   /**

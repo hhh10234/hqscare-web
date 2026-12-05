@@ -59,7 +59,6 @@ describe('CropSeasonService', () => {
     sessionEpoch = signal(1);
     contextData = signal<OrchardContextData | null>({
       orchardId: ORCHARD_A,
-      orchardCode: 'ORCH-A',
       orchardName: 'Orchard Alpha',
       hasBoundary: true,
     });
@@ -105,12 +104,12 @@ describe('CropSeasonService', () => {
     invokeSpy.mockImplementation(async (fn: unknown) => {
       if (fn === orchardsGetAllZones) {
         return {
-          items: [{ id: 'z-1', zoneCode: 'Z01', zoneName: 'North Hill' }],
+          items: [{ id: 'z-1', zoneName: 'North Hill' }],
         };
       }
       if (fn === varietiesGetPaged) {
         return {
-          items: [{ id: VARIETY_ID, name: 'Ri6 Durian', code: 'DR6', fruitTypeName: 'Durian' }],
+          items: [{ id: VARIETY_ID, name: 'Ri6 Durian', fruitTypeName: 'Durian' }],
           metadata: {
             pageNumber: 1,
             pageSize: 100,

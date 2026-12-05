@@ -4,6 +4,7 @@
 import { PlantLocationDto } from '../models/plant-location-dto';
 import { PlantPositionHistoryItemDto } from '../models/plant-position-history-item-dto';
 export interface PlantPositionHistoryDto {
+  isPositionDeleted?: boolean;
   location: PlantLocationDto;
   plantCount: number;
   plants: Array<PlantPositionHistoryItemDto>;

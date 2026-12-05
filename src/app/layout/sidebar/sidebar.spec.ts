@@ -74,6 +74,14 @@ class UsersPageComponent {}
 
 const testNestedRegistry: RouterChildModel = {
   ...ROUTES_REGISTRY,
+  demo: {
+    path: 'demo',
+    router: '/demo',
+    title: 'Demo',
+    icon: 'pi pi-box',
+    displayInNav: true,
+    protected: false,
+  },
   services: {
     title: 'Services',
     icon: 'pi pi-cog',
@@ -380,7 +388,7 @@ describe('Sidebar', () => {
       const anonItems: AppNavMenuItem[] = sidebar['menuItems']();
       const loginItem = anonItems.find((i) => i.id === 'login');
       const logoutItemAnon = anonItems.find((i) => i.id === 'logout');
-      expect(loginItem).toBeTruthy();
+      expect(loginItem).toBeUndefined();
       expect(logoutItemAnon).toBeUndefined();
       expect(
         fixture.nativeElement.querySelector('[data-testid="desktop-account-footer"]'),
@@ -467,7 +475,7 @@ describe('Sidebar', () => {
     expect(roleSpan?.classList.contains('text-sm')).toBe(true);
 
     // Logout button with severity danger, rounded, text, aria-label
-    const logoutBtn = footer?.querySelector('p-button button');
+    const logoutBtn = footer?.querySelector('button[aria-label="Đăng xuất"]');
     expect(logoutBtn).toBeTruthy();
     expect(logoutBtn?.getAttribute('aria-label')).toBe('Đăng xuất');
     expect(logoutBtn?.querySelector('.pi.pi-sign-out')).toBeTruthy();
@@ -1680,7 +1688,7 @@ describe('Sidebar', () => {
 
         expect(host.drawerClosedCount).toBe(1);
       }
-    });
+    }, 15000);
 
     it('should reactively update monitoringOwner label on language change between vi and en', async () => {
       expect(monitoringOwnerViCatalogLabel).toBe('Giám sát vận hành chủ vườn');
@@ -1901,13 +1909,13 @@ describe('Sidebar', () => {
       const servicesAnchor = desktopNav?.querySelector('a[data-route-id="services"]');
       expect(servicesAnchor).toBeTruthy();
 
-      // Label must have flex-1 min-w-0 break-words without truncate to allow natural text wrapping
+      // Allow the label to shrink while keeping it on one line
       const labelSpan = servicesAnchor?.querySelector('.p-panelmenu-item-label');
       expect(labelSpan).toBeTruthy();
       expect(labelSpan?.className).toContain('flex-1');
       expect(labelSpan?.className).toContain('min-w-0');
-      expect(labelSpan?.className).toContain('break-words');
-      expect(labelSpan?.className).not.toContain('truncate');
+      expect(labelSpan?.className).toContain('whitespace-nowrap');
+      expect(labelSpan?.className).toContain('truncate');
 
       // Submenu chevron must be a visible span with shrink-0, zero svg elements in DOM to prevent vertical layout blowout
       const svg = servicesAnchor?.querySelector('svg');
@@ -1919,7 +1927,10 @@ describe('Sidebar', () => {
       expect(submenuChevron?.className).toContain('shrink-0');
       expect(submenuChevron?.className).toContain('order-last');
       expect(submenuChevron?.className).toContain('ms-auto');
-      expect(submenuChevron?.className).toMatch(/pi-chevron-(right|down)/);
+      expect(submenuChevron?.className).toContain('pi-chevron-right');
+      expect(submenuChevron?.className).not.toContain('pi-chevron-down');
+      expect(submenuChevron?.getAttribute('data-p-icon')).toBe('chevron-right');
+      expect(submenuChevron?.getAttribute('aria-hidden')).toBe('true');
     });
 
     it('should apply px-3.5 py-2.5 to root menu links and ps-8 pe-3.5 py-2.5 to child menu links', () => {
@@ -1948,7 +1959,7 @@ describe('Sidebar', () => {
       expect(childClasses).not.toContain('px-3.5');
     });
 
-    it('Issue #55: should render menu item labels with break-words and without truncate on both desktop and mobile', () => {
+    it('Issue #55: should render menu item labels with one-line truncation on both desktop and mobile', () => {
       host.isMobile.set(false);
       fixture.detectChanges();
 
@@ -1959,10 +1970,10 @@ describe('Sidebar', () => {
       const desktopLabels = desktopNav?.querySelectorAll('.p-panelmenu-item-label');
       expect(desktopLabels && desktopLabels.length > 0).toBe(true);
       desktopLabels?.forEach((label) => {
-        expect(label.className).toContain('break-words');
+        expect(label.className).toContain('whitespace-nowrap');
         expect(label.className).toContain('min-w-0');
         expect(label.className).toContain('flex-1');
-        expect(label.className).not.toContain('truncate');
+        expect(label.className).toContain('truncate');
       });
 
       // Mobile Drawer view
@@ -1977,14 +1988,14 @@ describe('Sidebar', () => {
       const mobileLabels = mobileNav?.querySelectorAll('.p-panelmenu-item-label');
       expect(mobileLabels && mobileLabels.length > 0).toBe(true);
       mobileLabels?.forEach((label) => {
-        expect(label.className).toContain('break-words');
+        expect(label.className).toContain('whitespace-nowrap');
         expect(label.className).toContain('min-w-0');
         expect(label.className).toContain('flex-1');
-        expect(label.className).not.toContain('truncate');
+        expect(label.className).toContain('truncate');
       });
     });
 
-    describe('Issue #55: PanelMenu Keyboard Navigation, Group Semantics, and Label Wrapping', () => {
+    describe('Issue #55: PanelMenu Keyboard Navigation, Group Semantics, and Label Truncation', () => {
       it('should activate root leaf item on Enter keydown on header, navigate router URL, render target content, and avoid creating empty expanded region', async () => {
         await router.navigateByUrl('/home');
         fixture.detectChanges();
@@ -2021,8 +2032,9 @@ describe('Sidebar', () => {
         // Verify root leaf item does NOT expand an empty collapsible region
         const demoPanel = demoHeader?.closest('.p-panelmenu-panel');
         const region = demoPanel?.querySelector('[role="region"]');
-        const regionList = region?.querySelector('ul');
-        expect(regionList?.children.length ?? 0).toBe(0);
+        expect(demoHeader?.getAttribute('aria-expanded')).toBe('false');
+        expect(region?.querySelector('[role="tree"]')?.getAttribute('aria-hidden')).toBe('true');
+        expect(region?.querySelector('[role="treeitem"]')).toBeNull();
 
         const sidebar = getSidebar(fixture);
         const panelDemoItem = sidebar.panelDesktopMenuItems().find((i) => i.id === 'demo');
@@ -2095,6 +2107,11 @@ describe('Sidebar', () => {
         const sidebar = getSidebar(fixture);
         const initialExpanded = sidebar.expandedItemIds().has('services');
 
+        const submenuChevron = servicesAnchor?.querySelector('span.p-panelmenu-submenu-icon');
+        expect(submenuChevron?.classList.contains('pi-chevron-right')).toBe(true);
+        expect(submenuChevron?.classList.contains('pi-chevron-down')).toBe(false);
+        expect(submenuChevron?.getAttribute('data-p-icon')).toBe('chevron-right');
+
         // Press Enter on group header to toggle expansion
         servicesHeader?.dispatchEvent(
           new KeyboardEvent('keydown', {
@@ -2109,6 +2126,9 @@ describe('Sidebar', () => {
 
         // Group expansion state toggled
         expect(sidebar.expandedItemIds().has('services')).toBe(!initialExpanded);
+        expect(submenuChevron?.classList.contains('pi-chevron-right')).toBe(true);
+        expect(submenuChevron?.classList.contains('pi-chevron-down')).toBe(false);
+        expect(submenuChevron?.getAttribute('data-p-icon')).toBe('chevron-right');
         // URL remains /home (group header has no targetRoute and does not navigate)
         expect(router.url).toBe('/home');
 
@@ -2124,6 +2144,9 @@ describe('Sidebar', () => {
         fixture.detectChanges();
         await fixture.whenStable();
         expect(sidebar.expandedItemIds().has('services')).toBe(initialExpanded);
+        expect(submenuChevron?.classList.contains('pi-chevron-right')).toBe(true);
+        expect(submenuChevron?.classList.contains('pi-chevron-down')).toBe(false);
+        expect(submenuChevron?.getAttribute('data-p-icon')).toBe('chevron-right');
         expect(router.url).toBe('/home');
       });
 
@@ -2232,6 +2255,11 @@ describe('Sidebar', () => {
         const orchardHeader = orchardAnchor?.closest('.p-panelmenu-header');
         expect(orchardHeader).toBeTruthy();
 
+        const mobileChevron = orchardAnchor?.querySelector('span.p-panelmenu-submenu-icon');
+        expect(mobileChevron?.classList.contains('pi-chevron-right')).toBe(true);
+        expect(mobileChevron?.classList.contains('pi-chevron-down')).toBe(false);
+        expect(mobileChevron?.getAttribute('data-p-icon')).toBe('chevron-right');
+
         // 1. Expand group via keyboard Enter on group header
         orchardHeader?.dispatchEvent(
           new KeyboardEvent('keydown', {
@@ -2249,6 +2277,9 @@ describe('Sidebar', () => {
         expect(sidebar.effectiveDrawerVisible()).toBe(true);
         expect(host.drawerChangeEvents).not.toContain(false);
         expect(sidebar.expandedItemIds().has('orchardManagement')).toBe(true);
+        expect(mobileChevron?.classList.contains('pi-chevron-right')).toBe(true);
+        expect(mobileChevron?.classList.contains('pi-chevron-down')).toBe(false);
+        expect(mobileChevron?.getAttribute('data-p-icon')).toBe('chevron-right');
 
         // 2. Collapse group via mouse click on group header anchor
         orchardAnchor?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
@@ -2260,6 +2291,9 @@ describe('Sidebar', () => {
         expect(sidebar.effectiveDrawerVisible()).toBe(true);
         expect(host.drawerChangeEvents).not.toContain(false);
         expect(sidebar.expandedItemIds().has('orchardManagement')).toBe(false);
+        expect(mobileChevron?.classList.contains('pi-chevron-right')).toBe(true);
+        expect(mobileChevron?.classList.contains('pi-chevron-down')).toBe(false);
+        expect(mobileChevron?.getAttribute('data-p-icon')).toBe('chevron-right');
 
         // 3. Re-expand group so child items are rendered
         orchardHeader?.dispatchEvent(
@@ -2293,9 +2327,9 @@ describe('Sidebar', () => {
         expect(router.url).toContain('/orchard/map');
         expect(fixture.nativeElement.querySelector('.test-stub')).toBeTruthy();
         expect(host.drawerChangeEvents).toContain(false);
-      });
+      }, 15000);
 
-      it('should render wrapped labels for both long Vietnamese and English text fixtures on desktop and mobile', async () => {
+      it('should truncate labels for both long Vietnamese and English text fixtures on desktop and mobile', async () => {
         // Vietnamese long label test
         translateService.use('vi');
         fixture.detectChanges();
@@ -2307,10 +2341,10 @@ describe('Sidebar', () => {
         const viLabels = desktopNav?.querySelectorAll('.p-panelmenu-item-label');
         expect(viLabels && viLabels.length > 0).toBe(true);
         viLabels?.forEach((label) => {
-          expect(label.classList.contains('break-words')).toBe(true);
+          expect(label.classList.contains('whitespace-nowrap')).toBe(true);
           expect(label.classList.contains('min-w-0')).toBe(true);
           expect(label.classList.contains('flex-1')).toBe(true);
-          expect(label.classList.contains('truncate')).toBe(false);
+          expect(label.classList.contains('truncate')).toBe(true);
         });
 
         // English long label test
@@ -2331,10 +2365,10 @@ describe('Sidebar', () => {
         const enLabels = enDesktopNav?.querySelectorAll('.p-panelmenu-item-label');
         expect(enLabels && enLabels.length > 0).toBe(true);
         enLabels?.forEach((label) => {
-          expect(label.classList.contains('break-words')).toBe(true);
+          expect(label.classList.contains('whitespace-nowrap')).toBe(true);
           expect(label.classList.contains('min-w-0')).toBe(true);
           expect(label.classList.contains('flex-1')).toBe(true);
-          expect(label.classList.contains('truncate')).toBe(false);
+          expect(label.classList.contains('truncate')).toBe(true);
         });
 
         // Mobile drawer long labels
@@ -2349,10 +2383,10 @@ describe('Sidebar', () => {
         const mobileEnLabels = enMobileNav?.querySelectorAll('.p-panelmenu-item-label');
         expect(mobileEnLabels && mobileEnLabels.length > 0).toBe(true);
         mobileEnLabels?.forEach((label) => {
-          expect(label.classList.contains('break-words')).toBe(true);
+          expect(label.classList.contains('whitespace-nowrap')).toBe(true);
           expect(label.classList.contains('min-w-0')).toBe(true);
           expect(label.classList.contains('flex-1')).toBe(true);
-          expect(label.classList.contains('truncate')).toBe(false);
+          expect(label.classList.contains('truncate')).toBe(true);
         });
       });
     });

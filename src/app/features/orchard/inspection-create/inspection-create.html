@@ -153,22 +153,34 @@
                 <app-form-label for="inspection-create-zone" [required]="true">
                   {{ 'Zone' | translate }}
                 </app-form-label>
-                <p-select
-                  inputId="inspection-create-zone"
-                  formControlName="targetZoneId"
-                  [options]="zoneOptions()"
-                  optionLabel="label"
-                  optionValue="id"
-                  [filter]="true"
-                  filterBy="label"
-                  [loading]="service.zones().loading"
-                  appendTo="body"
-                  [placeholder]="'Select a zone' | translate"
-                  [emptyMessage]="'No zones found.' | translate"
-                  [invalid]="!!getFieldErrorKey('targetZoneId')"
-                  class="w-full"
-                  (onChange)="onZoneChange($event.value)"
-                />
+                <div class="flex items-stretch gap-1.5">
+                  <div class="flex-1 min-w-0">
+                    <p-select
+                      inputId="inspection-create-zone"
+                      formControlName="targetZoneId"
+                      [options]="zoneOptions()"
+                      optionLabel="label"
+                      optionValue="id"
+                      [filter]="true"
+                      filterBy="label"
+                      [loading]="service.zones().loading"
+                      appendTo="body"
+                      [placeholder]="'Select a zone' | translate"
+                      [emptyMessage]="'No zones found.' | translate"
+                      [invalid]="!!getFieldErrorKey('targetZoneId')"
+                      class="w-full"
+                      (onChange)="onZoneChange($event.value)"
+                    />
+                  </div>
+                  <app-zone-map-picker
+                    [options]="zoneOptions()"
+                    [selectedZoneId]="selectedZoneId()"
+                    [allowClear]="false"
+                    [disabled]="service.zones().loading"
+                    triggerTestId="inspection-create-zone-map-btn"
+                    (zoneSelected)="onZonePickedFromMap($event)"
+                  />
+                </div>
                 @if (getFieldErrorKey('targetZoneId'); as zoneErr) {
                   <p-message severity="error" variant="simple" size="small">
                     {{ zoneErr | translate }}
@@ -183,21 +195,33 @@
                   <app-form-label for="inspection-create-row-zone" [required]="true">
                     {{ 'Zone' | translate }}
                   </app-form-label>
-                  <p-select
-                    inputId="inspection-create-row-zone"
-                    formControlName="targetZoneId"
-                    [options]="zoneOptions()"
-                    optionLabel="label"
-                    optionValue="id"
-                    [filter]="true"
-                    filterBy="label"
-                    [loading]="service.zones().loading"
-                    appendTo="body"
-                    [placeholder]="'Select a zone to load rows' | translate"
-                    [invalid]="!!getFieldErrorKey('targetZoneId')"
-                    class="w-full"
-                    (onChange)="onZoneChange($event.value)"
-                  />
+                  <div class="flex items-stretch gap-1.5">
+                    <div class="flex-1 min-w-0">
+                      <p-select
+                        inputId="inspection-create-row-zone"
+                        formControlName="targetZoneId"
+                        [options]="zoneOptions()"
+                        optionLabel="label"
+                        optionValue="id"
+                        [filter]="true"
+                        filterBy="label"
+                        [loading]="service.zones().loading"
+                        appendTo="body"
+                        [placeholder]="'Select a zone to load rows' | translate"
+                        [invalid]="!!getFieldErrorKey('targetZoneId')"
+                        class="w-full"
+                        (onChange)="onZoneChange($event.value)"
+                      />
+                    </div>
+                    <app-zone-map-picker
+                      [options]="zoneOptions()"
+                      [selectedZoneId]="selectedZoneId()"
+                      [allowClear]="false"
+                      [disabled]="service.zones().loading"
+                      triggerTestId="inspection-create-row-zone-map-btn"
+                      (zoneSelected)="onZonePickedFromMap($event)"
+                    />
+                  </div>
                   @if (getFieldErrorKey('targetZoneId'); as zoneErr) {
                     <p-message severity="error" variant="simple" size="small">
                       {{ zoneErr | translate }}
@@ -263,20 +287,32 @@
                     <app-form-label for="inspection-create-plant-zone">
                       {{ 'Filter by zone' | translate }}
                     </app-form-label>
-                    <p-select
-                      inputId="inspection-create-plant-zone"
-                      formControlName="targetZoneId"
-                      [options]="zoneOptions()"
-                      optionLabel="label"
-                      optionValue="id"
-                      [filter]="true"
-                      filterBy="label"
-                      [showClear]="true"
-                      appendTo="body"
-                      [placeholder]="'All zones' | translate"
-                      class="w-full"
-                      (onChange)="onZoneChange($event.value)"
-                    />
+                    <div class="flex items-stretch gap-1.5">
+                      <div class="flex-1 min-w-0">
+                        <p-select
+                          inputId="inspection-create-plant-zone"
+                          formControlName="targetZoneId"
+                          [options]="zoneOptions()"
+                          optionLabel="label"
+                          optionValue="id"
+                          [filter]="true"
+                          filterBy="label"
+                          [showClear]="true"
+                          appendTo="body"
+                          [placeholder]="'All zones' | translate"
+                          class="w-full"
+                          (onChange)="onZoneChange($event.value)"
+                        />
+                      </div>
+                      <app-zone-map-picker
+                        [options]="zoneOptions()"
+                        [selectedZoneId]="selectedZoneId()"
+                        [allowClear]="true"
+                        [disabled]="service.zones().loading"
+                        triggerTestId="inspection-create-plant-zone-map-btn"
+                        (zoneSelected)="onZonePickedFromMap($event)"
+                      />
+                    </div>
                   </div>
 
                   <div class="flex flex-col gap-1">
@@ -363,7 +399,7 @@
                     optionLabel="label"
                     optionValue="id"
                     [filter]="true"
-                    filterBy="label,varietyName,rowCode,zoneCode"
+                    filterBy="label,varietyName,rowName,zoneName"
                     [loading]="plantsLoading()"
                     appendTo="body"
                     [placeholder]="'Select an active plant' | translate"

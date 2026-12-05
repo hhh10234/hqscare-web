@@ -12,6 +12,7 @@ import { LoginCommand } from '@api/models/login-command';
 import { extractProblemDetails, parseRetryAfterHeader } from '@core/http/utils/http-error.util';
 import { LanguageService } from '@core/i18n/language.service';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { EXPLICIT_LOGOUT_NAVIGATION } from '@core/routing/utils/logout-navigation.util';
 import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import {
@@ -104,6 +105,17 @@ export class AuthService implements OnDestroy {
 
   private readonly _expiresAt = signal<number | null>(null);
   readonly expiresAt = this._expiresAt.asReadonly();
+
+  readonly mustChangePassword = this.tokenStorage.mustChangePassword;
+
+  /**
+   * Updates the temporary-password change requirement state for the active session.
+   *
+   * @param required - True when the user must change their temporary password first.
+   */
+  setMustChangePassword(required: boolean): void {
+    this.tokenStorage.setMustChangePassword(required);
+  }
 
   readonly isAuthenticated = computed(() => this._sessionState() === 'authenticated');
   readonly isChecking = computed(() => this._sessionState() === 'checking');
@@ -921,6 +933,7 @@ export class AuthService implements OnDestroy {
       const expMs = new Date(dto.expiresAt).getTime();
       this._expiresAt.set(expMs);
       this._currentRole.set(dto.role);
+      this.tokenStorage.setMustChangePassword(Boolean(dto.mustChangePassword));
       this._sessionState.set('authenticated');
       this.scheduleProactiveRefresh(expMs);
 
@@ -1108,6 +1121,7 @@ export class AuthService implements OnDestroy {
         this.tokenStorage.setAccessToken(dto.accessToken);
         this._expiresAt.set(expMs);
         this._currentRole.set(dto.role);
+        this.tokenStorage.setMustChangePassword(Boolean(dto.mustChangePassword));
         this._sessionState.set('authenticated');
         this.scheduleProactiveRefresh(expMs);
       });
@@ -1483,7 +1497,7 @@ export class AuthService implements OnDestroy {
     this._currentRole.set(null);
     this._expiresAt.set(null);
     this._sessionState.set('anonymous');
-    this.navigateToLoginUnlessWorkerPortal();
+    this.navigateToLoginUnlessWorkerPortal(explicitTargetEpoch === undefined);
 
     let snapshotRefreshToken: string | null = null;
     let proceedToHttp = false;
@@ -1649,8 +1663,10 @@ export class AuthService implements OnDestroy {
 
   /**
    * Navigates to the owner login page unless the current router URL or browser pathname is within the public Worker Portal.
+   *
+   * @param explicitLogout - True when triggered by an explicit local `logout()` without a target epoch.
    */
-  private navigateToLoginUnlessWorkerPortal(): void {
+  private navigateToLoginUnlessWorkerPortal(explicitLogout = false): void {
     const workerPath = ROUTES_REGISTRY.workerPortal.router;
     const routerUrl = typeof this.router.url === 'string' ? this.router.url : '';
     const routerPath = routerUrl.split(/[?#]/)[0];
@@ -1661,6 +1677,12 @@ export class AuthService implements OnDestroy {
       browserPath === workerPath ||
       browserPath.startsWith(`${workerPath}/`)
     ) {
+      return;
+    }
+    if (explicitLogout) {
+      void this.router.navigate([ROUTES_REGISTRY.login.router], {
+        info: EXPLICIT_LOGOUT_NAVIGATION,
+      });
       return;
     }
     void this.router.navigate([ROUTES_REGISTRY.login.router]);

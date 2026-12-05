@@ -40,6 +40,23 @@
       ><p-button [label]="'Retry' | translate" (onClick)="load()" />
     }
     @if (campaign(); as current) {
+      <div class="flex flex-col items-start gap-3">
+        <p-button
+          icon="pi pi-download"
+          [label]="'Export CSV' | translate"
+          [loading]="exporting()"
+          [disabled]="loading() || exporting()"
+          (onClick)="exportCsv()"
+        />
+        @if (exportFailure(); as error) {
+          <p-message severity="error"
+            >{{ error.key | translate }}
+            @if (error.traceId) {
+              {{ 'Reference: {{traceId}}' | translate: { traceId: error.traceId } }}
+            }
+          </p-message>
+        }
+      </div>
       <div
         class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900"
       >
@@ -49,9 +66,6 @@
             <p-tag [value]="statuses[current.effectiveStatus] | translate" /><span
               >{{ 'Registration deadline' | translate }}:
               {{ current.registrationDeadline | date: 'dd/MM/yyyy' }}</span
-            ><span
-              >{{ 'Server business date' | translate }}:
-              {{ current.serverBusinessDate | date: 'dd/MM/yyyy' }}</span
             >
           </div>
         </div>

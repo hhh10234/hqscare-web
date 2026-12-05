@@ -8,6 +8,7 @@ import {
   RouterStateSnapshot,
 } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
+import { isExplicitLogoutNavigation } from '@core/routing/utils/logout-navigation.util';
 import {
   CanonicalVertex,
   FarPlantPosition,
@@ -16,6 +17,7 @@ import {
   isLineStringCoordinates,
 } from '../models/orchard-geo.model';
 import { calculateLineStringLengthMeters } from '../utils/orchard-geo.util';
+import { resolveOrchardSaveErrorKey } from '../utils/orchard-error.util';
 import type { RowUnknownObservation, RowConflictObservation } from './orchard-row.coordinator';
 
 export type {
@@ -26,7 +28,7 @@ export type {
   RowUnknownObservation,
   RowConflictObservation,
 };
-export { isLineStringCoordinates, calculateLineStringLengthMeters };
+export { isLineStringCoordinates, calculateLineStringLengthMeters, resolveOrchardSaveErrorKey };
 
 /**
  * Request payload describing target parameters for a workspace transition.
@@ -135,6 +137,9 @@ export const workspaceCanDeactivateGuard = async (
       return true;
     }
   }
+  if (isExplicitLogoutNavigation(router, nextState, inject(AuthService).sessionState())) {
+    return true;
+  }
   const currentNav = router.getCurrentNavigation();
   const navId = currentNav?.id;
   const gate = inject(WorkspaceTransitionGate);
@@ -175,7 +180,7 @@ export const workspaceQueryTransitionGuard: CanActivateFn = async (route, state)
 
   const queryParams = route.queryParams;
   const rawMode = queryParams['mode'];
-  const validModes = new Set(['boundary', 'zones', 'rows']);
+  const validModes = new Set(['boundary', 'zones', 'rows', 'positions']);
 
   let canonicalMode: string | null = null;
   if (typeof rawMode === 'string' && validModes.has(rawMode)) {

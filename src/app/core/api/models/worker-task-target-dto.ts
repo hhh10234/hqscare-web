@@ -3,7 +3,7 @@
 
 export interface WorkerTaskTargetDto {
   plantCode: (string | null);
-  rowCode: (string | null);
+  rowName: (string | null);
   scope: string;
   targetPlantId: (string | null);
   targetRowId: (string | null);

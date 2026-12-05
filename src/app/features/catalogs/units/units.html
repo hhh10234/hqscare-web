@@ -121,6 +121,7 @@
       />
     }
     @if (selected(); as current) {
+      <p>{{ 'Code' | translate }}: {{ current.code }}</p>
       <p>{{ 'Status' | translate }}: {{ current.status | translate }}</p>
     }
     @if (latest(); as value) {
@@ -148,12 +149,7 @@
             pInputText
             [id]="'edit-' + field.key"
             [formControlName]="field.key"
-            [readonly]="
-              saving() ||
-              detailLoading() ||
-              mode() === 'view' ||
-              (field.key === 'code' && mode() !== 'create')
-            "
+            [readonly]="saving() || detailLoading() || mode() === 'view'"
             [invalid]="!!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]"
             [attr.aria-invalid]="
               !!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]

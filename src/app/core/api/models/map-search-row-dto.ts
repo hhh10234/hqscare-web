@@ -5,8 +5,7 @@ import { GeoJsonLineStringDto } from '../models/geo-json-line-string-dto';
 export interface MapSearchRowDto {
   id: string;
   line: GeoJsonLineStringDto;
-  rowCode: string;
   rowName: string;
-  zoneCode: string;
   zoneId: string;
+  zoneName: string;
 }

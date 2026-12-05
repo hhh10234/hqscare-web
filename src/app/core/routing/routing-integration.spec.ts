@@ -26,11 +26,32 @@ import { routes as appRoutes } from '@app/app.routes';
 import { AppTitleStrategy } from '../i18n/app-title-strategy';
 import { LanguageService } from '../i18n/language.service';
 import { authGuard } from './auth.guard';
+import { dirtyNavigationGuard } from './dirty-navigation.guard';
+import { EXPLICIT_LOGOUT_NAVIGATION } from './utils/logout-navigation.util';
 
 @Component({
   template: '<div class="test-protected">Protected Content</div>',
 })
 class TestProtectedComponent {}
+
+@Component({ template: '<p>Unsaved form</p>' })
+class TestDirtyComponent {
+  /**
+   * Reports the draft's dirty state to the deactivation guard.
+   * @returns {boolean} Whether the fixture has unsaved changes.
+   */
+  hasUnsavedChanges(): boolean {
+    return true;
+  }
+
+  /**
+   * Rejects ordinary navigation to retain the draft.
+   * @returns {boolean} Whether the draft can be discarded.
+   */
+  confirmDiscardChanges(): boolean {
+    return false;
+  }
+}
 
 interface FsModule {
   readFileSync: (path: string, encoding: string) => string;
@@ -74,6 +95,13 @@ describe('Routing Integration & Layout Shell Separation', () => {
       canActivate: [authGuard],
       data: { routeItem: { protected: true, path: 'test-protected', title: 'Protected' } },
     },
+    {
+      path: 'test-dirty',
+      component: TestDirtyComponent,
+      canActivate: [authGuard],
+      canDeactivate: [dirtyNavigationGuard],
+      data: { routeItem: { protected: true, path: 'test-dirty', title: 'Draft' } },
+    },
     ...(wildcardIndex !== -1 ? appRoutes.slice(wildcardIndex) : []),
   ];
 
@@ -98,7 +126,6 @@ describe('Routing Integration & Layout Shell Separation', () => {
   }
 
   beforeAll(async () => {
-    await import('@features/demo/demo');
     await import('@features/auth/login/login');
     await import('../../layout/app-layout');
   });
@@ -186,6 +213,48 @@ describe('Routing Integration & Layout Shell Separation', () => {
     httpTesting.verify();
     TestBed.resetTestingModule();
   });
+
+  it.each(['OrchardOwner', 'CooperativeRepresentative'])(
+    'protects ordinary navigation and exits a dirty form on explicit logout for %s',
+    async (role) => {
+      const fixture = TestBed.createComponent(App);
+      const router = TestBed.inject(Router);
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.currentRole.set(role);
+      authServiceMock.role.set(role);
+      const confirmDiscard = vi.spyOn(TestDirtyComponent.prototype, 'confirmDiscardChanges');
+      confirmDiscard.mockClear();
+      fixture.detectChanges();
+      expect(await router.navigateByUrl('/test-dirty')).toBe(true);
+
+      expect(await router.navigateByUrl('/home')).toBe(false);
+      expect(confirmDiscard).toHaveBeenCalledTimes(1);
+      expect(await router.navigateByUrl('/auth/login', { info: EXPLICIT_LOGOUT_NAVIGATION })).toBe(
+        false,
+      );
+      expect(confirmDiscard).toHaveBeenCalledTimes(2);
+
+      authServiceMock.sessionState.set('anonymous');
+      authServiceMock.currentRole.set(null);
+      authServiceMock.role.set(null);
+      expect(await router.navigateByUrl('/auth/login')).toBe(false);
+      expect(confirmDiscard).toHaveBeenCalledTimes(3);
+      expect(
+        await router.navigateByUrl('/auth/login?returnUrl=%2Fhome', {
+          info: EXPLICIT_LOGOUT_NAVIGATION,
+        }),
+      ).toBe(false);
+      expect(confirmDiscard).toHaveBeenCalledTimes(4);
+
+      expect(await router.navigateByUrl('/auth/login', { info: EXPLICIT_LOGOUT_NAVIGATION })).toBe(
+        true,
+      );
+      expect(confirmDiscard).toHaveBeenCalledTimes(4);
+      expect(router.url).toBe('/auth/login');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('app-login form')).not.toBeNull();
+    },
+  );
 
   it('should redirect anonymous root "/" navigation to "/auth/login", unmount AppLayout, render Login directly under router-outlet, and maintain singleton p-toast', async () => {
     const fixture = TestBed.createComponent(App);
@@ -287,7 +356,7 @@ describe('Routing Integration & Layout Shell Separation', () => {
     expect(toastMessage?.textContent).toContain('Thông báo auth');
   });
 
-  it('should remount AppLayout seamlessly on transition from "/auth/login" to "/demo" with single global toast preserved', async () => {
+  it('should remount AppLayout seamlessly on transition from "/auth/login" to "/home" with single global toast preserved', async () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
 
@@ -301,8 +370,8 @@ describe('Routing Integration & Layout Shell Separation', () => {
     expect(fixture.nativeElement.querySelector('app-layout')).toBeNull();
     expect(fixture.nativeElement.querySelector('app-login')).toBeTruthy();
 
-    // 2. Transition to /demo (shell layout page)
-    await router.navigateByUrl('/demo');
+    // 2. Transition to /home (shell layout page)
+    await router.navigateByUrl('/home');
     fixture.detectChanges();
     flushPendingTranslations();
     fixture.detectChanges();
@@ -314,7 +383,7 @@ describe('Routing Integration & Layout Shell Separation', () => {
     expect(fixture.nativeElement.querySelector('app-login')).toBeNull();
 
     const mainContent = fixture.nativeElement.querySelector('main.layout-content');
-    expect(mainContent?.querySelector('app-demo')).toBeTruthy();
+    expect(mainContent?.querySelector('app-landing')).toBeTruthy();
 
     // 4. Exactly one p-toast remains in the entire DOM
     const toasts = fixture.nativeElement.querySelectorAll('p-toast');
@@ -336,16 +405,7 @@ describe('Routing Integration & Layout Shell Separation', () => {
     // Home title matches brand
     expect(titleService.getTitle()).toBe('Trang chủ - HQSCare');
 
-    // 2. Layout route: Demo
-    await router.navigateByUrl('/demo');
-    fixture.detectChanges();
-    await fixture.whenStable();
-    flushPendingTranslations();
-    fixture.detectChanges();
-
-    expect(titleService.getTitle()).toBe('Trang mẫu - HQSCare');
-
-    // 3. Non-layout auth route: Login (addresses R3)
+    // 2. Non-layout auth route: Login (addresses R3)
     await router.navigateByUrl('/auth/login');
     fixture.detectChanges();
     await fixture.whenStable();
@@ -418,11 +478,11 @@ describe('Routing Integration & Layout Shell Separation', () => {
     const router = TestBed.inject(Router);
 
     // Establish a non-root starting page so that redirection to '/home' can be definitively proved
-    await router.navigateByUrl('/demo');
+    await router.navigateByUrl('/404');
     fixture.detectChanges();
     await fixture.whenStable();
     flushPendingTranslations();
-    expect(router.url).toBe('/demo');
+    expect(router.url).toBe('/404');
 
     authServiceMock.sessionState.set('checking');
     resetBootstrapDeferred();
@@ -441,7 +501,7 @@ describe('Routing Integration & Layout Shell Separation', () => {
     expect(authServiceMock.bootstrap).toHaveBeenCalled();
     expect(navigationFinished).toBe(false);
     expect(router.getCurrentNavigation()?.extractedUrl.toString()).toBe('/auth/login');
-    expect(router.url).toBe('/demo');
+    expect(router.url).toBe('/404');
     expect(fixture.nativeElement.querySelector('app-login')).toBeNull();
 
     // Settle to authenticated

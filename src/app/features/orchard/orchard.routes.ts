@@ -1,17 +1,116 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { CanActivateFn, RedirectCommand, Router, Routes } from '@angular/router';
+import { AuthService } from '@core/auth/auth.service';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { dirtyNavigationGuard } from '@core/routing/dirty-navigation.guard';
 import { routeFor } from '@core/routing/route-for';
+import { isValidUuid } from '@core/routing/utils/route-param.util';
+import { hasRole } from '@core/routing/utils/role.util';
+import { OrchardMapDeepLinkService } from './services/orchard-map-deep-link.service';
 import {
   WorkspaceTransitionGate,
   workspaceCanDeactivateGuard,
   workspaceQueryTransitionGuard,
 } from './workspace/workspace-transition.gate';
 
+/**
+ * Compatibility redirect guard for `/orchard/plants/register`.
+ * Enforces role/authentication before validating optional UUID query params (`zoneId`, `rowId`,
+ * `positionId`), staging ephemeral in-memory deep-link intent, and redirecting to
+ * `/orchard/map?mode=positions` without keeping IDs in the URL.
+ *
+ * @param {import('@angular/router').ActivatedRouteSnapshot} route - Activated route snapshot.
+ * @returns {Promise<boolean | RedirectCommand>} `RedirectCommand` for authorized `OrchardOwner`, or `false` while `authGuard` redirects.
+ */
+export const plantRegisterRedirectGuard: CanActivateFn = async (route) => {
+  const authService = inject(AuthService);
+  const router = inject(Router);
+  const deepLink = inject(OrchardMapDeepLinkService);
+
+  if (authService.sessionState() === 'checking') {
+    await authService.bootstrap();
+  }
+  const role = authService.role?.() ?? authService.currentRole?.();
+  if (authService.sessionState() !== 'authenticated' || !hasRole(role, route.data['roles'])) {
+    return false;
+  }
+
+  const rawZone = route.queryParamMap.get('zoneId');
+  const rawRow = route.queryParamMap.get('rowId');
+  const rawPos = route.queryParamMap.get('positionId');
+
+  deepLink.setIntent({
+    subView: 'register',
+    zoneId: isValidUuid(rawZone) ? rawZone.trim() : null,
+    rowId: isValidUuid(rawRow) ? rawRow.trim() : null,
+    positionId: isValidUuid(rawPos) ? rawPos.trim() : null,
+  });
+
+  return new RedirectCommand(
+    router.createUrlTree([ROUTES_REGISTRY.orchardMap.router], {
+      queryParams: { mode: 'positions' },
+    }),
+    { replaceUrl: true },
+  );
+};
+
+/**
+ * Compatibility redirect guard for `/orchard/plants/positions/:positionId`.
+ * Enforces role/authentication before validating `:positionId` via `isValidUuid`, staging
+ * ephemeral in-memory history intent, and redirecting to `/orchard/map?mode=positions`.
+ *
+ * @param {import('@angular/router').ActivatedRouteSnapshot} route - Activated route snapshot.
+ * @returns {Promise<boolean | RedirectCommand>} `RedirectCommand` for authorized `OrchardOwner`, or `false` while `authGuard` redirects.
+ */
+export const plantPositionRedirectGuard: CanActivateFn = async (route) => {
+  const authService = inject(AuthService);
+  const router = inject(Router);
+  const deepLink = inject(OrchardMapDeepLinkService);
+
+  if (authService.sessionState() === 'checking') {
+    await authService.bootstrap();
+  }
+  const role = authService.role?.() ?? authService.currentRole?.();
+  if (authService.sessionState() !== 'authenticated' || !hasRole(role, route.data['roles'])) {
+    return false;
+  }
+
+  const rawPosId = route.paramMap.get('positionId');
+  if (rawPosId && isValidUuid(rawPosId)) {
+    deepLink.setIntent({
+      subView: 'history',
+      positionId: rawPosId.trim(),
+    });
+  } else {
+    deepLink.setIntent({
+      subView: 'history',
+      positionId: null,
+      invalidPositionId: true,
+    });
+  }
+
+  return new RedirectCommand(
+    router.createUrlTree([ROUTES_REGISTRY.orchardMap.router], {
+      queryParams: { mode: 'positions' },
+    }),
+    { replaceUrl: true },
+  );
+};
+
 const baseRoute = routeFor(ROUTES_REGISTRY.orchardMap, {
   loadComponent: () =>
     import('./workspace/orchard-map-workspace').then((m) => m.OrchardMapWorkspaceComponent),
   canDeactivate: [workspaceCanDeactivateGuard],
+});
+
+const legacyPlantRegisterRoute = routeFor(ROUTES_REGISTRY.orchardPlantRegister, {
+  loadComponent: () =>
+    import('./workspace/orchard-map-workspace').then((m) => m.OrchardMapWorkspaceComponent),
+});
+
+const legacyPlantPositionHistoryRoute = routeFor(ROUTES_REGISTRY.orchardPlantPositionHistory, {
+  loadComponent: () =>
+    import('./workspace/orchard-map-workspace').then((m) => m.OrchardMapWorkspaceComponent),
 });
 
 /**
@@ -128,15 +227,17 @@ export const ORCHARD_ROUTES: Routes = [
   routeFor(ROUTES_REGISTRY.orchardPlants, {
     loadComponent: () => import('./plant-workspace/plant-workspace').then((m) => m.PlantWorkspace),
   }),
-  routeFor(ROUTES_REGISTRY.orchardPlantRegister, {
-    loadComponent: () => import('./plant-register/plant-register').then((m) => m.PlantRegister),
-    canDeactivate: [dirtyNavigationGuard],
-  }),
-  routeFor(ROUTES_REGISTRY.orchardPlantPositionHistory, {
-    loadComponent: () =>
-      import('./plant-position-history/plant-position-history').then((m) => m.PlantPositionHistory),
-    canDeactivate: [dirtyNavigationGuard],
-  }),
+  {
+    ...legacyPlantRegisterRoute,
+    canActivate: [...(legacyPlantRegisterRoute.canActivate ?? []), plantRegisterRedirectGuard],
+  },
+  {
+    ...legacyPlantPositionHistoryRoute,
+    canActivate: [
+      ...(legacyPlantPositionHistoryRoute.canActivate ?? []),
+      plantPositionRedirectGuard,
+    ],
+  },
   routeFor(ROUTES_REGISTRY.orchardPlantDetail, {
     loadComponent: () => import('./plant-detail/plant-detail').then((m) => m.PlantDetail),
     canDeactivate: [dirtyNavigationGuard],

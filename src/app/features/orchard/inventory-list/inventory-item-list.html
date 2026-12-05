@@ -235,6 +235,8 @@
                   [rounded]="true"
                   [ariaLabel]="'View details' | translate"
                   [pTooltip]="'View details' | translate"
+                  tooltipPosition="top"
+                  appendTo="body"
                   (onClick)="openDetail(row)"
                 />
                 @if (row.status === 'Active') {
@@ -244,6 +246,8 @@
                     [rounded]="true"
                     [ariaLabel]="'Edit' | translate"
                     [pTooltip]="'Edit' | translate"
+                    tooltipPosition="top"
+                    appendTo="body"
                     (onClick)="openEdit(row)"
                   />
                 }

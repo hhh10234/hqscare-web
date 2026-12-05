@@ -130,13 +130,11 @@ describe('i18n Parity (vi.json vs en.json)', () => {
       'Vietnamese',
       'English',
       'Home',
-      'Demo',
       'Login',
       'Logout',
       '403 - Forbidden',
       '404 - Not Found',
       'Welcome to {{brand}}',
-      'View Demo',
       '404 - Page Not Found',
       'The requested page does not exist or has been moved.',
       'Back to Home',
@@ -280,6 +278,53 @@ describe('i18n Parity (vi.json vs en.json)', () => {
     };
 
     for (const [key, expectedValue] of Object.entries(recordTypeTranslations)) {
+      expect(viContent[key]).toBe(expectedValue);
+    }
+  });
+
+  it('should contain all required keys with exact Vietnamese values for Orchard Map Positions error & label batch in vi.json', () => {
+    const viContent = parseJson(fs.readFileSync(viPath, 'utf8'));
+
+    const positionsTranslations: Record<string, string> = {
+      'Planting row length cannot accommodate more positions.':
+        'Chiều dài luống cây không đủ để thêm vị trí mới.',
+      'Generate New': 'Sinh mới toàn bộ',
+      'Append Positions': 'Thêm nối tiếp',
+      'Planting Row': 'Luống cây',
+      'Reload the record before saving again.': 'Vui lòng tải lại bản ghi mới nhất trước khi lưu.',
+      'Session discarded': 'Phiên làm việc đã thay đổi.',
+      'Planting row': 'Luống cây',
+      'All planting rows': 'Tất cả luống cây',
+      'No planting rows found.': 'Không tìm thấy luống cây nào.',
+      'Unable to load planting rows for the selected zone.':
+        'Không thể tải danh sách luống cây của phân vùng đã chọn.',
+      'All empty positions in row': 'Tất cả vị trí trống trong luống',
+      'All empty in row': 'Tất cả vị trí trống trong luống',
+      'Cannot regenerate positions for a row that already has plants.':
+        'Không thể tạo lại toàn bộ vị trí cho luống cây đã có cây trồng.',
+      'Appending positions requires existing positions on the planting row.':
+        'Chế độ thêm nối tiếp yêu cầu luống cây phải đã có các vị trí hiện hữu.',
+      'Enter row name': 'Nhập tên luống (ví dụ: Luống 01)',
+      'Total Positions': 'Tổng vị trí',
+      'Close replace form': 'Đóng biểu mẫu thay thế',
+      'Far Plant Position (> 2.0m)': 'Cây xa luống (> 2.0m)',
+      'Orchard has no plant positions yet, please configure plant positions first':
+        'Vườn chưa có vị trí cây, hãy cấu hình vị trí cây trước',
+      'Relocate Position': 'Di dời vị trí',
+      'Drag the magenta marker along the row, click any point on the row, or slide the distance control below.':
+        'Kéo điểm hồng dọc theo luống, bấm vào vị trí trên luống hoặc kéo thanh khoảng cách bên dưới.',
+      'Snap to planting row line': 'Bám theo đường luống',
+      'Distance along row': 'Khoảng cách dọc luống',
+      'Offset from row': 'Độ lệch khỏi luống',
+      'Snap onto row': 'Đưa về đường luống',
+      'This position is more than 2.0m from the planting row line.':
+        'Vị trí này đang cách đường luống hơn 2.0m.',
+      'Select position to relocate': 'Chọn vị trí cần di dời',
+      'Selected Plant Position': 'Vị trí cây đang chọn',
+      'Relocating Plant Position': 'Vị trí cây đang di dời',
+    };
+
+    for (const [key, expectedValue] of Object.entries(positionsTranslations)) {
       expect(viContent[key]).toBe(expectedValue);
     }
   });

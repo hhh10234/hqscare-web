@@ -26,7 +26,6 @@ class DetailHarness extends OrchardDetail {
 }
 const row = {
   id: '11111111-1111-4111-8111-111111111111',
-  orchardCode: 'ORCH-1',
   orchardName: 'Name',
   address: 'Address',
   approximateArea: null,
@@ -52,7 +51,7 @@ describe('Orchard information and status', () => {
   it('loads detail, keeps code immutable and refreshes after an empty successful PUT', async () => {
     const view = TestBed.runInInjectionContext(() => new DetailHarness()).testing;
     await view.load();
-    expect(view.form.controls.orchardCode.disabled).toBe(true);
+    expect(view.form.contains('orchardCode')).toBe(false);
     view.form.controls.orchardName.setValue(' Updated ');
     await view.save();
     expect(service.update).toHaveBeenCalledWith({

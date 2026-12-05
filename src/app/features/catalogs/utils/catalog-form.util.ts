@@ -16,22 +16,57 @@ export function catalogText(max: number, required = false): ValidatorFn {
 }
 
 /**
- * Creates typed catalog controls without declaring duplicate API models.
+ * Creates the editable name and description controls shared by the catalog forms.
  * @param nameMax - Resource-specific name limit.
- * @param variety - Whether a parent fruit type is required for creation.
- * @returns {FormGroup} Catalog editor form.
+ * @returns The typed name and description controls.
  */
-export function catalogForm(nameMax: number, variety = false) {
-  return new FormGroup({
-    code: new FormControl('', { nonNullable: true, validators: catalogText(50, true) }),
+function catalogNameControls(nameMax: number) {
+  return {
     name: new FormControl('', { nonNullable: true, validators: catalogText(nameMax, true) }),
     description: new FormControl('', { nonNullable: true, validators: catalogText(500) }),
+  };
+}
+
+/**
+ * Creates the unit form with its required unit code.
+ * @param nameMax - Unit name limit.
+ * @returns The typed unit editor form.
+ */
+export function catalogForm(nameMax: number) {
+  return new FormGroup({
+    code: new FormControl('', { nonNullable: true, validators: catalogText(50, true) }),
+    ...catalogNameControls(nameMax),
+    fruitTypeId: new FormControl('', { nonNullable: true }),
+  });
+}
+
+/**
+ * Creates a fruit type editor with no catalog code control.
+ * @returns The typed fruit type editor form.
+ */
+export function fruitTypeForm() {
+  return new FormGroup(catalogNameControls(150));
+}
+
+/**
+ * Creates a unit editor with no catalog code input (units are created by name via `/api/units/by-name`).
+ * @returns The typed unit editor form.
+ */
+export function unitForm() {
+  return new FormGroup(catalogNameControls(100));
+}
+
+/**
+ * Creates a variety editor with a required parent fruit type ID.
+ * @returns The typed variety editor form.
+ */
+export function varietyForm() {
+  return new FormGroup({
+    ...catalogNameControls(150),
     fruitTypeId: new FormControl('', {
       nonNullable: true,
-      validators: variety
-        ? (control) =>
-            typeof control.value === 'string' && isRecordId(control.value) ? null : { uuid: true }
-        : [],
+      validators: (control) =>
+        typeof control.value === 'string' && isRecordId(control.value) ? null : { uuid: true },
     }),
   });
 }

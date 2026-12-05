@@ -1,12 +1,16 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { computed, effect, inject, Injectable, OnDestroy, signal } from '@angular/core';
 import { firstValueFrom, Subscription } from 'rxjs';
 import { Api } from '@api/api';
 import { orchardsConfigureBoundary } from '@api/fn/orchards/orchards-configure-boundary';
 import { orchardsGetBoundary } from '@api/fn/orchards/orchards-get-boundary';
+import { orchardsRelocateOrchard } from '@api/fn/orchards/orchards-relocate-orchard';
 import { BoundaryDto } from '@api/models/boundary-dto';
 import { ConfigureBoundaryRequest } from '@api/models/configure-boundary-request';
+import { PositionCoordinatesDto } from '@api/models/position-coordinates-dto';
+import { RelocateOrchardResponseDto } from '@api/models/relocate-orchard-response-dto';
 import { AuthService } from '@core/auth/auth.service';
+import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
 import { BoundaryDraft, PolygonCoordinates, SafeSaveState } from '../models/orchard-geo.model';
 import { parseOrchardError, resolveValidationErrorText } from '../utils/orchard-error.util';
 import { deepCloneCoordinates } from '../utils/orchard-geo.util';
@@ -354,6 +358,85 @@ export class OrchardBoundaryService implements OnDestroy {
         );
       }
 
+      throw err;
+    }
+  }
+
+  /**
+   * Relocates the orchard boundary along with all zones, rows, and positions to a new target center.
+   *
+   * @param {string} orchardId - Active member orchard UUID.
+   * @param {PositionCoordinatesDto} targetCenter - New WGS84 center coordinates.
+   * @param {string} boundaryRowVersion - Current orchard boundary concurrency token.
+   * @returns {Promise<RelocateOrchardResponseDto>} Relocation summary and captured pre-relocate snapshot ID.
+   */
+  async relocateOrchard(
+    orchardId: string,
+    targetCenter: PositionCoordinatesDto,
+    boundaryRowVersion: string,
+  ): Promise<RelocateOrchardResponseDto> {
+    if (this._saveState() === 'SAVING_LOCKED' || this._saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
+      throw new Error('Save operation is currently locked.');
+    }
+
+    const token = ++this.currentRequestToken;
+    const epochAtStart = this.authService.sessionEpoch();
+    this._currentOrchardId.set(orchardId);
+    this._saveState.set('SAVING_LOCKED');
+    this._saveError.set(null);
+    this._fieldErrors.set({});
+    this._unmappedErrors.set([]);
+    this._traceId.set(null);
+
+    try {
+      const response = await firstValueFrom(
+        orchardsRelocateOrchard(
+          this.http,
+          this.api.rootUrl,
+          {
+            orchardId,
+            body: {
+              targetCenter,
+              boundaryRowVersion,
+            },
+          },
+          new HttpContext().set(FEATURE_FORM_ERRORS, true),
+        ),
+      );
+
+      if (
+        token !== this.currentRequestToken ||
+        this._currentOrchardId() !== orchardId ||
+        epochAtStart !== this.authService.sessionEpoch() ||
+        this.authService.sessionState() !== 'authenticated' ||
+        this.authService.currentRole() !== 'OrchardOwner'
+      ) {
+        return response.body;
+      }
+
+      this._boundary.set({
+        orchardId: response.body.orchardId,
+        boundary: response.body.boundary,
+        rowVersion: response.body.boundaryRowVersion,
+      });
+      this._saveState.set('SAVE_SUCCESS');
+      return response.body;
+    } catch (err: unknown) {
+      if (
+        token !== this.currentRequestToken ||
+        this._currentOrchardId() !== orchardId ||
+        epochAtStart !== this.authService.sessionEpoch() ||
+        this.authService.sessionState() !== 'authenticated' ||
+        this.authService.currentRole() !== 'OrchardOwner'
+      ) {
+        throw err;
+      }
+
+      this._saveState.set('IDLE_PRISTINE');
+      const parsed = parseOrchardError(err);
+      if (parsed.isSessionDiscarded) {
+        this.resetState();
+      }
       throw err;
     }
   }

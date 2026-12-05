@@ -336,10 +336,8 @@ describe('care-task.util', () => {
   });
 
   it('maps row/plant lookups, merges retired inventory/selected plants, and builds mutation payloads', () => {
-    const rows = toPlantingRowLookupOptions([
-      { id: rowId, zoneId, rowCode: 'R01', rowName: 'Row 1' },
-    ]);
-    expect(rows[0]?.label).toBe('R01 · Row 1');
+    const rows = toPlantingRowLookupOptions([{ id: rowId, zoneId, rowName: 'Row 1' }]);
+    expect(rows[0]?.label).toBe('Row 1');
 
     const plantDto: MapSearchPlantDto = {
       id: plant1Id,
@@ -348,17 +346,16 @@ describe('care-task.util', () => {
       positionId: '99999999-9999-4999-8999-999999999999',
       positionCode: 12,
       varietyId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      varietyCode: 'RI6',
       varietyName: 'Ri6 Durian',
-      rowCode: 'R01',
-      zoneCode: 'Z1',
+      rowName: 'Row 1',
+      zoneName: 'Zone A',
       lifecycleStatus: 'Active',
       plantingDate: '2025-01-01',
       statusEffectiveDate: '2025-01-01',
       location: { type: 'Point', coordinates: [106, 10] },
     };
     const plantOpts = toPlantLookupOptions([plantDto]);
-    expect(plantOpts[0]?.label).toBe('#12 · Ri6 Durian (R01 / Z1)');
+    expect(plantOpts[0]?.label).toBe('#12 · Ri6 Durian (Row 1 / Zone A)');
 
     const mergedPlants = mergeSelectedPlantOptions([], plantOpts, zoneId);
     expect(mergedPlants).toHaveLength(1);

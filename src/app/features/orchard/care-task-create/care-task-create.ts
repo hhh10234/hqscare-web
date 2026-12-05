@@ -40,6 +40,7 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TextareaModule } from 'primeng/textarea';
 import { CareTaskPlannedResourcesEditor } from '../care-task-planned-resources-editor/care-task-planned-resources-editor';
+import { ZoneMapPicker } from '@shared/components/app-zone-map-picker/zone-map-picker';
 import {
   CARE_TASK_DATE_BOUNDS,
   CARE_TASK_EXECUTION_METHOD_OPTIONS,
@@ -113,6 +114,7 @@ function executionDateNotPastValidator(control: AbstractControl): ValidationErro
     SkeletonModule,
     AppFormLabelComponent,
     CareTaskPlannedResourcesEditor,
+    ZoneMapPicker,
   ],
   templateUrl: './care-task-create.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -223,6 +225,11 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
       [],
       () => `res-create-${++this.uidSeed}`,
     ),
+  });
+
+  /** Reactive target zone ID synced from `form.controls.targetZoneId` for companion map picker highlight. */
+  readonly selectedTargetZoneId = toSignal(this.form.controls.targetZoneId.valueChanges, {
+    initialValue: this.form.controls.targetZoneId.value,
   });
 
   /** Shallow mutable active crop season options for PrimeNG Select. */
@@ -596,6 +603,19 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
     if (scope === 'Plant') {
       void this.searchPlants();
     }
+  }
+
+  /**
+   * Updates `targetZoneId` when a zone is chosen or cleared via the visual map picker modal
+   * and triggers dependent row/plant lookup synchronization.
+   *
+   * @param zoneId - Selected zone UUID or null when cleared.
+   */
+  onZonePickedFromMap(zoneId: string | null): void {
+    this.form.controls.targetZoneId.setValue(zoneId);
+    this.form.controls.targetZoneId.markAsDirty();
+    this.form.controls.targetZoneId.markAsTouched();
+    void this.onTargetZoneChange(zoneId);
   }
 
   /**

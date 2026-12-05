@@ -108,6 +108,34 @@
             (click)="reloadZones()"
           ></button>
         </div>
+        @if (createObservation(); as observation) {
+          <div class="flex flex-col gap-2">
+            @for (record of observation.candidates; track record.id) {
+              @if (record.id; as id) {
+                <button
+                  pButton
+                  type="button"
+                  size="small"
+                  [disabled]="isReconciling()"
+                  (click)="observeCandidate(id)"
+                >
+                  {{ record.zoneName || ('Not available' | translate) }}
+                </button>
+              }
+            } @empty {
+              <span>{{
+                'No records returned. The save result is still unknown.' | translate
+              }}</span>
+            }
+
+            @if (observation.detail; as detail) {
+              <span
+                >{{ 'Observed Server Zone' | translate }}:
+                {{ detail.zoneName || ('Not available' | translate) }}</span
+              >
+            }
+          </div>
+        }
       </p-message>
     }
 
@@ -168,6 +196,7 @@
       <app-map-editor
         class="w-full flex-1 min-h-0 flex flex-col"
         [coordinates]="dialogCoordinates()"
+        [showsTotalVertexCount]="panelMode() === 'detail'"
         [backgroundCoordinates]="boundaryCoordinates()"
         [isConfigured]="isZoneConfigured()"
         [entityType]="'zone'"
@@ -177,7 +206,6 @@
         [isDataReady]="isDataReady()"
         [initialFitCoordinates]="selectedZoneCoordinates()"
         [readOnly]="!isEditingOrCreate() || isSaveLocked() || loadError()"
-        [showCoordinates]="isEditingOrCreate()"
         [hasActiveDraft]="isEditingOrCreate()"
         [title]="'Zone Map' | translate"
         (coordinatesChange)="onDialogCoordinatesChange($event)"
@@ -240,12 +268,6 @@
                 [ariaLabel]="'Zones Table' | translate"
                 [emptyMessage]="'No zones found' | translate"
               >
-                <ng-template appTableCell="zoneCode" [appTableCellType]="zones()" let-zone>
-                  <span class="font-mono font-semibold text-color">
-                    {{ zone.zoneCode }}
-                  </span>
-                </ng-template>
-
                 <ng-template appTableCell="zoneName" [appTableCellType]="zones()" let-zone>
                   <span class="text-color">{{ zone.zoneName }}</span>
                 </ng-template>
@@ -274,7 +296,11 @@
                       icon="pi pi-eye"
                       [disabled]="isSaveLocked() || actionLoadingZoneId() !== null"
                       (click)="openDetailDialog(zone)"
-                      [attr.aria-label]="('View' | translate) + ' ' + zone.zoneCode"
+                      [attr.aria-label]="
+                        ('View' | translate) +
+                        ' ' +
+                        (zone.zoneName || ('Not available' | translate))
+                      "
                     ></button>
 
                     <button
@@ -286,7 +312,11 @@
                       icon="pi pi-pencil"
                       [disabled]="isSaveLocked() || actionLoadingZoneId() !== null"
                       (click)="openEditDialog(zone)"
-                      [attr.aria-label]="('Edit' | translate) + ' ' + zone.zoneCode"
+                      [attr.aria-label]="
+                        ('Edit' | translate) +
+                        ' ' +
+                        (zone.zoneName || ('Not available' | translate))
+                      "
                     ></button>
 
                     <button
@@ -298,7 +328,11 @@
                       icon="pi pi-trash"
                       [disabled]="isSaveLocked() || actionLoadingZoneId() !== null"
                       (click)="confirmDeleteZone(zone)"
-                      [attr.aria-label]="('Delete' | translate) + ' ' + zone.zoneCode"
+                      [attr.aria-label]="
+                        ('Delete' | translate) +
+                        ' ' +
+                        (zone.zoneName || ('Not available' | translate))
+                      "
                     ></button>
                   </div>
                 </ng-template>
@@ -312,7 +346,6 @@
                   class="p-3 rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 shadow-xs flex flex-col gap-2"
                 >
                   <div class="flex items-center justify-between gap-2">
-                    <span class="font-mono font-bold text-sm text-color">{{ zone.zoneCode }}</span>
                     @if (zone.zonePolygon?.coordinates; as coords) {
                       <span class="text-xs text-muted-color">
                         {{ coords[0]?.length || 0 }} {{ 'points' | translate }}
@@ -331,7 +364,11 @@
                       class="min-h-14 min-w-14"
                       [disabled]="isSaveLocked() || actionLoadingZoneId() !== null"
                       (click)="openDetailDialog(zone)"
-                      [attr.aria-label]="('View' | translate) + ' ' + zone.zoneCode"
+                      [attr.aria-label]="
+                        ('View' | translate) +
+                        ' ' +
+                        (zone.zoneName || ('Not available' | translate))
+                      "
                     ></button>
                     <button
                       pButton
@@ -343,7 +380,11 @@
                       class="min-h-14 min-w-14"
                       [disabled]="isSaveLocked() || actionLoadingZoneId() !== null"
                       (click)="openEditDialog(zone)"
-                      [attr.aria-label]="('Edit' | translate) + ' ' + zone.zoneCode"
+                      [attr.aria-label]="
+                        ('Edit' | translate) +
+                        ' ' +
+                        (zone.zoneName || ('Not available' | translate))
+                      "
                     ></button>
                     <button
                       pButton
@@ -355,7 +396,11 @@
                       class="min-h-14 min-w-14"
                       [disabled]="isSaveLocked() || actionLoadingZoneId() !== null"
                       (click)="confirmDeleteZone(zone)"
-                      [attr.aria-label]="('Delete' | translate) + ' ' + zone.zoneCode"
+                      [attr.aria-label]="
+                        ('Delete' | translate) +
+                        ' ' +
+                        (zone.zoneName || ('Not available' | translate))
+                      "
                     ></button>
                   </div>
                 </div>
@@ -384,12 +429,6 @@
               <div
                 class="bg-surface-50 dark:bg-surface-900 p-3 rounded-lg border border-surface flex flex-col gap-2"
               >
-                <div>
-                  <span class="text-xs text-muted-color block">{{ 'Zone Code' | translate }}</span>
-                  <span class="font-mono font-bold text-base text-color">{{
-                    dialogZoneCode()
-                  }}</span>
-                </div>
                 <div>
                   <span class="text-xs text-muted-color block">{{ 'Zone Name' | translate }}</span>
                   <span class="text-sm font-medium text-color">{{ dialogZoneName() }}</span>
@@ -451,41 +490,6 @@
                   </div>
                 </p-message>
               }
-
-              <!-- Zone Code -->
-              <div>
-                <app-form-label for="zoneCodeInput" [required]="false">
-                  {{ 'Zone Code' | translate }}
-                </app-form-label>
-                @if (panelMode() === 'create') {
-                  <p class="text-xs text-muted-color mt-1">
-                    {{ 'Zone code will be automatically generated upon creation.' | translate }}
-                  </p>
-                } @else {
-                  <app-input-text
-                    inputId="zoneCodeInput"
-                    [ngModel]="dialogZoneCode()"
-                    [disabled]="true"
-                    [readonly]="true"
-                  ></app-input-text>
-                  <p class="text-xs text-muted-color mt-1">
-                    {{ 'Zone code is immutable and cannot be changed after creation.' | translate }}
-                  </p>
-                }
-                @if (fieldErrors()['zoneCode']; as codeErrors) {
-                  @for (err of codeErrors; track err) {
-                    <p-message
-                      severity="error"
-                      variant="simple"
-                      size="small"
-                      class="mt-1 inline-block"
-                      role="alert"
-                    >
-                      {{ err | translate }}
-                    </p-message>
-                  }
-                }
-              </div>
 
               <!-- Zone Name Input -->
               <div>
@@ -684,7 +688,7 @@
           <p class="text-sm text-color m-0">
             {{ 'Are you sure you want to delete zone' | translate }}:
             <strong class="font-mono font-bold text-color">
-              {{ targetZoneToDelete()?.zoneCode }} - {{ targetZoneToDelete()?.zoneName }} </strong
+              {{ targetZoneToDelete()?.zoneName || ('Not available' | translate) }} </strong
             >?
           </p>
           @if (deleteError(); as errorMsg) {

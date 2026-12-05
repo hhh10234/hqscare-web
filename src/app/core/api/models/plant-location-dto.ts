@@ -6,10 +6,8 @@ export interface PlantLocationDto {
   location: GeoJsonPointDto;
   positionCode: number;
   positionId: string;
-  rowCode: string;
   rowId: string;
   rowName: string;
-  zoneCode: string;
   zoneId: string;
   zoneName: string;
 }

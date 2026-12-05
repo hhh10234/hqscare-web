@@ -1,6 +1,8 @@
+import type { ZoneCreateObservation } from '../orchard-zone.coordinator';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   input,
   output,
   TemplateRef,
@@ -15,7 +17,7 @@ import { TagModule } from 'primeng/tag';
 import { MessageModule } from 'primeng/message';
 import { Tooltip } from 'primeng/tooltip';
 import { ZoneDto } from '@api/models/zone-dto';
-import { GeometryValidationResult } from '../workspace-transition.gate';
+import { GeometryValidationResult, resolveOrchardSaveErrorKey } from '../workspace-transition.gate';
 import { GeometryErrorFormatPipe } from '../geometry-error-format.pipe';
 
 /**
@@ -53,6 +55,8 @@ export class ZonePanelPresenter {
   public readonly isSaving = input<boolean>(false);
   public readonly isSaveLocked = input<boolean>(false);
   public readonly saveState = input<string>('IDLE');
+  public readonly createObservation = input<ZoneCreateObservation | null>(null);
+  public readonly isRecoveryPending = input(false);
   public readonly saveError = input<string | null>(null);
   public readonly fieldErrors = input<Record<string, string[]>>({});
   public readonly validation = input<GeometryValidationResult | null>(null);
@@ -64,6 +68,61 @@ export class ZonePanelPresenter {
   public readonly isRowsLoading = input<boolean>(false);
   public readonly rowsError = input<string | null>(null);
   public readonly totalRowsCount = input<number>(0);
+
+  /** Human-readable translation key resolved from raw backend errorCode or message key. */
+  public readonly resolvedSaveErrorKey = computed<string | null>(() =>
+    resolveOrchardSaveErrorKey(this.saveError()),
+  );
+
+  /**
+   * Real-time reactive status badge synchronized across user editing, validation,
+   * deletion, save/conflict states, and configured baseline.
+   */
+  public readonly statusBadge = computed<{
+    readonly labelKey: string;
+    readonly severity: 'success' | 'info' | 'warn' | 'danger' | 'secondary';
+  } | null>(() => {
+    if (
+      !this.isEditing() &&
+      !this.selectedZone() &&
+      this.saveState() !== 'CONFLICT_409' &&
+      this.saveState() !== 'UNKNOWN_OUTCOME_LOCKED'
+    ) {
+      return null;
+    }
+    if (this.isDeleting()) {
+      return { labelKey: 'Deleting...', severity: 'danger' };
+    }
+    if (this.isSaving() || this.saveState() === 'SAVING_LOCKED') {
+      return { labelKey: 'Saving...', severity: 'info' };
+    }
+    if (this.saveState() === 'CONFLICT_409') {
+      return { labelKey: 'Data Version Conflict', severity: 'warn' };
+    }
+    if (this.saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
+      return { labelKey: 'Server Connection Lost', severity: 'danger' };
+    }
+    if (this.isEditing()) {
+      if (
+        (this.isDirty() || this.vertexCount() > 0) &&
+        this.validation() &&
+        !this.validation()?.isValid
+      ) {
+        return { labelKey: 'Invalid geometry', severity: 'danger' };
+      }
+      if (Object.keys(this.fieldErrors()).length > 0 || Boolean(this.saveError())) {
+        return { labelKey: 'Operation Failed', severity: 'danger' };
+      }
+      if (this.isDirty()) {
+        return { labelKey: 'Unsaved changes', severity: 'warn' };
+      }
+      return { labelKey: this.isCreateMode() ? 'Creating' : 'Editing', severity: 'info' };
+    }
+    if (this.saveError()) {
+      return { labelKey: 'Operation Failed', severity: 'danger' };
+    }
+    return { labelKey: 'Configured', severity: 'success' };
+  });
 
   /**
    * Reference to the actions template projected into the editor-footer slot.
@@ -77,9 +136,10 @@ export class ZonePanelPresenter {
   public readonly save = output<void>();
   public readonly cancelEdit = output<void>();
   public readonly delete = output<void>();
+  public readonly observeCandidate = output<string>();
   public readonly reload = output<void>();
   public readonly createRow = output<void>();
-  public readonly viewRows = output<void>();
+  public readonly autoLayout = output<void>();
   public readonly retryRows = output<void>();
 
   /**
@@ -92,11 +152,11 @@ export class ZonePanelPresenter {
   }
 
   /**
-   * Emits the viewRows event to view rows in the planting rows mode for the selected zone.
+   * Emits the autoLayout event to open auto-layout generation or version copy for the selected empty zone.
    */
-  public onViewRows(): void {
+  public onAutoLayout(): void {
     if (!this.isSaveLocked() && !this.isAdmissionLocked()) {
-      this.viewRows.emit();
+      this.autoLayout.emit();
     }
   }
 

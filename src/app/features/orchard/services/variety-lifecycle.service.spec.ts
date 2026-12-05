@@ -58,7 +58,6 @@ describe('VarietyLifecycleService', () => {
     sessionEpoch = signal(1);
     const dataSignal = signal<OrchardContextData | null>({
       orchardId: ORCHARD_A,
-      orchardCode: 'ORCH-A',
       orchardName: 'Orchard Alpha',
       hasBoundary: true,
     });
@@ -111,7 +110,6 @@ describe('VarietyLifecycleService', () => {
           items: [
             {
               id: VARIETY_ID,
-              code: 'DUR-M6',
               name: 'Ri6 Durian',
               description: null,
               fruitTypeId: 'ft1',
@@ -165,7 +163,7 @@ describe('VarietyLifecycleService', () => {
     expect(service.totalCount()).toBe(1);
     expect(service.varieties().loaded).toBe(true);
     expect(service.varieties().truncated).toBe(true);
-    expect(service.varieties().options[0]?.label).toBe('Ri6 Durian (Durian)');
+    expect(service.varieties().options[0]?.label).toBe('Ri6 Durian');
   });
 
   it('sets noOrchard or error orchardState when context initialization has no assigned orchard or fails', async () => {
@@ -255,7 +253,6 @@ describe('VarietyLifecycleService', () => {
     orchardId.set(ORCHARD_B);
     contextData.set({
       orchardId: ORCHARD_B,
-      orchardCode: 'ORCH-B',
       orchardName: 'Orchard Beta',
       hasBoundary: true,
     });

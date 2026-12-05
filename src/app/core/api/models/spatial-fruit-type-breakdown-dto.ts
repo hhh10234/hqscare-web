@@ -4,7 +4,7 @@
 import { SpatialLocateCriteriaDto } from '../models/spatial-locate-criteria-dto';
 export interface SpatialFruitTypeBreakdownDto {
   activePlantCount: number;
-  fruitTypeCode: string;
+  fruitTypeId: string;
   fruitTypeName: string;
   locateCriteria: SpatialLocateCriteriaDto;
   percentageOfActivePlants: number;

@@ -13,11 +13,18 @@ import {
   TranslateService,
 } from '@ngx-translate/core';
 import { HttpTimeoutError, withTimeout } from '@core/utils/async-timeout.util';
+import { API_ERROR_CODES, ROOT_ERROR_CODES } from '../api-error-codes';
+import {
+  BACKEND_ERROR_MESSAGES,
+  PASSWORD_CHANGE_REQUIRED_DETAIL_SENTINEL,
+  PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
+} from '../constants/http-error.constants';
 import {
   createSafeProblemFallback,
   extractProblemDetails,
   extractValidationErrors,
   HandledHttpError,
+  isPasswordChangeRequiredProblem,
   isProblemDetails,
   parseRetryAfterHeader,
   resolveErrorMessage,
@@ -704,6 +711,130 @@ describe('Identifier validation with shipped translation catalogs', () => {
         translate,
       ),
     ).toBe('Enter a valid username or email address.');
+    TestBed.resetTestingModule();
+  });
+
+  it('maps every non-400 OpenAPI root error code cleanly in BACKEND_ERROR_MESSAGES and vi.json', async () => {
+    const openapiRaw: unknown = JSON.parse(
+      require('fs').readFileSync('openapi/openapi.json', 'utf8'),
+    );
+    const viRaw: unknown = JSON.parse(require('fs').readFileSync('public/i18n/vi.json', 'utf8'));
+    expect(openapiRaw && typeof openapiRaw === 'object' && !Array.isArray(openapiRaw)).toBe(true);
+    expect(viRaw && typeof viRaw === 'object' && !Array.isArray(viRaw)).toBe(true);
+    if (
+      !openapiRaw ||
+      typeof openapiRaw !== 'object' ||
+      Array.isArray(openapiRaw) ||
+      !viRaw ||
+      typeof viRaw !== 'object' ||
+      Array.isArray(viRaw)
+    ) {
+      throw new Error('Failed to parse OpenAPI schema or vi.json catalog');
+    }
+
+    const catalogRaw = Reflect.get(openapiRaw, 'x-error-catalog');
+    const codesRaw =
+      catalogRaw && typeof catalogRaw === 'object' ? Reflect.get(catalogRaw, 'codes') : null;
+    expect(codesRaw && typeof codesRaw === 'object').toBe(true);
+    if (!codesRaw || typeof codesRaw !== 'object') {
+      throw new Error('Missing x-error-catalog.codes');
+    }
+
+    const rootSet = new Set<string>(Object.values(ROOT_ERROR_CODES));
+    const missingNon400: string[] = [];
+    for (const meta of Object.values(codesRaw)) {
+      if (!meta || typeof meta !== 'object') continue;
+      const code = Reflect.get(meta, 'code');
+      const status = Reflect.get(meta, 'defaultHttpStatus');
+      if (
+        typeof code === 'string' &&
+        rootSet.has(code) &&
+        typeof status === 'number' &&
+        status !== 400
+      ) {
+        const key = BACKEND_ERROR_MESSAGES[code];
+        if (typeof key !== 'string' || key.length === 0) {
+          missingNon400.push(code);
+        }
+      }
+    }
+    expect(missingNon400).toEqual([]);
+
+    const missingViKeys: string[] = [];
+    for (const [code, msgKey] of Object.entries(BACKEND_ERROR_MESSAGES)) {
+      if (typeof msgKey !== 'string') {
+        missingViKeys.push(`${code} -> undefined`);
+        continue;
+      }
+      const translated = Reflect.get(viRaw, msgKey);
+      if (typeof translated !== 'string' || translated.trim().length === 0) {
+        missingViKeys.push(`${code} -> ${msgKey}`);
+      }
+    }
+    expect(missingViKeys).toEqual([]);
+
+    TestBed.configureTestingModule({
+      providers: [
+        provideTranslateService({
+          missingTranslationHandler: {
+            provide: MissingTranslationHandler,
+            useClass: AppMissingTranslationHandler,
+          },
+        }),
+      ],
+    });
+    const translate = TestBed.inject(TranslateService);
+    const viText: Record<string, string> = {};
+    for (const [k, v] of Object.entries(viRaw)) {
+      if (typeof v === 'string') viText[k] = v;
+    }
+    translate.setTranslation('vi', viText);
+    await firstValueFrom(translate.use('vi'));
+
+    const zoneDeleteKey = BACKEND_ERROR_MESSAGES[API_ERROR_CODES.Zone_CannotDeleteWithRows];
+    expect(typeof zoneDeleteKey).toBe('string');
+    if (typeof zoneDeleteKey === 'string') {
+      expect(
+        resolveErrorMessage(
+          { errorCode: API_ERROR_CODES.Zone_CannotDeleteWithRows },
+          409,
+          translate,
+        ),
+      ).toBe(viText[zoneDeleteKey]);
+    }
+
+    const notFoundOwnerKey = BACKEND_ERROR_MESSAGES[API_ERROR_CODES.MemberOrchard_NotFoundForOwner];
+    expect(typeof notFoundOwnerKey).toBe('string');
+    if (typeof notFoundOwnerKey === 'string') {
+      expect(
+        resolveErrorMessage(
+          { errorCode: API_ERROR_CODES.MemberOrchard_NotFoundForOwner },
+          404,
+          translate,
+        ),
+      ).toBe(viText[notFoundOwnerKey]);
+    }
+
+    const tempPwdProblem: ProblemDetails = {
+      status: 403,
+      errorCode: 'Auth.Forbidden',
+      detail: PASSWORD_CHANGE_REQUIRED_DETAIL_SENTINEL,
+    };
+    const plainForbiddenProblem: ProblemDetails = {
+      status: 403,
+      errorCode: 'Auth.Forbidden',
+      detail: 'Insufficient permissions.',
+    };
+    expect(isPasswordChangeRequiredProblem(tempPwdProblem, 403)).toBe(true);
+    expect(isPasswordChangeRequiredProblem(plainForbiddenProblem, 403)).toBe(false);
+    expect(resolveErrorMessage(tempPwdProblem, 403, translate)).toBe(
+      viText[PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY],
+    );
+    const forbiddenKey = BACKEND_ERROR_MESSAGES['Auth.Forbidden'];
+    expect(typeof forbiddenKey).toBe('string');
+    if (typeof forbiddenKey === 'string') {
+      expect(resolveErrorMessage(plainForbiddenProblem, 403, translate)).toBe(viText[forbiddenKey]);
+    }
     TestBed.resetTestingModule();
   });
 });

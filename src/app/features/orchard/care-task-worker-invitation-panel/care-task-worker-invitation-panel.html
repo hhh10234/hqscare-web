@@ -131,6 +131,8 @@
               [outlined]="true"
               [label]="(copiedInvitationUrl() ? 'Copied' : 'Copy link') | translate"
               [pTooltip]="'Copy worker portal invitation URL' | translate"
+              tooltipPosition="top"
+              appendTo="body"
               (onClick)="copyInvitationUrl()"
             />
           </div>
