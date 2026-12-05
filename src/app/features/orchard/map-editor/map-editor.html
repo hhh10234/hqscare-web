@@ -1,5 +1,5 @@
 <div
-  class="map-editor-container flex flex-col lg:flex-row lg:items-stretch gap-0 w-full min-w-0 flex-1 min-h-0 h-full overflow-y-auto lg:min-h-[650px] lg:h-full lg:max-h-[max(650px,calc(100dvh-8.75rem))] lg:overflow-y-hidden relative"
+  class="map-editor-container flex flex-col lg:flex-row lg:items-stretch gap-0 w-full min-w-0 flex-1 min-h-0 h-full overflow-y-auto lg:min-h-[650px] lg:h-full lg:max-h-[max(650px,calc(100dvh-10rem))] lg:overflow-y-hidden relative"
   [attr.aria-label]="title() || ('Geometry Map' | translate)"
 >
   <!-- Left Column: Map Viewport with integrated title header and toolbar -->
@@ -143,78 +143,115 @@
           [attr.aria-label]="'Interactive map viewport' | translate"
         ></div>
 
-        <!-- Layer Controls & Shared Legend Stack (Top-Left Inside Map) -->
-        @if (showLayerControlsDock()) {
-          <div
-            [class]="
-              hasActionToolbar()
-                ? 'map-controls-stack absolute top-2 left-2 z-20 max-w-[calc(100%-9rem)] max-h-[calc(100%-88px)] flex flex-col gap-2 pointer-events-none [&>*]:pointer-events-auto lg:top-[4.5rem] lg:max-h-[calc(100%-4.5rem-80px)] has-action-toolbar'
-                : 'map-controls-stack absolute top-2 left-2 z-20 max-w-[calc(100%-9rem)] max-h-[calc(100%-88px)] flex flex-col gap-2 pointer-events-none [&>*]:pointer-events-auto'
-            "
-          >
-            <!-- Layer Controls Dock -->
-            <div
-              class="map-layer-controls-dock flex flex-wrap items-center p-0.5 bg-surface-0/95 dark:bg-surface-900/95 rounded-lg border border-surface shadow-xs"
-              [class.has-action-toolbar]="hasActionToolbar()"
-              role="toolbar"
-              [attr.aria-label]="'Layer controls' | translate"
-            >
-              <!-- MultiSelect Layer Visibility Control -->
-              <span id="map-layer-multiselect-label" class="sr-only">{{
-                'Layers' | translate
-              }}</span>
-              <p-multiselect
-                inputId="map-layer-multiselect"
-                name="mapLayers"
-                ariaLabelledBy="map-layer-multiselect-label"
-                [ariaLabel]="'Layers' | translate"
-                [options]="layerOptions()"
-                [ngModel]="selectedLayers()"
-                (ngModelChange)="onSelectedLayersChange($event)"
-                optionLabel="label"
-                optionValue="value"
-                optionDisabled="disabled"
-                [pt]="layerMultiSelectPt"
-                [placeholder]="'Layers' | translate"
-                [selectedItemsLabel]="'{0} ' + ('Layers' | translate)"
-                [maxSelectedLabels]="1"
-                class="min-h-[49px] min-w-[49px] flex items-center"
-                styleClass="min-h-[49px] min-w-[49px] flex items-center !border-0 !shadow-none bg-transparent"
-                data-testid="map-layer-multiselect"
-              >
-                <ng-template #item let-option>
-                  <span
-                    class="block w-full truncate"
-                    [pTooltip]="option.disabled ? option.disabledTooltip : ''"
-                    tooltipPosition="right"
-                    appendTo="body"
-                  >
-                    {{ option.label }}
-                  </span>
-                </ng-template>
-              </p-multiselect>
-            </div>
+        <!-- Hover anchors inside OpenLayers viewport space -->
+        <div
+          #rowTooltipAnchor
+          class="map-row-hover-tooltip-anchor absolute w-px h-px pointer-events-none"
+          [style.left.px]="hoveredRowPixel()?.[0] ?? 0"
+          [style.top.px]="hoveredRowPixel()?.[1] ?? 0"
+          [pTooltip]="hoveredRowTooltipText()"
+          tooltipPosition="top"
+          [positionTop]="-6"
+          tooltipStyleClass="!pointer-events-none"
+          appendTo="body"
+          [showDelay]="0"
+          [hideDelay]="0"
+          aria-hidden="true"
+          data-testid="map-row-hover-tooltip-anchor"
+        ></div>
 
-            <!-- Screen reader accessible lock descriptions -->
-            <div class="sr-only">
-              <span [id]="boundaryLockDescriptionId()">{{
-                'Boundary layer cannot be hidden while boundary is actively being edited'
-                  | translate
-              }}</span>
-              <span [id]="zoneLockDescriptionId()">{{
-                'Zones layer cannot be hidden while zones are actively being edited' | translate
-              }}</span>
-              <span [id]="rowLockDescriptionId()">{{
-                'Planting rows layer cannot be hidden while rows are actively being edited'
-                  | translate
-              }}</span>
-              <span [id]="positionLockDescriptionId()">{{
-                'Plant positions layer cannot be hidden while position coordinates are being edited'
-                  | translate
-              }}</span>
+        <div
+          #positionPopoverAnchor
+          class="map-position-hover-popover-anchor absolute w-px h-px pointer-events-none"
+          [style.left.px]="hoveredPositionPixel()?.[0] ?? 0"
+          [style.top.px]="hoveredPositionPixel()?.[1] ?? 0"
+          aria-hidden="true"
+          data-testid="map-position-hover-popover-anchor"
+        ></div>
+
+        <p-popover
+          #positionHoverPopover
+          appendTo="body"
+          [dismissable]="false"
+          [focusOnShow]="false"
+          styleClass="!pointer-events-none map-position-hover-popover shadow-md"
+        >
+          @if (hoveredPositionSummary(); as posInfo) {
+            <div
+              class="flex flex-col gap-1.5 min-w-52 max-w-68 text-xs text-color"
+              data-testid="map-position-hover-card"
+            >
+              <div class="flex items-center justify-between gap-2 pb-1 border-b border-surface">
+                <span class="font-semibold text-sm text-color">
+                  {{ 'Position #{{code}}' | translate: { code: posInfo.positionCode } }}
+                </span>
+                @if (hoveredPositionLifecycle(); as lifecycle) {
+                  <p-tag
+                    [severity]="lifecycle.severity"
+                    size="small"
+                    [value]="lifecycle.labelKey | translate"
+                  />
+                } @else {
+                  <p-tag
+                    [severity]="posInfo.hasPlant ? 'success' : 'secondary'"
+                    size="small"
+                    [value]="(posInfo.hasPlant ? 'Occupied' : 'Empty') | translate"
+                  />
+                }
+              </div>
+
+              @if (hoveredPositionLocation()) {
+                <div class="text-muted-color truncate">{{ hoveredPositionLocation() }}</div>
+              }
+
+              @if (posInfo.hasPlant) {
+                @if (posInfo.varietyName) {
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-muted-color">{{ 'Variety' | translate }}</span>
+                    <span class="font-medium text-right">{{ posInfo.varietyName }}</span>
+                  </div>
+                }
+                @if (hoveredPositionDateText()) {
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-muted-color">{{ 'Planting date' | translate }}</span>
+                    <span class="font-medium">{{ hoveredPositionDateText() }}</span>
+                  </div>
+                }
+                @if (posInfo.careAttentionCount > 0 || posInfo.unresolvedFindingCount > 0) {
+                  <div class="flex flex-wrap gap-1 pt-0.5">
+                    @if (posInfo.careAttentionCount > 0) {
+                      <p-tag
+                        severity="warn"
+                        size="small"
+                        [value]="
+                          'Care tasks: {{count}}' | translate: { count: posInfo.careAttentionCount }
+                        "
+                      />
+                    }
+                    @if (posInfo.unresolvedFindingCount > 0) {
+                      <p-tag
+                        severity="danger"
+                        size="small"
+                        [value]="
+                          'Open findings: {{count}}'
+                            | translate: { count: posInfo.unresolvedFindingCount }
+                        "
+                      />
+                    }
+                  </div>
+                }
+              } @else {
+                <div class="text-muted-color">
+                  {{ 'No plant registered at this position.' | translate }}
+                </div>
+              }
+
+              <div class="text-[11px] text-muted-color/85 pt-1 border-t border-surface">
+                {{ 'Click marker to open details in side panel' | translate }}
+              </div>
             </div>
-          </div>
-        }
+          }
+        </p-popover>
 
         <!-- Base Map Toggle Control (Bottom-Left Inside Map) -->
         <div
@@ -256,12 +293,13 @@
         <div
           class="map-right-controls-rail absolute top-2 bottom-2 right-2 z-20 flex flex-col items-end max-w-[calc(100%-1rem)] pointer-events-none"
         >
-          <!-- Top: Map Viewport Controls (Zoom dock) -->
+          <!-- Top: Map Viewport Controls (Zoom dock & optional workspace tools) -->
           <div
             class="map-viewport-controls flex flex-row items-start gap-1.5 shrink-0 pointer-events-auto"
             role="toolbar"
             [attr.aria-label]="'Map viewport controls' | translate"
           >
+            <ng-content select="[map-viewport-tools]"></ng-content>
             <!-- Map Zoom Controls -->
             <div
               class="map-zoom-dock flex flex-col gap-1 p-0.5 bg-surface-0/95 dark:bg-surface-900/95 rounded-lg border border-surface shadow-xs"
@@ -331,8 +369,8 @@
                   #legendPanel
                   [class]="
                     isLegendOpen()
-                      ? 'map-legend-panel legend-open pointer-events-auto select-none w-56 sm:w-60 max-w-full flex-1 min-h-0 max-h-96 my-0 bg-surface-0 dark:bg-surface-900 border border-surface rounded-lg shadow-md flex flex-col overflow-hidden origin-bottom-right transition-[opacity,transform,scale] will-change-[opacity,transform,scale] motion-reduce:transition-none duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] opacity-100 scale-100 starting:opacity-0 starting:scale-[0.92]'
-                      : 'map-legend-panel legend-closing pointer-events-none select-none w-56 sm:w-60 max-w-full flex-1 min-h-0 max-h-96 my-0 bg-surface-0 dark:bg-surface-900 border border-surface rounded-lg shadow-md flex flex-col overflow-hidden origin-bottom-right transition-[opacity,transform,scale] will-change-[opacity,transform,scale] motion-reduce:transition-none duration-150 ease-in opacity-0 scale-[0.92]'
+                      ? 'map-legend-panel legend-open pointer-events-auto select-none w-56 sm:w-60 max-w-full flex-1 min-h-0 max-h-96 lg:max-h-[29rem] my-0 bg-surface-0 dark:bg-surface-900 border border-surface rounded-lg shadow-md flex flex-col overflow-hidden origin-bottom-right transition-[opacity,transform,scale] will-change-[opacity,transform,scale] motion-reduce:transition-none duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] opacity-100 scale-100 starting:opacity-0 starting:scale-[0.92]'
+                      : 'map-legend-panel legend-closing pointer-events-none select-none w-56 sm:w-60 max-w-full flex-1 min-h-0 max-h-96 lg:max-h-[29rem] my-0 bg-surface-0 dark:bg-surface-900 border border-surface rounded-lg shadow-md flex flex-col overflow-hidden origin-bottom-right transition-[opacity,transform,scale] will-change-[opacity,transform,scale] motion-reduce:transition-none duration-150 ease-in opacity-0 scale-[0.92]'
                   "
                   [attr.inert]="!isLegendOpen() ? '' : null"
                   [attr.aria-hidden]="!isLegendOpen() ? 'true' : null"
@@ -620,51 +658,185 @@
         }
       </div>
 
-      <!-- Action Toolbar: Dedicated container below canvas on mobile, floating inside map on desktop -->
-      @if (!readOnly() && (entityType() === 'boundary' || entityType() === 'zone')) {
+      <!-- Unified Top-Left Controls Row on Desktop (Layers + Action Toolbar side by side), split on mobile -->
+      @if (showLayerControlsDock() || hasActionToolbar()) {
         <div
-          [class]="
-            mode() === 'view'
-              ? 'map-action-toolbar relative z-10 flex items-center gap-1 sm:gap-1.5 overflow-x-auto pointer-events-auto shrink-0 lg:absolute lg:top-2 lg:left-2 lg:z-20 lg:w-auto lg:max-w-[calc(100%-9.5rem)] w-full bg-transparent border-0 shadow-none max-lg:px-2 max-lg:py-1 lg:p-0'
-              : 'map-action-toolbar relative z-10 flex items-center gap-1 sm:gap-1.5 overflow-x-auto pointer-events-auto shrink-0 lg:absolute lg:top-2 lg:left-2 lg:z-20 lg:w-auto lg:max-w-[calc(100%-9.5rem)] w-fit max-w-[calc(100%-1rem)] mx-auto my-1 lg:m-0 backdrop-blur-md bg-surface-0/85 dark:bg-surface-900/85 border border-surface/60 rounded-full shadow-md p-1'
-          "
-          role="toolbar"
-          [attr.aria-label]="'Map toolbar' | translate"
+          class="map-top-left-bar max-lg:contents lg:absolute lg:top-2 lg:left-2 lg:right-[4.75rem] lg:z-20 lg:flex lg:flex-wrap lg:items-center lg:gap-1.5 lg:pointer-events-none"
         >
-          @if (mode() === 'view') {
-            <button
-              pButton
-              type="button"
-              severity="primary"
-              size="small"
-              [rounded]="true"
-              class="min-h-14 rounded-full shadow-md"
-              icon="pi pi-pencil"
-              [label]="(isConfigured() ? editActionLabel() : configureActionLabel()) | translate"
-              (click)="setMode(isConfigured() ? 'modify' : 'draw-exterior')"
-              [attr.aria-pressed]="false"
-              [attr.aria-label]="
-                (isConfigured() ? editActionLabel() : configureActionLabel()) | translate
-              "
-            ></button>
-          } @else {
-            <p-selectbutton
-              [options]="toolbarModeOptions()"
-              [ngModel]="mode()"
-              (ngModelChange)="onToolbarModeChange($event)"
-              optionLabel="value"
-              optionValue="value"
-              optionDisabled="disabled"
-              [allowEmpty]="false"
-              size="small"
-              [pt]="toolbarSelectButtonPt"
+          @if (showLayerControlsDock()) {
+            <div
+              class="map-controls-stack max-lg:absolute top-2 left-2 z-20 max-lg:max-w-[calc(100%-9rem)] max-lg:max-h-[calc(100%-88px)] shrink-0 flex flex-col gap-2 pointer-events-none [&>*]:pointer-events-auto"
+              [class.has-action-toolbar]="hasActionToolbar()"
+            >
+              <!-- Layer Controls Dock -->
+              <div
+                class="map-layer-controls-dock flex flex-wrap items-center p-0.5 bg-surface-0/95 dark:bg-surface-900/95 rounded-lg border border-surface shadow-xs"
+                [class.has-action-toolbar]="hasActionToolbar()"
+                role="toolbar"
+                [attr.aria-label]="'Layer controls' | translate"
+              >
+                <!-- MultiSelect Layer Visibility Control -->
+                <span id="map-layer-multiselect-label" class="sr-only">{{
+                  'Layers' | translate
+                }}</span>
+                <p-multiselect
+                  inputId="map-layer-multiselect"
+                  name="mapLayers"
+                  ariaLabelledBy="map-layer-multiselect-label"
+                  [ariaLabel]="'Layers' | translate"
+                  [options]="layerOptions()"
+                  [ngModel]="selectedLayers()"
+                  (ngModelChange)="onSelectedLayersChange($event)"
+                  optionLabel="label"
+                  optionValue="value"
+                  optionDisabled="disabled"
+                  [pt]="layerMultiSelectPt"
+                  [placeholder]="'Layers' | translate"
+                  [selectedItemsLabel]="'{0} ' + ('Layers' | translate)"
+                  [maxSelectedLabels]="1"
+                  class="min-h-[49px] min-w-[49px] flex items-center [&_.p-multiselect-label]:!px-2.5 [&_.p-multiselect-dropdown]:!w-7"
+                  styleClass="min-h-[49px] min-w-[49px] flex items-center !border-0 !shadow-none bg-transparent"
+                  data-testid="map-layer-multiselect"
+                >
+                  <ng-template #item let-option>
+                    <span
+                      class="block w-full truncate"
+                      [pTooltip]="option.disabled ? option.disabledTooltip : ''"
+                      tooltipPosition="right"
+                      appendTo="body"
+                    >
+                      {{ option.label }}
+                    </span>
+                  </ng-template>
+                </p-multiselect>
+              </div>
+
+              <!-- Screen reader accessible lock descriptions -->
+              <div class="sr-only">
+                <span [id]="boundaryLockDescriptionId()">{{
+                  'Boundary layer cannot be hidden while boundary is actively being edited'
+                    | translate
+                }}</span>
+                <span [id]="zoneLockDescriptionId()">{{
+                  'Zones layer cannot be hidden while zones are actively being edited' | translate
+                }}</span>
+                <span [id]="rowLockDescriptionId()">{{
+                  'Planting rows layer cannot be hidden while rows are actively being edited'
+                    | translate
+                }}</span>
+                <span [id]="positionLockDescriptionId()">{{
+                  'Plant positions layer cannot be hidden while position coordinates are being edited'
+                    | translate
+                }}</span>
+              </div>
+            </div>
+          }
+
+          @if (hasActionToolbar()) {
+            <div
+              class="map-action-toolbar relative z-10 flex items-center gap-0.5 overflow-x-auto pointer-events-auto shrink-0 max-lg:w-fit max-lg:max-w-[calc(100%-1rem)] max-lg:mx-auto max-lg:my-1 lg:max-w-full p-0.5 bg-surface-0/95 dark:bg-surface-900/95 border border-surface rounded-lg shadow-xs"
+              role="toolbar"
               [attr.aria-label]="'Map toolbar' | translate"
             >
-              <ng-template #item let-option>
-                <i [class]="option.icon" aria-hidden="true"></i>
-                <span>{{ option.labelKey | translate }}</span>
-              </ng-template>
-            </p-selectbutton>
+              @if (entityType() === 'row') {
+                @if (rowMode() === 'draw-line') {
+                  <button
+                    pButton
+                    type="button"
+                    severity="info"
+                    icon="pi pi-check"
+                    class="min-h-[49px] !px-2 !gap-1 !text-sm font-medium !rounded-md whitespace-nowrap"
+                    [label]="'Finish Drawing Row' | translate"
+                    (click)="onRowToolbarFinishDraw()"
+                    [attr.aria-label]="'Finish Drawing Row' | translate"
+                    data-testid="map-row-finish-draw-btn"
+                  ></button>
+                }
+                <button
+                  pButton
+                  type="button"
+                  severity="secondary"
+                  [text]="true"
+                  icon="pi pi-undo"
+                  class="min-h-[49px] !px-2 !gap-1 !text-sm font-medium !rounded-md whitespace-nowrap"
+                  [label]="'Undo' | translate"
+                  [disabled]="!canUndoRowToolbar()"
+                  (click)="onRowToolbarUndo()"
+                  [attr.aria-label]="'Undo Vertex Modification' | translate"
+                  data-testid="map-row-undo-btn"
+                ></button>
+                @if (rowMode() === 'modify') {
+                  <button
+                    pButton
+                    type="button"
+                    severity="danger"
+                    [text]="true"
+                    icon="pi pi-trash"
+                    class="min-h-[49px] !px-2 !gap-1 !text-sm font-medium !rounded-md whitespace-nowrap"
+                    [label]="
+                      selectedRowVertexIndex() !== null
+                        ? ('Delete Vertex #{{index}}'
+                          | translate: { index: (selectedRowVertexIndex() ?? 0) + 1 })
+                        : ('Delete Vertex' | translate)
+                    "
+                    [disabled]="
+                      selectedRowVertexIndex() === null || canonicalVertices().length <= 2
+                    "
+                    (click)="onRowToolbarDeleteVertex()"
+                    [attr.aria-label]="'Delete Vertex' | translate"
+                    data-testid="map-row-delete-vertex-btn"
+                  ></button>
+                  @if (!isConfigured()) {
+                    <button
+                      pButton
+                      type="button"
+                      severity="secondary"
+                      [text]="true"
+                      icon="pi pi-refresh"
+                      class="min-h-[49px] !px-2 !gap-1 !text-sm font-medium !rounded-md whitespace-nowrap"
+                      [label]="'Redraw Row' | translate"
+                      (click)="onRowToolbarRedraw()"
+                      [attr.aria-label]="'Redraw Row' | translate"
+                      data-testid="map-row-redraw-btn"
+                    ></button>
+                  }
+                }
+              } @else if (mode() === 'view') {
+                <button
+                  pButton
+                  type="button"
+                  severity="primary"
+                  class="min-h-[49px] px-4 !text-sm font-medium !rounded-md whitespace-nowrap"
+                  icon="pi pi-pencil"
+                  [label]="
+                    (isConfigured() ? editActionLabel() : configureActionLabel()) | translate
+                  "
+                  (click)="setMode(isConfigured() ? 'modify' : 'draw-exterior')"
+                  [attr.aria-pressed]="false"
+                  [attr.aria-label]="
+                    (isConfigured() ? editActionLabel() : configureActionLabel()) | translate
+                  "
+                ></button>
+              } @else {
+                <p-selectbutton
+                  name="mapToolbarMode"
+                  [options]="toolbarModeOptions()"
+                  [ngModel]="mode()"
+                  (ngModelChange)="onToolbarModeChange($event)"
+                  optionLabel="value"
+                  optionValue="value"
+                  optionDisabled="disabled"
+                  [allowEmpty]="false"
+                  [pt]="toolbarSelectButtonPt"
+                  [attr.aria-label]="'Map toolbar' | translate"
+                >
+                  <ng-template #item let-option>
+                    <i [class]="option.icon + ' text-sm'" aria-hidden="true"></i>
+                    <span>{{ option.labelKey | translate }}</span>
+                  </ng-template>
+                </p-selectbutton>
+              }
+            </div>
           }
         </div>
       }
@@ -696,7 +868,7 @@
   @if (showSidePanel()) {
     <div
       #panelColumn
-      class="panel-column rounded-lg bg-surface-0 dark:bg-surface-900 shadow-sm overflow-hidden lg:self-stretch lg:h-full lg:min-h-0 lg:max-h-[max(650px,calc(100dvh-8.75rem))] transition-[width,max-width,opacity,border-color,border-width] transition-discrete duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] will-change-[width,opacity] motion-reduce:transition-none"
+      class="panel-column rounded-lg bg-surface-0 dark:bg-surface-900 shadow-sm overflow-hidden lg:self-stretch lg:h-full lg:min-h-0 lg:max-h-[max(650px,calc(100dvh-10rem))] transition-[width,max-width,opacity,border-color,border-width] transition-discrete duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] will-change-[width,opacity] motion-reduce:transition-none"
       [class.flex]="!isPanelCollapsed()"
       [class.flex-col]="!isPanelCollapsed()"
       [class.hidden]="isPanelCollapsed()"
@@ -735,14 +907,15 @@
           class="panel-top-bar flex items-center px-3.5 py-3 border-b border-surface bg-surface-0 dark:bg-surface-900 text-base font-semibold text-color shrink-0"
         >
           <span class="truncate">{{
-            (entityType() === 'zone'
-              ? 'Zone Details'
-              : entityType() === 'row'
-                ? 'Planting Row Details'
-                : entityType() === 'position'
-                  ? 'Plant Positions'
-                  : 'Boundary Details'
-            ) | translate
+            panelTitle() ||
+              ((entityType() === 'zone'
+                ? 'Zone Details'
+                : entityType() === 'row'
+                  ? 'Planting Row Details'
+                  : entityType() === 'position'
+                    ? 'Plant Positions'
+                    : 'Boundary Details'
+              ) | translate)
           }}</span>
         </div>
 

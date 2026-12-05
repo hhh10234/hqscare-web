@@ -1,3 +1,4 @@
+import type { EventsKey } from 'ol/events.js';
 import Feature from 'ol/Feature';
 import type { FeatureLike } from 'ol/Feature';
 import LineString from 'ol/geom/LineString';
@@ -6,6 +7,7 @@ import Draw, { DrawEvent } from 'ol/interaction/Draw';
 import Modify from 'ol/interaction/Modify';
 import VectorLayer from 'ol/layer/Vector';
 import Map from 'ol/Map';
+import { unByKey } from 'ol/Observable.js';
 import { fromLonLat, toLonLat } from 'ol/proj';
 import VectorSource from 'ol/source/Vector';
 import { Circle as CircleStyle, Fill, Stroke, Style, Text } from 'ol/style';
@@ -42,17 +44,21 @@ export class PlantingRowLineController {
   // Interactions
   private activeDrawInteraction: Draw | null = null;
   private activeModifyInteraction: Modify | null = null;
+  private activeDrawGeomKey: EventsKey | null = null;
+  private activeDrawPointCount = 0;
 
   // Active Draft State for move-only Modify tracking
   private activeCanonicalBaseline: CanonicalVertex[] = [];
   private activeProjectedBaseline: ProjectedVertex[] = [];
   private currentMode: RowMapInteractionMode = 'view';
   private selectedRowId: string | null = null;
+  private selectedVertexIndex: number | null = null;
 
   // Callbacks
   private onRowSelectCallback?: (rowId: string) => void;
   private onDraftChangeCallback?: (coords: LineStringCoordinates) => void;
   private onCanonicalUpdateCallback?: (vertices: CanonicalVertex[]) => void;
+  private onDrawPointCountChangeCallback?: (count: number) => void;
 
   public static readonly LINE_HIT_TOLERANCE_PX = 8;
 
@@ -107,6 +113,39 @@ export class PlantingRowLineController {
    */
   public setOnCanonicalUpdate(callback: (vertices: CanonicalVertex[]) => void): void {
     this.onCanonicalUpdateCallback = callback;
+  }
+
+  /**
+   * Sets callback invoked when the placed point count of an active draw sketch changes.
+   *
+   * @param {(count: number) => void} callback - Draw point count handler.
+   */
+  public setOnDrawPointCountChange(callback: (count: number) => void): void {
+    this.onDrawPointCountChangeCallback = callback;
+  }
+
+  /**
+   * Synchronizes the active draw sketch point count and notifies listeners on change.
+   *
+   * @param {number} count - Number of placed sketch vertices in current draw interaction.
+   */
+  private updateDrawPointCount(count: number): void {
+    const normalized = Math.max(0, count);
+    if (this.activeDrawPointCount === normalized) {
+      return;
+    }
+    this.activeDrawPointCount = normalized;
+    this.onDrawPointCountChangeCallback?.(normalized);
+  }
+
+  /**
+   * Detaches the active draw sketch geometry listener when present.
+   */
+  private detachDrawGeomListener(): void {
+    if (this.activeDrawGeomKey) {
+      unByKey(this.activeDrawGeomKey);
+      this.activeDrawGeomKey = null;
+    }
   }
 
   /**
@@ -272,6 +311,21 @@ export class PlantingRowLineController {
     this.farPositionsOverlaySource.clear();
     this.activeCanonicalBaseline = [];
     this.activeProjectedBaseline = [];
+    this.selectedVertexIndex = null;
+  }
+
+  /**
+   * Updates the highlighted vertex index on the active draft row layer.
+   *
+   * @param {number | null} index - 0-based vertex index or null.
+   * @returns {void}
+   */
+  public setSelectedVertexIndex(index: number | null): void {
+    if (this.selectedVertexIndex === index) {
+      return;
+    }
+    this.selectedVertexIndex = index;
+    this.activeDraftLayer.changed();
   }
 
   /**
@@ -349,6 +403,48 @@ export class PlantingRowLineController {
       });
       this.activeDrawInteraction = draw;
 
+      const syncLinePointCount = (geom: LineString): void => {
+        const placedCount = Math.max(1, geom.getCoordinates().length - 1);
+        this.updateDrawPointCount(placedCount);
+      };
+
+      draw.on('drawstart', (evt: DrawEvent) => {
+        if (
+          !this.isActive ||
+          this.interactionGeneration !== currentGeneration ||
+          this.activeDrawInteraction !== draw
+        ) {
+          return;
+        }
+        this.detachDrawGeomListener();
+        const geom = evt.feature.getGeometry();
+        if (geom instanceof LineString) {
+          syncLinePointCount(geom);
+          this.activeDrawGeomKey = geom.on('change', () => {
+            if (
+              !this.isActive ||
+              this.interactionGeneration !== currentGeneration ||
+              this.activeDrawInteraction !== draw
+            ) {
+              return;
+            }
+            syncLinePointCount(geom);
+          });
+        }
+      });
+
+      draw.on('drawabort', () => {
+        if (
+          !this.isActive ||
+          this.interactionGeneration !== currentGeneration ||
+          this.activeDrawInteraction !== draw
+        ) {
+          return;
+        }
+        this.detachDrawGeomListener();
+        this.updateDrawPointCount(0);
+      });
+
       draw.on('drawend', (evt: DrawEvent) => {
         if (
           !this.isActive ||
@@ -357,6 +453,8 @@ export class PlantingRowLineController {
         ) {
           return;
         }
+        this.detachDrawGeomListener();
+        this.updateDrawPointCount(0);
         const feature = evt.feature;
         const geom = feature.getGeometry();
         if (geom instanceof LineString) {
@@ -378,6 +476,13 @@ export class PlantingRowLineController {
         source: this.activeDraftSource,
         insertVertexCondition: () => false,
         deleteCondition: () => false,
+        style: new Style({
+          image: new CircleStyle({
+            radius: 7,
+            fill: new Fill({ color: '#f59e0b' }),
+            stroke: new Stroke({ color: '#ffffff', width: 2.5 }),
+          }),
+        }),
       });
       this.activeModifyInteraction = modify;
 
@@ -554,6 +659,60 @@ export class PlantingRowLineController {
   }
 
   /**
+   * Checks whether a click pixel hits the active draft LineString within tolerance (8px).
+   *
+   * @param {{ pixel: number[] }} evt - Map event object containing pixel coordinates.
+   * @returns {boolean} True when the click falls within hit tolerance of the active draft row.
+   */
+  public isHitActiveDraft(evt: { pixel: number[] }): boolean {
+    if (!this.isActive || !this.mapInstance || !this.activeDraftLayer.getVisible()) {
+      return false;
+    }
+    for (const feat of this.activeDraftSource.getFeatures()) {
+      const geom = feat.getGeometry();
+      if (geom instanceof LineString) {
+        const distPx = this.computePixelDistanceToLine(geom, evt.pixel);
+        if (distPx !== null && distPx <= PlantingRowLineController.LINE_HIT_TOLERANCE_PX) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Finds the closest vertex index on the active draft LineString within 10 CSS pixels.
+   *
+   * @param {{ pixel: number[] }} evt - Map event object containing pixel coordinates.
+   * @returns {number | null} Matching 0-based vertex index or null.
+   */
+  public findHitActiveDraftVertexIndex(evt: { pixel: number[] }): number | null {
+    if (!this.isActive || !this.mapInstance || !this.activeDraftLayer.getVisible()) {
+      return null;
+    }
+    let bestIdx: number | null = null;
+    let bestDist = Infinity;
+    for (const feat of this.activeDraftSource.getFeatures()) {
+      const geom = feat.getGeometry();
+      if (geom instanceof LineString) {
+        const coords = geom.getCoordinates();
+        for (let i = 0; i < coords.length; i++) {
+          const vPixel = this.mapInstance.getPixelFromCoordinate(coords[i]);
+          if (!vPixel) {
+            continue;
+          }
+          const distPx = Math.hypot(evt.pixel[0] - vPixel[0], evt.pixel[1] - vPixel[1]);
+          if (distPx <= 10 && distPx < bestDist) {
+            bestDist = distPx;
+            bestIdx = i;
+          }
+        }
+      }
+    }
+    return bestIdx;
+  }
+
+  /**
    * Finishes in-progress OpenLayers draw interaction if currently drawing.
    */
   public finishActiveDraw(): void {
@@ -567,6 +726,35 @@ export class PlantingRowLineController {
         // Safe no-op if no sketch feature is in progress
       }
     }
+  }
+
+  /**
+   * Removes the most recently placed point from an active row draw sketch,
+   * aborting the sketch when only the initial point remains.
+   *
+   * @returns {boolean} True if an in-progress draw sketch point was undone.
+   */
+  public undoLastDrawPoint(): boolean {
+    if (
+      !this.isActive ||
+      this.currentMode !== 'draw-line' ||
+      !this.activeDrawInteraction ||
+      this.activeDrawPointCount <= 0
+    ) {
+      return false;
+    }
+    if (this.activeDrawPointCount <= 1) {
+      this.activeDrawInteraction.abortDrawing();
+      this.detachDrawGeomListener();
+      this.updateDrawPointCount(0);
+      return true;
+    }
+    const prev = this.activeDrawPointCount;
+    this.activeDrawInteraction.removeLastPoint();
+    if (this.activeDrawPointCount === prev) {
+      this.updateDrawPointCount(prev - 1);
+    }
+    return true;
   }
 
   /**
@@ -625,6 +813,8 @@ export class PlantingRowLineController {
    * @returns {void}
    */
   private removeInteractions(): void {
+    this.detachDrawGeomListener();
+    this.updateDrawPointCount(0);
     if (this.mapInstance) {
       if (this.activeDrawInteraction) {
         this.mapInstance.removeInteraction(this.activeDrawInteraction);
@@ -670,35 +860,11 @@ export class PlantingRowLineController {
     const rowId = feature.get('id');
     const isSelected = rowId === this.selectedRowId;
     const isHovered = rowId === this.hoveredRowId;
-    const rowLabel = feature.get('rowName') || '';
     const isDarkOrSat = this.surface === 'satellite' || this.surface === 'dark';
-    const textFillColor = isSelected
-      ? isDarkOrSat
-        ? '#fef3c7'
-        : '#92400e'
-      : isDarkOrSat
-        ? '#f8fafc'
-        : '#0f172a';
-    const textHaloColor = isDarkOrSat ? 'rgba(15, 23, 42, 0.9)' : '#ffffff';
-
-    const labelText = new Text({
-      text: String(rowLabel),
-      placement: 'line',
-      overflow: false,
-      maxAngle: Math.PI / 4,
-      font: '600 12px Inter, sans-serif',
-      fill: new Fill({ color: textFillColor }),
-      stroke: new Stroke({ color: textHaloColor, width: 3 }),
-    });
 
     if (isHovered) {
       // Suppress line stroke on pageRowsLayer because hoverHighlightLayer renders single sky highlight
-      return [
-        new Style({
-          text: labelText,
-          zIndex: isSelected ? 11 : 2,
-        }),
-      ];
+      return [];
     }
 
     const unselectedColor = isDarkOrSat ? '#fde047' : '#0284c7';
@@ -719,7 +885,6 @@ export class PlantingRowLineController {
           color: strokeColor,
           width: strokeWidth,
         }),
-        text: labelText,
         zIndex: isSelected ? 11 : 2,
       }),
     ];
@@ -750,15 +915,17 @@ export class PlantingRowLineController {
 
     if (geom instanceof LineString) {
       const coords = geom.getCoordinates();
-      for (const pt of coords) {
+      for (let i = 0; i < coords.length; i++) {
+        const isSelectedVertex = i === this.selectedVertexIndex;
         styles.push(
           new Style({
-            geometry: new Point(pt),
+            geometry: new Point(coords[i]),
             image: new CircleStyle({
-              radius: 5,
-              fill: new Fill({ color: '#d946ef' }),
-              stroke: new Stroke({ color: '#ffffff', width: 2 }),
+              radius: isSelectedVertex ? 7 : 5,
+              fill: new Fill({ color: isSelectedVertex ? '#f59e0b' : '#d946ef' }),
+              stroke: new Stroke({ color: '#ffffff', width: isSelectedVertex ? 2.5 : 2 }),
             }),
+            zIndex: isSelectedVertex ? 20 : undefined,
           }),
         );
       }

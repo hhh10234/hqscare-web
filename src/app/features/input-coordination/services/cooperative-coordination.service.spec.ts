@@ -17,12 +17,15 @@ const id = '11111111-1111-4111-8111-111111111111';
 const itemId = '22222222-2222-4222-8222-222222222222';
 const campaign: CampaignDetailDto = {
   id,
+  campaignCode: 'CMP-001',
   campaignName: 'Round',
   version: 'campaign-token',
   mode: 'DemandCollection',
   storedStatus: 'Open',
   effectiveStatus: 'RegistrationClosed',
+  registrationStartDate: null,
   registrationDeadline: '2026-11-11',
+  expectedDeliveryDate: null,
   serverBusinessDate: '2026-11-12',
   supplierArrangement: 'S',
   notes: null,

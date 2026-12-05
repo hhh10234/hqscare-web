@@ -58,6 +58,7 @@ import {
   calculateLineStringLengthMeters,
   deepCloneLineString,
   isStructurallyValidLineString,
+  validatePlantingRowGeometry,
 } from '../utils/orchard-geo.util';
 import { PlantingRowCanonicalUtil } from '../utils/planting-row-canonical.util';
 
@@ -485,7 +486,10 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
     }
 
     const name = this.formRowName().trim();
-    const validGeom = isStructurallyValidLineString(this.draftCoords());
+    const excludeId = mode === 'edit' ? this.rowService.selectedRowId() : null;
+    const validGeom =
+      isStructurallyValidLineString(this.draftCoords()) &&
+      validatePlantingRowGeometry(this.draftCoords(), this.pageRowItems(), excludeId).isValid;
 
     if (mode === 'create') {
       return !name || !validGeom;
@@ -1372,11 +1376,11 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
   }
 
   /**
-   * Selects a vertex from the draft vertex list.
+   * Selects or deselects a vertex from the draft vertex list or map click.
    *
-   * @param {number} index - Vertex index.
+   * @param {number | null} index - Vertex index or null.
    */
-  selectVertex(index: number): void {
+  selectVertex(index: number | null): void {
     if (this.isSaveLocked()) {
       return;
     }
@@ -1412,6 +1416,22 @@ export class OrchardRowsComponent implements OnInit, OnDestroy, HasUnsavedChange
     }
     this.mapEditor()?.finishActiveDraw();
     this.isDrawing.set(false);
+  }
+
+  /**
+   * Clears draft row geometry during creation so user can redraw the polyline on the map.
+   */
+  redrawRow(): void {
+    if (this.effectivePanelMode() !== 'create' || this.isSaveLocked()) {
+      return;
+    }
+    if (this.draftCanonical().length > 0) {
+      this.pushUndoSnapshot(this.draftCanonical());
+    }
+    this.draftCanonical.set([]);
+    this.draftCoords.set([]);
+    this.selectedVertexIndex.set(null);
+    this.isDrawing.set(true);
   }
 
   /**

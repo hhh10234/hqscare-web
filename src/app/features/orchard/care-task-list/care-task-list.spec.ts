@@ -424,4 +424,26 @@ describe('CareTaskList', () => {
     });
     expect(initCareScheduleSpy).toHaveBeenCalledTimes(1);
   });
+
+  it('updates filterForm zoneId when choosing or clearing a zone from the map picker trigger', async () => {
+    await mountWithQuery();
+    const comp = fixture.componentInstance;
+
+    const mapBtn = fixture.nativeElement.querySelector(
+      '[data-testid="care-task-filter-zone-map-btn"]',
+    );
+    expect(mapBtn).not.toBeNull();
+
+    comp.onZonePickedFromMap(ZONE_ID);
+    fixture.detectChanges();
+
+    expect(comp.filterForm.controls.zoneId.value).toBe(ZONE_ID);
+    expect(comp.selectedFilterZoneId()).toBe(ZONE_ID);
+
+    comp.onZonePickedFromMap(null);
+    fixture.detectChanges();
+
+    expect(comp.filterForm.controls.zoneId.value).toBeNull();
+    expect(comp.selectedFilterZoneId()).toBeNull();
+  });
 });

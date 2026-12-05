@@ -33,6 +33,12 @@ import { errorInterceptor } from './error.interceptor';
 import { HandledHttpError, isProblemDetails, ValidationErrors } from './utils/http-error.util';
 import { refreshInterceptor } from './refresh.interceptor';
 import { API_ERROR_CODES } from './api-error-codes';
+import {
+  BACKEND_ERROR_MESSAGES,
+  PASSWORD_CHANGE_REQUIRED_DETAIL_SENTINEL,
+  PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
+  PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY,
+} from './constants/http-error.constants';
 
 interface FsModule {
   readFileSync: (path: string, encoding: string) => string;
@@ -456,6 +462,8 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
         'Internal server error. Please try again later.',
         'An unexpected error occurred.',
         ' (Trace ID: {{traceId}})',
+        PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY,
+        PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
       ];
 
       for (const key of requiredKeys) {
@@ -1838,6 +1846,122 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
       expect(rawError).toBeInstanceOf(HttpErrorResponse);
       expect(messageServiceMock.add).not.toHaveBeenCalled();
       expect(routerMock.navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Temporary Password 403 Gate & Specific 409 Domain Error Detail', () => {
+    it('redirects to /profile, sets mustChangePassword, and shows warning toast on 403 temporary password gate', () => {
+      mockTranslate.instant.mockImplementation((key: string, params?: Record<string, unknown>) => {
+        const val = lookupDict(viDict, key);
+        return val ? interpolate(val, params) : key;
+      });
+
+      const orchardUrl = `${environment.apiBaseUrl}/api/orchards/123`;
+      let errorReceived: unknown = null;
+
+      http.get(orchardUrl).subscribe({
+        error: (err: unknown) => {
+          errorReceived = err;
+        },
+      });
+
+      const req = httpTesting.expectOne(orchardUrl);
+      req.flush(
+        {
+          status: 403,
+          errorCode: 'Auth.Forbidden',
+          detail: PASSWORD_CHANGE_REQUIRED_DETAIL_SENTINEL,
+          traceId: 'tr-temp-pwd-403',
+        },
+        { status: 403, statusText: 'Forbidden' },
+      );
+
+      expect(tokenStorage.mustChangePassword()).toBe(true);
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/profile']);
+      const expectedSummary = lookupDict(viDict, PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY);
+      const expectedDetail = `${lookupDict(viDict, PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY)} (Mã vết: tr-temp-pwd-403)`;
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'warn',
+          summary: expectedSummary,
+          detail: expectedDetail,
+        }),
+      );
+      expect(errorReceived).toBeInstanceOf(HandledHttpError);
+      if (errorReceived instanceof HandledHttpError) {
+        expect(errorReceived.status).toBe(403);
+        expect(errorReceived.errorCode).toBe('Auth.Forbidden');
+      }
+    });
+
+    it('keeps generic forbidden toast without redirecting when 403 Auth.Forbidden lacks temporary-password sentinel', () => {
+      mockTranslate.instant.mockImplementation((key: string, params?: Record<string, unknown>) => {
+        const val = lookupDict(viDict, key);
+        return val ? interpolate(val, params) : key;
+      });
+
+      const orchardUrl = `${environment.apiBaseUrl}/api/orchards/123`;
+      http.get(orchardUrl).subscribe({ error: () => undefined });
+
+      const req = httpTesting.expectOne(orchardUrl);
+      req.flush(
+        {
+          status: 403,
+          errorCode: 'Auth.Forbidden',
+          detail: 'Other forbidden reason.',
+          traceId: 'tr-plain-403',
+        },
+        { status: 403, statusText: 'Forbidden' },
+      );
+
+      expect(tokenStorage.mustChangePassword()).toBe(false);
+      expect(routerMock.navigate).not.toHaveBeenCalled();
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+        }),
+      );
+    });
+
+    it('displays specific Vietnamese Zone.CannotDeleteWithRows message instead of generic conflict on 409', () => {
+      mockTranslate.instant.mockImplementation((key: string, params?: Record<string, unknown>) => {
+        const val = lookupDict(viDict, key);
+        return val ? interpolate(val, params) : key;
+      });
+
+      const deleteZoneUrl = `${environment.apiBaseUrl}/api/orchards/o1/zones/z1`;
+      let errorReceived: unknown = null;
+
+      http.delete(deleteZoneUrl).subscribe({
+        error: (err: unknown) => {
+          errorReceived = err;
+        },
+      });
+
+      const req = httpTesting.expectOne(deleteZoneUrl);
+      req.flush(
+        {
+          status: 409,
+          errorCode: API_ERROR_CODES.Zone_CannotDeleteWithRows,
+          traceId: '683b812ed286d88219bde20ae8b6436d',
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      const msgKey = BACKEND_ERROR_MESSAGES[API_ERROR_CODES.Zone_CannotDeleteWithRows];
+      expect(typeof msgKey).toBe('string');
+      const specificMsg = typeof msgKey === 'string' ? lookupDict(viDict, msgKey) : null;
+      expect(specificMsg).toBeTruthy();
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          detail: `${specificMsg} (Mã vết: 683b812ed286d88219bde20ae8b6436d)`,
+        }),
+      );
+      expect(errorReceived).toBeInstanceOf(HandledHttpError);
+      if (errorReceived instanceof HandledHttpError) {
+        expect(errorReceived.errorCode).toBe(API_ERROR_CODES.Zone_CannotDeleteWithRows);
+      }
     });
   });
 });

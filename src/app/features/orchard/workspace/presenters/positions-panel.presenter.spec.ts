@@ -29,11 +29,13 @@ import { PositionsPanelPresenter } from './positions-panel.presenter';
       [selectedZoneId]="selectedZoneId()"
       [selectedRowId]="selectedRowId()"
       [activeRowCoordinates]="activeRowCoordinates()"
+      [activeRowVersion]="activeRowVersion()"
       (openConfigure)="coordinator.openConfigure()"
       (openRegister)="coordinator.openRegister($event)"
       (startCorrectCoordinates)="coordinator.openCorrectCoordinates($event)"
       (closeReplaceForm)="closeReplaceCalls.set(closeReplaceCalls() + 1)"
       (cancelWorkflow)="cancelled.set(cancelled() + 1)"
+      (positionsMutated)="mutatedCount.set(mutatedCount() + 1)"
     />
     <div data-testid="test-host-footer">
       <ng-container *ngTemplateOutlet="panel.actionsTemplate()" />
@@ -65,6 +67,8 @@ class TestHostComponent {
   ]);
   readonly closeReplaceCalls = signal<number>(0);
   readonly cancelled = signal<number>(0);
+  readonly activeRowVersion = signal<string | null>('row-rv-1');
+  readonly mutatedCount = signal<number>(0);
 
   public readonly coordinator = inject(OrchardPositionCoordinator);
 }
@@ -892,5 +896,88 @@ describe('PositionsPanelPresenter', () => {
     fixture.detectChanges();
     expect(readTag().text).toBe('Invalid geometry');
     expect(readTag().classes?.contains('p-tag-danger')).toBe(true);
+  });
+
+  it('shows per-position delete and clear-row buttons and renders deleted-position history warning without mutation actions', async () => {
+    const loadPromise = host.coordinator.setContext('orchard-1', 'zone-1', 'row-1');
+    httpMock.expectOne('/api/orchards/orchard-1/zones/zone-1/rows/row-1/positions').flush({
+      rowId: 'row-1',
+      rowCount: 2,
+      positions: [
+        {
+          id: 'pos-1',
+          positionCode: 1,
+          hasPlant: false,
+          coordinates: { longitude: 106.1, latitude: 10.1 },
+          rowVersion: 'rv-1',
+        },
+        {
+          id: 'pos-2',
+          positionCode: 2,
+          hasPlant: true,
+          coordinates: { longitude: 106.2, latitude: 10.2 },
+          rowVersion: 'rv-2',
+        },
+      ],
+    });
+    await loadPromise;
+    fixture.detectChanges();
+
+    const delEmptyBtn: HTMLButtonElement | null = fixture.nativeElement.querySelector(
+      '[data-testid="position-delete-btn-pos-1"]',
+    );
+    const delPlantedBtn: HTMLButtonElement | null = fixture.nativeElement.querySelector(
+      '[data-testid="position-delete-btn-pos-2"]',
+    );
+    const clearRowBtn: HTMLButtonElement | null = fixture.nativeElement.querySelector(
+      '[data-testid="positions-clear-row-btn"]',
+    );
+
+    expect(delEmptyBtn?.disabled).toBe(false);
+    expect(delPlantedBtn?.disabled).toBe(true);
+    expect(clearRowBtn?.disabled).toBe(true);
+
+    // Deleted position history shows Deleted badge + hides Replace & Relocate buttons
+    host.coordinator.selectedPositionId.set('pos-1');
+    host.coordinator.history.set({
+      isPositionDeleted: true,
+      plantCount: 1,
+      location: {
+        location: { type: 'Point', coordinates: [106.1, 10.1] },
+        positionCode: 1,
+        positionId: 'pos-1',
+        rowId: 'row-1',
+        rowName: 'Row One',
+        zoneId: 'zone-1',
+        zoneName: 'Zone One',
+      },
+      plants: [
+        {
+          plantId: 'plant-dead-1',
+          varietyId: 'var-1',
+          varietyName: 'Variety One',
+          lifecycleStatus: 'Dead',
+          plantingDate: '2025-01-01',
+          statusEffectiveDate: '2025-06-01',
+          statusReason: 'Drought',
+          replacesPlantId: null,
+        },
+      ],
+    });
+    host.coordinator.subView.set('history');
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="positions-history-deleted-tag"]'),
+    ).toBeTruthy();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="positions-history-deleted-banner"]'),
+    ).toBeTruthy();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="positions-open-replace-btn"]'),
+    ).toBeNull();
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="positions-history-move-btn"]'),
+    ).toBeNull();
   });
 });

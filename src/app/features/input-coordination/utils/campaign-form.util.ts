@@ -17,6 +17,7 @@ export function campaignCreation(
   info: {
     campaignName: string;
     supplierArrangement: string;
+    registrationStartDate?: string | null;
     registrationDeadline: string;
     deliveryWindowNote: string;
     notes: string;
@@ -69,6 +70,7 @@ export function campaignCreation(
   return {
     campaignName: name,
     supplierArrangement: supplier,
+    registrationStartDate: info.registrationStartDate?.trim() || null,
     registrationDeadline: info.registrationDeadline,
     mode: info.mode,
     deliveryWindowNote: info.deliveryWindowNote.trim() || null,

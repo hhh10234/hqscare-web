@@ -903,5 +903,90 @@ describe('OrchardRowService', () => {
       await expect(createPromise).rejects.toThrow('MALFORMED_ROW_CREATE_RESPONSE');
       expect(service.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
     });
+
+    it('supports previewAutoGenerateLayout, autoGenerateLayout, and copyLayoutFromVersion', async () => {
+      const loadPromise = service.loadRows(mockOrchardId, mockZoneId);
+      const listReq = httpTesting.expectOne((r) => r.method === 'GET' && r.url.includes('/rows'));
+      listReq.flush(mockPaginatedRows);
+      await loadPromise;
+
+      const autoReqBody = {
+        directionMode: 'LongestZoneEdge',
+        referenceEdgeIndex: null,
+        bearingDegrees: null,
+        rowSizingMode: 'BySpacing',
+        rowCount: null,
+        rowSpacingMeters: 6,
+        positionSizingMode: 'BySpacing',
+        positionsPerRow: null,
+        plantSpacingMeters: 5,
+        boundaryMarginMeters: 1.5,
+        rowNamePrefix: 'Hàng',
+        zoneRowVersion: 'ZV1',
+      };
+
+      const previewPromise = service.previewAutoGenerateLayout(
+        mockOrchardId,
+        mockZoneId,
+        autoReqBody,
+      );
+      const previewReq = httpTesting.expectOne(
+        (r) =>
+          r.method === 'POST' &&
+          r.url.endsWith(
+            `/api/orchards/${mockOrchardId}/zones/${mockZoneId}/rows/auto-generate/preview`,
+          ),
+      );
+      previewReq.flush({
+        effectiveBearingDegrees: 90,
+        rows: [],
+        totalPositionCount: 12,
+        totalRowCount: 3,
+        zoneRowVersion: 'ZV2',
+      });
+      const preview = await previewPromise;
+      expect(preview.totalRowCount).toBe(3);
+      expect(preview.zoneRowVersion).toBe('ZV2');
+
+      const applyPromise = service.autoGenerateLayout(mockOrchardId, mockZoneId, {
+        ...autoReqBody,
+        zoneRowVersion: 'ZV2',
+      });
+      const applyReq = httpTesting.expectOne(
+        (r) =>
+          r.method === 'POST' &&
+          r.url.endsWith(`/api/orchards/${mockOrchardId}/zones/${mockZoneId}/rows/auto-generate`),
+      );
+      applyReq.flush({
+        rows: [],
+        totalPositionCount: 12,
+        totalRowCount: 3,
+        zoneId: mockZoneId,
+        zoneRowVersion: 'ZV3',
+      });
+      expect((await applyPromise).totalPositionCount).toBe(12);
+
+      const copyPromise = service.copyLayoutFromVersion(mockOrchardId, mockZoneId, {
+        versionId: '44444444-4444-4444-4444-444444444444',
+        sourceZoneId: '55555555-5555-5555-5555-555555555555',
+        includePositions: true,
+        zoneRowVersion: 'ZV3',
+      });
+      const copyReq = httpTesting.expectOne(
+        (r) =>
+          r.method === 'POST' &&
+          r.url.endsWith(
+            `/api/orchards/${mockOrchardId}/zones/${mockZoneId}/rows/copy-from-version`,
+          ),
+      );
+      copyReq.flush({
+        rows: [],
+        totalPositionCount: 10,
+        totalRowCount: 2,
+        zoneId: mockZoneId,
+        zoneRowVersion: 'ZV4',
+      });
+      expect((await copyPromise).totalRowCount).toBe(2);
+    });
   });
 });

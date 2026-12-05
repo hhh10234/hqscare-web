@@ -40,11 +40,14 @@ class Harness extends CampaignDemandEditor {
 }
 const campaign = {
   id: 'campaign',
+  campaignCode: 'CMP-001',
   campaignName: 'Round',
   mode: 'QuantityLimitedOffer',
   storedStatus: 'Open',
   effectiveStatus: 'Open',
+  registrationStartDate: null,
   registrationDeadline: '2026-11-12',
+  expectedDeliveryDate: null,
   serverBusinessDate: '2026-11-12',
   supplierArrangement: 'Supplier',
   notes: null,

@@ -75,6 +75,8 @@ describe('plant.util', () => {
       buildPlantSearchParams({
         zoneId,
         rowId,
+        fruitTypeId: 'ft-1',
+        varietyId,
         lifecycleStatuses: ['Active', 'Removed'],
         searchTerm: '  Ri6  ',
       }),
@@ -82,8 +84,24 @@ describe('plant.util', () => {
       ObjectTypes: ['Plant'],
       ZoneId: zoneId,
       RowId: rowId,
+      FruitTypeId: 'ft-1',
+      VarietyId: varietyId,
       LifecycleStatuses: ['Active', 'Removed'],
       SearchTerm: 'Ri6',
+    });
+
+    expect(
+      buildPlantSearchParams({
+        zoneId: null,
+        rowId: null,
+        fruitTypeId: '  ft-only  ',
+        varietyId: null,
+        lifecycleStatuses: [],
+        searchTerm: '   ',
+      }),
+    ).toEqual({
+      ObjectTypes: ['Plant'],
+      FruitTypeId: 'ft-only',
     });
   });
 

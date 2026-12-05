@@ -14,6 +14,7 @@ import { CreateCareActionInput } from '@api/models/create-care-action-input';
 import { CreateLifecycleStageInput } from '@api/models/create-lifecycle-stage-input';
 import { CreateSeasonalStageInput } from '@api/models/create-seasonal-stage-input';
 import { CreateVarietyLifecycleCommand } from '@api/models/create-variety-lifecycle-command';
+import { FruitTypeDto } from '@api/models/fruit-type-dto';
 import { InventoryItemDto } from '@api/models/inventory-item-dto';
 import { LifecycleStageDto } from '@api/models/lifecycle-stage-dto';
 import { UpdateVarietyLifecycleRequest } from '@api/models/update-variety-lifecycle-request';
@@ -28,6 +29,7 @@ import {
 import { VARIETY_LIFECYCLE_LIMITS } from '../constants/variety-lifecycle.constants';
 import {
   CareActionNodeDraft,
+  FruitTypeLookupOption,
   GrowthStageNodeDraft,
   InventoryItemLookupOption,
   LifecycleSnapshotKeys,
@@ -685,9 +687,27 @@ export function detailStagesToDrafts(
 }
 
 /**
+ * Maps `FruitTypeDto` objects into filterable lookup options preserving input order without catalog codes.
+ *
+ * @param fruitTypes - Fruit type DTOs returned by `fruitTypesGetPaged`.
+ * @returns {FruitTypeLookupOption[]} Lookup options for PrimeNG select controls.
+ */
+export function toFruitTypeLookupOptions(
+  fruitTypes: readonly FruitTypeDto[],
+): FruitTypeLookupOption[] {
+  return fruitTypes
+    .filter((fruitType) => typeof fruitType.id === 'string' && fruitType.id.length > 0)
+    .map((fruitType) => ({
+      id: fruitType.id,
+      name: fruitType.name,
+      label: fruitType.name?.trim() || '—',
+    }));
+}
+
+/**
  * Maps `VarietyDto` objects into filterable lookup options preserving input order.
  *
- * @param varieties - Active variety DTOs returned by `varietiesGetPaged`.
+ * @param varieties - Variety DTOs returned by `varietiesGetPaged`.
  * @returns {VarietyLookupOption[]} Lookup options for PrimeNG select controls.
  */
 export function toVarietyLookupOptions(varieties: readonly VarietyDto[]): VarietyLookupOption[] {
@@ -696,6 +716,9 @@ export function toVarietyLookupOptions(varieties: readonly VarietyDto[]): Variet
     .map((variety) => ({
       id: variety.id,
       name: variety.name,
+      ...(typeof variety.fruitTypeId === 'string' && variety.fruitTypeId.length > 0
+        ? { fruitTypeId: variety.fruitTypeId }
+        : {}),
       fruitTypeName: variety.fruitTypeName,
       label: variety.name?.trim() || '—',
     }));

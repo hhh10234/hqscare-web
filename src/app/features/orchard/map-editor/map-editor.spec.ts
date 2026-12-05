@@ -44,6 +44,7 @@ import {
   LinearRing,
   LineStringCoordinates,
   PolygonCoordinates,
+  PositionHoverSummary,
 } from '../models/orchard-geo.model';
 import {
   hasLinearRingSelfIntersection,
@@ -1154,9 +1155,11 @@ describe('MapEditorComponent', () => {
       fixture.detectChanges();
 
       expect(component.drawActionLabel()).toBe('Draw Boundary');
-      const drawToggleBtnBefore = fixture.nativeElement.querySelectorAll(
+      const toggleButtonsBefore = fixture.nativeElement.querySelectorAll(
         '.map-action-toolbar p-togglebutton',
-      )[1];
+      );
+      expect(toggleButtonsBefore.length).toBe(1);
+      const drawToggleBtnBefore = toggleButtonsBefore[0];
       expect(drawToggleBtnBefore).toBeTruthy();
 
       componentRef.setInput('coordinates', validPolygonCoords);
@@ -1166,10 +1169,10 @@ describe('MapEditorComponent', () => {
       const toggleButtonsAfter = fixture.nativeElement.querySelectorAll(
         '.map-action-toolbar p-togglebutton',
       );
-      expect(toggleButtonsAfter.length).toBe(4);
+      expect(toggleButtonsAfter.length).toBe(3);
       // Tracked by optionLabel="value" so the draw-exterior toggle button DOM node stays intact
-      expect(toggleButtonsAfter[1]).toBe(drawToggleBtnBefore);
-      expect(toggleButtonsAfter[1]?.textContent?.trim()).toContain(
+      expect(toggleButtonsAfter[0]).toBe(drawToggleBtnBefore);
+      expect(toggleButtonsAfter[0]?.textContent?.trim()).toContain(
         viCatalog['Redraw Outer Boundary'],
       );
 
@@ -1184,42 +1187,45 @@ describe('MapEditorComponent', () => {
       expect(component.drawActionLabel()).toBe('Redraw Zone');
       const zoneDrawToggle = fixture.nativeElement.querySelectorAll(
         '.map-action-toolbar p-togglebutton',
-      )[1];
+      )[0];
       expect(zoneDrawToggle?.textContent?.trim()).toContain(viCatalog['Redraw Zone']);
     });
 
-    it('Issue #64 r4: should render transparent single-pill CTA in view mode and glass-pill PrimeNG SelectButton in edit mode', async () => {
+    it('Issue #64 r4: should align balanced rounded-lg action toolbar beside layer dock in view and edit modes without Map View Mode', async () => {
       await page.viewport(1280, 800);
+      componentRef.setInput('showLayerControlsDock', true);
       componentRef.setInput('entityType', 'boundary');
       componentRef.setInput('isConfigured', false);
       componentRef.setInput('readOnly', false);
       componentRef.setInput('coordinates', []);
       componentRef.setInput('mode', 'view');
       fixture.detectChanges();
+      await fixture.whenStable();
 
+      const layerDock: HTMLElement | null = fixture.nativeElement.querySelector(
+        '.map-layer-controls-dock',
+      );
       const toolbarView: HTMLElement | null =
         fixture.nativeElement.querySelector('.map-action-toolbar');
+      expect(layerDock).toBeTruthy();
       expect(toolbarView).toBeTruthy();
       expect(toolbarView?.querySelector('p-selectbutton')).toBeNull();
-      expect(toolbarView?.classList.contains('bg-transparent')).toBe(true);
-      expect(toolbarView?.classList.contains('border-0')).toBe(true);
-      expect(toolbarView?.classList.contains('shadow-none')).toBe(true);
-      const viewStyle = toolbarView ? getComputedStyle(toolbarView) : null;
-      expect(viewStyle?.backgroundColor).toBe('rgba(0, 0, 0, 0)');
-      expect(viewStyle?.borderTopWidth).toBe('0px');
-      const boxShadow = viewStyle?.boxShadow.trim() ?? '';
-      const hasNoVisibleShadow =
-        boxShadow === 'none' ||
-        /^((rgba\(0,\s*0,\s*0,\s*0\)|transparent)\s+0px\s+0px\s+0px\s+0px)(\s*,\s*(rgba\(0,\s*0,\s*0,\s*0\)|transparent)\s+0px\s+0px\s+0px\s+0px)*$/.test(
-          boxShadow,
-        );
-      expect(hasNoVisibleShadow).toBe(true);
-      expect(viewStyle?.paddingTop).toBe('0px');
+      expect(toolbarView?.classList.contains('rounded-lg')).toBe(true);
+      expect(toolbarView?.classList.contains('shadow-xs')).toBe(true);
+
+      if (layerDock && toolbarView) {
+        const layerRect = layerDock.getBoundingClientRect();
+        const toolbarRect = toolbarView.getBoundingClientRect();
+        expect(Math.abs(toolbarRect.top - layerRect.top)).toBeLessThanOrEqual(1);
+        expect(Math.abs(toolbarRect.height - layerRect.height)).toBeLessThanOrEqual(2);
+        expect(toolbarRect.left).toBeGreaterThanOrEqual(layerRect.right + 4);
+      }
 
       const singleCtaBtn = toolbarView?.querySelector('button');
-      expect(singleCtaBtn?.classList.contains('rounded-full')).toBe(true);
+      expect(singleCtaBtn?.classList.contains('min-h-[49px]')).toBe(true);
+      expect(singleCtaBtn?.classList.contains('!rounded-md')).toBe(true);
 
-      // Transition into edit mode -> PrimeNG SelectButton inside frosted-glass pill wrapper
+      // Transition into edit mode -> PrimeNG SelectButton balanced inside rounded-lg dock
       singleCtaBtn?.click();
       fixture.detectChanges();
       await fixture.whenStable();
@@ -1230,41 +1236,50 @@ describe('MapEditorComponent', () => {
 
       const toolbarEdit: HTMLElement | null =
         fixture.nativeElement.querySelector('.map-action-toolbar');
-      expect(toolbarEdit?.classList.contains('rounded-full')).toBe(true);
-      expect(toolbarEdit?.classList.contains('backdrop-blur-md')).toBe(true);
-      expect(toolbarEdit?.classList.contains('shadow-md')).toBe(true);
+      expect(toolbarEdit?.classList.contains('rounded-lg')).toBe(true);
+      expect(toolbarEdit?.classList.contains('shadow-xs')).toBe(true);
 
       const selectBtn = toolbarEdit?.querySelector('p-selectbutton');
       expect(selectBtn).toBeTruthy();
-      const optionButtons = Array.from(
+      let optionButtons = Array.from(
         toolbarEdit?.querySelectorAll<HTMLElement>('p-togglebutton') ?? [],
       );
-      expect(optionButtons.length).toBe(2);
+      expect(optionButtons.length).toBe(1);
       expect(
-        optionButtons[1]?.classList.contains('p-togglebutton-checked'),
-        `btn1 class=${optionButtons[1]?.className}, ariaPressed=${optionButtons[1]?.getAttribute('aria-pressed')}, dataPChecked=${optionButtons[1]?.getAttribute('data-p-checked')}, contentClass=${optionButtons[1]?.querySelector('span')?.className}`,
+        optionButtons[0]?.classList.contains('p-togglebutton-checked'),
+        `btn0 class=${optionButtons[0]?.className}, ariaPressed=${optionButtons[0]?.getAttribute('aria-pressed')}, dataPChecked=${optionButtons[0]?.getAttribute('data-p-checked')}, contentClass=${optionButtons[0]?.querySelector('span')?.className}`,
       ).toBe(true);
       expect(
-        optionButtons[1]?.classList.contains('bg-primary'),
-        `btn1 class=${optionButtons[1]?.className}`,
+        optionButtons[0]?.classList.contains('bg-primary'),
+        `btn0 class=${optionButtons[0]?.className}`,
       ).toBe(true);
+      expect(optionButtons.some((b) => b.textContent?.includes('Map View Mode'))).toBe(false);
+
+      // With exterior ring present, toolbar shows [Redraw, Modify Vertices, Add Hole] (no Map View Mode)
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      optionButtons = Array.from(
+        toolbarEdit?.querySelectorAll<HTMLElement>('p-togglebutton') ?? [],
+      );
+      expect(optionButtons.length).toBe(3);
 
       // Clicking the already active option keeps selection (allowEmpty=false)
-      optionButtons[1]?.click();
+      optionButtons[0]?.click();
       fixture.detectChanges();
       await fixture.whenStable();
       fixture.detectChanges();
       expect(component.mode()).toBe('draw-exterior');
 
-      // Clicking Map View Mode returns to view mode single CTA
-      optionButtons[0]?.click();
+      // Clicking Modify Vertices transitions mode cleanly
+      optionButtons[1]?.click();
       fixture.detectChanges();
       await fixture.whenStable();
       fixture.detectChanges();
-      expect(component.mode()).toBe('view');
-      expect(fixture.nativeElement.querySelector('.map-action-toolbar p-selectbutton')).toBeNull();
+      expect(component.mode()).toBe('modify');
 
-      // Configured mode with 0 rings keeps Modify/Hole disabled in SelectButton
+      // Configured mode with 0 rings keeps Modify/Hole disabled in SelectButton (2 options)
       componentRef.setInput('isConfigured', true);
       componentRef.setInput('coordinates', []);
       componentRef.setInput('mode', 'modify');
@@ -1276,9 +1291,9 @@ describe('MapEditorComponent', () => {
       const configuredButtons = Array.from(
         fixture.nativeElement.querySelectorAll('.map-action-toolbar p-togglebutton'),
       ).filter((el): el is HTMLElement => el instanceof HTMLElement);
-      expect(configuredButtons.length).toBe(3);
+      expect(configuredButtons.length).toBe(2);
+      expect(configuredButtons[0]?.classList.contains('p-disabled')).toBe(true);
       expect(configuredButtons[1]?.classList.contains('p-disabled')).toBe(true);
-      expect(configuredButtons[2]?.classList.contains('p-disabled')).toBe(true);
     });
 
     it('R2-B: should attach title tab to top border in flow layout and provide >= 44px touch targets on zoom buttons', () => {
@@ -9908,9 +9923,180 @@ describe('MapEditorComponent', () => {
 
           expect(component.isPanelOpen()).toBe(false);
           expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeNull();
+          expect(hostEl.querySelector('[data-testid="map-panel-bridge-open-btn"]')).toBeNull();
         }
       } finally {
         shell.cleanup();
+      }
+    });
+
+    it('omits reopen bridge button when panel is closed and auto-opens panel on map interaction in edit mode', () => {
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const singleRingCoords: PolygonCoordinates = [validPolygonCoords[0]];
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('showSidePanel', true);
+      componentRef.setInput('readOnly', false);
+      componentRef.setInput('coordinates', singleRingCoords);
+      component.mode.set('modify');
+      component.closePanel();
+      fixture.detectChanges();
+
+      expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeNull();
+      expect(hostEl.querySelector('[data-testid="map-panel-bridge-open-btn"]')).toBeNull();
+
+      const modifyInteraction: unknown = Reflect.get(component, 'activeModifyInteraction');
+      expect(modifyInteraction).toBeTruthy();
+      if (
+        typeof modifyInteraction === 'object' &&
+        modifyInteraction !== null &&
+        'dispatchEvent' in modifyInteraction &&
+        typeof modifyInteraction.dispatchEvent === 'function'
+      ) {
+        modifyInteraction.dispatchEvent('modifyend');
+      }
+      fixture.detectChanges();
+
+      expect(component.isPanelOpen()).toBe(true);
+      expect(hostEl.querySelector('[data-testid="map-panel-bridge-open-btn"]')).toBeNull();
+      expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeTruthy();
+
+      component.closePanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(false);
+
+      const map: unknown = Reflect.get(component, 'mapInstance');
+      expect(map instanceof Map).toBe(true);
+      if (map instanceof Map) {
+        map.getView().setResolution(1);
+        const clickEvt = new MapBrowserEvent('singleclick', map, new PointerEvent('pointerdown'));
+        clickEvt.coordinate = fromLonLat([106.69, 10.78]);
+        clickEvt.pixel = [100, 100];
+        map.dispatchEvent(clickEvt);
+        fixture.detectChanges();
+      }
+
+      expect(component.isPanelOpen()).toBe(true);
+      expect(hostEl.querySelector('[data-testid="map-panel-bridge-open-btn"]')).toBeNull();
+      expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeTruthy();
+    });
+
+    it('renders planting row map toolbar actions in edit/create modes, emits vertex selection on map click, and hides Redraw Row when isConfigured', () => {
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const finishSpy = vi.fn();
+      const undoSpy = vi.fn();
+      const deleteSpy = vi.fn();
+      const selectSpy = vi.fn();
+      const redrawSpy = vi.fn();
+      const finishSub = component.rowFinishDraw.subscribe(finishSpy);
+      const undoSub = component.rowUndo.subscribe(undoSpy);
+      const deleteSub = component.rowDeleteVertex.subscribe(deleteSpy);
+      const selectSub = component.rowVertexSelect.subscribe(selectSpy);
+      const redrawSub = component.rowRedraw.subscribe(redrawSpy);
+
+      try {
+        componentRef.setInput('entityType', 'row');
+        componentRef.setInput('readOnly', false);
+        componentRef.setInput('isConfigured', false);
+        componentRef.setInput('rowMode', 'draw-line');
+        componentRef.setInput('canUndoRow', false);
+        componentRef.setInput('canonicalVertices', []);
+        componentRef.setInput('selectedRowVertexIndex', null);
+        fixture.detectChanges();
+
+        expect(hostEl.querySelector('.map-action-toolbar')).toBeTruthy();
+        const finishBtn = hostEl.querySelector('[data-testid="map-row-finish-draw-btn"]');
+        const undoBtnDraw = hostEl.querySelector('[data-testid="map-row-undo-btn"]');
+        expect(finishBtn instanceof HTMLButtonElement).toBe(true);
+        expect(undoBtnDraw instanceof HTMLButtonElement && undoBtnDraw.disabled).toBe(true);
+        expect(hostEl.querySelector('[data-testid="map-row-delete-vertex-btn"]')).toBeNull();
+        expect(hostEl.querySelector('[data-testid="map-row-redraw-btn"]')).toBeNull();
+
+        if (finishBtn instanceof HTMLButtonElement) {
+          finishBtn.click();
+          fixture.detectChanges();
+        }
+        expect(finishSpy).toHaveBeenCalledTimes(1);
+
+        const rowCoords: LineStringCoordinates = [
+          [106.68, 10.77],
+          [106.685, 10.775],
+          [106.69, 10.78],
+        ];
+        const rowCanonical: CanonicalVertex[] = [
+          { id: 'v-0', lon: 106.68, lat: 10.77 },
+          { id: 'v-1', lon: 106.685, lat: 10.775 },
+          { id: 'v-2', lon: 106.69, lat: 10.78 },
+        ];
+        componentRef.setInput('rowMode', 'modify');
+        componentRef.setInput('canUndoRow', true);
+        componentRef.setInput('rowLineCoordinates', rowCoords);
+        componentRef.setInput('canonicalVertices', rowCanonical);
+        fixture.detectChanges();
+
+        expect(hostEl.querySelector('[data-testid="map-row-finish-draw-btn"]')).toBeNull();
+        const undoBtn = hostEl.querySelector('[data-testid="map-row-undo-btn"]');
+        const deleteBtnInitial = hostEl.querySelector('[data-testid="map-row-delete-vertex-btn"]');
+        const redrawBtn = hostEl.querySelector('[data-testid="map-row-redraw-btn"]');
+        expect(undoBtn instanceof HTMLButtonElement && !undoBtn.disabled).toBe(true);
+        expect(deleteBtnInitial instanceof HTMLButtonElement && deleteBtnInitial.disabled).toBe(
+          true,
+        );
+        expect(redrawBtn instanceof HTMLButtonElement).toBe(true);
+
+        // Clicking directly near vertex #2 (index 1) emits rowVertexSelect(1)
+        const map: unknown = Reflect.get(component, 'mapInstance');
+        expect(map instanceof Map).toBe(true);
+        if (map instanceof Map) {
+          map.setSize([800, 600]);
+          map.getView().setCenter(fromLonLat([106.685, 10.775]));
+          map.getView().setResolution(1);
+          map.renderSync();
+          const vPixel = map.getPixelFromCoordinate(fromLonLat([106.685, 10.775]));
+          expect(vPixel).toBeTruthy();
+          if (vPixel) {
+            const clickEvt = new MapBrowserEvent(
+              'singleclick',
+              map,
+              new PointerEvent('pointerdown'),
+            );
+            clickEvt.coordinate = fromLonLat([106.685, 10.775]);
+            clickEvt.pixel = vPixel;
+            map.dispatchEvent(clickEvt);
+            fixture.detectChanges();
+          }
+        }
+        expect(selectSpy).toHaveBeenCalledWith(1);
+
+        componentRef.setInput('selectedRowVertexIndex', 1);
+        fixture.detectChanges();
+        const deleteBtnSelected = hostEl.querySelector('[data-testid="map-row-delete-vertex-btn"]');
+        expect(deleteBtnSelected instanceof HTMLButtonElement && !deleteBtnSelected.disabled).toBe(
+          true,
+        );
+        expect(deleteBtnSelected?.textContent).toContain('#2');
+
+        if (deleteBtnSelected instanceof HTMLButtonElement) {
+          deleteBtnSelected.click();
+        }
+        if (undoBtn instanceof HTMLButtonElement) {
+          undoBtn.click();
+        }
+        if (redrawBtn instanceof HTMLButtonElement) {
+          redrawBtn.click();
+        }
+        expect(deleteSpy).toHaveBeenCalledWith(1);
+        expect(undoSpy).toHaveBeenCalledTimes(1);
+        expect(redrawSpy).toHaveBeenCalledTimes(1);
+
+        componentRef.setInput('isConfigured', true);
+        fixture.detectChanges();
+        expect(hostEl.querySelector('[data-testid="map-row-redraw-btn"]')).toBeNull();
+      } finally {
+        finishSub.unsubscribe();
+        undoSub.unsubscribe();
+        deleteSub.unsubscribe();
+        selectSub.unsubscribe();
+        redrawSub.unsubscribe();
       }
     });
 
@@ -10002,7 +10188,7 @@ describe('MapEditorComponent', () => {
           if (Array.isArray(projectedBaseline)) {
             expect(projectedBaseline[0]).toEqual(canvasRing);
           }
-          expect(component.mode()).toBe('view');
+          expect(component.mode()).toBe('modify');
         }
       });
 
@@ -10074,7 +10260,7 @@ describe('MapEditorComponent', () => {
           expect(projectedBaseline).toHaveLength(2);
         }
         expect(component.selectedRingIndex()).toBe(1);
-        expect(component.mode()).toBe('view');
+        expect(component.mode()).toBe('modify');
       });
 
       it('untangles a crossing created by dragging a vertex across opposite edge during modifyend and keeps untouched canonical vertices bit-exact', () => {
@@ -10307,6 +10493,220 @@ describe('MapEditorComponent', () => {
         expect(features[0].getId()).toBe('row-init-zone');
         freshFixture.destroy();
       });
+
+      it('shows row name via PrimeNG pTooltip on row hover and rich non-blocking p-popover on position hover while allowing click selection', async () => {
+        fixture.destroy();
+        const freshFixture = TestBed.createComponent(MapEditorComponent);
+        const freshRef = freshFixture.componentRef;
+        const freshCmp = freshFixture.componentInstance;
+
+        const selectedPositions: string[] = [];
+        freshCmp.positionSelect.subscribe((id) => selectedPositions.push(id));
+
+        const hoverSummaryMap = new globalThis.Map<string, PositionHoverSummary>([
+          [
+            'pos-hover-1',
+            {
+              positionId: 'pos-hover-1',
+              positionCode: 7,
+              hasPlant: true,
+              rowId: 'row-hover-1',
+              rowName: 'Luống Cam 1',
+              zoneName: 'Khu A',
+              varietyName: 'Cam Sành',
+              lifecycleStatus: 'Active',
+              plantingDate: '2026-01-15',
+              careAttentionCount: 2,
+              unresolvedFindingCount: 1,
+            },
+          ],
+        ]);
+
+        freshRef.setInput('entityType', 'boundary');
+        freshRef.setInput('mode', 'view');
+        freshRef.setInput('readOnly', true);
+        freshRef.setInput('showRowsLayer', true);
+        freshRef.setInput('showPositionsLayer', true);
+        freshRef.setInput('pageRows', [
+          {
+            id: 'row-hover-1',
+            zoneId: 'zone-1',
+            rowName: 'Luống Cam 1',
+            coordinates: [
+              [106.68, 10.77],
+              [106.69, 10.77],
+            ],
+            rowVersion: 'v1',
+          },
+        ]);
+        freshRef.setInput('positions', [
+          {
+            id: 'pos-hover-1',
+            positionCode: 7,
+            hasPlant: true,
+            coordinates: { longitude: 106.685, latitude: 10.772 },
+            rowVersion: 'v1',
+          },
+        ]);
+        freshRef.setInput('positionHoverSummaries', hoverSummaryMap);
+        freshFixture.detectChanges();
+
+        const map: unknown = Reflect.get(freshCmp, 'mapInstance');
+        expect(map instanceof Map).toBe(true);
+        if (map instanceof Map) {
+          map.setSize([800, 600]);
+          map.getView().setCenter(fromLonLat([106.685, 10.771]));
+          map.getView().setResolution(1);
+          map.renderSync();
+
+          // 1. Hover over the planting row shows PrimeNG pTooltip with rowName
+          const rowPixel = map.getPixelFromCoordinate(fromLonLat([106.682, 10.77]));
+          expect(rowPixel).toBeTruthy();
+          if (rowPixel) {
+            freshCmp.handleMapPointerMove({ pixel: rowPixel });
+            freshFixture.detectChanges();
+            const tooltipText = document.body.querySelector('.p-tooltip .p-tooltip-text');
+            expect(tooltipText?.textContent?.trim()).toBe('Luống Cam 1');
+          }
+
+          // 2. Hover over the plant position switches to <p-popover> with rich plant summary & clears row tooltip
+          const posPixel = map.getPixelFromCoordinate(fromLonLat([106.685, 10.772]));
+          expect(posPixel).toBeTruthy();
+          if (posPixel) {
+            freshCmp.handleMapPointerMove({ pixel: posPixel });
+            freshFixture.detectChanges();
+            await Promise.resolve();
+            freshFixture.detectChanges();
+
+            const card = document.body.querySelector('[data-testid="map-position-hover-card"]');
+            expect(card).toBeTruthy();
+            expect(card?.textContent).toContain('#7');
+            expect(card?.textContent).toContain('Luống Cam 1');
+            expect(card?.textContent).toContain('Cam Sành');
+
+            // 3. Clicking the hovered marker still emits positionSelect and dismisses hover overlays
+            const clickEvt = new MapBrowserEvent(
+              'singleclick',
+              map,
+              new PointerEvent('pointerdown'),
+            );
+            clickEvt.coordinate = fromLonLat([106.685, 10.772]);
+            clickEvt.pixel = posPixel;
+            map.dispatchEvent(clickEvt);
+            freshFixture.detectChanges();
+            expect(selectedPositions).toEqual(['pos-hover-1']);
+          }
+        }
+
+        freshCmp.clearHighlight();
+        freshFixture.detectChanges();
+        freshFixture.destroy();
+      });
+    });
+  });
+
+  describe('Read-Only Clean Map Surface & Active Edit Overlay Suppression', () => {
+    const sampleZones: ZoneDto[] = [
+      {
+        id: 'zone-1',
+        orchardId: 'orchard-1',
+        zoneName: 'Zone One',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [106.681, 10.771],
+              [106.684, 10.771],
+              [106.684, 10.774],
+              [106.681, 10.774],
+              [106.681, 10.771],
+            ],
+          ],
+        },
+        rowVersion: 'rv-1',
+      },
+      {
+        id: 'zone-2',
+        orchardId: 'orchard-1',
+        zoneName: 'Zone Two',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [106.685, 10.771],
+              [106.688, 10.771],
+              [106.688, 10.774],
+              [106.685, 10.774],
+              [106.685, 10.771],
+            ],
+          ],
+        },
+        rowVersion: 'rv-2',
+      },
+    ];
+
+    it('omits floating edit action buttons on the map across boundary, zone, and row when readOnly is true', () => {
+      for (const entityType of ['boundary', 'zone', 'row'] as const) {
+        for (const isConfigured of [false, true]) {
+          componentRef.setInput('readOnly', true);
+          componentRef.setInput('mode', 'view');
+          componentRef.setInput('entityType', entityType);
+          componentRef.setInput('isConfigured', isConfigured);
+          fixture.detectChanges();
+
+          expect(fixture.nativeElement.querySelector('.map-action-toolbar')).toBeNull();
+          expect(
+            fixture.nativeElement.querySelector('[data-testid="map-toolbar-quick-edit-btn"]'),
+          ).toBeNull();
+        }
+      }
+    });
+
+    it('suppresses duplicate completeZonesLayer and single-ring highlightLayer overlays while actively editing a zone', () => {
+      const firstZoneCoords = sampleZones[0].zonePolygon?.coordinates ?? [];
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('readOnly', false);
+      componentRef.setInput('mode', 'modify');
+      componentRef.setInput('showZonesLayer', true);
+      componentRef.setInput('selectedZoneId', 'zone-1');
+      componentRef.setInput('completeZones', sampleZones);
+      componentRef.setInput('coordinates', firstZoneCoords);
+      fixture.detectChanges();
+
+      const czLayer = Reflect.get(component, 'completeZonesLayer');
+      expect(czLayer).toBeInstanceOf(VectorLayer);
+      if (czLayer instanceof VectorLayer) {
+        const czStyleFn = czLayer.getStyleFunction();
+        const czSource = czLayer.getSource();
+        const zone1Feature = czSource?.getFeatureById('zone-1');
+        const zone2Feature = czSource?.getFeatureById('zone-2');
+        expect(zone1Feature).toBeTruthy();
+        expect(zone2Feature).toBeTruthy();
+        if (zone1Feature && zone2Feature) {
+          const style1 = czStyleFn?.(zone1Feature, 1);
+          const style2 = czStyleFn?.(zone2Feature, 1);
+          expect(style1).toEqual([]);
+          expect(getStylesArray(style2).length).toBeGreaterThan(0);
+        }
+      }
+
+      const hlLayer = Reflect.get(component, 'highlightLayer');
+      expect(hlLayer).toBeInstanceOf(VectorLayer);
+      if (hlLayer instanceof VectorLayer) {
+        const hlStyleFn = hlLayer.getStyleFunction();
+        const singleRingFeature = new Feature({
+          geometry: new Polygon([
+            (firstZoneCoords[0] ?? []).map((pt) => fromLonLat([pt[0], pt[1]])),
+          ]),
+        });
+        expect(hlStyleFn?.(singleRingFeature, 1)).toEqual([]);
+
+        componentRef.setInput('readOnly', true);
+        componentRef.setInput('mode', 'view');
+        fixture.detectChanges();
+        const viewStyle = hlStyleFn?.(singleRingFeature, 1);
+        expect(getStylesArray(viewStyle).length).toBeGreaterThan(0);
+      }
     });
   });
 });

@@ -37,7 +37,7 @@ import { ButtonModule } from 'primeng/button';
 import { DatePickerModule } from 'primeng/datepicker';
 import { DialogModule } from 'primeng/dialog';
 import { MessageModule } from 'primeng/message';
-import { SelectModule } from 'primeng/select';
+import { SelectModule, SelectPassThrough } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
@@ -136,6 +136,9 @@ export class PlantDetail implements OnInit, HasUnsavedChanges {
   readonly limits = PLANT_LIMITS;
   readonly dateBounds = PLANT_DATE_BOUNDS;
   readonly skeletonRows = PLANT_SKELETON_ROWS;
+  readonly editVarietySelectPt: SelectPassThrough = {
+    pcFilter: { root: { id: 'plant-edit-variety-filter', name: 'plantEditVarietyFilter' } },
+  };
 
   /** Canonical base navigation paths. */
   readonly plantsRoute = ROUTES_REGISTRY.orchardPlants.router;

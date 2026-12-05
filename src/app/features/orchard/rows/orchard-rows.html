@@ -327,6 +327,9 @@
             class="w-full h-full flex flex-col min-h-0"
             [entityType]="'row'"
             [rowMode]="rowInteractionMode()"
+            [isConfigured]="effectivePanelMode() === 'edit'"
+            [canUndoRow]="undoStack().length > 0"
+            [selectedRowVertexIndex]="selectedVertexIndex()"
             [selectedRowId]="rowService.selectedRowId()"
             [pageRows]="pageRowItems()"
             [backgroundZoneCoordinates]="backgroundZoneCoordinates()"
@@ -339,6 +342,11 @@
             (rowSelect)="onRowSelectFromMap($event)"
             (rowDraftChange)="onRowDraftChange($event)"
             (canonicalUpdate)="onCanonicalUpdate($event)"
+            (rowFinishDraw)="finishDrawing()"
+            (rowUndo)="undo()"
+            (rowDeleteVertex)="deleteVertex($event)"
+            (rowVertexSelect)="selectVertex($event)"
+            (rowRedraw)="redrawRow()"
           />
         </div>
 

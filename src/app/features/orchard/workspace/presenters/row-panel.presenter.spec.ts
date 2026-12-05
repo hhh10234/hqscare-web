@@ -49,6 +49,7 @@ import {
       [farPositions]="farPositions()"
       [isDeleting]="isDeleting()"
       [isAdmissionLocked]="isAdmissionLocked()"
+      [selectedZoneHasNoRows]="selectedZoneHasNoRows()"
       (zoneChange)="zoneChangeEvents.push($event)"
       (retryZones)="retryZonesEmitted = true"
       (rowNameChange)="rowNameChangeEvents.push($event)"
@@ -66,6 +67,7 @@ import {
       (acceptConflictObservedState)="acceptConflictObservedStateEvents.push($event)"
       (finishDraw)="finishDrawEmitted = true"
       (deleteVertex)="deleteVertexEvents.push($event)"
+      (autoLayout)="autoLayoutEmitted = true"
     />
     <div class="actions-slot" data-testid="actions-slot">
       <ng-container *ngTemplateOutlet="panel.actionsTemplate()" />
@@ -100,6 +102,7 @@ class RowPanelTestHostComponent {
   public readonly farPositions = signal<readonly FarPlantPosition[]>([]);
   public readonly isDeleting = signal<boolean>(false);
   public readonly isAdmissionLocked = signal<boolean>(false);
+  public readonly selectedZoneHasNoRows = signal<boolean>(false);
 
   public zoneChangeEvents: (string | null)[] = [];
   public retryZonesEmitted = false;
@@ -118,6 +121,7 @@ class RowPanelTestHostComponent {
   public acceptConflictObservedStateEvents: (string | undefined)[] = [];
   public finishDrawEmitted = false;
   public deleteVertexEvents: number[] = [];
+  public autoLayoutEmitted = false;
 
   public readonly panel = viewChild.required(RowPanelPresenter);
 }
@@ -530,10 +534,7 @@ describe('RowPanelPresenter', () => {
 
     fixture.componentRef.setInput('isEditing', true);
     fixture.componentRef.setInput('isCreateMode', true);
-    fixture.componentRef.setInput('canonicalVertices', [
-      { id: 'v1', lon: 106.0, lat: 10.0 },
-      { id: 'v2', lon: 106.1, lat: 10.1 },
-    ]);
+    fixture.componentRef.setInput('canonicalVertices', []);
     fixture.detectChanges();
 
     const finishBtn = fixture.nativeElement.querySelector('[data-testid="row-finish-draw-btn"]');
@@ -541,6 +542,13 @@ describe('RowPanelPresenter', () => {
 
     component.onFinishDraw();
     expect(finishCalled).toBe(true);
+
+    fixture.componentRef.setInput('canonicalVertices', [
+      { id: 'v1', lon: 106.0, lat: 10.0 },
+      { id: 'v2', lon: 106.1, lat: 10.1 },
+    ]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="row-finish-draw-btn"]')).toBeNull();
   });
 
   it('selects indexed vertices while keeping coordinate values and inputs out of the panel', () => {
@@ -563,7 +571,7 @@ describe('RowPanelPresenter', () => {
     expect(chip?.getAttribute('aria-pressed')).toBe('true');
     expect(host.querySelector('input[type="number"]')).toBeNull();
     expect(host.innerHTML).not.toMatch(/106\.12345|10\.65432/);
-    expect(host.querySelector('[data-testid="row-finish-draw-btn"]')).toBeTruthy();
+    expect(host.querySelector('[data-testid="row-finish-draw-btn"]')).toBeNull();
     expect(host.querySelector('[data-testid="row-delete-vertex-btn"]')).toBeNull();
   });
 
@@ -743,11 +751,21 @@ describe('RowPanelPresenter', () => {
     expect(deleteBtn.classList.contains('min-h-[49px]')).toBe(false);
     expect(deleteBtn.classList.contains('min-w-[49px]')).toBe(false);
 
-    // 2. Edit mode: cancel, save, undo, finish draw, vertex chips and deletion
+    // 2. Edit mode: cancel, save, undo, finish draw (empty draft), then vertex chips and deletion
     host.isEditing.set(true);
     host.isCreateMode.set(true);
     host.canSave.set(true);
     host.canUndo.set(true);
+    host.canonicalVertices.set([]);
+    fixture.detectChanges();
+
+    const finishDrawBtn = fixture.nativeElement.querySelector(
+      '[data-testid="row-finish-draw-btn"]',
+    );
+    expect(finishDrawBtn).toBeTruthy();
+    expect(finishDrawBtn.classList.contains('min-h-[49px]')).toBe(false);
+    expect(finishDrawBtn.classList.contains('min-w-[49px]')).toBe(false);
+
     host.canonicalVertices.set([
       { id: 'v1', lon: 106.0, lat: 10.0 },
       { id: 'v2', lon: 106.1, lat: 10.1 },
@@ -759,9 +777,7 @@ describe('RowPanelPresenter', () => {
     const cancelBtn = fixture.nativeElement.querySelector('[data-testid="row-cancel-btn"]');
     const saveBtn = fixture.nativeElement.querySelector('[data-testid="row-save-btn"]');
     const undoBtn = fixture.nativeElement.querySelector('[data-testid="row-undo-btn"]');
-    const finishDrawBtn = fixture.nativeElement.querySelector(
-      '[data-testid="row-finish-draw-btn"]',
-    );
+    expect(fixture.nativeElement.querySelector('[data-testid="row-finish-draw-btn"]')).toBeNull();
     const vertex0Btn = fixture.nativeElement.querySelector(
       '[data-testid="row-select-vertex-0-btn"]',
     );
@@ -780,10 +796,6 @@ describe('RowPanelPresenter', () => {
     expect(undoBtn).toBeTruthy();
     expect(undoBtn.classList.contains('min-h-[49px]')).toBe(false);
     expect(undoBtn.classList.contains('min-w-[49px]')).toBe(false);
-
-    expect(finishDrawBtn).toBeTruthy();
-    expect(finishDrawBtn.classList.contains('min-h-[49px]')).toBe(false);
-    expect(finishDrawBtn.classList.contains('min-w-[49px]')).toBe(false);
 
     expect(vertex0Btn).toBeTruthy();
     expect(vertex0Btn.classList.contains('min-h-[49px]')).toBe(false);
@@ -1070,5 +1082,25 @@ describe('RowPanelPresenter', () => {
     fixture.detectChanges();
     expect(readTag().text).toBe('Deleting...');
     expect(readTag().classes?.contains('p-tag-danger')).toBe(true);
+  });
+
+  it('displays Auto Layout button only when selected zone is empty in view mode and emits autoLayout', () => {
+    host.isEditing.set(false);
+    host.selectedRow.set(null);
+    host.selectedZoneId.set('zone-1');
+    host.selectedZoneHasNoRows.set(false);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-testid="row-auto-layout-btn"]')).toBeNull();
+
+    host.selectedZoneHasNoRows.set(true);
+    fixture.detectChanges();
+
+    const btn = fixture.nativeElement.querySelector('[data-testid="row-auto-layout-btn"]');
+    expect(btn instanceof HTMLButtonElement).toBe(true);
+    if (btn instanceof HTMLButtonElement) {
+      btn.click();
+      expect(host.autoLayoutEmitted).toBe(true);
+    }
   });
 });

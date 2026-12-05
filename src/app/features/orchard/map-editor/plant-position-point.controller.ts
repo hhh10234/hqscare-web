@@ -71,6 +71,7 @@ export class PlantPositionPointController {
   private snapToRow = true;
   private isSnappingDraft = false;
   private onDraftCoordinateChangeCallback?: (coords: PositionLonLat) => void;
+  private onDraftInteractionEndCallback?: () => void;
 
   /**
    * Initializes OpenLayers point layers and style callbacks for saved, preview,
@@ -105,6 +106,16 @@ export class PlantPositionPointController {
    */
   public setOnDraftCoordinateChange(callback: (coords: PositionLonLat) => void): void {
     this.onDraftCoordinateChangeCallback = callback;
+  }
+
+  /**
+   * Registers callback invoked once a drag-to-relocate gesture (`modifyend`) completes.
+   *
+   * @param {() => void} callback - Drag completion listener.
+   * @returns {void}
+   */
+  public setOnDraftInteractionEnd(callback: () => void): void {
+    this.onDraftInteractionEndCallback = callback;
   }
 
   /**
@@ -606,6 +617,7 @@ export class PlantPositionPointController {
         }
         const lonLat = toLonLat(geom.getCoordinates());
         this.onDraftCoordinateChangeCallback?.([roundCoord(lonLat[0]), roundCoord(lonLat[1])]);
+        this.onDraftInteractionEndCallback?.();
       }
     });
 
@@ -719,7 +731,7 @@ export class PlantPositionPointController {
           }),
         }),
         text:
-          positionCode > 0 && (isSingleSelected || isMultiSelected || isHovered)
+          positionCode > 0 && (isSingleSelected || isMultiSelected)
             ? new Text({
                 text: `#${positionCode}`,
                 offsetY: -15,

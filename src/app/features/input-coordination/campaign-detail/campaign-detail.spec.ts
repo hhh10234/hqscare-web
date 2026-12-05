@@ -55,11 +55,14 @@ class Harness extends CampaignDetail {
 const id = '11111111-1111-4111-8111-111111111111';
 const campaign = {
   id,
+  campaignCode: 'CMP-001',
   campaignName: 'Round',
   mode: 'DemandCollection',
   storedStatus: 'Draft',
   effectiveStatus: 'Draft',
+  registrationStartDate: null,
   registrationDeadline: '2026-11-13',
+  expectedDeliveryDate: null,
   serverBusinessDate: '2026-11-12',
   supplierArrangement: 'Supplier',
   notes: null,

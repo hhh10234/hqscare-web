@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MapSearchPlantDto } from '@api/models/map-search-plant-dto';
@@ -24,7 +24,7 @@ import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { MultiSelectModule, MultiSelectPassThrough } from 'primeng/multiselect';
-import { SelectModule } from 'primeng/select';
+import { SelectModule, SelectPassThrough } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import {
@@ -35,6 +35,11 @@ import {
 import { PlantingRowLookupOption } from '../models/care-task.model';
 import { ZoneLookupOption } from '../models/crop-season.model';
 import { PlantFailure, PlantSearchFilter } from '../models/plant.model';
+import {
+  FruitTypeLookupOption,
+  LookupCollectionState,
+  VarietyLookupOption,
+} from '../models/variety-lifecycle.model';
 import { OrchardMapDeepLinkService } from '../services/orchard-map-deep-link.service';
 import { PlantService } from '../services/plant.service';
 import {
@@ -43,6 +48,7 @@ import {
   resolvePlantLifecycleDisplay,
 } from '../utils/plant.util';
 import { formatCalendarDateDisplay } from '../utils/variety-lifecycle.util';
+import { ZoneMapPicker } from '@shared/components/app-zone-map-picker/zone-map-picker';
 
 interface SelectLabeledOption<T> {
   readonly value: T;
@@ -70,6 +76,7 @@ interface SelectLabeledOption<T> {
     AppFormLabelComponent,
     AppTableComponent,
     AppTableCellDirective,
+    ZoneMapPicker,
   ],
   templateUrl: './plant-workspace.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -88,6 +95,22 @@ export class PlantWorkspace implements OnInit {
   readonly skeletonRows = PLANT_SKELETON_ROWS;
   /** Validation limits aligned with backend plant contracts. */
   readonly limits = PLANT_LIMITS;
+  /** PassThrough attributes ensuring filter inputs inside PrimeNG Select overlays carry stable IDs and names. */
+  readonly zoneSelectPt: SelectPassThrough = {
+    pcFilter: { root: { id: 'plant-search-zone-filter', name: 'plantSearchZoneFilter' } },
+  };
+  readonly rowSelectPt: SelectPassThrough = {
+    pcFilter: { root: { id: 'plant-search-row-filter', name: 'plantSearchRowFilter' } },
+  };
+  readonly fruitTypeSelectPt: SelectPassThrough = {
+    pcFilter: {
+      root: { id: 'plant-search-fruit-type-filter', name: 'plantSearchFruitTypeFilter' },
+    },
+  };
+  readonly varietySelectPt: SelectPassThrough = {
+    pcFilter: { root: { id: 'plant-search-variety-filter', name: 'plantSearchVarietyFilter' } },
+  };
+
   /** PassThrough attributes ensuring inner MultiSelect overlay controls carry stable IDs and names. */
   readonly statusMultiSelectPt: MultiSelectPassThrough = {
     pcHeaderCheckbox: {
@@ -110,8 +133,19 @@ export class PlantWorkspace implements OnInit {
   readonly searchForm = new FormGroup({
     zoneId: new FormControl<string | null>(null),
     rowId: new FormControl<string | null>({ value: null, disabled: true }),
+    fruitTypeId: new FormControl<string | null>(null),
+    varietyId: new FormControl<string | null>(null),
     lifecycleStatuses: new FormControl<PlantLifecycleStatus[]>([], { nonNullable: true }),
     searchTerm: new FormControl<string>('', { nonNullable: true }),
+  });
+
+  /** Reactive zone ID synced from `searchForm.controls.zoneId` for companion map picker highlight. */
+  readonly selectedFilterZoneId = toSignal(this.searchForm.controls.zoneId.valueChanges, {
+    initialValue: this.searchForm.controls.zoneId.value,
+  });
+  /** Reactive fruit type ID synced from `searchForm.controls.fruitTypeId` for cascading variety filter. */
+  readonly selectedFilterFruitTypeId = toSignal(this.searchForm.controls.fruitTypeId.valueChanges, {
+    initialValue: this.searchForm.controls.fruitTypeId.value,
   });
 
   readonly searchLoading = signal(false);
@@ -130,6 +164,29 @@ export class PlantWorkspace implements OnInit {
 
   /** Mutable shallow copy of zone options bound to PrimeNG Select controls. */
   readonly zoneOptions = computed<ZoneLookupOption[]>(() => [...this.service.zones().options]);
+
+  /** Mutable shallow copy of fruit type lookup options bound to PrimeNG Select controls. */
+  readonly fruitTypeOptions = computed<FruitTypeLookupOption[]>(() => [
+    ...this.getFruitTypesState().options,
+  ]);
+
+  /** Whether fruit types lookup request is currently in flight. */
+  readonly fruitTypesLoading = computed<boolean>(() => this.getFruitTypesState().loading);
+
+  /** Variety options filtered by the active fruit type selection (`AND` semantics). */
+  readonly varietyOptions = computed<VarietyLookupOption[]>(() => {
+    const selectedFruitTypeId = this.selectedFilterFruitTypeId()?.trim() || null;
+    const allVarieties = this.getVarietiesState().options;
+    if (!selectedFruitTypeId) {
+      return [...allVarieties];
+    }
+    return allVarieties.filter(
+      (opt) => !opt.fruitTypeId || opt.fruitTypeId === selectedFruitTypeId,
+    );
+  });
+
+  /** Whether varieties lookup request is currently in flight. */
+  readonly varietiesLoading = computed<boolean>(() => this.getVarietiesState().loading);
 
   /** Lookup map from zone UUID to zone display name for empty-code fallbacks. */
   readonly zoneNameMap = computed<ReadonlyMap<string, string>>(() => {
@@ -203,6 +260,12 @@ export class PlantWorkspace implements OnInit {
       this.destroyed = true;
     });
 
+    this.searchForm.controls.fruitTypeId.valueChanges
+      .pipe(takeUntilDestroyed())
+      .subscribe((fruitTypeId) => {
+        this.clearIncompatibleVariety(fruitTypeId);
+      });
+
     effect(() => {
       const state = this.service.orchardState();
       const orchardId = this.service.orchardId();
@@ -221,6 +284,12 @@ export class PlantWorkspace implements OnInit {
         untracked(() => {
           this.resetWorkspaceState();
           void this.service.ensureZones();
+          if (typeof this.service.ensureFruitTypes === 'function') {
+            void this.service.ensureFruitTypes();
+          }
+          if (typeof this.service.ensureVarieties === 'function') {
+            void this.service.ensureVarieties();
+          }
         });
       }
     });
@@ -242,6 +311,46 @@ export class PlantWorkspace implements OnInit {
     this.resetSearch();
   }
 
+  /** Reads `service.fruitTypes()` safely when unit tests provide partial `PlantService` stubs. */
+  private getFruitTypesState(): LookupCollectionState<FruitTypeLookupOption> {
+    return typeof this.service.fruitTypes === 'function'
+      ? this.service.fruitTypes()
+      : { options: [], loading: false, failed: false, truncated: false, loaded: false };
+  }
+
+  /** Reads `service.varieties()` safely when unit tests provide partial `PlantService` stubs. */
+  private getVarietiesState(): LookupCollectionState<VarietyLookupOption> {
+    return typeof this.service.varieties === 'function'
+      ? this.service.varieties()
+      : { options: [], loading: false, failed: false, truncated: false, loaded: false };
+  }
+
+  /** Clears `varietyId` when it does not belong to the newly chosen fruit type. */
+  private clearIncompatibleVariety(fruitTypeId: string | null): void {
+    const normalizedFruitTypeId = fruitTypeId?.trim() || null;
+    const selectedVarietyId = this.searchForm.controls.varietyId.value?.trim() || null;
+    if (!normalizedFruitTypeId || !selectedVarietyId) {
+      return;
+    }
+    const matches = this.getVarietiesState().options.some(
+      (opt) =>
+        opt.id === selectedVarietyId &&
+        (!opt.fruitTypeId || opt.fruitTypeId === normalizedFruitTypeId),
+    );
+    if (!matches) {
+      this.searchForm.controls.varietyId.setValue(null);
+    }
+  }
+
+  /**
+   * Handles fruit type selection changes in the search filter and clears an incompatible variety.
+   *
+   * @param fruitTypeId - Selected fruit type UUID or null.
+   */
+  onSearchFruitTypeChange(fruitTypeId: string | null): void {
+    this.clearIncompatibleVariety(fruitTypeId);
+  }
+
   /**
    * Retries resolving orchard owner context after a bootstrap failure.
    *
@@ -258,6 +367,16 @@ export class PlantWorkspace implements OnInit {
    */
   async onRetryZones(): Promise<void> {
     await this.service.reloadZones();
+  }
+
+  /**
+   * Updates the search zone filter from the visual map picker modal and reloads dependent planting rows.
+   *
+   * @param zoneId - Selected zone UUID or null to clear the filter.
+   */
+  onZonePickedFromMap(zoneId: string | null): void {
+    this.searchForm.controls.zoneId.setValue(zoneId);
+    void this.onSearchZoneChange(zoneId);
   }
 
   /**
@@ -305,6 +424,8 @@ export class PlantWorkspace implements OnInit {
     this.searchForm.reset({
       zoneId: null,
       rowId: null,
+      fruitTypeId: null,
+      varietyId: null,
       lifecycleStatuses: [],
       searchTerm: '',
     });
@@ -331,14 +452,25 @@ export class PlantWorkspace implements OnInit {
    */
   async executeSearch(): Promise<void> {
     const raw = this.searchForm.getRawValue();
+    const fruitTypeId = raw.fruitTypeId?.trim() || null;
+    const varietyId = raw.varietyId?.trim() || null;
     const filter: PlantSearchFilter = {
       zoneId: raw.zoneId?.trim() || null,
       rowId: raw.rowId?.trim() || null,
+      ...(fruitTypeId ? { fruitTypeId } : {}),
+      ...(varietyId ? { varietyId } : {}),
       lifecycleStatuses: [...raw.lifecycleStatuses],
       searchTerm: raw.searchTerm.trim(),
     };
 
-    if (!filter.zoneId && !filter.rowId && !filter.lifecycleStatuses.length && !filter.searchTerm) {
+    if (
+      !filter.zoneId &&
+      !filter.rowId &&
+      !filter.fruitTypeId &&
+      !filter.varietyId &&
+      !filter.lifecycleStatuses.length &&
+      !filter.searchTerm
+    ) {
       this.clearSearchResults();
       return;
     }
@@ -380,6 +512,17 @@ export class PlantWorkspace implements OnInit {
       this.searchItems.set([]);
       this.searchTruncated.set(false);
     }
+  }
+
+  /**
+   * Opens `/orchard/map?panel=summary` so the user can inspect interactive spatial summary breakdown (`UC-044`).
+   *
+   * @returns {Promise<void>} Completes once navigation finishes.
+   */
+  async onOpenSpatialSummaryOnMap(): Promise<void> {
+    await this.router.navigate([this.mapRoute], {
+      queryParams: { panel: 'summary' },
+    });
   }
 
   /**

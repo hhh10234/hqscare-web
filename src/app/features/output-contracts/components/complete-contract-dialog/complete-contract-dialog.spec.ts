@@ -196,4 +196,35 @@ describe('CompleteContractDialog', () => {
       'This contract is already completed and can no longer change.',
     );
   });
+
+  it('mounts with real template while closed without throwing Unknown contract item and renders inputs when opened', () => {
+    const fixture = TestBed.createComponent(CompleteContractDialog);
+    fixture.componentRef.setInput('contractId', contractId);
+    fixture.componentRef.setInput('rowVersion', 'AAAAAAAAB9E=');
+    fixture.componentRef.setInput('lines', lines);
+
+    expect(() => fixture.detectChanges()).not.toThrow();
+    const hostEl: unknown = fixture.nativeElement;
+    if (!(hostEl instanceof HTMLElement)) throw new Error('Expected HTMLElement');
+    expect(hostEl.querySelector(`#buyer-qty-${firstId}`)).toBeNull();
+
+    fixture.componentInstance.visible.set(true);
+    fixture.detectChanges();
+
+    const firstInput = hostEl.querySelector(`#buyer-qty-${firstId}`);
+    const secondInput = hostEl.querySelector(`#buyer-qty-${secondId}`);
+    expect(firstInput).toBeInstanceOf(HTMLInputElement);
+    expect(secondInput).toBeInstanceOf(HTMLInputElement);
+    if (firstInput instanceof HTMLInputElement && secondInput instanceof HTMLInputElement) {
+      expect(firstInput.value).toBe('100');
+      expect(secondInput.value).toBe('60');
+    }
+  });
+
+  it('still throws Unknown contract item when requesting a contractItemId absent from lines', () => {
+    const dialog = open();
+    expect(() => dialog.quantity('99999999-9999-4999-8999-999999999999')).toThrow(
+      'Unknown contract item.',
+    );
+  });
 });

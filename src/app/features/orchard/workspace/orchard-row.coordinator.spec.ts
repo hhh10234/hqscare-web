@@ -92,13 +92,13 @@ describe('OrchardRowCoordinator', () => {
   };
 
   const validLineCoords1: LineStringCoordinates = [
-    [106.682, 10.772],
-    [106.688, 10.778],
+    [106.682, 10.774],
+    [106.687, 10.779],
   ];
 
   const validLineCoords2: LineStringCoordinates = [
-    [106.683, 10.773],
-    [106.689, 10.779],
+    [106.682, 10.776],
+    [106.686, 10.78],
   ];
 
   const mockRow1: PlantingRowDto = {
@@ -1232,6 +1232,34 @@ describe('OrchardRowCoordinator', () => {
         [106.685, 10.775],
       ]);
       expect(coordinator.isGeometryValid()).toBe(false);
+    });
+
+    it('should reject self-intersecting or fold-back planting row coordinates and block save', () => {
+      coordinator.setDraftCoords([
+        [106.682, 10.771],
+        [106.685, 10.773],
+        [106.682, 10.773],
+        [106.685, 10.771],
+      ]);
+      expect(coordinator.isGeometryValid()).toBe(false);
+      expect(coordinator.canSave()).toBe(false);
+      expect(coordinator.draftValidation()?.errors).toContain(
+        'Planting row line must not self-intersect or fold back on itself.',
+      );
+    });
+
+    it('should reject a draft row crossing an existing peer row in the same zone and block HTTP save', async () => {
+      coordinator.setDraftCoords([
+        [106.684, 10.772],
+        [106.684, 10.778],
+      ]);
+      expect(coordinator.isGeometryValid()).toBe(false);
+      expect(coordinator.canSave()).toBe(false);
+      expect(coordinator.draftValidation()?.errors).toContain(
+        'Planting row intersects or overlaps existing row "Hàng Cây 1".',
+      );
+      expect(await coordinator.save()).toBe(false);
+      httpTesting.expectNone(`/api/orchards/${validOrchardId}/zones/${zoneIdA}/rows`);
     });
   });
 
@@ -3444,6 +3472,49 @@ describe('OrchardRowCoordinator', () => {
         expect(coordinator.selectedRowId()).toBeNull();
         expect(coordinator.formRowName()).toBe('Row Nine');
       });
+    });
+  });
+
+  describe('Mutation Error Toast Dispatch', () => {
+    it('emits localized error toast on non-HandledHttpError 400 validation error during save()', async () => {
+      const messageService = TestBed.inject(MessageService);
+      const toastSpy = vi.spyOn(messageService, 'add');
+
+      await establishCompleteZones();
+      const loadRowsPromise = coordinator.setContext(validOrchardId, zoneIdA);
+      await flushMicrotasks();
+      httpTesting
+        .expectOne(`/api/orchards/${validOrchardId}/zones/${zoneIdA}/rows?pageNumber=1&pageSize=20`)
+        .flush(mockRowListPayload);
+      await loadRowsPromise;
+      await flushMicrotasks();
+
+      expect(coordinator.startCreate()).toBe(true);
+      coordinator.setFormRowName('New Row');
+      coordinator.insertVertex(0, [106.685, 10.775]);
+      coordinator.insertVertex(1, [106.686, 10.776]);
+
+      const savePromise = coordinator.save();
+      const createReq = httpTesting.expectOne(
+        `/api/orchards/${validOrchardId}/zones/${zoneIdA}/rows`,
+      );
+      createReq.flush(
+        {
+          status: 400,
+          errorCode: 'PlantingRow.OutsideZone',
+          detail: 'Row lies outside zone.',
+          traceId: 'trace-row-400',
+        },
+        { status: 400, statusText: 'Bad Request' },
+      );
+
+      expect(await savePromise).toBe(false);
+      expect(toastSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          detail: expect.stringContaining('trace-row-400'),
+        }),
+      );
     });
   });
 });

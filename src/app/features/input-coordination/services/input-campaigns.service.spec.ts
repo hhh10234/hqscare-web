@@ -66,6 +66,7 @@ describe('InputCampaignsService wire contract', () => {
     const body = {
       campaignName: 'Season',
       mode: 'DemandCollection',
+      registrationStartDate: null,
       registrationDeadline: '2026-11-12',
       supplierArrangement: 'Supplier',
       items: [

@@ -65,6 +65,7 @@ describe('reviewed campaign payload', () => {
     expect(campaignCreation(info, [row], 'vi')).toEqual({
       campaignName: 'Round',
       supplierArrangement: 'Supplier',
+      registrationStartDate: null,
       registrationDeadline: '2026-11-12',
       deliveryWindowNote: null,
       notes: 'note',

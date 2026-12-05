@@ -13,6 +13,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { PlantLifecycleStatus } from '@api/models/plant-lifecycle-status';
+import { PlantPositionListItemDto } from '@api/models/plant-position-list-item-dto';
 import { PlantingRowDto } from '@api/models/planting-row-dto';
 import { RegisterPlantsRegistrationMode } from '@api/models/register-plants-registration-mode';
 import { ZoneDto } from '@api/models/zone-dto';
@@ -24,7 +25,7 @@ import { DatePickerModule } from 'primeng/datepicker';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { MessageModule } from 'primeng/message';
-import { Select } from 'primeng/select';
+import { Select, SelectPassThrough } from 'primeng/select';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
@@ -96,6 +97,7 @@ export class PositionsPanelPresenter {
   public readonly isRowsLoading = input<boolean>(false);
   public readonly rowsError = input<string | null>(null);
   public readonly activeRowCoordinates = input<LineStringCoordinates | null>(null);
+  public readonly activeRowVersion = input<string | null>(null);
   public readonly isAdmissionLocked = input<boolean>(false);
 
   /** Reference to the footer actions template projected into `[editor-footer]`. */
@@ -114,6 +116,7 @@ export class PositionsPanelPresenter {
   public readonly backToList = output<void>();
   public readonly closeReplaceForm = output<void>();
   public readonly cancelWorkflow = output<void>();
+  public readonly positionsMutated = output<void>();
 
   /** Constants & static bounds for templates. */
   public readonly plantsRoute = ROUTES_REGISTRY.orchardPlants.router;
@@ -121,6 +124,14 @@ export class PositionsPanelPresenter {
   public readonly maxBatchPositions = computed<number>(() => this.coordinator().maxBatchPositions);
   public readonly maxTodayDate = computed<Date>(() => this.coordinator().getTodayVietnamMaxDate());
   public readonly skeletonRows = computed(() => this.coordinator().skeletonRows);
+  public readonly registerVarietySelectPt: SelectPassThrough = {
+    pcFilter: { root: { id: 'positions-reg-variety-filter', name: 'positionsRegVarietyFilter' } },
+  };
+  public readonly replaceVarietySelectPt: SelectPassThrough = {
+    pcFilter: {
+      root: { id: 'positions-replace-variety-filter', name: 'positionsReplaceVarietyFilter' },
+    },
+  };
 
   /** Mutable shallow copy of zone options for PrimeNG Select. */
   public readonly zoneOptions = computed<ZoneDto[]>(() => [...this.allZones()]);
@@ -565,6 +576,96 @@ export class PositionsPanelPresenter {
   public onOccupiedDialogVisibleChange(visible: boolean): void {
     if (!visible) {
       this.coordinator().cancelSkipOccupied();
+    }
+  }
+
+  /**
+   * Resolves localized tooltip for deleting a plant position in list view.
+   *
+   * @param {PlantPositionListItemDto} pos - Target plant position row item.
+   * @returns {string} Localized tooltip text.
+   */
+  public positionDeleteTooltip(pos: PlantPositionListItemDto): string {
+    if (pos.hasPlant) {
+      return this.translate.instant(
+        'Cannot delete a position with an active plant. Update or end the plant lifecycle first.',
+      );
+    }
+    return this.translate.instant('Delete position');
+  }
+
+  /**
+   * Opens hybrid deletion confirmation dialog for an individual plant position.
+   *
+   * @param {string} positionId - Plant position UUID.
+   * @returns {void}
+   */
+  public onRequestDeletePosition(positionId: string): void {
+    if (!this.isAdmissionLocked()) {
+      this.coordinator().requestDeletePosition(positionId);
+    }
+  }
+
+  /**
+   * Syncs dialog visibility when user dismisses the position deletion modal.
+   *
+   * @param {boolean} visible - Next dialog visibility state.
+   * @returns {void}
+   */
+  public onDeletePositionDialogVisibleChange(visible: boolean): void {
+    if (!visible) {
+      this.coordinator().cancelDeletePosition();
+    }
+  }
+
+  /**
+   * Confirms deletion of the pending plant position and notifies parent workspace on success.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onConfirmDeletePosition(): Promise<void> {
+    const result = await this.coordinator().confirmDeletePosition();
+    if (result) {
+      this.positionsMutated.emit();
+    }
+  }
+
+  /**
+   * Opens confirmation dialog to clear all positions on the selected planting row.
+   *
+   * @returns {void}
+   */
+  public onRequestClearRow(): void {
+    if (!this.isAdmissionLocked()) {
+      this.coordinator().requestClearRowPositions();
+    }
+  }
+
+  /**
+   * Syncs dialog visibility when user dismisses the clear-row-positions modal.
+   *
+   * @param {boolean} visible - Next dialog visibility state.
+   * @returns {void}
+   */
+  public onClearRowDialogVisibleChange(visible: boolean): void {
+    if (!visible) {
+      this.coordinator().cancelClearRowPositions();
+    }
+  }
+
+  /**
+   * Confirms clearing all positions on the selected planting row and notifies parent workspace.
+   *
+   * @returns {Promise<void>}
+   */
+  public async onConfirmClearRow(): Promise<void> {
+    const rowVersion = this.activeRowVersion();
+    if (!rowVersion) {
+      return;
+    }
+    const result = await this.coordinator().confirmClearRowPositions(rowVersion);
+    if (result) {
+      this.positionsMutated.emit();
     }
   }
 

@@ -6,7 +6,11 @@ import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { PlantingRowLookupOption } from '../models/care-task.model';
 import { ZoneLookupOption } from '../models/crop-season.model';
 import { PlantOrchardState, PlantSearchFilter } from '../models/plant.model';
-import { LookupCollectionState } from '../models/variety-lifecycle.model';
+import {
+  FruitTypeLookupOption,
+  LookupCollectionState,
+  VarietyLookupOption,
+} from '../models/variety-lifecycle.model';
 import { OrchardContextService } from '../services/orchard-context.service';
 import { OrchardMapDeepLinkService } from '../services/orchard-map-deep-link.service';
 import { PlantService } from '../services/plant.service';
@@ -26,15 +30,21 @@ describe('PlantWorkspace', () => {
   let orchardState: ReturnType<typeof signal<PlantOrchardState>>;
   let orchardId: ReturnType<typeof signal<string | null>>;
   let zonesState: ReturnType<typeof signal<LookupCollectionState<ZoneLookupOption>>>;
+  let fruitTypesState: ReturnType<typeof signal<LookupCollectionState<FruitTypeLookupOption>>>;
+  let varietiesState: ReturnType<typeof signal<LookupCollectionState<VarietyLookupOption>>>;
   let rowsState: ReturnType<typeof signal<LookupCollectionState<PlantingRowLookupOption>>>;
   let searchPlantsSpy: ReturnType<typeof vi.fn<PlantService['searchPlants']>>;
   let ensureZonesSpy: ReturnType<typeof vi.fn<PlantService['ensureZones']>>;
+  let ensureFruitTypesSpy: ReturnType<typeof vi.fn<PlantService['ensureFruitTypes']>>;
+  let ensureVarietiesSpy: ReturnType<typeof vi.fn<PlantService['ensureVarieties']>>;
   let loadPlantingRowsSpy: ReturnType<typeof vi.fn<PlantService['loadPlantingRows']>>;
 
   beforeEach(async () => {
     orchardState = signal<PlantOrchardState>('ready');
     orchardId = signal<string | null>(ORCHARD_ID);
     ensureZonesSpy = vi.fn<PlantService['ensureZones']>().mockResolvedValue(undefined);
+    ensureFruitTypesSpy = vi.fn<PlantService['ensureFruitTypes']>().mockResolvedValue(undefined);
+    ensureVarietiesSpy = vi.fn<PlantService['ensureVarieties']>().mockResolvedValue(undefined);
     searchPlantsSpy = vi.fn<PlantService['searchPlants']>().mockResolvedValue({
       ok: true,
       value: {
@@ -65,6 +75,38 @@ describe('PlantWorkspace', () => {
 
     zonesState = signal<LookupCollectionState<ZoneLookupOption>>({
       options: [{ id: ZONE_ID, name: 'Zone A', label: 'Zone A' }],
+      loading: false,
+      failed: false,
+      truncated: false,
+      loaded: true,
+    });
+    fruitTypesState = signal<LookupCollectionState<FruitTypeLookupOption>>({
+      options: [
+        { id: 'ft-durian', name: 'Durian', label: 'Durian' },
+        { id: 'ft-mango', name: 'Mango', label: 'Mango' },
+      ],
+      loading: false,
+      failed: false,
+      truncated: false,
+      loaded: true,
+    });
+    varietiesState = signal<LookupCollectionState<VarietyLookupOption>>({
+      options: [
+        {
+          id: 'var-ri6',
+          name: 'Ri6 Durian',
+          fruitTypeId: 'ft-durian',
+          fruitTypeName: 'Durian',
+          label: 'Ri6 Durian',
+        },
+        {
+          id: 'var-cat-loc',
+          name: 'Xoài Cát Lộc',
+          fruitTypeId: 'ft-mango',
+          fruitTypeName: 'Mango',
+          label: 'Xoài Cát Lộc',
+        },
+      ],
       loading: false,
       failed: false,
       truncated: false,
@@ -103,10 +145,14 @@ describe('PlantWorkspace', () => {
             orchardId,
             orchardName: signal('Orchard Alpha'),
             zones: zonesState,
+            fruitTypes: fruitTypesState,
+            varieties: varietiesState,
             rows: rowsState,
             init: vi.fn().mockResolvedValue(ORCHARD_ID),
             retryContext: vi.fn().mockResolvedValue(ORCHARD_ID),
             ensureZones: ensureZonesSpy,
+            ensureFruitTypes: ensureFruitTypesSpy,
+            ensureVarieties: ensureVarietiesSpy,
             reloadZones: vi.fn().mockResolvedValue(undefined),
             searchPlants: searchPlantsSpy,
             loadPlantingRows: loadPlantingRowsSpy,
@@ -129,6 +175,8 @@ describe('PlantWorkspace', () => {
     await fixture.whenStable();
 
     expect(ensureZonesSpy).toHaveBeenCalledTimes(1);
+    expect(ensureFruitTypesSpy).toHaveBeenCalledTimes(1);
+    expect(ensureVarietiesSpy).toHaveBeenCalledTimes(1);
     expect(searchPlantsSpy).not.toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).toContain(SEARCH_GUIDANCE);
     expect(fixture.nativeElement.textContent).not.toContain(NO_MATCHES);
@@ -415,5 +463,71 @@ describe('PlantWorkspace', () => {
     expect(text).toContain('#4');
     expect(text).toContain('Trồng cam / Cam lọa 1');
     expect(text).not.toContain(' / \n');
+  });
+
+  it('updates searchForm zoneId, loads planting rows, and clears cleanly via onZonePickedFromMap', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const mapBtn = fixture.nativeElement.querySelector('[data-testid="plant-search-zone-map-btn"]');
+    expect(mapBtn).not.toBeNull();
+
+    component.onZonePickedFromMap(ZONE_ID);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.searchForm.controls.zoneId.value).toBe(ZONE_ID);
+    expect(component.selectedFilterZoneId()).toBe(ZONE_ID);
+    expect(loadPlantingRowsSpy).toHaveBeenCalledWith(ZONE_ID, expect.any(Function));
+    expect(component.searchForm.controls.rowId.enabled).toBe(true);
+
+    component.onZonePickedFromMap(null);
+    fixture.detectChanges();
+
+    expect(component.searchForm.controls.zoneId.value).toBeNull();
+    expect(component.searchForm.controls.rowId.disabled).toBe(true);
+  });
+
+  it('filters varieties by fruitTypeId, clears incompatible varietyId, searches with AND criteria, and navigates to spatial summary', async () => {
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.fruitTypeOptions()).toHaveLength(2);
+    expect(component.varietyOptions()).toHaveLength(2);
+
+    component.searchForm.controls.varietyId.setValue('var-cat-loc');
+    component.searchForm.controls.fruitTypeId.setValue('ft-durian');
+    component.onSearchFruitTypeChange('ft-durian');
+    fixture.detectChanges();
+
+    expect(component.searchForm.controls.varietyId.value).toBeNull();
+    expect(component.varietyOptions().map((v) => v.id)).toEqual(['var-ri6']);
+
+    component.searchForm.controls.varietyId.setValue('var-ri6');
+    await component.applySearch();
+
+    expect(searchPlantsSpy).toHaveBeenCalledExactlyOnceWith(
+      {
+        zoneId: null,
+        rowId: null,
+        fruitTypeId: 'ft-durian',
+        varietyId: 'var-ri6',
+        lifecycleStatuses: [],
+        searchTerm: '',
+      },
+      expect.any(Function),
+    );
+
+    const summaryBtn = fixture.nativeElement.querySelector(
+      '[data-testid="plant-workspace-spatial-summary-btn"]',
+    );
+    expect(summaryBtn).toBeTruthy();
+    await component.onOpenSpatialSummaryOnMap();
+    expect(navSpy).toHaveBeenCalledWith(['/orchard/map'], {
+      queryParams: { panel: 'summary' },
+    });
   });
 });

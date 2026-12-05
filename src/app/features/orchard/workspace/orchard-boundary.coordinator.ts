@@ -1,6 +1,8 @@
 import { computed, effect, inject, Injectable, OnDestroy, signal, untracked } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
+import { PositionCoordinatesDto } from '@api/models/position-coordinates-dto';
+import { RelocateOrchardResponseDto } from '@api/models/relocate-orchard-response-dto';
 import { AuthService } from '@core/auth/auth.service';
 import { TRACE_ID_SUFFIX_TEMPLATE } from '@core/http/constants/http-error.constants';
 import { HandledHttpError } from '@core/http/utils/http-error.util';
@@ -11,7 +13,11 @@ import {
 } from '../models/orchard-geo.model';
 import { OrchardBoundaryService } from '../services/orchard-boundary.service';
 import { OrchardContextService } from '../services/orchard-context.service';
-import { formatOrchardToastError } from '../utils/orchard-error.util';
+import {
+  formatOrchardToastError,
+  ParsedOrchardError,
+  parseOrchardError,
+} from '../utils/orchard-error.util';
 import {
   areCoordinatesEqual,
   deepCloneCoordinates,
@@ -451,6 +457,90 @@ export class OrchardBoundaryCoordinator implements OnDestroy {
       }
 
       return false;
+    }
+  }
+
+  /**
+   * Relocates the configured orchard boundary and all child entities to a new target center.
+   * Updates canonical boundary state upon success or returns parsed RFC 9457 error metadata.
+   *
+   * @param {PositionCoordinatesDto} targetCenter - New WGS84 center coordinates.
+   * @returns {Promise<{ ok: true; response: RelocateOrchardResponseDto } | { ok: false; error: ParsedOrchardError }>}
+   */
+  async relocate(
+    targetCenter: PositionCoordinatesDto,
+  ): Promise<
+    { ok: true; response: RelocateOrchardResponseDto } | { ok: false; error: ParsedOrchardError }
+  > {
+    if (
+      this._isDestroyed() ||
+      !this.isContextValid() ||
+      !this._isConfigured() ||
+      this._isEditing() ||
+      this.isSaveLocked() ||
+      this.isLoading() ||
+      this.isReconciling()
+    ) {
+      return {
+        ok: false,
+        error: {
+          status: 400,
+          detail: 'Orchard boundary is not ready for relocation.',
+        },
+      };
+    }
+
+    const orchardId = this._currentOrchardId();
+    const rowVersion = this._rowVersion();
+    if (!orchardId || !rowVersion) {
+      return {
+        ok: false,
+        error: {
+          status: 409,
+          errorCode: 'MemberOrchard.BoundaryRequiredForRelocation',
+        },
+      };
+    }
+
+    const gen = ++this.saveGeneration;
+    const epochAtStart = this.authService.sessionEpoch();
+
+    try {
+      const response = await this.boundaryService.relocateOrchard(
+        orchardId,
+        targetCenter,
+        rowVersion,
+      );
+
+      if (
+        this._isDestroyed() ||
+        gen !== this.saveGeneration ||
+        this._currentOrchardId() !== orchardId ||
+        this.authService.sessionEpoch() !== epochAtStart ||
+        this.authService.sessionState() !== 'authenticated' ||
+        this.authService.currentRole() !== 'OrchardOwner' ||
+        this.contextService.orchardId() !== orchardId
+      ) {
+        return {
+          ok: false,
+          error: {
+            status: -1,
+            errorCode: 'Auth.SessionDiscarded',
+            isSessionDiscarded: true,
+          },
+        };
+      }
+
+      const serverCoords = deepCloneCoordinates(response.boundary?.coordinates ?? []);
+      this._rowVersion.set(response.boundaryRowVersion);
+      this._isConfigured.set(serverCoords.length > 0);
+      this._canonicalCoordinates.set(serverCoords);
+      this._draftCoordinates.set(deepCloneCoordinates(serverCoords));
+      this._isEditing.set(false);
+      this._isValid.set(validatePolygonCoordinates(serverCoords).isValid);
+      return { ok: true, response };
+    } catch (err: unknown) {
+      return { ok: false, error: parseOrchardError(err) };
     }
   }
 

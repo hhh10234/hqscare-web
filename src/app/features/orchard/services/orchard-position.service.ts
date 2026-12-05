@@ -2,13 +2,17 @@ import { HttpClient, HttpContext } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { firstValueFrom, map } from 'rxjs';
 import { Api } from '@api/api';
+import { plantPositionsClearRowPositions } from '@api/fn/plant-positions/plant-positions-clear-row-positions';
 import { plantPositionsConfigurePositions } from '@api/fn/plant-positions/plant-positions-configure-positions';
 import { plantPositionsCorrectPositionCoordinates } from '@api/fn/plant-positions/plant-positions-correct-position-coordinates';
+import { plantPositionsDeletePosition } from '@api/fn/plant-positions/plant-positions-delete-position';
 import { plantPositionsGetPositions } from '@api/fn/plant-positions/plant-positions-get-positions';
 import { plantPositionsPreviewPositions } from '@api/fn/plant-positions/plant-positions-preview-positions';
+import { ClearRowPositionsResponseDto } from '@api/models/clear-row-positions-response-dto';
 import { ConfigurePlantPositionsRequest } from '@api/models/configure-plant-positions-request';
 import { ConfigurePlantPositionsResponse } from '@api/models/configure-plant-positions-response';
 import { CorrectPlantPositionCoordinatesRequest } from '@api/models/correct-plant-position-coordinates-request';
+import { DeletePlantPositionResponseDto } from '@api/models/delete-plant-position-response-dto';
 import { PlantPositionListResponse } from '@api/models/plant-position-list-response';
 import { PlantPositionPreviewResponse } from '@api/models/plant-position-preview-response';
 import { PlantPositionResponse } from '@api/models/plant-position-response';
@@ -73,6 +77,8 @@ const POSITION_BUSINESS_CONFLICT_CODES = new Set<string>([
   API_ERROR_CODES.PlantPosition_AppendRequiresExistingPositions,
   API_ERROR_CODES.PlantPosition_Mode_AppendRequiresExistingPositions,
   API_ERROR_CODES.PlantPosition_CannotRegenerateWithPlants,
+  API_ERROR_CODES.PlantPosition_CannotDeleteWithActivePlant,
+  API_ERROR_CODES.PlantPosition_CannotClearRowWithActivePlants,
   API_ERROR_CODES.PlantPosition_ReductionNotSupported,
   API_ERROR_CODES.PlantPosition_RowLengthExhausted,
   API_ERROR_CODES.PlantPosition_ResourceBudgetExceeded,
@@ -523,6 +529,68 @@ export class OrchardPositionService {
           this.http,
           this.api.rootUrl,
           { orchardId, zoneId, rowId, positionId, body: request },
+          this.buildOwnershipContext(owns),
+        ).pipe(map((response) => response.body)),
+      ),
+    );
+  }
+
+  /**
+   * Deletes an individual plant position using hybrid deletion rules:
+   * hard-deletes positions with no plant history and soft-deletes positions with ended history,
+   * while rejecting deletion when an Active plant currently occupies the position.
+   *
+   * @param {string} orchardId - Active member orchard identifier.
+   * @param {string} zoneId - Parent orchard zone identifier.
+   * @param {string} rowId - Target planting row identifier.
+   * @param {string} positionId - Plant position identifier to delete.
+   * @param {string} rowVersion - Optimistic concurrency token of the plant position.
+   * @param {() => boolean} [owns] - Optional caller ownership predicate checked after completion.
+   * @returns {Promise<OrchardPositionResult<DeletePlantPositionResponseDto>>} Deletion summary or failure.
+   */
+  public async deletePosition(
+    orchardId: string,
+    zoneId: string,
+    rowId: string,
+    positionId: string,
+    rowVersion: string,
+    owns: () => boolean = () => true,
+  ): Promise<OrchardPositionResult<DeletePlantPositionResponseDto>> {
+    return this.execute(orchardId, owns, () =>
+      firstValueFrom(
+        plantPositionsDeletePosition(
+          this.http,
+          this.api.rootUrl,
+          { orchardId, zoneId, rowId, positionId, rowVersion },
+          this.buildOwnershipContext(owns),
+        ).pipe(map((response) => response.body)),
+      ),
+    );
+  }
+
+  /**
+   * Clears all plant positions configured on a planting row when no active plants occupy it.
+   *
+   * @param {string} orchardId - Active member orchard identifier.
+   * @param {string} zoneId - Parent orchard zone identifier.
+   * @param {string} rowId - Target planting row identifier.
+   * @param {string} rowVersion - Optimistic concurrency token of the planting row.
+   * @param {() => boolean} [owns] - Optional caller ownership predicate checked after completion.
+   * @returns {Promise<OrchardPositionResult<ClearRowPositionsResponseDto>>} Clear operation summary or failure.
+   */
+  public async clearRowPositions(
+    orchardId: string,
+    zoneId: string,
+    rowId: string,
+    rowVersion: string,
+    owns: () => boolean = () => true,
+  ): Promise<OrchardPositionResult<ClearRowPositionsResponseDto>> {
+    return this.execute(orchardId, owns, () =>
+      firstValueFrom(
+        plantPositionsClearRowPositions(
+          this.http,
+          this.api.rootUrl,
+          { orchardId, zoneId, rowId, rowVersion },
           this.buildOwnershipContext(owns),
         ).pipe(map((response) => response.body)),
       ),

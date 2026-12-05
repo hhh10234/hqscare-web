@@ -14,7 +14,7 @@ import { AuthService } from '@core/auth/auth.service';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { FeatureError, featureError, controlError } from '@core/http/utils/form-error.util';
 import { CatalogsService } from '../services/catalogs.service';
-import { catalogForm } from '../utils/catalog-form.util';
+import { unitForm } from '../utils/catalog-form.util';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppPaginationComponent } from '@shared/components/app-pagination/app-pagination';
@@ -80,14 +80,13 @@ export class Units {
   protected readonly status = new FormControl('', { nonNullable: true });
   protected readonly parentFilter = signal('');
   protected readonly pageSize = signal<PageSize>(25);
-  protected readonly form = catalogForm(100);
+  protected readonly form = unitForm();
   protected readonly formTick = signal(0);
   protected readonly controlError = controlError;
   protected readonly fields = [
-    { key: 'code', label: 'Code' },
     { key: 'name', label: 'Name' },
     { key: 'description', label: 'Description' },
-  ] satisfies { key: keyof ReturnType<typeof catalogForm>['controls']; label: string }[];
+  ] satisfies { key: keyof ReturnType<typeof unitForm>['controls']; label: string }[];
   constructor() {
     this.form.events.pipe(takeUntilDestroyed()).subscribe(() => this.formTick.update((n) => n + 1));
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
@@ -167,7 +166,7 @@ export class Units {
     this.notice.set('');
     this.mode.set('create');
     this.form.enable();
-    this.form.reset({ code: '', name: '', description: '', fruitTypeId: '' });
+    this.form.reset({ name: '', description: '' });
     this.versionReady.set(true);
     this.visible.set(true);
   }
@@ -217,13 +216,9 @@ export class Units {
   private apply(value: UnitDto): void {
     this.selected.set(value);
     this.form.reset({
-      code: value.code,
       name: value.name,
       description: value.description ?? '',
-      fruitTypeId: '',
     });
-    this.form.controls.code.disable();
-    this.form.controls.fruitTypeId.disable();
     this.versionReady.set(true);
     this.latest.set(null);
   }
@@ -263,9 +258,8 @@ export class Units {
     try {
       let id = selected?.id;
       if (this.mode() === 'create') {
-        const result = await this.service.unitsCreate({
+        const result = await this.service.unitsCreateByName({
           body: {
-            code: raw.code.trim(),
             name: raw.name.trim(),
             description: raw.description.trim() || null,
           },
@@ -289,7 +283,6 @@ export class Units {
     } catch (error: unknown) {
       if (!this.destroy.destroyed && ticket === this.detailSequence) {
         const failure = featureError(error, {
-          [API_ERROR_CODES.Unit_CodeAlreadyExists]: 'code',
           [API_ERROR_CODES.Unit_NameAlreadyExists]: 'name',
         });
         this.error.set(failure);

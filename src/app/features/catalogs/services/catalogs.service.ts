@@ -38,6 +38,7 @@ import {
 import { unitsGetPaged, UnitsGetPaged$Params } from '@api/fn/units/units-get-paged';
 import { unitsGetById, UnitsGetById$Params } from '@api/fn/units/units-get-by-id';
 import { unitsCreate, UnitsCreate$Params } from '@api/fn/units/units-create';
+import { unitsCreateByName, UnitsCreateByName$Params } from '@api/fn/units/units-create-by-name';
 import { unitsUpdate, UnitsUpdate$Params } from '@api/fn/units/units-update';
 import { unitsUpdateStatus, UnitsUpdateStatus$Params } from '@api/fn/units/units-update-status';
 
@@ -187,6 +188,18 @@ export class CatalogsService {
    */
   unitsCreate(params: UnitsCreate$Params): Promise<CreateUnitResponseDto> {
     return this.api.invoke(unitsCreate, params, new HttpContext().set(FEATURE_FORM_ERRORS, true));
+  }
+  /**
+   * Executes the generated unitsCreateByName operation with feature-owned business errors.
+   * @param params - Generated operation parameters.
+   * @returns {Promise<CreateUnitResponseDto>} The typed backend response.
+   */
+  unitsCreateByName(params: UnitsCreateByName$Params): Promise<CreateUnitResponseDto> {
+    return this.api.invoke(
+      unitsCreateByName,
+      params,
+      new HttpContext().set(FEATURE_FORM_ERRORS, true),
+    );
   }
   /**
    * Executes the generated unitsUpdate operation with feature-owned business errors.

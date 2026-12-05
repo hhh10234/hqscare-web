@@ -17,11 +17,13 @@ import { refreshInterceptor } from '@core/http/refresh.interceptor';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { AppTitleStrategy } from '@core/i18n/app-title-strategy';
 import { LanguageService } from '@core/i18n/language.service';
+import { ZoneMapSnapshotLoaderService } from '@core/orchard-map/zone-map-snapshot-loader.service';
 import { AppPreset } from '@core/theme/constants/app-preset.constants';
 import { ThemeService } from '@core/theme/theme.service';
 import { environment } from '@env/environment';
 import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
+import { ZONE_MAP_SNAPSHOT_LOADER } from '@shared/components/app-zone-map-picker/models/zone-map-picker.model';
 import { MessageService } from 'primeng/api';
 import { providePrimeNG } from 'primeng/config';
 
@@ -49,6 +51,7 @@ export const appConfig: ApplicationConfig = {
       },
     }),
     MessageService,
+    { provide: ZONE_MAP_SNAPSHOT_LOADER, useExisting: ZoneMapSnapshotLoaderService },
     provideTranslateService({
       loader: provideTranslateHttpLoader({
         prefix: '/i18n/',

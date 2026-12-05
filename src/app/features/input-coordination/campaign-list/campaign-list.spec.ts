@@ -26,11 +26,14 @@ class Harness extends CampaignList {
 }
 const row = {
   id: '11111111-1111-4111-8111-111111111111',
+  campaignCode: 'CMP-001',
   campaignName: 'Round',
   mode: 'DemandCollection',
   effectiveStatus: 'Open',
   storedStatus: 'Open',
+  registrationStartDate: null,
   registrationDeadline: '2026-11-12',
+  expectedDeliveryDate: null,
   version: 'opaque',
 } satisfies Awaited<ReturnType<InputCampaignsService['list']>>['items'][number];
 const response = {

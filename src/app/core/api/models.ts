@@ -18,6 +18,11 @@ export type { ApproveWorkerRejoinRequestDto } from './models/approve-worker-rejo
 export type { AttachmentDto } from './models/attachment-dto';
 export type { AttachmentMetadataDto } from './models/attachment-metadata-dto';
 export type { AuthResponseDto } from './models/auth-response-dto';
+export type { AutoGenerateCreatedRowDto } from './models/auto-generate-created-row-dto';
+export type { AutoGenerateRowPreviewItemDto } from './models/auto-generate-row-preview-item-dto';
+export type { AutoGenerateZoneLayoutPreviewResponse } from './models/auto-generate-zone-layout-preview-response';
+export type { AutoGenerateZoneLayoutRequest } from './models/auto-generate-zone-layout-request';
+export type { AutoGenerateZoneLayoutResponse } from './models/auto-generate-zone-layout-response';
 export type { BootstrapWorkerPortalRequestDto } from './models/bootstrap-worker-portal-request-dto';
 export type { BoundaryDto } from './models/boundary-dto';
 export type { BoundedIndicatorSectionDtoOfCooperativeCampaignSummaryDto } from './models/bounded-indicator-section-dto-of-cooperative-campaign-summary-dto';
@@ -58,6 +63,7 @@ export type { CareTaskType } from './models/care-task-type';
 export type { CategoryAmountDto } from './models/category-amount-dto';
 export type { ChangePasswordCommand } from './models/change-password-command';
 export type { ChangePlantStatusRequest } from './models/change-plant-status-request';
+export type { ClearRowPositionsResponseDto } from './models/clear-row-positions-response-dto';
 export type { CommitmentBatchResultDto } from './models/commitment-batch-result-dto';
 export type { CommitmentMutationDto } from './models/commitment-mutation-dto';
 export type { CompleteCareTaskRequestDto } from './models/complete-care-task-request-dto';
@@ -84,7 +90,9 @@ export type { CooperativeCoordinationDashboardDto } from './models/cooperative-c
 export type { CooperativeIndicatorItemDto } from './models/cooperative-indicator-item-dto';
 export type { CooperativeInputDemandKpiDto } from './models/cooperative-input-demand-kpi-dto';
 export type { CooperativeSupplementaryRequestSummaryDto } from './models/cooperative-supplementary-request-summary-dto';
+export type { CoordinationDocumentDto } from './models/coordination-document-dto';
 export type { CoordinationResourceDto } from './models/coordination-resource-dto';
+export type { CopyZoneLayoutFromVersionRequest } from './models/copy-zone-layout-from-version-request';
 export type { CorrectHarvestRecordRequest } from './models/correct-harvest-record-request';
 export type { CorrectivePlannedResourceInput } from './models/corrective-planned-resource-input';
 export type { CorrectiveResourceShortageWarningDto } from './models/corrective-resource-shortage-warning-dto';
@@ -117,6 +125,7 @@ export type { CreateLocalMaterialRequest } from './models/create-local-material-
 export type { CreateLocalToolRequest } from './models/create-local-tool-request';
 export type { CreateOperationalExpenseRequest } from './models/create-operational-expense-request';
 export type { CreateOperationalExpenseResponseDto } from './models/create-operational-expense-response-dto';
+export type { CreateOrchardLayoutVersionRequest } from './models/create-orchard-layout-version-request';
 export type { CreateOrchardOwnerCommand } from './models/create-orchard-owner-command';
 export type { CreateOrchardOwnerResponseDto } from './models/create-orchard-owner-response-dto';
 export type { CreateOutputContractCommand } from './models/create-output-contract-command';
@@ -153,6 +162,7 @@ export type { CropSeasonSummaryDto } from './models/crop-season-summary-dto';
 export type { CropSeasonYieldComparisonDto } from './models/crop-season-yield-comparison-dto';
 export type { CropSeasonYieldResultsDto } from './models/crop-season-yield-results-dto';
 export type { CurrentSeasonZoneSummaryDto } from './models/current-season-zone-summary-dto';
+export type { DeletePlantPositionResponseDto } from './models/delete-plant-position-response-dto';
 export type { DeliveryLotDetailDto } from './models/delivery-lot-detail-dto';
 export type { DeliveryLotStatus } from './models/delivery-lot-status';
 export type { DenyWorkerRejoinRequestDto } from './models/deny-worker-rejoin-request-dto';
@@ -230,6 +240,8 @@ export type { OrchardFinancialKpiDto } from './models/orchard-financial-kpi-dto'
 export type { OrchardFindingSummaryDto } from './models/orchard-finding-summary-dto';
 export type { OrchardIndicatorItemDto } from './models/orchard-indicator-item-dto';
 export type { OrchardInventoryShortageSummaryDto } from './models/orchard-inventory-shortage-summary-dto';
+export type { OrchardLayoutVersionDetailDto } from './models/orchard-layout-version-detail-dto';
+export type { OrchardLayoutVersionSummaryDto } from './models/orchard-layout-version-summary-dto';
 export type { OrchardMapDto } from './models/orchard-map-dto';
 export type { OrchardMapLayer } from './models/orchard-map-layer';
 export type { OrchardObjectType } from './models/orchard-object-type';
@@ -252,6 +264,7 @@ export type { PaginatedListOfCampaignSummaryDto } from './models/paginated-list-
 export type { PaginatedListOfCareTaskSummaryDto } from './models/paginated-list-of-care-task-summary-dto';
 export type { PaginatedListOfContractFulfillmentContributionDto } from './models/paginated-list-of-contract-fulfillment-contribution-dto';
 export type { PaginatedListOfCooperativeIndicatorItemDto } from './models/paginated-list-of-cooperative-indicator-item-dto';
+export type { PaginatedListOfCoordinationDocumentDto } from './models/paginated-list-of-coordination-document-dto';
 export type { PaginatedListOfCostSummaryRowDto } from './models/paginated-list-of-cost-summary-row-dto';
 export type { PaginatedListOfCropSeasonSummaryDto } from './models/paginated-list-of-crop-season-summary-dto';
 export type { PaginatedListOfDeliveryLotDetailDto } from './models/paginated-list-of-delivery-lot-detail-dto';
@@ -274,6 +287,7 @@ export type { PaginatedListOfNotificationDto } from './models/paginated-list-of-
 export type { PaginatedListOfOperationalExpenseDto } from './models/paginated-list-of-operational-expense-dto';
 export type { PaginatedListOfOrchardCommitmentDetailDto } from './models/paginated-list-of-orchard-commitment-detail-dto';
 export type { PaginatedListOfOrchardIndicatorItemDto } from './models/paginated-list-of-orchard-indicator-item-dto';
+export type { PaginatedListOfOrchardLayoutVersionSummaryDto } from './models/paginated-list-of-orchard-layout-version-summary-dto';
 export type { PaginatedListOfOrchardOwnerDto } from './models/paginated-list-of-orchard-owner-dto';
 export type { PaginatedListOfOrchardSupplyContributionDto } from './models/paginated-list-of-orchard-supply-contribution-dto';
 export type { PaginatedListOfOutputCommitmentDetailDto } from './models/paginated-list-of-output-commitment-detail-dto';
@@ -336,6 +350,8 @@ export type { RegisterMemberOrchardResponseDto } from './models/register-member-
 export type { RegisterPlantsRegistrationMode } from './models/register-plants-registration-mode';
 export type { RegisterPlantsRequest } from './models/register-plants-request';
 export type { RegisterPlantsResponseDto } from './models/register-plants-response-dto';
+export type { RelocateOrchardRequest } from './models/relocate-orchard-request';
+export type { RelocateOrchardResponseDto } from './models/relocate-orchard-response-dto';
 export type { ReplacePlantRequest } from './models/replace-plant-request';
 export type { ReplacePlantResponseDto } from './models/replace-plant-response-dto';
 export type { RequestCareTaskReworkRequestDto } from './models/request-care-task-rework-request-dto';
@@ -432,6 +448,7 @@ export type { UpdateInventoryItemRequest } from './models/update-inventory-item-
 export type { UpdateInventoryItemStatusRequest } from './models/update-inventory-item-status-request';
 export type { UpdateMemberOrchardInformationRequest } from './models/update-member-orchard-information-request';
 export type { UpdateMemberOrchardStatusRequest } from './models/update-member-orchard-status-request';
+export type { UpdateOrchardLayoutVersionRequest } from './models/update-orchard-layout-version-request';
 export type { UpdateOrchardOwnerRequest } from './models/update-orchard-owner-request';
 export type { UpdatePlantInformationRequest } from './models/update-plant-information-request';
 export type { UpdatePlantingRowRequest } from './models/update-planting-row-request';
@@ -445,6 +462,7 @@ export type { UpdateVarietyLifecycleRequest } from './models/update-variety-life
 export type { UpdateVarietyRequest } from './models/update-variety-request';
 export type { UpdateVarietyStatusRequest } from './models/update-variety-status-request';
 export type { UpdateZoneRequest } from './models/update-zone-request';
+export type { UploadCoordinationDocumentRequest } from './models/upload-coordination-document-request';
 export type { UserProfileDto } from './models/user-profile-dto';
 export type { VarietyDto } from './models/variety-dto';
 export type { VarietyLifecycleDetailDto } from './models/variety-lifecycle-detail-dto';
@@ -452,6 +470,11 @@ export type { VarietyLifecycleSummaryDto } from './models/variety-lifecycle-summ
 export type { VarietyLifecycleVersionDto } from './models/variety-lifecycle-version-dto';
 export type { VarietyNameOptionDto } from './models/variety-name-option-dto';
 export type { VerifyCareTaskRequestDto } from './models/verify-care-task-request-dto';
+export type { VersionedPlantSnapshotDto } from './models/versioned-plant-snapshot-dto';
+export type { VersionedPositionDetailDto } from './models/versioned-position-detail-dto';
+export type { VersionedRowDetailDto } from './models/versioned-row-detail-dto';
+export type { VersionedSeasonSummaryDto } from './models/versioned-season-summary-dto';
+export type { VersionedZoneDetailDto } from './models/versioned-zone-detail-dto';
 export type { WithdrawCommitmentBody } from './models/withdraw-commitment-body';
 export type { WithdrawDemandInput } from './models/withdraw-demand-input';
 export type { WorkerAttachmentDto } from './models/worker-attachment-dto';

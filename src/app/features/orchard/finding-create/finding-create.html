@@ -214,22 +214,34 @@
                 <app-form-label for="finding-create-zone" [required]="true">
                   {{ 'Zone' | translate }}
                 </app-form-label>
-                <p-select
-                  inputId="finding-create-zone"
-                  formControlName="affectedZoneId"
-                  [options]="zoneOptions()"
-                  optionLabel="label"
-                  optionValue="id"
-                  [filter]="true"
-                  filterBy="label"
-                  [loading]="service.zones().loading"
-                  appendTo="body"
-                  [placeholder]="'Select a zone' | translate"
-                  [emptyMessage]="'No zones found.' | translate"
-                  [invalid]="!!getFieldErrorKey('affectedZoneId')"
-                  class="w-full"
-                  (onChange)="onZoneChange($event.value)"
-                />
+                <div class="flex items-stretch gap-1.5">
+                  <div class="flex-1 min-w-0">
+                    <p-select
+                      inputId="finding-create-zone"
+                      formControlName="affectedZoneId"
+                      [options]="zoneOptions()"
+                      optionLabel="label"
+                      optionValue="id"
+                      [filter]="true"
+                      filterBy="label"
+                      [loading]="service.zones().loading"
+                      appendTo="body"
+                      [placeholder]="'Select a zone' | translate"
+                      [emptyMessage]="'No zones found.' | translate"
+                      [invalid]="!!getFieldErrorKey('affectedZoneId')"
+                      class="w-full"
+                      (onChange)="onZoneChange($event.value)"
+                    />
+                  </div>
+                  <app-zone-map-picker
+                    [options]="zoneOptions()"
+                    [selectedZoneId]="selectedZoneId()"
+                    [allowClear]="false"
+                    [disabled]="service.zones().loading"
+                    triggerTestId="finding-create-zone-map-btn"
+                    (zoneSelected)="onZonePickedFromMap($event)"
+                  />
+                </div>
                 @if (getFieldErrorKey('affectedZoneId'); as zoneErr) {
                   <p-message severity="error" variant="simple" size="small">
                     {{ zoneErr | translate }}
@@ -244,21 +256,33 @@
                   <app-form-label for="finding-create-row-zone" [required]="true">
                     {{ 'Zone' | translate }}
                   </app-form-label>
-                  <p-select
-                    inputId="finding-create-row-zone"
-                    formControlName="affectedZoneId"
-                    [options]="zoneOptions()"
-                    optionLabel="label"
-                    optionValue="id"
-                    [filter]="true"
-                    filterBy="label"
-                    [loading]="service.zones().loading"
-                    appendTo="body"
-                    [placeholder]="'Select a zone to load rows' | translate"
-                    [invalid]="!!getFieldErrorKey('affectedZoneId')"
-                    class="w-full"
-                    (onChange)="onZoneChange($event.value)"
-                  />
+                  <div class="flex items-stretch gap-1.5">
+                    <div class="flex-1 min-w-0">
+                      <p-select
+                        inputId="finding-create-row-zone"
+                        formControlName="affectedZoneId"
+                        [options]="zoneOptions()"
+                        optionLabel="label"
+                        optionValue="id"
+                        [filter]="true"
+                        filterBy="label"
+                        [loading]="service.zones().loading"
+                        appendTo="body"
+                        [placeholder]="'Select a zone to load rows' | translate"
+                        [invalid]="!!getFieldErrorKey('affectedZoneId')"
+                        class="w-full"
+                        (onChange)="onZoneChange($event.value)"
+                      />
+                    </div>
+                    <app-zone-map-picker
+                      [options]="zoneOptions()"
+                      [selectedZoneId]="selectedZoneId()"
+                      [allowClear]="false"
+                      [disabled]="service.zones().loading"
+                      triggerTestId="finding-create-row-zone-map-btn"
+                      (zoneSelected)="onZonePickedFromMap($event)"
+                    />
+                  </div>
                   @if (getFieldErrorKey('affectedZoneId'); as zoneErr) {
                     <p-message severity="error" variant="simple" size="small">
                       {{ zoneErr | translate }}
@@ -324,20 +348,32 @@
                     <app-form-label for="finding-create-plant-zone">
                       {{ 'Filter by zone' | translate }}
                     </app-form-label>
-                    <p-select
-                      inputId="finding-create-plant-zone"
-                      formControlName="affectedZoneId"
-                      [options]="zoneOptions()"
-                      optionLabel="label"
-                      optionValue="id"
-                      [filter]="true"
-                      filterBy="label"
-                      [showClear]="true"
-                      appendTo="body"
-                      [placeholder]="'All zones' | translate"
-                      class="w-full"
-                      (onChange)="onZoneChange($event.value)"
-                    />
+                    <div class="flex items-stretch gap-1.5">
+                      <div class="flex-1 min-w-0">
+                        <p-select
+                          inputId="finding-create-plant-zone"
+                          formControlName="affectedZoneId"
+                          [options]="zoneOptions()"
+                          optionLabel="label"
+                          optionValue="id"
+                          [filter]="true"
+                          filterBy="label"
+                          [showClear]="true"
+                          appendTo="body"
+                          [placeholder]="'All zones' | translate"
+                          class="w-full"
+                          (onChange)="onZoneChange($event.value)"
+                        />
+                      </div>
+                      <app-zone-map-picker
+                        [options]="zoneOptions()"
+                        [selectedZoneId]="selectedZoneId()"
+                        [allowClear]="true"
+                        [disabled]="service.zones().loading"
+                        triggerTestId="finding-create-plant-zone-map-btn"
+                        (zoneSelected)="onZonePickedFromMap($event)"
+                      />
+                    </div>
                   </div>
 
                   <div class="flex flex-col gap-1">

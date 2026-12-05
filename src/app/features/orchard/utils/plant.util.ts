@@ -113,6 +113,12 @@ export function buildPlantSearchParams(filter: PlantSearchFilter): OrchardMapSea
   if (typeof filter.rowId === 'string' && filter.rowId.trim().length > 0) {
     params.RowId = filter.rowId.trim();
   }
+  if (typeof filter.fruitTypeId === 'string' && filter.fruitTypeId.trim().length > 0) {
+    params.FruitTypeId = filter.fruitTypeId.trim();
+  }
+  if (typeof filter.varietyId === 'string' && filter.varietyId.trim().length > 0) {
+    params.VarietyId = filter.varietyId.trim();
+  }
   if (filter.lifecycleStatuses.length > 0) {
     params.LifecycleStatuses = [...filter.lifecycleStatuses];
   }
@@ -120,7 +126,14 @@ export function buildPlantSearchParams(filter: PlantSearchFilter): OrchardMapSea
   if (trimmedSearch.length > 0) {
     params.SearchTerm = trimmedSearch;
   }
-  if (!params.ZoneId && !params.RowId && !params.LifecycleStatuses && !params.SearchTerm) {
+  if (
+    !params.ZoneId &&
+    !params.RowId &&
+    !params.FruitTypeId &&
+    !params.VarietyId &&
+    !params.LifecycleStatuses &&
+    !params.SearchTerm
+  ) {
     params.LifecycleStatuses = ['Active', 'Dead', 'Removed', 'Ended'];
   }
   return params;

@@ -14,10 +14,13 @@ const page = {
 };
 const campaign: CampaignDetailDto = {
   id,
+  campaignCode: 'CMP-001',
   campaignName: 'Round',
   version: 'v',
   mode: 'DemandCollection',
+  registrationStartDate: null,
   registrationDeadline: '2026-11-10',
+  expectedDeliveryDate: null,
   serverBusinessDate: '2026-11-12',
   effectiveStatus: 'RegistrationClosed',
   storedStatus: 'Open',

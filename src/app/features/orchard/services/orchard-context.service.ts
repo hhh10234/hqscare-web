@@ -13,8 +13,10 @@ import {
   getBackendErrorMessageKey,
   getHttpStatusMessageKey,
   NETWORK_ERROR_MESSAGE,
+  PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
   UNKNOWN_ERROR_MESSAGE,
 } from '@core/http/constants/http-error.constants';
+import { isPasswordChangeRequiredProblem } from '@core/http/utils/http-error.util';
 import { isValidUuid } from '@core/routing/utils/route-param.util';
 import { ORCHARD_VALIDATION_ERROR_MESSAGES, parseOrchardError } from '../utils/orchard-error.util';
 
@@ -347,7 +349,9 @@ export class OrchardContextService {
             : undefined;
         const statusMsg = getHttpStatusMessageKey(parsed.status);
 
-        if (backendMsg) {
+        if (isPasswordChangeRequiredProblem(parsed, parsed.status)) {
+          safeMessageKey = PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY;
+        } else if (backendMsg) {
           safeMessageKey = backendMsg;
         } else if (validationMsg) {
           safeMessageKey = validationMsg;

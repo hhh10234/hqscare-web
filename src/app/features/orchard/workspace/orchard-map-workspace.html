@@ -119,12 +119,17 @@
               : null
           "
           [entityType]="activeMapEntityType()"
+          [panelTitle]="activePanelTitleKey() ? (activePanelTitleKey() | translate) : ''"
           [coordinates]="activePolygonCoordinates()"
           [showsTotalVertexCount]="
             activeTab() === 'boundary' || (activeTab() === 'zones' && zoneCoordinator.isEditing())
           "
           [backgroundCoordinates]="boundaryCoordinator.canonicalCoordinates()"
-          [backgroundZoneCoordinates]="zoneCoordinator.canonicalCoordinates()"
+          [backgroundZoneCoordinates]="
+            activeTab() === 'rows' || activeTab() === 'positions'
+              ? zoneCoordinator.canonicalCoordinates()
+              : null
+          "
           [completeZones]="zoneCoordinator.allZones()"
           [selectedZoneId]="activeSelectedZoneId()"
           [pageRows]="rowItemModels()"
@@ -133,7 +138,10 @@
           [canonicalVertices]="activeRowCanonicalVertices()"
           [farPositions]="rowCoordinator.farPositions()"
           [rowMode]="activeRowMapMode()"
+          [canUndoRow]="rowCoordinator.canUndo()"
+          [selectedRowVertexIndex]="rowCoordinator.selectedVertexIndex()"
           [positions]="mapPositionItems()"
+          [positionHoverSummaries]="positionHoverSummaries()"
           [selectedPositionId]="positionCoordinator.selectedPositionId()"
           [multiSelectedPositionIds]="positionCoordinator.mapMultiSelectedPositionIds()"
           [previewPositions]="activePreviewPositionsForMap()"
@@ -144,7 +152,7 @@
           [mode]="activeMapMode()"
           (modeChange)="onMapModeChange($event)"
           [readOnly]="!isCurrentModeEditing()"
-          [isConfigured]="boundaryCoordinator.isConfigured()"
+          [isConfigured]="isActiveEntityConfigured()"
           [isDataReady]="isMapDataReady()"
           [contextEpoch]="activeContextEpoch()"
           [initialFitCoordinates]="activeFitCoordinates()"
@@ -181,7 +189,70 @@
           (positionCoordinateDraftChange)="onPositionCoordinateDraftChange($event)"
           (rowDraftChange)="onMapRowDraftChange($event)"
           (canonicalUpdate)="onMapCanonicalUpdate($event)"
+          (rowFinishDraw)="onFinishRowDraw()"
+          (rowUndo)="onUndoRow()"
+          (rowDeleteVertex)="onDeleteRowVertex($event)"
+          (rowVertexSelect)="onSelectRowVertex($event)"
+          (rowRedraw)="onRedrawRow()"
         >
+          @if (!isCurrentModeEditing()) {
+            <div
+              map-viewport-tools
+              class="workspace-spatial-tools flex flex-row items-center gap-1 p-0.5 bg-surface-0/95 dark:bg-surface-900/95 rounded-lg border border-surface shadow-xs"
+              role="group"
+              [attr.aria-label]="'Orchard Spatial Explorer' | translate"
+            >
+              <button
+                pButton
+                type="button"
+                icon="pi pi-search"
+                severity="secondary"
+                size="small"
+                [text]="true"
+                class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+                (click)="openSpatialExplorer('search')"
+                [pTooltip]="'Search map objects' | translate"
+                tooltipPosition="bottom"
+                appendTo="body"
+                [title]="'Search map objects' | translate"
+                [attr.aria-label]="'Search map objects' | translate"
+                data-testid="workspace-open-search-btn"
+              ></button>
+              <button
+                pButton
+                type="button"
+                icon="pi pi-chart-pie"
+                severity="secondary"
+                size="small"
+                [text]="true"
+                class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+                (click)="openSpatialExplorer('summary')"
+                [pTooltip]="'Spatial summary' | translate"
+                tooltipPosition="bottom"
+                appendTo="body"
+                [title]="'Spatial summary' | translate"
+                [attr.aria-label]="'Spatial summary' | translate"
+                data-testid="workspace-open-summary-btn"
+              ></button>
+              <button
+                pButton
+                type="button"
+                icon="pi pi-history"
+                severity="secondary"
+                size="small"
+                [text]="true"
+                class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+                (click)="onOpenLayoutVersions()"
+                [pTooltip]="'Orchard layout versions' | translate"
+                tooltipPosition="bottom"
+                appendTo="body"
+                [title]="'Orchard layout versions' | translate"
+                [attr.aria-label]="'Orchard layout versions' | translate"
+                data-testid="workspace-open-versions-btn"
+              ></button>
+            </div>
+          }
+
           <!-- 1. Dedicated Single-root Slot Wrapper cho editor-body -->
           <div editor-body class="contents">
             <!-- Boundary Presenter Projected into MapEditor Side Panel via editor-body wrapper -->
@@ -204,6 +275,7 @@
                 [totalZonesCount]="totalZonesCount()"
                 (createZone)="onCreateZoneFromBoundary()"
                 (startEdit)="onStartEditBoundary()"
+                (relocate)="onOpenRelocateOrchard()"
                 (save)="onSaveBoundary()"
                 (cancelEdit)="onCancelBoundary()"
                 (reload)="onReloadBoundary()"
@@ -245,6 +317,7 @@
                 (reload)="onReloadZone()"
                 (observeCandidate)="zoneCoordinator.observeCreateCandidate($event)"
                 (createRow)="onCreateRowFromZone()"
+                (autoLayout)="onOpenZoneAutoLayout()"
                 (retryRows)="onRetryRowsFromZone()"
               />
             }
@@ -276,10 +349,11 @@
                 [unknownObservation]="rowUnknownObservation()"
                 [conflictObservation]="rowConflictObservation()"
                 [fieldErrors]="rowFieldErrors()"
-                [validation]="latestMapValidation()"
+                [validation]="rowCoordinator.draftValidation() ?? latestMapValidation()"
                 [hasFarPositions]="rowCoordinator.hasFarPositions()"
                 [farPositions]="rowCoordinator.farPositions()"
                 [isDeleting]="isRowDeleting()"
+                [selectedZoneHasNoRows]="isRowZoneEmpty()"
                 (zoneChange)="onSelectRowZone($event ?? '')"
                 (retryZones)="onRetryLoadZones()"
                 (rowNameChange)="onRowNameChange($event)"
@@ -299,6 +373,7 @@
                 (finishDraw)="onFinishRowDraw()"
                 (deleteVertex)="onDeleteRowVertex($event)"
                 (managePositions)="onManagePositionsFromRow()"
+                (autoLayout)="onOpenAutoLayoutFromRow()"
               />
             }
 
@@ -316,6 +391,7 @@
                 [isRowsLoading]="rowCoordinator.isLoadingRows()"
                 [rowsError]="rowCoordinator.rowsError()"
                 [activeRowCoordinates]="activePositionRowGeometry()"
+                [activeRowVersion]="activePositionRowVersion()"
                 [isAdmissionLocked]="isActionAdmissionLocked()"
                 (zoneChange)="onSelectPositionZone($event)"
                 (rowChange)="onSelectPositionRow($event)"
@@ -329,6 +405,7 @@
                 (backToList)="onBackToPositionsList()"
                 (closeReplaceForm)="onClosePositionReplaceForm()"
                 (cancelWorkflow)="onCancelPositions()"
+                (positionsMutated)="onPositionsMutated()"
               />
             }
           </div>
@@ -336,7 +413,7 @@
           <!-- 2. Dedicated Single-root Slot Wrapper cho editor-footer -->
           <div
             editor-footer
-            class="w-full max-w-full box-border p-3 border-t border-surface bg-surface-0 dark:bg-surface-900 shrink-0 flex items-center justify-end flex-wrap gap-2"
+            class="w-full max-w-full box-border px-2.5 py-2.5 border-t border-surface bg-surface-0 dark:bg-surface-900 shrink-0 flex items-center justify-end flex-wrap gap-1.5"
           >
             @if (activeTab() === 'boundary' && boundaryPanel(); as bp) {
               <ng-container *ngTemplateOutlet="bp.actionsTemplate()" />
@@ -429,12 +506,6 @@
               row.rowName
             }}</span>
           </div>
-          <div class="flex items-center justify-between">
-            <span class="text-muted-color">{{ 'Version' | translate }}:</span>
-            <span class="font-mono text-color" data-testid="workspace-delete-row-version">{{
-              row.rowVersion
-            }}</span>
-          </div>
         </div>
       }
     </div>
@@ -473,5 +544,47 @@
     (confirm)="positionCoordinator.submitReplace($event)"
     (dismiss)="positionCoordinator.dismissOpenTasksDialog()"
   />
+
+  @if (hasOpenedRelocateDialog()) {
+    <app-orchard-relocate-dialog
+      [(visible)]="isRelocateDialogOpen"
+      [boundaryCoordinates]="boundaryCoordinator.canonicalCoordinates()"
+      (relocated)="onOrchardRelocated($event)"
+    />
+  }
+
+  @if (hasOpenedAutoLayoutDialog()) {
+    <app-zone-auto-layout-dialog
+      [(visible)]="isAutoLayoutDialogOpen"
+      [orchardId]="contextService.orchardId()"
+      [targetZone]="autoLayoutTargetZone()"
+      [emptyZones]="emptyLiveZones()"
+      [initialMode]="autoLayoutDialogMode()"
+      [initialCopyIntent]="autoLayoutCopyIntent()"
+      (layoutApplied)="onZoneAutoLayoutApplied($event)"
+    />
+  }
+
+  @if (hasOpenedLayoutVersions()) {
+    <app-orchard-layout-versions
+      [(visible)]="isLayoutVersionsOpen"
+      [orchardId]="contextService.orchardId()"
+      [isOwner]="authService.currentRole() === 'OrchardOwner'"
+      [hasEmptyLiveZones]="emptyLiveZones().length > 0"
+      (copyZoneLayout)="onCopyZoneLayoutFromVersion($event)"
+      (viewLivePositionHistory)="onViewPositionHistoryFromVersion($event)"
+    />
+  }
+
+  @if (hasOpenedSpatialExplorer()) {
+    <app-orchard-spatial-explorer
+      [(visible)]="isSpatialExplorerOpen"
+      [(activeTab)]="spatialExplorerTab"
+      [orchardId]="contextService.orchardId()"
+      [zones]="zoneCoordinator.allZones()"
+      (focusBounds)="onSpatialExplorerFocusBounds($event)"
+      (locateTarget)="onSpatialExplorerTarget($event)"
+    />
+  }
 </div>
 <p-toast [breakpoints]="toastBreakpoints" [pt]="toastPt" [baseZIndex]="1100" />

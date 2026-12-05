@@ -2,6 +2,7 @@ import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Api } from '@api/api';
+import { fruitTypesGetPaged } from '@api/fn/fruit-types/fruit-types-get-paged';
 import { orchardMapSearch } from '@api/fn/orchard-map/orchard-map-search';
 import { orchardsGetAllZones } from '@api/fn/orchards/orchards-get-all-zones';
 import { plantPositionsGetPositions } from '@api/fn/plant-positions/plant-positions-get-positions';
@@ -121,6 +122,27 @@ describe('PlantService', () => {
 
   it('loads zones, active varieties, planting rows, and sorted row positions', async () => {
     invokeSpy.mockImplementation((fnDef: unknown) => {
+      if (fnDef === fruitTypesGetPaged) {
+        return Promise.resolve({
+          items: [
+            {
+              id: 'ft-1',
+              name: 'Durian',
+              description: null,
+              rowVersion: 'rv-ft',
+              status: 'Active',
+            },
+          ],
+          metadata: {
+            currentPage: 1,
+            pageSize: 100,
+            totalCount: 1,
+            totalPages: 1,
+            hasPrevious: false,
+            hasNext: false,
+          },
+        });
+      }
       if (fnDef === orchardsGetAllZones) {
         return Promise.resolve({
           items: [
@@ -206,12 +228,15 @@ describe('PlantService', () => {
     });
 
     await service.ensureZones();
+    await service.ensureFruitTypes();
     await service.ensureVarieties();
     const rowsRes = await service.loadPlantingRows(ZONE_ID);
     const posRes = await service.loadRowPositions(ZONE_ID, ROW_ID);
 
     expect(service.zones().loaded).toBe(true);
     expect(service.zones().options.map((z) => z.id)).toEqual([ZONE_ID]);
+    expect(service.fruitTypes().loaded).toBe(true);
+    expect(service.fruitTypes().options).toEqual([{ id: 'ft-1', name: 'Durian', label: 'Durian' }]);
     expect(service.varieties().truncated).toBe(true);
     expect(rowsRes.ok).toBe(true);
     expect(service.rows().options.map((r) => r.id)).toEqual([ROW_ID]);
@@ -253,6 +278,8 @@ describe('PlantService', () => {
     const result = await service.searchPlants({
       zoneId: ZONE_ID,
       rowId: null,
+      fruitTypeId: 'ft-1',
+      varietyId: VARIETY_ID,
       lifecycleStatuses: ['Active'],
       searchTerm: 'PLT',
     });
@@ -262,6 +289,8 @@ describe('PlantService', () => {
       {
         ObjectTypes: ['Plant'],
         ZoneId: ZONE_ID,
+        FruitTypeId: 'ft-1',
+        VarietyId: VARIETY_ID,
         LifecycleStatuses: ['Active'],
         SearchTerm: 'PLT',
       },

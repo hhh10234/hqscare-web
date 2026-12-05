@@ -57,6 +57,7 @@ let viCatalog: Record<string, string> = {};
       (delete)="deleteEmitted = true"
       (reload)="reloadEmitted = true"
       (createRow)="createRowEmitted = true"
+      (autoLayout)="autoLayoutEmitted = true"
       (retryRows)="retryRowsEmitted = true"
     />
     <div class="actions-slot" data-testid="actions-slot">
@@ -95,6 +96,7 @@ class TestHostComponent {
   public deleteEmitted = false;
   public reloadEmitted = false;
   public createRowEmitted = false;
+  public autoLayoutEmitted = false;
   public retryRowsEmitted = false;
 
   public readonly panel = viewChild.required(ZonePanelPresenter);
@@ -640,5 +642,28 @@ describe('ZonePanelPresenter with Projected Actions', () => {
     hostComponent.saveState.set('UNKNOWN_OUTCOME_LOCKED');
     hostFixture.detectChanges();
     expect(readTag().text).toBe(viCatalog['Server Connection Lost']);
+  });
+
+  it('displays Auto Layout button only when selected empty zone has hasNoRows and emits autoLayout', () => {
+    hostComponent.isEditing.set(false);
+    hostComponent.isSaveLocked.set(false);
+    hostComponent.isAdmissionLocked.set(false);
+    hostComponent.selectedZone.set(mockZone);
+    hostComponent.hasNoRows.set(false);
+    hostFixture.detectChanges();
+
+    expect(
+      hostFixture.nativeElement.querySelector('[data-testid="zone-auto-layout-btn"]'),
+    ).toBeNull();
+
+    hostComponent.hasNoRows.set(true);
+    hostFixture.detectChanges();
+
+    const btn = hostFixture.nativeElement.querySelector('[data-testid="zone-auto-layout-btn"]');
+    expect(btn instanceof HTMLButtonElement).toBe(true);
+    if (btn instanceof HTMLButtonElement) {
+      btn.click();
+      expect(hostComponent.autoLayoutEmitted).toBe(true);
+    }
   });
 });

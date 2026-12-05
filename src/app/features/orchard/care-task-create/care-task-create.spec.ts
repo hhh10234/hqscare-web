@@ -420,4 +420,30 @@ describe('CareTaskCreate', () => {
     expect(comp.form.controls.expectedCareId.value).toBe(EXP_1_ID);
     expect(comp.hasUnsavedChanges()).toBe(false);
   });
+
+  it('updates targetZoneId and cascades loadPlantingRows when selecting a zone via map picker', async () => {
+    await mountCreate();
+    const comp = fixture.componentInstance;
+
+    const zoneScopeMapBtn = fixture.nativeElement.querySelector(
+      '[data-testid="care-task-create-zone-map-btn"]',
+    );
+    expect(zoneScopeMapBtn).not.toBeNull();
+
+    comp.onTargetScopeChange('Row');
+    fixture.detectChanges();
+
+    const rowScopeMapBtn = fixture.nativeElement.querySelector(
+      '[data-testid="care-task-create-row-zone-map-btn"]',
+    );
+    expect(rowScopeMapBtn).not.toBeNull();
+
+    comp.onZonePickedFromMap(ZONE_ID);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(comp.form.controls.targetZoneId.value).toBe(ZONE_ID);
+    expect(comp.selectedTargetZoneId()).toBe(ZONE_ID);
+    expect(loadPlantingRowsSpy).toHaveBeenCalledWith(ZONE_ID, expect.any(Function));
+  });
 });

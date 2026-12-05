@@ -264,6 +264,16 @@ describe('Catalog generated transport', () => {
     request.flush({ id });
     await expect(result).resolves.toEqual({ id });
   });
+  it('unitsCreateByName: uses the correct route, query and write contract', async () => {
+    const body = { name: 'Kilogram', description: null };
+    const result = service.unitsCreateByName({ body });
+    const request = http.expectOne(`/api/units/by-name`);
+    expect(request.request.method).toBe('POST');
+    expect(request.request.context.get(FEATURE_FORM_ERRORS)).toBe(true);
+    expect(request.request.body).toEqual(body);
+    request.flush({ id });
+    await expect(result).resolves.toEqual({ id });
+  });
   it('unitsUpdate: uses the correct route, query and write contract', async () => {
     const body = { name: 'Updated', description: null, rowVersion: 'AAAAAAAAAAE=' };
     const result = service.unitsUpdate({ id, body });

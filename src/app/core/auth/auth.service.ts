@@ -106,6 +106,17 @@ export class AuthService implements OnDestroy {
   private readonly _expiresAt = signal<number | null>(null);
   readonly expiresAt = this._expiresAt.asReadonly();
 
+  readonly mustChangePassword = this.tokenStorage.mustChangePassword;
+
+  /**
+   * Updates the temporary-password change requirement state for the active session.
+   *
+   * @param required - True when the user must change their temporary password first.
+   */
+  setMustChangePassword(required: boolean): void {
+    this.tokenStorage.setMustChangePassword(required);
+  }
+
   readonly isAuthenticated = computed(() => this._sessionState() === 'authenticated');
   readonly isChecking = computed(() => this._sessionState() === 'checking');
   readonly isAnonymous = computed(() => this._sessionState() === 'anonymous');
@@ -922,6 +933,7 @@ export class AuthService implements OnDestroy {
       const expMs = new Date(dto.expiresAt).getTime();
       this._expiresAt.set(expMs);
       this._currentRole.set(dto.role);
+      this.tokenStorage.setMustChangePassword(Boolean(dto.mustChangePassword));
       this._sessionState.set('authenticated');
       this.scheduleProactiveRefresh(expMs);
 
@@ -1109,6 +1121,7 @@ export class AuthService implements OnDestroy {
         this.tokenStorage.setAccessToken(dto.accessToken);
         this._expiresAt.set(expMs);
         this._currentRole.set(dto.role);
+        this.tokenStorage.setMustChangePassword(Boolean(dto.mustChangePassword));
         this._sessionState.set('authenticated');
         this.scheduleProactiveRefresh(expMs);
       });

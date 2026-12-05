@@ -8,11 +8,14 @@ import {
 } from './coordination-state.util';
 const campaign: CampaignDetailDto = {
   id: 'c',
+  campaignCode: 'CMP-001',
   campaignName: 'Round',
   mode: 'DemandCollection',
   storedStatus: 'Draft',
   effectiveStatus: 'Draft',
+  registrationStartDate: null,
   registrationDeadline: '2026-11-13',
+  expectedDeliveryDate: null,
   serverBusinessDate: '2026-11-12',
   supplierArrangement: 'Supplier',
   notes: null,

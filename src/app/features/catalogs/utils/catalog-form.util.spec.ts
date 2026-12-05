@@ -1,4 +1,4 @@
-import { catalogForm, fruitTypeForm, varietyForm } from './catalog-form.util';
+import { catalogForm, fruitTypeForm, unitForm, varietyForm } from './catalog-form.util';
 
 describe('Catalog forms', () => {
   it('uses resource-specific name limits and trims all text validation', () => {
@@ -13,6 +13,17 @@ describe('Catalog forms', () => {
     expect(unit.controls.code.hasError('required')).toBe(true);
     fruit.controls.description.setValue('x'.repeat(501));
     expect(fruit.controls.description.hasError('maxlength')).toBe(true);
+  });
+
+  it('creates unitForm with no code control and a 100-char required name limit', () => {
+    const unit = unitForm();
+    expect('code' in unit.controls).toBe(false);
+    unit.setValue({ name: '   ', description: '' });
+    expect(unit.controls.name.hasError('required')).toBe(true);
+    unit.setValue({ name: 'x'.repeat(101), description: '' });
+    expect(unit.controls.name.hasError('maxlength')).toBe(true);
+    unit.setValue({ name: 'Kilogram', description: '   ' });
+    expect(unit.valid).toBe(true);
   });
 
   it('requires a real parent UUID for a new variety but accepts disabled immutable parents on edit', () => {

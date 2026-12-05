@@ -1,13 +1,20 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { computed, effect, inject, Injectable, OnDestroy, signal } from '@angular/core';
 import { firstValueFrom, Observable, Subscription } from 'rxjs';
 import { Api } from '@api/api';
 import { orchardsGetZones } from '@api/fn/orchards/orchards-get-zones';
+import { plantingRowsAutoGenerateLayout } from '@api/fn/planting-rows/planting-rows-auto-generate-layout';
+import { plantingRowsCopyLayoutFromVersion } from '@api/fn/planting-rows/planting-rows-copy-layout-from-version';
 import { plantingRowsCreateRow } from '@api/fn/planting-rows/planting-rows-create-row';
 import { plantingRowsDeleteRow } from '@api/fn/planting-rows/planting-rows-delete-row';
 import { plantingRowsGetRow } from '@api/fn/planting-rows/planting-rows-get-row';
 import { plantingRowsGetRows } from '@api/fn/planting-rows/planting-rows-get-rows';
+import { plantingRowsPreviewAutoGenerateLayout } from '@api/fn/planting-rows/planting-rows-preview-auto-generate-layout';
 import { plantingRowsUpdateRow } from '@api/fn/planting-rows/planting-rows-update-row';
+import { AutoGenerateZoneLayoutPreviewResponse } from '@api/models/auto-generate-zone-layout-preview-response';
+import { AutoGenerateZoneLayoutRequest } from '@api/models/auto-generate-zone-layout-request';
+import { AutoGenerateZoneLayoutResponse } from '@api/models/auto-generate-zone-layout-response';
+import { CopyZoneLayoutFromVersionRequest } from '@api/models/copy-zone-layout-from-version-request';
 import { CreatePlantingRowRequest } from '@api/models/create-planting-row-request';
 import { PaginatedListOfPlantingRowDto } from '@api/models/paginated-list-of-planting-row-dto';
 import { PlantingRowDto } from '@api/models/planting-row-dto';
@@ -15,6 +22,7 @@ import { UpdatePlantingRowRequest } from '@api/models/update-planting-row-reques
 import { UpdatePlantingRowResponseDto } from '@api/models/update-planting-row-response-dto';
 import { ZoneDto } from '@api/models/zone-dto';
 import { AuthService } from '@core/auth/auth.service';
+import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
 import {
   FarPlantPosition,
   LineStringCoordinates,
@@ -1346,6 +1354,82 @@ export class OrchardRowService implements OnDestroy {
       }
       throw err;
     }
+  }
+
+  /**
+   * Computes a non-mutating server preview of auto-generated planting rows and positions
+   * for an empty zone without changing row-editor inline save state.
+   *
+   * @param {string} orchardId - Target orchard UUID.
+   * @param {string} zoneId - Target empty zone UUID.
+   * @param {AutoGenerateZoneLayoutRequest} body - Auto-layout generation parameters.
+   * @returns {Promise<AutoGenerateZoneLayoutPreviewResponse>} Preview rows, positions, and zone row version.
+   */
+  async previewAutoGenerateLayout(
+    orchardId: string,
+    zoneId: string,
+    body: AutoGenerateZoneLayoutRequest,
+  ): Promise<AutoGenerateZoneLayoutPreviewResponse> {
+    this.ensureMutationSessionValid(orchardId);
+    const response = await firstValueFrom(
+      plantingRowsPreviewAutoGenerateLayout(
+        this.http,
+        this.api.rootUrl,
+        { orchardId, zoneId, body },
+        new HttpContext().set(FEATURE_FORM_ERRORS, true),
+      ),
+    );
+    return response.body;
+  }
+
+  /**
+   * Persists auto-generated planting rows and plant positions inside an empty zone.
+   *
+   * @param {string} orchardId - Target orchard UUID.
+   * @param {string} zoneId - Target empty zone UUID.
+   * @param {AutoGenerateZoneLayoutRequest} body - Auto-layout parameters including `zoneRowVersion`.
+   * @returns {Promise<AutoGenerateZoneLayoutResponse>} Created rows summary and updated row version.
+   */
+  async autoGenerateLayout(
+    orchardId: string,
+    zoneId: string,
+    body: AutoGenerateZoneLayoutRequest,
+  ): Promise<AutoGenerateZoneLayoutResponse> {
+    this.ensureMutationSessionValid(orchardId);
+    const response = await firstValueFrom(
+      plantingRowsAutoGenerateLayout(
+        this.http,
+        this.api.rootUrl,
+        { orchardId, zoneId, body },
+        new HttpContext().set(FEATURE_FORM_ERRORS, true),
+      ),
+    );
+    return response.body;
+  }
+
+  /**
+   * Copies planting row and position geometry from a historical layout version's zone into an empty live zone.
+   *
+   * @param {string} orchardId - Target orchard UUID.
+   * @param {string} zoneId - Target empty live zone UUID.
+   * @param {CopyZoneLayoutFromVersionRequest} body - Version, source zone, includePositions flag, and zoneRowVersion.
+   * @returns {Promise<AutoGenerateZoneLayoutResponse>} Created rows summary and updated row version.
+   */
+  async copyLayoutFromVersion(
+    orchardId: string,
+    zoneId: string,
+    body: CopyZoneLayoutFromVersionRequest,
+  ): Promise<AutoGenerateZoneLayoutResponse> {
+    this.ensureMutationSessionValid(orchardId);
+    const response = await firstValueFrom(
+      plantingRowsCopyLayoutFromVersion(
+        this.http,
+        this.api.rootUrl,
+        { orchardId, zoneId, body },
+        new HttpContext().set(FEATURE_FORM_ERRORS, true),
+      ),
+    );
+    return response.body;
   }
 
   /**

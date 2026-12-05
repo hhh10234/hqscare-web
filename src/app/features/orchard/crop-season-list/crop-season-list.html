@@ -41,21 +41,33 @@
           <app-form-label id="cs-filter-zone-label" for="cs-filter-zone">
             {{ 'Filter by zone' | translate }}
           </app-form-label>
-          <p-select
-            inputId="cs-filter-zone"
-            ariaLabelledBy="cs-filter-zone-label"
-            formControlName="zoneId"
-            [options]="zoneOptions()"
-            optionValue="id"
-            optionLabel="label"
-            [filter]="true"
-            filterBy="label"
-            [showClear]="true"
-            [loading]="service.zones().loading"
-            [placeholder]="'All zones' | translate"
-            [fluid]="true"
-            class="w-full"
-          />
+          <div class="flex items-stretch gap-1.5">
+            <div class="flex-1 min-w-0">
+              <p-select
+                inputId="cs-filter-zone"
+                ariaLabelledBy="cs-filter-zone-label"
+                formControlName="zoneId"
+                [options]="zoneOptions()"
+                optionValue="id"
+                optionLabel="label"
+                [filter]="true"
+                filterBy="label"
+                [showClear]="true"
+                [loading]="service.zones().loading"
+                [placeholder]="'All zones' | translate"
+                [fluid]="true"
+                class="w-full"
+              />
+            </div>
+            <app-zone-map-picker
+              [options]="zoneOptions()"
+              [selectedZoneId]="selectedFilterZoneId()"
+              [allowClear]="true"
+              [disabled]="service.zones().loading"
+              triggerTestId="cs-filter-zone-map-btn"
+              (zoneSelected)="onZonePickedFromMap($event)"
+            />
+          </div>
           @if (service.zones().failed) {
             <div class="flex flex-wrap items-center gap-2 mt-1">
               <p-message severity="warn" size="small">

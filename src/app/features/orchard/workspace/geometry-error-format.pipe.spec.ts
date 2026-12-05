@@ -130,6 +130,26 @@ describe('GeometryErrorFormatPipe', () => {
     );
   });
 
+  it('should format planting row self-intersection and row-overlap errors in Vietnamese and English', () => {
+    expect(
+      pipe.transform('Planting row line must not self-intersect or fold back on itself.'),
+    ).toBe('Đường luống cây không được tự cắt nhau hoặc gập đè lên chính nó.');
+    expect(pipe.transform('Planting row intersects or overlaps another row in this zone.')).toBe(
+      'Đường luống cây đang cắt hoặc chồng lên luống khác trong phân vùng này.',
+    );
+    expect(pipe.transform('Planting row intersects or overlaps existing row "Cam lóa 1".')).toBe(
+      'Đường luống cây đang cắt hoặc chồng lên luống "Cam lóa 1".',
+    );
+
+    translate.use('en');
+    expect(
+      pipe.transform('Planting row line must not self-intersect or fold back on itself.'),
+    ).toBe('Planting row line must not self-intersect or fold back on itself.');
+    expect(pipe.transform('Planting row intersects or overlaps existing row "Cam lóa 1".')).toBe(
+      'Planting row intersects or overlaps existing row "Cam lóa 1".',
+    );
+  });
+
   it('should include all R58 Vietnamese catalog translations without untranslated fallback', () => {
     const requiredKeys = [
       'Creating',

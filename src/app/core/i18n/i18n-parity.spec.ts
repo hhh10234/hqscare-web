@@ -318,7 +318,7 @@ describe('i18n Parity (vi.json vs en.json)', () => {
       'Offset from row': 'Độ lệch khỏi luống',
       'Snap onto row': 'Đưa về đường luống',
       'This position is more than 2.0m from the planting row line.':
-        'Vị trí này đang cách đường luống hơn 2,0m.',
+        'Vị trí này đang cách đường luống hơn 2.0m.',
       'Select position to relocate': 'Chọn vị trí cần di dời',
       'Selected Plant Position': 'Vị trí cây đang chọn',
       'Relocating Plant Position': 'Vị trí cây đang di dời',

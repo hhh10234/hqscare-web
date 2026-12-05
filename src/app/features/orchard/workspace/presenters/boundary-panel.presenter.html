@@ -47,13 +47,27 @@
     </p-message>
   }
 
+  <!-- Business / Validation Error Banner -->
+  @if (
+    resolvedSaveErrorKey() &&
+    saveState() !== 'CONFLICT_409' &&
+    saveState() !== 'UNKNOWN_OUTCOME_LOCKED'
+  ) {
+    <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
+      <div class="flex flex-col gap-1 w-full" data-testid="boundary-generic-error-banner">
+        <span class="font-semibold">{{ 'Operation Failed' | translate }}</span>
+        <span>{{ resolvedSaveErrorKey() | translate }}</span>
+      </div>
+    </p-message>
+  }
+
   <!-- Concurrency Conflict 409 Notice -->
   @if (saveState() === 'CONFLICT_409') {
     <p-message severity="warn" size="small" role="alert" class="w-full shrink-0">
       <div class="flex flex-col gap-2 w-full">
         <span class="font-semibold">{{ 'Data Version Conflict' | translate }}</span>
         <span>{{
-          (saveError() | translate) ||
+          (resolvedSaveErrorKey() | translate) ||
             ('The orchard boundary was updated by another session. Please reload to review the latest state.'
               | translate)
         }}</span>
@@ -126,20 +140,22 @@
           pButton
           type="button"
           severity="primary"
+          size="small"
           icon="pi pi-plus"
+          [label]="'Create Boundary' | translate"
+          [attr.aria-label]="'Create Boundary' | translate"
           [disabled]="isSaveLocked() || isAdmissionLocked()"
           (click)="onStartEdit()"
-          class="flex items-center justify-center gap-1.5"
+          class="shrink-0 whitespace-nowrap"
           data-testid="boundary-create-boundary-btn"
-        >
-          <span>{{ 'Create Boundary' | translate }}</span>
-        </button>
+        ></button>
       } @else {
         @if (hasNoZones()) {
           <button
             pButton
             type="button"
             severity="success"
+            size="small"
             icon="pi pi-plus"
             [label]="'Create Zone' | translate"
             [attr.aria-label]="'Create Zone' | translate"
@@ -153,6 +169,7 @@
             pButton
             type="button"
             severity="secondary"
+            size="small"
             icon="pi pi-plus"
             [label]="'Add Zone' | translate"
             [attr.aria-label]="'Add Zone' | translate"
@@ -165,7 +182,21 @@
         <button
           pButton
           type="button"
+          severity="secondary"
+          size="small"
+          icon="pi pi-compass"
+          [label]="'Relocate Orchard' | translate"
+          [attr.aria-label]="'Relocate Orchard' | translate"
+          [disabled]="isSaveLocked() || isAdmissionLocked()"
+          (click)="onRelocate()"
+          class="shrink-0 whitespace-nowrap"
+          data-testid="boundary-relocate-btn"
+        ></button>
+        <button
+          pButton
+          type="button"
           severity="primary"
+          size="small"
           icon="pi pi-pencil"
           [label]="'Edit Boundary' | translate"
           [attr.aria-label]="'Edit Boundary' | translate"
@@ -180,6 +211,7 @@
         pButton
         type="button"
         severity="secondary"
+        size="small"
         icon="pi pi-times"
         [label]="'Cancel' | translate"
         [attr.aria-label]="'Cancel' | translate"
@@ -192,6 +224,7 @@
         pButton
         type="button"
         severity="primary"
+        size="small"
         icon="pi pi-check"
         [label]="'Save Boundary' | translate"
         [attr.aria-label]="'Save Boundary' | translate"

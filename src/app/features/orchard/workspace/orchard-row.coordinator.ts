@@ -3,9 +3,11 @@ import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { PlantingRowDto } from '@api/models/planting-row-dto';
 import { AuthService } from '@core/auth/auth.service';
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import {
   CanonicalVertex,
   FarPlantPosition,
+  GeometryValidationResult,
   LineStringCoordinates,
   Position2D,
   SafeSaveState,
@@ -14,13 +16,14 @@ import {
 } from '../models/orchard-geo.model';
 import { OrchardContextService } from '../services/orchard-context.service';
 import { OrchardRowService } from '../services/orchard-row.service';
-import { parseOrchardError } from '../utils/orchard-error.util';
+import { formatOrchardToastError, parseOrchardError } from '../utils/orchard-error.util';
 import {
+  PeerPlantingRowLine,
   areLineStringsEqual,
   calculateLineStringLengthMeters,
   deepCloneLineString,
   isStructurallyValidLineString,
-  validateLineStringCoordinates,
+  validatePlantingRowGeometry,
 } from '../utils/orchard-geo.util';
 import { PlantingRowCanonicalUtil } from '../utils/planting-row-canonical.util';
 import { OrchardZoneCoordinator } from './orchard-zone.coordinator';
@@ -296,6 +299,7 @@ export class OrchardRowCoordinator implements OnDestroy {
   private readonly _selectedVertexIndex = signal<number | null>(null);
   private readonly _undoStack = signal<UndoSnapshot[]>([]);
   private readonly _originalSavedBaseline = signal<LineStringCoordinates | null>(null);
+  private readonly _externalZonePeerRows = signal<readonly PeerPlantingRowLine[] | null>(null);
 
   // Far Positions
   private readonly _farPositions = signal<FarPlantPosition[]>([]);
@@ -527,16 +531,60 @@ export class OrchardRowCoordinator implements OnDestroy {
     );
   }
 
+  private readonly effectiveZonePeerRows = computed<readonly PeerPlantingRowLine[]>(() => {
+    const byId = new Map<string, PeerPlantingRowLine>();
+    for (const peer of this._externalZonePeerRows() ?? []) {
+      if (peer.id && isLineStringCoordinates(peer.coordinates)) {
+        byId.set(peer.id, peer);
+      }
+    }
+    const zoneId = this._selectedZoneId();
+    for (const row of this._rows()) {
+      const coords = row.rowLineGeometry?.coordinates;
+      if (!row.id || (zoneId && row.zoneId && row.zoneId !== zoneId)) {
+        continue;
+      }
+      if (isLineStringCoordinates(coords)) {
+        byId.set(row.id, {
+          id: row.id,
+          rowName: row.rowName ?? '',
+          coordinates: coords,
+        });
+      }
+    }
+    return Array.from(byId.values());
+  });
+
   /**
-   * Dual-layer geometry validation checking structural finite 2D representation
-   * and WGS84 range constraints.
+   * Real-time geometry validation of the current planting row draft, including
+   * self-intersection and peer-row crossing/overlap checks within the active zone.
+   */
+  readonly draftValidation = computed<GeometryValidationResult | null>(() => {
+    if (!this.isContextValid() || !this.isEditing() || this._draftCoords().length === 0) {
+      return null;
+    }
+    const excludeId = this._mode() === 'EDIT' ? this._selectedRowId() : null;
+    return validatePlantingRowGeometry(
+      this._draftCoords(),
+      this.effectiveZonePeerRows(),
+      excludeId,
+    );
+  });
+
+  /**
+   * Dual-layer geometry validation checking structural finite 2D representation,
+   * WGS84 range bounds, non-self-intersection, and non-overlap against zone peer rows.
    */
   readonly isGeometryValid = computed<boolean>(() => {
     if (!this.isContextValid()) {
       return false;
     }
     const coords = this._draftCoords();
-    return isStructurallyValidLineString(coords) && validateLineStringCoordinates(coords).isValid;
+    const excludeId = this._mode() === 'EDIT' ? this._selectedRowId() : null;
+    return (
+      isStructurallyValidLineString(coords) &&
+      validatePlantingRowGeometry(coords, this.effectiveZonePeerRows(), excludeId).isValid
+    );
   });
 
   /** Whether the current form inputs satisfy mode-specific validation */
@@ -710,6 +758,16 @@ export class OrchardRowCoordinator implements OnDestroy {
     this.cancelInFlightDetailIfOwned();
     this.resetOwnedServiceState();
     this.invalidateAndClearState();
+  }
+
+  /**
+   * Supplies all loaded planting rows for the active zone so cross-page
+   * intersection/overlap checks run against every peer row on the map.
+   *
+   * @param {readonly PeerPlantingRowLine[] | null} rows - Peer rows in the active zone, or null to clear.
+   */
+  setZonePeerRows(rows: readonly PeerPlantingRowLine[] | null): void {
+    this._externalZonePeerRows.set(rows ? [...rows] : null);
   }
 
   /**
@@ -1224,6 +1282,27 @@ export class OrchardRowCoordinator implements OnDestroy {
       return;
     }
     this._formRowName.set(name);
+  }
+
+  /**
+   * Clears draft polyline geometry during CREATE mode while pushing an undo snapshot so
+   * users can redraw or undo back cleanly.
+   */
+  clearDraftForRedraw(): void {
+    if (
+      !this.isContextValid() ||
+      this._mode() !== 'CREATE' ||
+      this.isSaveLocked() ||
+      this.isOperationPending()
+    ) {
+      return;
+    }
+    if (this._draftCanonical().length > 0) {
+      this.pushUndoSnapshot();
+    }
+    this._draftCanonical.set([]);
+    this._draftCoords.set([]);
+    this._selectedVertexIndex.set(null);
   }
 
   /**
@@ -2714,7 +2793,7 @@ export class OrchardRowCoordinator implements OnDestroy {
   }
 
   private handleMutationError(
-    _err: unknown,
+    err: unknown,
     token: ActiveRowOperationToken,
     kind: 'CREATE' | 'UPDATE' | 'DELETE',
   ): void {
@@ -2741,6 +2820,17 @@ export class OrchardRowCoordinator implements OnDestroy {
         });
       }
       this._conflictObservation.set(null);
+    }
+    if (this.canPublishOperation(token) && !(err instanceof HandledHttpError)) {
+      const summaryKey = kind === 'DELETE' ? 'Delete Planting Row Error' : 'Validation Error';
+      const formatted = formatOrchardToastError(err, this.translate, summaryKey);
+      if (formatted && this.messageService) {
+        this.messageService.add({
+          severity: 'error',
+          summary: formatted.summary,
+          detail: formatted.detail,
+        });
+      }
     }
   }
 
@@ -3086,6 +3176,7 @@ export class OrchardRowCoordinator implements OnDestroy {
 
   private clearLocalData(): void {
     this._rows.set([]);
+    this._externalZonePeerRows.set(null);
     this._totalCount.set(0);
     this._pageIndex.set(0);
     this._pageSize.set(20);

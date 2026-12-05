@@ -49,6 +49,14 @@ export function fruitTypeForm() {
 }
 
 /**
+ * Creates a unit editor with no catalog code input (units are created by name via `/api/units/by-name`).
+ * @returns The typed unit editor form.
+ */
+export function unitForm() {
+  return new FormGroup(catalogNameControls(100));
+}
+
+/**
  * Creates a variety editor with a required parent fruit type ID.
  * @returns The typed variety editor form.
  */

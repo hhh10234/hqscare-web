@@ -17,6 +17,7 @@ import {
   isLineStringCoordinates,
 } from '../models/orchard-geo.model';
 import { calculateLineStringLengthMeters } from '../utils/orchard-geo.util';
+import { resolveOrchardSaveErrorKey } from '../utils/orchard-error.util';
 import type { RowUnknownObservation, RowConflictObservation } from './orchard-row.coordinator';
 
 export type {
@@ -27,7 +28,7 @@ export type {
   RowUnknownObservation,
   RowConflictObservation,
 };
-export { isLineStringCoordinates, calculateLineStringLengthMeters };
+export { isLineStringCoordinates, calculateLineStringLengthMeters, resolveOrchardSaveErrorKey };
 
 /**
  * Request payload describing target parameters for a workspace transition.

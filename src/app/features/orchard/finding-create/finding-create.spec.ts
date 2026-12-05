@@ -274,4 +274,30 @@ describe('FindingCreate', () => {
     expect(createSpy).not.toHaveBeenCalled();
     expect(comp.getFieldErrorKey('recordedDate')).toBe('Recorded date cannot be in the future.');
   });
+
+  it('updates affectedZoneId and loads rows when picking a zone from map in Row scope', async () => {
+    await mountCreate();
+    const comp = fixture.componentInstance;
+    const service = TestBed.inject(FindingService);
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="finding-create-zone-map-btn"]'),
+    ).not.toBeNull();
+
+    comp.onScopeChange('Row');
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="finding-create-row-zone-map-btn"]'),
+    ).not.toBeNull();
+
+    comp.onZonePickedFromMap(zoneId);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(comp.form.controls.affectedZoneId.value).toBe(zoneId);
+    expect(comp.selectedZoneId()).toBe(zoneId);
+    expect(service.loadPlantingRows).toHaveBeenCalledWith(zoneId, expect.any(Function));
+    expect(comp.rowOptions()).toHaveLength(1);
+  });
 });

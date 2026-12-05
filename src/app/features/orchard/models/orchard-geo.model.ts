@@ -188,3 +188,20 @@ export interface RowItemModel {
   coordinates: LineStringCoordinates;
   rowVersion?: string;
 }
+
+/**
+ * Enriched hover summary displayed inside the map hover popover for plant positions.
+ */
+export interface PositionHoverSummary {
+  readonly positionId: string;
+  readonly positionCode: number;
+  readonly hasPlant: boolean;
+  readonly rowId: string;
+  readonly rowName: string;
+  readonly zoneName: string;
+  readonly varietyName?: string;
+  readonly lifecycleStatus?: string;
+  readonly plantingDate?: string;
+  readonly careAttentionCount: number;
+  readonly unresolvedFindingCount: number;
+}

@@ -596,9 +596,10 @@ describe('PlantingRowLineController', () => {
     const darkArr = Array.isArray(darkUnsel) ? darkUnsel : darkUnsel ? [darkUnsel] : [];
     expect(darkArr[1]?.getStroke()?.getColor()).toBe('#fde047');
 
-    // Declutter and along-line label placement
+    // Declutter enabled and static canvas line labels omitted (shown via hover tooltip instead)
     expect(Boolean(layer.getDeclutter())).toBe(true);
-    expect(styleArrSel[1]?.getText()?.getPlacement()).toBe('line');
+    expect(styleArrSel.every((s) => !s.getText())).toBe(true);
+    expect(styleArrUnsel.every((s) => !s.getText())).toBe(true);
   });
 
   it('should toggle visibility across all three planting row layers synchronously', () => {
@@ -757,7 +758,7 @@ describe('PlantingRowLineController', () => {
     expect(hit).toBeNull();
   });
 
-  it('should render rowName for page row labels', () => {
+  it('omits static canvas labels from page row styles while preserving rowName metadata for hover tooltips', () => {
     const rowWithoutCode: RowItemModel = {
       id: 'row-name-fallback',
       zoneId: 'zone-1',
@@ -777,8 +778,62 @@ describe('PlantingRowLineController', () => {
       throw new Error('Expected styleFn and fallback-label row feature');
     }
 
+    expect(feature.get('rowName')).toBe('Cam lọa 1');
     const styles = styleFn(feature, 1);
     const styleArr = Array.isArray(styles) ? styles : styles ? [styles] : [];
-    expect(styleArr[1]?.getText()?.getText()).toBe('Cam lọa 1');
+    expect(styleArr.every((s) => !s.getText())).toBe(true);
+
+    controller.setHoveredRowId('row-name-fallback');
+    const hoverStyles = styleFn(feature, 1);
+    const hoverArr = Array.isArray(hoverStyles) ? hoverStyles : hoverStyles ? [hoverStyles] : [];
+    expect(hoverArr).toHaveLength(0);
+  });
+
+  it('tracks active draw point counts and undoes last point or aborts when 1 point remains', () => {
+    const counts: number[] = [];
+    controller.setOnDrawPointCountChange((count) => counts.push(count));
+    controller.setInteractionMode('draw-line');
+
+    const draw = map
+      .getInteractions()
+      .getArray()
+      .find((interaction): interaction is Draw => interaction instanceof Draw);
+    expect(draw).toBeDefined();
+    if (!draw) {
+      return;
+    }
+
+    // Before drawstart, undoLastDrawPoint is a no-op
+    expect(controller.undoLastDrawPoint()).toBe(false);
+
+    const sketchGeom = new LineString([
+      [0, 0],
+      [1, 1],
+      [2, 2],
+    ]);
+    const sketchFeature = new Feature({ geometry: sketchGeom });
+    draw.dispatchEvent(new DrawEvent('drawstart', sketchFeature));
+    expect(counts[counts.length - 1]).toBe(2);
+
+    const removeLastSpy = vi.spyOn(draw, 'removeLastPoint').mockImplementation(() => {
+      sketchGeom.setCoordinates([
+        [0, 0],
+        [2, 2],
+      ]);
+    });
+    const abortSpy = vi.spyOn(draw, 'abortDrawing').mockImplementation(() => {
+      draw.dispatchEvent(new DrawEvent('drawabort', sketchFeature));
+    });
+
+    // Undo second point -> drops to 1 placed point
+    expect(controller.undoLastDrawPoint()).toBe(true);
+    expect(removeLastSpy).toHaveBeenCalledTimes(1);
+    expect(counts[counts.length - 1]).toBe(1);
+
+    // Undo final remaining point -> aborts sketch and resets count to 0
+    expect(controller.undoLastDrawPoint()).toBe(true);
+    expect(abortSpy).toHaveBeenCalledTimes(1);
+    expect(counts[counts.length - 1]).toBe(0);
+    expect(controller.undoLastDrawPoint()).toBe(false);
   });
 });

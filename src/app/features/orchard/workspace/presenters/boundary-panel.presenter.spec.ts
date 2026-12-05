@@ -44,6 +44,7 @@ let viCatalog: Record<string, string> = {};
       [totalZonesCount]="totalZonesCount()"
       (createZone)="createZoneEmitted = true"
       (startEdit)="startEditEmitted = true"
+      (relocate)="relocateEmitted = true"
       (save)="saveEmitted = true"
       (cancelEdit)="cancelEditEmitted = true"
       (reload)="reloadEmitted = true"
@@ -72,6 +73,7 @@ class TestHostComponent {
 
   public createZoneEmitted = false;
   public startEditEmitted = false;
+  public relocateEmitted = false;
   public saveEmitted = false;
   public cancelEditEmitted = false;
   public reloadEmitted = false;
@@ -611,5 +613,24 @@ describe('BoundaryPanelPresenter with Projected Actions', () => {
     hostFixture.detectChanges();
     expect(readTag().text).toBe(viCatalog['Configured']);
     expect(readTag().classes?.contains('p-tag-success')).toBe(true);
+  });
+
+  it('shows Relocate Orchard button when configured in view mode and emits relocate on click', () => {
+    hostComponent.isConfigured.set(false);
+    hostComponent.isEditing.set(false);
+    hostFixture.detectChanges();
+    expect(
+      hostFixture.nativeElement.querySelector('[data-testid="boundary-relocate-btn"]'),
+    ).toBeNull();
+
+    hostComponent.isConfigured.set(true);
+    hostFixture.detectChanges();
+    const relocateBtn: HTMLButtonElement | null = hostFixture.nativeElement.querySelector(
+      '[data-testid="boundary-relocate-btn"]',
+    );
+    expect(relocateBtn).toBeTruthy();
+    relocateBtn?.click();
+    hostFixture.detectChanges();
+    expect(hostComponent.relocateEmitted).toBe(true);
   });
 });

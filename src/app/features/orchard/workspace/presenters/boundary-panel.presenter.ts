@@ -12,7 +12,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
 import { MessageModule } from 'primeng/message';
-import { GeometryValidationResult } from '../workspace-transition.gate';
+import { GeometryValidationResult, resolveOrchardSaveErrorKey } from '../workspace-transition.gate';
 import { GeometryErrorFormatPipe } from '../geometry-error-format.pipe';
 
 /**
@@ -52,6 +52,11 @@ export class BoundaryPanelPresenter {
   public readonly isAdmissionLocked = input<boolean>(false);
   public readonly hasNoZones = input<boolean>(false);
   public readonly totalZonesCount = input<number>(0);
+
+  /** Human-readable translation key resolved from raw backend errorCode or message key. */
+  public readonly resolvedSaveErrorKey = computed<string | null>(() =>
+    resolveOrchardSaveErrorKey(this.saveError()),
+  );
 
   /**
    * Reference to the actions template projected into the editor-footer slot.
@@ -117,6 +122,21 @@ export class BoundaryPanelPresenter {
   public readonly startEdit = output<void>();
   public readonly reload = output<void>();
   public readonly createZone = output<void>();
+  public readonly relocate = output<void>();
+
+  /**
+   * Emits the relocate event to initiate relocating the configured orchard boundary & layout.
+   */
+  public onRelocate(): void {
+    if (
+      this.isConfigured() &&
+      !this.isEditing() &&
+      !this.isSaveLocked() &&
+      !this.isAdmissionLocked()
+    ) {
+      this.relocate.emit();
+    }
+  }
 
   /**
    * Emits the createZone event to initiate creating a new zone.

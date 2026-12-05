@@ -2769,21 +2769,15 @@ describe('OrchardZonesComponent', () => {
           expect(component.isDialogFormValid()).toBe(false);
           expect(saveBtn?.disabled || saveBtn?.hasAttribute('disabled')).toBe(true);
 
-          // Move newly inserted vertex (index 2, "Latitude 3" / "Vĩ độ 3") off the collinear diagonal
-          const allInputs: HTMLInputElement[] = Array.from(
-            fixture.nativeElement.querySelectorAll('input'),
-          ).filter((el): el is HTMLInputElement => el instanceof HTMLInputElement);
-          const thirdLatInput = allInputs.find(
-            (el) =>
-              el.getAttribute('aria-label') === 'Latitude 3' ||
-              el.getAttribute('aria-label') === 'Vĩ độ 3',
-          );
-          expect(thirdLatInput).toBeTruthy();
-          if (!thirdLatInput) {
-            throw new Error('Expected Latitude 3 / Vĩ độ 3 input in vertex table');
-          }
-          thirdLatInput.value = '10.77';
-          thirdLatInput.dispatchEvent(new Event('change'));
+          // Move newly inserted 3rd vertex off the collinear diagonal via MapEditor coordinatesChange (No-Coordinates UI)
+          mapEditor.coordinatesChange.emit([
+            [
+              [106.68, 10.77],
+              [106.69, 10.78],
+              [106.685, 10.77],
+              [106.68, 10.77],
+            ],
+          ]);
           fixture.detectChanges();
           await fixture.whenStable();
 

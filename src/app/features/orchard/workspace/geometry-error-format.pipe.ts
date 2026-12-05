@@ -57,9 +57,21 @@ export class GeometryErrorFormatPipe implements PipeTransform {
     if (
       error === 'Polygon coordinates must contain at least one exterior linear ring.' ||
       error === 'LineString must contain at least 2 positions.' ||
-      error === 'LineString must contain at least 2 distinct positions.'
+      error === 'LineString must contain at least 2 distinct positions.' ||
+      error === 'Planting row line must not self-intersect or fold back on itself.' ||
+      error === 'Planting row intersects or overlaps another row in this zone.'
     ) {
       return { key: error };
+    }
+
+    const rowOverlapMatch = error.match(
+      /^Planting row intersects or overlaps existing row "(.+)"\.$/,
+    );
+    if (rowOverlapMatch) {
+      return {
+        key: 'Planting row intersects or overlaps existing row "{{rowName}}".',
+        params: { rowName: rowOverlapMatch[1] },
+      };
     }
 
     const linePosition = error.match(/^LineString position at index (\d+) (.*)$/);

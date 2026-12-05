@@ -140,6 +140,7 @@ export class Profile {
    */
   private apply(value: UserProfileDto): void {
     this.profile.set(value);
+    this.auth.setMustChangePassword?.(Boolean(value.mustChangePassword));
     this.personal.controls.phoneNumber.setValidators(
       trimmedField({
         max: 20,
@@ -238,6 +239,7 @@ export class Profile {
       if (this.destroy.destroyed) return;
       this.password.reset();
       this.passwordChanged.set(true);
+      this.auth.setMustChangePassword?.(false);
     } catch (error: unknown) {
       if (!this.destroy.destroyed)
         this.passwordError.set(featureError(error, PROFILE_FIELD_ERRORS));

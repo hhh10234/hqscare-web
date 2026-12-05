@@ -16,16 +16,17 @@ import { TagModule } from 'primeng/tag';
 import { MessageModule } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Tooltip } from 'primeng/tooltip';
-import { GeometryErrorFormatPipe } from '../geometry-error-format.pipe';
-import { PlantingRowDto } from '@api/models/planting-row-dto';
-import { ZoneDto } from '@api/models/zone-dto';
 import {
   CanonicalVertex,
   FarPlantPosition,
   GeometryValidationResult,
   RowUnknownObservation,
   RowConflictObservation,
+  resolveOrchardSaveErrorKey,
 } from '../workspace-transition.gate';
+import { GeometryErrorFormatPipe } from '../geometry-error-format.pipe';
+import { PlantingRowDto } from '@api/models/planting-row-dto';
+import { ZoneDto } from '@api/models/zone-dto';
 
 /**
  * Presenter component for Planting Row details, vertex inspection, draft forms,
@@ -81,6 +82,12 @@ export class RowPanelPresenter {
   public readonly farPositions = input<readonly FarPlantPosition[]>([]);
   public readonly isDeleting = input<boolean>(false);
   public readonly isAdmissionLocked = input<boolean>(false);
+  public readonly selectedZoneHasNoRows = input<boolean>(false);
+
+  /** Human-readable translation key resolved from raw backend errorCode or message key. */
+  public readonly resolvedSaveErrorKey = computed<string | null>(() =>
+    resolveOrchardSaveErrorKey(this.saveError()),
+  );
 
   /**
    * Reference to the actions template projected into the editor-footer slot.
@@ -106,6 +113,7 @@ export class RowPanelPresenter {
   public readonly finishDraw = output<void>();
   public readonly deleteVertex = output<number>();
   public readonly managePositions = output<void>();
+  public readonly autoLayout = output<void>();
 
   /**
    * Mutable shallow copy of zone options for PrimeNG Select typing compatibility.
@@ -371,6 +379,21 @@ export class RowPanelPresenter {
       this.canonicalVertices().length > 2
     ) {
       this.deleteVertex.emit(idx);
+    }
+  }
+
+  /**
+   * Emits autoLayout to configure auto-generated rows or copy from a saved version on an empty zone.
+   */
+  public onAutoLayout(): void {
+    const hasValidEmptyZone = Boolean(this.selectedZoneId()) && this.selectedZoneHasNoRows();
+    if (
+      !this.isEditing() &&
+      !this.isSaveLocked() &&
+      !this.isAdmissionLocked() &&
+      hasValidEmptyZone
+    ) {
+      this.autoLayout.emit();
     }
   }
 }

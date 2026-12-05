@@ -96,9 +96,12 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
     service.create.mockResolvedValue({ id });
     service.detail.mockResolvedValue({
       id,
+      campaignCode: 'CMP-001',
       campaignName: 'Round',
       mode: 'DemandCollection',
+      registrationStartDate: null,
       registrationDeadline: '2026-11-13',
+      expectedDeliveryDate: null,
       serverBusinessDate: '2026-11-12',
       storedStatus: 'Draft',
       effectiveStatus: 'Draft',

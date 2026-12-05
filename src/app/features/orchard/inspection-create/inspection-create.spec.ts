@@ -264,4 +264,28 @@ describe('InspectionCreate', () => {
     );
     expect(comp.hasUnsavedChanges()).toBe(true);
   });
+
+  it('updates targetZoneId and cascades loadPlantingRows when picking a zone from map in Row scope', async () => {
+    await mountCreate();
+    const comp = fixture.componentInstance;
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="inspection-create-zone-map-btn"]'),
+    ).not.toBeNull();
+
+    comp.onScopeChange('Row');
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="inspection-create-row-zone-map-btn"]'),
+    ).not.toBeNull();
+
+    comp.onZonePickedFromMap(zoneId);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(comp.form.controls.targetZoneId.value).toBe(zoneId);
+    expect(comp.selectedZoneId()).toBe(zoneId);
+    expect(loadPlantingRowsSpy).toHaveBeenCalledWith(zoneId, expect.any(Function));
+  });
 });
