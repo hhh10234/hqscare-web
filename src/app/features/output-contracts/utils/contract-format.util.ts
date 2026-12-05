@@ -65,6 +65,8 @@ export function contractItemLabel(
 export function contractStatusLabel(status: string | null | undefined): string {
   if (status === 'Open') return 'Contract open';
   if (status === 'Completed') return 'Contract completed';
+  if (status === 'ClosedShort') return 'Contract closed short';
+  if (status === 'Cancelled') return 'Contract cancelled';
   return 'Unknown status';
 }
 
@@ -76,6 +78,8 @@ export function contractStatusLabel(status: string | null | undefined): string {
 export function contractStatusSeverity(status: string | null | undefined): StatusSeverity {
   if (status === 'Open') return 'info';
   if (status === 'Completed') return 'success';
+  if (status === 'ClosedShort') return 'warn';
+  if (status === 'Cancelled') return 'danger';
   return 'secondary';
 }
 
@@ -87,6 +91,7 @@ export function contractStatusSeverity(status: string | null | undefined): Statu
 export function supplyStatusLabel(status: string | null | undefined): string {
   if (status === 'Draft') return 'Draft';
   if (status === 'Published') return 'Published';
+  if (status === 'Closed') return 'Closed';
   return 'Unknown status';
 }
 
@@ -99,6 +104,26 @@ export function supplyStatusSeverity(status: string | null | undefined): StatusS
   if (status === 'Draft') return 'secondary';
   if (status === 'Published') return 'success';
   return 'secondary';
+}
+
+/**
+ * Maps a supplementary request status to its translation key.
+ * @param status - Backend supplementary request status.
+ * @returns {string} English i18n key.
+ */
+export function supplementaryStatusLabel(status: string | null | undefined): string {
+  if (status === 'Open') return 'Open request';
+  if (status === 'Closed') return 'Closed';
+  return 'Unknown status';
+}
+
+/**
+ * Maps a supplementary request status to a tag severity.
+ * @param status - Backend supplementary request status.
+ * @returns {StatusSeverity} Badge severity.
+ */
+export function supplementaryStatusSeverity(status: string | null | undefined): StatusSeverity {
+  return status === 'Open' ? 'info' : 'secondary';
 }
 
 /**

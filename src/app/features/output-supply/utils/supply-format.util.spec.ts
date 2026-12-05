@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   isOnOrBefore,
   lotStatusLabel,
+  supplementaryStatusLabel,
+  supplementaryStatusSeverity,
   lotStatusSeverity,
   productLabel,
   shorten,
@@ -66,6 +68,14 @@ describe('supply-format.util', () => {
     const today = new Date(2026, 10, 25);
     expect(isOnOrBefore('2026-11-25', today)).toBe(true);
     expect(isOnOrBefore('2026-11-24', today)).toBe(false);
+  });
+
+  it('maps supplementary request statuses', () => {
+    expect(supplementaryStatusLabel('Open')).toBe('Open request');
+    expect(supplementaryStatusSeverity('Open')).toBe('info');
+    expect(supplementaryStatusLabel('Closed')).toBe('Closed');
+    expect(supplementaryStatusSeverity('Closed')).toBe('secondary');
+    expect(supplementaryStatusLabel(null)).toBe('Unknown status');
   });
 
   it('maps lot statuses', () => {

@@ -38,6 +38,14 @@ import {
   OutputContractsComplete$Params,
 } from '@api/fn/output-contracts/output-contracts-complete';
 import {
+  outputContractsCloseShort,
+  OutputContractsCloseShort$Params,
+} from '@api/fn/output-contracts/output-contracts-close-short';
+import {
+  outputContractsCancel,
+  OutputContractsCancel$Params,
+} from '@api/fn/output-contracts/output-contracts-cancel';
+import {
   outputContractsGetAttachments,
   OutputContractsGetAttachments$Params,
 } from '@api/fn/output-contracts/output-contracts-get-attachments';
@@ -182,6 +190,24 @@ export class OutputContractsService {
    */
   completeContract(params: OutputContractsComplete$Params): Promise<OutputContractDetailDto> {
     return this.api.invoke(outputContractsComplete, params, this.context());
+  }
+
+  /**
+   * Ends an open contract that cannot be fully fulfilled (UC-031 Alt 1.1).
+   * @param params - Contract ID and close-short body.
+   * @returns {Promise<OutputContractDetailDto>} The contract in Closed Short status.
+   */
+  closeShortContract(params: OutputContractsCloseShort$Params): Promise<OutputContractDetailDto> {
+    return this.api.invoke(outputContractsCloseShort, params, this.context());
+  }
+
+  /**
+   * Cancels an open contract that has no delivery lot (UC-031 Alt 1.2).
+   * @param params - Contract ID and cancel body.
+   * @returns {Promise<OutputContractDetailDto>} The contract in Cancelled status.
+   */
+  cancelContract(params: OutputContractsCancel$Params): Promise<OutputContractDetailDto> {
+    return this.api.invoke(outputContractsCancel, params, this.context());
   }
 
   /**

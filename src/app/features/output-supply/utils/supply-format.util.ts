@@ -124,3 +124,23 @@ export function lotStatusSeverity(status: string | null | undefined): StatusSeve
   if (status === 'Inspected') return 'success';
   return 'secondary';
 }
+
+/**
+ * Maps a supplementary request status to its translation key.
+ * @param status - Backend supplementary request status.
+ * @returns {string} English i18n key.
+ */
+export function supplementaryStatusLabel(status: string | null | undefined): string {
+  if (status === 'Open') return 'Open request';
+  if (status === 'Closed') return 'Closed';
+  return 'Unknown status';
+}
+
+/**
+ * Maps a supplementary request status to a tag severity.
+ * @param status - Backend supplementary request status.
+ * @returns {StatusSeverity} Badge severity.
+ */
+export function supplementaryStatusSeverity(status: string | null | undefined): StatusSeverity {
+  return status === 'Open' ? 'info' : 'secondary';
+}
