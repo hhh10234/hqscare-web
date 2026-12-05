@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpContext, HttpErrorResponse } from '@angular/common/http';
 import {
   computed,
   effect,
@@ -19,6 +19,8 @@ import { SeasonProductionSummaryDto } from '@api/models/season-production-summar
 import { SeasonProductionSummaryPreviewDto } from '@api/models/season-production-summary-preview-dto';
 import { AuthService } from '@core/auth/auth.service';
 import { SessionState } from '@core/auth/models/auth.model';
+import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { isRecord } from '@shared/utils/type-guards.util';
 import {
   extractProblemDetails,
@@ -474,7 +476,7 @@ export class ProductionSummaryService implements OnDestroy {
 
   /**
    * Loads production summary for a crop season.
-   * OrchardOwner tries preview first, falling back to published summary with strict context guards.
+   * OrchardOwner recovers only an AlreadyPublished preview conflict through the published endpoint.
    * CooperativeRepresentative strictly queries published summary endpoint.
    *
    * @param {string} cropSeasonId - Identifier of crop season.
@@ -515,7 +517,16 @@ export class ProductionSummaryService implements OnDestroy {
             const preview = await this.callGetSummaryPreview(cropSeasonId);
             normalized = normalizePreviewDto(preview);
             activeMode = 'preview';
-          } catch {
+          } catch (err: unknown) {
+            const problem =
+              err instanceof HandledHttpError ? err.problem : extractProblemDetails(err);
+            if (
+              extractHttpStatus(err) !== 409 ||
+              problem?.errorCode !== API_ERROR_CODES.SeasonProductionSummary_AlreadyPublished
+            ) {
+              throw err;
+            }
+
             // Guard context before fallback GET
             if (
               this._isDestroyed ||
@@ -525,7 +536,7 @@ export class ProductionSummaryService implements OnDestroy {
             ) {
               return;
             }
-            // If preview fails, fallback to published summary
+            // An existing immutable publication replaces the unavailable preview.
             const published = await this.callGetPublishedSummary(cropSeasonId);
             normalized = normalizePublishedDto(published);
             activeMode = 'published';
@@ -566,11 +577,14 @@ export class ProductionSummaryService implements OnDestroy {
       const httpErr = err instanceof HandledHttpError ? err : null;
       const problem = httpErr?.problem ?? extractProblemDetails(err);
       const status = extractHttpStatus(err);
-      const safeMessage = resolveErrorMessage(
-        problem,
-        status > 0 ? status : undefined,
-        this.translate,
-      );
+      const safeMessage =
+        status === 400 &&
+        problem?.errorCode === API_ERROR_CODES.SeasonProductionSummary_NoHarvestRecords
+          ? this.translate.instant('No harvest records exist for this crop season yet.') +
+            (problem.traceId
+              ? this.translate.instant(' (Trace ID: {{traceId}})', { traceId: problem.traceId })
+              : '')
+          : resolveErrorMessage(problem, status > 0 ? status : undefined, this.translate);
 
       this._snapshot.set({
         ...this._snapshot(),
@@ -717,7 +731,11 @@ export class ProductionSummaryService implements OnDestroy {
    * @returns {Promise<SeasonProductionSummaryPreviewDto>} Preview summary DTO.
    */
   callGetSummaryPreview(cropSeasonId: string): Promise<SeasonProductionSummaryPreviewDto> {
-    return this.api.invoke(cropSeasonsGetSeasonProductionSummaryPreview, { cropSeasonId });
+    return this.api.invoke(
+      cropSeasonsGetSeasonProductionSummaryPreview,
+      { cropSeasonId },
+      new HttpContext().set(FEATURE_FORM_ERRORS, true),
+    );
   }
 
   /**
@@ -727,7 +745,11 @@ export class ProductionSummaryService implements OnDestroy {
    * @returns {Promise<SeasonProductionSummaryDto>} Published summary DTO.
    */
   callGetPublishedSummary(cropSeasonId: string): Promise<SeasonProductionSummaryDto> {
-    return this.api.invoke(cropSeasonsGetPublishedSeasonProductionSummary, { cropSeasonId });
+    return this.api.invoke(
+      cropSeasonsGetPublishedSeasonProductionSummary,
+      { cropSeasonId },
+      new HttpContext().set(FEATURE_FORM_ERRORS, true),
+    );
   }
 
   /**
