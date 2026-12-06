@@ -497,6 +497,7 @@ it('reveals the desktop scrollbar on group overflow and keeps it hidden while co
   const groupElement = getElement(scrollport, 'a[data-route-id="services"]');
   const group = page.elementLocator(groupElement);
   const panelMenu = getElement(scrollport, 'p-panelmenu');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   const disconnect = connectNativeScrollbarFade(document);
   try {
     await expectRowSpacing(scrollport, rootRows);
@@ -524,6 +525,7 @@ it('reveals the desktop scrollbar on group overflow and keeps it hidden while co
     await expect.poll(() => scrollport.hasAttribute(scrollbarVisible)).toBe(true);
     await expectRowSpacing(scrollport, childRows);
     await expect.poll(() => panelMenu.getAnimations({ subtree: true }).length).toBe(0);
+    vi.advanceTimersByTime(3000);
     await expect
       .poll(() => scrollport.hasAttribute(scrollbarVisible), { timeout: 5000 })
       .toBe(false);
@@ -538,6 +540,7 @@ it('reveals the desktop scrollbar on group overflow and keeps it hidden while co
     expect(headerBounds.top).toBeGreaterThan(scrollBounds.top);
     expect(headerBounds.bottom).toBeLessThan(scrollBounds.bottom);
     await expect.poll(() => scrollport.hasAttribute(scrollbarVisible)).toBe(true);
+    vi.advanceTimersByTime(3000);
     await expect
       .poll(() => scrollport.hasAttribute(scrollbarVisible), { timeout: 5000 })
       .toBe(false);
@@ -576,6 +579,7 @@ it('reveals the desktop scrollbar on group overflow and keeps it hidden while co
     ).toEqual([]);
   } finally {
     disconnect();
+    vi.useRealTimers();
     fixture.destroy();
   }
 }, 15000);
@@ -744,7 +748,7 @@ describe('Sidebar scroll position during Angular navigation in Chromium', () => 
 });
 
 describe('Native scrollbar idle paint in Chromium', () => {
-  it('reveals only the scrolled pane, waits three seconds, fades, and restores immediately on a wheel at its edge', () => {
+  it('reveals only the scrolled pane, waits three seconds, fades, and restores immediately on a wheel at its edge', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const outer = document.createElement('div');
     const inner = document.createElement('div');
@@ -765,6 +769,7 @@ describe('Native scrollbar idle paint in Chromium', () => {
     const disconnect = connectNativeScrollbarFade(document);
 
     try {
+      await page.elementLocator(document.documentElement).hover({ position: { x: 0, y: 0 } });
       const initialWidth = inner.clientWidth;
       const initialHeight = inner.clientHeight;
       const initialColor = getComputedStyle(inner, '::-webkit-scrollbar-thumb').backgroundColor;
@@ -775,7 +780,7 @@ describe('Native scrollbar idle paint in Chromium', () => {
       expect(inner.hasAttribute('data-app-scrollbar-visible')).toBe(false);
 
       inner.scrollTop = inner.scrollHeight;
-      inner.dispatchEvent(new Event('scroll'));
+      await new Promise(requestAnimationFrame);
       expect(inner.scrollTop).toBeGreaterThan(0);
       const visibleColor = getComputedStyle(inner, '::-webkit-scrollbar-thumb').backgroundColor;
       expect(visibleColor).not.toBe(initialColor);
@@ -798,7 +803,9 @@ describe('Native scrollbar idle paint in Chromium', () => {
       const fade = inner.getAnimations()[0];
       expect(fade).toBeDefined();
       fade.pause();
+      await fade.ready;
       fade.currentTime = 120;
+      await new Promise(requestAnimationFrame);
       const fadingColor = getComputedStyle(inner, '::-webkit-scrollbar-thumb').backgroundColor;
       expect(fadingColor).not.toBe(visibleColor);
       expect(fadingColor).not.toBe(initialColor);
