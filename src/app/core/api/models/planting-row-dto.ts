@@ -4,7 +4,6 @@
 import { GeoJsonLineStringDto } from '../models/geo-json-line-string-dto';
 export interface PlantingRowDto {
   id?: string;
-  rowCode?: string;
   rowLineGeometry?: GeoJsonLineStringDto;
   rowName?: string;
   rowVersion?: string;

@@ -34,6 +34,7 @@ import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import { CareScheduleTimeline } from '../care-schedule-timeline/care-schedule-timeline';
+import { ZoneMapPicker } from '@shared/components/app-zone-map-picker/zone-map-picker';
 import {
   CARE_TASK_DATE_BOUNDS,
   CARE_TASK_SKELETON_ROWS,
@@ -86,6 +87,7 @@ interface SelectLabeledOption<T> {
     AppTableCellDirective,
     AppPaginationComponent,
     CareScheduleTimeline,
+    ZoneMapPicker,
   ],
   templateUrl: './care-task-list.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -140,6 +142,11 @@ export class CareTaskList implements OnInit {
     fromDate: new FormControl<Date | null>(null),
     toDate: new FormControl<Date | null>(null),
     isOverdueOnly: new FormControl<boolean>(false, { nonNullable: true }),
+  });
+
+  /** Reactive zone ID synced from `filterForm.controls.zoneId` for companion map picker highlight. */
+  readonly selectedFilterZoneId = toSignal(this.filterForm.controls.zoneId.valueChanges, {
+    initialValue: this.filterForm.controls.zoneId.value,
   });
 
   /** Composite page view state covering all 8 loading, error, empty, and data conditions. */
@@ -366,6 +373,15 @@ export class CareTaskList implements OnInit {
         this.dateRangeErrorKey.set(null);
       }
     }
+  }
+
+  /**
+   * Updates the zone filter control when a zone is chosen or cleared from the map picker modal.
+   *
+   * @param zoneId - Selected zone UUID or null to clear the zone filter.
+   */
+  onZonePickedFromMap(zoneId: string | null): void {
+    this.filterForm.controls.zoneId.setValue(zoneId);
   }
 
   /**

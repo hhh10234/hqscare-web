@@ -27,12 +27,18 @@ import { environment } from '@env/environment';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { MessageService } from 'primeng/api';
-import { of, Subject, throwError } from 'rxjs';
+import { firstValueFrom, of, Subject, throwError } from 'rxjs';
 import { bearerInterceptor } from './bearer.interceptor';
 import { errorInterceptor } from './error.interceptor';
 import { HandledHttpError, isProblemDetails, ValidationErrors } from './utils/http-error.util';
 import { refreshInterceptor } from './refresh.interceptor';
 import { API_ERROR_CODES } from './api-error-codes';
+import {
+  BACKEND_ERROR_MESSAGES,
+  PASSWORD_CHANGE_REQUIRED_DETAIL_SENTINEL,
+  PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
+  PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY,
+} from './constants/http-error.constants';
 
 interface FsModule {
   readFileSync: (path: string, encoding: string) => string;
@@ -177,6 +183,161 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
     localStorage.clear();
   });
 
+  it.each([400, 403, 404, 429, 500])(
+    'normalizes a file problem before HTTP %s classification',
+    async (status) => {
+      const url = `${environment.apiBaseUrl}/api/coordination-documents/test`;
+      const body = new Blob(['problem'], { type: 'application/problem+json' });
+      Object.defineProperty(body, 'text', {
+        value: () =>
+          Promise.resolve(
+            JSON.stringify({
+              status,
+              title: 'File problem',
+              errorCode: 'CoordinationDocument.NotFound',
+              traceId: 'blob-trace',
+              validationErrors: [
+                { propertyName: 'FileName', errorCode: 'Invalid', errorMessage: 'Invalid file' },
+              ],
+            }),
+          ),
+      });
+      const pending = firstValueFrom(
+        http.get(url, {
+          responseType: 'blob',
+          context: new HttpContext().set(FEATURE_FORM_ERRORS, true),
+        }),
+      ).catch((error: unknown) => error);
+      httpTesting
+        .expectOne(url)
+        .flush(body, { status, statusText: 'Failed', headers: { 'Retry-After': '0' } });
+      const error = await pending;
+      if (status === 400 || status === 404) {
+        expect(error).toBeInstanceOf(HttpErrorResponse);
+        if (!(error instanceof HttpErrorResponse)) throw new Error('Expected HTTP error');
+        expect(error.error).toMatchObject({
+          errorCode: 'CoordinationDocument.NotFound',
+          traceId: 'blob-trace',
+        });
+        expect(error.headers.get('Retry-After')).toBe('0');
+        expect(messageServiceMock.add).not.toHaveBeenCalled();
+      } else {
+        expect(error).toBeInstanceOf(HandledHttpError);
+        if (!(error instanceof HandledHttpError)) throw new Error('Expected handled error');
+        expect(error.traceId).toBe('blob-trace');
+        expect(error.status).toBe(status);
+        if (status === 429) expect(error.retryAfter).toBe(0);
+      }
+    },
+  );
+  it('rechecks ownership after an asynchronous Blob decode', async () => {
+    let owned = true;
+    /** Completes the deferred body decode. @param value - Serialized problem. */
+    let release: (value: string) => void = () => undefined;
+    const text = new Promise<string>((resolve) => {
+      release = resolve;
+    });
+    const body = new Blob(['problem']);
+    Object.defineProperty(body, 'text', { value: () => text });
+    const url = `${environment.apiBaseUrl}/api/coordination-documents/test`;
+    const pending = firstValueFrom(
+      http.get(url, {
+        responseType: 'blob',
+        context: new HttpContext()
+          .set(FEATURE_FORM_ERRORS, true)
+          .set(FEATURE_REQUEST_OWNERSHIP, () => owned),
+      }),
+    ).catch((error: unknown) => error);
+    httpTesting.expectOne(url).flush(body, { status: 403, statusText: 'Forbidden' });
+    owned = false;
+    release(JSON.stringify({ status: 403, title: 'Forbidden', traceId: 'stale' }));
+    expect(await pending).toBeInstanceOf(HandledHttpError);
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+  });
+  it('preserves refresh and replay before normalizing the final Blob failure', async () => {
+    tokenStorage.setAccessToken('expired-fixture');
+    authServiceMock.refreshToken.mockImplementation(async () => {
+      tokenStorage.setAccessToken('refreshed-fixture');
+      return 'refreshed-fixture';
+    });
+    const url = `${environment.apiBaseUrl}/api/input-documents/InputCampaign/test/doc`;
+    const pending = firstValueFrom(
+      http.get(url, {
+        responseType: 'blob',
+        context: new HttpContext().set(FEATURE_FORM_ERRORS, true),
+      }),
+    ).catch((error: unknown) => error);
+    httpTesting
+      .expectOne(url)
+      .flush(new Blob(['unauthorized']), { status: 401, statusText: 'Unauthorized' });
+    await vi.waitFor(() => expect(authServiceMock.refreshToken).toHaveBeenCalledTimes(1));
+    const replay = httpTesting.expectOne(url);
+    expect(replay.request.headers.has('Authorization')).toBe(true);
+    const body = new Blob(['problem']);
+    Object.defineProperty(body, 'text', {
+      value: () =>
+        Promise.resolve(
+          JSON.stringify({
+            status: 404,
+            errorCode: 'CoordinationDocument.NotFound',
+            traceId: 'replayed-file',
+          }),
+        ),
+    });
+    replay.flush(body, { status: 404, statusText: 'Not Found' });
+    const error = await pending;
+    expect(error).toBeInstanceOf(HttpErrorResponse);
+    if (!(error instanceof HttpErrorResponse)) throw new Error('Expected replay failure');
+    expect(error.error).toMatchObject({ traceId: 'replayed-file' });
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+  });
+  it('drops a file error from a superseded session after body decoding', async () => {
+    /** Completes decoding after the shared epoch advances. @param value - Body text. */
+    let release: (value: string) => void = () => undefined;
+    const body = new Blob(['problem']);
+    Object.defineProperty(body, 'text', {
+      value: () =>
+        new Promise<string>((resolve) => {
+          release = resolve;
+        }),
+    });
+    const url = `${environment.apiBaseUrl}/api/input-documents/test`;
+    const pending = firstValueFrom(
+      http.get(url, {
+        responseType: 'blob',
+        context: new HttpContext().set(FEATURE_FORM_ERRORS, true).set(ORIGIN_SESSION_EPOCH, 1),
+      }),
+    ).catch((error: unknown) => error);
+    httpTesting.expectOne(url).flush(body, { status: 500, statusText: 'Error' });
+    tokenStorage.setSharedEpoch(2);
+    release(JSON.stringify({ status: 500, traceId: 'obsolete' }));
+    expect(await pending).toBeInstanceOf(SessionDiscardedError);
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+  });
+  it('preserves malformed Blob status fallback and leaves non-opt-in blobs unread', async () => {
+    const url = `${environment.apiBaseUrl}/api/input-documents/test`;
+    const body = new Blob(['not JSON']);
+    const text = vi.fn().mockResolvedValue('not JSON');
+    Object.defineProperty(body, 'text', { value: text });
+    const first = firstValueFrom(
+      http.get(url, {
+        responseType: 'blob',
+        context: new HttpContext().set(FEATURE_FORM_ERRORS, true),
+      }),
+    ).catch((error: unknown) => error);
+    httpTesting.expectOne(url).flush(body, { status: 404, statusText: 'Not Found' });
+    const error = await first;
+    expect(error).toBeInstanceOf(HttpErrorResponse);
+    if (!(error instanceof HttpErrorResponse)) throw new Error('Expected fallback');
+    expect(error.status).toBe(404);
+    expect(error.error).toBe(body);
+    const second = firstValueFrom(http.get(url, { responseType: 'blob' })).catch(
+      (failure: unknown) => failure,
+    );
+    httpTesting.expectOne(url).flush(body, { status: 500, statusText: 'Error' });
+    expect(await second).toBeInstanceOf(HandledHttpError);
+    expect(text).toHaveBeenCalledTimes(1);
+  });
   it('delegates opt-in feature business errors without a global toast', () => {
     let received: unknown;
     http
@@ -456,6 +617,8 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
         'Internal server error. Please try again later.',
         'An unexpected error occurred.',
         ' (Trace ID: {{traceId}})',
+        PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY,
+        PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
       ];
 
       for (const key of requiredKeys) {
@@ -1838,6 +2001,122 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
       expect(rawError).toBeInstanceOf(HttpErrorResponse);
       expect(messageServiceMock.add).not.toHaveBeenCalled();
       expect(routerMock.navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Temporary Password 403 Gate & Specific 409 Domain Error Detail', () => {
+    it('redirects to /profile, sets mustChangePassword, and shows warning toast on 403 temporary password gate', () => {
+      mockTranslate.instant.mockImplementation((key: string, params?: Record<string, unknown>) => {
+        const val = lookupDict(viDict, key);
+        return val ? interpolate(val, params) : key;
+      });
+
+      const orchardUrl = `${environment.apiBaseUrl}/api/orchards/123`;
+      let errorReceived: unknown = null;
+
+      http.get(orchardUrl).subscribe({
+        error: (err: unknown) => {
+          errorReceived = err;
+        },
+      });
+
+      const req = httpTesting.expectOne(orchardUrl);
+      req.flush(
+        {
+          status: 403,
+          errorCode: 'Auth.Forbidden',
+          detail: PASSWORD_CHANGE_REQUIRED_DETAIL_SENTINEL,
+          traceId: 'tr-temp-pwd-403',
+        },
+        { status: 403, statusText: 'Forbidden' },
+      );
+
+      expect(tokenStorage.mustChangePassword()).toBe(true);
+      expect(routerMock.navigate).toHaveBeenCalledWith(['/profile']);
+      const expectedSummary = lookupDict(viDict, PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY);
+      const expectedDetail = `${lookupDict(viDict, PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY)} (Mã vết: tr-temp-pwd-403)`;
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'warn',
+          summary: expectedSummary,
+          detail: expectedDetail,
+        }),
+      );
+      expect(errorReceived).toBeInstanceOf(HandledHttpError);
+      if (errorReceived instanceof HandledHttpError) {
+        expect(errorReceived.status).toBe(403);
+        expect(errorReceived.errorCode).toBe('Auth.Forbidden');
+      }
+    });
+
+    it('keeps generic forbidden toast without redirecting when 403 Auth.Forbidden lacks temporary-password sentinel', () => {
+      mockTranslate.instant.mockImplementation((key: string, params?: Record<string, unknown>) => {
+        const val = lookupDict(viDict, key);
+        return val ? interpolate(val, params) : key;
+      });
+
+      const orchardUrl = `${environment.apiBaseUrl}/api/orchards/123`;
+      http.get(orchardUrl).subscribe({ error: () => undefined });
+
+      const req = httpTesting.expectOne(orchardUrl);
+      req.flush(
+        {
+          status: 403,
+          errorCode: 'Auth.Forbidden',
+          detail: 'Other forbidden reason.',
+          traceId: 'tr-plain-403',
+        },
+        { status: 403, statusText: 'Forbidden' },
+      );
+
+      expect(tokenStorage.mustChangePassword()).toBe(false);
+      expect(routerMock.navigate).not.toHaveBeenCalled();
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+        }),
+      );
+    });
+
+    it('displays specific Vietnamese Zone.CannotDeleteWithRows message instead of generic conflict on 409', () => {
+      mockTranslate.instant.mockImplementation((key: string, params?: Record<string, unknown>) => {
+        const val = lookupDict(viDict, key);
+        return val ? interpolate(val, params) : key;
+      });
+
+      const deleteZoneUrl = `${environment.apiBaseUrl}/api/orchards/o1/zones/z1`;
+      let errorReceived: unknown = null;
+
+      http.delete(deleteZoneUrl).subscribe({
+        error: (err: unknown) => {
+          errorReceived = err;
+        },
+      });
+
+      const req = httpTesting.expectOne(deleteZoneUrl);
+      req.flush(
+        {
+          status: 409,
+          errorCode: API_ERROR_CODES.Zone_CannotDeleteWithRows,
+          traceId: '683b812ed286d88219bde20ae8b6436d',
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+
+      const msgKey = BACKEND_ERROR_MESSAGES[API_ERROR_CODES.Zone_CannotDeleteWithRows];
+      expect(typeof msgKey).toBe('string');
+      const specificMsg = typeof msgKey === 'string' ? lookupDict(viDict, msgKey) : null;
+      expect(specificMsg).toBeTruthy();
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({
+          severity: 'error',
+          detail: `${specificMsg} (Mã vết: 683b812ed286d88219bde20ae8b6436d)`,
+        }),
+      );
+      expect(errorReceived).toBeInstanceOf(HandledHttpError);
+      if (errorReceived instanceof HandledHttpError) {
+        expect(errorReceived.errorCode).toBe(API_ERROR_CODES.Zone_CannotDeleteWithRows);
+      }
     });
   });
 });

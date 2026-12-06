@@ -23,13 +23,27 @@
     </div>
   }
 
+  <!-- Business / Validation Error Banner -->
+  @if (
+    resolvedSaveErrorKey() &&
+    saveState() !== 'CONFLICT_409' &&
+    saveState() !== 'UNKNOWN_OUTCOME_LOCKED'
+  ) {
+    <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
+      <div class="flex flex-col gap-1 w-full" data-testid="zone-generic-error-banner">
+        <span class="font-semibold">{{ 'Operation Failed' | translate }}</span>
+        <span>{{ resolvedSaveErrorKey() | translate }}</span>
+      </div>
+    </p-message>
+  }
+
   <!-- Concurrency Conflict 409 Notice -->
   @if (saveState() === 'CONFLICT_409') {
     <p-message severity="warn" size="small" role="alert" class="w-full shrink-0">
       <div class="flex flex-col gap-2 w-full">
         <span class="font-semibold">{{ 'Data Version Conflict' | translate }}</span>
         <span>{{
-          (saveError() | translate) ||
+          (resolvedSaveErrorKey() | translate) ||
             ('The zone was updated by another session. Please reload to review the latest state.'
               | translate)
         }}</span>
@@ -58,12 +72,47 @@
             ('Cannot determine save outcome on server. Save is locked to preserve your local draft.'
               | translate)
         }}</span>
+        @if (createObservation(); as observation) {
+          @for (item of observation.candidates; track item.id) {
+            <button
+              pButton
+              type="button"
+              size="small"
+              [disabled]="isRecoveryPending()"
+              (click)="observeCandidate.emit(item.id)"
+            >
+              {{ item.name || ('Not available' | translate) }}
+            </button>
+          } @empty {
+            @if (!observation.error) {
+              <span>{{
+                'No records returned. The save result is still unknown.' | translate
+              }}</span>
+            }
+          }
+          @if (observation.detail; as detail) {
+            <span
+              >{{ 'Observed Server Zone' | translate }}:
+              {{ detail.zoneName || ('Not available' | translate) }}</span
+            >
+            @if (detail.rowVersion) {
+              <span class="text-xs text-muted-color">Version: {{ detail.rowVersion }}</span>
+            }
+          }
+          @if (observation.error) {
+            <span>{{ observation.error | translate }}</span>
+            @if (observation.traceId) {
+              <span class="text-xs text-muted-color">Trace ID: {{ observation.traceId }}</span>
+            }
+          }
+        }
         <button
           pButton
           type="button"
           severity="danger"
           size="small"
           icon="pi pi-refresh"
+          [disabled]="isRecoveryPending()"
           (click)="onReload()"
           class="flex items-center justify-center gap-1.5"
         >
@@ -83,6 +132,7 @@
         </label>
         <input
           id="zone-name-input"
+          name="zoneName"
           pInputText
           type="text"
           class="w-full"
@@ -95,46 +145,6 @@
         @if (fieldErrors()['zoneName']; as nameErrors) {
           @for (err of nameErrors; track err) {
             <span class="text-xs text-red-500 font-medium" data-testid="zone-name-error">{{
-              err | translate
-            }}</span>
-          }
-        }
-      </div>
-
-      <!-- Zone Code Input / Help text -->
-      <div class="flex flex-col gap-1">
-        @if (isCreateMode()) {
-          <span class="text-xs font-semibold text-color">
-            {{ 'Zone Code' | translate }}
-          </span>
-          <div
-            class="p-2 rounded bg-surface-50 dark:bg-surface-800 border border-surface text-xs text-muted-color"
-            data-testid="zone-code-auto-note"
-          >
-            <i class="pi pi-info-circle mr-1"></i>
-            {{ 'Zone code will be automatically generated upon creation.' | translate }}
-          </div>
-        } @else {
-          <label for="zone-code-input" class="text-xs font-semibold text-color">
-            {{ 'Zone Code' | translate }}
-          </label>
-          <input
-            id="zone-code-input"
-            pInputText
-            type="text"
-            class="w-full"
-            [value]="selectedZone()?.zoneCode ?? ''"
-            [disabled]="true"
-            [readonly]="true"
-            data-testid="zone-code-readonly-input"
-          />
-          <span class="text-xs text-muted-color">
-            {{ 'Zone code is immutable and cannot be changed after creation.' | translate }}
-          </span>
-        }
-        @if (fieldErrors()['zoneCode']; as codeErrors) {
-          @for (err of codeErrors; track err) {
-            <span class="text-xs text-red-500 font-medium" data-testid="zone-code-error">{{
               err | translate
             }}</span>
           }
@@ -156,8 +166,12 @@
       <!-- Vertex Metrics -->
       <div class="grid grid-cols-2 gap-2 text-xs mt-1">
         <div class="bg-surface-50 dark:bg-surface-800 p-2 rounded border border-surface">
-          <span class="text-muted-color block">{{ 'Vertices' | translate }}</span>
-          <span class="font-semibold text-sm text-color mt-0.5 block">{{ vertexCount() }}</span>
+          <span class="text-muted-color block">{{ 'Total Vertices' | translate }}</span>
+          <span
+            class="font-semibold text-sm text-color mt-0.5 block"
+            data-testid="zone-vertex-count"
+            >{{ vertexCount() }}</span
+          >
         </div>
         <div class="bg-surface-50 dark:bg-surface-800 p-2 rounded border border-surface">
           <span class="text-muted-color block">{{ 'Holes' | translate }}</span>
@@ -244,6 +258,7 @@
         pButton
         type="button"
         severity="secondary"
+        size="small"
         icon="pi pi-times"
         [label]="'Cancel' | translate"
         [attr.aria-label]="'Cancel' | translate"
@@ -256,6 +271,7 @@
         pButton
         type="button"
         severity="primary"
+        size="small"
         icon="pi pi-check"
         [label]="'Save Zone' | translate"
         [attr.aria-label]="'Save Zone' | translate"
@@ -271,25 +287,41 @@
           pButton
           type="button"
           severity="success"
+          size="small"
           icon="pi pi-plus"
           [label]="'Create Row' | translate"
           [attr.aria-label]="'Create Row' | translate"
           [disabled]="isSaveLocked() || isAdmissionLocked()"
           (click)="onCreateRow()"
-          class="shrink-0 whitespace-nowrap"
+          class="!px-2 !text-xs shrink-0 whitespace-nowrap"
           data-testid="zone-create-row-btn"
+        ></button>
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          size="small"
+          icon="pi pi-th-large"
+          [outlined]="true"
+          [label]="'Auto Layout' | translate"
+          [attr.aria-label]="'Auto Layout' | translate"
+          [disabled]="isSaveLocked() || isAdmissionLocked()"
+          (click)="onAutoLayout()"
+          class="!px-2 !text-xs shrink-0 whitespace-nowrap"
+          data-testid="zone-auto-layout-btn"
         ></button>
       } @else if (totalRowsCount() > 0) {
         <button
           pButton
           type="button"
           severity="secondary"
+          size="small"
           icon="pi pi-plus"
           [label]="'Add Row' | translate"
           [attr.aria-label]="'Add Row' | translate"
           [disabled]="isSaveLocked() || isAdmissionLocked()"
           (click)="onCreateRow()"
-          class="shrink-0 whitespace-nowrap"
+          class="!px-2 !text-xs shrink-0 whitespace-nowrap"
           data-testid="zone-add-row-btn"
         ></button>
       }
@@ -298,25 +330,27 @@
         type="button"
         severity="danger"
         [text]="true"
+        size="small"
         icon="pi pi-trash"
         [label]="'Delete Zone' | translate"
         [attr.aria-label]="'Delete Zone' | translate"
         [disabled]="isSaveLocked() || isDeleting() || isAdmissionLocked()"
         [loading]="isDeleting()"
         (click)="onDelete()"
-        class="shrink-0 whitespace-nowrap"
+        class="!px-2 !text-xs shrink-0 whitespace-nowrap"
         data-testid="zone-delete-btn"
       ></button>
       <button
         pButton
         type="button"
         severity="primary"
+        size="small"
         icon="pi pi-pencil"
         [label]="'Edit Zone' | translate"
         [attr.aria-label]="'Edit Zone' | translate"
         [disabled]="isSaveLocked() || isAdmissionLocked()"
         (click)="onStartEdit()"
-        class="shrink-0 whitespace-nowrap"
+        class="!px-2 !text-xs shrink-0 whitespace-nowrap"
         data-testid="zone-edit-btn"
       ></button>
     } @else {
@@ -324,6 +358,7 @@
         pButton
         type="button"
         severity="primary"
+        size="small"
         icon="pi pi-plus"
         [label]="'Create Zone' | translate"
         [attr.aria-label]="'Create Zone' | translate"

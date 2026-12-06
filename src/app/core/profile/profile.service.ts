@@ -139,6 +139,7 @@ export class ProfileService implements OnDestroy {
           this.authService.sessionEpoch() === targetEpoch &&
           this.authService.sessionState() === 'authenticated'
         ) {
+          this.authService.setMustChangePassword?.(Boolean(resp.body?.mustChangePassword));
           this._rawProfile.set({ epoch: targetEpoch, data: resp.body });
           this._loadingEpoch.set(null);
         }

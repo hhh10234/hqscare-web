@@ -1161,4 +1161,38 @@ describe('OrchardBoundaryCoordinator', () => {
       expect(coordinator.canSave()).toBe(true);
     });
   });
+
+  describe('Orchard Relocation', () => {
+    it('relocates configured boundary and updates canonical coordinates and rowVersion', async () => {
+      const p = coordinator.setContext(validOrchardId);
+      httpTesting
+        .expectOne(`/api/orchards/${validOrchardId}/boundary`)
+        .flush(mockServerBoundaryDto);
+      await p;
+
+      const relocPromise = coordinator.relocate({ longitude: 106.9, latitude: 10.9 });
+      const req = httpTesting.expectOne(`/api/orchards/${validOrchardId}/relocate`);
+      expect(req.request.method).toBe('POST');
+      req.flush({
+        orchardId: validOrchardId,
+        boundary: { type: 'Polygon', coordinates: modifiedDraftCoords },
+        boundaryRowVersion: 'RELOC_TOKEN=',
+        relocatedZoneCount: 1,
+        relocatedRowCount: 2,
+        relocatedPositionCount: 10,
+        capturedPreRelocateVersionId: 'pre-reloc-1',
+      });
+
+      const outcome = await relocPromise;
+      expect(outcome.ok).toBe(true);
+      if (outcome.ok) {
+        expect(outcome.response.capturedPreRelocateVersionId).toBe('pre-reloc-1');
+      }
+      expect(coordinator.rowVersion()).toBe('RELOC_TOKEN=');
+      expect(areCoordinatesEqual(coordinator.canonicalCoordinates(), modifiedDraftCoords)).toBe(
+        true,
+      );
+      expect(coordinator.isEditing()).toBe(false);
+    });
+  });
 });

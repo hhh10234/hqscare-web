@@ -20,6 +20,7 @@ import XYZ from 'ol/source/XYZ';
 import { Circle as CircleStyle, Stroke, Style } from 'ol/style';
 import TileState from 'ol/TileState';
 import { providePrimeNG } from 'primeng/config';
+import { Dialog } from 'primeng/dialog';
 import { Tooltip } from 'primeng/tooltip';
 import { vi } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
@@ -43,6 +44,7 @@ import {
   LinearRing,
   LineStringCoordinates,
   PolygonCoordinates,
+  PositionHoverSummary,
 } from '../models/orchard-geo.model';
 import {
   hasLinearRingSelfIntersection,
@@ -371,10 +373,7 @@ describe('MapEditorComponent', () => {
         'Delete Hole': 'Xóa lỗ thủng này',
         'Add Vertex': 'Thêm điểm',
         'Delete Vertex': 'Xóa điểm',
-        Longitude: 'Kinh độ',
-        Latitude: 'Vĩ độ',
         Actions: 'Thao tác',
-        'No coordinates defined': 'Chưa có tọa độ',
         View: 'Xem',
         'Draw Boundary': 'Vẽ ranh giới',
         'Add Hole': 'Vẽ lỗ thủng',
@@ -533,29 +532,57 @@ describe('MapEditorComponent', () => {
     expect(emitted).toBe(false);
   });
 
-  it('should update coordinate via table and preserve polygon closure', () => {
+  it('keeps boundary and zone vertex controls and summaries free of coordinate values', () => {
+    const coordinates: PolygonCoordinates = [
+      [
+        [106.123456, 10.654321],
+        [106.234567, 10.654321],
+        [106.234567, 10.765432],
+        [106.123456, 10.765432],
+        [106.123456, 10.654321],
+      ],
+    ];
+    const host: HTMLElement = fixture.nativeElement;
+    componentRef.setInput('coordinates', coordinates);
+    component.openPanel();
+    for (const entityType of ['boundary', 'zone']) {
+      for (const readOnly of [true, false]) {
+        componentRef.setInput('entityType', entityType);
+        componentRef.setInput('readOnly', readOnly);
+        fixture.detectChanges();
+        expect(host.querySelector('[data-testid="ring-vertex-count"]')?.textContent).toContain('4');
+        const buttons = host.querySelectorAll<HTMLButtonElement>(
+          '[data-testid="ring-vertex-list"] button',
+        );
+        expect(buttons).toHaveLength(readOnly ? 0 : 4);
+        if (!readOnly) {
+          expect(buttons[0].getAttribute('aria-label')).toBeTruthy();
+          expect(buttons[0].disabled).toBe(false);
+        }
+        expect(host.querySelector('input[type="number"]')).toBeNull();
+        expect(host.innerHTML).not.toMatch(/106\.12345|10\.65432/);
+      }
+    }
+  });
+
+  it('shows a separate vertex count only when the selected ring needs its own count', () => {
+    const exterior = validPolygonCoords[0];
+    const host: HTMLElement = fixture.nativeElement;
+    componentRef.setInput('coordinates', [exterior]);
+    componentRef.setInput('showsTotalVertexCount', true);
+    component.openPanel();
+    fixture.detectChanges();
+
+    expect(host.querySelector('[data-testid="ring-vertex-count"]')).toBeNull();
+    expect(host.querySelector('[data-testid="ring-vertex-list"]')).not.toBeNull();
+
     componentRef.setInput('coordinates', validPolygonCoords);
     fixture.detectChanges();
 
-    let emittedCoords: PolygonCoordinates | undefined;
-    component.coordinatesChange.subscribe((c) => (emittedCoords = c));
-
-    // Update vertex 0 longitude
-    const mockInput = document.createElement('input');
-    mockInput.value = '106.681';
-    const mockEvent = new Event('change');
-    Object.defineProperty(mockEvent, 'target', { value: mockInput, writable: false });
-
-    component.updateVertexCoordinate(0, 0, mockEvent);
-
-    expect(emittedCoords).toBeTruthy();
-    if (!emittedCoords) {
-      throw new Error('Expected emittedCoords to be defined');
-    }
-    const updatedRing = emittedCoords[0];
-    expect(updatedRing[0][0]).toBe(106.681);
-    // Closure preservation: vertex 4 (last) must match vertex 0
-    expect(updatedRing[4][0]).toBe(106.681);
+    expect(host.querySelector('[data-testid="ring-vertex-count"]')?.textContent).toBe(
+      'Số đỉnh của vòng đang chọn: 4',
+    );
+    expect(host.querySelector('[data-testid="ring-select-btn-1"]')).not.toBeNull();
   });
 
   it('should add vertex to the selected ring', () => {
@@ -690,64 +717,6 @@ describe('MapEditorComponent', () => {
     expect(component.tileError()).toBe(false);
   });
 
-  it('should open uncommitted keyboard buffer when starting keyboard ring on empty polygon without fabricating dummy geometry', () => {
-    componentRef.setInput('coordinates', []);
-    fixture.detectChanges();
-
-    let emittedCoords: PolygonCoordinates | undefined;
-    component.coordinatesChange.subscribe((c) => (emittedCoords = c));
-
-    component.startKeyboardRing(0, false);
-    fixture.detectChanges();
-
-    // Buffer is open for user manual entry
-    expect(component.keyboardBuffer()).not.toBeNull();
-    expect(component.keyboardBuffer()?.isHole).toBe(false);
-    expect(component.keyboardBuffer()?.ringIndex).toBe(0);
-
-    // No fabricated coordinates are emitted to parent
-    expect(emittedCoords).toBeUndefined();
-
-    // Incomplete buffer cannot be committed
-    component.commitKeyboardBuffer();
-    expect(emittedCoords).toBeUndefined();
-    expect(component.keyboardBuffer()?.errors.length).toBeGreaterThan(0);
-
-    // Cancel closes buffer without emitting
-    component.cancelKeyboardBuffer();
-    expect(component.keyboardBuffer()).toBeNull();
-    expect(emittedCoords).toBeUndefined();
-  });
-
-  it('should commit valid ring from keyboard buffer and emit coordinates', () => {
-    componentRef.setInput('coordinates', []);
-    fixture.detectChanges();
-
-    let emittedCoords: PolygonCoordinates | undefined;
-    component.coordinatesChange.subscribe((c) => (emittedCoords = c));
-
-    component.startKeyboardRing(0, false);
-    // Add 4 closed points to buffer
-    component.keyboardBuffer.set({
-      ringIndex: 0,
-      isHole: false,
-      vertices: [
-        [106.68, 10.77],
-        [106.69, 10.77],
-        [106.69, 10.78],
-        [106.68, 10.77],
-      ],
-      errors: [],
-    });
-
-    component.commitKeyboardBuffer();
-    expect(emittedCoords).toBeDefined();
-    expect(emittedCoords).toHaveLength(1);
-    const firstRing = emittedCoords?.[0];
-    expect(firstRing).toHaveLength(4);
-    expect(component.keyboardBuffer()).toBeNull();
-  });
-
   it('should detect extreme latitudes and compute hasExtremeCoordinates without projection crash', () => {
     componentRef.setInput('coordinates', [
       [
@@ -760,6 +729,13 @@ describe('MapEditorComponent', () => {
     fixture.detectChanges();
 
     expect(component.hasExtremeCoordinates()).toBe(true);
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.textContent).toContain(
+      viCatalog[
+        'This shape is outside the map display bounds and cannot be shown or edited on the map.'
+      ],
+    );
+    expect(host.innerHTML).not.toMatch(/86\.5|86\.6|85\.05/);
   });
 
   it('should preserve untouched canonical coordinates bit-exact on modifyend while updating moved vertices', () => {
@@ -986,13 +962,6 @@ describe('MapEditorComponent', () => {
       }).not.toThrow();
 
       expect(component.validationResult().isValid).toBe(false);
-
-      // Verify template formatCoord helper safely handles invalid coordinates without throwing
-      expect(component.formatCoord(null)).toBe('');
-      expect(component.formatCoord(undefined)).toBe('');
-      expect(component.formatCoord(NaN)).toBe('');
-      expect(component.formatCoord(Infinity)).toBe('');
-      expect(component.formatCoord(106.1234567)).toBe('106.123457');
     });
   });
 
@@ -1186,9 +1155,11 @@ describe('MapEditorComponent', () => {
       fixture.detectChanges();
 
       expect(component.drawActionLabel()).toBe('Draw Boundary');
-      const drawToggleBtnBefore = fixture.nativeElement.querySelectorAll(
+      const toggleButtonsBefore = fixture.nativeElement.querySelectorAll(
         '.map-action-toolbar p-togglebutton',
-      )[1];
+      );
+      expect(toggleButtonsBefore.length).toBe(1);
+      const drawToggleBtnBefore = toggleButtonsBefore[0];
       expect(drawToggleBtnBefore).toBeTruthy();
 
       componentRef.setInput('coordinates', validPolygonCoords);
@@ -1198,10 +1169,10 @@ describe('MapEditorComponent', () => {
       const toggleButtonsAfter = fixture.nativeElement.querySelectorAll(
         '.map-action-toolbar p-togglebutton',
       );
-      expect(toggleButtonsAfter.length).toBe(4);
+      expect(toggleButtonsAfter.length).toBe(3);
       // Tracked by optionLabel="value" so the draw-exterior toggle button DOM node stays intact
-      expect(toggleButtonsAfter[1]).toBe(drawToggleBtnBefore);
-      expect(toggleButtonsAfter[1]?.textContent?.trim()).toContain(
+      expect(toggleButtonsAfter[0]).toBe(drawToggleBtnBefore);
+      expect(toggleButtonsAfter[0]?.textContent?.trim()).toContain(
         viCatalog['Redraw Outer Boundary'],
       );
 
@@ -1216,42 +1187,45 @@ describe('MapEditorComponent', () => {
       expect(component.drawActionLabel()).toBe('Redraw Zone');
       const zoneDrawToggle = fixture.nativeElement.querySelectorAll(
         '.map-action-toolbar p-togglebutton',
-      )[1];
+      )[0];
       expect(zoneDrawToggle?.textContent?.trim()).toContain(viCatalog['Redraw Zone']);
     });
 
-    it('Issue #64 r4: should render transparent single-pill CTA in view mode and glass-pill PrimeNG SelectButton in edit mode', async () => {
+    it('Issue #64 r4: should align balanced rounded-lg action toolbar beside layer dock in view and edit modes without Map View Mode', async () => {
       await page.viewport(1280, 800);
+      componentRef.setInput('showLayerControlsDock', true);
       componentRef.setInput('entityType', 'boundary');
       componentRef.setInput('isConfigured', false);
       componentRef.setInput('readOnly', false);
       componentRef.setInput('coordinates', []);
       componentRef.setInput('mode', 'view');
       fixture.detectChanges();
+      await fixture.whenStable();
 
+      const layerDock: HTMLElement | null = fixture.nativeElement.querySelector(
+        '.map-layer-controls-dock',
+      );
       const toolbarView: HTMLElement | null =
         fixture.nativeElement.querySelector('.map-action-toolbar');
+      expect(layerDock).toBeTruthy();
       expect(toolbarView).toBeTruthy();
       expect(toolbarView?.querySelector('p-selectbutton')).toBeNull();
-      expect(toolbarView?.classList.contains('bg-transparent')).toBe(true);
-      expect(toolbarView?.classList.contains('border-0')).toBe(true);
-      expect(toolbarView?.classList.contains('shadow-none')).toBe(true);
-      const viewStyle = toolbarView ? getComputedStyle(toolbarView) : null;
-      expect(viewStyle?.backgroundColor).toBe('rgba(0, 0, 0, 0)');
-      expect(viewStyle?.borderTopWidth).toBe('0px');
-      const boxShadow = viewStyle?.boxShadow.trim() ?? '';
-      const hasNoVisibleShadow =
-        boxShadow === 'none' ||
-        /^((rgba\(0,\s*0,\s*0,\s*0\)|transparent)\s+0px\s+0px\s+0px\s+0px)(\s*,\s*(rgba\(0,\s*0,\s*0,\s*0\)|transparent)\s+0px\s+0px\s+0px\s+0px)*$/.test(
-          boxShadow,
-        );
-      expect(hasNoVisibleShadow).toBe(true);
-      expect(viewStyle?.paddingTop).toBe('0px');
+      expect(toolbarView?.classList.contains('rounded-lg')).toBe(true);
+      expect(toolbarView?.classList.contains('shadow-xs')).toBe(true);
+
+      if (layerDock && toolbarView) {
+        const layerRect = layerDock.getBoundingClientRect();
+        const toolbarRect = toolbarView.getBoundingClientRect();
+        expect(Math.abs(toolbarRect.top - layerRect.top)).toBeLessThanOrEqual(1);
+        expect(Math.abs(toolbarRect.height - layerRect.height)).toBeLessThanOrEqual(2);
+        expect(toolbarRect.left).toBeGreaterThanOrEqual(layerRect.right + 4);
+      }
 
       const singleCtaBtn = toolbarView?.querySelector('button');
-      expect(singleCtaBtn?.classList.contains('rounded-full')).toBe(true);
+      expect(singleCtaBtn?.classList.contains('min-h-[49px]')).toBe(true);
+      expect(singleCtaBtn?.classList.contains('!rounded-md')).toBe(true);
 
-      // Transition into edit mode -> PrimeNG SelectButton inside frosted-glass pill wrapper
+      // Transition into edit mode -> PrimeNG SelectButton balanced inside rounded-lg dock
       singleCtaBtn?.click();
       fixture.detectChanges();
       await fixture.whenStable();
@@ -1262,41 +1236,50 @@ describe('MapEditorComponent', () => {
 
       const toolbarEdit: HTMLElement | null =
         fixture.nativeElement.querySelector('.map-action-toolbar');
-      expect(toolbarEdit?.classList.contains('rounded-full')).toBe(true);
-      expect(toolbarEdit?.classList.contains('backdrop-blur-md')).toBe(true);
-      expect(toolbarEdit?.classList.contains('shadow-md')).toBe(true);
+      expect(toolbarEdit?.classList.contains('rounded-lg')).toBe(true);
+      expect(toolbarEdit?.classList.contains('shadow-xs')).toBe(true);
 
       const selectBtn = toolbarEdit?.querySelector('p-selectbutton');
       expect(selectBtn).toBeTruthy();
-      const optionButtons = Array.from(
+      let optionButtons = Array.from(
         toolbarEdit?.querySelectorAll<HTMLElement>('p-togglebutton') ?? [],
       );
-      expect(optionButtons.length).toBe(2);
+      expect(optionButtons.length).toBe(1);
       expect(
-        optionButtons[1]?.classList.contains('p-togglebutton-checked'),
-        `btn1 class=${optionButtons[1]?.className}, ariaPressed=${optionButtons[1]?.getAttribute('aria-pressed')}, dataPChecked=${optionButtons[1]?.getAttribute('data-p-checked')}, contentClass=${optionButtons[1]?.querySelector('span')?.className}`,
+        optionButtons[0]?.classList.contains('p-togglebutton-checked'),
+        `btn0 class=${optionButtons[0]?.className}, ariaPressed=${optionButtons[0]?.getAttribute('aria-pressed')}, dataPChecked=${optionButtons[0]?.getAttribute('data-p-checked')}, contentClass=${optionButtons[0]?.querySelector('span')?.className}`,
       ).toBe(true);
       expect(
-        optionButtons[1]?.classList.contains('bg-primary'),
-        `btn1 class=${optionButtons[1]?.className}`,
+        optionButtons[0]?.classList.contains('bg-primary'),
+        `btn0 class=${optionButtons[0]?.className}`,
       ).toBe(true);
+      expect(optionButtons.some((b) => b.textContent?.includes('Map View Mode'))).toBe(false);
+
+      // With exterior ring present, toolbar shows [Redraw, Modify Vertices, Add Hole] (no Map View Mode)
+      componentRef.setInput('coordinates', validPolygonCoords);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      optionButtons = Array.from(
+        toolbarEdit?.querySelectorAll<HTMLElement>('p-togglebutton') ?? [],
+      );
+      expect(optionButtons.length).toBe(3);
 
       // Clicking the already active option keeps selection (allowEmpty=false)
-      optionButtons[1]?.click();
+      optionButtons[0]?.click();
       fixture.detectChanges();
       await fixture.whenStable();
       fixture.detectChanges();
       expect(component.mode()).toBe('draw-exterior');
 
-      // Clicking Map View Mode returns to view mode single CTA
-      optionButtons[0]?.click();
+      // Clicking Modify Vertices transitions mode cleanly
+      optionButtons[1]?.click();
       fixture.detectChanges();
       await fixture.whenStable();
       fixture.detectChanges();
-      expect(component.mode()).toBe('view');
-      expect(fixture.nativeElement.querySelector('.map-action-toolbar p-selectbutton')).toBeNull();
+      expect(component.mode()).toBe('modify');
 
-      // Configured mode with 0 rings keeps Modify/Hole disabled in SelectButton
+      // Configured mode with 0 rings keeps Modify/Hole disabled in SelectButton (2 options)
       componentRef.setInput('isConfigured', true);
       componentRef.setInput('coordinates', []);
       componentRef.setInput('mode', 'modify');
@@ -1308,9 +1291,9 @@ describe('MapEditorComponent', () => {
       const configuredButtons = Array.from(
         fixture.nativeElement.querySelectorAll('.map-action-toolbar p-togglebutton'),
       ).filter((el): el is HTMLElement => el instanceof HTMLElement);
-      expect(configuredButtons.length).toBe(3);
+      expect(configuredButtons.length).toBe(2);
+      expect(configuredButtons[0]?.classList.contains('p-disabled')).toBe(true);
       expect(configuredButtons[1]?.classList.contains('p-disabled')).toBe(true);
-      expect(configuredButtons[2]?.classList.contains('p-disabled')).toBe(true);
     });
 
     it('R2-B: should attach title tab to top border in flow layout and provide >= 44px touch targets on zoom buttons', () => {
@@ -1630,10 +1613,13 @@ describe('MapEditorComponent', () => {
       const map = Reflect.get(component, 'mapInstance');
       const tileQueue = Reflect.get(map, 'tileQueue_');
       const activeLoads: Set<unknown> = Reflect.get(component, 'activeTileLoads');
-      await vi.waitFor(() => {
-        expect(activeLoads.size).toBe(0);
-        expect(tileQueue.getTilesLoading()).toBe(0);
-      });
+      await vi.waitFor(
+        () => {
+          expect(activeLoads.size).toBe(0);
+          expect(tileQueue.getTilesLoading()).toBe(0);
+        },
+        { timeout: 5000 },
+      );
 
       const source = tileLayer.getSource();
       if (!source) {
@@ -1678,7 +1664,7 @@ describe('MapEditorComponent', () => {
       toggleBtn.click();
       await waitForTileLayerAttached();
       expect(component.isTilesEnabled()).toBe(true);
-      await vi.waitFor(() => expect(tileQueue.getTilesLoading()).toBe(0));
+      await vi.waitFor(() => expect(tileQueue.getTilesLoading()).toBe(0), { timeout: 5000 });
     });
 
     it('should catch AbortError without treating it as provider error or setting tileError', async () => {
@@ -1807,7 +1793,7 @@ describe('MapEditorComponent', () => {
         component,
         'activeTileLoads',
       );
-      await vi.waitFor(() => expect(activeLoads.size).toBe(0));
+      await vi.waitFor(() => expect(activeLoads.size).toBe(0), { timeout: 5000 });
 
       const source = tileLayer.getSource();
       if (!source) {
@@ -2848,7 +2834,7 @@ describe('MapEditorComponent', () => {
         component,
         'activeTileLoads',
       );
-      await vi.waitFor(() => expect(activeLoads.size).toBe(0));
+      await vi.waitFor(() => expect(activeLoads.size).toBe(0), { timeout: 5000 });
 
       const source = tileLayer.getSource();
       if (!source) {
@@ -3303,6 +3289,35 @@ describe('MapEditorComponent', () => {
       isolateContainer.appendChild(fixture.nativeElement);
       fixture.detectChanges();
 
+      const dialog = fixture.debugElement.query(By.directive(Dialog)).injector.get(Dialog);
+
+      /**
+       * Performs a native action and waits for the dialog's motion lifecycle event.
+       * @param action - Native interaction that changes the dialog visibility.
+       * @param opening - Whether to wait for the show or hide event.
+       * @returns A promise that resolves after the event and Angular rendering.
+       */
+      const runDialogAction = async (
+        action: () => Promise<void>,
+        opening: boolean,
+      ): Promise<void> => {
+        let resolveMotion: (() => void) | undefined;
+        const motionDone = new Promise<void>((resolve) => {
+          resolveMotion = resolve;
+        });
+        const subscription = (opening ? dialog.onShow : dialog.onHide).subscribe(() =>
+          resolveMotion?.(),
+        );
+        try {
+          await action();
+          expect(component.showTilePrivacyNotice()).toBe(opening);
+          await motionDone;
+          await fixture.whenStable();
+        } finally {
+          subscription.unsubscribe();
+        }
+      };
+
       try {
         await userEvent.click(headerBtn);
         await userEvent.click(asideBtn);
@@ -3434,10 +3449,7 @@ describe('MapEditorComponent', () => {
         if (!closeBtn) {
           throw new Error('closeBtn not found');
         }
-        await userEvent.click(closeBtn);
-        fixture.detectChanges();
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        fixture.detectChanges();
+        await runDialogAction(() => userEvent.click(closeBtn), false);
 
         expect(component.showTilePrivacyNotice()).toBe(false);
         expect(document.activeElement).toBe(triggerBtn);
@@ -3458,10 +3470,7 @@ describe('MapEditorComponent', () => {
         if (!cancelBtn) {
           throw new Error('cancelBtn not found');
         }
-        await userEvent.click(cancelBtn);
-        fixture.detectChanges();
-        await new Promise((resolve) => setTimeout(resolve, 250));
-        fixture.detectChanges();
+        await runDialogAction(() => userEvent.click(cancelBtn), false);
 
         expect(component.showTilePrivacyNotice()).toBe(false);
         expect(fetchHistory.length).toBe(0);
@@ -3553,7 +3562,7 @@ describe('MapEditorComponent', () => {
       expect(source.getUrls()).toEqual([extensionlessTemplate]);
 
       const activeLoads: Set<unknown> = Reflect.get(component, 'activeTileLoads');
-      await vi.waitFor(() => expect(activeLoads.size).toBe(0));
+      await vi.waitFor(() => expect(activeLoads.size).toBe(0), { timeout: 5000 });
 
       const tileLoadFn = source.getTileLoadFunction();
       const mockTile = new ImageTile(
@@ -3594,7 +3603,7 @@ describe('MapEditorComponent', () => {
       }
 
       expect(recordedTileUrls).toContain(targetTileUrl);
-      await vi.waitFor(() => expect(activeLoads.size).toBe(0));
+      await vi.waitFor(() => expect(activeLoads.size).toBe(0), { timeout: 5000 });
       expect(mockTile.getState()).toBe(TileState.LOADED);
       expect(component.tileError()).toBe(false);
 
@@ -3765,7 +3774,7 @@ describe('MapEditorComponent', () => {
 
       // Display array omits duplicate closing point -> exactly 3 distinct rows
       expect(component.displayRingVertices().length).toBe(3);
-      const rows = fixture.nativeElement.querySelectorAll('.panel-body table tbody tr');
+      const rows = fixture.nativeElement.querySelectorAll('[data-testid="ring-vertex-list"] li');
       expect(rows.length).toBe(3);
 
       // Underlying coordinates remain closed with 4 positions
@@ -3773,37 +3782,12 @@ describe('MapEditorComponent', () => {
 
       // Vertex removal buttons are disabled at minimum display 3 vertices
       const removalButtons = fixture.nativeElement.querySelectorAll(
-        '.panel-body table tbody tr button[severity="danger"]',
+        '[data-testid="ring-vertex-list"] li button[severity="danger"]',
       );
       expect(removalButtons.length).toBe(3);
       removalButtons.forEach((btn: HTMLButtonElement) => {
         expect(btn.disabled || btn.hasAttribute('disabled')).toBe(true);
       });
-
-      // 2. Editing first vertex via actual DOM input control maintains closure on last position
-      const emittedClosureList: PolygonCoordinates[] = [];
-      component.coordinatesChange.subscribe((c) => {
-        emittedClosureList.push(c);
-      });
-
-      const firstLngInput = fixture.nativeElement.querySelector(
-        '.panel-body table tbody tr:first-child input',
-      );
-      expect(firstLngInput instanceof HTMLInputElement).toBe(true);
-      if (firstLngInput instanceof HTMLInputElement) {
-        firstLngInput.value = '106.685';
-        firstLngInput.dispatchEvent(new Event('change'));
-      }
-      fixture.detectChanges();
-
-      expect(emittedClosureList.length).toBeGreaterThan(0);
-      const latest = emittedClosureList[emittedClosureList.length - 1];
-      expect(latest.length).toBeGreaterThan(0);
-      const ring = latest[0];
-      expect(ring.length).toBe(4);
-      expect(ring[0][0]).toBe(106.685);
-      // Last vertex matches updated first vertex, preserving closure
-      expect(ring[3][0]).toBe(106.685);
 
       // 3. Interior hole selected triangle: 4 model positions -> exactly 3 display rows
       const polyWithHole: PolygonCoordinates = [
@@ -3827,11 +3811,13 @@ describe('MapEditorComponent', () => {
 
       expect(component.currentRingVertices().length).toBe(4);
       expect(component.displayRingVertices().length).toBe(3);
-      const holeRows = fixture.nativeElement.querySelectorAll('.panel-body table tbody tr');
+      const holeRows = fixture.nativeElement.querySelectorAll(
+        '[data-testid="ring-vertex-list"] li',
+      );
       expect(holeRows.length).toBe(3);
 
       const holeRemovalButtons = fixture.nativeElement.querySelectorAll(
-        '.panel-body table tbody tr button[severity="danger"]',
+        '[data-testid="ring-vertex-list"] li button[severity="danger"]',
       );
       expect(holeRemovalButtons.length).toBe(3);
       holeRemovalButtons.forEach((btn: HTMLButtonElement) => {
@@ -5012,7 +4998,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'test-row-1',
           zoneId: 'zone-1',
-          rowCode: 'ROW-01',
           rowName: 'Row One',
           coordinates: [
             [106.68, 10.77],
@@ -5023,7 +5008,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'test-row-2',
           zoneId: 'zone-1',
-          rowCode: 'ROW-02',
           rowName: 'Row Two',
           coordinates: [
             [106.685, 10.775],
@@ -5100,7 +5084,6 @@ describe('MapEditorComponent', () => {
           {
             id: 'row-hit-123',
             zoneId: 'z1',
-            rowCode: 'R-1',
             rowName: 'Row 1',
             coordinates: [ptA, ptB],
             rowVersion: 'v1',
@@ -5147,7 +5130,6 @@ describe('MapEditorComponent', () => {
       {
         id: 'zone-alpha',
         orchardId: 'orchard-1',
-        zoneCode: 'Z-01',
         zoneName: 'Zone Alpha',
         zonePolygon: {
           type: 'Polygon',
@@ -5175,7 +5157,6 @@ describe('MapEditorComponent', () => {
       {
         id: 'zone-beta',
         orchardId: 'orchard-1',
-        zoneCode: 'Z-02',
         zoneName: 'Zone Beta',
         zonePolygon: {
           type: 'Polygon',
@@ -5570,7 +5551,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'row-test-1',
           zoneId: 'zone-1',
-          rowCode: 'R01',
           rowName: 'Row 01',
           coordinates: [
             [106.68, 10.77],
@@ -5624,18 +5604,19 @@ describe('MapEditorComponent', () => {
       expect(rowsLayer.getSource()?.getFeatures()).toHaveLength(1);
     });
 
-    it('should reset keyboard buffer and selectedRingIndex when switching between boundary and zone entities', () => {
+    it('should reset selectedRingIndex when switching between boundary and zone entities', () => {
       componentRef.setInput('entityType', 'boundary');
       fixture.detectChanges();
 
-      component.startKeyboardRing(0, false);
-      expect(component.keyboardBuffer()).not.toBeNull();
+      componentRef.setInput('coordinates', validPolygonCoords);
+      component.selectedRingIndex.set(1);
+      fixture.detectChanges();
+      expect(component.selectedRingIndex()).toBe(1);
 
-      // Switch to zone: uncommitted keyboard buffer from boundary must be discarded
+      // The new entity starts with its exterior ring selected
       componentRef.setInput('entityType', 'zone');
       fixture.detectChanges();
 
-      expect(component.keyboardBuffer()).toBeNull();
       expect(component.selectedRingIndex()).toBe(0);
     });
 
@@ -5816,7 +5797,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'readonly-row-hit',
           zoneId: 'z1',
-          rowCode: 'RO-01',
           rowName: 'Readonly Row',
           coordinates: [ptA, ptB],
           rowVersion: 'v1',
@@ -5838,106 +5818,10 @@ describe('MapEditorComponent', () => {
       expect(selectedRowId).toBe('readonly-row-hit');
     });
 
-    it('should not reset context, refit, or clear completeZones when keyboard buffer opens, edits, commits, or cancels', () => {
-      const mockZone: ZoneDto = {
-        id: 'cz-1',
-        orchardId: 'orchard-1',
-        zoneCode: 'Z01',
-        zoneName: 'Zone One',
-        zonePolygon: {
-          type: 'Polygon',
-          coordinates: [
-            [
-              [106.68, 10.77],
-              [106.7, 10.77],
-              [106.7, 10.79],
-              [106.68, 10.79],
-              [106.68, 10.77],
-            ],
-          ],
-        },
-      };
-      componentRef.setInput('entityType', 'zone');
-      componentRef.setInput('coordinates', validPolygonCoords);
-      componentRef.setInput('completeZones', [mockZone]);
-      fixture.detectChanges();
-
-      const czSource = Reflect.get(component, 'completeZonesSource');
-      expect(czSource?.getFeatures()).toHaveLength(1);
-
-      const mapInstance = Reflect.get(component, 'mapInstance');
-      if (!(mapInstance instanceof Map)) {
-        throw new Error('Expected mapInstance to be an instance of Map');
-      }
-
-      const fitSpy = vi.spyOn(mapInstance.getView(), 'fit');
-      const resetContextSpy = vi.spyOn(component.rowLineController, 'resetContext');
-
-      // 1. Open keyboard buffer
-      component.startKeyboardRing(0, false);
-      fixture.detectChanges();
-
-      expect(component.keyboardBuffer()).not.toBeNull();
-      expect(czSource?.getFeatures()).toHaveLength(1);
-      expect(resetContextSpy).not.toHaveBeenCalled();
-      expect(fitSpy).not.toHaveBeenCalled();
-
-      // 2. Edit coordinate via HTMLInputElement event and verify buffer values
-      const inputLng = document.createElement('input');
-      inputLng.value = '106.685';
-      inputLng.addEventListener('input', (e) => component.updateBufferVertexCoordinate(1, 0, e));
-      inputLng.dispatchEvent(new Event('input'));
-
-      const inputLat = document.createElement('input');
-      inputLat.value = '10.775';
-      inputLat.addEventListener('input', (e) => component.updateBufferVertexCoordinate(1, 1, e));
-      inputLat.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-
-      const buf = component.keyboardBuffer();
-      expect(buf).not.toBeNull();
-      expect(buf?.vertices[1][0]).toBeCloseTo(106.685, 5);
-      expect(buf?.vertices[1][1]).toBeCloseTo(10.775, 5);
-      expect(czSource?.getFeatures()).toHaveLength(1);
-      expect(resetContextSpy).not.toHaveBeenCalled();
-      expect(fitSpy).not.toHaveBeenCalled();
-
-      // 3. Commit keyboard buffer
-      const emittedCoords: PolygonCoordinates[] = [];
-      component.coordinatesChange.subscribe((coords) => {
-        emittedCoords.push(coords);
-      });
-      component.commitKeyboardBuffer();
-      fixture.detectChanges();
-
-      expect(component.keyboardBuffer()).toBeNull();
-      expect(emittedCoords).toHaveLength(1);
-      const committed = emittedCoords[0];
-      expect(committed[0][1][0]).toBeCloseTo(106.685, 5);
-      expect(committed[0][1][1]).toBeCloseTo(10.775, 5);
-      expect(czSource?.getFeatures()).toHaveLength(1);
-      expect(resetContextSpy).not.toHaveBeenCalled();
-      expect(fitSpy).not.toHaveBeenCalled();
-
-      // 4. Open and Cancel buffer
-      component.startKeyboardRing(0, false);
-      fixture.detectChanges();
-      expect(component.keyboardBuffer()).not.toBeNull();
-
-      component.cancelKeyboardBuffer();
-      fixture.detectChanges();
-
-      expect(component.keyboardBuffer()).toBeNull();
-      expect(czSource?.getFeatures()).toHaveLength(1);
-      expect(resetContextSpy).not.toHaveBeenCalled();
-      expect(fitSpy).not.toHaveBeenCalled();
-    });
-
-    it('should not clear context sources on selectedRingIndex changes, but actual contextEpoch change cancels buffer and clears sources', () => {
+    it('should not clear context sources on selectedRingIndex changes, but actual contextEpoch change resets selection and clears sources', () => {
       const mockZone2: ZoneDto = {
         id: 'cz-2',
         orchardId: 'orchard-1',
-        zoneCode: 'Z02',
         zoneName: 'Zone Two',
         zonePolygon: {
           type: 'Polygon',
@@ -5962,12 +5846,10 @@ describe('MapEditorComponent', () => {
       expect(czSource?.getFeatures()).toHaveLength(1);
       expect(vSource?.getFeatures()).toHaveLength(1);
 
-      // Open buffer and select different ring
-      component.startKeyboardRing(1, true);
+      // Select a different ring
       component.selectedRingIndex.set(1);
       fixture.detectChanges();
 
-      expect(component.keyboardBuffer()).not.toBeNull();
       expect(czSource?.getFeatures()).toHaveLength(1);
       expect(vSource?.getFeatures()).toHaveLength(1);
 
@@ -5975,8 +5857,7 @@ describe('MapEditorComponent', () => {
       componentRef.setInput('contextEpoch', 99);
       fixture.detectChanges();
 
-      // Keyboard buffer cancelled, sources cleared
-      expect(component.keyboardBuffer()).toBeNull();
+      // Context sources are cleared
       expect(czSource?.getFeatures()).toHaveLength(0);
       expect(vSource?.getFeatures()).toHaveLength(0);
       expect(component.selectedRingIndex()).toBe(0);
@@ -5989,7 +5870,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'row-pre',
           zoneId: 'z1',
-          rowCode: 'R-PRE',
           rowName: 'Pre Row',
           coordinates: [
             [106.68, 10.77],
@@ -6043,7 +5923,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'row-fresh',
           zoneId: 'z1',
-          rowCode: 'R-FRESH',
           rowName: 'Fresh Row',
           coordinates: [
             [106.681, 10.771],
@@ -6333,7 +6212,6 @@ describe('MapEditorComponent', () => {
     it('should suppress singleclick hit-test on completeZonesLayer when layer is hidden', () => {
       const mockZone: ZoneDto = {
         id: 'zone-hit-test-1',
-        zoneCode: 'Z-HIT',
         zoneName: 'Zone Hit Test',
         zonePolygon: {
           type: 'Polygon',
@@ -7583,7 +7461,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'zone-42',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-42',
           zoneName: 'Zone 42',
           zonePolygon: {
             type: 'Polygon',
@@ -7598,7 +7475,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'row-99',
           zoneId: 'zone-42',
-          rowCode: 'R-99',
           rowName: 'Row 99',
           coordinates: [toPt(90, 100), toPt(110, 100)],
           rowVersion: 'v1',
@@ -7661,7 +7537,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'row-99',
           zoneId: 'zone-42',
-          rowCode: 'R-99',
           rowName: 'Row 99',
           coordinates: [toPt(90, 100), toPt(110, 100)],
           rowVersion: 'v1',
@@ -7737,7 +7612,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'zone-hole-1',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-01',
           zoneName: 'Zone Hole',
           zonePolygon: {
             type: 'Polygon',
@@ -7789,7 +7663,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'zone-large',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-01',
           zoneName: 'Zone Large',
           zonePolygon: {
             type: 'Polygon',
@@ -7802,7 +7675,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'zone-small',
           orchardId: 'orchard-1',
-          zoneCode: 'Z-02',
           zoneName: 'Zone Small',
           zonePolygon: {
             type: 'Polygon',
@@ -8143,90 +8015,6 @@ describe('MapEditorComponent', () => {
       expect(Reflect.get(component, 'userHasInteracted')).toBe(true);
     });
 
-    it('should prefix hole keyboard buffer errors with Hole #N: and render localized Vietnamese messages via formatGeometryError pipe', () => {
-      translate.setTranslation(
-        'vi',
-        {
-          'Exterior ring requires at least 3 distinct vertices and must be closed.':
-            'Đường biên ranh giới cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
-          'Hole #{{ringIndex}} requires at least 3 distinct vertices and must be closed.':
-            'Vùng loại trừ #{{ringIndex}} cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
-        },
-        true,
-      );
-
-      // Case 1: New hole #1 when polygon has only exterior ring
-      componentRef.setInput('coordinates', [validPolygonCoords[0]]);
-      componentRef.setInput('readOnly', false);
-      fixture.detectChanges();
-
-      component.startKeyboardRing(-1, true);
-      component.keyboardBuffer.set({
-        ringIndex: -1,
-        isHole: true,
-        vertices: [
-          [106.682, 10.772],
-          [106.683, 10.772],
-        ],
-        errors: [],
-      });
-      component.commitKeyboardBuffer();
-      fixture.detectChanges();
-
-      const hole1Errors = component.keyboardBuffer()?.errors ?? [];
-      expect(hole1Errors.length).toBeGreaterThan(0);
-      expect(hole1Errors.every((e) => e.startsWith('Hole #1: '))).toBe(true);
-      const alertText1 =
-        fixture.nativeElement.querySelector('p-message[role="alert"]')?.textContent ?? '';
-      expect(alertText1).toContain(
-        'Vùng loại trừ #1 cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
-      );
-
-      // Case 2: New hole #2 when polygon already has 1 exterior + 1 hole
-      component.cancelKeyboardBuffer();
-      componentRef.setInput('coordinates', validPolygonCoords);
-      fixture.detectChanges();
-
-      component.startKeyboardRing(-1, true);
-      component.keyboardBuffer.set({
-        ringIndex: -1,
-        isHole: true,
-        vertices: [
-          [106.684, 10.774],
-          [106.685, 10.774],
-        ],
-        errors: [],
-      });
-      component.commitKeyboardBuffer();
-      fixture.detectChanges();
-
-      const hole2Errors = component.keyboardBuffer()?.errors ?? [];
-      expect(hole2Errors.every((e) => e.startsWith('Hole #2: '))).toBe(true);
-      const alertText2 =
-        fixture.nativeElement.querySelector('p-message[role="alert"]')?.textContent ?? '';
-      expect(alertText2).toContain(
-        'Vùng loại trừ #2 cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
-      );
-
-      // Case 3: Exterior ring buffer error formatted via pipe
-      component.cancelKeyboardBuffer();
-      component.startKeyboardRing(0, false);
-      component.keyboardBuffer.set({
-        ringIndex: 0,
-        isHole: false,
-        vertices: [[106.68, 10.77]],
-        errors: [],
-      });
-      component.commitKeyboardBuffer();
-      fixture.detectChanges();
-
-      const alertTextExt =
-        fixture.nativeElement.querySelector('p-message[role="alert"]')?.textContent ?? '';
-      expect(alertTextExt).toContain(
-        'Đường biên ranh giới cần ít nhất 3 đỉnh khác nhau và phải khép kín.',
-      );
-    });
-
     it('should reset selectedRingIndex on selectedZoneId change and clamp to 0 when coordinates ring count shrinks', () => {
       componentRef.setInput('entityType', 'zone');
       componentRef.setInput('selectedZoneId', 'zone-1');
@@ -8372,7 +8160,6 @@ describe('MapEditorComponent', () => {
         {
           id: 'nav-row',
           zoneId: 'nav-zone',
-          rowCode: 'R',
           rowName: 'Row',
           coordinates: [toPt(5, 40), toPt(5, 80)],
           rowVersion: 'v1',
@@ -8457,23 +8244,9 @@ describe('MapEditorComponent', () => {
       expect(component.selectedRingIndex()).toBe(1);
       expect(component.currentRingVertices()).toEqual(validPolygonCoords[1]);
       expect(component.displayRingVertices()).toEqual(validPolygonCoords[1].slice(0, 4));
-
-      // 4. Negative control: click while keyboardBuffer is active does not change ring
-      component.keyboardBuffer.set({
-        ringIndex: 0,
-        isHole: false,
-        vertices: [[106.68, 10.77]],
-        errors: [],
-      });
-      component.selectedRingIndex.set(0);
-      fixture.detectChanges();
-
-      map.dispatchEvent(holeClickEvent);
-      fixture.detectChanges();
-      expect(component.selectedRingIndex()).toBe(0);
     });
 
-    it('should support readOnly inspection of multi-ring polygons without delete or keyboard modification actions', () => {
+    it('should support readOnly inspection of multi-ring polygons without vertex modification actions', () => {
       componentRef.setInput('entityType', 'boundary');
       componentRef.setInput('coordinates', validPolygonCoords);
       componentRef.setInput('readOnly', true);
@@ -8839,7 +8612,7 @@ describe('MapEditorComponent', () => {
         const openSamples = await openRun.settled;
         expect(openSamples.length).toBeGreaterThan(5);
 
-        // All intermediate frames must maintain document containment (no transient overflow to 1005px)
+        // Each sampled transition state must keep the document and map at their baseline heights.
         for (const s of openSamples) {
           expect(
             s.docScrollHeight,
@@ -9708,9 +9481,9 @@ describe('MapEditorComponent', () => {
       expect(container?.getAttribute('aria-label')).toBe(viCatalog['Geometry Map']);
       expect(viCatalog['Geometry Map']).toBe('Bản đồ hình học');
 
-      // "No coordinates defined" -> "Chưa có tọa độ đỉnh nào" (not synthetic "Chưa có tọa độ")
-      expect(textContent).toContain(viCatalog['No coordinates defined']);
-      expect(viCatalog['No coordinates defined']).toBe('Chưa có tọa độ đỉnh nào');
+      expect(textContent).toContain(viCatalog['Boundary Details']);
+      expect(viCatalog['Boundary Details']).toBe('Chi tiết ranh giới');
+      expect(hostEl.querySelector('[data-testid="ring-vertex-list"]')).toBeNull();
 
       // Verify "Delete Hole" catalog value is "Xóa vùng loại trừ" (not synthetic "Xóa lỗ thủng này")
       expect(viCatalog['Delete Hole']).toBe('Xóa vùng loại trừ');
@@ -10150,185 +9923,207 @@ describe('MapEditorComponent', () => {
 
           expect(component.isPanelOpen()).toBe(false);
           expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeNull();
+          expect(hostEl.querySelector('[data-testid="map-panel-bridge-open-btn"]')).toBeNull();
         }
       } finally {
         shell.cleanup();
       }
     });
 
-    it('Issue #64 r7: hides polygon keyboard/coordinate block inside .panel-column when entityType is row even if showCoordinates is true', () => {
+    it('omits reopen bridge button when panel is closed and auto-opens panel on map interaction in edit mode', () => {
       const hostEl: HTMLElement = fixture.nativeElement;
+      const singleRingCoords: PolygonCoordinates = [validPolygonCoords[0]];
+      componentRef.setInput('entityType', 'boundary');
+      componentRef.setInput('showSidePanel', true);
+      componentRef.setInput('readOnly', false);
+      componentRef.setInput('coordinates', singleRingCoords);
+      component.mode.set('modify');
+      component.closePanel();
+      fixture.detectChanges();
+
+      expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeNull();
+      expect(hostEl.querySelector('[data-testid="map-panel-bridge-open-btn"]')).toBeNull();
+
+      const modifyInteraction: unknown = Reflect.get(component, 'activeModifyInteraction');
+      expect(modifyInteraction).toBeTruthy();
+      if (
+        typeof modifyInteraction === 'object' &&
+        modifyInteraction !== null &&
+        'dispatchEvent' in modifyInteraction &&
+        typeof modifyInteraction.dispatchEvent === 'function'
+      ) {
+        modifyInteraction.dispatchEvent('modifyend');
+      }
+      fixture.detectChanges();
+
+      expect(component.isPanelOpen()).toBe(true);
+      expect(hostEl.querySelector('[data-testid="map-panel-bridge-open-btn"]')).toBeNull();
+      expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeTruthy();
+
+      component.closePanel();
+      fixture.detectChanges();
+      expect(component.isPanelOpen()).toBe(false);
+
+      const map: unknown = Reflect.get(component, 'mapInstance');
+      expect(map instanceof Map).toBe(true);
+      if (map instanceof Map) {
+        map.getView().setResolution(1);
+        const clickEvt = new MapBrowserEvent('singleclick', map, new PointerEvent('pointerdown'));
+        clickEvt.coordinate = fromLonLat([106.69, 10.78]);
+        clickEvt.pixel = [100, 100];
+        map.dispatchEvent(clickEvt);
+        fixture.detectChanges();
+      }
+
+      expect(component.isPanelOpen()).toBe(true);
+      expect(hostEl.querySelector('[data-testid="map-panel-bridge-open-btn"]')).toBeNull();
+      expect(hostEl.querySelector('[data-testid="map-panel-bridge-close-btn"]')).toBeTruthy();
+    });
+
+    it('renders planting row map toolbar actions in edit/create modes, emits vertex selection on map click, and hides Redraw Row when isConfigured', () => {
+      const hostEl: HTMLElement = fixture.nativeElement;
+      const finishSpy = vi.fn();
+      const undoSpy = vi.fn();
+      const deleteSpy = vi.fn();
+      const selectSpy = vi.fn();
+      const redrawSpy = vi.fn();
+      const finishSub = component.rowFinishDraw.subscribe(finishSpy);
+      const undoSub = component.rowUndo.subscribe(undoSpy);
+      const deleteSub = component.rowDeleteVertex.subscribe(deleteSpy);
+      const selectSub = component.rowVertexSelect.subscribe(selectSpy);
+      const redrawSub = component.rowRedraw.subscribe(redrawSpy);
+
       try {
-        // 1. Default Vietnamese translation
         componentRef.setInput('entityType', 'row');
-        componentRef.setInput('showCoordinates', true);
         componentRef.setInput('readOnly', false);
-        componentRef.setInput('coordinates', []);
-        component.openPanel();
+        componentRef.setInput('isConfigured', false);
+        componentRef.setInput('rowMode', 'draw-line');
+        componentRef.setInput('canUndoRow', false);
+        componentRef.setInput('canonicalVertices', []);
+        componentRef.setInput('selectedRowVertexIndex', null);
         fixture.detectChanges();
 
-        const panelColumn = hostEl.querySelector('.panel-column');
-        expect(panelColumn).toBeTruthy();
-        expect(panelColumn?.querySelector('[aria-label*="Add Exterior Ring"]')).toBeNull();
-        expect(panelColumn?.querySelector('[aria-label*="Thêm ranh giới ngoài"]')).toBeNull();
-        expect(panelColumn?.textContent).not.toContain('No coordinates defined');
-        expect(panelColumn?.textContent).not.toContain(viCatalog['No coordinates defined']);
-        expect(panelColumn?.querySelector('table')).toBeNull();
+        expect(hostEl.querySelector('.map-action-toolbar')).toBeTruthy();
+        const finishBtn = hostEl.querySelector('[data-testid="map-row-finish-draw-btn"]');
+        const undoBtnDraw = hostEl.querySelector('[data-testid="map-row-undo-btn"]');
+        expect(finishBtn instanceof HTMLButtonElement).toBe(true);
+        expect(undoBtnDraw instanceof HTMLButtonElement && undoBtnDraw.disabled).toBe(true);
+        expect(hostEl.querySelector('[data-testid="map-row-delete-vertex-btn"]')).toBeNull();
+        expect(hostEl.querySelector('[data-testid="map-row-redraw-btn"]')).toBeNull();
 
-        // 2. Fallback English keys (when 'en' has no dictionary override) with both empty and non-empty polygon coords
-        translate.use('en');
+        if (finishBtn instanceof HTMLButtonElement) {
+          finishBtn.click();
+          fixture.detectChanges();
+        }
+        expect(finishSpy).toHaveBeenCalledTimes(1);
+
+        const rowCoords: LineStringCoordinates = [
+          [106.68, 10.77],
+          [106.685, 10.775],
+          [106.69, 10.78],
+        ];
+        const rowCanonical: CanonicalVertex[] = [
+          { id: 'v-0', lon: 106.68, lat: 10.77 },
+          { id: 'v-1', lon: 106.685, lat: 10.775 },
+          { id: 'v-2', lon: 106.69, lat: 10.78 },
+        ];
+        componentRef.setInput('rowMode', 'modify');
+        componentRef.setInput('canUndoRow', true);
+        componentRef.setInput('rowLineCoordinates', rowCoords);
+        componentRef.setInput('canonicalVertices', rowCanonical);
         fixture.detectChanges();
 
-        expect(panelColumn?.querySelector('[aria-label*="Add Exterior Ring"]')).toBeNull();
-        expect(panelColumn?.textContent).not.toContain('No coordinates defined');
-        expect(panelColumn?.querySelector('table')).toBeNull();
+        expect(hostEl.querySelector('[data-testid="map-row-finish-draw-btn"]')).toBeNull();
+        const undoBtn = hostEl.querySelector('[data-testid="map-row-undo-btn"]');
+        const deleteBtnInitial = hostEl.querySelector('[data-testid="map-row-delete-vertex-btn"]');
+        const redrawBtn = hostEl.querySelector('[data-testid="map-row-redraw-btn"]');
+        expect(undoBtn instanceof HTMLButtonElement && !undoBtn.disabled).toBe(true);
+        expect(deleteBtnInitial instanceof HTMLButtonElement && deleteBtnInitial.disabled).toBe(
+          true,
+        );
+        expect(redrawBtn instanceof HTMLButtonElement).toBe(true);
 
-        componentRef.setInput('coordinates', validPolygonCoords);
+        // Clicking directly near vertex #2 (index 1) emits rowVertexSelect(1)
+        const map: unknown = Reflect.get(component, 'mapInstance');
+        expect(map instanceof Map).toBe(true);
+        if (map instanceof Map) {
+          map.setSize([800, 600]);
+          map.getView().setCenter(fromLonLat([106.685, 10.775]));
+          map.getView().setResolution(1);
+          map.renderSync();
+          const vPixel = map.getPixelFromCoordinate(fromLonLat([106.685, 10.775]));
+          expect(vPixel).toBeTruthy();
+          if (vPixel) {
+            const clickEvt = new MapBrowserEvent(
+              'singleclick',
+              map,
+              new PointerEvent('pointerdown'),
+            );
+            clickEvt.coordinate = fromLonLat([106.685, 10.775]);
+            clickEvt.pixel = vPixel;
+            map.dispatchEvent(clickEvt);
+            fixture.detectChanges();
+          }
+        }
+        expect(selectSpy).toHaveBeenCalledWith(1);
+
+        componentRef.setInput('selectedRowVertexIndex', 1);
         fixture.detectChanges();
-        expect(panelColumn?.querySelector('[aria-label*="Add Exterior Ring"]')).toBeNull();
-        expect(panelColumn?.textContent).not.toContain('No coordinates defined');
-        expect(panelColumn?.querySelector('table')).toBeNull();
+        const deleteBtnSelected = hostEl.querySelector('[data-testid="map-row-delete-vertex-btn"]');
+        expect(deleteBtnSelected instanceof HTMLButtonElement && !deleteBtnSelected.disabled).toBe(
+          true,
+        );
+        expect(deleteBtnSelected?.textContent).toContain('#2');
+
+        if (deleteBtnSelected instanceof HTMLButtonElement) {
+          deleteBtnSelected.click();
+        }
+        if (undoBtn instanceof HTMLButtonElement) {
+          undoBtn.click();
+        }
+        if (redrawBtn instanceof HTMLButtonElement) {
+          redrawBtn.click();
+        }
+        expect(deleteSpy).toHaveBeenCalledWith(1);
+        expect(undoSpy).toHaveBeenCalledTimes(1);
+        expect(redrawSpy).toHaveBeenCalledTimes(1);
+
+        componentRef.setInput('isConfigured', true);
+        fixture.detectChanges();
+        expect(hostEl.querySelector('[data-testid="map-row-redraw-btn"]')).toBeNull();
       } finally {
-        translate.use('vi');
+        finishSub.unsubscribe();
+        undoSub.unsubscribe();
+        deleteSub.unsubscribe();
+        selectSub.unsubscribe();
+        redrawSub.unsubscribe();
       }
     });
 
-    it('Issue #64 r7: aligns coordinate table headers and cells left across read-only, editable, and keyboard buffer tables without min-height gaps', async () => {
-      await page.viewport(1280, 800);
+    it('B6 no-coordinates: hides polygon vertex list inside .panel-column when entityType is row or position and omits coordinate tables/inputs on boundary & zone', () => {
       const hostEl: HTMLElement = fixture.nativeElement;
-
-      // 1. Read-only Vertices Table
-      componentRef.setInput('entityType', 'boundary');
-      componentRef.setInput('showCoordinates', true);
-      componentRef.setInput('readOnly', true);
+      componentRef.setInput('entityType', 'row');
+      componentRef.setInput('readOnly', false);
       componentRef.setInput('coordinates', validPolygonCoords);
       component.openPanel();
       fixture.detectChanges();
-      await fixture.whenStable();
 
-      const assertTableGeometry = (label: string, expectReadOnlySpans: boolean): void => {
-        const panelBody = hostEl.querySelector('.panel-body');
-        const table = panelBody?.querySelector('table');
-        expect(table, `${label}: table exists`).toBeTruthy();
-        if (!(table instanceof HTMLTableElement)) {
-          throw new Error(`Expected table for ${label}`);
-        }
-        const wrapper = table.parentElement;
-        expect(wrapper instanceof HTMLDivElement, `${label}: wrapper div`).toBe(true);
-        expect(wrapper?.classList.contains('min-h-[180px]')).toBe(false);
-        expect(wrapper?.classList.contains('min-h-[200px]')).toBe(false);
-        expect(wrapper?.classList.contains('max-h-[360px]')).toBe(true);
-        expect(wrapper?.classList.contains('rounded-lg')).toBe(true);
-        expect(table.classList.contains('text-left')).toBe(true);
-        expect(table.classList.contains('border-collapse')).toBe(true);
+      const panelColumn = hostEl.querySelector('.panel-column');
+      expect(panelColumn).toBeTruthy();
+      expect(panelColumn?.querySelector('[data-testid="ring-vertex-list"]')).toBeNull();
+      expect(panelColumn?.querySelector('[data-testid="ring-vertex-count"]')).toBeNull();
+      expect(panelColumn?.querySelector('table')).toBeNull();
 
-        const headers = Array.from(table.querySelectorAll('thead th'));
-        expect(headers.length).toBeGreaterThanOrEqual(3);
-        const numTh = headers[0];
-        const lonTh = headers[1];
-        const latTh = headers[2];
-        expect(getComputedStyle(numTh).textAlign).toBe('center');
-        expect(getComputedStyle(lonTh).textAlign).toBe('left');
-        expect(getComputedStyle(latTh).textAlign).toBe('left');
-        expect(lonTh.classList.contains('text-left')).toBe(true);
-        expect(latTh.classList.contains('text-left')).toBe(true);
-
-        const firstRowCells = Array.from(table.querySelectorAll('tbody tr:first-child td'));
-        expect(firstRowCells.length).toBeGreaterThanOrEqual(3);
-        const lonCell = firstRowCells[1];
-        const latCell = firstRowCells[2];
-
-        if (expectReadOnlySpans) {
-          const lonSpan = lonCell.querySelector('span');
-          const latSpan = latCell.querySelector('span');
-          expect(lonSpan, `${label}: lon span`).toBeTruthy();
-          expect(latSpan, `${label}: lat span`).toBeTruthy();
-          if (lonSpan && latSpan) {
-            expect(lonSpan.classList.contains('tabular-nums')).toBe(true);
-            expect(latSpan.classList.contains('tabular-nums')).toBe(true);
-
-            const lonThRange = document.createRange();
-            lonThRange.selectNodeContents(lonTh);
-            const lonSpanRange = document.createRange();
-            lonSpanRange.selectNodeContents(lonSpan);
-            expect(
-              Math.abs(
-                lonThRange.getBoundingClientRect().left - lonSpanRange.getBoundingClientRect().left,
-              ),
-              `${label}: Longitude header text aligns with cell text`,
-            ).toBeLessThanOrEqual(2);
-            expect(
-              Math.abs(
-                lonTh.getBoundingClientRect().left -
-                  lonSpan.getBoundingClientRect().left +
-                  parseFloat(getComputedStyle(lonTh).paddingLeft),
-              ),
-              `${label}: Longitude th+padding aligns with span left`,
-            ).toBeLessThanOrEqual(2);
-
-            const latThRange = document.createRange();
-            latThRange.selectNodeContents(latTh);
-            const latSpanRange = document.createRange();
-            latSpanRange.selectNodeContents(latSpan);
-            expect(
-              Math.abs(
-                latThRange.getBoundingClientRect().left - latSpanRange.getBoundingClientRect().left,
-              ),
-              `${label}: Latitude header text aligns with cell text`,
-            ).toBeLessThanOrEqual(2);
-          }
-        } else {
-          const lonInput = lonCell.querySelector('input');
-          const latInput = latCell.querySelector('input');
-          expect(lonInput?.classList.contains('tabular-nums')).toBe(true);
-          expect(latInput?.classList.contains('tabular-nums')).toBe(true);
-          expect(lonCell.classList.contains('px-2')).toBe(true);
-          expect(latCell.classList.contains('px-2')).toBe(true);
-        }
-      };
-
-      await vi.waitFor(() => {
-        const span = hostEl.querySelector(
-          '.panel-body table tbody tr:first-child td:nth-child(2) span',
-        );
-        expect(span).toBeTruthy();
-        expect(span?.getBoundingClientRect().width ?? 0).toBeGreaterThan(0);
-      });
-      assertTableGeometry('read-only vertices', true);
-
-      // 2. Editable Vertices Table
-      componentRef.setInput('readOnly', false);
+      componentRef.setInput('entityType', 'position');
       fixture.detectChanges();
-      await fixture.whenStable();
-      await vi.waitFor(() => {
-        expect(
-          hostEl.querySelector('.panel-body table tbody tr:first-child td:nth-child(2) input'),
-        ).toBeTruthy();
-      });
-      assertTableGeometry('editable vertices', false);
+      expect(panelColumn?.querySelector('[data-testid="ring-vertex-list"]')).toBeNull();
+      expect(panelColumn?.querySelector('table')).toBeNull();
 
-      // 3. Keyboard Buffer Table
-      componentRef.setInput('coordinates', []);
-      component.startKeyboardRing(0, false);
-      component.keyboardBuffer.set({
-        ringIndex: 0,
-        isHole: false,
-        vertices: [
-          [106.68, 10.77],
-          [106.69, 10.77],
-          [106.69, 10.78],
-          [106.68, 10.77],
-        ],
-        errors: [],
-      });
+      componentRef.setInput('entityType', 'boundary');
       fixture.detectChanges();
-      await fixture.whenStable();
-      await vi.waitFor(() => {
-        expect(
-          hostEl.querySelector('.panel-body table tbody tr:first-child td:nth-child(2) input'),
-        ).toBeTruthy();
-      });
-      assertTableGeometry('keyboard buffer', false);
+      expect(panelColumn?.querySelector('[data-testid="ring-vertex-list"]')).toBeTruthy();
+      expect(panelColumn?.querySelector('table')).toBeNull();
+      expect(panelColumn?.querySelector('input[type="number"]')).toBeNull();
     });
 
     describe('Issue #64 r6: 2-Opt Ring Untangling & Self-Intersection Validation', () => {
@@ -10393,7 +10188,7 @@ describe('MapEditorComponent', () => {
           if (Array.isArray(projectedBaseline)) {
             expect(projectedBaseline[0]).toEqual(canvasRing);
           }
-          expect(component.mode()).toBe('view');
+          expect(component.mode()).toBe('modify');
         }
       });
 
@@ -10465,7 +10260,7 @@ describe('MapEditorComponent', () => {
           expect(projectedBaseline).toHaveLength(2);
         }
         expect(component.selectedRingIndex()).toBe(1);
-        expect(component.mode()).toBe('view');
+        expect(component.mode()).toBe('modify');
       });
 
       it('untangles a crossing created by dragging a vertex across opposite edge during modifyend and keeps untouched canonical vertices bit-exact', () => {
@@ -10525,87 +10320,6 @@ describe('MapEditorComponent', () => {
         expect(Reflect.get(component, 'projectedBaseline')[0]).toEqual(updatedCanvasRing);
       });
 
-      it('auto-untangles a closed 5-pointed star in commitKeyboardBuffer and blocks figure-8 with localized Vietnamese self-intersection error', () => {
-        componentRef.setInput('entityType', 'boundary');
-        componentRef.setInput('coordinates', []);
-        componentRef.setInput('readOnly', false);
-        fixture.detectChanges();
-
-        const emitted: PolygonCoordinates[] = [];
-        const sub = component.coordinatesChange.subscribe((c) => emitted.push(c));
-
-        // 1. Star buffer auto-untangles and commits cleanly
-        component.startKeyboardRing(0, false);
-        component.keyboardBuffer.set({
-          ringIndex: 0,
-          isHole: false,
-          vertices: starRing4326.map((p) => [p[0], p[1]]),
-          errors: [],
-        });
-        component.commitKeyboardBuffer();
-        fixture.detectChanges();
-
-        expect(component.keyboardBuffer()).toBeNull();
-        expect(emitted).toHaveLength(1);
-        expect(hasLinearRingSelfIntersection(emitted[0][0])).toBe(false);
-        expect(validateLinearRing(emitted[0][0], false).isValid).toBe(true);
-
-        // 2. Figure-8 with non-adjacent coincident center vertex is blocked with VI error
-        const figure8: LinearRing = [
-          [106.685, 10.775],
-          [106.68, 10.78],
-          [106.69, 10.78],
-          [106.685, 10.775],
-          [106.69, 10.77],
-          [106.68, 10.77],
-          [106.685, 10.775],
-        ];
-        component.startKeyboardRing(0, false);
-        component.keyboardBuffer.set({
-          ringIndex: 0,
-          isHole: false,
-          vertices: figure8,
-          errors: [],
-        });
-        component.commitKeyboardBuffer();
-        fixture.detectChanges();
-
-        expect(emitted).toHaveLength(1); // No new emit
-        expect(component.keyboardBuffer()?.errors).toContain(
-          'Exterior ring must not self-intersect.',
-        );
-        const alertEl: HTMLElement | null =
-          fixture.nativeElement.querySelector('p-message[role="alert"]');
-        expect(alertEl?.textContent).toContain(
-          'Đường biên ranh giới không được có các cạnh tự cắt nhau.',
-        );
-
-        // 3. Figure-8 hole buffer is blocked with indexed Hole #1 Vietnamese error
-        component.cancelKeyboardBuffer();
-        componentRef.setInput('coordinates', [emitted[0][0]]);
-        fixture.detectChanges();
-
-        component.startKeyboardRing(-1, true);
-        component.keyboardBuffer.set({
-          ringIndex: -1,
-          isHole: true,
-          vertices: figure8,
-          errors: [],
-        });
-        component.commitKeyboardBuffer();
-        fixture.detectChanges();
-
-        expect(component.keyboardBuffer()?.errors).toContain(
-          'Hole #1: Hole ring must not self-intersect.',
-        );
-        const holeAlertEl: HTMLElement | null =
-          fixture.nativeElement.querySelector('p-message[role="alert"]');
-        expect(holeAlertEl?.textContent).toContain(
-          'Vùng loại trừ #1 không được có các cạnh tự cắt nhau.',
-        );
-        sub.unsubscribe();
-      });
-
       it('untangles self-crossing caused by removeVertex when remaining ring has >= 5 positions', () => {
         // Simple 5-vertex concave pentagon where removing vertex index 2 creates a crossing between edges
         const concaveFive: PolygonCoordinates = [
@@ -10638,47 +10352,9 @@ describe('MapEditorComponent', () => {
         expect(validateLinearRing(emitted[0][0], false).isValid).toBe(true);
       });
 
-      it('keeps vertex rows stable without reordering in updateVertexCoordinate and reports self-intersection without silent repair on server input (FE-SP-006)', () => {
-        const quad: PolygonCoordinates = [
-          [
-            [106.68, 10.77],
-            [106.69, 10.77],
-            [106.69, 10.78],
-            [106.68, 10.78],
-            [106.68, 10.77],
-          ],
-        ];
+      it('reports self-intersection without silent repair on server input (FE-SP-006)', () => {
         componentRef.setInput('entityType', 'boundary');
-        componentRef.setInput('coordinates', quad);
         componentRef.setInput('readOnly', false);
-        fixture.detectChanges();
-
-        const emitted: PolygonCoordinates[] = [];
-        const sub = component.coordinatesChange.subscribe((c) => emitted.push(c));
-
-        // Edit row index 1 (v1) to cross opposite edge -> row order must stay untouched
-        const mockInput = document.createElement('input');
-        mockInput.value = '106.675';
-        const lngEvent = new Event('change');
-        Object.defineProperty(lngEvent, 'target', { value: mockInput, writable: false });
-        component.updateVertexCoordinate(1, 0, lngEvent);
-
-        const mockLatInput = document.createElement('input');
-        mockLatInput.value = '10.785';
-        const latEvent = new Event('change');
-        Object.defineProperty(latEvent, 'target', { value: mockLatInput, writable: false });
-        // Reflect updated coordinates back as parent would before second edit
-        componentRef.setInput('coordinates', emitted[0]);
-        fixture.detectChanges();
-        component.updateVertexCoordinate(1, 1, latEvent);
-
-        const editedRing = emitted[1][0];
-        // Vertex index 1 remains at index 1 (no row jumping)
-        expect(editedRing[1]).toEqual([106.675, 10.785]);
-        expect(editedRing[2]).toEqual([106.69, 10.78]);
-        expect(editedRing[3]).toEqual([106.68, 10.78]);
-        sub.unsubscribe();
-
         // Server-loaded self-intersecting ring via coordinates input is NEVER silently untangled (FE-SP-006)
         componentRef.setInput('coordinates', [starRing4326]);
         fixture.detectChanges();
@@ -10769,7 +10445,6 @@ describe('MapEditorComponent', () => {
           {
             id: 'row-init-boundary',
             zoneId: 'zone-init-1',
-            rowCode: '',
             rowName: 'Luống B1',
             coordinates: [
               [106.68, 10.77],
@@ -10801,7 +10476,6 @@ describe('MapEditorComponent', () => {
           {
             id: 'row-init-zone',
             zoneId: 'zone-init-1',
-            rowCode: 'R-Z1',
             rowName: 'Luống Z1',
             coordinates: [
               [106.681, 10.771],
@@ -10819,6 +10493,220 @@ describe('MapEditorComponent', () => {
         expect(features[0].getId()).toBe('row-init-zone');
         freshFixture.destroy();
       });
+
+      it('shows row name via PrimeNG pTooltip on row hover and rich non-blocking p-popover on position hover while allowing click selection', async () => {
+        fixture.destroy();
+        const freshFixture = TestBed.createComponent(MapEditorComponent);
+        const freshRef = freshFixture.componentRef;
+        const freshCmp = freshFixture.componentInstance;
+
+        const selectedPositions: string[] = [];
+        freshCmp.positionSelect.subscribe((id) => selectedPositions.push(id));
+
+        const hoverSummaryMap = new globalThis.Map<string, PositionHoverSummary>([
+          [
+            'pos-hover-1',
+            {
+              positionId: 'pos-hover-1',
+              positionCode: 7,
+              hasPlant: true,
+              rowId: 'row-hover-1',
+              rowName: 'Luống Cam 1',
+              zoneName: 'Khu A',
+              varietyName: 'Cam Sành',
+              lifecycleStatus: 'Active',
+              plantingDate: '2026-01-15',
+              careAttentionCount: 2,
+              unresolvedFindingCount: 1,
+            },
+          ],
+        ]);
+
+        freshRef.setInput('entityType', 'boundary');
+        freshRef.setInput('mode', 'view');
+        freshRef.setInput('readOnly', true);
+        freshRef.setInput('showRowsLayer', true);
+        freshRef.setInput('showPositionsLayer', true);
+        freshRef.setInput('pageRows', [
+          {
+            id: 'row-hover-1',
+            zoneId: 'zone-1',
+            rowName: 'Luống Cam 1',
+            coordinates: [
+              [106.68, 10.77],
+              [106.69, 10.77],
+            ],
+            rowVersion: 'v1',
+          },
+        ]);
+        freshRef.setInput('positions', [
+          {
+            id: 'pos-hover-1',
+            positionCode: 7,
+            hasPlant: true,
+            coordinates: { longitude: 106.685, latitude: 10.772 },
+            rowVersion: 'v1',
+          },
+        ]);
+        freshRef.setInput('positionHoverSummaries', hoverSummaryMap);
+        freshFixture.detectChanges();
+
+        const map: unknown = Reflect.get(freshCmp, 'mapInstance');
+        expect(map instanceof Map).toBe(true);
+        if (map instanceof Map) {
+          map.setSize([800, 600]);
+          map.getView().setCenter(fromLonLat([106.685, 10.771]));
+          map.getView().setResolution(1);
+          map.renderSync();
+
+          // 1. Hover over the planting row shows PrimeNG pTooltip with rowName
+          const rowPixel = map.getPixelFromCoordinate(fromLonLat([106.682, 10.77]));
+          expect(rowPixel).toBeTruthy();
+          if (rowPixel) {
+            freshCmp.handleMapPointerMove({ pixel: rowPixel });
+            freshFixture.detectChanges();
+            const tooltipText = document.body.querySelector('.p-tooltip .p-tooltip-text');
+            expect(tooltipText?.textContent?.trim()).toBe('Luống Cam 1');
+          }
+
+          // 2. Hover over the plant position switches to <p-popover> with rich plant summary & clears row tooltip
+          const posPixel = map.getPixelFromCoordinate(fromLonLat([106.685, 10.772]));
+          expect(posPixel).toBeTruthy();
+          if (posPixel) {
+            freshCmp.handleMapPointerMove({ pixel: posPixel });
+            freshFixture.detectChanges();
+            await Promise.resolve();
+            freshFixture.detectChanges();
+
+            const card = document.body.querySelector('[data-testid="map-position-hover-card"]');
+            expect(card).toBeTruthy();
+            expect(card?.textContent).toContain('#7');
+            expect(card?.textContent).toContain('Luống Cam 1');
+            expect(card?.textContent).toContain('Cam Sành');
+
+            // 3. Clicking the hovered marker still emits positionSelect and dismisses hover overlays
+            const clickEvt = new MapBrowserEvent(
+              'singleclick',
+              map,
+              new PointerEvent('pointerdown'),
+            );
+            clickEvt.coordinate = fromLonLat([106.685, 10.772]);
+            clickEvt.pixel = posPixel;
+            map.dispatchEvent(clickEvt);
+            freshFixture.detectChanges();
+            expect(selectedPositions).toEqual(['pos-hover-1']);
+          }
+        }
+
+        freshCmp.clearHighlight();
+        freshFixture.detectChanges();
+        freshFixture.destroy();
+      });
+    });
+  });
+
+  describe('Read-Only Clean Map Surface & Active Edit Overlay Suppression', () => {
+    const sampleZones: ZoneDto[] = [
+      {
+        id: 'zone-1',
+        orchardId: 'orchard-1',
+        zoneName: 'Zone One',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [106.681, 10.771],
+              [106.684, 10.771],
+              [106.684, 10.774],
+              [106.681, 10.774],
+              [106.681, 10.771],
+            ],
+          ],
+        },
+        rowVersion: 'rv-1',
+      },
+      {
+        id: 'zone-2',
+        orchardId: 'orchard-1',
+        zoneName: 'Zone Two',
+        zonePolygon: {
+          type: 'Polygon',
+          coordinates: [
+            [
+              [106.685, 10.771],
+              [106.688, 10.771],
+              [106.688, 10.774],
+              [106.685, 10.774],
+              [106.685, 10.771],
+            ],
+          ],
+        },
+        rowVersion: 'rv-2',
+      },
+    ];
+
+    it('omits floating edit action buttons on the map across boundary, zone, and row when readOnly is true', () => {
+      for (const entityType of ['boundary', 'zone', 'row'] as const) {
+        for (const isConfigured of [false, true]) {
+          componentRef.setInput('readOnly', true);
+          componentRef.setInput('mode', 'view');
+          componentRef.setInput('entityType', entityType);
+          componentRef.setInput('isConfigured', isConfigured);
+          fixture.detectChanges();
+
+          expect(fixture.nativeElement.querySelector('.map-action-toolbar')).toBeNull();
+          expect(
+            fixture.nativeElement.querySelector('[data-testid="map-toolbar-quick-edit-btn"]'),
+          ).toBeNull();
+        }
+      }
+    });
+
+    it('suppresses duplicate completeZonesLayer and single-ring highlightLayer overlays while actively editing a zone', () => {
+      const firstZoneCoords = sampleZones[0].zonePolygon?.coordinates ?? [];
+      componentRef.setInput('entityType', 'zone');
+      componentRef.setInput('readOnly', false);
+      componentRef.setInput('mode', 'modify');
+      componentRef.setInput('showZonesLayer', true);
+      componentRef.setInput('selectedZoneId', 'zone-1');
+      componentRef.setInput('completeZones', sampleZones);
+      componentRef.setInput('coordinates', firstZoneCoords);
+      fixture.detectChanges();
+
+      const czLayer = Reflect.get(component, 'completeZonesLayer');
+      expect(czLayer).toBeInstanceOf(VectorLayer);
+      if (czLayer instanceof VectorLayer) {
+        const czStyleFn = czLayer.getStyleFunction();
+        const czSource = czLayer.getSource();
+        const zone1Feature = czSource?.getFeatureById('zone-1');
+        const zone2Feature = czSource?.getFeatureById('zone-2');
+        expect(zone1Feature).toBeTruthy();
+        expect(zone2Feature).toBeTruthy();
+        if (zone1Feature && zone2Feature) {
+          const style1 = czStyleFn?.(zone1Feature, 1);
+          const style2 = czStyleFn?.(zone2Feature, 1);
+          expect(style1).toEqual([]);
+          expect(getStylesArray(style2).length).toBeGreaterThan(0);
+        }
+      }
+
+      const hlLayer = Reflect.get(component, 'highlightLayer');
+      expect(hlLayer).toBeInstanceOf(VectorLayer);
+      if (hlLayer instanceof VectorLayer) {
+        const hlStyleFn = hlLayer.getStyleFunction();
+        const singleRingFeature = new Feature({
+          geometry: new Polygon([
+            (firstZoneCoords[0] ?? []).map((pt) => fromLonLat([pt[0], pt[1]])),
+          ]),
+        });
+        expect(hlStyleFn?.(singleRingFeature, 1)).toEqual([]);
+
+        componentRef.setInput('readOnly', true);
+        componentRef.setInput('mode', 'view');
+        fixture.detectChanges();
+        const viewStyle = hlStyleFn?.(singleRingFeature, 1);
+        expect(getStylesArray(viewStyle).length).toBeGreaterThan(0);
+      }
     });
   });
 });

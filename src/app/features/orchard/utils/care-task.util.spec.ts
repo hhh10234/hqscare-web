@@ -35,6 +35,7 @@ import {
   isExpectedCareScheduleItem,
   isFromDateOnOrBeforeToDate,
   isPendingWorkerRejoinRequest,
+  isPlannedQuantityOverAvailable,
   isValidPlannedQuantity,
   isValidVerificationLaborCost,
   mergeSelectedPlantOptions,
@@ -45,6 +46,7 @@ import {
   resolveCareScheduleStatusDisplay,
   resolveCareTaskStatusDisplay,
   resolveCareTaskTypeDisplay,
+  resolveEffectiveAvailableQuantity,
   resolveOperationalStateDisplay,
   resolvePhotoAcceptContentType,
   resolveRejoinSeatClassLabelKey,
@@ -58,6 +60,7 @@ import {
   toPlantLookupOptions,
   toRequestReworkRequest,
   toRescheduleCareTaskRequest,
+  toReservedQuantityByItem,
   toUpdateCareTaskDetailsRequest,
   toUpdateCareTaskNotesRequest,
   toVerifyCareTaskRequest,
@@ -333,10 +336,8 @@ describe('care-task.util', () => {
   });
 
   it('maps row/plant lookups, merges retired inventory/selected plants, and builds mutation payloads', () => {
-    const rows = toPlantingRowLookupOptions([
-      { id: rowId, zoneId, rowCode: 'R01', rowName: 'Row 1' },
-    ]);
-    expect(rows[0]?.label).toBe('R01 · Row 1');
+    const rows = toPlantingRowLookupOptions([{ id: rowId, zoneId, rowName: 'Row 1' }]);
+    expect(rows[0]?.label).toBe('Row 1');
 
     const plantDto: MapSearchPlantDto = {
       id: plant1Id,
@@ -345,17 +346,16 @@ describe('care-task.util', () => {
       positionId: '99999999-9999-4999-8999-999999999999',
       positionCode: 12,
       varietyId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      varietyCode: 'RI6',
       varietyName: 'Ri6 Durian',
-      rowCode: 'R01',
-      zoneCode: 'Z1',
+      rowName: 'Row 1',
+      zoneName: 'Zone A',
       lifecycleStatus: 'Active',
       plantingDate: '2025-01-01',
       statusEffectiveDate: '2025-01-01',
       location: { type: 'Point', coordinates: [106, 10] },
     };
     const plantOpts = toPlantLookupOptions([plantDto]);
-    expect(plantOpts[0]?.label).toBe('#12 · Ri6 Durian (R01 / Z1)');
+    expect(plantOpts[0]?.label).toBe('#12 · Ri6 Durian (Row 1 / Zone A)');
 
     const mergedPlants = mergeSelectedPlantOptions([], plantOpts, zoneId);
     expect(mergedPlants).toHaveLength(1);
@@ -734,5 +734,132 @@ describe('care-task.util', () => {
     });
     expect(candidates).toHaveLength(1);
     expect(candidates[0].label).toContain('Nguyen Van An');
+  });
+
+  describe('toReservedQuantityByItem', () => {
+    it('indexes reserved quantity by inventory item id for materials and tools', () => {
+      const material: ResourceDto = {
+        inventoryItemId: 'mat-1',
+        inventoryItemName: 'NPK',
+        itemType: 'ConsumableMaterial',
+        plannedQuantity: 5,
+        reservedQuantity: 5,
+        isShortage: false,
+        shortageQuantity: 0,
+        unitName: 'kg',
+      };
+      const tool: ResourceDto = {
+        inventoryItemId: 'tool-1',
+        inventoryItemName: 'Sprayer',
+        itemType: 'ReusableTool',
+        plannedQuantity: 3,
+        reservedQuantity: 2,
+        isShortage: true,
+        shortageQuantity: 1,
+        unitName: 'pcs',
+      };
+
+      const map = toReservedQuantityByItem([material, tool]);
+      expect(map.size).toBe(2);
+      expect(map.get('mat-1')).toBe(5);
+      expect(map.get('tool-1')).toBe(2);
+    });
+
+    it('returns an empty map when resources are not loaded', () => {
+      expect(toReservedQuantityByItem(undefined).size).toBe(0);
+    });
+  });
+
+  describe('resolveEffectiveAvailableQuantity', () => {
+    it('returns the available quantity when creating a task', () => {
+      expect(
+        resolveEffectiveAvailableQuantity(
+          {
+            id: 'mat-1',
+            name: 'NPK',
+            stockUnitName: 'kg',
+            label: 'NPK (kg)',
+            availableQuantity: 12.5,
+          },
+          0,
+        ),
+      ).toBe(12.5);
+    });
+
+    it('adds the quantity reserved by this task when editing', () => {
+      expect(
+        resolveEffectiveAvailableQuantity(
+          {
+            id: 'mat-1',
+            name: 'NPK',
+            stockUnitName: 'kg',
+            label: 'NPK (kg)',
+            availableQuantity: 2,
+          },
+          3,
+        ),
+      ).toBe(5);
+    });
+
+    it('rounds to 4 decimal places', () => {
+      expect(
+        resolveEffectiveAvailableQuantity(
+          {
+            id: 'mat-1',
+            name: 'NPK',
+            stockUnitName: 'kg',
+            label: 'NPK (kg)',
+            availableQuantity: 0.1,
+          },
+          0.2,
+        ),
+      ).toBe(0.3);
+    });
+
+    it('keeps negative availability in the sum', () => {
+      expect(
+        resolveEffectiveAvailableQuantity(
+          {
+            id: 'mat-1',
+            name: 'NPK',
+            stockUnitName: 'kg',
+            label: 'NPK (kg)',
+            availableQuantity: -1,
+          },
+          3,
+        ),
+      ).toBe(2);
+    });
+
+    it('returns null when the option or its available quantity is unknown', () => {
+      expect(resolveEffectiveAvailableQuantity(undefined, 3)).toBeNull();
+      expect(
+        resolveEffectiveAvailableQuantity(
+          {
+            id: 'mat-1',
+            name: 'NPK',
+            stockUnitName: 'kg',
+            label: 'NPK (kg)',
+          },
+          3,
+        ),
+      ).toBeNull();
+    });
+  });
+
+  describe('isPlannedQuantityOverAvailable', () => {
+    it('warns when the planned quantity is greater than available', () => {
+      expect(isPlannedQuantityOverAvailable(5, 4)).toBe(true);
+    });
+
+    it('does not warn when the planned quantity equals available', () => {
+      expect(isPlannedQuantityOverAvailable(4, 4)).toBe(false);
+    });
+
+    it('does not warn when either value is unknown or not finite', () => {
+      expect(isPlannedQuantityOverAvailable(null, 4)).toBe(false);
+      expect(isPlannedQuantityOverAvailable(5, null)).toBe(false);
+      expect(isPlannedQuantityOverAvailable(Number.NaN, 4)).toBe(false);
+    });
   });
 });

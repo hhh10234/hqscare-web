@@ -45,7 +45,6 @@ const item = {
 const orchard = {
   id,
   orchardName: 'Orchard',
-  orchardCode: 'O',
   status: 'Inactive',
   rowVersion: 'v',
   address: 'Test address',

@@ -48,13 +48,15 @@ export class FruitTypePicker implements OnInit {
   protected readonly options = computed(() => {
     const selected = this.selected();
     const rows = this.rows();
-    return selected && !rows.some((row) => row.id === selected.id) ? [selected, ...rows] : rows;
+    return selected && selected.id === this.value() && !rows.some((row) => row.id === selected.id)
+      ? [selected, ...rows]
+      : rows;
   });
   ngOnInit(): void {
     void this.load(true);
   }
   /**
-   * Searches or appends a backend page, ignoring responses from older searches.
+   * Loads a backend page and refreshes the selected label only from the current request.
    * @param reset - Whether to start a new search from page one.
    * @returns {Promise<void>} Completion of the selected page request.
    */
@@ -76,11 +78,14 @@ export class FruitTypePicker implements OnInit {
         ...(this.term ? { SearchTerm: this.term } : {}),
       });
       if (this.destroy.destroyed || ticket !== this.sequence) return;
-      this.rows.update((rows) =>
-        reset
-          ? result.items
-          : [...rows, ...result.items.filter((item) => !rows.some((row) => row.id === item.id))],
-      );
+      this.rows.update((rows) => {
+        if (reset) return result.items;
+        const merged = new Map(rows.map((row) => [row.id, row]));
+        for (const item of result.items) merged.set(item.id, item);
+        return [...merged.values()];
+      });
+      const selected = this.rows().find((item) => item.id === this.value());
+      if (selected) this.selected.set(selected);
       this.metadata.set(result.metadata);
     } catch (error: unknown) {
       if (!this.destroy.destroyed && ticket === this.sequence) this.error.set(featureError(error));
@@ -99,7 +104,7 @@ export class FruitTypePicker implements OnInit {
       return;
     }
     if (typeof value === 'string' && isRecordId(value)) {
-      this.selected.set(this.rows().find((row) => row.id === value) ?? null);
+      this.selected.set(this.options().find((row) => row.id === value) ?? null);
       this.valueChange.emit(value);
     }
   }

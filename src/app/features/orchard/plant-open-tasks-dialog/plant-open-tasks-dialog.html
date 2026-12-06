@@ -4,6 +4,7 @@
   [modal]="true"
   [draggable]="false"
   [closable]="!saving()"
+  [style]="{ width: '92vw', maxWidth: '42rem' }"
   [header]="
     (mode() === 'replace'
       ? 'Open tasks affecting replaced plant'
@@ -16,19 +17,19 @@
     <div class="flex flex-col gap-4 pt-1">
       <p-message severity="warn" size="small">
         @if (mode() === 'replace') {
-          <span>
-            {{
-              'There are {{count}}
-            open care tasks referencing the current active plant. Confirming will proceed with
-            replacing this plant at its position.' | translate: { count: conf.openTaskCount } }}
-          </span>
+          <span
+            [textContent]="
+              'There are {{count}} open care tasks referencing the current active plant. Confirming will proceed with replacing this plant at its position.'
+                | translate: { count: conf.openTaskCount }
+            "
+          ></span>
         } @else {
-          <span>
-            {{
-              'There are {{count}}
-            open care tasks targeting this plant. Confirm whether you still want to mark this plant
-            as dead or removed.' | translate: { count: conf.openTaskCount } }}
-          </span>
+          <span
+            [textContent]="
+              'There are {{count}} open care tasks targeting this plant. Confirm whether you still want to mark this plant as dead or removed.'
+                | translate: { count: conf.openTaskCount }
+            "
+          ></span>
         }
       </p-message>
 

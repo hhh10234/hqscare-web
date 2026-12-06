@@ -29,7 +29,6 @@ describe('Orchard contract validation', () => {
   it('trims before required/length checks and preserves explicit null keys', () => {
     const form = orchardForm();
     form.setValue({
-      orchardCode: '  ORCH-1  ',
       orchardName: ' Same name ',
       address: ' A ',
       approximateArea: '',
@@ -38,16 +37,13 @@ describe('Orchard contract validation', () => {
     expect(form.valid).toBe(true);
     expect(registrationPayload(form, 'owner-id')).toEqual({
       targetOwnerId: 'owner-id',
-      orchardCode: 'ORCH-1',
       orchardName: 'Same name',
       address: 'A',
       approximateArea: null,
       contactInformation: null,
     });
-    form.controls.orchardCode.setValue(' '.repeat(2));
-    expect(form.controls.orchardCode.hasError('required')).toBe(true);
-    form.controls.orchardCode.setValue('x'.repeat(51));
-    expect(form.controls.orchardCode.hasError('maxlength')).toBe(true);
+    form.controls.orchardName.setValue('  ');
+    expect(form.controls.orchardName.hasError('required')).toBe(true);
     form.controls.orchardName.setValue('x'.repeat(151));
     form.controls.address.setValue('x'.repeat(251));
     form.controls.contactInformation.setValue('x'.repeat(251));
@@ -59,7 +55,6 @@ describe('Orchard contract validation', () => {
   it('sends an explicit update without registration-only fields and rejects lossy area', () => {
     const form = orchardForm();
     form.setValue({
-      orchardCode: 'READONLY',
       orchardName: ' Name ',
       address: ' Address ',
       approximateArea: '12.3456',

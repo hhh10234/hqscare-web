@@ -21,15 +21,28 @@
     </div>
 
     @if (service.orchardState() === 'ready') {
-      <button
-        pButton
-        type="button"
-        icon="pi pi-plus"
-        (click)="onOpenRegisterOnMap()"
-        data-testid="plant-workspace-register-btn"
-      >
-        {{ 'Register Plants' | translate }}
-      </button>
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          pButton
+          type="button"
+          icon="pi pi-chart-pie"
+          severity="secondary"
+          [outlined]="true"
+          (click)="onOpenSpatialSummaryOnMap()"
+          data-testid="plant-workspace-spatial-summary-btn"
+        >
+          {{ 'Spatial summary' | translate }}
+        </button>
+        <button
+          pButton
+          type="button"
+          icon="pi pi-plus"
+          (click)="onOpenRegisterOnMap()"
+          data-testid="plant-workspace-register-btn"
+        >
+          {{ 'Register Plants' | translate }}
+        </button>
+      </div>
     }
   </header>
 
@@ -115,7 +128,7 @@
         </div>
 
         <form [formGroup]="searchForm" (ngSubmit)="applySearch()" class="flex flex-col gap-3">
-          <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+          <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
             <div class="flex flex-col gap-1 justify-end">
               <span class="inline-block">
                 <span
@@ -125,23 +138,36 @@
                   {{ 'Zone' | translate }}
                 </span>
               </span>
-              <p-select
-                inputId="plant-search-zone"
-                ariaLabelledBy="plant-search-zone-label"
-                formControlName="zoneId"
-                [options]="zoneOptions()"
-                optionLabel="label"
-                optionValue="id"
-                [filter]="true"
-                filterBy="label"
-                [showClear]="true"
-                [loading]="service.zones().loading"
-                appendTo="body"
-                [placeholder]="'All zones' | translate"
-                [emptyMessage]="'No zones found.' | translate"
-                (onChange)="onSearchZoneChange($event.value)"
-                class="w-full"
-              />
+              <div class="flex items-stretch gap-1.5">
+                <div class="flex-1 min-w-0">
+                  <p-select
+                    inputId="plant-search-zone"
+                    ariaLabelledBy="plant-search-zone-label"
+                    formControlName="zoneId"
+                    [options]="zoneOptions()"
+                    optionLabel="label"
+                    optionValue="id"
+                    [filter]="true"
+                    filterBy="label"
+                    [pt]="zoneSelectPt"
+                    [showClear]="true"
+                    [loading]="service.zones().loading"
+                    appendTo="body"
+                    [placeholder]="'All zones' | translate"
+                    [emptyMessage]="'No zones found.' | translate"
+                    (onChange)="onSearchZoneChange($event.value)"
+                    class="w-full"
+                  />
+                </div>
+                <app-zone-map-picker
+                  [options]="zoneOptions()"
+                  [selectedZoneId]="selectedFilterZoneId()"
+                  [allowClear]="true"
+                  [disabled]="service.zones().loading"
+                  triggerTestId="plant-search-zone-map-btn"
+                  (zoneSelected)="onZonePickedFromMap($event)"
+                />
+              </div>
             </div>
 
             <div class="flex flex-col gap-1 justify-end">
@@ -162,11 +188,69 @@
                 optionValue="id"
                 [filter]="true"
                 filterBy="label"
+                [pt]="rowSelectPt"
                 [showClear]="true"
                 [loading]="searchRowsLoading()"
                 appendTo="body"
                 [placeholder]="'All planting rows' | translate"
                 [emptyMessage]="'No planting rows found.' | translate"
+                class="w-full"
+              />
+            </div>
+
+            <div class="flex flex-col gap-1 justify-end">
+              <span class="inline-block">
+                <span
+                  id="plant-search-fruit-type-label"
+                  class="inline-flex items-center text-sm font-semibold text-surface-900 dark:text-surface-100 forced-colors:text-[CanvasText]"
+                >
+                  {{ 'Fruit type' | translate }}
+                </span>
+              </span>
+              <p-select
+                inputId="plant-search-fruit-type"
+                ariaLabelledBy="plant-search-fruit-type-label"
+                formControlName="fruitTypeId"
+                [options]="fruitTypeOptions()"
+                optionLabel="label"
+                optionValue="id"
+                [filter]="true"
+                filterBy="label"
+                [pt]="fruitTypeSelectPt"
+                [showClear]="true"
+                [loading]="fruitTypesLoading()"
+                appendTo="body"
+                [placeholder]="'All fruit types' | translate"
+                [emptyMessage]="'No fruit types found.' | translate"
+                (onChange)="onSearchFruitTypeChange($event.value)"
+                class="w-full"
+              />
+            </div>
+
+            <div class="flex flex-col gap-1 justify-end">
+              <span class="inline-block">
+                <span
+                  id="plant-search-variety-label"
+                  class="inline-flex items-center text-sm font-semibold text-surface-900 dark:text-surface-100 forced-colors:text-[CanvasText]"
+                >
+                  {{ 'Variety' | translate }}
+                </span>
+              </span>
+              <p-select
+                inputId="plant-search-variety"
+                ariaLabelledBy="plant-search-variety-label"
+                formControlName="varietyId"
+                [options]="varietyOptions()"
+                optionLabel="label"
+                optionValue="id"
+                [filter]="true"
+                filterBy="label"
+                [pt]="varietySelectPt"
+                [showClear]="true"
+                [loading]="varietiesLoading()"
+                appendTo="body"
+                [placeholder]="'All varieties' | translate"
+                [emptyMessage]="'No varieties found.' | translate"
                 class="w-full"
               />
             </div>
@@ -213,7 +297,6 @@
               [label]="'Reset' | translate"
               severity="secondary"
               [outlined]="true"
-              [disabled]="searchLoading()"
               (onClick)="resetSearch()"
             />
             <p-button
@@ -283,34 +366,23 @@
               <p-skeleton width="100%" height="1.25rem" />
             }
           </div>
-        } @else if (hasSearched() && searchItems().length === 0) {
+        } @else if (!hasSearched()) {
+          <p role="status" class="m-0 py-6 text-center text-muted-color">
+            {{ 'Enter a keyword or select a filter to find plants.' | translate }}
+          </p>
+        } @else if (searchItems().length === 0) {
           <div class="flex flex-col items-center justify-center p-6 text-center gap-3">
             <i class="pi pi-sun text-3xl text-muted-color" aria-hidden="true"></i>
-            @if (hasActiveSearchCriteria()) {
-              <div class="text-base font-semibold text-color">
-                {{ 'No plants match the active filters' | translate }}
-              </div>
-              <p-button
-                type="button"
-                [label]="'Clear filters' | translate"
-                severity="secondary"
-                [outlined]="true"
-                (onClick)="resetSearch()"
-              />
-            } @else {
-              <div class="text-base font-semibold text-color">
-                {{ 'No plants registered in this orchard yet' | translate }}
-              </div>
-              <button
-                pButton
-                type="button"
-                icon="pi pi-plus"
-                (click)="onOpenRegisterOnMap()"
-                data-testid="plant-workspace-register-empty-btn"
-              >
-                {{ 'Register Plants' | translate }}
-              </button>
-            }
+            <div class="text-base font-semibold text-color">
+              {{ 'No plants match the active filters' | translate }}
+            </div>
+            <p-button
+              type="button"
+              [label]="'Clear filters' | translate"
+              severity="secondary"
+              [outlined]="true"
+              (onClick)="resetSearch()"
+            />
           </div>
         } @else {
           <app-table
@@ -342,10 +414,9 @@
               let-row="row"
             >
               <div class="flex flex-col gap-0.5 min-w-[8.5rem]">
-                <span class="text-color">{{ row.varietyName }}</span>
-                @if (row.varietyCode) {
-                  <span class="text-xs text-muted-color">{{ row.varietyCode }}</span>
-                }
+                <span class="text-color">{{
+                  row.varietyName || ('Not available' | translate)
+                }}</span>
               </div>
             </ng-template>
 

@@ -48,7 +48,6 @@ export function parseArea(text: string): number | null | undefined {
  */
 export function orchardForm() {
   return new FormGroup({
-    orchardCode: new FormControl('', { nonNullable: true, validators: trimmedText(50, true) }),
     orchardName: new FormControl('', { nonNullable: true, validators: trimmedText(150, true) }),
     address: new FormControl('', { nonNullable: true, validators: trimmedText(250, true) }),
     approximateArea: new FormControl('', {
@@ -74,7 +73,6 @@ function orchardPayload(
   const area = parseArea(raw.approximateArea);
   if (area === undefined) throw new Error('Invalid area');
   return {
-    orchardCode: raw.orchardCode.trim(),
     orchardName: raw.orchardName.trim(),
     address: raw.address.trim(),
     approximateArea: area,
@@ -83,7 +81,7 @@ function orchardPayload(
 }
 
 /**
- * Builds the information-only update without accidentally sending orchardCode or status.
+ * Builds the information-only update without sending status or registration-only fields.
  * @param form - Administrative form draft.
  * @param rowVersion - Opaque version read from the backend.
  * @returns {UpdateMemberOrchardInformationRequest} Allowed update fields only.

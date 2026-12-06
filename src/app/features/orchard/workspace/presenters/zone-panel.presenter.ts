@@ -1,3 +1,4 @@
+import type { ZoneCreateObservation } from '../orchard-zone.coordinator';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -16,7 +17,7 @@ import { TagModule } from 'primeng/tag';
 import { MessageModule } from 'primeng/message';
 import { Tooltip } from 'primeng/tooltip';
 import { ZoneDto } from '@api/models/zone-dto';
-import { GeometryValidationResult } from '../workspace-transition.gate';
+import { GeometryValidationResult, resolveOrchardSaveErrorKey } from '../workspace-transition.gate';
 import { GeometryErrorFormatPipe } from '../geometry-error-format.pipe';
 
 /**
@@ -54,6 +55,8 @@ export class ZonePanelPresenter {
   public readonly isSaving = input<boolean>(false);
   public readonly isSaveLocked = input<boolean>(false);
   public readonly saveState = input<string>('IDLE');
+  public readonly createObservation = input<ZoneCreateObservation | null>(null);
+  public readonly isRecoveryPending = input(false);
   public readonly saveError = input<string | null>(null);
   public readonly fieldErrors = input<Record<string, string[]>>({});
   public readonly validation = input<GeometryValidationResult | null>(null);
@@ -65,6 +68,11 @@ export class ZonePanelPresenter {
   public readonly isRowsLoading = input<boolean>(false);
   public readonly rowsError = input<string | null>(null);
   public readonly totalRowsCount = input<number>(0);
+
+  /** Human-readable translation key resolved from raw backend errorCode or message key. */
+  public readonly resolvedSaveErrorKey = computed<string | null>(() =>
+    resolveOrchardSaveErrorKey(this.saveError()),
+  );
 
   /**
    * Real-time reactive status badge synchronized across user editing, validation,
@@ -128,8 +136,10 @@ export class ZonePanelPresenter {
   public readonly save = output<void>();
   public readonly cancelEdit = output<void>();
   public readonly delete = output<void>();
+  public readonly observeCandidate = output<string>();
   public readonly reload = output<void>();
   public readonly createRow = output<void>();
+  public readonly autoLayout = output<void>();
   public readonly retryRows = output<void>();
 
   /**
@@ -138,6 +148,15 @@ export class ZonePanelPresenter {
   public onCreateRow(): void {
     if (!this.isSaveLocked() && !this.isAdmissionLocked()) {
       this.createRow.emit();
+    }
+  }
+
+  /**
+   * Emits the autoLayout event to open auto-layout generation or version copy for the selected empty zone.
+   */
+  public onAutoLayout(): void {
+    if (!this.isSaveLocked() && !this.isAdmissionLocked()) {
+      this.autoLayout.emit();
     }
   }
 

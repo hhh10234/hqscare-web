@@ -79,7 +79,6 @@ describe('OrchardRowsComponent', () => {
   const mockRow: PlantingRowDto = {
     id: validRowId,
     zoneId: validZoneId,
-    rowCode: 'ROW-01',
     rowName: 'Hàng 01',
     rowLineGeometry: {
       type: 'LineString',
@@ -97,7 +96,6 @@ describe('OrchardRowsComponent', () => {
   const mockContextState = signal<OrchardContextState>('READY');
   const mockContextData = signal<OrchardContextData | null>({
     orchardId: validOrchardId,
-    orchardCode: 'ORCH-01',
     orchardName: 'Green Valley Orchard',
     hasBoundary: true,
   });
@@ -154,7 +152,6 @@ describe('OrchardRowsComponent', () => {
     mockContextState.set('READY');
     mockContextData.set({
       orchardId: validOrchardId,
-      orchardCode: 'ORCH-01',
       orchardName: 'Green Valley Orchard',
       hasBoundary: true,
     });
@@ -284,11 +281,10 @@ describe('OrchardRowsComponent', () => {
     });
 
     it('R19-A / R20-A: should rollback visible PrimeNG Select DOM label, value, and displayedZoneId to committed zone when dirty zone switch is rejected via visible Reject button', async () => {
-      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha', zoneCode: 'ZA' };
+      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha' };
       const zoneBeta: ZoneDto = {
         id: '22222222-2222-2222-2222-222222222223',
         zoneName: 'Zone Beta',
-        zoneCode: 'ZB',
       };
       vi.spyOn(rowService, 'zoneOptions').mockReturnValue([zoneAlpha, zoneBeta]);
 
@@ -369,11 +365,10 @@ describe('OrchardRowsComponent', () => {
     });
 
     it('R20-A: should rollback visible PrimeNG Select DOM label, value, and displayedZoneId to committed zone when dirty zone switch is rejected via visible Close (X) button', async () => {
-      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha', zoneCode: 'ZA' };
+      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha' };
       const zoneBeta: ZoneDto = {
         id: '22222222-2222-2222-2222-222222222223',
         zoneName: 'Zone Beta',
-        zoneCode: 'ZB',
       };
       vi.spyOn(rowService, 'zoneOptions').mockReturnValue([zoneAlpha, zoneBeta]);
 
@@ -447,11 +442,10 @@ describe('OrchardRowsComponent', () => {
     });
 
     it('R19-A / R20-A: should commit new zone and update visible PrimeNG Select DOM when dirty zone switch is accepted via visible Accept button', async () => {
-      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha', zoneCode: 'ZA' };
+      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha' };
       const zoneBeta: ZoneDto = {
         id: '22222222-2222-2222-2222-222222222223',
         zoneName: 'Zone Beta',
-        zoneCode: 'ZB',
       };
       vi.spyOn(rowService, 'zoneOptions').mockReturnValue([zoneAlpha, zoneBeta]);
 
@@ -531,16 +525,14 @@ describe('OrchardRowsComponent', () => {
     it('R20-A: should NOT overwrite genuine new active context when stale dialog reject callback executes', async () => {
       const zoneBetaId = '22222222-2222-2222-2222-222222222223';
       const zoneGammaId = '33333333-3333-3333-3333-333333333334';
-      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha', zoneCode: 'ZA' };
+      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha' };
       const zoneBeta: ZoneDto = {
         id: zoneBetaId,
         zoneName: 'Zone Beta',
-        zoneCode: 'ZB',
       };
       const zoneGamma: ZoneDto = {
         id: zoneGammaId,
         zoneName: 'Zone Gamma',
-        zoneCode: 'ZG',
       };
       vi.spyOn(rowService, 'zoneOptions').mockReturnValue([zoneAlpha, zoneBeta, zoneGamma]);
 
@@ -596,16 +588,14 @@ describe('OrchardRowsComponent', () => {
     it('R20-A: should NOT commit stale target or trigger loadRows when stale dialog accept callback executes', async () => {
       const zoneBetaId = '22222222-2222-2222-2222-222222222223';
       const zoneGammaId = '33333333-3333-3333-3333-333333333334';
-      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha', zoneCode: 'ZA' };
+      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha' };
       const zoneBeta: ZoneDto = {
         id: zoneBetaId,
         zoneName: 'Zone Beta',
-        zoneCode: 'ZB',
       };
       const zoneGamma: ZoneDto = {
         id: zoneGammaId,
         zoneName: 'Zone Gamma',
-        zoneCode: 'ZG',
       };
       vi.spyOn(rowService, 'zoneOptions').mockReturnValue([zoneAlpha, zoneBeta, zoneGamma]);
 
@@ -655,16 +645,14 @@ describe('OrchardRowsComponent', () => {
     it('R19-A / R20-A: should NOT restore or commit stale context if sessionEpoch advances while confirm dialog is open', async () => {
       const zoneBetaId = '22222222-2222-2222-2222-222222222223';
       const zoneGammaId = '33333333-3333-3333-3333-333333333334';
-      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha', zoneCode: 'ZA' };
+      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha' };
       const zoneBeta: ZoneDto = {
         id: zoneBetaId,
         zoneName: 'Zone Beta',
-        zoneCode: 'ZB',
       };
       const zoneGamma: ZoneDto = {
         id: zoneGammaId,
         zoneName: 'Zone Gamma',
-        zoneCode: 'ZG',
       };
       vi.spyOn(rowService, 'zoneOptions').mockReturnValue([zoneAlpha, zoneBeta, zoneGamma]);
 
@@ -727,7 +715,6 @@ describe('OrchardRowsComponent', () => {
       component.openCreatePanel();
       expect(component.panelMode()).toBe('create');
       expect(component.isDrawing()).toBe(true);
-      expect(component.formRowCode()).toBe('');
       expect(component.formRowName()).toBe('');
       expect(component.draftCoords()).toEqual([]);
     });
@@ -744,7 +731,6 @@ describe('OrchardRowsComponent', () => {
       await component.startEdit();
 
       expect(component.panelMode()).toBe('edit');
-      expect(component.formRowCode()).toBe('ROW-01');
       expect(component.formRowName()).toBe('Hàng 01');
       expect(component.draftCoords()).toEqual(mockCoords);
       expect(component.originalSavedBaseline()).toEqual(mockCoords);
@@ -769,39 +755,28 @@ describe('OrchardRowsComponent', () => {
     });
   });
 
-  describe('Keyboard Buffer & Vertex Operations', () => {
+  describe('Vertex controls and map edits', () => {
     beforeEach(async () => {
       component.openDetailPanel(mockRow);
       await component.startEdit();
     });
 
-    it('should select vertex and populate coordinate inputs', () => {
-      component.selectVertex(0);
+    it('renders ordinal vertex controls in edit mode without coordinate values or numeric fields', () => {
+      component.onRowDraftChange([
+        [106.123456, 10.654321],
+        [106.234567, 10.765432],
+      ]);
+      fixture.detectChanges();
+      const host: HTMLElement = fixture.nativeElement;
+      const buttons = host.querySelectorAll<HTMLButtonElement>('.vertex-item-btn');
+      expect(buttons).toHaveLength(2);
+      expect(buttons[0].getAttribute('aria-label')).toContain('#1');
+      buttons[0].click();
+      fixture.detectChanges();
       expect(component.selectedVertexIndex()).toBe(0);
-      expect(component.inputLon()).toBe(106.68);
-      expect(component.inputLat()).toBe(10.77);
-    });
-
-    it('should add vertex from inputs and push undo snapshot', () => {
-      component.inputLon.set(106.7);
-      component.inputLat.set(10.79);
-      component.addVertexFromInput();
-
-      expect(component.draftCanonical()).toHaveLength(3);
-      expect(component.draftCoords()).toHaveLength(3);
-      expect(component.undoStack()).toHaveLength(2);
-      expect(component.inputLon()).toBeNull();
-      expect(component.inputLat()).toBeNull();
-    });
-
-    it('should edit selected vertex and update canonical coordinates', () => {
-      component.selectVertex(1);
-      component.inputLon.set(106.695);
-      component.inputLat.set(10.785);
-      component.editSelectedVertex();
-
-      expect(component.draftCoords()[1]).toEqual([106.695, 10.785]);
-      expect(component.undoStack()).toHaveLength(2);
+      expect(buttons[0].getAttribute('aria-pressed')).toBe('true');
+      expect(host.querySelector('input[type="number"]')).toBeNull();
+      expect(host.innerHTML).not.toMatch(/106\.12345|10\.65432/);
     });
 
     it('should delete vertex when length > 2 and prevent delete when length <= 2', () => {
@@ -810,9 +785,10 @@ describe('OrchardRowsComponent', () => {
       expect(component.draftCanonical()).toHaveLength(2);
 
       // Add a third point
-      component.inputLon.set(106.7);
-      component.inputLat.set(10.79);
-      component.addVertexFromInput();
+      component.onCanonicalUpdate([
+        ...component.draftCanonical(),
+        { id: 'v-map', lon: 106.7, lat: 10.79 },
+      ]);
       expect(component.draftCanonical()).toHaveLength(3);
 
       // Deletion now allowed
@@ -822,9 +798,10 @@ describe('OrchardRowsComponent', () => {
 
     it('should undo previous geometry snapshot', () => {
       const initialCount = component.draftCanonical().length;
-      component.inputLon.set(106.7);
-      component.inputLat.set(10.79);
-      component.addVertexFromInput();
+      component.onCanonicalUpdate([
+        ...component.draftCanonical(),
+        { id: 'v-map', lon: 106.7, lat: 10.79 },
+      ]);
       expect(component.draftCanonical()).toHaveLength(initialCount + 1);
 
       component.undo();
@@ -844,9 +821,11 @@ describe('OrchardRowsComponent', () => {
       component.openCreatePanel();
       expect(component.isSaveDisabled()).toBe(true);
 
-      component.formRowCode.set('ROW-NEW');
-      expect(component.isSaveDisabled()).toBe(true);
+      component.draftCoords.set(mockCoords);
+      component.formRowName.set('   ');
+      expect(component.isSaveDisabled()).toBe(true); // Geometry alone is insufficient
 
+      component.draftCoords.set([]);
       component.formRowName.set('Hàng Mới');
       expect(component.isSaveDisabled()).toBe(true); // Still no points
 
@@ -873,7 +852,6 @@ describe('OrchardRowsComponent', () => {
       const toastSpy = vi.spyOn(messageService, 'add');
 
       component.openCreatePanel();
-      component.formRowCode.set('ROW-NEW');
       component.formRowName.set('Hàng Mới');
       component.draftCoords.set(mockCoords);
 
@@ -882,7 +860,6 @@ describe('OrchardRowsComponent', () => {
         validOrchardId,
         validZoneId,
         {
-          rowCode: 'ROW-NEW',
           rowName: 'Hàng Mới',
           coordinates: mockCoords,
         },
@@ -976,13 +953,13 @@ describe('OrchardRowsComponent', () => {
       component.openCreatePanel();
       expect(component.hasUnsavedChanges()).toBe(false);
 
-      component.formRowCode.set('ROW-01');
+      component.formRowName.set('Draft row name');
       expect(component.hasUnsavedChanges()).toBe(true);
     });
 
     it('should prevent default on beforeunload when dirty', () => {
       component.openCreatePanel();
-      component.formRowCode.set('ROW-01');
+      component.formRowName.set('Draft row name');
 
       const mockEvent = new Event('beforeunload');
       vi.spyOn(mockEvent, 'preventDefault');
@@ -1174,8 +1151,8 @@ describe('OrchardRowsComponent', () => {
 
     it('R22-A: should settle pending confirmDiscardChanges with false when a local guarded confirmation supersedes it (Reject)', async () => {
       const zoneBetaId = '22222222-2222-2222-2222-222222222223';
-      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha', zoneCode: 'ZA' };
-      const zoneBeta: ZoneDto = { id: zoneBetaId, zoneName: 'Zone Beta', zoneCode: 'ZB' };
+      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha' };
+      const zoneBeta: ZoneDto = { id: zoneBetaId, zoneName: 'Zone Beta' };
       vi.spyOn(rowService, 'zoneOptions').mockReturnValue([zoneAlpha, zoneBeta]);
       vi.spyOn(rowService, 'selectedZoneId').mockReturnValue(validZoneId);
 
@@ -1222,8 +1199,8 @@ describe('OrchardRowsComponent', () => {
 
     it('R22-A: should settle pending confirmDiscardChanges with false when a local guarded confirmation supersedes it (Close button)', async () => {
       const zoneBetaId = '22222222-2222-2222-2222-222222222223';
-      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha', zoneCode: 'ZA' };
-      const zoneBeta: ZoneDto = { id: zoneBetaId, zoneName: 'Zone Beta', zoneCode: 'ZB' };
+      const zoneAlpha: ZoneDto = { id: validZoneId, zoneName: 'Zone Alpha' };
+      const zoneBeta: ZoneDto = { id: zoneBetaId, zoneName: 'Zone Beta' };
       vi.spyOn(rowService, 'zoneOptions').mockReturnValue([zoneAlpha, zoneBeta]);
       vi.spyOn(rowService, 'selectedZoneId').mockReturnValue(validZoneId);
 
@@ -1363,13 +1340,14 @@ describe('OrchardRowsComponent', () => {
   });
 
   describe('Navigator copied regression probes', () => {
-    it('retains drawn vertices when adding a keyboard vertex', () => {
+    it('retains drawn vertices when the map inserts a vertex', () => {
       component.openCreatePanel();
       component.onRowDraftChange(mockCoords);
       component.finishDrawing();
-      component.inputLon.set(106.7);
-      component.inputLat.set(10.8);
-      component.addVertexFromInput();
+      component.onCanonicalUpdate([
+        ...component.draftCanonical(),
+        { id: 'v-map', lon: 106.7, lat: 10.8 },
+      ]);
       expect(component.draftCoords()).toHaveLength(3);
     });
 
@@ -1387,7 +1365,6 @@ describe('OrchardRowsComponent', () => {
       vi.spyOn(rowService, 'createRow').mockImplementation(() => new Promise((r) => (resolve = r)));
       const toast = vi.spyOn(messageService, 'add');
       component.openCreatePanel();
-      component.formRowCode.set('ROW-NEW');
       component.formRowName.set('New row');
       component.draftCoords.set(mockCoords);
       const pending = component.saveRow();
@@ -1648,7 +1625,7 @@ describe('OrchardRowsComponent', () => {
 
       // 1. Open Detail panel and verify synchronous mask on sessionEpoch increment BEFORE effects
       component.openDetailPanel(mockRow);
-      expect(component.effectiveSelectedRow()?.rowCode).toBe('ROW-01');
+      expect(component.effectiveSelectedRow()?.rowName).toBe(mockRow.rowName);
       expect(Number(component.activeLineLengthFormatted())).toBeGreaterThan(1000);
 
       mockAuth.sessionEpoch.set(2);
@@ -1659,7 +1636,7 @@ describe('OrchardRowsComponent', () => {
 
       fixture.detectChanges();
       expect(component.isPanelCollapsed()).toBe(true);
-      expect(sidePanel.textContent).not.toContain('ROW-01');
+      expect(sidePanel.textContent).not.toContain('Hàng 01');
 
       // 2. Re-select zone after reset, open Detail, close into normal-motion retained leave, then revoke role synchronously
       rowService.setSelectedZoneId(validZoneId);
@@ -1667,7 +1644,7 @@ describe('OrchardRowsComponent', () => {
       component.closePanel();
       expect(component.panelMode()).toBe('closed');
       expect(component.isPanelCollapsed()).toBe(false);
-      expect(component.effectiveSelectedRow()?.rowCode).toBe('ROW-01');
+      expect(component.effectiveSelectedRow()?.rowName).toBe(mockRow.rowName);
 
       mockAuth.currentRole.set('Customer');
       expect(component.effectiveSelectedRow()).toBeNull();
@@ -1677,7 +1654,7 @@ describe('OrchardRowsComponent', () => {
       mockAuth.currentRole.set('OrchardOwner');
       component.openDetailPanel(mockRow);
       component.closePanel();
-      expect(component.effectiveSelectedRow()?.rowCode).toBe('ROW-01');
+      expect(component.effectiveSelectedRow()?.rowName).toBe(mockRow.rowName);
 
       mockAuth.sessionState.set('unauthenticated');
       expect(component.effectiveSelectedRow()).toBeNull();
@@ -1685,17 +1662,16 @@ describe('OrchardRowsComponent', () => {
       // 4. Restore session, open Detail, then invalidate orchard context (NO_ORCHARD & different orchardId)
       mockAuth.sessionState.set('authenticated');
       component.openDetailPanel(mockRow);
-      expect(component.effectiveSelectedRow()?.rowCode).toBe('ROW-01');
+      expect(component.effectiveSelectedRow()?.rowName).toBe(mockRow.rowName);
 
       mockContextState.set('NO_ORCHARD');
       expect(component.effectiveSelectedRow()).toBeNull();
 
       mockContextState.set('READY');
-      expect(component.effectiveSelectedRow()?.rowCode).toBe('ROW-01');
+      expect(component.effectiveSelectedRow()?.rowName).toBe(mockRow.rowName);
 
       mockContextData.set({
         orchardId: '99999999-9999-9999-9999-999999999999',
-        orchardCode: 'ORCH-OTHER',
         orchardName: 'Other Orchard',
         hasBoundary: true,
       });
@@ -1704,12 +1680,11 @@ describe('OrchardRowsComponent', () => {
       // 5. Restore context, open Detail, then switch selectedZoneId
       mockContextData.set({
         orchardId: validOrchardId,
-        orchardCode: 'ORCH-01',
         orchardName: 'Green Valley Orchard',
         hasBoundary: true,
       });
       component.openDetailPanel(mockRow);
-      expect(component.effectiveSelectedRow()?.rowCode).toBe('ROW-01');
+      expect(component.effectiveSelectedRow()?.rowName).toBe(mockRow.rowName);
 
       rowService.setSelectedZoneId('88888888-8888-8888-8888-888888888888');
       expect(component.effectiveSelectedRow()).toBeNull();
@@ -1751,11 +1726,11 @@ describe('OrchardRowsComponent', () => {
       expect(rowService.selectedRow()).toBeNull();
       expect(component.activeLineCoordinates()).toBeNull();
       expect(component.effectivePanelMode()).toBe('detail');
-      expect(component.effectiveSelectedRow()?.rowCode).toBe('ROW-01');
+      expect(component.effectiveSelectedRow()?.rowName).toBe(mockRow.rowName);
       expect(component.activeLineLengthFormatted()).toBe(expectedLength);
       expect(component.isPanelCollapsed()).toBe(false);
       expect(sidePanel.getAttribute('inert')).toBe('');
-      expect(sidePanel.textContent).toContain('ROW-01');
+      expect(sidePanel.textContent).toContain('Hàng 01');
       expect(sidePanel.textContent).toContain(expectedLength);
 
       await Promise.resolve();
@@ -1767,9 +1742,8 @@ describe('OrchardRowsComponent', () => {
       expect(component.effectiveSelectedRow()).toBeNull();
       expect(component.activeLineLengthFormatted()).toBe('0.00');
 
-      // 2. Create mode dirty close retains code, name, canonical vertices, and length until transitionend; reopen mid-leave protects new draft
+      // 2. Create mode dirty close retains the name, canonical vertices, and length until transitionend; reopen mid-leave protects new draft
       component.openCreatePanel();
-      component.formRowCode.set('ROW-CREATE-1');
       component.formRowName.set('Luống Mới 1');
       component.onRowDraftChange(mockCoords);
       fixture.detectChanges();
@@ -1799,7 +1773,6 @@ describe('OrchardRowsComponent', () => {
       expect(component.hasUnsavedChanges()).toBe(false);
       expect(component.isPanelCollapsed()).toBe(false);
       expect(component.effectivePanelMode()).toBe('create');
-      expect(component.formRowCode()).toBe('ROW-CREATE-1');
       expect(component.formRowName()).toBe('Luống Mới 1');
       expect(component.draftCanonical()).toHaveLength(2);
       expect(component.activeLineLengthFormatted()).toBe(expectedLength);
@@ -1807,7 +1780,6 @@ describe('OrchardRowsComponent', () => {
 
       // Reopen mid-leave before transitionend: late transitionend must NOT wipe new draft
       component.openCreatePanel();
-      component.formRowCode.set('ROW-REOPEN');
       component.formRowName.set('Luống Mở Lại');
       component.onRowDraftChange(mockCoords);
       fixture.detectChanges();
@@ -1816,7 +1788,6 @@ describe('OrchardRowsComponent', () => {
       fixture.detectChanges();
       expect(component.isPanelOpen()).toBe(true);
       expect(component.isPanelCollapsed()).toBe(false);
-      expect(component.formRowCode()).toBe('ROW-REOPEN');
       expect(component.formRowName()).toBe('Luống Mở Lại');
       expect(component.draftCanonical()).toHaveLength(2);
 
@@ -1830,12 +1801,11 @@ describe('OrchardRowsComponent', () => {
       sidePanel.dispatchEvent(new TransitionEvent('transitionend', { propertyName: 'opacity' }));
       fixture.detectChanges();
       expect(component.isPanelCollapsed()).toBe(true);
-      expect(component.formRowCode()).toBe('');
       expect(component.formRowName()).toBe('');
       expect(component.draftCanonical()).toEqual([]);
       expect(component.activeLineLengthFormatted()).toBe('0.00');
 
-      // 3. Edit mode normal-motion leave retains code, edited name, vertices, and length until transitionend
+      // 3. Edit mode normal-motion leave retains the edited name, vertices, and length until transitionend
       component.openDetailPanel(mockRow);
       const editPromise = component.startEdit();
       httpTesting
@@ -1851,7 +1821,6 @@ describe('OrchardRowsComponent', () => {
       expect(component.panelMode()).toBe('closed');
       expect(component.isPanelCollapsed()).toBe(false);
       expect(component.effectivePanelMode()).toBe('edit');
-      expect(component.formRowCode()).toBe('ROW-01');
       expect(component.formRowName()).toBe('Hàng 01 Đang Sửa');
       expect(component.draftCanonical()).toHaveLength(2);
       expect(component.activeLineLengthFormatted()).toBe(expectedLength);
@@ -1859,7 +1828,6 @@ describe('OrchardRowsComponent', () => {
       sidePanel.dispatchEvent(new TransitionEvent('transitionend', { propertyName: 'max-height' }));
       fixture.detectChanges();
       expect(component.isPanelCollapsed()).toBe(true);
-      expect(component.formRowCode()).toBe('');
       expect(component.formRowName()).toBe('');
       expect(component.draftCanonical()).toEqual([]);
 
@@ -1940,7 +1908,7 @@ describe('OrchardRowsComponent', () => {
       expect(banner.nativeElement.textContent).toContain('2.0000 m');
     });
 
-    it('R3-D: should translate published PlantingRow.RowCodeAlreadyExists and controlled 500 PlantingRow.DistanceCalculationFailed in both en and vi with traceId and no false success', async () => {
+    it('R3-D: should translate published PlantingRow.NameAlreadyExists and controlled 500 PlantingRow.DistanceCalculationFailed in both en and vi with traceId and no false success', async () => {
       const translateService = TestBed.inject(TranslateService);
       translateService.setTranslation('en', enTranslations);
       translateService.setTranslation('vi', viTranslations);
@@ -1948,19 +1916,18 @@ describe('OrchardRowsComponent', () => {
 
       const toastSpy = vi.spyOn(messageService, 'add');
       component.openCreatePanel();
-      component.formRowCode.set('ROW-DUP');
       component.formRowName.set('Hàng Trùng');
       component.draftCoords.set(mockCoords);
 
-      // 1. Published wire code PlantingRow.RowCodeAlreadyExists in English (en.json is {})
+      // 1. Published wire code PlantingRow.NameAlreadyExists in English (en.json is {})
       const save1 = component.saveRow();
       const postReq = httpTesting.expectOne(
         `/api/orchards/${validOrchardId}/zones/${validZoneId}/rows`,
       );
       postReq.flush(
         {
-          errorCode: 'PlantingRow.RowCodeAlreadyExists',
-          detail: 'Duplicate row code.',
+          errorCode: 'PlantingRow.NameAlreadyExists',
+          detail: 'Duplicate row name.',
           traceId: 'trace-dup-409',
         },
         { status: 409, statusText: 'Conflict' },
@@ -1969,17 +1936,14 @@ describe('OrchardRowsComponent', () => {
 
       fixture.detectChanges();
       expect(rowService.saveState()).toBe('BUSINESS_ERROR_409');
+      expect(rowService.fieldErrors()).toEqual({ rowName: ['This name is already in use.'] });
       expect(component.isSaveDisabled()).toBe(false); // Editable & retryable!
       const errorBanner = fixture.debugElement.query(
         By.css('[data-testid="row-save-error-banner"]'),
       );
       expect(errorBanner).toBeTruthy();
-      expect(errorBanner.nativeElement.textContent).toContain(
-        'This row code already exists in the zone. Please choose a different code.',
-      );
-      expect(errorBanner.nativeElement.textContent).not.toContain(
-        'PlantingRow.RowCodeAlreadyExists',
-      );
+      expect(errorBanner.nativeElement.textContent).toContain('This name is already in use.');
+      expect(errorBanner.nativeElement.textContent).not.toContain('PlantingRow.NameAlreadyExists');
       expect(errorBanner.nativeElement.textContent).toContain('trace-dup-409');
       expect(toastSpy).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1991,9 +1955,7 @@ describe('OrchardRowsComponent', () => {
       // Switch to Vietnamese and verify real vi.json translation in DOM
       translateService.use('vi');
       fixture.detectChanges();
-      expect(errorBanner.nativeElement.textContent).toContain(
-        'Mã luống này đã tồn tại trong phân vùng. Vui lòng chọn mã khác.',
-      );
+      expect(errorBanner.nativeElement.textContent).toContain('Tên này đã được sử dụng.');
 
       // 2. Controlled 500 PlantingRow.DistanceCalculationFailed on PUT updateRow
       toastSpy.mockClear();
@@ -2064,12 +2026,14 @@ describe('OrchardRowsComponent', () => {
 
       // Reload after 409 conflict reloads without confirmation dialog
       const reloadPromise = component.reloadAfterConflict();
-      httpTesting
-        .expectOne((r) => r.url === `/api/orchards/${validOrchardId}/zones/${validZoneId}/rows`)
-        .flush({
-          items: [{ ...mockRow, rowVersion: 'RELOADED_VER=' }],
-          metadata: validMetadata,
-        });
+      const detailPath = `/api/orchards/${validOrchardId}/zones/${validZoneId}/rows/${validRowId}`;
+      httpTesting.expectOne({ method: 'GET', url: detailPath }).flush({
+        ...mockRow,
+        rowVersion: 'RELOADED_VER=',
+      });
+      const listPath = `/api/orchards/${validOrchardId}/zones/${validZoneId}/rows`;
+      const conflictList = await vi.waitFor(() => httpTesting.expectOne((r) => r.url === listPath));
+      conflictList.flush({ items: [], metadata: validMetadata });
       await reloadPromise;
       expect(component.panelMode()).toBe('detail');
 
@@ -2099,7 +2063,9 @@ describe('OrchardRowsComponent', () => {
       ).toContain('trace-500');
 
       // While locked, mutating actions are blocked
-      component.addVertexFromInput();
+      const lockedGeometry = component.draftCoords();
+      component.onCanonicalUpdate([]);
+      expect(component.draftCoords()).toEqual(lockedGeometry);
       component.openCreatePanel();
       expect(component.panelMode()).toBe('edit');
 
@@ -2111,13 +2077,18 @@ describe('OrchardRowsComponent', () => {
         return confirmationService;
       });
       component.retryReconcile();
-      httpTesting
-        .expectOne((r) => r.url === `/api/orchards/${validOrchardId}/zones/${validZoneId}/rows`)
-        .flush({
-          items: [mockRow],
-          metadata: validMetadata,
-        });
-      await Promise.resolve();
+      expect(rowService.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+      httpTesting.expectNone((r) => r.url === listPath);
+      httpTesting.expectOne({ method: 'GET', url: detailPath }).flush({
+        ...mockRow,
+        rowVersion: 'OBSERVED_VER=',
+      });
+      const unknownList = await vi.waitFor(() => httpTesting.expectOne((r) => r.url === listPath));
+      expect(rowService.saveState()).toBe('UNKNOWN_OUTCOME_LOCKED');
+      unknownList.flush({ items: [mockRow], metadata: validMetadata });
+      await vi.waitFor(() => expect(component.panelMode()).toBe('detail'));
+      expect(rowService.selectedRow()?.rowVersion).toBe('OBSERVED_VER=');
+      httpTesting.expectNone((r) => r.method !== 'GET');
     });
 
     it('should increment contextEpoch on zone selection change with a single GET /rows request and transition onRowSelectFromMap cleanly', async () => {
@@ -2163,7 +2134,6 @@ describe('OrchardRowsComponent', () => {
 
       // Assert component.columns signal and actual desktop table header DOM
       const colsVi = component.columns();
-      expect(colsVi.find((c) => c.kind === 'data' && c.field === 'rowCode')?.name).toBe('Mã luống');
       expect(colsVi.find((c) => c.kind === 'data' && c.field === 'rowName')?.name).toBe(
         'Tên luống',
       );
@@ -2171,7 +2141,7 @@ describe('OrchardRowsComponent', () => {
         'Điểm đỉnh',
       );
       expect(colsVi.find((c) => c.kind === 'custom' && c.key === 'actions')?.name).toBe('Thao tác');
-      expect(getDesktopHeaderTexts()).toEqual(['Mã luống', 'Tên luống', 'Điểm đỉnh', 'Thao tác']);
+      expect(getDesktopHeaderTexts()).toEqual(['Tên luống', 'Điểm đỉnh', 'Thao tác']);
 
       // Check Save button in Create panel in Vietnamese
       component.openCreatePanel();
@@ -2188,11 +2158,10 @@ describe('OrchardRowsComponent', () => {
 
       // Assert component.columns signal and actual desktop table header DOM
       const colsEn = component.columns();
-      expect(colsEn.find((c) => c.kind === 'data' && c.field === 'rowCode')?.name).toBe('Row Code');
       expect(colsEn.find((c) => c.kind === 'data' && c.field === 'rowName')?.name).toBe('Row Name');
       expect(colsEn.find((c) => c.kind === 'custom' && c.key === 'geometry')?.name).toBe('Points');
       expect(colsEn.find((c) => c.kind === 'custom' && c.key === 'actions')?.name).toBe('Actions');
-      expect(getDesktopHeaderTexts()).toEqual(['Row Code', 'Row Name', 'Points', 'Actions']);
+      expect(getDesktopHeaderTexts()).toEqual(['Row Name', 'Points', 'Actions']);
 
       expect(saveBtnVi.nativeElement.textContent.trim()).toBe('Save');
       expect(saveBtnVi.nativeElement.getAttribute('aria-label')).toBe('Save');
@@ -2201,7 +2170,7 @@ describe('OrchardRowsComponent', () => {
       translateService.use('vi');
       languageService.currentLang.set('vi');
       fixture.detectChanges();
-      expect(getDesktopHeaderTexts()).toEqual(['Mã luống', 'Tên luống', 'Điểm đỉnh', 'Thao tác']);
+      expect(getDesktopHeaderTexts()).toEqual(['Tên luống', 'Điểm đỉnh', 'Thao tác']);
     });
 
     it('R5-C: should execute render-safe focus on panel open, clean close, and confirm dialog accept/reject with scope guards', () => {

@@ -1,12 +1,16 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { provideTranslateService } from '@ngx-translate/core';
 import { AuthService } from '@core/auth/auth.service';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { PlantingRowLookupOption } from '../models/care-task.model';
 import { ZoneLookupOption } from '../models/crop-season.model';
-import { PlantOrchardState } from '../models/plant.model';
-import { LookupCollectionState } from '../models/variety-lifecycle.model';
+import { PlantOrchardState, PlantSearchFilter } from '../models/plant.model';
+import {
+  FruitTypeLookupOption,
+  LookupCollectionState,
+  VarietyLookupOption,
+} from '../models/variety-lifecycle.model';
 import { OrchardContextService } from '../services/orchard-context.service';
 import { OrchardMapDeepLinkService } from '../services/orchard-map-deep-link.service';
 import { PlantService } from '../services/plant.service';
@@ -17,6 +21,8 @@ const ZONE_ID = '22222222-2222-4222-8222-222222222222';
 const ROW_ID = '33333333-3333-4333-8333-333333333333';
 const PLANT_ID = '44444444-4444-4444-8444-444444444444';
 const POS_OCCUPIED_ID = '55555555-5555-4555-8555-555555555551';
+const SEARCH_GUIDANCE = 'Enter a keyword or select a filter to find plants.';
+const NO_MATCHES = 'No plants match the active filters';
 
 describe('PlantWorkspace', () => {
   let fixture: ComponentFixture<PlantWorkspace>;
@@ -24,14 +30,22 @@ describe('PlantWorkspace', () => {
   let orchardState: ReturnType<typeof signal<PlantOrchardState>>;
   let orchardId: ReturnType<typeof signal<string | null>>;
   let zonesState: ReturnType<typeof signal<LookupCollectionState<ZoneLookupOption>>>;
+  let fruitTypesState: ReturnType<typeof signal<LookupCollectionState<FruitTypeLookupOption>>>;
+  let varietiesState: ReturnType<typeof signal<LookupCollectionState<VarietyLookupOption>>>;
   let rowsState: ReturnType<typeof signal<LookupCollectionState<PlantingRowLookupOption>>>;
-  let searchPlantsSpy: ReturnType<typeof vi.fn>;
-  let loadPlantingRowsSpy: ReturnType<typeof vi.fn>;
+  let searchPlantsSpy: ReturnType<typeof vi.fn<PlantService['searchPlants']>>;
+  let ensureZonesSpy: ReturnType<typeof vi.fn<PlantService['ensureZones']>>;
+  let ensureFruitTypesSpy: ReturnType<typeof vi.fn<PlantService['ensureFruitTypes']>>;
+  let ensureVarietiesSpy: ReturnType<typeof vi.fn<PlantService['ensureVarieties']>>;
+  let loadPlantingRowsSpy: ReturnType<typeof vi.fn<PlantService['loadPlantingRows']>>;
 
   beforeEach(async () => {
     orchardState = signal<PlantOrchardState>('ready');
     orchardId = signal<string | null>(ORCHARD_ID);
-    searchPlantsSpy = vi.fn().mockResolvedValue({
+    ensureZonesSpy = vi.fn<PlantService['ensureZones']>().mockResolvedValue(undefined);
+    ensureFruitTypesSpy = vi.fn<PlantService['ensureFruitTypes']>().mockResolvedValue(undefined);
+    ensureVarietiesSpy = vi.fn<PlantService['ensureVarieties']>().mockResolvedValue(undefined);
+    searchPlantsSpy = vi.fn<PlantService['searchPlants']>().mockResolvedValue({
       ok: true,
       value: {
         truncated: true,
@@ -43,10 +57,9 @@ describe('PlantWorkspace', () => {
             positionId: POS_OCCUPIED_ID,
             positionCode: 12,
             varietyId: '66666666-6666-4666-8666-666666666666',
-            varietyCode: 'RI6',
             varietyName: 'Ri6 Durian',
-            rowCode: 'R1',
-            zoneCode: 'ZA',
+            rowName: 'Row 1',
+            zoneName: 'Zone A',
             lifecycleStatus: 'Active',
             plantingDate: '2026-11-26',
             statusEffectiveDate: '2026-11-26',
@@ -56,12 +69,44 @@ describe('PlantWorkspace', () => {
       },
     });
     const rows: PlantingRowLookupOption[] = [
-      { id: ROW_ID, zoneId: ZONE_ID, code: 'R1', name: 'Row 1', label: 'R1 · Row 1' },
+      { id: ROW_ID, zoneId: ZONE_ID, name: 'Row 1', label: 'Row 1' },
     ];
     loadPlantingRowsSpy = vi.fn().mockResolvedValue({ ok: true, value: rows });
 
     zonesState = signal<LookupCollectionState<ZoneLookupOption>>({
-      options: [{ id: ZONE_ID, code: 'ZA', name: 'Zone A', label: 'ZA · Zone A' }],
+      options: [{ id: ZONE_ID, name: 'Zone A', label: 'Zone A' }],
+      loading: false,
+      failed: false,
+      truncated: false,
+      loaded: true,
+    });
+    fruitTypesState = signal<LookupCollectionState<FruitTypeLookupOption>>({
+      options: [
+        { id: 'ft-durian', name: 'Durian', label: 'Durian' },
+        { id: 'ft-mango', name: 'Mango', label: 'Mango' },
+      ],
+      loading: false,
+      failed: false,
+      truncated: false,
+      loaded: true,
+    });
+    varietiesState = signal<LookupCollectionState<VarietyLookupOption>>({
+      options: [
+        {
+          id: 'var-ri6',
+          name: 'Ri6 Durian',
+          fruitTypeId: 'ft-durian',
+          fruitTypeName: 'Durian',
+          label: 'Ri6 Durian',
+        },
+        {
+          id: 'var-cat-loc',
+          name: 'Xoài Cát Lộc',
+          fruitTypeId: 'ft-mango',
+          fruitTypeName: 'Mango',
+          label: 'Xoài Cát Lộc',
+        },
+      ],
       loading: false,
       failed: false,
       truncated: false,
@@ -100,10 +145,14 @@ describe('PlantWorkspace', () => {
             orchardId,
             orchardName: signal('Orchard Alpha'),
             zones: zonesState,
+            fruitTypes: fruitTypesState,
+            varieties: varietiesState,
             rows: rowsState,
             init: vi.fn().mockResolvedValue(ORCHARD_ID),
             retryContext: vi.fn().mockResolvedValue(ORCHARD_ID),
-            ensureZones: vi.fn().mockResolvedValue(undefined),
+            ensureZones: ensureZonesSpy,
+            ensureFruitTypes: ensureFruitTypesSpy,
+            ensureVarieties: ensureVarietiesSpy,
             reloadZones: vi.fn().mockResolvedValue(undefined),
             searchPlants: searchPlantsSpy,
             loadPlantingRows: loadPlantingRowsSpy,
@@ -121,19 +170,55 @@ describe('PlantWorkspace', () => {
     vi.restoreAllMocks();
   });
 
-  it('loads plant search results, omits Inspect row positions section, and stages deep-link navigation to /orchard/map?mode=positions', async () => {
+  it('loads zone options on entry without searching and omits Inspect row positions section', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(ensureZonesSpy).toHaveBeenCalledTimes(1);
+    expect(ensureFruitTypesSpy).toHaveBeenCalledTimes(1);
+    expect(ensureVarietiesSpy).toHaveBeenCalledTimes(1);
+    expect(searchPlantsSpy).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain(SEARCH_GUIDANCE);
+    expect(fixture.nativeElement.textContent).not.toContain(NO_MATCHES);
+    expect(fixture.nativeElement.textContent).not.toContain('Inspect row positions');
+  });
+
+  it('does not search on empty or whitespace-only submit', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const root: unknown = fixture.nativeElement;
+    if (!(root instanceof HTMLElement)) throw new Error('Expected plant workspace element');
+    const searchForm = root.querySelector('form');
+    expect(searchForm).not.toBeNull();
+    searchForm?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    component.searchForm.controls.searchTerm.setValue('  \t  ');
+    searchForm?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await fixture.whenStable();
+
+    expect(searchPlantsSpy).not.toHaveBeenCalled();
+    expect(fixture.nativeElement.textContent).toContain(SEARCH_GUIDANCE);
+    expect(component.hasSearched()).toBe(false);
+  });
+
+  it('searches with a trimmed keyword, renders results/truncation/detail links, and stages deep-link navigation to /orchard/map?mode=positions', async () => {
     const router = TestBed.inject(Router);
     const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
     const deepLink = TestBed.inject(OrchardMapDeepLinkService);
 
     fixture.detectChanges();
     await fixture.whenStable();
+    component.searchForm.controls.searchTerm.setValue('  Ri6  ');
+    await component.applySearch();
+    await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(searchPlantsSpy).toHaveBeenCalledTimes(1);
+    expect(searchPlantsSpy).toHaveBeenCalledExactlyOnceWith(
+      { zoneId: null, rowId: null, lifecycleStatuses: [], searchTerm: 'Ri6' },
+      expect.any(Function),
+    );
     const text = fixture.nativeElement.textContent ?? '';
     expect(text).toContain('#12');
-    expect(text).toContain('ZA / R1');
+    expect(text).toContain('Zone A / Row 1');
     expect(text).toContain('Ri6 Durian');
     expect(text).toContain('26/11/2026');
     expect(text).toContain('Search results reached the maximum display limit');
@@ -175,6 +260,120 @@ describe('PlantWorkspace', () => {
     });
   });
 
+  it.each<{ name: string; filter: Partial<PlantSearchFilter> }>([
+    { name: 'zone', filter: { zoneId: ZONE_ID } },
+    { name: 'row', filter: { rowId: ROW_ID } },
+    { name: 'lifecycle status', filter: { lifecycleStatuses: ['Active'] } },
+  ])(
+    'searches by $name without a keyword and shows a distinct no-results state',
+    async ({ filter }) => {
+      searchPlantsSpy.mockResolvedValue({ ok: true, value: { items: [], truncated: false } });
+      fixture.detectChanges();
+      await fixture.whenStable();
+      component.searchForm.patchValue({
+        ...filter,
+        lifecycleStatuses: [...(filter.lifecycleStatuses ?? [])],
+        searchTerm: '  ',
+      });
+      await component.applySearch();
+      await fixture.whenStable();
+
+      expect(searchPlantsSpy).toHaveBeenCalledExactlyOnceWith(
+        { zoneId: null, rowId: null, lifecycleStatuses: [], ...filter, searchTerm: '' },
+        expect.any(Function),
+      );
+      const root: unknown = fixture.nativeElement;
+      if (!(root instanceof HTMLElement)) throw new Error('Expected plant workspace element');
+      expect(root.textContent).toContain(NO_MATCHES);
+      expect(root.textContent).not.toContain(SEARCH_GUIDANCE);
+
+      const clearFilters = Array.from(root.querySelectorAll('button')).find(
+        (button) => button.textContent?.trim() === 'Clear filters',
+      );
+      expect(clearFilters).toBeDefined();
+      clearFilters?.click();
+      await fixture.whenStable();
+
+      expect(searchPlantsSpy).toHaveBeenCalledTimes(1);
+      expect(root.textContent).toContain(SEARCH_GUIDANCE);
+      expect(root.textContent).not.toContain(NO_MATCHES);
+    },
+  );
+
+  it('shows a real search failure and trace, then clears them on Reset without searching again', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('en', { 'Trace ID: {{traceId}}': 'Trace ID: {{traceId}}' });
+    translate.use('en');
+    searchPlantsSpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'validation',
+        messageKey: 'Submitted data is invalid.',
+        traceId: 'trace-search',
+        fieldErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    component.searchForm.controls.searchTerm.setValue('pomelo');
+    await component.applySearch();
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.textContent).toContain('Submitted data is invalid.');
+    expect(fixture.nativeElement.textContent).toContain('trace-search');
+    expect(fixture.nativeElement.textContent).not.toContain(NO_MATCHES);
+    expect(fixture.nativeElement.textContent).not.toContain(SEARCH_GUIDANCE);
+
+    component.resetSearch();
+    await fixture.whenStable();
+
+    expect(searchPlantsSpy).toHaveBeenCalledTimes(1);
+    expect(component.searchError()).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('trace-search');
+    expect(fixture.nativeElement.textContent).toContain(SEARCH_GUIDANCE);
+  });
+
+  it('ignores a search response that arrives after Reset, even without a replacement search', async () => {
+    type SearchResult = Awaited<ReturnType<PlantService['searchPlants']>>;
+    let resolveSearch: (result: SearchResult) => void = () => undefined;
+    searchPlantsSpy.mockReturnValueOnce(
+      new Promise<SearchResult>((resolve) => {
+        resolveSearch = resolve;
+      }),
+    );
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    component.searchForm.controls.searchTerm.setValue('pomelo');
+    const pendingSearch = component.applySearch();
+    const ownsSearch = searchPlantsSpy.mock.calls[0]?.[1];
+    expect(ownsSearch?.()).toBe(true);
+    expect(component.searchLoading()).toBe(true);
+    await fixture.whenStable();
+
+    const root: unknown = fixture.nativeElement;
+    if (!(root instanceof HTMLElement)) throw new Error('Expected plant workspace element');
+    const reset = Array.from(root.querySelectorAll('button')).find(
+      (button) => button.textContent?.trim() === 'Reset',
+    );
+    expect(reset?.disabled).toBe(false);
+    reset?.click();
+    expect(ownsSearch?.()).toBe(false);
+    expect(searchPlantsSpy).toHaveBeenCalledTimes(1);
+    expect(component.searchLoading()).toBe(false);
+
+    resolveSearch({ ok: true, value: { items: [], truncated: true } });
+    await pendingSearch;
+    await fixture.whenStable();
+
+    expect(component.hasSearched()).toBe(false);
+    expect(component.searchTruncated()).toBe(false);
+    expect(root.textContent).toContain(SEARCH_GUIDANCE);
+    expect(root.textContent).not.toContain(NO_MATCHES);
+  });
+
   it('uses aria-labelledby spans for p-select filters and id/name attributes on p-multiselect without label[for] mismatches', async () => {
     fixture.detectChanges();
     await fixture.whenStable();
@@ -203,16 +402,15 @@ describe('PlantWorkspace', () => {
     expect(root.querySelector('#plant-search-statuses-label')).toBeTruthy();
   });
 
-  it('falls back to loaded zone and row names in search table when zoneCode and rowCode are empty', async () => {
-    const emptyCodeZoneId = '22222222-2222-4222-8222-222222222299';
-    const emptyCodeRowId = '33333333-3333-4333-8333-333333333399';
+  it('falls back to loaded zone and row names in search table when DTO zoneName and rowName are empty', async () => {
+    const emptyNameZoneId = '22222222-2222-4222-8222-222222222299';
+    const emptyNameRowId = '33333333-3333-4333-8333-333333333399';
     zonesState.update((prev) => ({
       ...prev,
       options: [
         ...prev.options,
         {
-          id: emptyCodeZoneId,
-          code: '',
+          id: emptyNameZoneId,
           name: 'Trồng cam',
           label: 'Trồng cam',
         },
@@ -223,9 +421,8 @@ describe('PlantWorkspace', () => {
       options: [
         ...prev.options,
         {
-          id: emptyCodeRowId,
-          zoneId: emptyCodeZoneId,
-          code: '',
+          id: emptyNameRowId,
+          zoneId: emptyNameZoneId,
           name: 'Cam lọa 1',
           label: 'Cam lọa 1',
         },
@@ -238,15 +435,14 @@ describe('PlantWorkspace', () => {
         items: [
           {
             id: PLANT_ID,
-            zoneId: emptyCodeZoneId,
-            rowId: emptyCodeRowId,
+            zoneId: emptyNameZoneId,
+            rowId: emptyNameRowId,
             positionId: POS_OCCUPIED_ID,
             positionCode: 4,
             varietyId: '66666666-6666-4666-8666-666666666666',
-            varietyCode: 'CAM',
             varietyName: 'Cam Sành',
-            rowCode: '',
-            zoneCode: '',
+            rowName: '',
+            zoneName: '',
             lifecycleStatus: 'Active',
             plantingDate: '2026-11-26',
             statusEffectiveDate: '2026-11-26',
@@ -258,11 +454,80 @@ describe('PlantWorkspace', () => {
 
     fixture.detectChanges();
     await fixture.whenStable();
+    component.searchForm.controls.searchTerm.setValue('Cam');
+    await component.applySearch();
+    await fixture.whenStable();
     fixture.detectChanges();
 
     const text = fixture.nativeElement.textContent ?? '';
     expect(text).toContain('#4');
     expect(text).toContain('Trồng cam / Cam lọa 1');
     expect(text).not.toContain(' / \n');
+  });
+
+  it('updates searchForm zoneId, loads planting rows, and clears cleanly via onZonePickedFromMap', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const mapBtn = fixture.nativeElement.querySelector('[data-testid="plant-search-zone-map-btn"]');
+    expect(mapBtn).not.toBeNull();
+
+    component.onZonePickedFromMap(ZONE_ID);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.searchForm.controls.zoneId.value).toBe(ZONE_ID);
+    expect(component.selectedFilterZoneId()).toBe(ZONE_ID);
+    expect(loadPlantingRowsSpy).toHaveBeenCalledWith(ZONE_ID, expect.any(Function));
+    expect(component.searchForm.controls.rowId.enabled).toBe(true);
+
+    component.onZonePickedFromMap(null);
+    fixture.detectChanges();
+
+    expect(component.searchForm.controls.zoneId.value).toBeNull();
+    expect(component.searchForm.controls.rowId.disabled).toBe(true);
+  });
+
+  it('filters varieties by fruitTypeId, clears incompatible varietyId, searches with AND criteria, and navigates to spatial summary', async () => {
+    const router = TestBed.inject(Router);
+    const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component.fruitTypeOptions()).toHaveLength(2);
+    expect(component.varietyOptions()).toHaveLength(2);
+
+    component.searchForm.controls.varietyId.setValue('var-cat-loc');
+    component.searchForm.controls.fruitTypeId.setValue('ft-durian');
+    component.onSearchFruitTypeChange('ft-durian');
+    fixture.detectChanges();
+
+    expect(component.searchForm.controls.varietyId.value).toBeNull();
+    expect(component.varietyOptions().map((v) => v.id)).toEqual(['var-ri6']);
+
+    component.searchForm.controls.varietyId.setValue('var-ri6');
+    await component.applySearch();
+
+    expect(searchPlantsSpy).toHaveBeenCalledExactlyOnceWith(
+      {
+        zoneId: null,
+        rowId: null,
+        fruitTypeId: 'ft-durian',
+        varietyId: 'var-ri6',
+        lifecycleStatuses: [],
+        searchTerm: '',
+      },
+      expect.any(Function),
+    );
+
+    const summaryBtn = fixture.nativeElement.querySelector(
+      '[data-testid="plant-workspace-spatial-summary-btn"]',
+    );
+    expect(summaryBtn).toBeTruthy();
+    await component.onOpenSpatialSummaryOnMap();
+    expect(navSpy).toHaveBeenCalledWith(['/orchard/map'], {
+      queryParams: { panel: 'summary' },
+    });
   });
 });

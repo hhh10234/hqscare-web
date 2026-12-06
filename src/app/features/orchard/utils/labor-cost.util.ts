@@ -80,51 +80,53 @@ export function validateLaborCostDateRange(filter: LaborCostFilter): string | nu
  * @returns {TargetLabel} Translation key and parameters for display.
  */
 export function targetLabel(task: ExecutedCareTaskDto): TargetLabel {
+  const zoneName = task.zoneName?.trim() || '—';
+  const rowName = task.rowName?.trim();
   const defaultZoneLabel: TargetLabel = {
-    key: 'Zone {{zoneCode}} · {{zoneName}}',
-    params: { zoneCode: task.zoneCode, zoneName: task.zoneName },
+    key: 'Zone {{zoneName}}',
+    params: { zoneName },
   };
 
   switch (task.targetScope) {
     case 'Zone':
       return defaultZoneLabel;
     case 'Row':
-      if (task.rowCode !== null) {
+      if (rowName) {
         return {
-          key: 'Row {{rowCode}} · Zone {{zoneCode}}',
-          params: { rowCode: task.rowCode, zoneCode: task.zoneCode },
+          key: 'Row {{rowName}} · Zone {{zoneName}}',
+          params: { rowName, zoneName },
         };
       }
       return defaultZoneLabel;
     case 'Plant':
       if (task.plantPositionCode !== null) {
-        if (task.rowCode !== null) {
+        if (rowName) {
           return {
-            key: 'Plant at position {{position}} · Row {{rowCode}}',
-            params: { position: task.plantPositionCode, rowCode: task.rowCode },
+            key: 'Plant at position {{position}} · Row {{rowName}}',
+            params: { position: task.plantPositionCode, rowName },
           };
         }
         return {
-          key: 'Plant at position {{position}} · Zone {{zoneCode}}',
-          params: { position: task.plantPositionCode, zoneCode: task.zoneCode },
+          key: 'Plant at position {{position}} · Zone {{zoneName}}',
+          params: { position: task.plantPositionCode, zoneName },
         };
       }
       return defaultZoneLabel;
     case 'SpecificPlants':
       if (task.targetPlantCount !== null) {
-        if (task.rowCode !== null) {
+        if (rowName) {
           return {
-            key: '{{count}} plants · Zone {{zoneCode}} · Row {{rowCode}}',
+            key: '{{count}} plants · Zone {{zoneName}} · Row {{rowName}}',
             params: {
               count: task.targetPlantCount,
-              zoneCode: task.zoneCode,
-              rowCode: task.rowCode,
+              zoneName,
+              rowName,
             },
           };
         }
         return {
-          key: '{{count}} plants · Zone {{zoneCode}}',
-          params: { count: task.targetPlantCount, zoneCode: task.zoneCode },
+          key: '{{count}} plants · Zone {{zoneName}}',
+          params: { count: task.targetPlantCount, zoneName },
         };
       }
       return defaultZoneLabel;

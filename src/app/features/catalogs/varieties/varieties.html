@@ -59,7 +59,7 @@
       <form (ngSubmit)="filter()" class="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div class="flex min-w-0 flex-col gap-2 lg:col-span-2">
           <label for="catalog-search" class="text-sm font-medium">{{
-            'Search code or name' | translate
+            'Search by name' | translate
           }}</label
           ><input
             pInputText
@@ -67,7 +67,7 @@
             [formControl]="search"
             maxlength="100"
             class="w-full"
-            [placeholder]="'Type a code or name…' | translate"
+            [placeholder]="'Search by name' | translate"
           />
         </div>
         <div class="flex min-w-0 flex-col gap-2">
@@ -125,7 +125,6 @@
     <app-table
       [data]="rows()"
       [columns]="[
-        { kind: 'custom', key: 'code', name: ('Code' | translate) },
         { kind: 'custom', key: 'identity', name: ('Name' | translate) },
         { kind: 'data', field: 'fruitTypeName', name: ('Fruit type' | translate) },
         { kind: 'custom', key: 'status', name: ('Status' | translate) },
@@ -138,12 +137,6 @@
         (listError() ? 'The list could not be loaded.' : 'No records found.') | translate
       "
     >
-      <ng-template appTableCell="code" [appTableCellType]="rows()" let-row
-        ><span
-          class="inline-flex rounded-md bg-emphasis px-2 py-1 font-mono text-xs font-medium tracking-wide"
-          >{{ row.code }}</span
-        ></ng-template
-      >
       <ng-template appTableCell="identity" [appTableCellType]="rows()" let-row
         ><div class="min-w-48 max-w-sm py-2">
           <p class="font-semibold text-color">{{ row.name }}</p>
@@ -316,12 +309,7 @@
               pInputText
               [id]="'edit-' + field.key"
               [formControlName]="field.key"
-              [readonly]="
-                saving() ||
-                detailLoading() ||
-                mode() === 'view' ||
-                (field.key === 'code' && mode() !== 'create')
-              "
+              [readonly]="saving() || detailLoading() || mode() === 'view'"
               [invalid]="!!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]"
               [attr.aria-invalid]="
                 !!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]

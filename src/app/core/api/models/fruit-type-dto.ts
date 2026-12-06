@@ -3,7 +3,6 @@
 
 import { MasterDataStatus } from '../models/master-data-status';
 export interface FruitTypeDto {
-  code: string;
   description: (string | null);
   id: string;
   name: string;

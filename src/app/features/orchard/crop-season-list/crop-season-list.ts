@@ -33,6 +33,7 @@ import {
 import { CropSeasonListViewState, ZoneLookupOption } from '../models/crop-season.model';
 import { VarietyLookupOption } from '../models/variety-lifecycle.model';
 import { CropSeasonService } from '../services/crop-season.service';
+import { ZoneMapPicker } from '@shared/components/app-zone-map-picker/zone-map-picker';
 import {
   formatCropSeasonCalendarDate,
   resolveCropSeasonStatusDisplay,
@@ -70,6 +71,7 @@ const STATUS_LABEL_KEYS = ['Season in progress', 'Season ended'] as const;
     AppTableComponent,
     AppTableCellDirective,
     AppPaginationComponent,
+    ZoneMapPicker,
   ],
   templateUrl: './crop-season-list.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -88,6 +90,20 @@ export class CropSeasonList implements OnInit {
     varietyId: new FormControl<string | null>(null),
     status: new FormControl<CropSeasonStatus | null>(null),
   });
+
+  /** Reactive zone ID synced from `filterForm.controls.zoneId` for companion map picker highlight. */
+  protected readonly selectedFilterZoneId = toSignal(this.filterForm.controls.zoneId.valueChanges, {
+    initialValue: this.filterForm.controls.zoneId.value,
+  });
+
+  /**
+   * Updates the zone filter control when a zone is chosen or cleared via `<app-zone-map-picker>`.
+   *
+   * @param zoneId - Selected zone UUID or null to clear the filter.
+   */
+  protected onZonePickedFromMap(zoneId: string | null): void {
+    this.filterForm.controls.zoneId.setValue(zoneId);
+  }
 
   protected readonly listNameSignal = signal('crop seasons');
 

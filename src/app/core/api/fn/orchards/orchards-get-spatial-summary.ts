@@ -13,8 +13,8 @@ export interface OrchardsGetSpatialSummary$Params {
   orchardId: string;
   zoneId?: string;
   varietyId?: string;
-  fruitType?: string;
   includeRowBreakdown?: boolean;
+  fruitTypeId?: string;
 }
 
 export function orchardsGetSpatialSummary(http: HttpClient, rootUrl: string, params: OrchardsGetSpatialSummary$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardSpatialSummaryDto>> {
@@ -23,8 +23,8 @@ export function orchardsGetSpatialSummary(http: HttpClient, rootUrl: string, par
     rb.path('orchardId', params.orchardId, {});
     rb.query('zoneId', params.zoneId, {});
     rb.query('varietyId', params.varietyId, {});
-    rb.query('fruitType', params.fruitType, {});
     rb.query('includeRowBreakdown', params.includeRowBreakdown, {});
+    rb.query('fruitTypeId', params.fruitTypeId, {});
   }
 
   return http.request(

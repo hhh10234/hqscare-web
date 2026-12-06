@@ -46,6 +46,7 @@ export class OrchardZoneService implements OnDestroy {
   private pendingAllZonesReject: ((reason?: unknown) => void) | null = null;
   private contextGeneration = 0;
   private activeEpoch = this.authService.sessionEpoch();
+  private hasUnknownCreate = false;
 
   // State signals
   private readonly _currentOrchardId = signal<string | null>(null);
@@ -148,6 +149,7 @@ export class OrchardZoneService implements OnDestroy {
     this.detailRequestToken++;
     this.mutationRequestToken++;
     this.allZonesRequestToken++;
+    this.hasUnknownCreate = false;
     this.activeEpoch = this.authService.sessionEpoch();
     this._currentOrchardId.set(orchardId);
     this._zones.set([]);
@@ -169,6 +171,7 @@ export class OrchardZoneService implements OnDestroy {
    * @param {SafeSaveState} state - New safe-save state.
    */
   setSaveState(state: SafeSaveState): void {
+    if (this.hasUnknownCreate) return;
     this._saveState.set(state);
     if (state === 'EDITING_DIRTY' || state === 'IDLE_PRISTINE') {
       this._saveError.set(null);
@@ -331,6 +334,7 @@ export class OrchardZoneService implements OnDestroy {
       this._totalCount.set(0);
       this._pageIndex.set(0);
       this._selectedZone.set(null);
+      this.hasUnknownCreate = false;
       this._saveState.set('IDLE_PRISTINE');
       this._saveError.set(null);
       this._loadError.set(null);
@@ -399,16 +403,20 @@ export class OrchardZoneService implements OnDestroy {
   }
 
   /**
-   * Loads independent full detail for a single zone with context generation guarding.
+   * Loads a zone in the active request context and rejects detail that does not match both requested IDs.
    *
    * @param {string} orchardId - Orchard UUID.
    * @param {string} zoneId - Zone UUID.
+   * @param {boolean} [applySelection] - Whether the response may replace the current selection.
    * @returns {Promise<ZoneDto>} Loaded Zone DTO.
    */
-  async loadZoneDetail(orchardId: string, zoneId: string): Promise<ZoneDto> {
+  async loadZoneDetail(orchardId: string, zoneId: string, applySelection = true): Promise<ZoneDto> {
+    if (!applySelection && this._currentOrchardId() !== orchardId) {
+      throw new Error('STALE_REQUEST');
+    }
     const contextGen = this.contextGeneration;
     const token = ++this.detailRequestToken;
-    this._currentOrchardId.set(orchardId);
+    if (applySelection) this._currentOrchardId.set(orchardId);
     try {
       const response = await firstValueFrom(
         orchardsGetZone(this.http, this.api.rootUrl, { orchardId, zoneId }),
@@ -423,7 +431,10 @@ export class OrchardZoneService implements OnDestroy {
       ) {
         throw new Error('STALE_REQUEST');
       }
-      this._selectedZone.set(response.body);
+      if (response.body?.id !== zoneId || response.body.orchardId !== orchardId) {
+        throw new Error('MALFORMED_ZONE_DETAIL_RESPONSE');
+      }
+      if (applySelection) this._selectedZone.set(response.body);
       return response.body;
     } catch (err: unknown) {
       if (err instanceof Error && err.message === 'STALE_REQUEST') {
@@ -495,6 +506,9 @@ export class OrchardZoneService implements OnDestroy {
         return response.body;
       }
       created = response.body;
+      if (!created?.id || !created.rowVersion) {
+        throw new Error('MALFORMED_ZONE_CREATE_RESPONSE');
+      }
       this._saveState.set('SAVE_SUCCESS');
       this._saveError.set(null);
       this._fieldErrors.set({});
@@ -512,6 +526,7 @@ export class OrchardZoneService implements OnDestroy {
         throw err;
       }
       this.handleMutationError(err);
+      this.hasUnknownCreate = this._saveState() === 'UNKNOWN_OUTCOME_LOCKED';
       throw err;
     }
 
@@ -535,7 +550,7 @@ export class OrchardZoneService implements OnDestroy {
 
   /**
    * Updates an existing zone's name and polygon geometry.
-   * Note: zoneCode, id, and orchardId are immutable.
+   * Note: id and orchardId are immutable.
    *
    * @param {string} orchardId - Orchard UUID.
    * @param {string} zoneId - Target Zone UUID.
@@ -721,12 +736,15 @@ export class OrchardZoneService implements OnDestroy {
 
   /**
    * Reconciles unknown save outcome by attempting to fetch the latest zones list from server.
-   * Unlocks state to IDLE_PRISTINE upon success; preserves UNKNOWN_OUTCOME_LOCKED upon failure.
+   * A successful read never resolves an unknown CREATE.
    *
    * @param {string} orchardId - Active orchard ID.
    * @returns {Promise<void>}
    */
   async reconcileUnknown(orchardId: string): Promise<void> {
+    if (this.hasUnknownCreate && this._currentOrchardId() !== orchardId) {
+      throw new Error('STALE_REQUEST');
+    }
     if (this._currentOrchardId() !== orchardId) {
       this.contextGeneration++;
       this.currentRequestToken++;
@@ -748,11 +766,7 @@ export class OrchardZoneService implements OnDestroy {
       ) {
         throw new Error('STALE_REQUEST');
       }
-      this._saveState.set('IDLE_PRISTINE');
-      this._saveError.set(null);
-      this._fieldErrors.set({});
-      this._unmappedErrors.set([]);
-      this._traceId.set(null);
+      this.setSaveState('IDLE_PRISTINE');
     } catch (err: unknown) {
       if (err instanceof Error && err.message === 'STALE_REQUEST') {
         throw err;
@@ -777,7 +791,7 @@ export class OrchardZoneService implements OnDestroy {
 
   /**
    * Reconciles unknown save outcome by attempting to fetch the complete authoritative zones list from server.
-   * Unlocks state to IDLE_PRISTINE upon success; preserves UNKNOWN_OUTCOME_LOCKED upon failure.
+   * A successful read never resolves an unknown CREATE.
    *
    * @param {string} orchardId - Active orchard ID.
    * @returns {Promise<ZoneMapListDto>} Complete list response from server.
@@ -815,11 +829,7 @@ export class OrchardZoneService implements OnDestroy {
       ) {
         throw new Error('STALE_REQUEST');
       }
-      this._saveState.set('IDLE_PRISTINE');
-      this._saveError.set(null);
-      this._fieldErrors.set({});
-      this._unmappedErrors.set([]);
-      this._traceId.set(null);
+      this.setSaveState('IDLE_PRISTINE');
       return response.body;
     } catch (err: unknown) {
       if (err instanceof Error && err.message === 'STALE_REQUEST') {
@@ -844,7 +854,16 @@ export class OrchardZoneService implements OnDestroy {
     }
   }
 
+  /**
+   * Maps a zone mutation response error to the safe-save state.
+   * @param err - Mutation failure or invalid response.
+   */
   private handleMutationError(err: unknown): void {
+    if (err instanceof Error && err.message === 'MALFORMED_ZONE_CREATE_RESPONSE') {
+      this._saveState.set('UNKNOWN_OUTCOME_LOCKED');
+      this._saveError.set('Contract violation: server returned an invalid or malformed response.');
+      return;
+    }
     const parsed = parseOrchardError(err);
     if (parsed.isSessionDiscarded) {
       this.resetState();
@@ -865,9 +884,10 @@ export class OrchardZoneService implements OnDestroy {
         this._saveError.set(
           'The zone was updated by another session. Please reload to review the latest state.',
         );
-      } else if (parsed.errorCode === 'Zone.ZoneCodeAllocationFailed') {
+      } else if (parsed.errorCode === 'Zone.NameAlreadyExists') {
         this._saveState.set('BUSINESS_ERROR_409');
-        this._saveError.set('Failed to allocate a unique zone code. Please try saving again.');
+        this._fieldErrors.set({ zoneName: ['This name is already in use.'] });
+        this._saveError.set('This name is already in use.');
       } else {
         this._saveState.set('BUSINESS_ERROR_409');
         this._saveError.set(parsed.errorCode || 'Conflict while mutating zone.');

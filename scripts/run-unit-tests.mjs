@@ -9,6 +9,7 @@ const REPO_ROOT = resolve(__dirname, '..');
 const NG_CLI_REL_PATH = 'node_modules/@angular/cli/bin/ng.js';
 
 export const BROWSER_SPECS = Object.freeze([
+  'src/app/layout/sidebar/sidebar-truncation.browser.spec.ts',
   'src/app/features/orchard/workspace/orchard-map-workspace.spec.ts',
   'src/app/features/orchard/map-editor/map-editor.spec.ts',
   'src/app/features/orchard/map-editor/planting-row-line.controller.spec.ts',

@@ -559,7 +559,7 @@ export function extractExpectedCareOptions(
 }
 
 /**
- * Maps planting row DTOs into PrimeNG Select options (`code · name`).
+ * Maps planting row DTOs into PrimeNG Select options by name.
  *
  * @param rows - Planting row DTOs returned by `plantingRowsGetRows`.
  * @returns {PlantingRowLookupOption[]} Normalized row options preserving input order.
@@ -572,20 +572,11 @@ export function toPlantingRowLookupOptions(
     if (typeof row.id !== 'string' || row.id.trim().length === 0) {
       continue;
     }
-    const code = row.rowCode?.trim() ?? '';
     const name = row.rowName?.trim() ?? '';
-    let label = '—';
-    if (code && name) {
-      label = `${code} · ${name}`;
-    } else if (code) {
-      label = code;
-    } else if (name) {
-      label = name;
-    }
+    const label = name || '—';
     options.push({
       id: row.id,
       zoneId: row.zoneId ?? '',
-      code,
       name,
       label,
     });
@@ -606,18 +597,18 @@ export function toPlantLookupOptions(plants: readonly MapSearchPlantDto[]): Plan
       continue;
     }
     const positionLabel = `#${plant.positionCode}`;
-    const varietyName = plant.varietyName?.trim() || plant.varietyCode?.trim() || '—';
-    const rowCode = plant.rowCode?.trim() ?? '';
-    const zoneCode = plant.zoneCode?.trim() ?? '';
-    const location = [rowCode, zoneCode].filter(Boolean).join(' / ');
+    const varietyName = plant.varietyName?.trim() || '—';
+    const rowName = plant.rowName?.trim() ?? '';
+    const zoneName = plant.zoneName?.trim() ?? '';
+    const location = [rowName, zoneName].filter(Boolean).join(' / ');
     options.push({
       id: plant.id,
       zoneId: plant.zoneId,
       rowId: plant.rowId,
       positionCode: plant.positionCode,
       varietyName,
-      rowCode,
-      zoneCode,
+      rowName,
+      zoneName,
       label: location
         ? `${positionLabel} · ${varietyName} (${location})`
         : `${positionLabel} · ${varietyName}`,
@@ -688,6 +679,64 @@ export function mergeTaskInventoryItemOptions(
   }
 
   return merged;
+}
+
+/**
+ * Indexes the quantity an existing care task already reserves per inventory item.
+ * Used to add the task's own reservation back to the available quantity while editing it.
+ *
+ * @param resources - Existing `ResourceDto[]` from `CareTaskDetailDto`, or undefined when not loaded.
+ * @returns {ReadonlyMap<string, number>} Reserved quantity keyed by inventory item id.
+ */
+export function toReservedQuantityByItem(
+  resources: readonly ResourceDto[] | undefined,
+): ReadonlyMap<string, number> {
+  const map = new Map<string, number>();
+  for (const res of resources ?? []) {
+    if (res.inventoryItemId) {
+      map.set(res.inventoryItemId, res.reservedQuantity);
+    }
+  }
+  return map;
+}
+
+/**
+ * Resolves the available quantity to show for a planned resource row: the inventory available quantity
+ * plus what this task already reserves for the same item, rounded to 4 decimal places.
+ *
+ * @param option - Selected inventory lookup option, if known.
+ * @param reservedForThisTask - Quantity this task already reserves for the item (0 when creating).
+ * @returns {number | null} Effective available quantity, or null when the option has no available quantity.
+ */
+export function resolveEffectiveAvailableQuantity(
+  option: InventoryItemLookupOption | undefined,
+  reservedForThisTask: number,
+): number | null {
+  if (option === undefined || option.availableQuantity === undefined) {
+    return null;
+  }
+  return Math.round((option.availableQuantity + reservedForThisTask) * 10_000) / 10_000;
+}
+
+/**
+ * Tells whether a planned quantity exceeds the effective available quantity. Used only for a warning; saving is never blocked.
+ *
+ * @param plannedQuantity - Planned quantity entered in the row, or null when empty.
+ * @param effectiveAvailable - Effective available quantity, or null when unknown.
+ * @returns {boolean} True when both values are known and the planned quantity is strictly greater.
+ */
+export function isPlannedQuantityOverAvailable(
+  plannedQuantity: number | null,
+  effectiveAvailable: number | null,
+): boolean {
+  if (
+    plannedQuantity === null ||
+    !Number.isFinite(plannedQuantity) ||
+    effectiveAvailable === null
+  ) {
+    return false;
+  }
+  return plannedQuantity > effectiveAvailable;
 }
 
 /**

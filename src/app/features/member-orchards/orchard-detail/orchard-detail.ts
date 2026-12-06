@@ -52,14 +52,12 @@ export class OrchardDetail {
   protected readonly controlError = controlError;
   protected readonly registry = ROUTES_REGISTRY;
   protected readonly fields = [
-    { key: 'orchardCode', label: 'Orchard code' },
     { key: 'orchardName', label: 'Orchard name' },
     { key: 'address', label: 'Address' },
     { key: 'approximateArea', label: 'Area (m²)' },
     { key: 'contactInformation', label: 'Contact information' },
   ] satisfies { key: keyof ReturnType<typeof orchardForm>['controls']; label: string }[];
   constructor() {
-    this.form.controls.orchardCode.disable();
     this.form.events.pipe(takeUntilDestroyed()).subscribe(() => this.formTick.update((n) => n + 1));
     this.reason.events
       .pipe(takeUntilDestroyed())
@@ -113,7 +111,6 @@ export class OrchardDetail {
   private apply(value: MemberOrchardDetailDto): void {
     this.item.set(value);
     this.form.reset({
-      orchardCode: value.orchardCode,
       orchardName: value.orchardName,
       address: value.address,
       approximateArea: value.approximateArea === null ? '' : String(value.approximateArea),
@@ -161,7 +158,9 @@ export class OrchardDetail {
       await this.load();
     } catch (error: unknown) {
       if (!this.destroy.destroyed && ticket === this.sequence) {
-        const failure = featureError(error);
+        const failure = featureError(error, {
+          [API_ERROR_CODES.MemberOrchard_NameAlreadyExists]: 'orchardName',
+        });
         this.error.set(failure);
         if (failure?.conflict) this.versionReady.set(false);
       }

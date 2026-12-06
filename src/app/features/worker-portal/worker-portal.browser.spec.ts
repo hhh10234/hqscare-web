@@ -126,7 +126,7 @@ describe('WorkerPortal real-browser & DOM security suite', () => {
       target: {
         scope: 'Zone',
         zoneName: 'Zone Alpha',
-        rowCode: null,
+        rowName: null,
         plantCode: null,
         targetZoneId: 'z-1',
         targetRowId: null,
@@ -159,7 +159,7 @@ describe('WorkerPortal real-browser & DOM security suite', () => {
       (r) => r.url === `${environment.apiBaseUrl}/api/worker-portal/tasks/${taskId}/target-plants`,
     );
     plantsReq.flush({
-      items: [{ plantId: 'pl-1', plantCode: 'PL-001', zoneName: 'Zone Alpha', rowCode: 'R1' }],
+      items: [{ plantId: 'pl-1', plantCode: 'PL-001', zoneName: 'Zone Alpha', rowName: 'Row 1' }],
       metadata: {
         pageNumber: 1,
         pageSize: 12,

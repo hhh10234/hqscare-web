@@ -20,6 +20,18 @@ export type VarietyLifecycleDetailViewState =
   'loading' | 'invalidId' | 'orchardNotFound' | 'notFound' | 'error' | 'ready';
 
 /**
+ * Selectable fruit type lookup item for spatial summary and plant filtering.
+ */
+export interface FruitTypeLookupOption {
+  /** Unique fruit type UUID. */
+  readonly id: string;
+  /** Fruit type display name. */
+  readonly name: string;
+  /** Display label for PrimeNG select filtering (never includes catalog code). */
+  readonly label: string;
+}
+
+/**
  * Selectable variety lookup item for filtering and creation.
  */
 export interface VarietyLookupOption {
@@ -27,8 +39,8 @@ export interface VarietyLookupOption {
   readonly id: string;
   /** Variety display name. */
   readonly name: string;
-  /** Variety code. */
-  readonly code: string;
+  /** Optional parent fruit type UUID for cascading filters. */
+  readonly fruitTypeId?: string;
   /** Fruit type name associated with the variety. */
   readonly fruitTypeName: string;
   /** Combined display label for PrimeNG select filtering. */
@@ -47,6 +59,8 @@ export interface InventoryItemLookupOption {
   readonly stockUnitName: string;
   /** Combined display label for PrimeNG select filtering. */
   readonly label: string;
+  /** Available quantity reported by the inventory list; absent for retired fallback options. */
+  readonly availableQuantity?: number;
   /** Indicates whether the option is a retired fallback carried from an existing template. */
   readonly retired?: boolean;
 }

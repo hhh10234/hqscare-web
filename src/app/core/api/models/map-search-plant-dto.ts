@@ -10,12 +10,11 @@ export interface MapSearchPlantDto {
   plantingDate: string;
   positionCode: number;
   positionId: string;
-  rowCode: string;
   rowId: string;
+  rowName: string;
   statusEffectiveDate: string;
-  varietyCode: string;
   varietyId: string;
   varietyName: string;
-  zoneCode: string;
   zoneId: string;
+  zoneName: string;
 }

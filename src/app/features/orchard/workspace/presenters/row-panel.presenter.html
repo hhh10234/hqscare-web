@@ -15,11 +15,15 @@
   }
 
   <!-- Generic Unmapped Error Banner with RFC 9457 Trace ID -->
-  @if (saveError() && saveState() !== 'CONFLICT_409' && saveState() !== 'UNKNOWN_OUTCOME_LOCKED') {
+  @if (
+    resolvedSaveErrorKey() &&
+    saveState() !== 'CONFLICT_409' &&
+    saveState() !== 'UNKNOWN_OUTCOME_LOCKED'
+  ) {
     <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
       <div class="flex flex-col gap-1 w-full" data-testid="row-generic-error-banner">
         <span class="font-semibold">{{ 'Operation Failed' | translate }}</span>
-        <span>{{ saveError() | translate }}</span>
+        <span>{{ resolvedSaveErrorKey() | translate }}</span>
         @if (traceId()) {
           <span class="text-xs text-muted-color">Trace ID: {{ traceId() }}</span>
         }
@@ -33,7 +37,7 @@
       <div class="flex flex-col gap-2 w-full" data-testid="row-conflict-notice">
         <span class="font-semibold">{{ 'Data Version Conflict' | translate }}</span>
         <span>{{
-          (saveError() | translate) ||
+          (resolvedSaveErrorKey() | translate) ||
             ('The planting row was updated by another session. Please reload to review the latest state.'
               | translate)
         }}</span>
@@ -44,7 +48,7 @@
           >
             <span class="font-semibold text-color">{{ 'Observed Server Row' | translate }}:</span>
             <span class="font-mono font-semibold text-color" data-testid="row-conflict-detail-code">
-              {{ detail.rowCode ? detail.rowCode + ' - ' + detail.rowName : detail.rowName }}
+              {{ detail.rowName || ('Not available' | translate) }}
             </span>
             <span class="text-muted-color">
               {{ 'Current row version' | translate }}: {{ detail.rowVersion }}
@@ -122,6 +126,31 @@
             ('Cannot determine save outcome on server. Save is locked to preserve your local draft.'
               | translate)
         }}</span>
+        @if (unknownObservation()?.candidates; as candidates) {
+          @for (item of candidates; track item.id) {
+            <button
+              pButton
+              type="button"
+              size="small"
+              [disabled]="isSaving()"
+              (click)="observeCandidate.emit(item.id)"
+            >
+              {{ item.name || ('Not available' | translate) }}
+            </button>
+          } @empty {
+            @if (!unknownObservation()?.error) {
+              <span>{{
+                'No records returned. The save result is still unknown.' | translate
+              }}</span>
+            }
+          }
+        }
+        @if (unknownObservation()?.error; as error) {
+          <span>{{ error | translate }}</span>
+          @if (unknownObservation()?.traceId; as trace) {
+            <span class="text-xs text-muted-color">Trace ID: {{ trace }}</span>
+          }
+        }
         @if (unknownObservation()?.candidateRow; as candidate) {
           <div
             class="flex flex-col gap-0.5 p-2 rounded bg-surface-100 dark:bg-surface-800 border border-surface text-xs"
@@ -130,13 +159,9 @@
             <span class="font-semibold text-color">{{ 'Observed Server Row' | translate }}:</span>
             <span
               class="font-mono font-semibold text-color"
-              data-testid="row-unknown-candidate-code"
+              data-testid="row-unknown-candidate-name"
             >
-              {{
-                candidate.rowCode
-                  ? candidate.rowCode + ' - ' + candidate.rowName
-                  : candidate.rowName
-              }}
+              {{ candidate.rowName || ('Not available' | translate) }}
             </span>
             @if (candidate.rowVersion) {
               <span class="text-muted-color">Version: {{ candidate.rowVersion }}</span>
@@ -180,7 +205,12 @@
             severity="success"
             size="small"
             icon="pi pi-check"
-            [disabled]="!unknownObservation() || unknownObservation()?.isTruncated || isSaving()"
+            [disabled]="
+              isCreateMode() ||
+              !unknownObservation() ||
+              unknownObservation()?.isTruncated ||
+              isSaving()
+            "
             (click)="onAcceptObservedState()"
             class="flex items-center justify-center gap-1.5"
             data-testid="row-accept-observed-state-btn"
@@ -219,6 +249,7 @@
       </span>
       <p-select
         inputId="row-panel-zone-select"
+        name="rowPanelZoneId"
         ariaLabelledBy="row-panel-zone-select-label"
         [options]="zoneSelectOptions()"
         [ngModel]="selectedZoneId()"
@@ -255,47 +286,6 @@
 
   @if (isEditing()) {
     <div class="flex flex-col gap-3">
-      <!-- Row Code Input -->
-      <div class="flex flex-col gap-1">
-        <label for="row-code-input" class="text-xs font-semibold text-color">
-          {{ 'Row Code' | translate }} <span class="text-red-500">*</span>
-        </label>
-        @if (isCreateMode()) {
-          <input
-            id="row-code-input"
-            pInputText
-            type="text"
-            class="w-full"
-            [placeholder]="'e.g. ROW-01' | translate"
-            [ngModel]="draftRowCode()"
-            (ngModelChange)="onCodeChange($event)"
-            [disabled]="isSaving() || isSaveLocked()"
-            data-testid="row-code-input"
-          />
-        } @else {
-          <input
-            id="row-code-input"
-            pInputText
-            type="text"
-            class="w-full"
-            [value]="selectedRow()?.rowCode ?? ''"
-            [disabled]="true"
-            [readonly]="true"
-            data-testid="row-code-readonly-input"
-          />
-          <span class="text-xs text-muted-color">
-            {{ 'Row code is immutable and cannot be changed after creation.' | translate }}
-          </span>
-        }
-        @if (fieldErrors()['rowCode']; as codeErrors) {
-          @for (err of codeErrors; track err) {
-            <span class="text-xs text-red-500 font-medium" data-testid="row-code-error">{{
-              err | translate
-            }}</span>
-          }
-        }
-      </div>
-
       <!-- Row Name Input -->
       <div class="flex flex-col gap-1">
         <label for="row-name-input" class="text-xs font-semibold text-color">
@@ -303,6 +293,7 @@
         </label>
         <input
           id="row-name-input"
+          name="rowName"
           pInputText
           type="text"
           class="w-full"
@@ -328,7 +319,7 @@
           data-testid="row-validation-error"
         >
           @for (err of validation()?.errors; track err) {
-            <div>{{ err | translate }}</div>
+            <div>{{ err | formatGeometryError }}</div>
           }
         </div>
       }
@@ -372,7 +363,7 @@
       </div>
 
       <!-- Finish Drawing Seam Button -->
-      @if (isCreateMode()) {
+      @if (isCreateMode() && canonicalVertices().length === 0) {
         <button
           pButton
           type="button"
@@ -387,38 +378,18 @@
         </button>
       }
 
-      <!-- Manual Coordinate Input for Extreme Latitudes / Direct Edit -->
-      <div
-        class="flex flex-col gap-2 p-2 bg-surface-50 dark:bg-surface-800 rounded border border-surface text-xs mt-1"
-        data-testid="row-manual-coordinates-panel"
-      >
-        <div class="flex items-center justify-between">
-          <span class="font-semibold text-color">{{ 'Manual Coordinate Entry' | translate }}</span>
-          @if (selectedVertexIndex() !== null) {
-            <span class="text-muted-color">Vertex #{{ selectedVertexIndex()! + 1 }}</span>
-          } @else {
-            <span class="text-muted-color">{{ 'New Vertex' | translate }}</span>
-          }
-        </div>
-
-        <!-- Vertex Selector Chips -->
-        <div class="flex flex-col gap-1">
-          <span class="text-xs font-medium text-muted-color"
-            >{{ 'Select Vertex to Inspect/Edit' | translate }}:</span
+      @if (canonicalVertices().length > 0) {
+        <section
+          class="flex flex-col gap-2 p-2 bg-surface-50 dark:bg-surface-800 rounded border border-surface text-xs mt-1"
+          data-testid="row-vertex-panel"
+        >
+          <span class="font-semibold text-color">{{ 'Vertices' | translate }}</span>
+          <div
+            class="flex flex-wrap gap-1"
+            role="group"
+            [attr.aria-label]="'Vertices' | translate"
+            data-testid="row-vertex-chips"
           >
-          <div class="flex flex-wrap gap-1" data-testid="row-vertex-chips">
-            <button
-              pButton
-              type="button"
-              size="small"
-              [severity]="selectedVertexIndex() === null ? 'primary' : 'secondary'"
-              [outlined]="selectedVertexIndex() !== null"
-              (click)="onSelectVertex(null)"
-              class="flex items-center justify-center"
-              data-testid="row-select-vertex-new-btn"
-            >
-              <span>+ {{ 'New Vertex' | translate }}</span>
-            </button>
             @for (v of canonicalVertices(); track v.id; let idx = $index) {
               <button
                 pButton
@@ -427,6 +398,8 @@
                 [severity]="selectedVertexIndex() === idx ? 'primary' : 'secondary'"
                 [outlined]="selectedVertexIndex() !== idx"
                 (click)="onSelectVertex(idx)"
+                [attr.aria-pressed]="selectedVertexIndex() === idx"
+                [attr.aria-label]="'Select vertex #{{index}}' | translate: { index: idx + 1 }"
                 class="flex items-center justify-center"
                 [attr.data-testid]="'row-select-vertex-' + idx + '-btn'"
               >
@@ -434,72 +407,25 @@
               </button>
             }
           </div>
-        </div>
-        <div class="grid grid-cols-2 gap-2">
-          <div class="flex flex-col gap-1">
-            <label for="manual-lon-input" class="text-muted-color">{{
-              'Longitude' | translate
-            }}</label>
-            <input
-              id="manual-lon-input"
-              pInputText
-              type="number"
-              step="0.000001"
-              class="p-inputtext-sm w-full"
-              placeholder="106.123456"
-              [ngModel]="manualLon()"
-              (ngModelChange)="manualLon.set($event)"
-              data-testid="row-manual-lon-input"
-            />
-          </div>
-          <div class="flex flex-col gap-1">
-            <label for="manual-lat-input" class="text-muted-color">{{
-              'Latitude' | translate
-            }}</label>
-            <input
-              id="manual-lat-input"
-              pInputText
-              type="number"
-              step="0.000001"
-              class="p-inputtext-sm w-full"
-              placeholder="10.123456"
-              [ngModel]="manualLat()"
-              (ngModelChange)="manualLat.set($event)"
-              data-testid="row-manual-lat-input"
-            />
-          </div>
-        </div>
-        <div class="flex items-center justify-end gap-2 mt-1">
           @if (selectedVertexIndex() !== null && canonicalVertices().length > 2) {
-            <button
-              pButton
-              type="button"
-              severity="danger"
-              [text]="true"
-              size="small"
-              icon="pi pi-trash"
-              (click)="onDeleteSelectedVertex()"
-              class="flex items-center justify-center gap-1.5"
-              data-testid="row-delete-vertex-btn"
-            >
-              <span>{{ 'Delete Vertex' | translate }}</span>
-            </button>
+            <div class="flex justify-end">
+              <button
+                pButton
+                type="button"
+                severity="danger"
+                [text]="true"
+                size="small"
+                icon="pi pi-trash"
+                (click)="onDeleteSelectedVertex()"
+                class="flex items-center justify-center gap-1.5"
+                data-testid="row-delete-vertex-btn"
+              >
+                <span>{{ 'Delete Vertex' | translate }}</span>
+              </button>
+            </div>
           }
-          <button
-            pButton
-            type="button"
-            severity="secondary"
-            size="small"
-            icon="pi pi-map-pin"
-            [disabled]="manualLon() === null || manualLat() === null"
-            (click)="onApplyManualCoordinate()"
-            class="flex items-center justify-center gap-1.5"
-            data-testid="row-apply-coordinate-btn"
-          >
-            <span>{{ 'Apply Coordinate' | translate }}</span>
-          </button>
-        </div>
-      </div>
+        </section>
+      }
 
       <!-- Far Plant Positions Warning (during edit) -->
       @if (hasFarPositions()) {
@@ -573,6 +499,7 @@
         pButton
         type="button"
         severity="secondary"
+        size="small"
         icon="pi pi-times"
         [label]="'Cancel' | translate"
         [attr.aria-label]="'Cancel' | translate"
@@ -585,6 +512,7 @@
         pButton
         type="button"
         severity="primary"
+        size="small"
         icon="pi pi-check"
         [label]="'Save Row' | translate"
         [attr.aria-label]="'Save Row' | translate"
@@ -599,12 +527,13 @@
         pButton
         type="button"
         severity="secondary"
+        size="small"
         icon="pi pi-map-marker"
         [label]="'Manage Plant Positions' | translate"
         [attr.aria-label]="'Manage Plant Positions' | translate"
         [disabled]="isSaveLocked() || isAdmissionLocked()"
         (click)="onManagePositions()"
-        class="shrink-0 whitespace-nowrap"
+        class="!px-2 !text-xs shrink-0 whitespace-nowrap"
         data-testid="row-manage-positions-btn"
       ></button>
       <button
@@ -612,25 +541,27 @@
         type="button"
         severity="danger"
         [text]="true"
+        size="small"
         icon="pi pi-trash"
         [label]="'Delete Row' | translate"
         [attr.aria-label]="'Delete Row' | translate"
         [disabled]="isSaveLocked() || isDeleting() || isAdmissionLocked()"
         [loading]="isDeleting()"
         (click)="onDelete()"
-        class="shrink-0 whitespace-nowrap"
+        class="!px-2 !text-xs shrink-0 whitespace-nowrap"
         data-testid="row-delete-btn"
       ></button>
       <button
         pButton
         type="button"
         severity="primary"
+        size="small"
         icon="pi pi-pencil"
         [label]="'Edit Row' | translate"
         [attr.aria-label]="'Edit Row' | translate"
         [disabled]="isSaveLocked() || isAdmissionLocked()"
         (click)="onStartEdit()"
-        class="shrink-0 whitespace-nowrap"
+        class="!px-2 !text-xs shrink-0 whitespace-nowrap"
         data-testid="row-edit-btn"
       ></button>
     } @else {
@@ -638,6 +569,7 @@
         pButton
         type="button"
         severity="primary"
+        size="small"
         icon="pi pi-plus"
         [label]="'Create Row' | translate"
         [attr.aria-label]="'Create Row' | translate"
@@ -648,6 +580,22 @@
         class="shrink-0 whitespace-nowrap"
         data-testid="row-start-create-btn"
       ></button>
+      @if (selectedZoneId() && selectedZoneHasNoRows()) {
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          size="small"
+          icon="pi pi-th-large"
+          [outlined]="true"
+          [label]="'Auto Layout' | translate"
+          [attr.aria-label]="'Auto Layout' | translate"
+          [disabled]="isSaveLocked() || isAdmissionLocked()"
+          (click)="onAutoLayout()"
+          class="shrink-0 whitespace-nowrap"
+          data-testid="row-auto-layout-btn"
+        ></button>
+      }
     }
   </ng-template>
 </div>

@@ -1,0 +1,188 @@
+<button
+  pButton
+  type="button"
+  icon="pi pi-map"
+  [outlined]="true"
+  [severity]="selectedZoneId() ? 'primary' : 'secondary'"
+  [disabled]="disabled()"
+  [attr.data-testid]="triggerTestId()"
+  [attr.aria-label]="'Pick zone on map' | translate"
+  [pTooltip]="'Pick zone on map' | translate"
+  tooltipPosition="top"
+  class="shrink-0 h-full px-3"
+  (click)="openDialog()"
+></button>
+
+<p-dialog
+  [visible]="dialogVisible()"
+  (visibleChange)="onVisibleChange($event)"
+  [modal]="true"
+  appendTo="body"
+  [draggable]="false"
+  [resizable]="false"
+  [dismissableMask]="true"
+  [style]="{ width: 'min(94vw, 52rem)' }"
+  (onShow)="onDialogShown()"
+  (onHide)="onDialogHidden()"
+>
+  <ng-template #header>
+    <div class="flex flex-col gap-0.5 pr-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <i class="pi pi-map text-primary" aria-hidden="true"></i>
+        <span class="font-semibold text-base text-surface-900 dark:text-surface-0">
+          {{ 'Pick zone on map' | translate }}
+        </span>
+        @if (snapshot()?.orchardName; as orchardName) {
+          <p-tag [value]="orchardName" severity="secondary" />
+        }
+      </div>
+      <p class="text-xs text-surface-600 dark:text-surface-400 m-0">
+        {{ 'Click directly on a zone polygon on the map to select it.' | translate }}
+      </p>
+    </div>
+  </ng-template>
+
+  @if (loading()) {
+    <div
+      class="flex flex-col items-center justify-center gap-3 py-16 text-surface-600 dark:text-surface-300"
+    >
+      <i class="pi pi-spin pi-spinner text-2xl text-primary" aria-hidden="true"></i>
+      <span class="text-sm">{{ 'Loading orchard map...' | translate }}</span>
+    </div>
+  } @else if (errorKey(); as errKey) {
+    <div class="flex flex-col gap-3 py-4">
+      <p-message severity="error">
+        {{ errKey | translate }}
+      </p-message>
+      <div class="flex justify-end">
+        <p-button
+          type="button"
+          icon="pi pi-refresh"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Try again' | translate"
+          (onClick)="reloadMap()"
+        />
+      </div>
+    </div>
+  } @else {
+    <div class="flex flex-col gap-3">
+      @if (hasAnyPolygon()) {
+        @if (selectedZoneLabel() || allowClear()) {
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              @if (selectedZoneLabel(); as activeName) {
+                <span class="text-muted-color">{{ 'Selected zone' | translate }}:</span>
+                <p-tag [value]="activeName" severity="warn" />
+              }
+            </div>
+            @if (allowClear()) {
+              <button
+                pButton
+                type="button"
+                size="small"
+                severity="secondary"
+                [outlined]="true"
+                data-testid="zone-map-clear-btn"
+                (click)="selectZone(null)"
+              >
+                {{ clearLabelKey() | translate }}
+              </button>
+            }
+          </div>
+        }
+
+        <app-map-viewport-chrome
+          heightClass="h-80 sm:h-96"
+          [isSatelliteAvailable]="isSatelliteActive()"
+          [isTilesEnabled]="isTilesEnabled()"
+          [attribution]="satelliteAttribution()"
+          attributionTestId="zone-map-attribution"
+          (zoomIn)="zoomIn()"
+          (zoomOut)="zoomOut()"
+          (fitExtent)="fitToExtent()"
+          (toggleTiles)="toggleTiles()"
+          (viewportMouseLeave)="onMapPointerLeave()"
+        >
+          <div
+            map-canvas
+            #mapViewport
+            data-testid="zone-map-picker-canvas"
+            class="h-full w-full"
+          ></div>
+
+          <ng-container map-legend>
+            <span class="inline-flex items-center gap-1.5">
+              <span
+                class="w-3.5 h-2.5 rounded-xs border-2 border-[#10b981] bg-[#10b981]/12 shrink-0"
+                aria-hidden="true"
+              ></span>
+              {{ 'Orchard Boundary' | translate }}
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span
+                class="w-3.5 h-2.5 rounded-xs border-2 border-[#0ea5e9] bg-[#0ea5e9]/15 shrink-0"
+                aria-hidden="true"
+              ></span>
+              {{ 'Zone' | translate }}
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span
+                class="w-3.5 h-2.5 rounded-xs border-2 border-[#f59e0b] bg-[#f59e0b]/25 shrink-0"
+                aria-hidden="true"
+              ></span>
+              {{ 'Selected zone' | translate }}
+            </span>
+          </ng-container>
+
+          <div
+            map-overlay
+            #zoneTooltipAnchor
+            class="zone-map-hover-tooltip-anchor absolute w-px h-px pointer-events-none"
+            [style.left.px]="hoveredZonePixel()?.[0] ?? 0"
+            [style.top.px]="hoveredZonePixel()?.[1] ?? 0"
+            [pTooltip]="hoveredZoneTooltipText()"
+            tooltipPosition="top"
+            [positionTop]="-6"
+            tooltipStyleClass="!pointer-events-none"
+            appendTo="body"
+            [showDelay]="0"
+            [hideDelay]="0"
+            aria-hidden="true"
+            data-testid="zone-map-hover-tooltip-anchor"
+          ></div>
+        </app-map-viewport-chrome>
+      } @else {
+        <p-message severity="info">
+          {{ 'No zone polygons have been drawn on the orchard map yet.' | translate }}
+        </p-message>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            size="small"
+            (click)="openOrchardMapWorkspace()"
+          >
+            <i class="pi pi-map mr-2" aria-hidden="true"></i>
+            {{ 'Orchard Map Workspace' | translate }}
+          </button>
+          @if (allowClear()) {
+            <button
+              pButton
+              type="button"
+              size="small"
+              severity="secondary"
+              [outlined]="true"
+              data-testid="zone-map-clear-btn"
+              (click)="selectZone(null)"
+            >
+              {{ clearLabelKey() | translate }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
+</p-dialog>

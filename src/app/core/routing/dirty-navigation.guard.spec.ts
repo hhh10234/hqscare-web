@@ -1,3 +1,4 @@
+import { AuthService } from '@core/auth/auth.service';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, Router, RouterStateSnapshot } from '@angular/router';
 import { dirtyNavigationGuard, HasUnsavedChanges } from './dirty-navigation.guard';
@@ -6,7 +7,9 @@ describe('dirtyNavigationGuard', () => {
   let router: Router;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({
+      providers: [{ provide: AuthService, useValue: { sessionState: () => 'authenticated' } }],
+    });
     router = TestBed.inject(Router);
     vi.restoreAllMocks();
   });

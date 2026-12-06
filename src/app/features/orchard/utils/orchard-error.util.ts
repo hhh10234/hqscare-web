@@ -54,6 +54,8 @@ export const ORCHARD_VALIDATION_ERROR_MESSAGES: Readonly<Record<string, string>>
     'This zone code already exists in the orchard. Please choose a different code.',
   'ZoneCode.MustBeUnique':
     'This zone code already exists in the orchard. Please choose a different code.',
+  'Zone.NameAlreadyExists': 'This name is already in use.',
+  Zone_NameAlreadyExists: 'This name is already in use.',
   'Zone.ZoneName.Required': 'Zone name is required.',
   Zone_ZoneName_Required: 'Zone name is required.',
   'Zone.ZoneName.TooLong': 'Zone name must not exceed 100 characters.',
@@ -113,6 +115,8 @@ export const ORCHARD_VALIDATION_ERROR_MESSAGES: Readonly<Record<string, string>>
     'This row code already exists in the zone. Please choose a different code.',
   'RowCode.MustBeUnique':
     'This row code already exists in the zone. Please choose a different code.',
+  'PlantingRow.NameAlreadyExists': 'This name is already in use.',
+  PlantingRow_NameAlreadyExists: 'This name is already in use.',
   'PlantingRow.RowName.Required': 'Row name is required.',
   PlantingRow_RowName_Required: 'Row name is required.',
   'RowName.Required': 'Row name is required.',
@@ -975,7 +979,125 @@ export const ORCHARD_VALIDATION_ERROR_MESSAGES: Readonly<Record<string, string>>
   PlantPosition_RowVersion_Required: 'Plant position version token is required.',
   'PlantPosition.ZoneId.Required': 'Zone is required.',
   PlantPosition_ZoneId_Required: 'Zone is required.',
+  [API_ERROR_CODES.PlantPosition_CannotDeleteWithActivePlant]:
+    'Cannot delete a plant position that currently has an active plant.',
+  [API_ERROR_CODES.PlantPosition_CannotClearRowWithActivePlants]:
+    'Cannot clear positions from a planting row that still has active plants.',
+  [API_ERROR_CODES.MemberOrchard_BoundaryRequiredForRelocation]:
+    'Configure an orchard boundary first before relocating the orchard.',
+  [API_ERROR_CODES.Orchard_BoundaryRowVersion_Required]:
+    'Orchard boundary version token is required. Reload and try again.',
+  [API_ERROR_CODES.Orchard_BoundaryRowVersion_InvalidFormat]:
+    'Orchard boundary version token format is invalid. Reload and try again.',
+  [API_ERROR_CODES.Orchard_TargetCenter_Required]: 'Target center coordinates are required.',
+  [API_ERROR_CODES.Orchard_TargetCenter_InvalidFormat]:
+    'Target center coordinates format is invalid.',
+  [API_ERROR_CODES.Orchard_TargetCenter_LongitudeOutOfRange]:
+    'Target center longitude must be between -180 and 180.',
+  [API_ERROR_CODES.Orchard_TargetCenter_LatitudeOutOfRange]:
+    'Target center latitude must be between -90 and 90.',
+  [API_ERROR_CODES.Zone_AlreadyHasPlantingRows]:
+    'This zone already contains planting rows. Clear or use a zone without existing rows.',
+  [API_ERROR_CODES.Zone_InsufficientAreaForAutoLayout]:
+    'The zone polygon is too small for the requested boundary margin and layout spacing.',
+  [API_ERROR_CODES.Zone_VersionLayoutIncompatibleWithCurrentPolygon]:
+    'The layout from the selected version does not fit cleanly inside the current zone polygon.',
+  [API_ERROR_CODES.Zone_MapReadLimitExceeded]:
+    'The orchard zone data exceeds the map display limit.',
+  [API_ERROR_CODES.PlantingRow_DirectionMode_Required]: 'Row direction mode is required.',
+  [API_ERROR_CODES.PlantingRow_DirectionMode_InvalidValue]: 'Select a valid row direction mode.',
+  [API_ERROR_CODES.PlantingRow_ReferenceEdgeIndex_Required]:
+    'Select a zone reference edge for the row direction.',
+  [API_ERROR_CODES.PlantingRow_ReferenceEdgeIndex_OutOfRange]:
+    'Selected zone reference edge index is out of range.',
+  [API_ERROR_CODES.PlantingRow_BearingDegrees_Required]:
+    'Custom compass bearing angle is required.',
+  [API_ERROR_CODES.PlantingRow_BearingDegrees_OutOfRange]:
+    'Compass bearing must be at least 0 and less than 360 degrees.',
+  [API_ERROR_CODES.PlantingRow_RowSizingMode_Required]: 'Row sizing mode is required.',
+  [API_ERROR_CODES.PlantingRow_RowSizingMode_InvalidValue]: 'Select a valid row sizing mode.',
+  [API_ERROR_CODES.PlantingRow_RowCount_Required]: 'Target row count is required.',
+  [API_ERROR_CODES.PlantingRow_RowCount_OutOfRange]: 'Row count must be between 1 and 500.',
+  [API_ERROR_CODES.PlantingRow_RowSpacingMeters_Required]: 'Row spacing in meters is required.',
+  [API_ERROR_CODES.PlantingRow_RowSpacingMeters_OutOfRange]:
+    'Row spacing must be greater than 0 and at most 1000 meters.',
+  [API_ERROR_CODES.PlantingRow_PositionSizingMode_Required]: 'Position sizing mode is required.',
+  [API_ERROR_CODES.PlantingRow_PositionSizingMode_InvalidValue]:
+    'Select a valid position sizing mode.',
+  [API_ERROR_CODES.PlantingRow_PositionsPerRow_Required]: 'Positions per row is required.',
+  [API_ERROR_CODES.PlantingRow_PositionsPerRow_OutOfRange]:
+    'Positions per row must be between 1 and 500.',
+  [API_ERROR_CODES.PlantingRow_PlantSpacingMeters_Required]: 'Plant spacing in meters is required.',
+  [API_ERROR_CODES.PlantingRow_PlantSpacingMeters_OutOfRange]:
+    'Plant spacing must be greater than 0 and at most 1000 meters.',
+  [API_ERROR_CODES.PlantingRow_BoundaryMarginMeters_OutOfRange]:
+    'Boundary margin must be between 0 and 100 meters.',
+  [API_ERROR_CODES.PlantingRow_RowNamePrefix_TooLong]:
+    'Row name prefix must not exceed 50 characters.',
+  [API_ERROR_CODES.PlantingRow_RowNamePrefix_InvalidUnicode]:
+    'Row name prefix contains unsupported characters.',
+  [API_ERROR_CODES.PlantingRow_ZoneRowVersion_Required]:
+    'Zone version token is required. Reload the zone and try again.',
+  [API_ERROR_CODES.PlantingRow_ZoneRowVersion_InvalidFormat]:
+    'Zone version token format is invalid. Reload the zone and try again.',
+  [API_ERROR_CODES.OrchardLayoutVersion_NotFound]: 'The orchard layout version was not found.',
+  [API_ERROR_CODES.OrchardLayoutVersion_CannotDeleteSystemVersion]:
+    'System-generated layout versions cannot be deleted.',
+  [API_ERROR_CODES.OrchardLayoutVersion_MaxManualVersionsExceeded]:
+    'Maximum manual layout versions reached. Delete an older manual version before creating a new one.',
+  [API_ERROR_CODES.OrchardLayoutVersion_SourceZoneNotFoundInVersion]:
+    'The selected source zone was not found in this layout version.',
+  [API_ERROR_CODES.OrchardLayoutVersion_VersionId_Required]:
+    'Layout version selection is required.',
+  [API_ERROR_CODES.OrchardLayoutVersion_VersionName_Required]: 'Version name is required.',
+  [API_ERROR_CODES.OrchardLayoutVersion_VersionName_TooLong]:
+    'Version name must not exceed 150 characters.',
+  [API_ERROR_CODES.OrchardLayoutVersion_VersionName_InvalidUnicode]:
+    'Version name contains unsupported characters.',
+  [API_ERROR_CODES.OrchardLayoutVersion_Notes_TooLong]:
+    'Version notes must not exceed 1000 characters.',
+  [API_ERROR_CODES.OrchardLayoutVersion_CropSeasonId_InvalidValue]:
+    'Crop season identifier is invalid.',
+  [API_ERROR_CODES.OrchardLayoutVersion_SourceType_InvalidValue]:
+    'Version source type filter is invalid.',
+  [API_ERROR_CODES.OrchardLayoutVersion_SourceZoneId_Required]:
+    'Source zone selection is required.',
+  'Contract.NotImplemented': 'This feature is awaiting backend core processing completion.',
 };
+
+const INVALID_GEOMETRY_KEY = 'Invalid geometry';
+const GEOMETRY_FIELD_PATH =
+  /(?:^|[./])(?:boundary|coordinates?|geojson|geometry|lat|latitude|lng|lon|longitude|positionCoordinates|rowLineGeometry|zonePolygon)(?=$|[.[/])/i;
+const DECIMAL_COORDINATE_PAIR = /(?:\d*\.\d+\s*[,;]\s*[+-]?(?:\d|\.\d)|\d+\s*[,;]\s*[+-]?\d*\.\d+)/;
+const INTEGER_VERTEX_COORDINATE_PAIR =
+  /\bvertex\s+(?:at\s+|(?=[[(]))[[(]?\s*[+-]?\d+\s*[,;]\s*[+-]?\d+(?=$|[\s)\],.;:!?])/i;
+const COORDINATE_VALUE =
+  /\b(?:coordinates?|lat(?:itude)?|lng|lon(?:gitude)?)\b["']?(?:\s*[:=]\s*[\s[("']*|\s+(?:value\s+)?)[+-]?(?:\d|\.\d)/i;
+const WKT_COORDINATES =
+  /\b(?:POINT|LINESTRING|POLYGON|MULTIPOINT|MULTILINESTRING|MULTIPOLYGON)\s*(?:ZM?\s*|M\s*)?\(\s*\(*\s*[+-]?(?:\d|\.\d)/i;
+
+/**
+ * Replaces legacy API text that can contain coordinates with a translatable geometry error.
+ * @param text - Legacy message or problem detail.
+ * @param field - Optional field path that identifies geometry even for a single value.
+ * @returns {string | null | undefined} Safe error text, preserving absent and unrelated values.
+ */
+function sanitizeGeometryErrorText(
+  text: string | null | undefined,
+  field?: string,
+): string | null | undefined {
+  if (
+    typeof text === 'string' &&
+    ((GEOMETRY_FIELD_PATH.test(field?.trim() ?? '') && /\d/.test(text)) ||
+      DECIMAL_COORDINATE_PAIR.test(text) ||
+      INTEGER_VERTEX_COORDINATE_PAIR.test(text) ||
+      COORDINATE_VALUE.test(text) ||
+      WKT_COORDINATES.test(text))
+  ) {
+    return INVALID_GEOMETRY_KEY;
+  }
+  return text;
+}
 
 /**
  * Resolves user-facing localized translation key or message for a validation error entry using error code precedence.
@@ -1011,9 +1133,9 @@ export function resolveValidationErrorText(item: {
     return genericFallback;
   }
 
-  // 4. Legacy message-only error (code is absent or empty): return message if present, else fallback
-  if (item.message && typeof item.message === 'string' && item.message.trim().length > 0) {
-    return item.message.trim();
+  // 4. Legacy message-only errors are forwarded after checking for coordinate values.
+  if (typeof item.message === 'string' && item.message.trim().length > 0) {
+    return sanitizeGeometryErrorText(item.message.trim(), item.field) ?? genericFallback;
   }
 
   return genericFallback;
@@ -1094,10 +1216,10 @@ export function normalizeValidationErrors(
     fieldErrors[normalizedField].push(errorText);
 
     // Form controls that have dedicated inputs on the form:
-    // 'zoneCode', 'zoneName', 'rowCode', 'rowName' have text inputs on the dialog/panel forms.
+    // Zone and row names have text inputs on the dialog and panel forms.
     // 'boundary', 'coordinates', 'zonePolygon', 'rowLineGeometry', 'orchardId', 'zoneId', 'rowVersion' do not have text input controls.
     // They must appear on the form banner.
-    const controlsWithInputs = ['zoneCode', 'zoneName', 'rowCode', 'rowName'];
+    const controlsWithInputs = ['zoneName', 'rowName'];
     if (!controlsWithInputs.includes(normalizedField)) {
       unmappedErrors.push(`${rawField}: ${errorText}`);
     }
@@ -1199,7 +1321,7 @@ export function parseOrchardError(err: unknown): ParsedOrchardError {
       status: err.status,
       errorCode: problem?.errorCode,
       traceId: problem?.traceId,
-      detail: problem?.detail,
+      detail: sanitizeGeometryErrorText(problem?.detail),
       validationErrors: vErrors,
       fieldErrors: normalized.fieldErrors,
       unmappedErrors: normalized.unmappedErrors,
@@ -1213,7 +1335,7 @@ export function parseOrchardError(err: unknown): ParsedOrchardError {
       status: err.status,
       errorCode: err.errorCode || err.problem?.errorCode,
       traceId: err.traceId || err.problem?.traceId,
-      detail: err.problem?.detail,
+      detail: sanitizeGeometryErrorText(err.problem?.detail),
       validationErrors: vErrors,
       fieldErrors: normalized.fieldErrors,
       unmappedErrors: normalized.unmappedErrors,
@@ -1227,7 +1349,7 @@ export function parseOrchardError(err: unknown): ParsedOrchardError {
       status: 400,
       errorCode: err.errorCode,
       traceId: err.traceId,
-      detail: err.detail,
+      detail: sanitizeGeometryErrorText(err.detail),
       validationErrors: vErrors,
       fieldErrors: normalized.fieldErrors,
       unmappedErrors: normalized.unmappedErrors,
@@ -1241,7 +1363,7 @@ export function parseOrchardError(err: unknown): ParsedOrchardError {
       status: err.status ?? 400,
       errorCode: err.errorCode,
       traceId: err.traceId,
-      detail: err.detail,
+      detail: sanitizeGeometryErrorText(err.detail),
       validationErrors: vErrors,
       fieldErrors: normalized.fieldErrors,
       unmappedErrors: normalized.unmappedErrors,
@@ -1250,7 +1372,7 @@ export function parseOrchardError(err: unknown): ParsedOrchardError {
 
   return {
     status: 0,
-    detail: err instanceof Error ? err.message : String(err),
+    detail: sanitizeGeometryErrorText(err instanceof Error ? err.message : String(err)),
   };
 }
 
@@ -1377,4 +1499,29 @@ export function formatOrchardToastError(
   }
 
   return { summary, detail };
+}
+
+/**
+ * Resolves a stored coordinator/service `saveError` value (raw backend errorCode or already-normalized translation key)
+ * to a human-readable i18n translation key without leaking raw wire error codes.
+ *
+ * @param {string | null | undefined} raw - Raw saveError signal value from service/coordinator.
+ * @returns {string | null} Resolved English translation key, or null when absent.
+ */
+export function resolveOrchardSaveErrorKey(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== 'string') {
+    return null;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const backendKey = getBackendErrorMessageKey(trimmed);
+  if (backendKey) {
+    return backendKey;
+  }
+  if (Object.prototype.hasOwnProperty.call(ORCHARD_VALIDATION_ERROR_MESSAGES, trimmed)) {
+    return ORCHARD_VALIDATION_ERROR_MESSAGES[trimmed];
+  }
+  return trimmed;
 }

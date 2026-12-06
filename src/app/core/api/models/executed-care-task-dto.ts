@@ -13,7 +13,6 @@ export interface ExecutedCareTaskDto {
   executionMethod: CareTaskExecutionMethod;
   plantId: (string | null);
   plantPositionCode: (number | null);
-  rowCode: (string | null);
   rowId: (string | null);
   rowName: (string | null);
   status: CareTaskStatus;
@@ -24,7 +23,6 @@ export interface ExecutedCareTaskDto {
   totalLaborCost: (number | null);
   verifiedAt: (string | null);
   workerCount: number;
-  zoneCode: string;
   zoneId: string;
   zoneName: string;
 }

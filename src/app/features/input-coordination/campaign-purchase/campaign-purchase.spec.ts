@@ -1,3 +1,4 @@
+import { CoordinationDocumentsService } from '../services/coordination-documents.service';
 import { registerLocaleData } from '@angular/common';
 import viLocale from '@angular/common/locales/vi';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
@@ -45,6 +46,9 @@ const snapshot: PurchaseSnapshot = {
   campaign: {
     id,
     campaignName: 'Round',
+    campaignCode: 'IC-' + 'A'.repeat(32),
+    registrationStartDate: null,
+    expectedDeliveryDate: null,
     mode: 'DemandCollection',
     storedStatus: 'Open',
     effectiveStatus: 'RegistrationClosed',
@@ -125,8 +129,20 @@ describe('CampaignPurchase reviewed command lifecycle', () => {
     confirmPurchase: vi.fn<CooperativeCoordinationService['confirmPurchase']>(),
     demands: vi.fn<CooperativeCoordinationService['demands']>(),
   };
+  const documents = { list: vi.fn<CoordinationDocumentsService['list']>() };
   beforeEach(() => {
     vi.resetAllMocks();
+    documents.list.mockResolvedValue({
+      items: [],
+      metadata: {
+        pageNumber: 1,
+        pageSize: 25,
+        totalCount: 0,
+        totalPages: 0,
+        hasPreviousPage: false,
+        hasNextPage: false,
+      },
+    });
     epoch.set(1);
     role.set('CooperativeRepresentative');
     params.next(convertToParamMap({ id }));
@@ -147,6 +163,7 @@ describe('CampaignPurchase reviewed command lifecycle', () => {
       imports: [Harness],
       providers: [
         provideRouter([]),
+        { provide: CoordinationDocumentsService, useValue: documents },
         provideTranslateService(),
         {
           provide: ActivatedRoute,
@@ -208,6 +225,17 @@ describe('CampaignPurchase reviewed command lifecycle', () => {
     v.form.controls.items.at(0).controls.unitPrice.setValue('1,25');
     expect(v.review()).toBeNull();
     v.close();
+  });
+  it('keeps the item delivery date independent from the campaign delivery date', async () => {
+    service.loadPurchaseSnapshot.mockResolvedValue({
+      ...snapshot,
+      campaign: { ...snapshot.campaign, expectedDeliveryDate: '2026-12-25' },
+    });
+    const page = await mount();
+    fill(page);
+    await page.t.prepare();
+    expect(page.t.review()?.items?.[0]?.expectedDeliveryDate).toBe('2026-01-02');
+    expect(page.t.snapshot()?.campaign.expectedDeliveryDate).toBe('2026-12-25');
   });
   it('submits once and reloads server allocations after empty 200', async () => {
     const p = await mount();
@@ -391,6 +419,8 @@ describe('CampaignPurchase reviewed command lifecycle', () => {
     const fixture = TestBed.createComponent(CampaignPurchase);
     await fixture.whenStable();
     const element: HTMLElement = fixture.nativeElement;
+    expect(element.textContent).not.toContain('Server business date');
+    expect(element.textContent).not.toContain('Reviewed version');
     expect(element.textContent).toContain('Confirm purchase');
     const link = element.querySelector('a');
     expect(link?.getAttribute('href')).toBe(
@@ -441,5 +471,18 @@ describe('CampaignPurchase reviewed command lifecycle', () => {
     await p.t.refresh();
     expect(p.t.state()).toBe('saved-awaiting-refresh');
     expect(service.confirmPurchase).toHaveBeenCalledTimes(1);
+  });
+  it('opens the document panel only after a Purchased snapshot and keeps the purchase when document loading fails', async () => {
+    service.loadPurchaseSnapshot.mockResolvedValue(purchased);
+    documents.list.mockRejectedValue(new HttpErrorResponse({ status: 500 }));
+    const fixture = TestBed.createComponent(CampaignPurchase);
+    await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(element.textContent).not.toContain('Server business date');
+    expect(element.textContent).not.toContain('Reviewed version');
+    expect(element.querySelector('app-coordination-documents')).not.toBeNull();
+    expect(element.textContent).toContain('Supporting documents');
+    expect(service.confirmPurchase).not.toHaveBeenCalled();
+    expect(documents.list).toHaveBeenCalledWith('InputCampaign', id, 1, 25, expect.any(Function));
   });
 });

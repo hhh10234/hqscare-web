@@ -1,5 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import {
+  formatOrchardToastError,
   normalizeValidationErrors,
   parseOrchardError,
   resolveValidationErrorText,
@@ -23,18 +26,28 @@ describe('OrchardErrorUtil', () => {
       expect(res).toBe('Planting row line must be entirely within the zone polygon.');
     });
 
-    it('should resolve PlantingRow.RowCode.Required and underscore variant', () => {
-      expect(resolveValidationErrorText({ code: 'PlantingRow.RowCode.Required' })).toBe(
-        'Row code is required.',
+    it('should resolve PlantingRow.RowName.Required and underscore variant', () => {
+      expect(resolveValidationErrorText({ code: 'PlantingRow.RowName.Required' })).toBe(
+        'Row name is required.',
       );
-      expect(resolveValidationErrorText({ code: 'PlantingRow_RowCode_Required' })).toBe(
-        'Row code is required.',
+      expect(resolveValidationErrorText({ code: 'PlantingRow_RowName_Required' })).toBe(
+        'Row name is required.',
       );
     });
 
-    it('should resolve PlantingRow.RowCodeAlreadyExists', () => {
-      const res = resolveValidationErrorText({ code: 'PlantingRow.RowCodeAlreadyExists' });
-      expect(res).toBe('This row code already exists in the zone. Please choose a different code.');
+    it('should resolve Zone.NameAlreadyExists and PlantingRow.NameAlreadyExists', () => {
+      expect(resolveValidationErrorText({ code: 'Zone.NameAlreadyExists' })).toBe(
+        'This name is already in use.',
+      );
+      expect(resolveValidationErrorText({ code: 'Zone_NameAlreadyExists' })).toBe(
+        'This name is already in use.',
+      );
+      expect(resolveValidationErrorText({ code: 'PlantingRow.NameAlreadyExists' })).toBe(
+        'This name is already in use.',
+      );
+      expect(resolveValidationErrorText({ code: 'PlantingRow_NameAlreadyExists' })).toBe(
+        'This name is already in use.',
+      );
     });
 
     it('should resolve PlantingRow.CannotDeleteWithPositions and CannotDeleteWithHistory', () => {
@@ -211,13 +224,13 @@ describe('OrchardErrorUtil', () => {
   describe('normalizeValidationErrors', () => {
     it('should map field errors to camelCase control names and strip $. prefix', () => {
       const errors = [
-        { field: '$.rowCode', code: 'PlantingRow.RowCode.Required' },
-        { field: 'rowName', code: 'PlantingRow.RowName.TooLong' },
+        { field: '$.rowName', code: 'PlantingRow.RowName.Required' },
+        { field: 'zoneName', code: 'Zone.ZoneName.TooLong' },
       ];
       const normalized = normalizeValidationErrors(errors);
-      expect(normalized.fieldErrors['rowCode']).toContain('Row code is required.');
-      expect(normalized.fieldErrors['rowName']).toContain(
-        'Row name must not exceed 100 characters.',
+      expect(normalized.fieldErrors['rowName']).toContain('Row name is required.');
+      expect(normalized.fieldErrors['zoneName']).toContain(
+        'Zone name must not exceed 100 characters.',
       );
     });
 
@@ -232,6 +245,128 @@ describe('OrchardErrorUtil', () => {
     });
   });
 
+  describe('legacy geometry errors', () => {
+    let translate: TranslateService;
+
+    beforeEach(() => {
+      TestBed.configureTestingModule({ providers: [provideTranslateService()] });
+      translate = TestBed.inject(TranslateService);
+      translate.setTranslation('vi', {
+        'Invalid geometry': 'Hình học chưa hợp lệ',
+        'Boundary GeoJSON format is invalid.': 'Định dạng GeoJSON ranh giới không hợp lệ.',
+        ' (Trace ID: {{traceId}})': ' (Mã truy vết: {{traceId}})',
+        'Validation Error': 'Lỗi kiểm tra dữ liệu',
+      });
+      translate.use('vi');
+    });
+
+    it.each([
+      'Invalid vertex at 106.123456, -10.654321',
+      'Invalid vertex at 106, -10',
+      'Invalid vertex [106, -10]',
+      'Invalid vertex at -106, -10',
+      'Invalid vertex (-106, 10)',
+      'Invalid shape {"type":"Point","coordinates":[106,10]}',
+      'Invalid shape POINT (106.123456 -10.654321)',
+      'Invalid longitude 106.123456',
+    ])('uses translated geometry feedback for coordinate-bearing problem detail: %s', (detail) => {
+      const error = new HttpErrorResponse({
+        status: 400,
+        error: { status: 400, detail, traceId: 'trace-geo' },
+      });
+
+      expect(parseOrchardError(error).detail).toBe('Invalid geometry');
+      expect(formatOrchardToastError(error, translate)).toEqual({
+        summary: 'Lỗi kiểm tra dữ liệu',
+        detail: 'Hình học chưa hợp lệ (Mã truy vết: trace-geo)',
+      });
+    });
+
+    it('sanitizes a single geometry value in the legacy field map and toast', () => {
+      const error = new HttpErrorResponse({
+        status: 400,
+        error: {
+          status: 400,
+          traceId: 'trace-fields',
+          errors: {
+            '$.zonePolygon.coordinates[0][0]': ['Rejected value 106.123456'],
+            ZoneName: ['Name must be at least 3 characters.'],
+          },
+        },
+      });
+
+      const parsed = parseOrchardError(error);
+      expect(parsed.validationErrors?.[0].message).toBe('Invalid geometry');
+      expect(parsed.fieldErrors).toEqual({
+        zonePolygon: ['Invalid geometry'],
+        zoneName: ['Name must be at least 3 characters.'],
+      });
+      expect(formatOrchardToastError(error, translate)?.detail).toBe(
+        'zonePolygon.coordinates[0][0]: Hình học chưa hợp lệ (Mã truy vết: trace-fields)',
+      );
+    });
+
+    it('preserves a recognized validation code and its translation despite coordinate-bearing text', () => {
+      const error = new HttpErrorResponse({
+        status: 400,
+        error: {
+          status: 400,
+          errorCode: 'Common.ValidationFailed',
+          traceId: 'trace-code',
+          validationErrors: [
+            {
+              field: 'boundary',
+              code: 'MemberOrchard.Boundary.InvalidFormat',
+              message: 'Invalid vertex at -106, -10',
+            },
+          ],
+        },
+      });
+
+      const parsed = parseOrchardError(error);
+      expect(parsed.errorCode).toBe('Common.ValidationFailed');
+      expect(parsed.validationErrors?.[0].code).toBe('MemberOrchard.Boundary.InvalidFormat');
+      expect(parsed.fieldErrors?.['boundary']).toEqual(['Boundary GeoJSON format is invalid.']);
+      expect(formatOrchardToastError(error, translate)?.detail).toBe(
+        'boundary: Định dạng GeoJSON ranh giới không hợp lệ. (Mã truy vết: trace-code)',
+      );
+    });
+
+    it('sanitizes integer coordinates in legacy field errors and retains the indexed field path', () => {
+      const error = new HttpErrorResponse({
+        status: 400,
+        error: {
+          status: 400,
+          traceId: 'trace-vertex',
+          errors: { '$.vertices[2]': ['Invalid vertex [-106, -10]'] },
+        },
+      });
+
+      const parsed = parseOrchardError(error);
+      expect(parsed.validationErrors?.[0].message).toBe('Invalid geometry');
+      expect(parsed.unmappedErrors).toEqual(['vertices[2]: Invalid geometry']);
+      expect(formatOrchardToastError(error, translate)?.detail).toBe(
+        'vertices[2]: Hình học chưa hợp lệ (Mã truy vết: trace-vertex)',
+      );
+    });
+
+    it.each([
+      'The name must be unique.',
+      'The quantity must be between 2 and 10.',
+      'Allowed quantities are 2, 10; item index 3 is invalid.',
+      'Item [106, -10] is invalid.',
+      'Invalid vertex index 3.',
+    ])('preserves unrelated legacy detail: %s', (detail) => {
+      const error = new HttpErrorResponse({
+        status: 400,
+        error: { status: 400, detail },
+      });
+
+      expect(formatOrchardToastError(error, translate)?.detail).toBe(detail);
+      expect(resolveValidationErrorText({ field: 'Vertices[2]', message: detail })).toBe(detail);
+    });
+  });
+
   describe('parseOrchardError', () => {
     it('should parse RFC 9457 ProblemDetails with validation errors and traceId', () => {
       const httpError = new HttpErrorResponse({
@@ -242,7 +377,7 @@ describe('OrchardErrorUtil', () => {
           status: 400,
           errorCode: 'Common.ValidationFailed',
           traceId: 'trace-12345',
-          validationErrors: [{ field: 'rowCode', code: 'PlantingRow.RowCodeAlreadyExists' }],
+          validationErrors: [{ field: 'rowName', code: 'PlantingRow.NameAlreadyExists' }],
         },
       });
 
@@ -250,9 +385,7 @@ describe('OrchardErrorUtil', () => {
       expect(parsed.status).toBe(400);
       expect(parsed.errorCode).toBe('Common.ValidationFailed');
       expect(parsed.traceId).toBe('trace-12345');
-      expect(parsed.fieldErrors?.['rowCode']).toContain(
-        'This row code already exists in the zone. Please choose a different code.',
-      );
+      expect(parsed.fieldErrors?.['rowName']).toContain('This name is already in use.');
     });
   });
 });

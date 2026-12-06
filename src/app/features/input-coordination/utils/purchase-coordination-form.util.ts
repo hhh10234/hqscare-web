@@ -61,6 +61,7 @@ export function purchaseCommand(
  * @param reason - User explanation.
  * @param version - Reviewed campaign version, never a demand token.
  * @param locale - Decimal input locale fixed for this draft.
+ * @param reasonRequired - Whether the selected patch changes an allocation already recorded.
  * @returns {SetAllocationsInput | null} Exact patch or invalid marker.
  */
 export function allocationCommand(
@@ -68,11 +69,12 @@ export function allocationCommand(
   reason: string,
   version: string,
   locale: string,
+  reasonRequired = true,
 ): SetAllocationsInput | null {
   const trimmed = reason.trim();
   if (
     !version ||
-    !trimmed ||
+    (reasonRequired && !trimmed) ||
     trimmed.length > 500 ||
     rows.length < 1 ||
     rows.length > COORDINATION_COMMAND_LIMIT ||
@@ -85,5 +87,5 @@ export function allocationCommand(
     if (!number.ok) return null;
     allocations.push({ demandId: row.demandId, allocatedQuantity: number.value });
   }
-  return { expectedVersion: version, reason: trimmed, allocations };
+  return { expectedVersion: version, reason: trimmed || null, allocations };
 }

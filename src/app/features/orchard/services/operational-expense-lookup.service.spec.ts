@@ -13,7 +13,6 @@ import { OrchardContextData, OrchardContextService } from './orchard-context.ser
 
 const orchard: OrchardContextData = {
   orchardId: 'orchard-1',
-  orchardCode: 'OR1',
   orchardName: 'Test orchard',
   hasBoundary: true,
 };
@@ -51,7 +50,6 @@ function makeZone(overrides: Partial<ZoneDto> = {}): ZoneDto {
     id: 'zone-1',
     orchardId: 'orchard-1',
     rowVersion: 'V1',
-    zoneCode: 'Z01',
     zoneName: 'Zone A',
     ...overrides,
   };
@@ -130,11 +128,11 @@ describe('OperationalExpenseLookupService', () => {
       {
         id: 'zone-1',
         typeKey: null,
-        text: 'Z01 · Zone A',
+        text: 'Zone A',
         subtitle: null,
         statusKey: null,
         statusSeverity: null,
-        searchText: 'Z01 · Zone A',
+        searchText: 'Zone A',
       },
     ]);
 

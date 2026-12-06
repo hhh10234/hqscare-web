@@ -243,15 +243,15 @@ export function isStringOrNumberArray(val: unknown): val is readonly (string | n
 }
 
 /**
- * Normalizes an untrusted or raw sort object against active filter fields.
- * Ensures sortBy exists in current fields and sortType is either 'ASC' or 'DESC'.
+ * Normalizes an untrusted or raw sort object against the sortable fields.
+ * Ensures sortBy exists in the sortable fields and sortType is either 'ASC' or 'DESC'.
  *
- * @param fields - The list of currently active filter fields.
+ * @param sortableFields - Fields whose keys are valid sort targets.
  * @param rawSort - The raw sort object to normalize.
  * @returns A valid FilterSort object or null if invalid or missing.
  */
 export function normalizeFilterSort(
-  fields: readonly FilterField[],
+  sortableFields: readonly { readonly key: string }[],
   rawSort: unknown,
 ): FilterSort | null {
   if (!isRecord(rawSort)) {
@@ -264,7 +264,7 @@ export function normalizeFilterSort(
     return null;
   }
 
-  const fieldExists = fields.some((f) => f.key === sortBy);
+  const fieldExists = sortableFields.some((f) => f.key === sortBy);
   if (!fieldExists) {
     return null;
   }

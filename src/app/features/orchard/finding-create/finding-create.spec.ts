@@ -36,7 +36,7 @@ describe('FindingCreate', () => {
     const orchardId = signal<string | null>(orchardIdVal);
     const saving = signal(false);
     const zones = signal<LookupCollectionState<ZoneLookupOption>>({
-      options: [{ id: zoneId, code: 'Z01', name: 'Zone Alpha', label: 'Z01 · Zone Alpha' }],
+      options: [{ id: zoneId, name: 'Zone Alpha', label: 'Zone Alpha' }],
       loading: false,
       failed: false,
       truncated: false,
@@ -101,10 +101,8 @@ describe('FindingCreate', () => {
           location: { type: 'Point', coordinates: [106, 10] },
           positionCode: 12,
           positionId: 'pos-1',
-          rowCode: 'R01',
           rowId,
           rowName: 'Row 1',
-          zoneCode: 'Z01',
           zoneId,
           zoneName: 'Zone Alpha',
         },
@@ -117,7 +115,6 @@ describe('FindingCreate', () => {
         statusEffectiveDate: '2025-01-01',
         statusHistory: [],
         statusReason: null,
-        varietyCode: 'VAR1',
         varietyId: 'v-1',
         varietyName: 'Cat Chu',
       } satisfies PlantDetailDto,
@@ -160,7 +157,7 @@ describe('FindingCreate', () => {
             loadPlantingRows: vi.fn().mockResolvedValue({
               ok: true,
               value: {
-                options: [{ id: rowId, zoneId, code: 'R01', name: 'Row 1', label: 'R01 · Row 1' }],
+                options: [{ id: rowId, zoneId, name: 'Row 1', label: 'Row 1' }],
                 truncated: false,
               },
             } satisfies InspectionFindingResult<{
@@ -177,9 +174,9 @@ describe('FindingCreate', () => {
                     rowId,
                     positionCode: 12,
                     varietyName: 'Cat Chu',
-                    rowCode: 'R01',
-                    zoneCode: 'Z01',
-                    label: '#12 · Cat Chu (R01 / Z01)',
+                    rowName: 'Row 1',
+                    zoneName: 'Zone Alpha',
+                    label: '#12 · Cat Chu (Row 1 / Zone Alpha)',
                   },
                 ],
                 truncated: false,
@@ -276,5 +273,31 @@ describe('FindingCreate', () => {
     await comp.onSubmit();
     expect(createSpy).not.toHaveBeenCalled();
     expect(comp.getFieldErrorKey('recordedDate')).toBe('Recorded date cannot be in the future.');
+  });
+
+  it('updates affectedZoneId and loads rows when picking a zone from map in Row scope', async () => {
+    await mountCreate();
+    const comp = fixture.componentInstance;
+    const service = TestBed.inject(FindingService);
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="finding-create-zone-map-btn"]'),
+    ).not.toBeNull();
+
+    comp.onScopeChange('Row');
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('[data-testid="finding-create-row-zone-map-btn"]'),
+    ).not.toBeNull();
+
+    comp.onZonePickedFromMap(zoneId);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(comp.form.controls.affectedZoneId.value).toBe(zoneId);
+    expect(comp.selectedZoneId()).toBe(zoneId);
+    expect(service.loadPlantingRows).toHaveBeenCalledWith(zoneId, expect.any(Function));
+    expect(comp.rowOptions()).toHaveLength(1);
   });
 });

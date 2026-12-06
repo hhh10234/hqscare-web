@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { provideTranslateService } from '@ngx-translate/core';
+import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
+import { provideMissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
 import { PlantOpenTasksConfirmation } from '../models/plant.model';
 import { PlantOpenTasksDialog } from './plant-open-tasks-dialog';
 
@@ -32,7 +33,12 @@ describe('PlantOpenTasksDialog', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [PlantOpenTasksDialog],
-      providers: [provideRouter([]), provideTranslateService()],
+      providers: [
+        provideRouter([]),
+        provideTranslateService({
+          missingTranslationHandler: provideMissingTranslationHandler(AppMissingTranslationHandler),
+        }),
+      ],
     }).compileComponents();
 
     fixture = TestBed.createComponent(PlantOpenTasksDialog);
@@ -54,6 +60,10 @@ describe('PlantOpenTasksDialog', () => {
     expect(text).toContain('01/12/2026');
     expect(text).toContain('03/12/2026');
     expect(text).toContain('Confirm plant replacement');
+    expect(text).toContain(
+      'There are 2 open care tasks referencing the current active plant. Confirming will proceed with replacing this plant at its position.',
+    );
+    expect(text).not.toMatch(/There are[^\n]*\n\s+open care tasks/);
 
     const root: unknown = fixture.nativeElement;
     const links = root instanceof HTMLElement ? Array.from(root.querySelectorAll('a')) : [];

@@ -120,6 +120,9 @@ export class CampaignAllocations {
   protected readonly picker = signal<'campaignItem' | 'orchard' | null>(null);
   protected readonly backUrl = computed(() => purchaseCoordinationUrl(this.id(), 'coordination'));
   protected readonly draftRows = computed(() => [...this.drafts().values()]);
+  protected readonly reasonRequired = computed(() =>
+    this.draftRows().some((row) => row.original.allocatedQuantity !== null),
+  );
   protected readonly locked = computed(
     () =>
       this.loading() ||
@@ -364,13 +367,16 @@ export class CampaignAllocations {
         demandId: row.id,
         allocatedQuantity: this.values.controls[row.id]?.value ?? '',
       })),
-      this.reason.value,
+      this.reasonRequired() ? this.reason.value : '',
       campaign.version,
       this.inputLocale,
+      this.reasonRequired(),
     );
     if (!body) {
       this.failure.set({
-        key: 'Select one to 100 rows, enter exact nonnegative quantities and provide a reason of at most 500 characters.',
+        key: this.reasonRequired()
+          ? 'Select one to 100 rows, enter exact nonnegative quantities and provide a reason of at most 500 characters.'
+          : 'Select one to 100 rows and enter exact nonnegative quantities.',
         fields: {},
         rows: {},
         conflict: false,

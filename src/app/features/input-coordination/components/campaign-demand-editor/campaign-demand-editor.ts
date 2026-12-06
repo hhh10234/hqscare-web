@@ -58,6 +58,7 @@ export class CampaignDemandEditor implements OnInit {
   readonly owner = input.required<() => boolean>();
   readonly closed = output<void>();
   readonly saved = output<void>();
+  readonly registered = output<void>();
   private readonly campaigns = inject(InputCampaignsService);
   private readonly demands = inject(InputDemandsService);
   private readonly references = inject(CoordinationReferencesService);
@@ -78,6 +79,7 @@ export class CampaignDemandEditor implements OnInit {
   protected readonly latestLoaded = signal(false);
   protected readonly failure = signal<CoordinationFailure | null>(null);
   protected readonly withdrawing = signal(false);
+  protected readonly editing = signal(false);
   protected readonly closeConfirm = signal(false);
   protected readonly attempted = signal(false);
   protected readonly form = new FormGroup({
@@ -163,6 +165,7 @@ export class CampaignDemandEditor implements OnInit {
       );
       if (!owns()) return;
       this.snapshot.set(demand);
+      this.editing.set(false);
       this.form.reset({
         quantity: demand ? coordinationNumberText(demand.requestedQuantity, this.inputLocale) : '',
         reason: '',
@@ -175,15 +178,18 @@ export class CampaignDemandEditor implements OnInit {
     }
   }
   /**
-   * Selects update or withdrawal without discarding the user's entered reason.
+   * Opens update or withdrawal controls without discarding the user's entered reason.
    * @param withdraw - Whether to show the dedicated withdrawal action.
    */
   protected chooseAction(withdraw: boolean): void {
-    if (!this.blocked()) this.withdrawing.set(withdraw);
+    if (!this.blocked()) {
+      this.withdrawing.set(withdraw);
+      this.editing.set(true);
+    }
   }
-  /** @returns {Promise<void>} Resolves after exactly one explicit demand command and read reconciliation. */
+  /** @returns {Promise<void>} Resolves after one explicit demand command and its presentation transition. */
   protected async submit(): Promise<void> {
-    if (!this.owns() || this.blocked()) return;
+    if (!this.owns() || this.blocked() || (this.snapshot() !== null && !this.editing())) return;
     this.attempted.set(true);
     const orchard = this.orchard(),
       snapshot = this.snapshot();
@@ -244,6 +250,12 @@ export class CampaignDemandEditor implements OnInit {
       if (!owns()) return;
       this.state.set('saved-awaiting-refresh');
       this.form.markAsPristine();
+      if (!snapshot) {
+        this.saved.emit();
+        this.registered.emit();
+        this.close();
+        return;
+      }
       await this.refreshAfterSave();
     } catch (error: unknown) {
       if (!owns()) return;
@@ -275,6 +287,7 @@ export class CampaignDemandEditor implements OnInit {
       this.campaign.set(campaign);
       this.snapshot.set(demand);
       this.withdrawing.set(false);
+      this.editing.set(false);
       this.form.reset({
         quantity: demand ? coordinationNumberText(demand.requestedQuantity, this.inputLocale) : '',
         reason: '',
@@ -322,6 +335,7 @@ export class CampaignDemandEditor implements OnInit {
     this.snapshot.set(this.latest());
     this.latestLoaded.set(false);
     this.withdrawing.set(false);
+    this.editing.set(false);
     this.state.set('idle');
     this.failure.set(null);
     this.form.enable({ emitEvent: false });

@@ -344,10 +344,10 @@ describe('operational-expense.util', () => {
     expect(formatDateOnly('')).toBe('');
   });
 
-  it('toZoneOptions skips zones without an id and builds code and name text', () => {
+  it('toZoneOptions skips zones without an id and uses names and a placeholder for missing names', () => {
     const zones: ZoneDto[] = [
-      { id: 'z1', zoneCode: 'ZA', zoneName: 'Zone Alpha' },
-      { id: 'z2', zoneCode: 'ZB' },
+      { id: 'z1', zoneName: 'Zone Alpha' },
+      { id: 'z2', zoneName: '   ' },
       { id: 'z3', zoneName: 'Zone Gamma' },
       { id: 'z4' },
       { id: '' },
@@ -359,20 +359,20 @@ describe('operational-expense.util', () => {
       {
         id: 'z1',
         typeKey: null,
-        text: 'ZA · Zone Alpha',
+        text: 'Zone Alpha',
         subtitle: null,
         statusKey: null,
         statusSeverity: null,
-        searchText: 'ZA · Zone Alpha',
+        searchText: 'Zone Alpha',
       },
       {
         id: 'z2',
         typeKey: null,
-        text: 'ZB',
+        text: '—',
         subtitle: null,
         statusKey: null,
         statusSeverity: null,
-        searchText: 'ZB',
+        searchText: '—',
       },
       {
         id: 'z3',

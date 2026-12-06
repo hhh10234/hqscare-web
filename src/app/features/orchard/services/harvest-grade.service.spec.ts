@@ -14,7 +14,6 @@ import { OrchardContextData, OrchardContextService } from './orchard-context.ser
 
 const orchard: OrchardContextData = {
   orchardId: 'orchard-1',
-  orchardCode: 'OR1',
   orchardName: 'Test orchard',
   hasBoundary: true,
 };
@@ -48,7 +47,6 @@ function makeGrade(overrides: Partial<HarvestGradeDto> = {}): HarvestGradeDto {
  */
 function makeVariety(overrides: Partial<VarietyDto> = {}): VarietyDto {
   return {
-    code: 'VAR-1',
     description: null,
     fruitTypeId: 'ft-1',
     fruitTypeName: 'Mango',

@@ -28,6 +28,7 @@ import { PageChangeEvent } from '@shared/components/app-pagination/models/pagina
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
 import { CooperativeCoordinationService } from '../services/cooperative-coordination.service';
+import { CoordinationFilesService } from '../services/coordination-files.service';
 import { InputCampaignsService } from '../services/input-campaigns.service';
 import { CoordinationFailure } from '../models/coordination-ui.model';
 import { CoordinationRegion, ScopeSelection } from '../models/purchase-coordination.model';
@@ -74,6 +75,7 @@ export class CampaignCoordination {
     merge(this.translate.onLangChange, this.translate.onTranslationChange).pipe(startWith(null)),
   );
   private readonly service = inject(CooperativeCoordinationService);
+  private readonly files = inject(CoordinationFilesService);
   private readonly campaigns = inject(InputCampaignsService);
   private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
@@ -85,6 +87,7 @@ export class CampaignCoordination {
   private generation = 0;
   private summaryGeneration = 0;
   private demandsGeneration = 0;
+  private exportGeneration = 0;
   protected readonly sessionValid = computed(
     () =>
       this.auth.sessionState() === 'authenticated' &&
@@ -95,6 +98,8 @@ export class CampaignCoordination {
   protected readonly campaign = signal<CampaignDetailDto | null>(null);
   protected readonly loading = signal(false);
   protected readonly failure = signal<CoordinationFailure | null>(null);
+  protected readonly exporting = signal(false);
+  protected readonly exportFailure = signal<CoordinationFailure | null>(null);
   protected readonly summary = signal<readonly CampaignItemBalanceDto[]>([]);
   protected readonly demands = signal<readonly InputDemandDto[]>([]);
   protected readonly summaryMetadata = signal<PaginationMetadata | null>(null);
@@ -167,7 +172,6 @@ export class CampaignCoordination {
   ];
   protected readonly demandColumns: readonly AppTableColumn<InputDemandDto>[] = [
     { kind: 'data', field: 'orchardName', name: 'Orchard' },
-    { kind: 'data', field: 'orchardCode', name: 'Orchard code' },
     { kind: 'custom', key: 'item', name: 'Input product' },
     {
       kind: 'data',
@@ -201,6 +205,9 @@ export class CampaignCoordination {
     });
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       this.id.set(params.get('id') ?? '');
+      ++this.exportGeneration;
+      this.exporting.set(false);
+      this.exportFailure.set(null);
       ++this.generation;
       ++this.summaryGeneration;
       ++this.demandsGeneration;
@@ -230,6 +237,32 @@ export class CampaignCoordination {
   /** @returns {boolean} Whether reads still belong to the original authenticated session. */
   private owns(): boolean {
     return !this.destroyed && this.sessionValid();
+  }
+  /** @returns {Promise<void>} Resolves after one complete CSV response is downloaded or safely rejected. */
+  protected async exportCsv(): Promise<void> {
+    const campaign = this.campaign();
+    if (
+      !this.owns() ||
+      this.exporting() ||
+      this.loading() ||
+      !campaign ||
+      campaign.id !== this.id()
+    )
+      return;
+    const id = this.id(),
+      generation = ++this.exportGeneration;
+    /** @returns {boolean} Whether this export still owns the same campaign and session. */
+    const owns = () => this.owns() && id === this.id() && generation === this.exportGeneration;
+    this.exporting.set(true);
+    this.exportFailure.set(null);
+    try {
+      const response = await this.service.exportSummary(id, owns);
+      if (owns()) this.files.download(response, 'text/csv', 'campaign-demand-summary.csv', owns);
+    } catch (error: unknown) {
+      if (owns()) this.exportFailure.set(coordinationFailure(error));
+    } finally {
+      if (owns()) this.exporting.set(false);
+    }
   }
   /** @returns {Promise<void>} Resolves after campaign context and independent region reads. */
   protected async load(): Promise<void> {

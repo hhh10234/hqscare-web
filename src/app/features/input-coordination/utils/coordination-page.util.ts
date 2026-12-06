@@ -52,6 +52,7 @@ export function sameCoordinationSnapshot(
     before.storedStatus === after.storedStatus &&
     before.effectiveStatus === after.effectiveStatus &&
     before.registrationDeadline === after.registrationDeadline &&
+    before.registrationStartDate === after.registrationStartDate &&
     before.serverBusinessDate === after.serverBusinessDate
   );
 }
