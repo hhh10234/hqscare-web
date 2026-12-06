@@ -19,6 +19,7 @@ import { Message } from 'primeng/message';
 import { ProgressBar } from 'primeng/progressbar';
 import { Tab, TabList, TabPanel, TabPanels, Tabs } from 'primeng/tabs';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { ContractLookups, EMPTY_LOOKUPS } from '../models/contract-lookups.model';
 import { ContractContext } from '../models/contract-context.model';
 import { OutputContractsService } from '../services/output-contracts.service';
@@ -26,7 +27,7 @@ import {
   contractItemLabel,
   contractStatusLabel,
   contractStatusSeverity,
-  labelOf,
+  shortLabelOf,
   progressPercent,
 } from '../utils/contract-format.util';
 import { SupplyRequestPanel } from '../components/supply-request-panel/supply-request-panel';
@@ -64,6 +65,7 @@ export type ContractTab =
     TabPanels,
     TabPanel,
     Tag,
+    Tooltip,
     SupplyRequestPanel,
     AllocationPanel,
     DeliveryLotPanel,
@@ -118,7 +120,7 @@ export class ContractDetail {
       return {
         ...row,
         label: contractItemLabel(item, lookups),
-        unit: labelOf(lookups.units, row.unitId),
+        unit: shortLabelOf(lookups.units, row.unitId),
         price: item?.agreedUnitPrice ?? null,
       };
     });

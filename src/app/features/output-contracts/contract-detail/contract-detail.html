@@ -50,7 +50,7 @@
         <p-button
           icon="pi pi-flag"
           severity="warn"
-          [outlined]="true"
+          [text]="true"
           [label]="'Close contract short' | translate"
           [disabled]="loading() || !progressRows().length"
           (onClick)="openClose('closeShort')"
@@ -72,7 +72,10 @@
         icon="pi pi-refresh"
         severity="secondary"
         [text]="true"
-        [label]="'Refresh' | translate"
+        [rounded]="true"
+        [ariaLabel]="'Refresh' | translate"
+        [pTooltip]="'Refresh' | translate"
+        tooltipPosition="bottom"
         [disabled]="loading()"
         (onClick)="load()"
       />
@@ -171,7 +174,7 @@
                     "
                   ></span>
                   @if (row.price !== null) {
-                    · {{ row.price | number: '1.0-2' }} {{ 'VND per unit' | translate }}
+                    · {{ row.price | number: '1.0-2' }} VND/{{ row.unit }}
                   }
                 </p>
               </div>
@@ -240,19 +243,31 @@
       <p-tabs [value]="tab()" (valueChange)="selectTab($event)" [scrollable]="true">
         <p-tablist>
           <p-tab value="supply"
-            ><i class="pi pi-megaphone mr-2" aria-hidden="true"></i
+            ><span
+              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
+              aria-hidden="true"
+              >1</span
             >{{ 'Supply requests' | translate }}</p-tab
           >
           <p-tab value="allocation"
-            ><i class="pi pi-sitemap mr-2" aria-hidden="true"></i
+            ><span
+              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
+              aria-hidden="true"
+              >2</span
             >{{ 'Commitments & allocation' | translate }}</p-tab
           >
           <p-tab value="lots"
-            ><i class="pi pi-truck mr-2" aria-hidden="true"></i
+            ><span
+              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
+              aria-hidden="true"
+              >3</span
             >{{ 'Delivery lots & QC' | translate }}</p-tab
           >
           <p-tab value="supplementary"
-            ><i class="pi pi-plus-circle mr-2" aria-hidden="true"></i
+            ><span
+              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
+              aria-hidden="true"
+              >4</span
             >{{ 'Supplementary requests' | translate }}</p-tab
           >
           <p-tab value="contributions"
