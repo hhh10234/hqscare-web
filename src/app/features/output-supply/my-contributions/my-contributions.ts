@@ -54,7 +54,7 @@ export class MyContributions {
    * @returns {string} Unit name, or an empty string when unknown.
    */
   protected unitLabel(unitId: string): string {
-    return this.units().find((u) => u.id === unitId)?.name ?? '';
+    return this.units().find((u) => u.id === unitId)?.code ?? '';
   }
 
   /**

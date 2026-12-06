@@ -10,6 +10,8 @@ export interface LookupOption {
   readonly active: boolean;
   /** Owning fruit type for varieties. */
   readonly parentId?: string;
+  /** Compact label shown next to quantities and prices (unit code). */
+  readonly shortLabel?: string;
 }
 
 /**

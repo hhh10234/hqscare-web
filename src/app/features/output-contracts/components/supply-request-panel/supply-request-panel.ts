@@ -35,7 +35,7 @@ import { OutputContractsService } from '@app/features/output-contracts/services/
 import {
   collectPages,
   contractItemLabel,
-  labelOf,
+  shortLabelOf,
   LOOKUP_PAGE_SIZE,
   supplyStatusLabel,
   supplyStatusSeverity,
@@ -137,7 +137,7 @@ export class SupplyRequestPanel {
    */
   protected unitLabel(contractItemId: string): string {
     const ctx = this.context();
-    return labelOf(ctx.lookups.units, ctx.items.find((i) => i.id === contractItemId)?.unitId);
+    return shortLabelOf(ctx.lookups.units, ctx.items.find((i) => i.id === contractItemId)?.unitId);
   }
 
   /** Contract items offered by the item picker. */

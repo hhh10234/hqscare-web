@@ -38,6 +38,7 @@ import {
   collectPages,
   contractItemLabel,
   labelOf,
+  shortLabelOf,
   LOOKUP_PAGE_SIZE,
 } from '@app/features/output-contracts/utils/contract-format.util';
 
@@ -155,7 +156,7 @@ export class AllocationPanel {
    * @returns {string} Unit label.
    */
   protected unitLabel(unitId: string | null | undefined): string {
-    return labelOf(this.context().lookups.units, unitId);
+    return shortLabelOf(this.context().lookups.units, unitId);
   }
 
   /**

@@ -9,6 +9,7 @@ import {
   lotStatusLabel,
   lotStatusSeverity,
   progressPercent,
+  shortLabelOf,
   supplementaryStatusLabel,
   supplementaryStatusSeverity,
   supplyStatusLabel,
@@ -45,6 +46,17 @@ describe('contract-format.util', () => {
     expect(labelOf(options, 'a')).toBe('Kg');
     expect(labelOf(options, 'b')).toBe('—');
     expect(labelOf(options, null)).toBe('—');
+  });
+
+  it('uses the compact unit label next to quantities and falls back to the full label', () => {
+    const options = [
+      { id: 'kg', label: 'Kilôgam (KG)', active: true, shortLabel: 'KG' },
+      { id: 'box', label: 'Thùng', active: true },
+    ];
+    expect(shortLabelOf(options, 'kg')).toBe('KG');
+    expect(shortLabelOf(options, 'box')).toBe('Thùng');
+    expect(shortLabelOf(options, 'missing')).toBe('');
+    expect(shortLabelOf(options, undefined)).toBe('');
   });
 
   it('labels contract items from catalogs and grade', () => {

@@ -36,6 +36,7 @@ import {
   collectPages,
   contractItemLabel,
   labelOf,
+  shortLabelOf,
   LOOKUP_PAGE_SIZE,
   lotStatusLabel,
   lotStatusSeverity,
@@ -176,7 +177,7 @@ export class DeliveryLotPanel {
    */
   protected unitLabel(contractItemId: string): string {
     const ctx = this.context();
-    return labelOf(ctx.lookups.units, ctx.items.find((i) => i.id === contractItemId)?.unitId);
+    return shortLabelOf(ctx.lookups.units, ctx.items.find((i) => i.id === contractItemId)?.unitId);
   }
 
   /**

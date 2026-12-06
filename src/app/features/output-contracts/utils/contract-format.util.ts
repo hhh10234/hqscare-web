@@ -41,6 +41,20 @@ export function labelOf(options: readonly LookupOption[], id: string | null | un
 }
 
 /**
+ * Resolves the compact label of a lookup record, used next to quantities ("5.000 KG").
+ * @param options - Lookup entries.
+ * @param id - Record ID, possibly absent.
+ * @returns {string} The short label, the full label when none is set, or an empty string when unknown.
+ */
+export function shortLabelOf(
+  options: readonly LookupOption[],
+  id: string | null | undefined,
+): string {
+  const option = id ? options.find((o) => o.id === id) : undefined;
+  return option ? (option.shortLabel ?? option.label) : '';
+}
+
+/**
  * Builds the short product label of a contract item from its catalogs and grade.
  * @param item - Contract item, possibly absent.
  * @param lookups - Loaded catalogs.

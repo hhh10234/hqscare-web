@@ -419,7 +419,10 @@ export class OutputContractsService {
     const option = (id: string, label: string, active: boolean, parentId?: string): LookupOption =>
       parentId === undefined ? { id, label, active } : { id, label, active, parentId };
     return {
-      units: units.map((u) => option(u.id, `${u.name} (${u.code})`, u.status === 'Active')),
+      units: units.map((u) => ({
+        ...option(u.id, `${u.name} (${u.code})`, u.status === 'Active'),
+        shortLabel: u.code,
+      })),
       fruitTypes: fruitTypes.map((f) => option(f.id, f.name, f.status === 'Active')),
       varieties: varieties.map((v) => option(v.id, v.name, v.status === 'Active', v.fruitTypeId)),
       orchards: orchards.map((o) => option(o.id, o.orchardName, o.status === 'Active')),
