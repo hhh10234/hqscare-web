@@ -257,6 +257,7 @@ describe('InventoryItemService', () => {
       searchTerm: ' Latest ',
       itemType: 'ReusableTool',
       status: 'Retired',
+      sort: null,
     });
     const latest = http.expectOne(
       (r) =>
@@ -300,6 +301,41 @@ describe('InventoryItemService', () => {
     const invalid = service.setPage({ pageIndex: 0, pageSize: 100, first: 0 });
     http.expectOne((r) => r.params.get('pageSize') === '25').flush(page());
     await invalid;
+  });
+
+  it('sends the sort with the filter, returns to page 1 and keeps it when paging', async () => {
+    const paged = service.setPage({ pageIndex: 2, pageSize: 12, first: 24 });
+    http.expectOne((r) => r.url === listUrl && r.params.get('pageNumber') === '3').flush(page());
+    await paged;
+
+    const sorted = service.setFilter({
+      ...INVENTORY_ITEM_DEFAULT_FILTER,
+      sort: { sortBy: 'OnHandQuantity', sortDirection: 'Asc' },
+    });
+    http
+      .expectOne(
+        (r) =>
+          r.url === listUrl &&
+          r.params.get('pageNumber') === '1' &&
+          r.params.get('sortBy') === 'OnHandQuantity' &&
+          r.params.get('sortDirection') === 'Asc',
+      )
+      .flush(page([item], 30));
+    await sorted;
+
+    const next = service.setPage({ pageIndex: 1, pageSize: 12, first: 12 });
+    http
+      .expectOne(
+        (r) =>
+          r.url === listUrl &&
+          r.params.get('pageNumber') === '2' &&
+          r.params.get('sortBy') === 'OnHandQuantity' &&
+          r.params.get('sortDirection') === 'Asc',
+      )
+      .flush(page([item], 30));
+    await next;
+
+    expect(service.filter().sort).toEqual({ sortBy: 'OnHandQuantity', sortDirection: 'Asc' });
   });
 
   it('sets orchardNotFound on MemberOrchard.NotFound', async () => {

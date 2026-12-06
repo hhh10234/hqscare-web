@@ -203,6 +203,7 @@ export type { InspectionOutcome } from './models/inspection-outcome';
 export type { InspectionScope } from './models/inspection-scope';
 export type { InspectionSummaryDto } from './models/inspection-summary-dto';
 export type { InventoryItemDto } from './models/inventory-item-dto';
+export type { InventoryItemSortField } from './models/inventory-item-sort-field';
 export type { InventoryItemStatus } from './models/inventory-item-status';
 export type { InventoryItemType } from './models/inventory-item-type';
 export type { InventoryMovementDto } from './models/inventory-movement-dto';
@@ -396,6 +397,7 @@ export type { SeasonProductionSummaryGradeItemDto } from './models/season-produc
 export type { SeasonProductionSummaryPreviewDto } from './models/season-production-summary-preview-dto';
 export type { SeasonProductionSummaryPreviewGradeDto } from './models/season-production-summary-preview-grade-dto';
 export type { SetAllocationsInput } from './models/set-allocations-input';
+export type { SortDirection } from './models/sort-direction';
 export type { SpatialFilterAppliedDto } from './models/spatial-filter-applied-dto';
 export type { SpatialFilteredPlantMetricsDto } from './models/spatial-filtered-plant-metrics-dto';
 export type { SpatialFruitTypeBreakdownDto } from './models/spatial-fruit-type-breakdown-dto';

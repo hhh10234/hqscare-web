@@ -3732,6 +3732,8 @@
   "photos": "ảnh",
   "planned items": "vật tư dự kiến",
   "progress updates": "cập nhật tiến độ",
+  "Available: {{value}} {{unit}}": "Khả dụng: {{value}} {{unit}}",
+  "Planned quantity exceeds available stock ({{value}} {{unit}}). You can still save; the missing quantity will be recorded as a shortage.": "Số lượng dự kiến vượt mức khả dụng ({{value}} {{unit}}). Vẫn có thể lưu; phần thiếu sẽ được ghi nhận là thiếu hụt.",
   "Orchard has no boundary yet, please create a boundary first": "Vườn chưa có ranh giới, hãy tạo ranh giới trước",
   "Orchard has no zones yet, please create a zone first": "Vườn chưa có phân vùng, hãy tạo phân vùng trước",
   "Orchard has no planting rows yet, please create a planting row first": "Vườn chưa có luống cây, hãy tạo luống cây trước",
