@@ -1,4 +1,6 @@
 import { Injectable, inject } from '@angular/core';
+import { harvestRecordsGetList } from '@api/fn/harvest-records/harvest-records-get-list';
+import { deliveryLotsGetById } from '@api/fn/delivery-lots/delivery-lots-get-by-id';
 import { HttpContext } from '@angular/common/http';
 import { Api } from '@api/api';
 import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
@@ -11,6 +13,7 @@ import {
   CropSeasonSummaryDto,
   DeliveryLotDetailDto,
   DeliveryLotMutationDto,
+  HarvestRecordDto,
   OrchardSupplyContributionDto,
   OutputCommitmentDetailDto,
   ReviseCommitmentBody,
@@ -163,6 +166,34 @@ export class OutputSupplyService {
         { orchardId, pageNumber, pageSize: LOOKUP_PAGE_SIZE },
         this.context(),
       ),
+    );
+  }
+
+  /**
+   * Reads the delivery lot and current PHI assessment.
+   * @param id - Lot identifier.
+   * @returns {Promise<DeliveryLotDetailDto>} Current lot detail.
+   */
+  deliveryLot(id: string): Promise<DeliveryLotDetailDto> {
+    return this.api.invoke(deliveryLotsGetById, { id }, this.context());
+  }
+
+  /**
+   * Reads all candidate harvests for the selected crop season and zone.
+   * @param cropSeasonId - Crop season identifier.
+   * @param zoneId - Selected zone.
+   * @returns {Promise<HarvestRecordDto[]>} Harvest records within the selected origin.
+   */
+  async harvests(cropSeasonId: string, zoneId: string): Promise<HarvestRecordDto[]> {
+    const records = await collectPages((pageNumber) =>
+      this.api.invoke(
+        harvestRecordsGetList,
+        { cropSeasonId, pageNumber, pageSize: LOOKUP_PAGE_SIZE },
+        this.context(),
+      ),
+    );
+    return records.filter(
+      (record) => record.cropSeasonId === cropSeasonId && record.zoneId === zoneId,
     );
   }
 

@@ -1,0 +1,290 @@
+<main class="max-w-7xl mx-auto flex flex-col gap-5 w-full">
+  <header class="flex flex-col gap-1.5">
+    <a [routerLink]="protocolRoute" class="text-sm text-primary hover:underline self-start">{{
+      'VietGAP protocols' | translate
+    }}</a>
+    <h1 class="text-2xl font-bold text-color m-0">{{ 'Protocol exceptions' | translate }}</h1>
+  </header>
+  <form
+    [formGroup]="filters"
+    (ngSubmit)="applyFilters()"
+    class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 items-end"
+  >
+    <div class="flex flex-col gap-1">
+      <label
+        id="exception-approval-status-label"
+        for="exception-approval-status"
+        class="text-sm font-medium"
+        >{{ 'Approval status' | translate }}</label
+      >
+      <p-select
+        inputId="exception-approval-status"
+        ariaLabelledBy="exception-approval-status-label"
+        formControlName="approvalStatus"
+        [options]="approvalStatusOptions()"
+        optionLabel="label"
+        optionValue="value"
+        [placeholder]="'All statuses' | translate"
+        [fluid]="true"
+      />
+    </div>
+    <div class="flex flex-col gap-1">
+      <label id="exception-variety-label" for="exception-variety" class="text-sm font-medium">{{
+        'Variety' | translate
+      }}</label>
+      <p-select
+        inputId="exception-variety"
+        ariaLabelledBy="exception-variety-label"
+        formControlName="varietyId"
+        [options]="varietyOptions()"
+        optionLabel="label"
+        optionValue="value"
+        [placeholder]="'All varieties' | translate"
+        [fluid]="true"
+      />
+    </div>
+    <div class="flex flex-col gap-1">
+      <label id="exception-orchard-label" for="exception-orchard" class="text-sm font-medium">{{
+        'Orchard' | translate
+      }}</label>
+      <p-select
+        inputId="exception-orchard"
+        ariaLabelledBy="exception-orchard-label"
+        formControlName="memberOrchardId"
+        [options]="orchardOptions()"
+        optionLabel="label"
+        optionValue="value"
+        [placeholder]="'All orchards' | translate"
+        [fluid]="true"
+      />
+    </div>
+    <p-button type="submit" [label]="'Apply filter' | translate" />
+  </form>
+  @if (lookupError() || service.varieties().failed) {
+    <p-message severity="warn">{{ "Couldn't load filters." | translate }}</p-message>
+    <p-button
+      type="button"
+      [text]="true"
+      [label]="'Try again' | translate"
+      (onClick)="loadLookups()"
+    />
+  }
+  @if (loading()) {
+    <p role="status">{{ 'Loading…' | translate }}</p>
+  } @else if (error(); as error) {
+    <p-message severity="error">{{ error.key | translate }}</p-message>
+    <p-button type="button" [text]="true" [label]="'Try again' | translate" (onClick)="load()" />
+  } @else {
+    @for (item of rows(); track item.adjustmentId) {
+      <article
+        class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-4 flex flex-col gap-3"
+      >
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="flex flex-col gap-1">
+            <h2 class="m-0 text-lg font-semibold text-color">
+              {{ careActionName(item.careType) }}
+            </h2>
+            <p class="m-0 text-sm text-muted-color">
+              {{ item.orchardName }} · {{ item.ownerFullName }} · {{ item.varietyName }} ·
+              {{ item.seasonName }}
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            @if (item.approvalStatus) {
+              <p-tag
+                [severity]="
+                  item.approvalStatus === 'PendingExceptionReview'
+                    ? 'warn'
+                    : item.approvalStatus === 'Rejected'
+                      ? 'danger'
+                      : 'success'
+                "
+                [value]="item.approvalStatus | translate"
+              />
+            }
+            @if (item.enforcementLevel) {
+              <p-tag severity="info" [value]="item.enforcementLevel | translate" />
+            }
+            @if (item.deviationClassification) {
+              <p-tag severity="secondary" [value]="item.deviationClassification | translate" />
+            }
+          </div>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <section
+            class="rounded-lg bg-surface-50 dark:bg-surface-800 p-3 flex flex-col gap-1 text-sm"
+          >
+            <h3 class="text-sm font-semibold m-0">{{ 'Cooperative baseline rule' | translate }}</h3>
+            <p class="whitespace-pre-line break-words m-0">
+              {{ item.baselineRuleSnapshot ?? '—' }}
+            </p>
+            @if (item.originalRule) {
+              <p class="whitespace-pre-line break-words m-0 text-muted-color">
+                {{ item.originalRule }}
+              </p>
+            }
+          </section>
+          <section
+            class="rounded-lg bg-surface-50 dark:bg-surface-800 p-3 flex flex-col gap-1 text-sm"
+          >
+            <h3 class="text-sm font-semibold m-0">{{ 'Proposed adjustment' | translate }}</h3>
+            <p class="whitespace-pre-line break-words m-0 font-medium">
+              {{ item.adjustedRule ?? '—' }}
+            </p>
+            @if (item.newCycleIntervalDays !== null && item.newCycleIntervalDays !== undefined) {
+              <p class="m-0 text-xs text-muted-color">
+                {{ 'New cycle interval' | translate }}:
+                <strong class="text-color"
+                  >{{ item.newCycleIntervalDays }} {{ 'days' | translate }}</strong
+                >
+              </p>
+            }
+            @if (item.newOneTimeDate) {
+              <p class="m-0 text-xs text-muted-color">
+                {{ 'New expected date' | translate }}:
+                <strong class="text-color">{{ formatDate(item.newOneTimeDate) }}</strong>
+              </p>
+            }
+            <p class="m-0 text-xs text-muted-color">
+              {{ 'Effective date' | translate }}:
+              <strong class="text-color">{{ formatDate(item.effectiveDate) }}</strong>
+            </p>
+            <p class="whitespace-pre-line break-words m-0 text-xs text-muted-color">
+              {{ 'Reason' | translate }}: <span class="text-color">{{ item.reason ?? '—' }}</span>
+            </p>
+          </section>
+        </div>
+        @if (item.reviewedAt || item.reviewerCredentialRef || item.reviewDecisionNote) {
+          <p class="m-0 text-xs text-muted-color">
+            {{ item.reviewedAt | date: 'dd/MM/yyyy HH:mm' }} · {{ item.reviewerCredentialRef }} ·
+            {{ item.reviewDecisionNote }}
+          </p>
+        }
+        @if (item.approvalStatus === 'PendingExceptionReview') {
+          <div class="flex justify-end">
+            <p-button
+              [label]="'Review exception' | translate"
+              icon="pi pi-check-square"
+              size="small"
+              (onClick)="openReview(item)"
+            />
+          </div>
+        }
+      </article>
+    } @empty {
+      <div
+        class="rounded-xl border border-dashed border-surface bg-surface-50 dark:bg-surface-800 p-8 text-center flex flex-col items-center gap-2"
+      >
+        <i class="pi pi-check-circle text-3xl text-muted-color" aria-hidden="true"></i>
+        <p class="m-0 text-sm text-muted-color">
+          {{ 'No matching protocol exceptions.' | translate }}
+        </p>
+      </div>
+    }
+    @if (total() > 0) {
+      <app-pagination
+        [pageIndex]="pageIndex()"
+        [pageSize]="pageSize()"
+        [totalRecords]="total()"
+        [listName]="'Protocol exceptions' | translate"
+        (pageChange)="changePage($event)"
+      />
+    }
+  }
+  @for (reason of reviewNotice(); track reason) {
+    <p-message severity="info">{{ reason | translate }}</p-message>
+  }
+</main>
+<p-dialog
+  [visible]="review() !== null"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  (visibleChange)="!$event && closeReview()"
+  [header]="'Review exception' | translate"
+  styleClass="w-full max-w-lg"
+>
+  @if (review(); as item) {
+    <form [formGroup]="form" (ngSubmit)="submitReview()" class="flex flex-col gap-3">
+      <p class="m-0 font-medium text-sm text-color">
+        {{ item.orchardName }} · {{ careActionName(item.careType) }}
+      </p>
+      @if (reviewError(); as problem) {
+        <p-message severity="error">{{ problem.key | translate }}</p-message>
+      }
+      @if (item.approvalStatus !== 'PendingExceptionReview') {
+        <p-message severity="info">{{
+          item.approvalStatus ?? 'Unspecified' | translate
+        }}</p-message>
+      }
+      @if (!canApproveSelected()) {
+        <p-message severity="warn" size="small">
+          {{
+            'Approve is blocked because this adjustment shortens PHI or lacks PHI safety clearance.'
+              | translate
+          }}
+        </p-message>
+      }
+      @for (reason of item.phiDecision?.reasonCodes ?? []; track reason) {
+        <p-message severity="warn" size="small">{{ reason | translate }}</p-message>
+      }
+      <div class="flex flex-col gap-1">
+        <label id="exception-decision-label" for="exception-decision" class="text-sm font-medium">{{
+          'Decision' | translate
+        }}</label>
+        <p-select
+          inputId="exception-decision"
+          ariaLabelledBy="exception-decision-label"
+          formControlName="decision"
+          [options]="decisionOptions()"
+          optionLabel="label"
+          optionValue="value"
+          [placeholder]="'Choose a decision' | translate"
+          [required]="true"
+          [fluid]="true"
+        />
+      </div>
+      <label class="flex flex-col gap-1 text-sm font-medium">
+        {{ 'Review decision note' | translate }}
+        <textarea
+          pTextarea
+          [fluid]="true"
+          formControlName="reviewDecisionNote"
+          rows="3"
+          required
+        ></textarea>
+      </label>
+      @if (reviewError()?.fields?.['reviewDecisionNote']; as error) {
+        <p-message severity="error">{{ error | translate }}</p-message>
+      }
+      <label class="flex flex-col gap-1 text-sm font-medium">
+        {{ 'Reviewer credential reference' | translate }}
+        <input pInputText class="w-full" formControlName="reviewerCredentialRef" required />
+      </label>
+      @if (reviewError()?.fields?.['reviewerCredentialRef']; as error) {
+        <p-message severity="error">{{ error | translate }}</p-message>
+      }
+      <div class="flex justify-end gap-2">
+        <p-button
+          type="button"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="saving()"
+          (onClick)="closeReview()"
+        />
+        <p-button
+          type="submit"
+          [label]="'Save decision' | translate"
+          [loading]="saving()"
+          [disabled]="
+            form.invalid ||
+            !item.seasonRowVersion ||
+            item.approvalStatus !== 'PendingExceptionReview' ||
+            (decision() === 'Approve' && item.phiDecision?.canApprove !== true)
+          "
+        />
+      </div>
+    </form>
+  }
+</p-dialog>

@@ -80,6 +80,12 @@
                   {{ 'Trip' | translate }}: {{ lot.deliveryTripReference }}
                 </span>
               }
+              <app-phi-assessment
+                [assessment]="lot.phiAssessment"
+                [legacyWarning]="lot.hasPhiWarning === true"
+                [legacyDetails]="lot.phiWarningDetails"
+                [compact]="true"
+              />
             </td>
             <td class="px-4 py-3">{{ itemLabel(lot.supplyRequestItemId) }}</td>
             <td class="px-4 py-3">{{ lot.deliveryDate | date: 'dd/MM/yyyy' }}</td>
@@ -133,6 +139,21 @@
           @if (expanded() === lot.id) {
             <tr class="bg-emphasis">
               <td colspan="8" class="px-4 py-3">
+                @if (detail() ?? lot; as selected) {
+                  <app-phi-assessment
+                    [assessment]="selected.phiAssessment"
+                    [legacyWarning]="selected.hasPhiWarning === true"
+                    [legacyDetails]="selected.phiWarningDetails"
+                  />
+                  @if (selected.phiAssessment?.permitsDelivery !== true) {
+                    <a
+                      [routerLink]="evidenceRoute.replace(':id', selected.cropSeasonId)"
+                      [queryParams]="{ lotId: selected.id }"
+                      class="text-primary hover:underline"
+                      >{{ 'PHI evidence' | translate }}</a
+                    >
+                  }
+                }
                 <dl class="m-0 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
                   <div class="sm:col-span-2 lg:col-span-3">
                     <dt class="text-xs text-muted-color">
@@ -275,6 +296,46 @@
           class="w-full"
         />
       </div>
+      @if (form.controls.cropSeasonId.value && !editing()) {
+        <div class="flex flex-col gap-2 sm:col-span-2">
+          <label for="lot-harvest">{{ 'Harvest record' | translate }} *</label>
+          <p-select
+            inputId="lot-harvest"
+            formControlName="harvestRecordId"
+            [options]="harvestOptions()"
+            optionLabel="label"
+            optionValue="id"
+            appendTo="body"
+            class="w-full"
+            [loading]="harvestLoading()"
+            [emptyMessage]="'No matching records.' | translate"
+          />
+          @if (harvestError()) {
+            <p-message severity="error">{{
+              "Couldn't load harvest records." | translate
+            }}</p-message>
+            <p-button
+              type="button"
+              [label]="'Try again' | translate"
+              (onClick)="loadHarvests(true)"
+            />
+          }
+          @if (selectedHarvest(); as harvest) {
+            <app-phi-assessment
+              [assessment]="harvest.phiAssessment"
+              [legacyWarning]="harvest.hasPhiWarning === true"
+              [legacyDetails]="harvest.phiWarningDetails"
+            />
+            @if (harvest.phiAssessment?.permitsDelivery !== true) {
+              <a
+                [routerLink]="evidenceRoute.replace(':id', harvest.cropSeasonId)"
+                class="text-primary hover:underline"
+                >{{ 'PHI evidence' | translate }}</a
+              >
+            }
+          }
+        </div>
+      }
       <div class="flex flex-col gap-2">
         <label for="lot-qty">{{ 'Delivered quantity' | translate }} *</label>
         <input pInputText id="lot-qty" formControlName="deliveredQuantity" inputmode="decimal" />
@@ -370,6 +431,7 @@
           ) | translate
         "
         [loading]="saving()"
+        [disabled]="!editing() && selectedHarvest()?.phiAssessment?.permitsDelivery !== true"
       />
     </div>
   </form>

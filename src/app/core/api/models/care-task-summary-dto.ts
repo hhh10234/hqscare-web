@@ -6,16 +6,22 @@ import { CareTaskStatus } from '../models/care-task-status';
 import { CareTaskTargetScope } from '../models/care-task-target-scope';
 import { CareTaskType } from '../models/care-task-type';
 export interface CareTaskSummaryDto {
+  canSchedule?: boolean;
   cropSeasonName?: (string | null);
   cropSeasonStageName?: (string | null);
-  executionDate: string;
-  executionMethod: CareTaskExecutionMethod;
+  dueWindowEnd?: (string | null);
+  dueWindowStart?: (string | null);
+  executionDate: (string | null);
+  executionMethod: (null | CareTaskExecutionMethod);
+  expectedCareId?: (string | null);
+  expectedCareOccurrenceNumber?: (number | null);
+  expectedDate?: (string | null);
   id: string;
   isOverdue: boolean;
   plannedResourceCount: number;
   rowVersion: string;
   status: CareTaskStatus;
-  targetDescription: string;
-  targetScope: CareTaskTargetScope;
+  targetDescription: (string | null);
+  targetScope: (null | CareTaskTargetScope);
   taskType: CareTaskType;
 }

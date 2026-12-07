@@ -24,6 +24,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CareTaskExecutionMethod } from '@api/models/care-task-execution-method';
 import { CareTaskTargetScope } from '@api/models/care-task-target-scope';
 import { CropSeasonDetailDto } from '@api/models/crop-season-detail-dto';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { isValidUuid } from '@core/routing/utils/route-param.util';
@@ -230,6 +231,25 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
   /** Reactive target zone ID synced from `form.controls.targetZoneId` for companion map picker highlight. */
   readonly selectedTargetZoneId = toSignal(this.form.controls.targetZoneId.valueChanges, {
     initialValue: this.form.controls.targetZoneId.value,
+  });
+
+  private readonly selectedExpectedCareId = toSignal(
+    this.form.controls.expectedCareId.valueChanges,
+    {
+      initialValue: this.form.controls.expectedCareId.value,
+    },
+  );
+
+  /** Existing task for the selected obligation, including from older create links. */
+  protected readonly pendingCareTaskId = computed(() => {
+    const expectedCareId = this.selectedExpectedCareId();
+    const stage = this.selectedSeasonDetail()?.stages?.find(
+      (item) => item.stageId === this.selectedStageId(),
+    );
+    return (
+      stage?.expectedCares?.find((care) => care.expectedCareId === expectedCareId)
+        ?.pendingCareTaskId ?? null
+    );
   });
 
   /** Shallow mutable active crop season options for PrimeNG Select. */
@@ -773,7 +793,7 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
    * @returns {Promise<void>} Resolves when submission and optional navigation complete.
    */
   async onSubmit(): Promise<void> {
-    if (this.service.saving()) {
+    if (this.service.saving() || this.pendingCareTaskId()) {
       return;
     }
 
@@ -813,8 +833,16 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
       plannedResources: items,
     });
 
-    const result = await this.service.createRoutine(body, snapshot, this.owns);
-    if (!this.owns()) {
+    const orchardId = this.service.orchardId();
+    /**
+     * Keeps create completion and duplicate recovery within the original orchard.
+     *
+     * @returns {boolean} True while the submission still owns this view.
+     */
+    const ownsSubmission = (): boolean => this.owns() && this.service.orchardId() === orchardId;
+
+    const result = await this.service.createRoutine(body, snapshot, ownsSubmission);
+    if (!ownsSubmission()) {
       return;
     }
 
@@ -827,6 +855,18 @@ export class CareTaskCreate implements OnInit, HasUnsavedChanges {
       this.unmappedErrors.set(result.error.unmappedErrors);
       this.submitErrorKey.set(result.error.messageKey);
       this.submitTraceId.set(result.error.traceId ?? null);
+      if (result.error.errorCode === API_ERROR_CODES.CareTask_ExpectedCareTaskAlreadyExists) {
+        const refreshed = await this.service.getCropSeasonById(raw.cropSeasonId, ownsSubmission);
+        if (
+          refreshed.ok &&
+          ownsSubmission() &&
+          this.form.controls.cropSeasonId.value === raw.cropSeasonId &&
+          this.form.controls.cropSeasonStageId.value === raw.cropSeasonStageId &&
+          this.form.controls.expectedCareId.value === raw.expectedCareId
+        ) {
+          this.selectedSeasonDetail.set(refreshed.value);
+        }
+      }
       return;
     }
 

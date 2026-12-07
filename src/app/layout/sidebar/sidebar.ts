@@ -36,6 +36,7 @@ import {
   analyzeActiveRoute,
   AppNavMenuItem,
   buildMenuItems,
+  COOPERATIVE_CHILD_GROUP_MAP,
   ORCHARD_CHILD_DESCRIPTORS,
 } from '../menu-builder';
 
@@ -248,9 +249,20 @@ export class Sidebar {
   public readonly ancestorRouteIds = computed<ReadonlySet<string>>(() => {
     const fromRegistry = this.routeAnalysis().ancestorIds;
     const active = this.currentActiveRouteId();
-    return ORCHARD_CHILD_DESCRIPTORS.some(([id]) => id === active)
-      ? new Set([...fromRegistry, 'orchardManagement'])
-      : fromRegistry;
+    if (ORCHARD_CHILD_DESCRIPTORS.some(([id]) => id === active)) {
+      return new Set([...fromRegistry, 'orchardManagement']);
+    }
+    if (
+      active &&
+      this.routesRegistry() === ROUTES_REGISTRY &&
+      this.authService.currentRole() === 'CooperativeRepresentative'
+    ) {
+      const coopGroupId = COOPERATIVE_CHILD_GROUP_MAP.get(active);
+      if (coopGroupId) {
+        return new Set([...fromRegistry, coopGroupId]);
+      }
+    }
+    return fromRegistry;
   });
 
   private drawerState: DrawerState = 'closed';

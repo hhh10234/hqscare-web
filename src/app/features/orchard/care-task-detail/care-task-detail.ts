@@ -25,7 +25,10 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CareTaskDetailDto } from '@api/models/care-task-detail-dto';
 import { CareTaskExecutionMethod } from '@api/models/care-task-execution-method';
 import { CropSeasonDetailDto } from '@api/models/crop-season-detail-dto';
+import { CreateCareTaskResponseDto } from '@api/models/create-care-task-response-dto';
+import { ScheduleCareTaskRequestDto } from '@api/models/schedule-care-task-request-dto';
 import { TaskResourceShortageWarningDto } from '@api/models/task-resource-shortage-warning-dto';
+import { AuthService } from '@core/auth/auth.service';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { isValidUuid } from '@core/routing/utils/route-param.util';
@@ -43,6 +46,7 @@ import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
 import { CareTaskExecutionPanel } from '../care-task-execution-panel/care-task-execution-panel';
 import { CareTaskPlannedResourcesEditor } from '../care-task-planned-resources-editor/care-task-planned-resources-editor';
+import { CareTaskSchedulePanel } from '../care-task-schedule-panel/care-task-schedule-panel';
 import { CareTaskVerificationPanel } from '../care-task-verification-panel/care-task-verification-panel';
 import { CareTaskWorkerInvitationPanel } from '../care-task-worker-invitation-panel/care-task-worker-invitation-panel';
 import {
@@ -74,6 +78,7 @@ import {
   isCalendarDateNotInPastVietnam,
   mergeTaskInventoryItemOptions,
   PlannedResourceFormGroup,
+  resolveCareActionLabelKey,
   resolveCareTaskStatusDisplay,
   resolveCareTaskTypeDisplay,
   resolveExecutionMethodLabelKey,
@@ -85,6 +90,10 @@ import {
   toUpdateCareTaskDetailsRequest,
   toUpdateCareTaskNotesRequest,
 } from '../utils/care-task.util';
+import {
+  resolveCareRecurrenceLabelKey,
+  resolveStageStatusDisplay,
+} from '../utils/crop-season.util';
 
 interface SelectButtonOption<T> {
   readonly value: T;
@@ -170,6 +179,7 @@ function extractShortageWarningsFromState(
     TagModule,
     AppFormLabelComponent,
     CareTaskPlannedResourcesEditor,
+    CareTaskSchedulePanel,
     CareTaskExecutionPanel,
     CareTaskVerificationPanel,
     CareTaskWorkerInvitationPanel,
@@ -182,6 +192,7 @@ function extractShortageWarningsFromState(
 })
 export class CareTaskDetail implements OnInit, HasUnsavedChanges {
   private readonly fb = inject(NonNullableFormBuilder);
+  private readonly auth = inject(AuthService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly translate = inject(TranslateService);
@@ -199,7 +210,11 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
   readonly minRescheduleDate = computed(() => todayVietnamMinDate());
 
   private readonly langTick = toSignal(this.translate.onLangChange, { initialValue: null });
+  private readonly translationTick = toSignal(this.translate.onTranslationChange, {
+    initialValue: null,
+  });
   private readonly executionPanel = viewChild(CareTaskExecutionPanel);
+  private readonly schedulePanel = viewChild(CareTaskSchedulePanel);
   private readonly verificationPanel = viewChild(CareTaskVerificationPanel);
   private readonly workerInvitationPanel = viewChild(CareTaskWorkerInvitationPanel);
 
@@ -353,6 +368,16 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
   readonly canReschedule = computed(() => canRescheduleCareTask(this.detail()?.status));
   readonly canCancel = computed(() => canCancelCareTask(this.detail()?.status));
   readonly canUpdateNotes = computed(() => canUpdateCareTaskNotes(this.detail()?.status));
+  protected readonly canSchedule = computed(() => {
+    const task = this.detail();
+    return (
+      task?.status === 'PendingScheduling' &&
+      task.canSchedule === true &&
+      task.memberOrchardId === this.service.orchardId() &&
+      this.auth.sessionState() === 'authenticated' &&
+      this.auth.currentRole() === 'OrchardOwner'
+    );
+  });
 
   /** Localized execution method SelectButton options. */
   readonly executionMethodOptions = computed<SelectButtonOption<CareTaskExecutionMethod>[]>(() => {
@@ -416,7 +441,16 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
     const stage = extractCropSeasonStageOptions(this.enrichedSeasonDetail()).find(
       (opt) => opt.id === task.cropSeasonStageId,
     );
-    return stage?.label ?? task.cropSeasonStageId;
+    if (!stage) {
+      return null;
+    }
+    this.langTick();
+    this.translationTick();
+    const name = stage.stageOrder > 0 ? `${stage.stageOrder}. ${stage.stageName}` : stage.stageName;
+    const status = stage.status
+      ? this.translate.instant(resolveStageStatusDisplay(stage.status).labelKey)
+      : '';
+    return status ? this.translate.instant('{{name}} ({{status}})', { name, status }) : name;
   });
 
   /** Human-readable expected care label resolved from enriched season detail when loaded. */
@@ -429,7 +463,18 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
       this.enrichedSeasonDetail(),
       task.cropSeasonStageId ?? null,
     ).find((opt) => opt.id === task.expectedCareId);
-    return expectedCare?.label ?? task.expectedCareId;
+    this.langTick();
+    this.translationTick();
+    if (!expectedCare) {
+      return this.translate.instant('Care task name unavailable');
+    }
+    const nameKey = resolveCareActionLabelKey(expectedCare.careType);
+    const name = nameKey ? this.translate.instant(nameKey) : expectedCare.careType;
+    const date = formatCareTaskCalendarDate(expectedCare.expectedDate);
+    const recurrenceKey = resolveCareRecurrenceLabelKey(expectedCare.recurrence);
+    const recurrence = recurrenceKey ? this.translate.instant(recurrenceKey) : '';
+    const details = [date !== '—' ? date : '', recurrence].filter(Boolean).join(' · ');
+    return details ? this.translate.instant('{{name}} ({{details}})', { name, details }) : name;
   });
 
   /** Human-readable target zone label resolved from orchard zone lookup when available. */
@@ -460,8 +505,13 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
     effect(() => {
       const id = this.taskId();
       const orchardState = this.service.orchardState();
+      const orchardId = this.service.orchardId();
       if (orchardState === 'ready' && id && isValidUuid(id) && !this.destroyed) {
         untracked(() => {
+          const detail = this.detail();
+          if (detail && detail.memberOrchardId !== orchardId) {
+            this.resetAllDetailState();
+          }
           void this.service.ensureZones();
           void this.service.ensureAllCropSeasons();
           void this.service.ensureInventoryItems();
@@ -525,7 +575,7 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
     if (this.workerInvitationPanel()?.hasUnsavedChanges()) {
       return true;
     }
-    return false;
+    return this.schedulePanel()?.hasUnsavedChanges() ?? false;
   }
 
   /**
@@ -581,6 +631,76 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
       return;
     }
     await this.reloadQuietly(id);
+  }
+
+  /**
+   * Applies a successful arrangement and refreshes the same task from the server.
+   *
+   * @param event - The mutation response and the selected execution details.
+   * @returns {Promise<void>} Completion of the detail refresh.
+   */
+  protected async onScheduled(event: {
+    result: CreateCareTaskResponseDto;
+    request: ScheduleCareTaskRequestDto;
+  }): Promise<void> {
+    const task = this.detail();
+    const id = this.taskId();
+    const { result, request } = event;
+    if (!this.canSchedule() || !task || !id || result.id !== task.id || !result.rowVersion) {
+      return;
+    }
+    this.clearActionBanners();
+    this.actionBannerSuccessKey.set('Care task scheduled.');
+    this.shortageWarnings.set(result.shortageWarnings ?? []);
+    this.detail.set({
+      ...task,
+      status: 'Scheduled',
+      canSchedule: false,
+      rowVersion: result.rowVersion,
+      executionDate: request.executionDate,
+      executionMethod: request.executionMethod,
+      targetScope: request.targetScope,
+      targetZoneId: request.targetZoneId,
+      targetRowId: request.targetRowId,
+      targetPlantId: request.targetPlantId,
+      specificPlantIds: request.specificPlantIds ?? [],
+      workInstructions: request.workInstructions,
+      notes: request.notes,
+    });
+    await this.reloadQuietly(id);
+  }
+
+  /**
+   * Merges a fresh server snapshot without remounting an eligible owner's draft.
+   *
+   * @param latest - Refreshed care task detail.
+   * @returns {void}
+   */
+  protected onScheduleRefreshed(latest: CareTaskDetailDto): void {
+    const task = this.detail();
+    if (
+      !this.canSchedule() ||
+      latest.id !== task?.id ||
+      latest.memberOrchardId !== task.memberOrchardId
+    ) {
+      return;
+    }
+    this.detailLoadToken++;
+    this.detail.set(latest);
+    if (latest.status !== 'PendingScheduling' || !latest.canSchedule) {
+      this.actionBannerErrorKey.set('This care task can no longer be scheduled.');
+    }
+  }
+
+  /**
+   * Replaces the editor with the existing not-found view when its task disappears.
+   *
+   * @returns {void}
+   */
+  protected onScheduleUnavailable(): void {
+    this.detailLoadToken++;
+    this.detail.set(null);
+    this.detailNotFound.set(true);
   }
 
   /**
@@ -651,7 +771,7 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
    */
   openEditDetails(): void {
     const task = this.detail();
-    if (!task || !this.canEditDetails()) {
+    if (!task?.executionMethod || !this.canEditDetails()) {
       return;
     }
 
@@ -1232,19 +1352,34 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
    */
   private async loadDetail(id: string, preserveExisting: boolean): Promise<void> {
     const token = ++this.detailLoadToken;
+    const orchardId = this.service.orchardId();
+    /**
+     * Checks whether the current view still owns the task detail request.
+     * @returns {boolean} True while the component is mounted and the task and orchard still match.
+     */
+    const owns = () =>
+      this.owns() && this.taskId() === id && this.service.orchardId() === orchardId;
     if (!preserveExisting || this.detail() === null) {
       this.detailLoading.set(true);
     }
     this.detailError.set(null);
     this.detailNotFound.set(false);
 
-    const result = await this.service.getById(id, this.owns);
-    if (token !== this.detailLoadToken || !this.owns() || this.taskId() !== id) {
+    const result = await this.service.getById(id, owns);
+    if (token !== this.detailLoadToken || !owns()) {
       return;
     }
 
     this.detailLoading.set(false);
     if (result.ok) {
+      if (
+        result.value.memberOrchardId !== orchardId ||
+        result.value.id.toLowerCase() !== id.toLowerCase()
+      ) {
+        this.detail.set(null);
+        this.detailNotFound.set(true);
+        return;
+      }
       this.detail.set(result.value);
       this.detailError.set(null);
       this.detailNotFound.set(false);
@@ -1273,16 +1408,27 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
    */
   private async reloadQuietly(id: string): Promise<void> {
     const token = ++this.detailLoadToken;
-    const result = await this.service.getById(id, this.owns);
-    if (token !== this.detailLoadToken || !this.owns() || this.taskId() !== id) {
+    const orchardId = this.service.orchardId();
+    /**
+     * Guards the background refresh against task or orchard changes.
+     * @returns {boolean} True while the component is mounted and the refreshed task and orchard still match.
+     */
+    const owns = () =>
+      this.owns() && this.taskId() === id && this.service.orchardId() === orchardId;
+    const result = await this.service.getById(id, owns);
+    if (token !== this.detailLoadToken || !owns()) {
       return;
     }
-    if (result.ok) {
+    if (
+      result.ok &&
+      result.value.memberOrchardId === orchardId &&
+      result.value.id.toLowerCase() === id.toLowerCase()
+    ) {
       this.detail.set(result.value);
       void this.enrichSeasonContext(result.value);
       return;
     }
-    if (result.error.kind === 'notFound') {
+    if (result.ok || result.error.kind === 'notFound') {
       this.detail.set(null);
       this.detailNotFound.set(true);
     }

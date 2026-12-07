@@ -26,6 +26,25 @@
     }
   </div>
 
+  @if (carePlan(); as plan) {
+    @if (
+      plan.appliedLifecycleVersion !== undefined &&
+      season().baselineLifecycleVersion !== undefined &&
+      plan.appliedLifecycleVersion !== season().baselineLifecycleVersion
+    ) {
+      <p-message severity="info" size="small" class="w-full">
+        {{
+          versionMismatchKey
+            | translate
+              : {
+                  appliedVersion: plan.appliedLifecycleVersion,
+                  latestVersion: season().baselineLifecycleVersion,
+                }
+        }}
+      </p-message>
+    }
+  }
+
   <!-- Care Plan Overview -->
   @switch (carePlanState()) {
     @case ('loading') {
@@ -150,13 +169,31 @@
                 class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-surface px-4 py-3 text-sm"
               >
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-semibold text-color">{{ item.actionName ?? '—' }}</span>
+                  <span class="font-semibold text-color">{{
+                    (actionLabelKey(item.actionName) | translate) ??
+                      (item.actionName?.trim() || '—')
+                  }}</span>
                   <p-tag
                     severity="secondary"
                     [value]="(recurring ? 'Recurring' : 'One-time') | translate"
                   />
+                  @if (item.enforcementLevel) {
+                    <p-tag
+                      [severity]="item.enforcementLevel === 'Mandatory' ? 'warn' : 'secondary'"
+                      [value]="item.enforcementLevel | translate"
+                    />
+                  }
+                  @if (item.complianceStatus) {
+                    <p-tag
+                      [severity]="item.complianceStatus === 'ExceptionPending' ? 'warn' : 'info'"
+                      [value]="item.complianceStatus | translate"
+                    />
+                  }
                   @if (item.isOverdue) {
                     <p-tag severity="danger" [value]="'Overdue' | translate" />
+                  }
+                  @if (item.pendingCareTaskId) {
+                    <p-tag severity="warn" [value]="'Awaiting scheduling' | translate" />
                   }
                 </div>
 
@@ -176,6 +213,34 @@
                         {{ item.cycleIntervalDays }} {{ 'days' | translate }}
                       </strong>
                     </span>
+                  }
+                  @if (item.dueWindowStart || item.dueWindowEnd) {
+                    <span
+                      >{{ 'Due window' | translate }}
+                      <strong
+                        >{{ formatCalendarDate(item.dueWindowStart) }} –
+                        {{ formatCalendarDate(item.dueWindowEnd) }}</strong
+                      ></span
+                    >
+                  }
+                  @if (item.assignedOwnerUserId) {
+                    <span
+                      >{{ 'Assigned owner' | translate }}
+                      <strong>{{
+                        assignedOwnerName(item.assignedOwnerUserId, ownerProfile()) ??
+                          ('Owner name unavailable' | translate)
+                      }}</strong></span
+                    >
+                  }
+                  @if (item.pendingCareTaskId; as pendingCareTaskId) {
+                    <a
+                      pButton
+                      severity="secondary"
+                      [outlined]="true"
+                      [routerLink]="[careTasksRoute, pendingCareTaskId]"
+                    >
+                      {{ 'Open care task' | translate }}
+                    </a>
                   }
                   @if (canAdjustCarePlan() && item.careActionId) {
                     <p-button
@@ -242,12 +307,29 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-semibold text-color">
-                  {{ resolveActionName(adj.careActionId) }}
+                  @let name = resolveActionName(adj.careActionId);
+                  {{ (actionLabelKey(name) | translate) ?? name }}
                 </span>
-                <p-tag
-                  [severity]="statusBadge.severity"
-                  [value]="statusBadge.labelKey | translate"
-                />
+                @if (adj.approvalStatus) {
+                  <p-tag
+                    [severity]="
+                      adj.approvalStatus === 'PendingExceptionReview'
+                        ? 'warn'
+                        : adj.approvalStatus === 'Rejected'
+                          ? 'danger'
+                          : 'success'
+                    "
+                    [value]="adj.approvalStatus | translate"
+                  />
+                } @else {
+                  <p-tag
+                    [severity]="statusBadge.severity"
+                    [value]="statusBadge.labelKey | translate"
+                  />
+                }
+                @if (adj.deviationClassification) {
+                  <p-tag severity="info" [value]="adj.deviationClassification | translate" />
+                }
               </div>
               <span class="text-xs text-muted-color">
                 {{ 'Effective date' | translate }}:
@@ -281,7 +363,7 @@
                   <strong class="text-color">{{ formatCalendarDate(adj.newOneTimeDate) }}</strong>
                 </span>
               }
-              @if (adj.appliedExpectedDate) {
+              @if (adj.approvalStatus !== 'PendingExceptionReview' && adj.appliedExpectedDate) {
                 <span>
                   {{ 'Applied expected date' | translate }}:
                   <strong class="text-color">{{
@@ -289,7 +371,7 @@
                   }}</strong>
                 </span>
               }
-              @if (adj.appliedAt) {
+              @if (adj.approvalStatus !== 'PendingExceptionReview' && adj.appliedAt) {
                 <span>
                   {{ 'Applied at' | translate }}:
                   <strong class="text-color">{{ adj.appliedAt | date: 'dd/MM/yyyy HH:mm' }}</strong>
@@ -297,6 +379,37 @@
               }
             </div>
 
+            @if (adj.phiDecision?.canSubmit === false) {
+              <p-message severity="warn">{{
+                'PHI prevents submitting this adjustment.' | translate
+              }}</p-message>
+            }
+            @for (reason of adj.phiDecision?.reasonCodes ?? []; track reason) {
+              <p-message severity="warn">{{ reason | translate }}</p-message>
+            }
+            @if (adj.approvalStatus === 'PendingExceptionReview') {
+              <p class="m-0">
+                {{
+                  'The original schedule stays in place pending cooperative approval.' | translate
+                }}
+              </p>
+            }
+            @if (adj.reviewedAt || adj.reviewerCredentialRef || adj.reviewDecisionNote) {
+              <div class="grid gap-2 sm:grid-cols-3">
+                <div>
+                  {{ 'Reviewed on' | translate }}
+                  <strong>{{ (adj.reviewedAt | date: 'dd/MM/yyyy HH:mm') ?? '—' }}</strong>
+                </div>
+                <div>
+                  {{ 'Reviewer credential reference' | translate }}
+                  <strong>{{ adj.reviewerCredentialRef ?? '—' }}</strong>
+                </div>
+                <div>
+                  {{ 'Review decision note' | translate }}
+                  <strong>{{ adj.reviewDecisionNote ?? '—' }}</strong>
+                </div>
+              </div>
+            }
             @if (adj.reason) {
               <p class="text-xs text-color m-0">
                 <span class="text-muted-color">{{ 'Reason' | translate }}:</span>
@@ -347,7 +460,9 @@
         class="rounded-lg border border-surface p-3 flex flex-wrap items-center justify-between gap-2 text-sm"
       >
         <div class="flex items-center gap-2">
-          <span class="font-semibold text-color">{{ target.actionName || '—' }}</span>
+          <span class="font-semibold text-color">{{
+            (actionLabelKey(target.actionName) | translate) ?? (target.actionName || '—')
+          }}</span>
           <p-tag
             severity="secondary"
             [value]="(target.isRecurring ? 'Recurring' : 'One-time') | translate"
@@ -475,7 +590,7 @@
                   },
                 },
               }"
-              (onInput)="clearAdjustFieldError('newCycleIntervalDays')"
+              (onInput)="onScheduleInputChanged('newCycleIntervalDays')"
             />
             @if (getAdjustFieldError('newCycleIntervalDays'); as cycleErr) {
               <p-message
@@ -514,9 +629,9 @@
                   },
                 },
               }"
-              (onSelect)="clearAdjustFieldError('newOneTimeDate')"
-              (onInput)="clearAdjustFieldError('newOneTimeDate')"
-              (onClearClick)="clearAdjustFieldError('newOneTimeDate')"
+              (onSelect)="onScheduleInputChanged('newOneTimeDate')"
+              (onInput)="onScheduleInputChanged('newOneTimeDate')"
+              (onClearClick)="onScheduleInputChanged('newOneTimeDate')"
             />
             @if (getAdjustFieldError('newOneTimeDate'); as oneErr) {
               <p-message
@@ -543,9 +658,27 @@
 
       <!-- Adjusted Rule -->
       <div class="flex flex-col gap-1">
-        <app-form-label for="adjust-rule" [required]="true">
-          {{ 'Adjusted rule' | translate }}
-        </app-form-label>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <app-form-label for="adjust-rule" [required]="true">
+              {{ 'Adjusted rule' | translate }}
+            </app-form-label>
+            @if (autoFilledRule()) {
+              <p-tag severity="secondary" [value]="'Auto-filled from adjustment' | translate" />
+            }
+          </div>
+          @if (selectedMode() !== 'instructionsOnly') {
+            <p-button
+              type="button"
+              severity="secondary"
+              [text]="true"
+              size="small"
+              icon="pi pi-sparkles"
+              [label]="'Fill summary from adjustment' | translate"
+              (onClick)="fillAdjustedRuleSummary(true)"
+            />
+          }
+        </div>
         <textarea
           id="adjust-rule"
           pTextarea
@@ -558,13 +691,25 @@
           [attr.aria-describedby]="
             describedByWhenActive(hasAdjustFieldError('adjustedRule'), 'adjust-rule-error')
           "
-          (input)="clearAdjustFieldError('adjustedRule')"
+          (input)="onAdjustedRuleManualInput()"
         ></textarea>
         @if (getAdjustFieldError('adjustedRule'); as ruleErr) {
           <p-message severity="error" variant="simple" size="small" id="adjust-rule-error">
             {{ ruleErr | translate }}
           </p-message>
         }
+      </div>
+
+      <div
+        class="rounded-lg border border-surface bg-surface-50 dark:bg-surface-800/60 p-3 text-xs flex flex-col gap-1"
+      >
+        <strong class="text-color">{{ 'Adjustment tolerance & PHI policy' | translate }}</strong>
+        <p class="m-0 text-muted-color">
+          {{
+            'Adjusting within the protocol tolerance is auto-approved. Exceeding tolerance creates an exception request for the cooperative while keeping the original schedule until approved. Shortening PHI below safety clearance is blocked.'
+              | translate
+          }}
+        </p>
       </div>
 
       <!-- Adjustment Reason -->

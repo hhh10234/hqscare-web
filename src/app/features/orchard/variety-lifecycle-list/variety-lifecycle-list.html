@@ -3,27 +3,26 @@
   <header class="flex flex-wrap items-center justify-between gap-3">
     <div>
       <span class="text-xs uppercase text-muted-color font-semibold">
-        {{ 'YOUR ORCHARD' | translate }}
+        {{ (isCooperative() ? 'Cooperative' : 'YOUR ORCHARD') | translate }}
       </span>
       <h1 class="text-2xl font-bold m-0 text-color">
         @if (service.orchardName(); as orchardName) {
           {{ 'Variety lifecycles — {{name}}' | translate: { name: orchardName } }}
         } @else {
-          {{ 'Variety lifecycles' | translate }}
+          {{ 'VietGAP protocols' | translate }}
         }
       </h1>
       <p class="text-sm text-muted-color mt-1 mb-0">
-        {{
-          'Manage care templates by variety and inspect their effective version history.'
-            | translate
-        }}
+        {{ 'View VietGAP protocols by variety and their version history.' | translate }}
       </p>
     </div>
 
-    @if (service.orchardState() === 'ready') {
-      <a pButton icon="pi pi-plus" [routerLink]="registry.orchardVarietyLifecycleCreate.router">
-        {{ 'Create lifecycle template' | translate }}
-      </a>
+    @if (isCooperative() && service.orchardState() === 'ready') {
+      @if (isCooperative()) {
+        <a pButton icon="pi pi-plus" [routerLink]="registry.orchardVarietyLifecycleCreate.router">
+          {{ 'Create lifecycle template' | translate }}
+        </a>
+      }
     }
   </header>
 
@@ -75,6 +74,28 @@
           }
         </div>
 
+        @if (isCooperative()) {
+          <div class="flex flex-col gap-1">
+            <app-form-label id="protocol-status-filter-label" for="protocol-status-filter">
+              {{ 'Protocol status' | translate }}
+            </app-form-label>
+            <p-select
+              inputId="protocol-status-filter"
+              ariaLabelledBy="protocol-status-filter-label"
+              [formControl]="filterStatusControl"
+              [options]="[
+                { value: null, label: ('All statuses' | translate) },
+                { value: 'Draft', label: ('Draft' | translate) },
+                { value: 'Published', label: ('Published' | translate) },
+                { value: 'Superseded', label: ('Superseded' | translate) },
+                { value: 'Retired', label: ('Retired' | translate) },
+              ]"
+              optionValue="value"
+              optionLabel="label"
+              [fluid]="true"
+            />
+          </div>
+        }
         <div class="flex flex-wrap items-center gap-2">
           <p-button
             type="button"
@@ -91,16 +112,26 @@
             [disabled]="service.loading()"
             (onClick)="onFilterReset()"
           />
-          <p-button
-            type="button"
-            severity="secondary"
-            [outlined]="true"
-            icon="pi pi-bolt"
-            [label]="'Open current version' | translate"
-            [disabled]="!selectedVarietyDraft() || shortcutLoading()"
-            [loading]="shortcutLoading()"
-            (onClick)="onOpenCurrentByVariety()"
-          />
+          <span
+            class="inline-flex"
+            [pTooltip]="
+              !selectedVarietyDraft()
+                ? ('Select a variety first to open its current active protocol version' | translate)
+                : ''
+            "
+            tooltipPosition="top"
+          >
+            <p-button
+              type="button"
+              severity="secondary"
+              [outlined]="true"
+              icon="pi pi-bolt"
+              [label]="'Open current version' | translate"
+              [disabled]="!selectedVarietyDraft() || shortcutLoading()"
+              [loading]="shortcutLoading()"
+              (onClick)="onOpenCurrentByVariety()"
+            />
+          </span>
         </div>
       </div>
 
@@ -110,15 +141,17 @@
             <span>
               {{ 'This variety does not have an active lifecycle template yet.' | translate }}
             </span>
-            <a
-              pButton
-              severity="secondary"
-              [outlined]="true"
-              [routerLink]="registry.orchardVarietyLifecycleCreate.router"
-              [queryParams]="{ varietyId: missingVarietyId }"
-            >
-              {{ 'Create template for this variety' | translate }}
-            </a>
+            @if (isCooperative()) {
+              <a
+                pButton
+                severity="secondary"
+                [outlined]="true"
+                [routerLink]="registry.orchardVarietyLifecycleCreate.router"
+                [queryParams]="{ varietyId: missingVarietyId }"
+              >
+                {{ 'Create template for this variety' | translate }}
+              </a>
+            }
           </div>
         </p-message>
       }
@@ -218,14 +251,17 @@
             {{ 'No variety lifecycles yet' | translate }}
           </div>
           <p class="text-sm text-muted-color max-w-lg m-0">
-            {{
-              'Create a variety lifecycle template to standardize seasonal care actions.'
-                | translate
-            }}
+            {{ 'There are no VietGAP protocols to display.' | translate }}
           </p>
-          <a pButton icon="pi pi-plus" [routerLink]="registry.orchardVarietyLifecycleCreate.router">
-            {{ 'Create lifecycle template' | translate }}
-          </a>
+          @if (isCooperative()) {
+            <a
+              pButton
+              icon="pi pi-plus"
+              [routerLink]="registry.orchardVarietyLifecycleCreate.router"
+            >
+              {{ 'Create lifecycle template' | translate }}
+            </a>
+          }
         </div>
       }
       @case ('emptyFiltered') {
@@ -252,6 +288,45 @@
             cellPlaceholder="—"
             [ariaLabel]="'Variety lifecycles' | translate"
           >
+            <ng-template appTableCell="protocol" [appTableCellType]="service.items()" let-row="row">
+              <div class="flex flex-col items-start gap-1.5 py-0.5">
+                <span class="font-semibold text-color">{{ row.protocolName ?? '—' }}</span>
+                <span class="text-xs text-muted-color">
+                  {{ row.protocolCode ?? '—' }} · {{ row.standardCode ?? '—' }}
+                </span>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  @if (row.status) {
+                    <p-tag
+                      [value]="row.status | translate"
+                      [severity]="row.status === 'Published' ? 'success' : 'secondary'"
+                    />
+                  }
+                  @if (row.scopeType) {
+                    <span
+                      class="inline-flex items-center rounded-md bg-surface-100 dark:bg-surface-800 px-2 py-0.5 text-xs text-color"
+                    >
+                      {{ row.scopeType | translate }}
+                    </span>
+                  }
+                  @if (
+                    isCooperative() &&
+                    row.totalAssignedOrchardCount !== null &&
+                    row.totalAssignedOrchardCount !== undefined
+                  ) {
+                    <p-tag
+                      severity="info"
+                      [value]="
+                        ('Adopted orchards' | translate) +
+                        ' ' +
+                        (row.adoptedOrchardCount ?? '—') +
+                        ' / ' +
+                        row.totalAssignedOrchardCount
+                      "
+                    />
+                  }
+                </div>
+              </div>
+            </ng-template>
             <ng-template
               appTableCell="varietyName"
               [appTableCellType]="service.items()"

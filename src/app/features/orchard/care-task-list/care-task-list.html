@@ -31,7 +31,13 @@
         (onChange)="onViewModeChange($event.value)"
       />
       @if (service.orchardState() === 'ready') {
-        <a pButton icon="pi pi-plus" [routerLink]="registry.orchardCareTaskCreate.router">
+        <a
+          pButton
+          severity="secondary"
+          [outlined]="true"
+          icon="pi pi-plus"
+          [routerLink]="registry.orchardCareTaskCreate.router"
+        >
           {{ 'Create Care Task' | translate }}
         </a>
       }
@@ -395,10 +401,23 @@
                 [appTableCellType]="service.items()"
                 let-row="row"
               >
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-medium text-color">{{ formatDate(row.executionDate) }}</span>
-                  @if (row.isOverdue) {
-                    <p-tag severity="danger" [value]="'Overdue' | translate" />
+                <div class="flex flex-col gap-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-medium text-color">{{ formatDate(row.executionDate) }}</span>
+                    @if (row.isOverdue) {
+                      <p-tag severity="danger" [value]="'Overdue' | translate" />
+                    }
+                  </div>
+                  @if (row.expectedDate) {
+                    <small class="text-muted-color">
+                      {{ 'Expected date' | translate }} {{ formatDate(row.expectedDate) }}
+                    </small>
+                  }
+                  @if (row.dueWindowStart || row.dueWindowEnd) {
+                    <small class="text-muted-color">
+                      {{ 'Due window' | translate }} {{ formatDate(row.dueWindowStart) }} –
+                      {{ formatDate(row.dueWindowEnd) }}
+                    </small>
                   }
                 </div>
               </ng-template>
@@ -406,6 +425,16 @@
               <ng-template appTableCell="task" [appTableCellType]="service.items()" let-row="row">
                 @let taskTypeInfo = typeDisplayOf(row.taskType);
                 <div class="flex flex-col gap-1">
+                  @if (row.status === 'PendingScheduling') {
+                    @let name = currentPendingNames()?.get(row.id);
+                    <span class="font-medium text-color">
+                      {{
+                        (actionLabelKey(name) | translate) ??
+                          name ??
+                          ('Care task name unavailable' | translate)
+                      }}
+                    </span>
+                  }
                   <p-tag
                     [severity]="taskTypeInfo.severity"
                     [value]="taskTypeInfo.labelKey | translate"
@@ -426,10 +455,12 @@
 
               <ng-template appTableCell="target" [appTableCellType]="service.items()" let-row="row">
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-color">{{ row.targetDescription }}</span>
-                  <span class="text-xs text-muted-color">
-                    {{ targetScopeLabelOf(row) | translate }}
-                  </span>
+                  <span class="text-color">{{ row.targetDescription || '—' }}</span>
+                  @if (row.targetScope) {
+                    <span class="text-xs text-muted-color">
+                      {{ targetScopeLabelOf(row) | translate }}
+                    </span>
+                  }
                 </div>
               </ng-template>
 
@@ -460,14 +491,16 @@
                 let-row="row"
               >
                 <div class="flex items-center justify-end">
+                  @let canArrange =
+                    isOwner() && row.status === 'PendingScheduling' && row.canSchedule === true;
                   <a
                     pButton
-                    [text]="true"
+                    [text]="!canArrange"
                     size="small"
-                    icon="pi pi-eye"
+                    [icon]="canArrange ? 'pi pi-calendar-plus' : 'pi pi-eye'"
                     [routerLink]="[registry.orchardCareTasks.router, row.id]"
                   >
-                    {{ 'View details' | translate }}
+                    {{ (canArrange ? 'Arrange' : 'View details') | translate }}
                   </a>
                 </div>
               </ng-template>

@@ -29,6 +29,27 @@ export const CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES = {
  * Partial mapping from backend error codes to standard English text translation keys.
  */
 export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> = {
+  [API_ERROR_CODES.DeliveryLot_PhiViolation]: 'This delivery lot violates PHI.',
+  [API_ERROR_CODES.DeliveryLot_PhiEvidenceInsufficient]:
+    'PHI evidence is insufficient for this delivery lot.',
+  [API_ERROR_CODES.CarePlanAdjustment_PhiShorteningForbidden]:
+    'PHI cannot be shortened by a care plan adjustment.',
+  [API_ERROR_CODES.CarePlanAdjustment_PhiEvidenceInsufficient]:
+    'PHI evidence is insufficient for this care plan adjustment.',
+  [API_ERROR_CODES.ProtocolCompliance_PeriodEnd_BeforeStart]:
+    'Report end date must be on or after the start date.',
+  [API_ERROR_CODES.PhiEvidence_ApplicationAlreadyRecorded]:
+    'Evidence for this application is already recorded.',
+  [API_ERROR_CODES.PhiEvidence_InvalidContent]:
+    'Complete the required evidence fields and check their values.',
+  [API_ERROR_CODES.PhiEvidence_Content_Invalid]:
+    'Complete the required evidence fields and check their values.',
+  [API_ERROR_CODES.PhiEvidence_Review_Invalid]:
+    'Choose a decision for the current evidence revision.',
+  [API_ERROR_CODES.PhiEvidence_RowVersion_Invalid]:
+    'Reload the current evidence before saving a correction.',
+  [API_ERROR_CODES.PhiEvidence_NotFound]: 'The evidence record was not found.',
+  [API_ERROR_CODES.PhiEvidence_SelfReviewForbidden]: 'You cannot review evidence you submitted.',
   // FE-02 output contract fulfillment (UC-023 to UC-032).
   [API_ERROR_CODES.OutputContract_CodeAlreadyExists]: 'This contract code is already in use.',
   [API_ERROR_CODES.OutputContract_NotFound]: 'The output contract was not found.',
@@ -590,6 +611,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'This care task is no longer scheduled, so details and schedule changes are locked.',
   [API_ERROR_CODES.CareTask_DuplicateAssignment]:
     'Duplicate inventory item or worker assignment on the care task.',
+  [API_ERROR_CODES.CareTask_ExpectedCareTaskAlreadyExists]:
+    'A care task already exists for this occurrence. Open it from the care schedule or task list.',
   [API_ERROR_CODES.CareTask_InsufficientMaterialReservation]:
     'Insufficient reserved material quantity to release.',
   [API_ERROR_CODES.CareTask_InvalidLaborCost]:
@@ -675,6 +698,12 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'A one-time date cannot be set for a recurring care action.',
   [API_ERROR_CODES.CropSeason_OneTimeExpectedDateRequired]:
     'Provide an expected date for every one-time care action in the initial seasonal stage.',
+  [API_ERROR_CODES.CropSeason_PendingExceptionAlreadyExists]:
+    'A request for cooperative exception review is already pending for this care action.',
+  [API_ERROR_CODES.CropSeason_ProtocolNotPublished]:
+    'The selected VietGAP protocol version must be published.',
+  [API_ERROR_CODES.CropSeason_ProtocolScopeExcluded]:
+    'This orchard is outside the scope of the selected VietGAP protocol.',
   [API_ERROR_CODES.CropSeason_SeasonNameRequired]: 'Season name is required.',
   [API_ERROR_CODES.CropSeason_SeasonNotActive]:
     'This operation is only available for active crop seasons.',
@@ -685,6 +714,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'The target stage is inactive or does not match the active stage.',
   [API_ERROR_CODES.CropSeason_UnfinishedTasksRemain]:
     'All care tasks in the current stage must be verified or cancelled before transitioning stages.',
+  [API_ERROR_CODES.CropSeason_UnresolvedMandatoryObligations]:
+    'Resolve all due mandatory VietGAP obligations before transitioning stages or closing the crop season.',
   [API_ERROR_CODES.CropSeason_VarietyMismatch]:
     'Baseline lifecycle variety does not match the selected crop season variety.',
   [API_ERROR_CODES.Finding_AlreadyResolved]:
@@ -900,15 +931,21 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.Variety_Inactive]: 'The selected variety is inactive. Choose an active variety.',
   [API_ERROR_CODES.VarietyLifecycle_ActiveLifecycleAlreadyExists]:
     'An active lifecycle template already exists for this variety in the orchard.',
+  [API_ERROR_CODES.VarietyLifecycle_AdoptionNotFound]:
+    'No protocol adoption record was found for this orchard.',
+  [API_ERROR_CODES.VarietyLifecycle_AdoptionSuperseded]:
+    'This protocol adoption record is no longer current. Reload the protocol before acknowledging.',
   [API_ERROR_CODES.VarietyLifecycle_CannotUpdateHistoricalVersion]:
     'Historical lifecycle versions are read-only and cannot be updated.',
   [API_ERROR_CODES.VarietyLifecycle_CareTypeRequired]: 'Care type is required.',
-  [API_ERROR_CODES.VarietyLifecycle_CrossOrchardInventoryItem]:
-    'Default inventory item must belong to the current orchard.',
   [API_ERROR_CODES.VarietyLifecycle_DuplicateStageOrder]:
     'Stage order must be unique within the same parent scope.',
   [API_ERROR_CODES.VarietyLifecycle_EffectiveDatePrecedesCurrent]:
     'New version effective date must be on or after the current version effective date.',
+  [API_ERROR_CODES.VarietyLifecycle_ExceptionAdjustmentNotFound]:
+    'The care plan exception request was not found.',
+  [API_ERROR_CODES.VarietyLifecycle_ExceptionAlreadyReviewed]:
+    'This protocol exception request has already been reviewed or is no longer pending.',
   [API_ERROR_CODES.VarietyLifecycle_InvalidDefaultQuantity]:
     'Default quantity must be greater than 0.',
   [API_ERROR_CODES.VarietyLifecycle_InvalidRecurrenceRule]:

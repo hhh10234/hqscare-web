@@ -143,6 +143,29 @@
             </ng-template>
 
             <!-- Status custom column template -->
+            <ng-template appTableCell="vietgap" [appTableCellType]="service.items()" let-row="row">
+              <div class="flex flex-col items-start gap-1">
+                @if (row.vietGapPermittedStatus; as status) {
+                  <p-tag
+                    [severity]="permittedStatuses[status].severity"
+                    [value]="permittedStatuses[status].label | translate"
+                  />
+                }
+                @if (row.registrationCode) {
+                  <span>{{ row.registrationCode }}</span>
+                }
+                @if (row.activeIngredient) {
+                  <span>{{ row.activeIngredient }}</span>
+                }
+                <small class="text-muted-color"
+                  >{{ 'PHI (days)' | translate }} {{ row.preHarvestIntervalDays ?? '—' }} ·
+                  {{ 'REI (hours)' | translate }} {{ row.reEntryIntervalHours ?? '—' }}</small
+                >
+                @if (row.usageRestrictionNote) {
+                  <small>{{ row.usageRestrictionNote }}</small>
+                }
+              </div>
+            </ng-template>
             <ng-template appTableCell="status" [appTableCellType]="service.items()" let-row="row">
               <p-tag
                 [severity]="row.status === 'Active' ? 'success' : 'secondary'"

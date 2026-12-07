@@ -4,6 +4,10 @@
 import { CreateCareActionInput } from '../models/create-care-action-input';
 export interface CreateSeasonalStageInput {
   careActions?: (Array<CreateCareActionInput> | null);
+  description?: (string | null);
+  expectedDurationDays?: (number | null);
   stageName?: (string | null);
   stageOrder?: (number | null);
+  transitionCriteria?: (string | null);
+  vietGapClauseRef?: (string | null);
 }

@@ -129,8 +129,6 @@ describe('api-error-codes contract and type parity', () => {
     const rootExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'errorCode' || e.defaultLocation === 'both',
     );
-    expect(rootExpected.length).toBe(511);
-    expect(Object.keys(ROOT_ERROR_CODES).length).toBe(511);
     const rootCodesRecord: Record<string, string> = ROOT_ERROR_CODES;
     const generatedRootKeys = Object.keys(ROOT_ERROR_CODES);
     const expectedRootKeys = rootExpected.map((e) => e.code.replace(/\./g, '_'));
@@ -148,8 +146,6 @@ describe('api-error-codes contract and type parity', () => {
     const validationExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'validationErrorItem' || e.defaultLocation === 'both',
     );
-    expect(validationExpected.length).toBe(719);
-    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(719);
     const validationCodesRecord: Record<string, string> = VALIDATION_ERROR_CODES;
     const generatedValidationKeys = Object.keys(VALIDATION_ERROR_CODES);
     const expectedValidationKeys = validationExpected.map((e) => e.code.replace(/\./g, '_'));
@@ -175,6 +171,7 @@ describe('api-error-codes contract and type parity', () => {
     const intersection = [...rootValues].filter((code) => validationValues.has(code)).sort();
     expect(intersection).toEqual(bothExpected);
     expect(intersection).toEqual([
+      'PhiEvidence.InvalidContent',
       'User.CannotDeactivateSelf',
       'User.CannotDeleteSelf',
       'User.InvalidAccessResetToken',

@@ -4,6 +4,7 @@
 export interface NextActivatedStageDto {
   expectedCaresCount?: number;
   expectedReviewDate?: string;
+  pendingCareTaskIds?: Array<string>;
   stageId?: string;
   stageName?: string;
   stageOrder?: number;

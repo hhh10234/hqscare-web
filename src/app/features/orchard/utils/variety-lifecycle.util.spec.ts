@@ -18,7 +18,6 @@ import {
   isPositiveInt32,
   isValidDefaultQuantity,
   mapGrowthStagesToInput,
-  mergeInventoryItemOptions,
   parseCalendarDateInput,
   syncCareActionRecurrenceControls,
   toCreateVarietyLifecycleCommand,
@@ -235,7 +234,7 @@ describe('variety-lifecycle.util', () => {
                     recurrence: 'OneTime',
                     cycleIntervalDays: 99,
                     milestone: '  First bud  ',
-                    defaultInventoryItemId: null,
+                    defaultInputProductId: null,
                     defaultQuantity: null,
                     instructions: '   ',
                   },
@@ -256,7 +255,7 @@ describe('variety-lifecycle.util', () => {
         new Date(2026, 10, 26),
         drafts,
       );
-      expect(createPayload).toEqual({
+      expect(createPayload).toStrictEqual({
         varietyId: '22222222-2222-4222-8222-222222222222',
         effectiveDate: '2026-11-26',
         stages: [
@@ -264,19 +263,26 @@ describe('variety-lifecycle.util', () => {
             stageOrder: 2,
             stageName: 'Vegetative',
             technicalGuidance: null,
+            vietGapClauseRef: null,
             seasonalStages: [
               {
                 stageOrder: 1,
                 stageName: 'Spring',
+                expectedDurationDays: null,
+                vietGapClauseRef: null,
                 careActions: [
                   {
                     careType: 'Prune',
                     recurrence: 'OneTime',
                     cycleIntervalDays: null,
                     milestone: 'First bud',
-                    defaultInventoryItemId: null,
                     defaultQuantity: null,
                     instructions: null,
+                    allowedToleranceDays: 3,
+                    enforcementLevel: 'Recommended',
+                    preHarvestCutoffDays: null,
+                    recommendedDosage: null,
+                    vietGapCriterionCode: null,
                   },
                 ],
               },
@@ -331,7 +337,7 @@ describe('variety-lifecycle.util', () => {
                   recurrence: 'Recurring',
                   cycleIntervalDays: 3,
                   milestone: 'Should strip',
-                  defaultInventoryItemId: null,
+                  defaultInputProductId: 'product-1',
                   defaultQuantity: null,
                   instructions: null,
                 },
@@ -345,11 +351,12 @@ describe('variety-lifecycle.util', () => {
       expect(drafts.map((s) => s.stageOrder)).toEqual([2, 5]);
       expect(drafts[0]?.seasonalStages[0]?.careActions[0]?.milestone).toBe('');
       expect(drafts[0]?.seasonalStages[0]?.careActions[0]?.cycleIntervalDays).toBe(3);
+      expect(drafts[0]?.seasonalStages[0]?.careActions[0]?.defaultInputProductId).toBe('product-1');
     });
   });
 
   describe('lookup options and version sorting', () => {
-    it('maps variety and active inventory options and merges retired fallback items', () => {
+    it('maps fruit type, variety, and active inventory lookup options', () => {
       const varieties: VarietyDto[] = [
         {
           id: 'v1',
@@ -411,53 +418,13 @@ describe('variety-lifecycle.util', () => {
           rowVersion: 'rv1',
         },
       ];
-      const activeOptions = toInventoryItemLookupOptions(items);
-      expect(activeOptions).toHaveLength(1);
-
-      const stages: LifecycleStageDto[] = [
-        {
-          stageOrder: 1,
-          stageName: 'Stage 1',
-          seasonalStages: [
-            {
-              stageOrder: 1,
-              stageName: 'Season 1',
-              careActions: [
-                {
-                  careType: 'Spray',
-                  recurrence: 'Recurring',
-                  cycleIntervalDays: 7,
-                  defaultInventoryItemId: 'item-retired',
-                  defaultItemName: 'Old Pesticide',
-                  unitName: 'L',
-                },
-                {
-                  careType: 'Fertilize',
-                  recurrence: 'Recurring',
-                  cycleIntervalDays: 14,
-                  defaultInventoryItemId: 'item-active',
-                },
-              ],
-            },
-          ],
-        },
-      ];
-
-      const merged = mergeInventoryItemOptions(activeOptions, stages);
-      expect(merged).toEqual([
+      expect(toInventoryItemLookupOptions(items)).toEqual([
         {
           id: 'item-active',
           name: 'NPK 20-20-15',
           stockUnitName: 'kg',
           label: 'NPK 20-20-15 (kg)',
           availableQuantity: 10,
-        },
-        {
-          id: 'item-retired',
-          name: 'Old Pesticide',
-          stockUnitName: 'L',
-          label: 'Old Pesticide (L)',
-          retired: true,
         },
       ]);
     });
@@ -487,36 +454,6 @@ describe('variety-lifecycle.util', () => {
 
       const options = toInventoryItemLookupOptions([dto]);
       expect(options[0]?.availableQuantity).toBe(7.5);
-    });
-
-    it('leaves availableQuantity undefined for retired fallback options', () => {
-      const stages: LifecycleStageDto[] = [
-        {
-          stageOrder: 1,
-          stageName: 'Stage 1',
-          seasonalStages: [
-            {
-              stageOrder: 1,
-              stageName: 'Season 1',
-              careActions: [
-                {
-                  careType: 'Spray',
-                  recurrence: 'Recurring',
-                  cycleIntervalDays: 7,
-                  defaultInventoryItemId: 'item-retired',
-                  defaultItemName: 'Old Pesticide',
-                  unitName: 'L',
-                },
-              ],
-            },
-          ],
-        },
-      ];
-
-      const merged = mergeInventoryItemOptions([], stages);
-      const retired = merged.find((option) => option.id === 'item-retired');
-      expect(retired?.retired).toBe(true);
-      expect(retired?.availableQuantity).toBeUndefined();
     });
 
     it('sorts lifecycle versions placing current version first then descending versions', () => {

@@ -19,6 +19,7 @@ import { provideTranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { Api } from '@api/api';
 import { AuthService } from '@core/auth/auth.service';
+import { ProfileService } from '@core/profile/profile.service';
 import { authGuard } from '@core/routing/auth.guard';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { dirtyNavigationGuard } from '@core/routing/dirty-navigation.guard';
@@ -94,8 +95,16 @@ describe('ORCHARD_ROUTES', () => {
     globalThis.ResizeObserver = MockResizeObserver;
   });
 
-  it('should define exactly 31 routes: 1 canonical workspace route, 3 compatibility redirects, and 27 orchard management lazy routes', () => {
-    expect(ORCHARD_ROUTES).toHaveLength(31);
+  it('includes the owner workflows and the cooperative protocol routes', () => {
+    expect(ORCHARD_ROUTES).toHaveLength(35);
+  });
+
+  it('uses the registry and auth guard for evidence links from both authorized roles', () => {
+    const item = ROUTES_REGISTRY.cropSeasonPhiEvidence;
+    const route = ORCHARD_ROUTES.find((candidate) => candidate.path === item.path);
+    expect(route?.data?.['routeItem']).toBe(item);
+    expect(route?.data?.['roles']).toEqual(['OrchardOwner', 'CooperativeRepresentative']);
+    expect(route?.canActivate).toEqual([authGuard]);
   });
 
   it('configures the protected inventory leaf from the registry without canDeactivate', () => {
@@ -283,7 +292,7 @@ describe('ORCHARD_ROUTES', () => {
 
       expect(createRoute?.canActivate).toEqual([authGuard]);
       expect(createRoute?.canDeactivate).toEqual([dirtyNavigationGuard]);
-      expect(createRoute?.data?.['roles']).toEqual(['OrchardOwner']);
+      expect(createRoute?.data?.['roles']).toEqual(['CooperativeRepresentative']);
 
       expect(detailRoute?.canActivate).toEqual([authGuard]);
       expect(detailRoute?.canDeactivate).toEqual([dirtyNavigationGuard]);
@@ -306,7 +315,7 @@ describe('ORCHARD_ROUTES', () => {
       };
 
       expect(await load('orchard/variety-lifecycles')).toBe(VarietyLifecycleList);
-      expect(await load('orchard/variety-lifecycles/create')).toBe(VarietyLifecycleCreate);
+      expect(await load('variety-lifecycles/create')).toBe(VarietyLifecycleCreate);
       expect(await load('orchard/variety-lifecycles/:id')).toBe(VarietyLifecycleDetail);
     });
 
@@ -336,6 +345,12 @@ describe('ORCHARD_ROUTES', () => {
                 bootstrap: vi.fn().mockResolvedValue(undefined),
               },
             },
+            {
+              provide: ProfileService,
+              useValue: {
+                profile: signal(null),
+              },
+            },
           ],
         });
         const vlService = TestBed.inject(VarietyLifecycleService);
@@ -344,7 +359,8 @@ describe('ORCHARD_ROUTES', () => {
           '11111111-1111-4111-8111-111111111111',
         );
         vi.spyOn(vlService, 'ensureVarieties').mockResolvedValue(undefined);
-        vi.spyOn(vlService, 'ensureInventoryItems').mockResolvedValue(undefined);
+        vi.spyOn(vlService, 'loadProtocolProducts').mockResolvedValue([]);
+        vi.spyOn(vlService, 'loadProtocolOrchards').mockResolvedValue([]);
         vi.spyOn(vlService, 'getById').mockResolvedValue({
           ok: true,
           value: {
@@ -374,28 +390,40 @@ describe('ORCHARD_ROUTES', () => {
       });
 
       afterEach(() => {
-        TestBed.inject(HttpTestingController).verify();
-        TestBed.resetTestingModule();
-        vi.restoreAllMocks();
+        try {
+          TestBed.inject(HttpTestingController).verify();
+        } finally {
+          TestBed.resetTestingModule();
+          vi.restoreAllMocks();
+        }
       });
 
-      it('activates VarietyLifecycleCreate for /orchard/variety-lifecycles/create and VarietyLifecycleDetail for /:id', async () => {
-        currentRole.set('OrchardOwner');
+      it('activates VarietyLifecycleCreate for /variety-lifecycles/create and VarietyLifecycleDetail for /:id', async () => {
+        currentRole.set('CooperativeRepresentative');
         const harness = await RouterTestingHarness.create();
 
         const createComp = await harness.navigateByUrl(
-          '/orchard/variety-lifecycles/create',
+          '/variety-lifecycles/create',
           VarietyLifecycleCreate,
         );
         expect(createComp).toBeInstanceOf(VarietyLifecycleCreate);
-        expect(TestBed.inject(Router).url).toBe('/orchard/variety-lifecycles/create');
+        expect(TestBed.inject(Router).url).toBe('/variety-lifecycles/create');
 
         const detailComp = await harness.navigateByUrl(
-          `/orchard/variety-lifecycles/${lifecycleDetailId}`,
+          `/variety-lifecycles/${lifecycleDetailId}`,
           VarietyLifecycleDetail,
         );
         expect(detailComp).toBeInstanceOf(VarietyLifecycleDetail);
-        expect(TestBed.inject(Router).url).toBe(`/orchard/variety-lifecycles/${lifecycleDetailId}`);
+        expect(TestBed.inject(Router).url).toBe(`/variety-lifecycles/${lifecycleDetailId}`);
+      });
+
+      it('denies orchard owners access to cooperative protocol writes and exceptions', async () => {
+        currentRole.set('OrchardOwner');
+        const harness = await RouterTestingHarness.create();
+        await harness.navigateByUrl('/variety-lifecycles/create', InventoryForbiddenStub);
+        expect(TestBed.inject(Router).url).toBe('/403');
+        await harness.navigateByUrl('/variety-lifecycles/exceptions', InventoryForbiddenStub);
+        expect(TestBed.inject(Router).url).toBe('/403');
       });
 
       it.each(['CooperativeRepresentative', 'Worker', 'Admin', 'UnknownRole'])(
@@ -415,10 +443,10 @@ describe('ORCHARD_ROUTES', () => {
       );
 
       it('blocks deactivation via dirtyNavigationGuard when create form has unsaved edits and permits navigation after cancel confirmation', async () => {
-        currentRole.set('OrchardOwner');
+        currentRole.set('CooperativeRepresentative');
         const harness = await RouterTestingHarness.create();
         const createComp = await harness.navigateByUrl(
-          '/orchard/variety-lifecycles/create',
+          '/variety-lifecycles/create',
           VarietyLifecycleCreate,
         );
         await harness.fixture.whenStable();
@@ -426,7 +454,7 @@ describe('ORCHARD_ROUTES', () => {
         createComp['form'].markAsDirty();
         expect(createComp.hasUnsavedChanges()).toBe(true);
 
-        const navPromise = TestBed.inject(Router).navigateByUrl('/orchard/variety-lifecycles');
+        const navPromise = TestBed.inject(Router).navigateByUrl('/variety-lifecycles');
         await new Promise((resolve) => setTimeout(resolve, 20));
         harness.detectChanges();
 
@@ -437,7 +465,7 @@ describe('ORCHARD_ROUTES', () => {
         stayBtn?.click();
 
         await expect(navPromise).resolves.toBe(false);
-        expect(TestBed.inject(Router).url).toBe('/orchard/variety-lifecycles/create');
+        expect(TestBed.inject(Router).url).toBe('/variety-lifecycles/create');
       });
     });
   });
@@ -523,6 +551,12 @@ describe('ORCHARD_ROUTES', () => {
                 bootstrap: vi.fn().mockResolvedValue(undefined),
               },
             },
+            {
+              provide: ProfileService,
+              useValue: {
+                profile: signal(null),
+              },
+            },
           ],
         });
         const csService = TestBed.inject(CropSeasonService);
@@ -584,9 +618,12 @@ describe('ORCHARD_ROUTES', () => {
       });
 
       afterEach(() => {
-        TestBed.inject(HttpTestingController).verify();
-        TestBed.resetTestingModule();
-        vi.restoreAllMocks();
+        try {
+          TestBed.inject(HttpTestingController).verify();
+        } finally {
+          TestBed.resetTestingModule();
+          vi.restoreAllMocks();
+        }
       });
 
       it('activates CropSeasonCreate for /orchard/crop-seasons/create and CropSeasonDetail for /:id', async () => {
@@ -800,6 +837,12 @@ describe('ORCHARD_ROUTES', () => {
                 currentRole,
                 role: currentRole,
                 bootstrap: vi.fn().mockResolvedValue(undefined),
+              },
+            },
+            {
+              provide: ProfileService,
+              useValue: {
+                profile: signal(null),
               },
             },
           ],
@@ -1418,6 +1461,12 @@ describe('ORCHARD_ROUTES', () => {
                 currentRole,
                 role: currentRole,
                 bootstrap: vi.fn().mockResolvedValue(undefined),
+              },
+            },
+            {
+              provide: ProfileService,
+              useValue: {
+                profile: signal(null),
               },
             },
           ],
