@@ -18,7 +18,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
-import { SupplyRequestDetailDto } from '@api/models';
+import { ChangeSupplyRequestItem, SupplyRequestDetailDto, SupplyRequestItemDto } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
@@ -37,6 +37,7 @@ import {
   contractItemLabel,
   shortLabelOf,
   LOOKUP_PAGE_SIZE,
+  REASON_VALIDATORS,
   supplyStatusLabel,
   supplyStatusSeverity,
 } from '@app/features/output-contracts/utils/contract-format.util';
@@ -45,10 +46,27 @@ type RequestItemForm = FormGroup<{
   id: FormControl<string | null>;
   contractItemId: FormControl<string | null>;
   quantityNeeded: FormControl<string>;
+  memberPurchasePrice: FormControl<string>;
   qualityCriteria: FormControl<string>;
   responseDeadline: FormControl<Date | null>;
   deliveryDeadline: FormControl<Date | null>;
 }>;
+
+type ChangeItemForm = FormGroup<{
+  quantityNeeded: FormControl<string>;
+  memberPurchasePrice: FormControl<string>;
+  qualityCriteria: FormControl<string>;
+  responseDeadline: FormControl<Date | null>;
+}>;
+
+/**
+ * Formats an optional number for a text input.
+ * @param value - Stored number.
+ * @returns {string} Input text, empty when missing.
+ */
+function numberText(value: number | null | undefined): string {
+  return value === null || value === undefined ? '' : String(value);
+}
 
 /**
  * Rejects a response deadline later than the delivery deadline of the same row.
@@ -95,6 +113,8 @@ export class SupplyRequestPanel {
   protected readonly notice = signal<string | null>(null);
   protected readonly editing = signal<SupplyRequestDetailDto | 'new' | null>(null);
   protected readonly publishing = signal<SupplyRequestDetailDto | null>(null);
+  protected readonly changing = signal<SupplyRequestDetailDto | null>(null);
+  protected readonly closing = signal<SupplyRequestDetailDto | null>(null);
   protected readonly saving = signal(false);
   protected readonly dialogError = signal<FeatureError | null>(null);
   protected readonly statusLabel = supplyStatusLabel;
@@ -108,6 +128,15 @@ export class SupplyRequestPanel {
     }),
     notes: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(500)] }),
     items: new FormArray<RequestItemForm>([]),
+  });
+
+  protected readonly changeForm = new FormGroup({
+    reason: new FormControl('', { nonNullable: true, validators: REASON_VALIDATORS }),
+    items: new FormArray<ChangeItemForm>([]),
+  });
+
+  protected readonly closeForm = new FormGroup({
+    reason: new FormControl('', { nonNullable: true, validators: REASON_VALIDATORS }),
   });
 
   constructor() {
@@ -176,6 +205,7 @@ export class SupplyRequestPanel {
     id?: string | null;
     contractItemId?: string | null;
     quantityNeeded?: number | null;
+    memberPurchasePrice?: number | null;
     qualityCriteria?: string;
     responseDeadline?: string | null;
     deliveryDeadline?: string | null;
@@ -187,15 +217,14 @@ export class SupplyRequestPanel {
           seed.contractItemId ?? null,
           Validators.required,
         ),
-        quantityNeeded: new FormControl(
-          seed.quantityNeeded === null || seed.quantityNeeded === undefined
-            ? ''
-            : String(seed.quantityNeeded),
-          {
-            nonNullable: true,
-            validators: [Validators.required, decimalValidator({ scale: 4, allowZero: false })],
-          },
-        ),
+        quantityNeeded: new FormControl(numberText(seed.quantityNeeded), {
+          nonNullable: true,
+          validators: [Validators.required, decimalValidator({ scale: 4, allowZero: false })],
+        }),
+        memberPurchasePrice: new FormControl(numberText(seed.memberPurchasePrice), {
+          nonNullable: true,
+          validators: [Validators.required, decimalValidator({ scale: 2, allowZero: true })],
+        }),
         qualityCriteria: new FormControl(seed.qualityCriteria ?? '', {
           nonNullable: true,
           validators: [Validators.required, Validators.maxLength(1000)],
@@ -298,6 +327,7 @@ export class SupplyRequestPanel {
     const items = value.items.map((item) => ({
       contractItemId: item.contractItemId,
       quantityNeeded: parseDecimal(item.quantityNeeded),
+      memberPurchasePrice: parseDecimal(item.memberPurchasePrice),
       qualityCriteria: item.qualityCriteria.trim(),
       responseDeadline: formatLocalDate(item.responseDeadline),
       deliveryDeadline: formatLocalDate(item.deliveryDeadline),
@@ -349,6 +379,157 @@ export class SupplyRequestPanel {
       if (this.destroy.destroyed) return;
       this.notice.set('Supply request published to member orchards.');
       this.publishing.set(null);
+      await this.load();
+    } catch (error: unknown) {
+      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+    } finally {
+      if (!this.destroy.destroyed) this.saving.set(false);
+    }
+  }
+
+  /**
+   * Opens the change dialog of a published request with every item prefilled.
+   * @param request - Published supply request.
+   * @returns {void}
+   */
+  protected openChange(request: SupplyRequestDetailDto): void {
+    this.changeForm.reset();
+    this.changeForm.controls.items.clear();
+    for (const item of request.items) {
+      this.changeForm.controls.items.push(
+        new FormGroup({
+          quantityNeeded: new FormControl(numberText(item.quantityNeeded), {
+            nonNullable: true,
+            validators: [Validators.required, decimalValidator({ scale: 4, allowZero: false })],
+          }),
+          memberPurchasePrice: new FormControl(numberText(item.memberPurchasePrice), {
+            nonNullable: true,
+            validators: [Validators.required, decimalValidator({ scale: 2, allowZero: true })],
+          }),
+          qualityCriteria: new FormControl(item.qualityCriteria, {
+            nonNullable: true,
+            validators: [Validators.required, Validators.maxLength(1000)],
+          }),
+          responseDeadline: new FormControl<Date | null>(
+            parseLocalDate(item.responseDeadline),
+            Validators.required,
+          ),
+        }),
+      );
+    }
+    this.dialogError.set(null);
+    this.changing.set(request);
+  }
+
+  /**
+   * Builds the change line of one item, sending only the values that differ.
+   * @param item - Current item.
+   * @param row - Edited row.
+   * @returns {ChangeSupplyRequestItem | null} Change line, or null when the row is unchanged.
+   */
+  private changeLine(
+    item: SupplyRequestItemDto,
+    row: ChangeItemForm,
+  ): ChangeSupplyRequestItem | null {
+    const value = row.getRawValue();
+    const quantity = parseDecimal(value.quantityNeeded);
+    const price = parseDecimal(value.memberPurchasePrice);
+    const criteria = value.qualityCriteria.trim();
+    const deadline = formatLocalDate(value.responseDeadline);
+    const line: ChangeSupplyRequestItem = {
+      id: item.id,
+      quantityNeeded: quantity !== item.quantityNeeded ? quantity : null,
+      memberPurchasePrice: price !== item.memberPurchasePrice ? price : null,
+      qualityCriteria: criteria !== item.qualityCriteria ? criteria : null,
+      responseDeadline: deadline !== item.responseDeadline.slice(0, 10) ? deadline : null,
+    };
+    const changed =
+      line.quantityNeeded !== null ||
+      line.memberPurchasePrice !== null ||
+      line.qualityCriteria !== null ||
+      line.responseDeadline !== null;
+    return changed ? line : null;
+  }
+
+  /**
+   * Sends the changed items of the published request with the reason.
+   * @returns {Promise<void>} Completion of the change request.
+   */
+  protected async saveChange(): Promise<void> {
+    const target = this.changing();
+    if (!target || this.saving()) return;
+    this.changeForm.markAllAsTouched();
+    if (this.changeForm.invalid) return;
+    const rows = this.changeForm.controls.items.controls;
+    const items = target.items
+      .map((item, index) => {
+        const row = rows[index];
+        return row ? this.changeLine(item, row) : null;
+      })
+      .filter((line): line is ChangeSupplyRequestItem => line !== null);
+    if (!items.length) {
+      this.dialogError.set({
+        key: 'Nothing was changed. Edit at least one value before saving.',
+        fields: {},
+        conflict: false,
+      });
+      return;
+    }
+    this.saving.set(true);
+    this.dialogError.set(null);
+    try {
+      await this.service.changeSupplyRequest({
+        id: target.id,
+        body: {
+          rowVersion: target.rowVersion,
+          reason: this.changeForm.controls.reason.value.trim(),
+          items,
+        },
+      });
+      if (this.destroy.destroyed) return;
+      this.notice.set('Supply request changed. Orchards have been notified.');
+      this.changing.set(null);
+      await this.load();
+    } catch (error: unknown) {
+      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+    } finally {
+      if (!this.destroy.destroyed) this.saving.set(false);
+    }
+  }
+
+  /**
+   * Opens the close dialog of a published request.
+   * @param request - Published supply request.
+   * @returns {void}
+   */
+  protected openClose(request: SupplyRequestDetailDto): void {
+    this.closeForm.reset();
+    this.dialogError.set(null);
+    this.closing.set(request);
+  }
+
+  /**
+   * Closes the published request so orchards can no longer commit.
+   * @returns {Promise<void>} Completion of the close request.
+   */
+  protected async close(): Promise<void> {
+    const target = this.closing();
+    if (!target || this.saving()) return;
+    this.closeForm.markAllAsTouched();
+    if (this.closeForm.invalid) return;
+    this.saving.set(true);
+    this.dialogError.set(null);
+    try {
+      await this.service.closeSupplyRequest({
+        id: target.id,
+        body: {
+          rowVersion: target.rowVersion,
+          reason: this.closeForm.controls.reason.value.trim(),
+        },
+      });
+      if (this.destroy.destroyed) return;
+      this.notice.set('Supply request closed. Orchards can no longer commit to it.');
+      this.closing.set(null);
       await this.load();
     } catch (error: unknown) {
       if (!this.destroy.destroyed) this.dialogError.set(featureError(error));

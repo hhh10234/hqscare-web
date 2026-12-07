@@ -60,6 +60,26 @@
             ></span>
           }
         </div>
+        @if (request.status === 'Published' && context().open) {
+          <div class="flex gap-2">
+            <p-button
+              icon="pi pi-pencil"
+              severity="secondary"
+              [outlined]="true"
+              size="small"
+              [label]="'Adjust' | translate"
+              (onClick)="openChange(request)"
+            />
+            <p-button
+              icon="pi pi-lock"
+              severity="secondary"
+              [text]="true"
+              size="small"
+              [label]="'Close request' | translate"
+              (onClick)="openClose(request)"
+            />
+          </div>
+        }
         @if (request.status === 'Draft' && context().open) {
           <div class="flex gap-2">
             <p-button
@@ -90,6 +110,9 @@
             <tr class="text-left text-xs text-muted-color">
               <th class="px-4 py-2 font-medium">{{ 'Product' | translate }}</th>
               <th class="px-4 py-2 text-right font-medium">{{ 'Quantity needed' | translate }}</th>
+              <th class="px-4 py-2 text-right font-medium">
+                {{ 'Member purchase price' | translate }}
+              </th>
               <th class="px-4 py-2 font-medium">{{ 'Respond by' | translate }}</th>
               <th class="px-4 py-2 font-medium">{{ 'Deliver by' | translate }}</th>
               <th class="px-4 py-2 font-medium">{{ 'Quality criteria' | translate }}</th>
@@ -101,6 +124,15 @@
                 <td class="px-4 py-2 font-medium">{{ itemLabel(item.contractItemId) }}</td>
                 <td class="px-4 py-2 text-right">
                   {{ item.quantityNeeded | number: '1.0-4' }} {{ unitLabel(item.contractItemId) }}
+                </td>
+                <td class="px-4 py-2 text-right">
+                  @if (item.memberPurchasePrice !== null) {
+                    {{ item.memberPurchasePrice | number: '1.0-2' }} VND/{{
+                      unitLabel(item.contractItemId)
+                    }}
+                  } @else {
+                    —
+                  }
                 </td>
                 <td class="px-4 py-2">{{ item.responseDeadline | date: 'dd/MM/yyyy' }}</td>
                 <td class="px-4 py-2">{{ item.deliveryDeadline | date: 'dd/MM/yyyy' }}</td>
@@ -156,14 +188,24 @@
         >
           <div class="flex flex-col gap-2 md:col-span-2">
             <label [for]="'sr-item-' + i">{{ 'Contract item' | translate }} *</label>
-            <p-select
-              [inputId]="'sr-item-' + i"
-              formControlName="contractItemId"
-              [options]="itemOptions()"
-              optionLabel="label"
-              optionValue="id"
-              class="w-full"
-            />
+            <div class="flex items-center gap-2">
+              <p-select
+                [inputId]="'sr-item-' + i"
+                formControlName="contractItemId"
+                [options]="itemOptions()"
+                optionLabel="label"
+                optionValue="id"
+                class="min-w-0 flex-1"
+              />
+              <p-button
+                icon="pi pi-trash"
+                severity="danger"
+                [text]="true"
+                [ariaLabel]="'Remove item' | translate"
+                [disabled]="form.controls.items.length === 1"
+                (onClick)="removeItem(i)"
+              />
+            </div>
           </div>
           <div class="flex flex-col gap-2">
             <label [for]="'sr-qty-' + i">{{ 'Quantity needed' | translate }} *</label>
@@ -179,15 +221,22 @@
               }}</p-message>
             }
           </div>
-          <div class="flex items-end justify-end">
-            <p-button
-              icon="pi pi-trash"
-              severity="danger"
-              [text]="true"
-              [ariaLabel]="'Remove item' | translate"
-              [disabled]="form.controls.items.length === 1"
-              (onClick)="removeItem(i)"
+          <div class="flex flex-col gap-2">
+            <label [for]="'sr-price-' + i">{{ 'Member purchase price (VND)' | translate }} *</label>
+            <input
+              pInputText
+              [id]="'sr-price-' + i"
+              formControlName="memberPurchasePrice"
+              inputmode="decimal"
             />
+            @if (
+              row.controls.memberPurchasePrice.touched && row.controls.memberPurchasePrice.invalid
+            ) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'Enter a member purchase price that is not negative, with at most two decimals.'
+                  | translate
+              }}</p-message>
+            }
           </div>
           <div class="flex flex-col gap-2">
             <label [for]="'sr-resp-' + i">{{ 'Respond by' | translate }} *</label>
@@ -289,7 +338,7 @@
     <p>
       <span
         [textContent]="
-          'Publish {{code}}? Every member orchard will be notified and the request can no longer be edited.'
+          'Publish {{code}}? Every member orchard will be notified. After publishing, changes need a reason.'
             | translate: { code: target.requestCode }
         "
       ></span>
@@ -318,4 +367,195 @@
       (onClick)="publish()"
     />
   </div>
+</p-dialog>
+
+<p-dialog
+  [header]="'Adjust supply request' | translate"
+  [visible]="!!changing()"
+  (visibleChange)="!$event && !saving() ? changing.set(null) : null"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="w-full max-w-4xl mx-4"
+>
+  @if (changing(); as target) {
+    <form [formGroup]="changeForm" (ngSubmit)="saveChange()" class="flex flex-col gap-4" novalidate>
+      <p-message severity="info" size="small">{{
+        'Once an orchard has committed to an item, you can only extend its response deadline or raise its quantity.'
+          | translate
+      }}</p-message>
+      <ol class="m-0 flex list-none flex-col gap-3 p-0" formArrayName="items">
+        @for (row of changeForm.controls.items.controls; track row; let i = $index) {
+          @if (target.items[i]; as item) {
+            <li
+              class="grid gap-3 rounded-lg border border-surface p-4 md:grid-cols-2 lg:grid-cols-4"
+              [formGroupName]="i"
+            >
+              <p class="m-0 font-medium md:col-span-2 lg:col-span-4">
+                {{ itemLabel(item.contractItemId) }}
+              </p>
+              <div class="flex flex-col gap-2">
+                <label [for]="'sc-qty-' + i"
+                  >{{ 'Quantity needed' | translate }} ({{ unitLabel(item.contractItemId) }})</label
+                >
+                <input
+                  pInputText
+                  [id]="'sc-qty-' + i"
+                  formControlName="quantityNeeded"
+                  inputmode="decimal"
+                />
+                @if (row.controls.quantityNeeded.touched && row.controls.quantityNeeded.invalid) {
+                  <p-message severity="error" variant="simple" size="small">{{
+                    'Enter a positive quantity with at most four decimal places.' | translate
+                  }}</p-message>
+                }
+              </div>
+              <div class="flex flex-col gap-2">
+                <label [for]="'sc-price-' + i">{{
+                  'Member purchase price (VND)' | translate
+                }}</label>
+                <input
+                  pInputText
+                  [id]="'sc-price-' + i"
+                  formControlName="memberPurchasePrice"
+                  inputmode="decimal"
+                />
+                @if (
+                  row.controls.memberPurchasePrice.touched &&
+                  row.controls.memberPurchasePrice.invalid
+                ) {
+                  <p-message severity="error" variant="simple" size="small">{{
+                    'Enter a member purchase price that is not negative, with at most two decimals.'
+                      | translate
+                  }}</p-message>
+                }
+              </div>
+              <div class="flex flex-col gap-2 md:col-span-2">
+                <label [for]="'sc-resp-' + i">{{ 'Respond by' | translate }}</label>
+                <p-datepicker
+                  [inputId]="'sc-resp-' + i"
+                  formControlName="responseDeadline"
+                  dateFormat="dd/mm/yy"
+                  [minDate]="today"
+                  [showIcon]="true"
+                  appendTo="body"
+                  class="w-full"
+                />
+              </div>
+              <div class="flex flex-col gap-2 md:col-span-2 lg:col-span-4">
+                <label [for]="'sc-criteria-' + i">{{ 'Quality criteria' | translate }}</label>
+                <textarea
+                  pTextarea
+                  [id]="'sc-criteria-' + i"
+                  formControlName="qualityCriteria"
+                  rows="1"
+                  maxlength="1000"
+                ></textarea>
+              </div>
+            </li>
+          }
+        }
+      </ol>
+      <div class="flex flex-col gap-2">
+        <label for="sc-reason">{{ 'Reason for the change' | translate }} *</label>
+        <textarea
+          pTextarea
+          id="sc-reason"
+          formControlName="reason"
+          rows="2"
+          maxlength="500"
+        ></textarea>
+        @if (changeForm.controls.reason.touched && changeForm.controls.reason.invalid) {
+          <p-message severity="error" variant="simple" size="small">{{
+            'Enter a reason of at most 500 characters.' | translate
+          }}</p-message>
+        }
+      </div>
+      @if (dialogError(); as failure) {
+        <p-message severity="error" size="small"
+          >{{ failure.key | translate }}
+          @if (failure.traceId) {
+            {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+          }
+        </p-message>
+      }
+      <div class="flex justify-end gap-2">
+        <p-button
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="saving()"
+          (onClick)="changing.set(null)"
+        />
+        <p-button
+          type="submit"
+          icon="pi pi-check"
+          [label]="'Save changes' | translate"
+          [loading]="saving()"
+        />
+      </div>
+    </form>
+  }
+</p-dialog>
+
+<p-dialog
+  [header]="'Close supply request' | translate"
+  [visible]="!!closing()"
+  (visibleChange)="!$event && !saving() ? closing.set(null) : null"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="w-full max-w-lg mx-4"
+>
+  @if (closing(); as target) {
+    <form [formGroup]="closeForm" (ngSubmit)="close()" class="flex flex-col gap-4" novalidate>
+      <p class="m-0">
+        <span
+          [textContent]="
+            'Close {{code}}? Orchards can no longer commit to it. Existing commitments and allocations are kept.'
+              | translate: { code: target.requestCode }
+          "
+        ></span>
+      </p>
+      <div class="flex flex-col gap-2">
+        <label for="scl-reason">{{ 'Reason' | translate }} *</label>
+        <textarea
+          pTextarea
+          id="scl-reason"
+          formControlName="reason"
+          rows="2"
+          maxlength="500"
+        ></textarea>
+        @if (closeForm.controls.reason.touched && closeForm.controls.reason.invalid) {
+          <p-message severity="error" variant="simple" size="small">{{
+            'Enter a reason of at most 500 characters.' | translate
+          }}</p-message>
+        }
+      </div>
+      @if (dialogError(); as failure) {
+        <p-message severity="error" size="small"
+          >{{ failure.key | translate }}
+          @if (failure.traceId) {
+            {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+          }
+        </p-message>
+      }
+      <div class="flex justify-end gap-2">
+        <p-button
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="saving()"
+          (onClick)="closing.set(null)"
+        />
+        <p-button
+          type="submit"
+          icon="pi pi-lock"
+          severity="danger"
+          [label]="'Close request' | translate"
+          [loading]="saving()"
+        />
+      </div>
+    </form>
+  }
 </p-dialog>
