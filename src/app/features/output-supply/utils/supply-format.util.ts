@@ -52,9 +52,25 @@ export interface SupplyItemOption {
 export function productLabel(
   item: Pick<SupplyRequestItemDto, 'fruitTypeName' | 'varietyName' | 'unitName'>,
 ): string {
-  return [item.fruitTypeName, item.varietyName, item.unitName]
-    .filter((part): part is string => !!part && part.trim().length > 0)
-    .join(' · ');
+  return joinParts([item.fruitTypeName, item.varietyName, item.unitName]);
+}
+
+/**
+ * Names one supply request item inside pickers and lot lists, keeping the grade so two
+ * items of the same fruit (e.g. "Loại 1" and "Loại 2") stay apart.
+ * @param requestCode - Code of the parent supply request.
+ * @param item - Supply request item with catalog names and grade.
+ * @returns {string} Request code, fruit type, variety, grade and unit joined with a middle dot.
+ */
+export function supplyItemLabel(
+  requestCode: string,
+  item: Pick<SupplyRequestItemDto, 'fruitTypeName' | 'varietyName' | 'grade' | 'unitName'>,
+): string {
+  return joinParts([requestCode, item.fruitTypeName, item.varietyName, item.grade, item.unitName]);
+}
+
+function joinParts(parts: readonly (string | null | undefined)[]): string {
+  return parts.filter((part): part is string => !!part && part.trim().length > 0).join(' · ');
 }
 
 /**
@@ -104,7 +120,7 @@ export function supplyItemOptions(requests: readonly SupplyRequestDetailDto[]): 
       deliveryDeadline: item.deliveryDeadline,
       product: productLabel(item),
       grade: item.grade,
-      label: `${request.requestCode} · ${productLabel(item)}`,
+      label: supplyItemLabel(request.requestCode, item),
     })),
   );
 }
