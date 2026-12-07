@@ -23,6 +23,7 @@ import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
 import {
   FilterApplyPayload,
   FilterField,
+  FilterSort,
   FilterValues,
 } from '@shared/components/app-filter/models/filter.model';
 import { AppPaginationComponent } from '@shared/components/app-pagination/app-pagination';
@@ -30,11 +31,15 @@ import { PageChangeEvent } from '@shared/components/app-pagination/models/pagina
 import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
-import { INVENTORY_ITEM_DEFAULT_FILTER } from '../constants/inventory-item.constants';
+import {
+  INVENTORY_ITEM_DEFAULT_FILTER,
+  INVENTORY_ITEM_SORT_FIELDS,
+} from '../constants/inventory-item.constants';
 import { InventoryItemDetail } from '../inventory-detail/inventory-item-detail';
 import { InventoryItemForm } from '../inventory-form/inventory-item-form';
 import { InventoryItemFilter, ParsedInventoryItemError } from '../models/inventory-item.model';
 import { InventoryItemService } from '../services/inventory-item.service';
+import { toInventoryItemSort } from '../utils/inventory-item-form.util';
 
 const COLUMN_KEYS = [
   'Item',
@@ -137,6 +142,9 @@ export class InventoryItemList implements OnInit {
       ],
     },
   ];
+
+  /** Sortable inventory columns offered by the filter's sort popover. */
+  protected readonly sortFields = INVENTORY_ITEM_SORT_FIELDS;
 
   // stream() without a lang only re-emits on onLangChange; also follow same-language dictionary updates.
   private readonly columnLabels = toSignal(
@@ -271,12 +279,13 @@ export class InventoryItemList implements OnInit {
   }
 
   /**
-   * Normalizes filter form values into an InventoryItemFilter domain object.
+   * Normalizes filter form values and sort into an InventoryItemFilter domain object.
    *
    * @param values - Form values emitted by the filter component.
+   * @param sort - Sort selected in the filter's sort popover, or null.
    * @returns {InventoryItemFilter} The domain filter.
    */
-  private toFilter(values: FilterValues): InventoryItemFilter {
+  private toFilter(values: FilterValues, sort: FilterSort | null): InventoryItemFilter {
     const rawSearch = values['searchTerm'];
     const searchTerm = typeof rawSearch === 'string' ? rawSearch : '';
 
@@ -300,6 +309,7 @@ export class InventoryItemList implements OnInit {
       searchTerm,
       itemType,
       status,
+      sort: toInventoryItemSort(sort),
     };
   }
 
@@ -310,7 +320,7 @@ export class InventoryItemList implements OnInit {
    * @returns {void}
    */
   protected onFilterApply(payload: FilterApplyPayload): void {
-    void this.service.setFilter(this.toFilter(payload.values));
+    void this.service.setFilter(this.toFilter(payload.values, payload.sort));
   }
 
   /**

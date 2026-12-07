@@ -19,6 +19,7 @@ import {
   FilterField,
   FilterResetPayload,
   FilterSort,
+  FilterSortField,
 } from './models/filter.model';
 
 @Component({
@@ -29,6 +30,7 @@ import {
       [fields]="fields()"
       [initialValues]="initialValues()"
       [initialSort]="initialSort()"
+      [sortFields]="sortFields()"
       [loading]="loading()"
       [disabled]="disabled()"
       (valuesChange)="onValuesChange($event)"
@@ -67,6 +69,7 @@ class TestHostComponent {
 
   readonly initialValues = signal<Record<string, unknown> | null | undefined>(null);
   readonly initialSort = signal<FilterSort | null | undefined>(null);
+  readonly sortFields = signal<readonly FilterSortField[] | null>(null);
   readonly loading = signal<boolean>(false);
   readonly disabled = signal<boolean>(false);
 
@@ -1995,6 +1998,79 @@ describe('AppFilterComponent', () => {
       expect(document.activeElement).toBe(sortBtn2);
 
       dualFixture.destroy();
+    });
+  });
+
+  describe('12. Optional sortFields input', () => {
+    const SORT_COLUMNS: readonly FilterSortField[] = [
+      { key: 'OnHandQuantity', labelKey: 'On hand' },
+      { key: 'ItemName', labelKey: 'Item name' },
+    ];
+
+    it('offers every filter field as sort option when sortFields is not provided', () => {
+      const filterComp = fixture.debugElement.children[0].injector.get(AppFilterComponent);
+      expect(filterComp.getSortFieldOptions().map((o) => o.value)).toEqual(
+        host.fields().map((f) => f.key),
+      );
+    });
+
+    it('offers only sortFields as sort options when provided', async () => {
+      host.sortFields.set(SORT_COLUMNS);
+      await fixture.whenStable();
+
+      const filterComp = fixture.debugElement.children[0].injector.get(AppFilterComponent);
+      expect(filterComp.getSortFieldOptions()).toEqual([
+        { label: 'On hand', value: 'OnHandQuantity' },
+        { label: 'Item name', value: 'ItemName' },
+      ]);
+    });
+
+    it('accepts a sortFields key that is not a filter field and emits it on apply', async () => {
+      host.sortFields.set(SORT_COLUMNS);
+      await fixture.whenStable();
+
+      const filterComp = fixture.debugElement.children[0].injector.get(AppFilterComponent);
+      filterComp.onSortFieldChange('OnHandQuantity');
+      filterComp.onSortDirectionChange('DESC');
+      filterComp.onApply();
+      await fixture.whenStable();
+
+      expect(host.filterApplyEvents.at(-1)?.sort).toEqual({
+        sortBy: 'OnHandQuantity',
+        sortType: 'DESC',
+      });
+    });
+
+    it('ignores a filter field key that is not listed in sortFields', async () => {
+      host.sortFields.set(SORT_COLUMNS);
+      await fixture.whenStable();
+
+      const filterComp = fixture.debugElement.children[0].injector.get(AppFilterComponent);
+      filterComp.onSortFieldChange('keyword');
+
+      expect(filterComp.draftSort()).toBeNull();
+    });
+
+    it('keeps the active sortFields sort when filter fields change', async () => {
+      host.sortFields.set(SORT_COLUMNS);
+      await fixture.whenStable();
+
+      const filterComp = fixture.debugElement.children[0].injector.get(AppFilterComponent);
+      filterComp.onSortFieldChange('ItemName');
+      host.fields.set(host.fields().slice(0, 2));
+      await fixture.whenStable();
+
+      expect(filterComp.draftSort()).toEqual({ sortBy: 'ItemName', sortType: 'ASC' });
+    });
+
+    it('normalizes initialSort against sortFields', async () => {
+      const sortedFixture = TestBed.createComponent(TestHostComponent);
+      sortedFixture.componentInstance.sortFields.set(SORT_COLUMNS);
+      sortedFixture.componentInstance.initialSort.set({ sortBy: 'ItemName', sortType: 'DESC' });
+      await sortedFixture.whenStable();
+
+      const sortedComp = sortedFixture.debugElement.children[0].injector.get(AppFilterComponent);
+      expect(sortedComp.draftSort()).toEqual({ sortBy: 'ItemName', sortType: 'DESC' });
     });
   });
 });

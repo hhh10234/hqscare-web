@@ -26,6 +26,7 @@ import {
   InventoryItemLookupOption,
   LookupCollectionState,
 } from '../models/variety-lifecycle.model';
+import { CareTaskPlannedResourcesEditor } from '../care-task-planned-resources-editor/care-task-planned-resources-editor';
 import { CareTaskService } from '../services/care-task.service';
 import { CareTaskDetail } from './care-task-detail';
 
@@ -993,6 +994,18 @@ describe('CareTaskDetail', () => {
     );
     expect(comp.cancelDialogVisible()).toBe(false);
     expect(comp.detail()?.status).toBe('Cancelled');
+  });
+
+  it('passes the reserved quantities of the current task to the resources editor', async () => {
+    await mountDetail(TASK_ID, makeDetail({ status: 'Scheduled' }));
+    const comp = fixture.componentInstance;
+    comp.openEditDetails();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const editorDebug = fixture.debugElement.query(By.directive(CareTaskPlannedResourcesEditor));
+    expect(editorDebug).not.toBeNull();
+    const editor = editorDebug.injector.get(CareTaskPlannedResourcesEditor);
+    expect(editor.reservedQuantityByItem().get(ITEM_ID)).toBe(8);
   });
 
   it('embeds worker invitation panel only for Worker executionMethod, delegates hasUnsavedChanges to child panels, and reloads quietly on child mutation', async () => {

@@ -1,3 +1,4 @@
+import { InventoryItemSortField } from '@api/models/inventory-item-sort-field';
 import { InventoryItemFilter } from '../models/inventory-item.model';
 
 export const INVENTORY_ITEM_LIMITS = {
@@ -17,4 +18,19 @@ export const INVENTORY_ITEM_DEFAULT_FILTER: InventoryItemFilter = {
   searchTerm: '',
   itemType: null,
   status: null,
+  sort: null,
 };
+
+/**
+ * Sortable inventory list columns; keys are the API sort field values and labels are English-text i18n keys.
+ */
+export const INVENTORY_ITEM_SORT_FIELDS: readonly {
+  readonly key: NonNullable<InventoryItemSortField>;
+  readonly labelKey: string;
+}[] = [
+  { key: 'ItemName', labelKey: 'Item name' },
+  { key: 'ItemType', labelKey: 'Item type' },
+  { key: 'Status', labelKey: 'Status' },
+  { key: 'OnHandQuantity', labelKey: 'On hand' },
+  { key: 'AvailableQuantity', labelKey: 'Available' },
+];

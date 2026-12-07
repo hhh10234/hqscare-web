@@ -85,6 +85,7 @@ import {
   resolveTargetScopeLabelKey,
   todayVietnamMinDate,
   toCancelCareTaskRequest,
+  toReservedQuantityByItem,
   toRescheduleCareTaskRequest,
   toUpdateCareTaskDetailsRequest,
   toUpdateCareTaskNotesRequest,
@@ -400,6 +401,11 @@ export class CareTaskDetail implements OnInit, HasUnsavedChanges {
         options: mergeTaskInventoryItemOptions(base.options, taskResources),
       };
     },
+  );
+
+  /** Quantity this task reserves per inventory item, used to show availability while editing its resources. */
+  readonly reservedQuantityByItem = computed<ReadonlyMap<string, number>>(() =>
+    toReservedQuantityByItem(this.detail()?.resources),
   );
 
   /** True when navigation-state warnings or persisted resource rows indicate an inventory shortage. */

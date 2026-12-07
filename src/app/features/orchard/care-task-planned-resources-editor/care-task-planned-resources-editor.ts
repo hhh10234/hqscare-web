@@ -1,3 +1,4 @@
+import { DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -23,7 +24,12 @@ import {
   InventoryItemLookupOption,
   LookupCollectionState,
 } from '../models/variety-lifecycle.model';
-import { createPlannedResourceFormGroup, PlannedResourceFormGroup } from '../utils/care-task.util';
+import {
+  createPlannedResourceFormGroup,
+  isPlannedQuantityOverAvailable,
+  PlannedResourceFormGroup,
+  resolveEffectiveAvailableQuantity,
+} from '../utils/care-task.util';
 
 /**
  * Reusable planned inventory resource editor bound to a `FormArray<PlannedResourceFormGroup>`.
@@ -35,6 +41,7 @@ import { createPlannedResourceFormGroup, PlannedResourceFormGroup } from '../uti
   imports: [
     ReactiveFormsModule,
     TranslatePipe,
+    DecimalPipe,
     ButtonModule,
     SelectModule,
     InputNumberModule,
@@ -59,6 +66,8 @@ export class CareTaskPlannedResourcesEditor {
   readonly submitted = input<boolean>(false);
   /** Disables adding, removing, and editing resource rows while saving or locked. */
   readonly disabled = input<boolean>(false);
+  /** Quantity this task already reserves per inventory item; added back to the available quantity when editing. */
+  readonly reservedQuantityByItem = input<ReadonlyMap<string, number>>(new Map<string, number>());
 
   /** Emits when the user clicks retry after inventory item lookup failed. */
   readonly retryInventory = output<void>();
@@ -67,6 +76,11 @@ export class CareTaskPlannedResourcesEditor {
 
   /** Maximum decimal precision forwarded to PrimeNG InputNumber. */
   readonly maxQuantityDecimals = CARE_TASK_LIMITS.quantityDecimals;
+  /** Translation key for the available quantity hint under a row's quantity. */
+  protected readonly availableLabelKey = 'Available: {{value}} {{unit}}';
+  /** Translation key for the non-blocking warning when the planned quantity exceeds availability. */
+  protected readonly overAvailableWarningKey =
+    'Planned quantity exceeds available stock ({{value}} {{unit}}). You can still save; the missing quantity will be recorded as a shortage.';
 
   private readonly rowsRevision = signal(0);
 
@@ -209,6 +223,37 @@ export class CareTaskPlannedResourcesEditor {
       return '';
     }
     return this.inventoryOptionMap().get(itemId)?.stockUnitName ?? '';
+  }
+
+  /**
+   * Resolves the available quantity to show for a row: inventory availability plus this task's own reservation.
+   *
+   * @param row - Target planned resource row FormGroup.
+   * @returns {number | null} Effective available quantity, or null when no item is selected or availability is unknown.
+   */
+  availableQuantity(row: PlannedResourceFormGroup): number | null {
+    this.rowsRevision();
+    const itemId = row.controls.inventoryItemId.value;
+    if (!itemId) {
+      return null;
+    }
+    return resolveEffectiveAvailableQuantity(
+      this.inventoryOptionMap().get(itemId),
+      this.reservedQuantityByItem().get(itemId) ?? 0,
+    );
+  }
+
+  /**
+   * Tells whether a row's planned quantity exceeds its effective available quantity (warning only, never blocks saving).
+   *
+   * @param row - Target planned resource row FormGroup.
+   * @returns {boolean} True when the planned quantity is greater than the effective available quantity.
+   */
+  isOverAvailable(row: PlannedResourceFormGroup): boolean {
+    return isPlannedQuantityOverAvailable(
+      row.controls.plannedQuantity.value,
+      this.availableQuantity(row),
+    );
   }
 
   /**

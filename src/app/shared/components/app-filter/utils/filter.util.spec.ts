@@ -508,6 +508,18 @@ describe('filter.util', () => {
       const valid = normalizeFilterSort(fields, { sortBy: 'sortBy', sortType: 'ASC' });
       expect(valid).toEqual({ sortBy: 'sortBy', sortType: 'ASC' });
     });
+
+    it('accepts plain sortable key lists that are not filter fields', () => {
+      expect(
+        normalizeFilterSort([{ key: 'ItemName' }], { sortBy: 'ItemName', sortType: 'DESC' }),
+      ).toEqual({
+        sortBy: 'ItemName',
+        sortType: 'DESC',
+      });
+      expect(
+        normalizeFilterSort([{ key: 'ItemName' }], { sortBy: 'keyword', sortType: 'ASC' }),
+      ).toBeNull();
+    });
   });
 
   describe('isStringOrNumberArray', () => {

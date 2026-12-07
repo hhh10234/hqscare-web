@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   effect,
   ElementRef,
@@ -49,6 +50,7 @@ import {
   FilterResetPayload,
   FilterSelectField,
   FilterSort,
+  FilterSortField,
   FilterTextField,
   FilterValues,
   SortDirection,
@@ -137,6 +139,11 @@ export class AppFilterComponent implements OnInit {
   readonly fields = input.required<readonly FilterField[]>();
   readonly initialValues = input<Record<string, unknown> | null | undefined>(null);
   readonly initialSort = input<FilterSort | null | undefined>(null);
+  /**
+   * Optional sortable columns. When null, sorting offers every filter field.
+   * Treated as static configuration: changing it at runtime does not re-validate the current sort.
+   */
+  readonly sortFields = input<readonly FilterSortField[] | null>(null);
   readonly loading = input<boolean>(false);
   readonly disabled = input<boolean>(false);
 
@@ -144,6 +151,13 @@ export class AppFilterComponent implements OnInit {
   readonly valuesChange = output<FilterChangePayload>();
   readonly filterApply = output<FilterApplyPayload>();
   readonly filterReset = output<FilterResetPayload>();
+
+  /**
+   * Columns accepted as sort targets: the explicit sortFields input, or every filter field when it is not provided.
+   */
+  private readonly sortableFields = computed<readonly FilterSortField[]>(
+    () => this.sortFields() ?? this.fields().map((f) => ({ key: f.key, labelKey: f.labelKey })),
+  );
 
   /**
    * Strongly-typed reactive form record managing controls for all declared fields.
@@ -287,8 +301,8 @@ export class AppFilterComponent implements OnInit {
       }
       if (newInitSort !== this.previousInitialSortInput) {
         this.previousInitialSortInput = newInitSort;
-        const currentFields = untracked(() => this.fields());
-        this.reconcileInitialSort(currentFields, newInitSort);
+        const sortableFields = untracked(() => this.sortableFields());
+        this.reconcileInitialSort(sortableFields, newInitSort);
       }
     });
   }
@@ -309,7 +323,9 @@ export class AppFilterComponent implements OnInit {
 
     // Compute baseline sort and capture initial input reference
     this.previousInitialSortInput = this.initialSort();
-    this.baselineSort = cloneFilterSort(normalizeFilterSort(currentFields, this.initialSort()));
+    this.baselineSort = cloneFilterSort(
+      normalizeFilterSort(this.sortableFields(), this.initialSort()),
+    );
     this.draftSort.set(cloneFilterSort(this.baselineSort));
     this.syncSortControls(this.draftSort());
 
@@ -479,18 +495,18 @@ export class AppFilterComponent implements OnInit {
       }
     }
 
-    // Update baselineSort against current fields (re-adding field updates baseline for explicit reset)
+    // Update baselineSort against current sortable fields (re-adding field updates baseline for explicit reset)
     this.baselineSort = cloneFilterSort(
       normalizeFilterSort(
-        fields,
+        this.sortableFields(),
         untracked(() => this.initialSort()),
       ),
     );
 
-    // Reconcile draftSort: if active sort field was removed from fields, reset draftSort to null
+    // Reconcile draftSort: if active sort field is no longer sortable, reset draftSort to null
     const currentSort = this.draftSort();
     if (currentSort !== null) {
-      if (!fields.some((f) => f.key === currentSort.sortBy)) {
+      if (!this.sortableFields().some((f) => f.key === currentSort.sortBy)) {
         this.draftSort.set(null);
         this.syncSortControls(null);
       }
@@ -559,14 +575,14 @@ export class AppFilterComponent implements OnInit {
   /**
    * Reconciles baseline sort and pristine sort state when initialSort input changes from outside.
    *
-   * @param fields - Current fields configurations.
+   * @param sortableFields - Current sortable columns.
    * @param newInitSort - The newly passed initial sort.
    */
   private reconcileInitialSort(
-    fields: readonly FilterField[],
+    sortableFields: readonly FilterSortField[],
     newInitSort: FilterSort | null | undefined,
   ): void {
-    const normalized = normalizeFilterSort(fields, newInitSort);
+    const normalized = normalizeFilterSort(sortableFields, newInitSort);
     this.baselineSort = cloneFilterSort(normalized);
 
     // Only update draftSort if sort is pristine (user has not modified draftSort)
@@ -827,7 +843,7 @@ export class AppFilterComponent implements OnInit {
       return;
     }
 
-    const fieldExists = this.fields().some((f) => f.key === newFieldKey);
+    const fieldExists = this.sortableFields().some((f) => f.key === newFieldKey);
     if (!fieldExists) {
       return;
     }
@@ -1645,12 +1661,12 @@ export class AppFilterComponent implements OnInit {
   }
 
   /**
-   * Prepares field options for the Sort Popover, including all defined fields with translated labels.
+   * Prepares the sortable column options for the Sort Popover with translated labels.
    *
    * @returns Array of options with field keys as values.
    */
   getSortFieldOptions(): DisplayOption<string>[] {
-    return this.fields().map((f) => ({
+    return this.sortableFields().map((f) => ({
       label: this.translate.instant(f.labelKey),
       value: f.key,
     }));

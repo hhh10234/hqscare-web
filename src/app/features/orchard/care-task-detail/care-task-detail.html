@@ -484,6 +484,7 @@
               <app-care-task-planned-resources-editor
                 [resourcesArray]="detailsResourcesArray"
                 [inventoryLookup]="mergedInventoryLookup()"
+                [reservedQuantityByItem]="reservedQuantityByItem()"
                 [serverErrors]="detailsServerResourceErrors()"
                 [submitted]="detailsSubmitted()"
                 [disabled]="service.saving()"

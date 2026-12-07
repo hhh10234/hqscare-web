@@ -123,6 +123,14 @@ export interface FilterSort {
 }
 
 /**
+ * Column the user may sort by when it differs from the filter fields.
+ */
+export interface FilterSortField {
+  readonly key: string;
+  readonly labelKey: string;
+}
+
+/**
  * Payload emitted on valuesChange output.
  */
 export interface FilterChangePayload {
