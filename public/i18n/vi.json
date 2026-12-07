@@ -4206,5 +4206,22 @@
   "Delivery lot cancelled.": "Đã hủy lô giao.",
   "Delivery lot updated.": "Đã cập nhật lô giao.",
   "Inspection result corrected.": "Đã sửa kết quả kiểm định.",
-  "Cannot be lower than the {{qty}} this orchard already delivered.": "Không được thấp hơn {{qty}} mà vườn đã giao."
+  "Cannot be lower than the {{qty}} this orchard already delivered.": "Không được thấp hơn {{qty}} mà vườn đã giao.",
+  "A contract appendix is attached. Open it from the Attachments tab.": "Có kèm phụ lục hợp đồng. Mở ở tab Tệp đính kèm.",
+  "Amend contract": "Sửa hợp đồng",
+  "Amendment history": "Lịch sử sửa",
+  "Cannot be lower than the {{qty}} already accepted.": "Không được thấp hơn {{qty}} đã đạt chuẩn.",
+  "Commercial terms": "Điều khoản thương mại",
+  "Contract appendix (optional)": "Phụ lục hợp đồng (không bắt buộc)",
+  "New item": "Mặt hàng mới",
+  "Orchards supplying a changed item are notified. Items already used by a supply request keep their fruit type, variety and unit and cannot be removed.": "Các vườn đang cung ứng mặt hàng bị sửa sẽ được thông báo. Mặt hàng đã dùng trong thông báo nhu cầu giữ nguyên loại trái cây, giống, đơn vị và không thể xóa.",
+  "Reason and appendix": "Lý do và phụ lục",
+  "Save amendment": "Lưu thay đổi hợp đồng",
+  "Used by a supply request": "Đã dùng trong thông báo nhu cầu",
+  "Agreed unit price": "Đơn giá thỏa thuận",
+  "Contract item added": "Thêm mặt hàng",
+  "Contract item removed": "Bỏ mặt hàng",
+  "Contract appendix": "Phụ lục hợp đồng",
+  "Attach appendix": "Đính kèm phụ lục",
+  "This contract has not been amended.": "Hợp đồng chưa được sửa lần nào."
 }
