@@ -832,6 +832,12 @@ export const API_ERROR_CODES = {
    */
   ContractAllocation_Apply_InvalidValue: 'ContractAllocation.Apply.InvalidValue',
   /**
+   * The new allocation is below the quantity the orchard has already delivered (MSG-86).
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: A changed allocation pair is lower than the orchard's counted delivered quantity for the supply request item (pending lots by delivered quantity, inspected lots by accepted quantity, excluding cancelled and supplementary lots).
+   */
+  ContractAllocation_BelowDeliveredQuantity: 'ContractAllocation.BelowDeliveredQuantity',
+  /**
    * Allocation warnings require explicit confirmation.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Below-target or above-commitment warning is not confirmed.
@@ -874,6 +880,12 @@ export const API_ERROR_CODES = {
    */
   ContractItem_Id_Required: 'ContractItem.Id.Required',
   /**
+   * The contract item is already used by supply request items or supplementary requests (MSG-14).
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: An amendment removes such an item, changes its fruit type, variety or unit, or moves its delivery deadline before a supply request item's delivery deadline.
+   */
+  ContractItem_InUse: 'ContractItem.InUse',
+  /**
    * The contract item was not found.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The specified contract item identifier does not exist.
@@ -885,6 +897,12 @@ export const API_ERROR_CODES = {
    * Conditions: Contract item quality criteria is null, empty, or whitespace.
    */
   ContractItem_QualityCriteriaRequired: 'ContractItem.QualityCriteriaRequired',
+  /**
+   * The required quantity cannot be below the quantity already accepted for the contract item (MSG-96).
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: An amended contract item has a required quantity lower than the accepted quantity of its inspected lots.
+   */
+  ContractItem_RequiredBelowAccepted: 'ContractItem.RequiredBelowAccepted',
   /**
    * The coordination document field is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -1464,6 +1482,13 @@ export const API_ERROR_CODES = {
    */
   Dashboard_RecordType_Invalid: 'Dashboard.RecordType.Invalid',
   /**
+   * The delivery exceeds the orchard allocation and must be confirmed.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The orchard delivered total for the item (pending by delivered, inspected by accepted, cancelled excluded, supplementary lots excluded) plus this lot exceeds its allocation and confirmAboveAllocation is not true.
+   */
+  DeliveryLot_AllocationExceededConfirmationRequired:
+    'DeliveryLot.AllocationExceededConfirmationRequired',
+  /**
    * Required contextual entities could not be resolved or contain mismatched identifiers.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: One or more required context entities are null or identifier arguments do not match context entity IDs.
@@ -1501,6 +1526,12 @@ export const API_ERROR_CODES = {
    */
   DeliveryLot_DeliveryInformationTooLong: 'DeliveryLot.DeliveryInformationTooLong',
   /**
+   * The delivery trip reference must not exceed 50 characters.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The trimmed trip reference is longer than 50 characters.
+   */
+  DeliveryLot_DeliveryTripReferenceTooLong: 'DeliveryLot.DeliveryTripReferenceTooLong',
+  /**
    * Delivery input exceeds its valid bounds.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Quantity precision/range, identifier or text length is invalid.
@@ -1531,11 +1562,29 @@ export const API_ERROR_CODES = {
    */
   DeliveryLot_MassConservationViolation: 'DeliveryLot.MassConservationViolation',
   /**
+   * The request does not change the delivery lot.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Every submitted value equals the current value of the lot.
+   */
+  DeliveryLot_NoChanges: 'DeliveryLot.NoChanges',
+  /**
+   * The delivery lot can no longer be edited or cancelled.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The lot is not in Delivered status (already inspected or cancelled).
+   */
+  DeliveryLot_NotEditable: 'DeliveryLot.NotEditable',
+  /**
    * The delivery lot was not found.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The specified delivery lot identifier does not exist or does not belong to the orchard.
    */
   DeliveryLot_NotFound: 'DeliveryLot.NotFound',
+  /**
+   * Only an inspected delivery lot can have its inspection result corrected.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The lot is still awaiting inspection or has been cancelled.
+   */
+  DeliveryLot_NotInspected: 'DeliveryLot.NotInspected',
   /**
    * Orchard is not eligible for delivery for this contract item.
    * HTTP 400 | Default location hint: errorCode
@@ -1566,6 +1615,18 @@ export const API_ERROR_CODES = {
    * Conditions: QualityResult is null, empty, or whitespace when performing inspection.
    */
   DeliveryLot_QualityResultRequired: 'DeliveryLot.QualityResultRequired',
+  /**
+   * A reason is required to change a delivery lot.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Reason is missing, empty or whitespace when editing or cancelling a lot or correcting an inspection.
+   */
+  DeliveryLot_Reason_Required: 'DeliveryLot.Reason.Required',
+  /**
+   * The delivery lot change reason must not exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Reason exceeds 500 characters.
+   */
+  DeliveryLot_Reason_TooLong: 'DeliveryLot.Reason.TooLong',
   /**
    * Rejection reason is required when rejected quantity is positive.
    * HTTP 400 | Default location hint: errorCode
@@ -4352,6 +4413,12 @@ export const API_ERROR_CODES = {
    */
   OrchardMap_SearchTerm_Required: 'OrchardMap.SearchTerm.Required',
   /**
+   * The supply request has already been closed.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Changing or closing a supply request whose status is Closed (MSG-13).
+   */
+  OrchardSupplyRequest_AlreadyClosed: 'OrchardSupplyRequest.AlreadyClosed',
+  /**
    * Supply request identifier is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Request identifier is empty.
@@ -4376,6 +4443,12 @@ export const API_ERROR_CODES = {
    */
   OrchardSupplyRequest_Items_Required: 'OrchardSupplyRequest.Items.Required',
   /**
+   * A supply request change line does not change anything.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Every supplied field of a change line equals the current item value.
+   */
+  OrchardSupplyRequest_NoChanges: 'OrchardSupplyRequest.NoChanges',
+  /**
    * The orchard supply request was not found.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The specified supply request identifier does not exist.
@@ -4387,6 +4460,18 @@ export const API_ERROR_CODES = {
    * Conditions: Notes are too long.
    */
   OrchardSupplyRequest_Notes_TooLong: 'OrchardSupplyRequest.Notes.TooLong',
+  /**
+   * A change or closure reason is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Reason is missing, empty or whitespace when changing or closing a published supply request.
+   */
+  OrchardSupplyRequest_Reason_Required: 'OrchardSupplyRequest.Reason.Required',
+  /**
+   * The change or closure reason must not exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Reason exceeds 500 characters.
+   */
+  OrchardSupplyRequest_Reason_TooLong: 'OrchardSupplyRequest.Reason.TooLong',
   /**
    * Request code is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -4484,6 +4569,12 @@ export const API_ERROR_CODES = {
    */
   OutputCommitment_RowVersion_Required: 'OutputCommitment.RowVersion.Required',
   /**
+   * The supply request is closed.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Committing, revising or withdrawing on an item of a Closed supply request (MSG-82).
+   */
+  OutputCommitment_SupplyRequestClosed: 'OutputCommitment.SupplyRequestClosed',
+  /**
    * Supply request item identifier cannot be empty.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Optional supply item filter is empty.
@@ -4507,6 +4598,12 @@ export const API_ERROR_CODES = {
    * Conditions: The buyer delivery list is missing or empty.
    */
   OutputContract_BuyerDeliveries_Required: 'OutputContract.BuyerDeliveries.Required',
+  /**
+   * Buyer delivery lines must cover every contract item exactly once.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Closing short with a missing contract item or a line for an item of another contract.
+   */
+  OutputContract_BuyerDeliveriesMismatch: 'OutputContract.BuyerDeliveriesMismatch',
   /**
    * Buyer delivery quantity cannot exceed the accepted quantity.
    * HTTP 400 | Default location hint: errorCode
@@ -4558,11 +4655,29 @@ export const API_ERROR_CODES = {
   OutputContract_ContractCompletionConditionsNotMet:
     'OutputContract.ContractCompletionConditionsNotMet',
   /**
+   * The contract already has delivery lots and cannot be cancelled.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Cancelling a contract for which at least one delivery lot has been recorded.
+   */
+  OutputContract_ContractHasDeliveryLots: 'OutputContract.ContractHasDeliveryLots',
+  /**
+   * The output contract has been closed short or cancelled.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Any FE-02 mutation targets a contract in Closed Short or Cancelled status.
+   */
+  OutputContract_ContractNotOpen: 'OutputContract.ContractNotOpen',
+  /**
    * Delivery deadline must not be in the past.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Item deadline precedes the current Vietnam business date.
    */
   OutputContract_DeliveryDeadline_InPast: 'OutputContract.DeliveryDeadline.InPast',
+  /**
+   * A delivery lot of the contract is still awaiting inspection.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Closing the contract short while at least one delivery lot is in Delivered status.
+   */
+  OutputContract_DeliveryLotAwaitingInspection: 'OutputContract.DeliveryLotAwaitingInspection',
   /**
    * Expiry date must not precede signing date.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -4636,6 +4751,12 @@ export const API_ERROR_CODES = {
    */
   OutputContract_Items_RequiredField: 'OutputContract.Items.RequiredField',
   /**
+   * The amendment does not change the contract.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Header, items and removed items equal the current contract and no appendix is attached.
+   */
+  OutputContract_NoChanges: 'OutputContract.NoChanges',
+  /**
    * The output contract was not found.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The specified output contract identifier does not exist.
@@ -4654,6 +4775,18 @@ export const API_ERROR_CODES = {
    */
   OutputContract_PrimaryFinalUploadId_NotInFinalUploads:
     'OutputContract.PrimaryFinalUploadId.NotInFinalUploads',
+  /**
+   * A closure reason is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Reason is missing, empty or whitespace when closing short, cancelling or amending.
+   */
+  OutputContract_Reason_Required: 'OutputContract.Reason.Required',
+  /**
+   * The closure reason must not exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Reason exceeds 500 characters.
+   */
+  OutputContract_Reason_TooLong: 'OutputContract.Reason.TooLong',
   /**
    * Contract row version is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -5926,6 +6059,12 @@ export const API_ERROR_CODES = {
   SupplementaryRequest_AdditionalQuantityMustBePositive:
     'SupplementaryRequest.AdditionalQuantityMustBePositive',
   /**
+   * The supplementary request is already closed.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Closing a supplementary request that is not open.
+   */
+  SupplementaryRequest_AlreadyClosed: 'SupplementaryRequest.AlreadyClosed',
+  /**
    * Supplementary request input is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Duplicate recipient, quantity scale/range, past deadline or text length exceeds bounds.
@@ -6062,6 +6201,24 @@ export const API_ERROR_CODES = {
   SupplierDelivery_ReceivedQuantityMustBePositive:
     'SupplierDelivery.ReceivedQuantityMustBePositive',
   /**
+   * The item has active commitments.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Lowering the quantity or changing quality criteria or member purchase price of an item with a commitment that is not withdrawn (MSG-14).
+   */
+  SupplyRequestItem_HasActiveCommitments: 'SupplyRequestItem.HasActiveCommitments',
+  /**
+   * The member purchase price is invalid.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Price is negative, has more than two decimals or exceeds decimal(18,2).
+   */
+  SupplyRequestItem_MemberPurchasePriceInvalid: 'SupplyRequestItem.MemberPurchasePriceInvalid',
+  /**
+   * Every item needs a member purchase price before publishing.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Publishing a draft that still has an item without a member purchase price (drafts created before AMENDMENT-v0.5).
+   */
+  SupplyRequestItem_MemberPurchasePriceRequired: 'SupplyRequestItem.MemberPurchasePriceRequired',
+  /**
    * The supply request item was not found.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The specified supply request item identifier does not exist.
@@ -6087,6 +6244,18 @@ export const API_ERROR_CODES = {
    */
   SupplyRequestItem_ResponseDeadlineExceedsDelivery:
     'SupplyRequestItem.ResponseDeadlineExceedsDelivery',
+  /**
+   * The new response deadline is in the past.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The extended response deadline is earlier than today in Vietnam.
+   */
+  SupplyRequestItem_ResponseDeadlineInPast: 'SupplyRequestItem.ResponseDeadlineInPast',
+  /**
+   * A published response deadline can only be extended.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: The new response deadline of a published item is earlier than the current one.
+   */
+  SupplyRequestItem_ResponseDeadlineNotExtended: 'SupplyRequestItem.ResponseDeadlineNotExtended',
   /**
    * The unit is already active.
    * HTTP 409 | Default location hint: errorCode
@@ -7717,12 +7886,15 @@ export const ROOT_ERROR_CODES = {
   Common_UniqueConstraintViolation: 'Common.UniqueConstraintViolation',
   Common_UnsupportedMediaType: 'Common.UnsupportedMediaType',
   Common_ValidationFailed: 'Common.ValidationFailed',
+  ContractAllocation_BelowDeliveredQuantity: 'ContractAllocation.BelowDeliveredQuantity',
   ContractAllocation_ConfirmationRequired: 'ContractAllocation.ConfirmationRequired',
   ContractAllocation_NegativeAllocatedQuantity: 'ContractAllocation.NegativeAllocatedQuantity',
   ContractAllocation_NotFound: 'ContractAllocation.NotFound',
   ContractAllocation_SnapshotStale: 'ContractAllocation.SnapshotStale',
+  ContractItem_InUse: 'ContractItem.InUse',
   ContractItem_NotFound: 'ContractItem.NotFound',
   ContractItem_QualityCriteriaRequired: 'ContractItem.QualityCriteriaRequired',
+  ContractItem_RequiredBelowAccepted: 'ContractItem.RequiredBelowAccepted',
   CoordinationDocument_InvalidFile: 'CoordinationDocument.InvalidFile',
   CoordinationDocument_NotFound: 'CoordinationDocument.NotFound',
   CoordinationDocument_StorageNotConfigured: 'CoordinationDocument.StorageNotConfigured',
@@ -7773,6 +7945,8 @@ export const ROOT_ERROR_CODES = {
   CropSeason_VarietyMismatch: 'CropSeason.VarietyMismatch',
   Dashboard_NotFound: 'Dashboard.NotFound',
   Dashboard_OrchardNotFound: 'Dashboard.OrchardNotFound',
+  DeliveryLot_AllocationExceededConfirmationRequired:
+    'DeliveryLot.AllocationExceededConfirmationRequired',
   DeliveryLot_ContextResolutionFailed: 'DeliveryLot.ContextResolutionFailed',
   DeliveryLot_CropSeasonVarietyMismatch: 'DeliveryLot.CropSeasonVarietyMismatch',
   DeliveryLot_DeliveredQuantityExceedsSupplementaryQuota:
@@ -7780,10 +7954,14 @@ export const ROOT_ERROR_CODES = {
   DeliveryLot_DeliveredQuantityMustBePositive: 'DeliveryLot.DeliveredQuantityMustBePositive',
   DeliveryLot_DeliveryInformationRequired: 'DeliveryLot.DeliveryInformationRequired',
   DeliveryLot_DeliveryInformationTooLong: 'DeliveryLot.DeliveryInformationTooLong',
+  DeliveryLot_DeliveryTripReferenceTooLong: 'DeliveryLot.DeliveryTripReferenceTooLong',
   DeliveryLot_HarvestRecordMismatch: 'DeliveryLot.HarvestRecordMismatch',
   DeliveryLot_InvalidStatusForInspection: 'DeliveryLot.InvalidStatusForInspection',
   DeliveryLot_MassConservationViolation: 'DeliveryLot.MassConservationViolation',
+  DeliveryLot_NoChanges: 'DeliveryLot.NoChanges',
+  DeliveryLot_NotEditable: 'DeliveryLot.NotEditable',
   DeliveryLot_NotFound: 'DeliveryLot.NotFound',
+  DeliveryLot_NotInspected: 'DeliveryLot.NotInspected',
   DeliveryLot_OrchardNotEligibleForDelivery: 'DeliveryLot.OrchardNotEligibleForDelivery',
   DeliveryLot_OriginOrchardMismatch: 'DeliveryLot.OriginOrchardMismatch',
   DeliveryLot_PhiEvidenceInsufficient: 'DeliveryLot.PhiEvidenceInsufficient',
@@ -7951,7 +8129,9 @@ export const ROOT_ERROR_CODES = {
   OrchardLayoutVersion_NotFound: 'OrchardLayoutVersion.NotFound',
   OrchardLayoutVersion_SourceZoneNotFoundInVersion:
     'OrchardLayoutVersion.SourceZoneNotFoundInVersion',
+  OrchardSupplyRequest_AlreadyClosed: 'OrchardSupplyRequest.AlreadyClosed',
   OrchardSupplyRequest_InvalidStatusTransition: 'OrchardSupplyRequest.InvalidStatusTransition',
+  OrchardSupplyRequest_NoChanges: 'OrchardSupplyRequest.NoChanges',
   OrchardSupplyRequest_NotFound: 'OrchardSupplyRequest.NotFound',
   OrchardSupplyRequest_ResponseDeadlineExpired: 'OrchardSupplyRequest.ResponseDeadlineExpired',
   OutputCommitment_AlreadyCommitted: 'OutputCommitment.AlreadyCommitted',
@@ -7960,14 +8140,20 @@ export const ROOT_ERROR_CODES = {
   OutputCommitment_QuantityMustBePositive: 'OutputCommitment.QuantityMustBePositive',
   OutputCommitment_QuantityPrecisionInvalid: 'OutputCommitment.QuantityPrecisionInvalid',
   OutputCommitment_ResponseDeadlineExpired: 'OutputCommitment.ResponseDeadlineExpired',
+  OutputCommitment_SupplyRequestClosed: 'OutputCommitment.SupplyRequestClosed',
+  OutputContract_BuyerDeliveriesMismatch: 'OutputContract.BuyerDeliveriesMismatch',
   OutputContract_BuyerDeliveryExceedsAcceptedQuantity:
     'OutputContract.BuyerDeliveryExceedsAcceptedQuantity',
   OutputContract_CodeAlreadyExists: 'OutputContract.CodeAlreadyExists',
   OutputContract_ContractAlreadyCompleted: 'OutputContract.ContractAlreadyCompleted',
   OutputContract_ContractCompletionConditionsNotMet:
     'OutputContract.ContractCompletionConditionsNotMet',
+  OutputContract_ContractHasDeliveryLots: 'OutputContract.ContractHasDeliveryLots',
+  OutputContract_ContractNotOpen: 'OutputContract.ContractNotOpen',
+  OutputContract_DeliveryLotAwaitingInspection: 'OutputContract.DeliveryLotAwaitingInspection',
   OutputContract_ExpiryDatePrecedesSigning: 'OutputContract.ExpiryDatePrecedesSigning',
   OutputContract_FinalHandoverDocumentRequired: 'OutputContract.FinalHandoverDocumentRequired',
+  OutputContract_NoChanges: 'OutputContract.NoChanges',
   OutputContract_NotFound: 'OutputContract.NotFound',
   PhiEvidence_ApplicationAlreadyRecorded: 'PhiEvidence.ApplicationAlreadyRecorded',
   PhiEvidence_InvalidContent: 'PhiEvidence.InvalidContent',
@@ -8091,6 +8277,7 @@ export const ROOT_ERROR_CODES = {
   Storage_PayloadTooLarge: 'Storage.PayloadTooLarge',
   SupplementaryRequest_AdditionalQuantityMustBePositive:
     'SupplementaryRequest.AdditionalQuantityMustBePositive',
+  SupplementaryRequest_AlreadyClosed: 'SupplementaryRequest.AlreadyClosed',
   SupplementaryRequest_NotFound: 'SupplementaryRequest.NotFound',
   SupplementaryRequest_QuantityExceedsRemaining: 'SupplementaryRequest.QuantityExceedsRemaining',
   SupplementaryRequest_ResponseInformationRequired:
@@ -8105,10 +8292,15 @@ export const ROOT_ERROR_CODES = {
   SupplierDelivery_NotFound: 'SupplierDelivery.NotFound',
   SupplierDelivery_ReceivedQuantityMustBePositive:
     'SupplierDelivery.ReceivedQuantityMustBePositive',
+  SupplyRequestItem_HasActiveCommitments: 'SupplyRequestItem.HasActiveCommitments',
+  SupplyRequestItem_MemberPurchasePriceInvalid: 'SupplyRequestItem.MemberPurchasePriceInvalid',
+  SupplyRequestItem_MemberPurchasePriceRequired: 'SupplyRequestItem.MemberPurchasePriceRequired',
   SupplyRequestItem_NotFound: 'SupplyRequestItem.NotFound',
   SupplyRequestItem_QualityCriteriaRequired: 'SupplyRequestItem.QualityCriteriaRequired',
   SupplyRequestItem_ResponseDeadlineExceedsDelivery:
     'SupplyRequestItem.ResponseDeadlineExceedsDelivery',
+  SupplyRequestItem_ResponseDeadlineInPast: 'SupplyRequestItem.ResponseDeadlineInPast',
+  SupplyRequestItem_ResponseDeadlineNotExtended: 'SupplyRequestItem.ResponseDeadlineNotExtended',
   Unit_AlreadyActive: 'Unit.AlreadyActive',
   Unit_AlreadyInactive: 'Unit.AlreadyInactive',
   Unit_CodeAlreadyExists: 'Unit.CodeAlreadyExists',
@@ -8347,6 +8539,8 @@ export const VALIDATION_ERROR_CODES = {
   Dashboard_RecordType_Invalid: 'Dashboard.RecordType.Invalid',
   DeliveryLot_Field_InvalidValue: 'DeliveryLot.Field.InvalidValue',
   DeliveryLot_Field_Required: 'DeliveryLot.Field.Required',
+  DeliveryLot_Reason_Required: 'DeliveryLot.Reason.Required',
+  DeliveryLot_Reason_TooLong: 'DeliveryLot.Reason.TooLong',
   Finding_AffectedPlantId_Invalid: 'Finding.AffectedPlantId.Invalid',
   Finding_AffectedRowId_Invalid: 'Finding.AffectedRowId.Invalid',
   Finding_AffectedScope_InvalidTarget: 'Finding.AffectedScope.InvalidTarget',
@@ -8669,6 +8863,8 @@ export const VALIDATION_ERROR_CODES = {
   OrchardSupplyRequest_Items_InvalidValue: 'OrchardSupplyRequest.Items.InvalidValue',
   OrchardSupplyRequest_Items_Required: 'OrchardSupplyRequest.Items.Required',
   OrchardSupplyRequest_Notes_TooLong: 'OrchardSupplyRequest.Notes.TooLong',
+  OrchardSupplyRequest_Reason_Required: 'OrchardSupplyRequest.Reason.Required',
+  OrchardSupplyRequest_Reason_TooLong: 'OrchardSupplyRequest.Reason.TooLong',
   OrchardSupplyRequest_RequestCode_Required: 'OrchardSupplyRequest.RequestCode.Required',
   OrchardSupplyRequest_RequestCode_TooLong: 'OrchardSupplyRequest.RequestCode.TooLong',
   OrchardSupplyRequest_RowVersion_InvalidValue: 'OrchardSupplyRequest.RowVersion.InvalidValue',
@@ -8700,6 +8896,8 @@ export const VALIDATION_ERROR_CODES = {
   OutputContract_Notes_TooLong: 'OutputContract.Notes.TooLong',
   OutputContract_PrimaryFinalUploadId_NotInFinalUploads:
     'OutputContract.PrimaryFinalUploadId.NotInFinalUploads',
+  OutputContract_Reason_Required: 'OutputContract.Reason.Required',
+  OutputContract_Reason_TooLong: 'OutputContract.Reason.TooLong',
   OutputContract_RowVersion_Required: 'OutputContract.RowVersion.Required',
   OutputContract_SigningDate_Required: 'OutputContract.SigningDate.Required',
   OutputContract_UploadRowVersions_InvalidValue: 'OutputContract.UploadRowVersions.InvalidValue',

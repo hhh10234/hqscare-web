@@ -1,3 +1,4 @@
+import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import { PaginationMetadata, SupplyRequestDetailDto, SupplyRequestItemDto } from '@api/models';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 
@@ -9,6 +10,18 @@ export const LOOKUP_MAX_PAGES = 20;
 
 /** PrimeNG tag severities used by status badges. */
 export type StatusSeverity = 'success' | 'info' | 'warn' | 'danger' | 'secondary';
+
+/**
+ * Rejects an empty or whitespace-only value with the standard `required` key.
+ * @param control - Text control.
+ * @returns {ValidationErrors | null} `required` when blank.
+ */
+export function notBlank(control: AbstractControl): ValidationErrors | null {
+  return typeof control.value === 'string' && control.value.trim() ? null : { required: true };
+}
+
+/** Validators of a mandatory change reason: not blank, at most 500 characters (AMENDMENT-v0.5 §0). */
+export const REASON_VALIDATORS: ValidatorFn[] = [notBlank, Validators.maxLength(500)];
 
 /**
  * One supply request item flattened with its parent request for the owner views.
@@ -25,6 +38,10 @@ export interface SupplyItemOption {
   readonly product: string;
   readonly grade: string | null;
   readonly label: string;
+  /** Short unit code, e.g. "KG". */
+  readonly unitCode?: string;
+  /** Price the cooperative pays members per unit, when set. */
+  readonly memberPurchasePrice?: number | null;
 }
 
 /**
@@ -111,6 +128,7 @@ export function isOnOrBefore(deadline: string, today: Date): boolean {
 export function lotStatusLabel(status: string | null | undefined): string {
   if (status === 'Delivered') return 'Awaiting inspection';
   if (status === 'Inspected') return 'Inspected';
+  if (status === 'Cancelled') return 'Lot cancelled';
   return 'Unknown status';
 }
 
@@ -123,4 +141,24 @@ export function lotStatusSeverity(status: string | null | undefined): StatusSeve
   if (status === 'Delivered') return 'warn';
   if (status === 'Inspected') return 'success';
   return 'secondary';
+}
+
+/**
+ * Maps a supplementary request status to its translation key.
+ * @param status - Backend supplementary request status.
+ * @returns {string} English i18n key.
+ */
+export function supplementaryStatusLabel(status: string | null | undefined): string {
+  if (status === 'Open') return 'Open request';
+  if (status === 'Closed') return 'Closed';
+  return 'Unknown status';
+}
+
+/**
+ * Maps a supplementary request status to a tag severity.
+ * @param status - Backend supplementary request status.
+ * @returns {StatusSeverity} Badge severity.
+ */
+export function supplementaryStatusSeverity(status: string | null | undefined): StatusSeverity {
+  return status === 'Open' ? 'info' : 'secondary';
 }

@@ -79,6 +79,14 @@ export class SupplyBoard {
     return map;
   });
 
+  /** Published requests, plus closed ones this orchard has committed to (so the owner sees they closed). */
+  protected readonly shownRequests = computed(() => {
+    const mine = this.activeCommitments();
+    return this.requests().filter(
+      (r) => r.status !== 'Closed' || r.items.some((item) => mine.has(item.id)),
+    );
+  });
+
   constructor() {
     void this.load();
   }
@@ -106,6 +114,8 @@ export class SupplyBoard {
       product: productLabel(item),
       grade: item.grade,
       label: request.requestCode,
+      unitCode: item.unitCode,
+      memberPurchasePrice: item.memberPurchasePrice,
     };
   }
 
@@ -131,7 +141,7 @@ export class SupplyBoard {
       const orchardId = this.orchardId ?? (await this.service.orchardId());
       this.orchardId = orchardId;
       const [requests, commitments] = await Promise.all([
-        this.service.publishedRequests(),
+        this.service.visibleRequests(),
         this.service.commitments(orchardId),
       ]);
       if (this.destroy.destroyed || ticket !== this.sequence) return;

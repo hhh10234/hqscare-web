@@ -31,6 +31,8 @@ import {
   contractItemLabel,
   labelOf,
   LOOKUP_PAGE_SIZE,
+  supplementaryStatusLabel,
+  supplementaryStatusSeverity,
 } from '@app/features/output-contracts/utils/contract-format.util';
 
 type RecipientForm = FormGroup<{
@@ -58,6 +60,8 @@ type RecipientForm = FormGroup<{
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SupplementaryPanel {
+  protected readonly supplementaryLabel = supplementaryStatusLabel;
+  protected readonly supplementarySeverity = supplementaryStatusSeverity;
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
   private sequence = 0;

@@ -1,0 +1,45 @@
+<div class="flex flex-col gap-4 p-1 sm:p-2">
+  @if (error(); as failure) {
+    <p-message severity="error" size="small"
+      >{{ failure.key | translate }}
+      @if (failure.traceId) {
+        {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+      }
+    </p-message>
+  }
+  <ol class="m-0 flex list-none flex-col gap-3 p-0">
+    @for (view of amendments(); track view.amendment.id) {
+      <li class="rounded-xl border border-surface px-4 py-3">
+        <p class="m-0 text-sm text-muted-color">
+          {{ view.amendment.occurredAt | date: 'dd/MM/yyyy HH:mm' }} ·
+          {{ view.amendment.actorName ?? '—' }}
+        </p>
+        <p class="m-0 mt-1 whitespace-pre-line">
+          <span class="font-medium">{{ 'Reason' | translate }}:</span> {{ view.amendment.reason }}
+        </p>
+        @if (view.changes.length) {
+          <ul class="m-0 mt-2 flex list-disc flex-col gap-1 pl-5 text-sm">
+            @for (change of view.changes; track $index) {
+              <li>
+                @if (change.item; as item) {
+                  <span class="font-medium">{{ itemLabel(item) }}</span> ·
+                }
+                {{ change.label | translate }}{{ values(change) }}
+              </li>
+            }
+          </ul>
+        }
+        @if (view.amendment.appendixAttachmentId) {
+          <p class="m-0 mt-2 text-sm text-muted-color">
+            <i class="pi pi-paperclip mr-1" aria-hidden="true"></i
+            >{{ 'A contract appendix is attached. Open it from the Attachments tab.' | translate }}
+          </p>
+        }
+      </li>
+    } @empty {
+      <li class="px-4 py-8 text-center text-muted-color">
+        {{ (loading() ? 'Loading…' : 'This contract has not been amended.') | translate }}
+      </li>
+    }
+  </ol>
+</div>
