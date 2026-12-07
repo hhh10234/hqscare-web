@@ -29,13 +29,15 @@ const draft: InventoryItemFormValue = {
   itemName: ' Fertilizer ',
   stockUnitId: 'unit-1',
   inputProductId: 'product-1',
-  purchasePackage: ' 25 kg ',
+  purchasePackageUnitId: 'unit-bag',
   conversionFactor: 25,
 };
 const receiptDraft: MaterialReceiptFormValue = {
   receivedAt: new Date(Date.UTC(2026, 10, 9, 14, 30)),
   packageQuantity: 4,
   packagePrice: 650000,
+  packageUnitId: null,
+  quantityPerPackage: null,
   note: '  bag  ',
 };
 const purchaseDraft: ToolPurchaseFormValue = {
@@ -73,6 +75,9 @@ const item = {
   lostQuantity: 0,
   retiredQuantity: 0,
   weightedAverageCost: null,
+  conversionFactorLocked: false,
+  purchasePackageUnitId: null,
+  purchasePackageUnitName: null,
 } satisfies InventoryItemDto;
 const listUrl = '/api/orchards/orchard-1/inventory-items';
 
@@ -216,7 +221,6 @@ describe('InventoryItemService', () => {
     expect(post.request.body).toEqual({
       ...draft,
       itemName: 'Fertilizer',
-      purchasePackage: '25 kg',
     });
     post.flush({ id: 'new-item' });
     await flushReload();
@@ -373,7 +377,7 @@ describe('InventoryItemService', () => {
         stockUnitId: 'unit-1',
         rowVersion: '+/AQ==',
         inputProductId: itemType === 'ReusableTool' ? null : 'product-1',
-        purchasePackage: itemType === 'ReusableTool' ? null : '25 kg',
+        purchasePackageUnitId: itemType === 'ReusableTool' ? null : 'unit-bag',
         conversionFactor: itemType === 'ReusableTool' ? null : 25,
       });
       request.flush(null);

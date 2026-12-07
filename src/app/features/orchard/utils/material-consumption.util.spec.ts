@@ -47,6 +47,7 @@ function makeItem(overrides: Partial<InventoryItemDto> = {}): InventoryItemDto {
   return {
     availableQuantity: 0,
     conversionFactor: 1,
+    conversionFactorLocked: false,
     damagedQuantity: 0,
     id: 'item',
     inputProductId: null,
@@ -57,6 +58,8 @@ function makeItem(overrides: Partial<InventoryItemDto> = {}): InventoryItemDto {
     onHandQuantity: 0,
     orchardId: 'orchard',
     purchasePackage: null,
+    purchasePackageUnitId: null,
+    purchasePackageUnitName: null,
     reservedQuantity: 0,
     retiredQuantity: 0,
     rowVersion: 'version',

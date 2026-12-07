@@ -31066,6 +31066,12 @@
                 "conditions": "Not greater than zero, greater than 99999999999999.9999, or more than four decimal places."
               },
               {
+                "code": "InventoryItem.ConversionFactor.RequiresPackageUnit",
+                "location": "validationErrorItem",
+                "source": "operation",
+                "conditions": "No purchase package unit is supplied while conversionFactor is supplied and not equal to 1."
+              },
+              {
                 "code": "InventoryItem.InputProductId.InvalidValue",
                 "location": "validationErrorItem",
                 "source": "operation",
@@ -31076,6 +31082,12 @@
                 "location": "errorCode",
                 "source": "operation",
                 "conditions": "A reusable tool cannot have a shared product, a purchase package unit or a conversion factor other than 1."
+              },
+              {
+                "code": "InventoryItem.InvalidPackageSize",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "The purchase package unit equals the stock unit while the conversion factor is not 1."
               },
               {
                 "code": "InventoryItem.ItemName.Required",
@@ -31106,6 +31118,12 @@
                 "location": "validationErrorItem",
                 "source": "operation",
                 "conditions": "The route orchard identifier is an empty GUID."
+              },
+              {
+                "code": "InventoryItem.PurchasePackageUnitId.InvalidValue",
+                "location": "validationErrorItem",
+                "source": "operation",
+                "conditions": "purchasePackageUnitId is provided as an empty GUID."
               },
               {
                 "code": "InventoryItem.StockUnitId.Required",
@@ -31203,10 +31221,22 @@
             },
             "x-error-codes": [
               {
+                "code": "InventoryItem.DuplicateName",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "Another active inventory item of this orchard already has this name."
+              },
+              {
                 "code": "InventoryItem.InputProductInactive",
                 "location": "errorCode",
                 "source": "operation",
                 "conditions": "The shared input product is inactive and cannot be mapped."
+              },
+              {
+                "code": "InventoryItem.PackageUnitInactive",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "The purchase package unit is inactive and cannot be selected."
               },
               {
                 "code": "InventoryItem.ProductAlreadyMapped",
@@ -31488,6 +31518,12 @@
                 "conditions": "Not greater than zero, greater than 99999999999999.9999, or more than four decimal places."
               },
               {
+                "code": "InventoryItem.ConversionFactor.RequiresPackageUnit",
+                "location": "validationErrorItem",
+                "source": "operation",
+                "conditions": "No purchase package unit is supplied while conversionFactor is supplied and not equal to 1."
+              },
+              {
                 "code": "InventoryItem.Id.Required",
                 "location": "validationErrorItem",
                 "source": "operation",
@@ -31506,6 +31542,12 @@
                 "conditions": "A reusable tool cannot have a shared product, a purchase package unit or a conversion factor other than 1."
               },
               {
+                "code": "InventoryItem.InvalidPackageSize",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "The purchase package unit equals the stock unit while the conversion factor is not 1."
+              },
+              {
                 "code": "InventoryItem.ItemName.Required",
                 "location": "validationErrorItem",
                 "source": "operation",
@@ -31522,6 +31564,12 @@
                 "location": "validationErrorItem",
                 "source": "operation",
                 "conditions": "The route orchard identifier is an empty GUID."
+              },
+              {
+                "code": "InventoryItem.PurchasePackageUnitId.InvalidValue",
+                "location": "validationErrorItem",
+                "source": "operation",
+                "conditions": "purchasePackageUnitId is provided as an empty GUID."
               },
               {
                 "code": "InventoryItem.RowVersion.InvalidFormat",
@@ -31643,6 +31691,18 @@
                 "conditions": "Optimistic concurrency check failed on entity with RowVersion or concurrent token rotation."
               },
               {
+                "code": "InventoryItem.ConversionFactorLocked",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "The default conversion factor cannot change after the first stock receipt."
+              },
+              {
+                "code": "InventoryItem.DuplicateName",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "Another active inventory item of this orchard already has this name."
+              },
+              {
                 "code": "InventoryItem.InputProductInactive",
                 "location": "errorCode",
                 "source": "operation",
@@ -31653,6 +31713,12 @@
                 "location": "errorCode",
                 "source": "operation",
                 "conditions": "The inventory item is retired; reactivate it before changing it."
+              },
+              {
+                "code": "InventoryItem.PackageUnitInactive",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "The newly selected purchase package unit is inactive."
               },
               {
                 "code": "InventoryItem.ProductAlreadyMapped",
@@ -32037,6 +32103,18 @@
                 "conditions": "Conversion factor is explicitly null in material request."
               },
               {
+                "code": "InventoryItem.ConversionFactor.RequiresPackageUnit",
+                "location": "validationErrorItem",
+                "source": "operation",
+                "conditions": "No purchase package unit is supplied while conversionFactor is supplied and not equal to 1."
+              },
+              {
+                "code": "InventoryItem.InvalidPackageSize",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "The purchase package unit equals the stock unit while the conversion factor is not 1."
+              },
+              {
                 "code": "InventoryItem.ItemName.Required",
                 "location": "validationErrorItem",
                 "source": "operation",
@@ -32053,6 +32131,12 @@
                 "location": "validationErrorItem",
                 "source": "operation",
                 "conditions": "The route orchard identifier is an empty GUID."
+              },
+              {
+                "code": "InventoryItem.PurchasePackageUnitId.InvalidValue",
+                "location": "validationErrorItem",
+                "source": "operation",
+                "conditions": "purchasePackageUnitId is provided as an empty GUID."
               },
               {
                 "code": "InventoryItem.StockUnitId.Required",
@@ -32143,6 +32227,18 @@
               }
             },
             "x-error-codes": [
+              {
+                "code": "InventoryItem.DuplicateName",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "Another active inventory item of this orchard already has this name."
+              },
+              {
+                "code": "InventoryItem.PackageUnitInactive",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "The purchase package unit is inactive and cannot be selected."
+              },
               {
                 "code": "InventoryItem.StockUnitInactive",
                 "location": "errorCode",
@@ -32366,6 +32462,12 @@
               }
             },
             "x-error-codes": [
+              {
+                "code": "InventoryItem.DuplicateName",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "Another active inventory item of this orchard already has this name."
+              },
               {
                 "code": "InventoryItem.StockUnitInactive",
                 "location": "errorCode",
@@ -32614,6 +32716,12 @@
                 "location": "errorCode",
                 "source": "operation",
                 "conditions": "The inventory item is already retired."
+              },
+              {
+                "code": "InventoryItem.DuplicateName",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "Reactivating would create a second active item with the same name in this orchard."
               }
             ],
             "x-applied-profiles": [
@@ -32748,6 +32856,12 @@
                 "conditions": "Only consumable materials can record stock receipts."
               },
               {
+                "code": "InventoryItem.InvalidPackageSize",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "The package unit equals the stock unit while the quantity per package is not 1."
+              },
+              {
                 "code": "InventoryItem.InvalidReceiptPrice",
                 "location": "errorCode",
                 "source": "operation",
@@ -32788,6 +32902,30 @@
                 "location": "validationErrorItem",
                 "source": "operation",
                 "conditions": "packageQuantity is missing or null."
+              },
+              {
+                "code": "InventoryItem.PackageUnitId.InvalidValue",
+                "location": "validationErrorItem",
+                "source": "operation",
+                "conditions": "packageUnitId is provided as an empty GUID on a stock receipt."
+              },
+              {
+                "code": "InventoryItem.PackageUnitId.Required",
+                "location": "validationErrorItem",
+                "source": "operation",
+                "conditions": "quantityPerPackage is supplied on a stock receipt without packageUnitId."
+              },
+              {
+                "code": "InventoryItem.QuantityPerPackage.OutOfRange",
+                "location": "validationErrorItem",
+                "source": "operation",
+                "conditions": "Not greater than zero, greater than 99999999999999.9999, or more than four decimal places."
+              },
+              {
+                "code": "InventoryItem.QuantityPerPackage.Required",
+                "location": "validationErrorItem",
+                "source": "operation",
+                "conditions": "packageUnitId is supplied on a stock receipt without quantityPerPackage."
               },
               {
                 "code": "InventoryItem.ReceiptValueOutOfRange",
@@ -32931,6 +33069,12 @@
                 "location": "errorCode",
                 "source": "operation",
                 "conditions": "The inventory item is retired; reactivate it before recording receipts."
+              },
+              {
+                "code": "InventoryItem.PackageUnitInactive",
+                "location": "errorCode",
+                "source": "operation",
+                "conditions": "The selected package unit is inactive."
               }
             ],
             "x-applied-profiles": [
@@ -70314,7 +70458,7 @@
           "itemName",
           "stockUnitId",
           "inputProductId",
-          "purchasePackage",
+          "purchasePackageUnitId",
           "conversionFactor"
         ],
         "type": "object",
@@ -70343,11 +70487,12 @@
             ],
             "format": "uuid"
           },
-          "purchasePackage": {
+          "purchasePackageUnitId": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "format": "uuid"
           },
           "conversionFactor": {
             "type": [
@@ -70437,11 +70582,12 @@
             "format": "double",
             "default": 1
           },
-          "purchasePackage": {
+          "purchasePackageUnitId": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -73771,7 +73917,10 @@
           "inputProductId",
           "inputProductName",
           "purchasePackage",
+          "purchasePackageUnitId",
+          "purchasePackageUnitName",
           "conversionFactor",
+          "conversionFactorLocked",
           "onHandQuantity",
           "reservedQuantity",
           "availableQuantity",
@@ -73824,9 +73973,25 @@
               "string"
             ]
           },
+          "purchasePackageUnitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "purchasePackageUnitName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "conversionFactor": {
             "type": "number",
             "format": "double"
+          },
+          "conversionFactorLocked": {
+            "type": "boolean"
           },
           "onHandQuantity": {
             "type": "number",
@@ -73897,6 +74062,9 @@
           "movementDate",
           "quantity",
           "packageQuantity",
+          "packageUnitId",
+          "packageUnitName",
+          "quantityPerPackage",
           "unitPrice",
           "amount",
           "sourceType",
@@ -73924,6 +74092,26 @@
             "format": "double"
           },
           "packageQuantity": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "packageUnitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "packageUnitName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantityPerPackage": {
             "type": [
               "null",
               "number"
@@ -74104,6 +74292,13 @@
               "null",
               "string"
             ]
+          },
+          "purchasePackageUnitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           },
           "onHandQuantity": {
             "type": "number",
@@ -79975,6 +80170,20 @@
           "rowVersion": {
             "type": "string",
             "format": "byte"
+          },
+          "packageUnitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "quantityPerPackage": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -84053,7 +84262,7 @@
           "itemName",
           "stockUnitId",
           "inputProductId",
-          "purchasePackage",
+          "purchasePackageUnitId",
           "conversionFactor",
           "rowVersion"
         ],
@@ -84073,11 +84282,12 @@
             ],
             "format": "uuid"
           },
-          "purchasePackage": {
+          "purchasePackageUnitId": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "format": "uuid"
           },
           "conversionFactor": {
             "type": [
@@ -88688,6 +88898,42 @@
         "description": "Tool status pool quantity is out of range.",
         "conditions": "The current source or destination pool is negative, exceeds 99999999999999.9999, or has more than four decimal places, or the destination pool plus the moved quantity exceeds 99999999999999.9999.",
         "distinctions": "Guards against decimal overflow before mutating tool status pools; an insufficient source pool is reported as InventoryItem.InsufficientSourcePool instead."
+      },
+      "InventoryItem.InvalidPackageSize": {
+        "code": "InventoryItem.InvalidPackageSize",
+        "layer": "Domain",
+        "defaultHttpStatus": 400,
+        "defaultLocation": "errorCode",
+        "description": "Purchase package size is invalid.",
+        "conditions": "Only one of package unit and quantity per package was supplied, or the package unit equals the stock unit while the quantity per package is not 1.",
+        "distinctions": "Distinct from InventoryItem.InvalidConversionFactor, which covers a factor that is not greater than zero (SPEC §22.2, §22.4)."
+      },
+      "InventoryItem.ConversionFactorLocked": {
+        "code": "InventoryItem.ConversionFactorLocked",
+        "layer": "Domain",
+        "defaultHttpStatus": 409,
+        "defaultLocation": "errorCode",
+        "description": "Conversion factor is locked.",
+        "conditions": "The item already has at least one Receipt movement and the requested default conversion factor differs from the stored one.",
+        "distinctions": "The package size of each receipt can still differ (SPEC §22.3); the default package unit can still change."
+      },
+      "InventoryItem.PackageUnitInactive": {
+        "code": "InventoryItem.PackageUnitInactive",
+        "layer": "Domain",
+        "defaultHttpStatus": 409,
+        "defaultLocation": "errorCode",
+        "description": "Purchase package unit is inactive.",
+        "conditions": "A newly selected purchase package unit (item default or receipt package unit) exists but is not Active.",
+        "distinctions": "A missing unit returns Unit.NotFound; an item keeps a package unit that became inactive after it was chosen (GBR-13)."
+      },
+      "InventoryItem.DuplicateName": {
+        "code": "InventoryItem.DuplicateName",
+        "layer": "Domain",
+        "defaultHttpStatus": 409,
+        "defaultLocation": "errorCode",
+        "description": "Inventory item name is already used.",
+        "conditions": "Another Active inventory item of the same orchard has the same normalized name (case-insensitive by database collation).",
+        "distinctions": "Retired items do not block the name (SPEC §22.6)."
       },
       "InventoryItem.NotFound": {
         "code": "InventoryItem.NotFound",
@@ -94817,6 +95063,60 @@
         "description": "Period end date is before the start date.",
         "conditions": "Both fromDate and toDate are supplied within the supported range and toDate is earlier than fromDate.",
         "distinctions": "Equal dates are valid and select a single day."
+      },
+      "InventoryItem.PurchasePackageUnitId.InvalidValue": {
+        "code": "InventoryItem.PurchasePackageUnitId.InvalidValue",
+        "layer": "Application",
+        "defaultHttpStatus": 400,
+        "defaultLocation": "validationErrorItem",
+        "description": "Purchase package unit identifier is invalid.",
+        "conditions": "purchasePackageUnitId is provided as an empty GUID.",
+        "distinctions": "Omit or send null when the material is bought in its stock unit."
+      },
+      "InventoryItem.ConversionFactor.RequiresPackageUnit": {
+        "code": "InventoryItem.ConversionFactor.RequiresPackageUnit",
+        "layer": "Application",
+        "defaultHttpStatus": 400,
+        "defaultLocation": "validationErrorItem",
+        "description": "Conversion factor requires a purchase package unit.",
+        "conditions": "No purchase package unit is supplied while conversionFactor is supplied and not equal to 1.",
+        "distinctions": "Without a package unit the material is bought in its stock unit, so the factor must be 1."
+      },
+      "InventoryItem.PackageUnitId.InvalidValue": {
+        "code": "InventoryItem.PackageUnitId.InvalidValue",
+        "layer": "Application",
+        "defaultHttpStatus": 400,
+        "defaultLocation": "validationErrorItem",
+        "description": "Package unit identifier is invalid.",
+        "conditions": "packageUnitId is provided as an empty GUID on a stock receipt.",
+        "distinctions": "Omit both package fields to use the item's default package."
+      },
+      "InventoryItem.PackageUnitId.Required": {
+        "code": "InventoryItem.PackageUnitId.Required",
+        "layer": "Application",
+        "defaultHttpStatus": 400,
+        "defaultLocation": "validationErrorItem",
+        "description": "Package unit identifier is required.",
+        "conditions": "quantityPerPackage is supplied on a stock receipt without packageUnitId.",
+        "distinctions": "Send both package fields or neither."
+      },
+      "InventoryItem.QuantityPerPackage.Required": {
+        "code": "InventoryItem.QuantityPerPackage.Required",
+        "layer": "Application",
+        "defaultHttpStatus": 400,
+        "defaultLocation": "validationErrorItem",
+        "description": "Quantity per package is required.",
+        "conditions": "packageUnitId is supplied on a stock receipt without quantityPerPackage.",
+        "distinctions": "Send both package fields or neither."
+      },
+      "InventoryItem.QuantityPerPackage.OutOfRange": {
+        "code": "InventoryItem.QuantityPerPackage.OutOfRange",
+        "layer": "Application",
+        "defaultHttpStatus": 400,
+        "defaultLocation": "validationErrorItem",
+        "description": "Quantity per package is out of range.",
+        "conditions": "Not greater than zero, greater than 99999999999999.9999, or more than four decimal places.",
+        "distinctions": "Stock units contained in one package of this receipt, within decimal(18,4) bounds."
       },
       "MaterialConsumption.OrchardId.Required": {
         "code": "MaterialConsumption.OrchardId.Required",

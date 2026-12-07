@@ -87,6 +87,8 @@ export class InventoryItemDetail {
     'Short by {{value}} {{unit}} against the quantity reserved for tasks.';
 
   protected readonly conversionFactorPattern = '1 {{package}} = {{factor}} {{unit}}';
+  /** Translation key of the legacy free-text package kept for items created before package units. */
+  protected readonly legacyPackageKey = 'Old description: {{text}}';
   protected readonly averageCostPattern = '{{amount}} đ / {{unit}}';
 
   /**

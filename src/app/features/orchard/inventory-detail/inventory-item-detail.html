@@ -90,23 +90,36 @@
           </div>
           <div class="flex items-center justify-between gap-4">
             <dt class="text-muted-color">{{ 'Purchase package' | translate }}</dt>
-            <dd class="font-semibold text-color m-0">{{ it.purchasePackage || '—' }}</dd>
+            <dd class="font-semibold text-color m-0">
+              @if (it.purchasePackageUnitName) {
+                {{ it.purchasePackageUnitName }}
+              } @else if (it.purchasePackage) {
+                {{ legacyPackageKey | translate: { text: it.purchasePackage } }}
+              } @else {
+                —
+              }
+            </dd>
           </div>
           <div class="flex items-center justify-between gap-4">
             <dt class="text-muted-color">{{ 'Conversion factor' | translate }}</dt>
             <dd class="font-semibold text-color m-0">
-              @if (it.purchasePackage) {
+              @if (it.purchasePackageUnitName) {
                 {{
                   conversionFactorPattern
                     | translate
                       : {
-                          package: it.purchasePackage,
+                          package: it.purchasePackageUnitName,
                           factor: (it.conversionFactor | number: '1.0-4' : 'vi'),
                           unit: it.stockUnitName,
                         }
                 }}
               } @else {
                 {{ it.conversionFactor | number: '1.0-4' : 'vi' }}
+              }
+              @if (it.conversionFactorLocked) {
+                <span class="block text-xs font-normal text-muted-color">
+                  {{ 'Locked after the first stock receipt.' | translate }}
+                </span>
               }
             </dd>
           </div>

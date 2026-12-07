@@ -91,6 +91,8 @@ export class InventoryMovementHistoryDialog {
   protected readonly unitKey = 'Unit: {{unit}}';
   protected readonly poolChangeKey = '{{from}} → {{to}}';
   protected readonly packagesKey = 'Packages: {{count}}';
+  protected readonly packageSizeKey = '{{count}} {{package}} × {{size}} {{unit}}';
+  protected readonly legacyPackageSizeKey = 'Packages: {{count}} × {{size}} {{unit}}';
   protected readonly amountPattern = '{{amount}} đ';
   protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 

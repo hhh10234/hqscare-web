@@ -46,7 +46,10 @@ const sampleConsumable = {
   inputProductId: 'prod-001',
   inputProductName: 'NPK 16-16-8 Standard',
   purchasePackage: 'Bao 50kg',
+  purchasePackageUnitId: null,
+  purchasePackageUnitName: null,
   conversionFactor: 1,
+  conversionFactorLocked: false,
   onHandQuantity: 1234.5678,
   reservedQuantity: 100,
   availableQuantity: 1134.5678,
@@ -233,7 +236,7 @@ describe('InventoryItemForm', () => {
 
     component['form'].patchValue({
       inputProductId: 'prod-001',
-      purchasePackage: 'Bao 50kg',
+      purchasePackageUnitId: 'unit-002',
       conversionFactor: 2.5,
     });
 
@@ -245,12 +248,14 @@ describe('InventoryItemForm', () => {
       itemName: '',
       stockUnitId: '',
       inputProductId: null,
-      purchasePackage: '',
+      purchasePackageUnitId: null,
       conversionFactor: null,
     });
 
     const productSelect = fixture.debugElement.query(By.css('#inputProductId'));
-    const packageInput = fixture.debugElement.query(By.css('#purchasePackage'));
+    const packageInput = fixture.debugElement.query(
+      By.css('p-select[inputId="purchasePackageUnitId"]'),
+    );
     const factorInput = fixture.debugElement.query(By.css('#conversionFactor'));
     const toolMsg = fixture.debugElement.query(By.css('p-message[severity="info"]'));
 
@@ -273,7 +278,7 @@ describe('InventoryItemForm', () => {
     expect(component['form'].controls.itemType.value).toBe('ConsumableMaterial');
   });
 
-  it('prefills item name and purchase package from the selected product only when empty', async () => {
+  it('prefills only the item name from the selected product, never the package unit', async () => {
     component.visible.set(true);
     await fixture.whenStable();
 
@@ -281,16 +286,15 @@ describe('InventoryItemForm', () => {
     await fixture.whenStable();
 
     expect(component['form'].controls.itemName.value).toBe('NPK 16-16-8 Standard');
-    expect(component['form'].controls.purchasePackage.value).toBe('Bao 50kg');
+    expect(component['form'].controls.purchasePackageUnitId.value).toBeNull();
 
     component['form'].controls.itemName.setValue('Custom Orchard Fertilizer');
-    component['form'].controls.purchasePackage.setValue('Custom Bag 10kg');
 
     component['onProductChange']('prod-002');
     await fixture.whenStable();
 
     expect(component['form'].controls.itemName.value).toBe('Custom Orchard Fertilizer');
-    expect(component['form'].controls.purchasePackage.value).toBe('Custom Bag 10kg');
+    expect(component['form'].controls.purchasePackageUnitId.value).toBeNull();
   });
 
   it('blocks submit with required errors, marks fields invalid and focuses the error summary after render', async () => {
@@ -358,13 +362,25 @@ describe('InventoryItemForm', () => {
 
     component['form'].patchValue({
       stockUnitId: 'unit-kg',
+      purchasePackageUnitId: 'unit-001',
       conversionFactor: 50,
     });
     fixture.detectChanges();
     await fixture.whenStable();
 
     const hintEl = fixture.debugElement.query(By.css('#conversionFactor-help'));
-    expect(hintEl.nativeElement.textContent.trim()).toBe('1 quy cách mua = 50 kg');
+    expect(hintEl.nativeElement.textContent.trim()).toBe('1 Bao = 50 kg');
+
+    component['form'].patchValue({
+      purchasePackageUnitId: null,
+      conversionFactor: null,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(
+      fixture.debugElement.query(By.css('#conversionFactor-help')).nativeElement.textContent.trim(),
+    ).toBe(viCatalog['Without a package unit the factor is 1.']);
   });
 
   it('links select and number inputs to their labels and errors', async () => {
@@ -392,6 +408,19 @@ describe('InventoryItemForm', () => {
       'inputProductId-help',
     );
     expect(productCombobox.nativeElement.hasAttribute('aria-invalid')).toBe(false);
+
+    const packageCombobox = fixture.debugElement.query(
+      By.css('p-select[inputId="purchasePackageUnitId"] [role="combobox"]'),
+    );
+    expect(packageCombobox).toBeTruthy();
+    expect(packageCombobox.nativeElement.getAttribute('id')).toBe('purchasePackageUnitId');
+    expect(packageCombobox.nativeElement.getAttribute('aria-labelledby')).toBe(
+      'purchasePackageUnitId-label',
+    );
+    expect(packageCombobox.nativeElement.getAttribute('aria-describedby')).toBe(
+      'purchasePackageUnitId-help',
+    );
+    expect(packageCombobox.nativeElement.hasAttribute('aria-invalid')).toBe(false);
 
     const factorInput = fixture.debugElement.query(
       By.css('p-inputnumber[inputId="conversionFactor"] input'),
@@ -428,7 +457,7 @@ describe('InventoryItemForm', () => {
       itemName: 'NPK Pending Test',
       stockUnitId: 'unit-001',
       inputProductId: null,
-      purchasePackage: '',
+      purchasePackageUnitId: null,
       conversionFactor: 1,
     });
 
@@ -484,7 +513,7 @@ describe('InventoryItemForm', () => {
       itemName: 'NPK 16-16-8',
       stockUnitId: 'unit-001',
       inputProductId: 'prod-001',
-      purchasePackage: 'Bao 50kg',
+      purchasePackageUnitId: null,
       conversionFactor: 1,
     };
     component['form'].setValue(payload);
@@ -533,7 +562,7 @@ describe('InventoryItemForm', () => {
         itemName: 'Phân NPK 16-16-8 Cải tiến',
         stockUnitId: 'unit-001',
         inputProductId: 'prod-001',
-        purchasePackage: 'Bao 50kg',
+        purchasePackageUnitId: null,
         conversionFactor: 1,
       },
       'ConsumableMaterial',
@@ -557,7 +586,7 @@ describe('InventoryItemForm', () => {
       itemName: 'Draft Consumable',
       stockUnitId: 'unit-001',
       inputProductId: 'prod-001',
-      purchasePackage: 'Draft Package',
+      purchasePackageUnitId: 'unit-002',
       conversionFactor: 2,
     };
     component['form'].setValue(draft);
@@ -613,7 +642,7 @@ describe('InventoryItemForm', () => {
       itemName: 'Draft In Edit',
       stockUnitId: 'unit-002',
       inputProductId: 'prod-001',
-      purchasePackage: 'Pack',
+      purchasePackageUnitId: null,
       conversionFactor: 1,
     };
     component['form'].setValue(editDraft);
@@ -667,7 +696,7 @@ describe('InventoryItemForm', () => {
       itemName: 'Conflict Draft Item',
       stockUnitId: 'unit-001',
       inputProductId: null,
-      purchasePackage: 'Draft Pack',
+      purchasePackageUnitId: null,
       conversionFactor: 1,
     };
     component['form'].setValue(draft);
@@ -728,7 +757,7 @@ describe('InventoryItemForm', () => {
       itemName: 'Initial Consumable',
       stockUnitId: 'unit-001',
       inputProductId: null,
-      purchasePackage: '',
+      purchasePackageUnitId: null,
       conversionFactor: 1,
     });
 
@@ -760,7 +789,7 @@ describe('InventoryItemForm', () => {
       itemName: 'New Draft After Reopen',
       stockUnitId: 'unit-002',
       inputProductId: 'prod-002',
-      purchasePackage: 'New Pack 25kg',
+      purchasePackageUnitId: 'unit-001',
       conversionFactor: 5,
     };
     component['form'].setValue(newDraft);
@@ -787,7 +816,7 @@ describe('InventoryItemForm', () => {
       itemName: 'Error Consumable',
       stockUnitId: 'unit-001',
       inputProductId: null,
-      purchasePackage: '',
+      purchasePackageUnitId: null,
       conversionFactor: 1,
     });
 
@@ -804,5 +833,320 @@ describe('InventoryItemForm', () => {
     await fixture.whenStable();
 
     expect(mockMessageService.add).not.toHaveBeenCalled();
+  });
+
+  it('sends the selected package unit when creating', async () => {
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    const payload: InventoryItemFormValue = {
+      itemType: 'ConsumableMaterial',
+      itemName: 'Phân bao',
+      stockUnitId: 'unit-002',
+      inputProductId: null,
+      purchasePackageUnitId: 'unit-001',
+      conversionFactor: 25,
+    };
+    component['form'].setValue(payload);
+    fakeService.create.mockResolvedValue({ ok: true, value: 'new-pkg-id' });
+
+    triggerSubmit();
+    await fixture.whenStable();
+
+    expect(fakeService.create).toHaveBeenCalledWith(payload);
+  });
+
+  it('blocks a factor other than 1 without a package unit and shows the rule under the factor', async () => {
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    component['form'].setValue({
+      itemType: 'ConsumableMaterial',
+      itemName: 'Phân không bao',
+      stockUnitId: 'unit-001',
+      inputProductId: null,
+      purchasePackageUnitId: null,
+      conversionFactor: 25,
+    });
+
+    triggerSubmit();
+    await fixture.whenStable();
+
+    expect(fakeService.create).not.toHaveBeenCalled();
+    expect(component['getFieldError']('conversionFactor')).toBe(
+      'Choose a package unit when the conversion factor is not 1.',
+    );
+    const errorEl = fixture.debugElement.query(By.css('#conversionFactor-error'));
+    expect(errorEl).toBeTruthy();
+    expect(errorEl.nativeElement.textContent).toContain(
+      viCatalog['Choose a package unit when the conversion factor is not 1.'],
+    );
+  });
+
+  it('blocks a factor other than 1 when the package unit is the stock unit', async () => {
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    component['form'].setValue({
+      itemType: 'ConsumableMaterial',
+      itemName: 'Phân trùng đơn vị',
+      stockUnitId: 'unit-001',
+      inputProductId: null,
+      purchasePackageUnitId: 'unit-001',
+      conversionFactor: 2,
+    });
+
+    triggerSubmit();
+    await fixture.whenStable();
+
+    expect(fakeService.create).not.toHaveBeenCalled();
+    expect(component['getFieldError']('conversionFactor')).toBe(
+      'When the package unit is the stock unit, the conversion factor must be 1.',
+    );
+    const errorEl = fixture.debugElement.query(By.css('#conversionFactor-error'));
+    expect(errorEl).toBeTruthy();
+    expect(errorEl.nativeElement.textContent).toContain(
+      viCatalog['When the package unit is the stock unit, the conversion factor must be 1.'],
+    );
+  });
+
+  it('locks the conversion factor of an item with stock receipts and still saves it', async () => {
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('item', {
+      ...sampleConsumable,
+      conversionFactorLocked: true,
+      purchasePackageUnitId: 'unit-002',
+      purchasePackageUnitName: 'Cái',
+      conversionFactor: 10,
+    });
+    component.visible.set(true);
+    component['onDrawerShow']();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component['form'].controls.conversionFactor.disabled).toBe(true);
+    const factorInput = fixture.debugElement.query(
+      By.css('p-inputnumber[inputId="conversionFactor"] input'),
+    );
+    expect(factorInput.nativeElement.hasAttribute('disabled')).toBe(true);
+    const helpEl = fixture.debugElement.query(By.css('#conversionFactor-help'));
+    expect(helpEl.nativeElement.textContent).toContain(
+      viCatalog['Locked after the first stock receipt. You can still change the package unit.'],
+    );
+
+    fakeService.update.mockResolvedValue({ ok: true, value: undefined });
+    triggerSubmit();
+    await fixture.whenStable();
+
+    expect(fakeService.update).toHaveBeenCalledWith(
+      'item-001',
+      expect.objectContaining({
+        conversionFactor: 10,
+        purchasePackageUnitId: 'unit-002',
+      }),
+      'ConsumableMaterial',
+      'ver-001',
+    );
+
+    fixture.componentRef.setInput('mode', 'create');
+    fixture.componentRef.setInput('item', null);
+    component['onDrawerShow']();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component['form'].controls.conversionFactor.enabled).toBe(true);
+  });
+
+  it('asks a legacy item with a factor other than 1 to choose a package unit', async () => {
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('item', {
+      ...sampleConsumable,
+      conversionFactor: 25,
+      conversionFactorLocked: true,
+    });
+    component.visible.set(true);
+    component['onDrawerShow']();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    triggerSubmit();
+    await fixture.whenStable();
+
+    expect(fakeService.update).not.toHaveBeenCalled();
+    expect(component['getFieldError']('conversionFactor')).toBe(
+      'Choose a package unit when the conversion factor is not 1.',
+    );
+  });
+
+  it('keeps a retired package unit attached to the edited item', async () => {
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('item', {
+      ...sampleConsumable,
+      purchasePackageUnitId: 'unit-old',
+      purchasePackageUnitName: 'Thùng',
+    });
+    component.visible.set(true);
+    component['onDrawerShow']();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const options = component['packageUnitOptions']();
+    expect(options[options.length - 1]).toEqual({
+      id: 'unit-old',
+      label: 'Thùng',
+      retired: true,
+    });
+    const retiredText =
+      viCatalog[
+        'This package unit is no longer in use. You can keep it, but cannot select it again after changing.'
+      ];
+    expect(
+      fixture.debugElement.query(By.css('#purchasePackageUnitId-help')).nativeElement.textContent,
+    ).toContain(retiredText);
+
+    mockLookupLoading.set(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(
+      fixture.debugElement.query(By.css('#purchasePackageUnitId-help')).nativeElement.textContent,
+    ).not.toContain(retiredText);
+  });
+
+  it('shows the old package description only when editing a legacy item', async () => {
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('item', sampleConsumable);
+    component.visible.set(true);
+    component['onDrawerShow']();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const legacyKey =
+      'Old package description: "{{text}}". Choose a package unit to replace it; the description is removed when you save.';
+    expect(
+      fixture.debugElement.query(By.css('#purchasePackageUnitId-help')).nativeElement.textContent,
+    ).toContain(viCatalog[legacyKey].replace('{{text}}', 'Bao 50kg'));
+
+    fixture.componentRef.setInput('mode', 'create');
+    fixture.componentRef.setInput('item', null);
+    component['onDrawerShow']();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(
+      fixture.debugElement.query(By.css('#purchasePackageUnitId-help')).nativeElement.textContent,
+    ).not.toContain('Bao 50kg');
+  });
+
+  it('shows DuplicateName under the item name', async () => {
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    component['form'].setValue({
+      itemType: 'ConsumableMaterial',
+      itemName: 'Phân trùng tên',
+      stockUnitId: 'unit-001',
+      inputProductId: null,
+      purchasePackageUnitId: null,
+      conversionFactor: 1,
+    });
+    fakeService.create.mockResolvedValue({
+      ok: false,
+      error: {
+        kind: 'duplicateName',
+        status: 409,
+        errorCode: 'InventoryItem.DuplicateName',
+        fieldErrors: {
+          itemName: [
+            'Another active item in this orchard already has this name. Choose a different name.',
+          ],
+        },
+        formErrors: [],
+        reloadLookups: false,
+      },
+    });
+
+    triggerSubmit();
+    await fixture.whenStable();
+
+    expect(
+      fixture.debugElement.query(By.css('#itemName-error')).nativeElement.textContent,
+    ).toContain(
+      viCatalog[
+        'Another active item in this orchard already has this name. Choose a different name.'
+      ],
+    );
+    expect(component['formErrors']()).toEqual(['Please check the highlighted fields.']);
+  });
+
+  it('shows ConversionFactorLocked under the conversion factor', async () => {
+    fixture.componentRef.setInput('mode', 'edit');
+    fixture.componentRef.setInput('item', sampleConsumable);
+    component.visible.set(true);
+    component['onDrawerShow']();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    fakeService.update.mockResolvedValue({
+      ok: false,
+      error: {
+        kind: 'factorLocked',
+        status: 409,
+        errorCode: 'InventoryItem.ConversionFactorLocked',
+        fieldErrors: {
+          conversionFactor: [
+            'This item already has stock receipts, so its conversion factor cannot be changed.',
+          ],
+        },
+        formErrors: [],
+        reloadLookups: false,
+      },
+    });
+
+    triggerSubmit();
+    await fixture.whenStable();
+
+    expect(
+      fixture.debugElement.query(By.css('#conversionFactor-error')).nativeElement.textContent,
+    ).toContain(
+      viCatalog[
+        'This item already has stock receipts, so its conversion factor cannot be changed.'
+      ],
+    );
+  });
+
+  it('shows PackageUnitInactive under the package unit and reloads lookups', async () => {
+    component.visible.set(true);
+    await fixture.whenStable();
+
+    component['form'].setValue({
+      itemType: 'ConsumableMaterial',
+      itemName: 'Phân bao ngưng dùng',
+      stockUnitId: 'unit-002',
+      inputProductId: null,
+      purchasePackageUnitId: 'unit-001',
+      conversionFactor: 1,
+    });
+    fakeService.create.mockResolvedValue({
+      ok: false,
+      error: {
+        kind: 'unit',
+        status: 409,
+        errorCode: 'InventoryItem.PackageUnitInactive',
+        fieldErrors: {
+          purchasePackageUnitId: ['The package unit was just retired. Choose another unit.'],
+        },
+        formErrors: [],
+        reloadLookups: true,
+      },
+    });
+
+    triggerSubmit();
+    await fixture.whenStable();
+
+    expect(
+      fixture.debugElement.query(By.css('#purchasePackageUnitId-error')).nativeElement.textContent,
+    ).toContain(viCatalog['The package unit was just retired. Choose another unit.']);
+    expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
   });
 });

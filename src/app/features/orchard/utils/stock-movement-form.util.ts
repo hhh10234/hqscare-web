@@ -37,8 +37,8 @@ export function hasAtMostDecimals(value: number, decimals: number): boolean {
 }
 
 /**
- * Validates a positive material receipt value (quantity or package price) within bounds and precision.
- * @param value - Receipt quantity or unit price, or null if empty.
+ * Validates a positive material receipt value (package quantity, package price or stock units per package) within bounds and precision.
+ * @param value - Receipt quantity, package price or stock units per package, or null if empty.
  * @returns {boolean} True if the value is within limits and has at most 4 decimal places.
  */
 export function isValidReceiptValue(value: number | null): boolean {
@@ -125,20 +125,36 @@ export function isExactStockQuantity(packageQuantity: number, conversionFactor: 
 }
 
 /**
- * Estimates stock quantity addition and total receipt cost for preview purposes.
+ * Checks the receipt package size rule: a package unit equal to the stock unit must hold exactly one stock unit.
+ * @param packageUnitId - Selected receipt package unit id, or null.
+ * @param stockUnitId - Stock unit id of the item.
+ * @param quantityPerPackage - Entered stock units per package, or null.
+ * @returns {boolean} True when the package unit is the stock unit and the size is set to a value other than 1.
+ */
+export function receiptPackageSizeError(
+  packageUnitId: string | null,
+  stockUnitId: string,
+  quantityPerPackage: number | null,
+): boolean {
+  return packageUnitId === stockUnitId && quantityPerPackage !== null && quantityPerPackage !== 1;
+}
+
+/**
+ * Estimates stock quantity, total cost and cost per stock unit of a receipt for preview purposes.
  * @param packageQuantity - Package quantity entered in the form.
  * @param packagePrice - Price per package entered in the form.
- * @param conversionFactor - Item conversion factor to stock unit.
- * @returns {ReceiptEstimate} Display estimate of stock added and total cost.
+ * @param quantityPerPackage - Stock units in one package: the receipt's own package size or the item conversion factor.
+ * @returns {ReceiptEstimate} Display estimate of stock added, total cost and cost per stock unit.
  */
 export function estimateReceipt(
   packageQuantity: number,
   packagePrice: number,
-  conversionFactor: number,
+  quantityPerPackage: number,
 ): ReceiptEstimate {
   return {
-    stockQuantity: packageQuantity * conversionFactor,
+    stockQuantity: packageQuantity * quantityPerPackage,
     totalCost: packageQuantity * packagePrice,
+    stockUnitCost: packagePrice / quantityPerPackage,
   };
 }
 
@@ -154,6 +170,7 @@ export function estimateToolUnitPrice(amount: number, quantity: number): number 
 
 /**
  * Maps form values and concurrency token to the backend material stock receipt request payload.
+ * Sends the receipt package size only when both the package unit and the stock units per package are set.
  * @param value - Validated form input.
  * @param rowVersion - Concurrency token from the inventory item.
  * @returns {RecordMaterialStockReceiptRequest} Request payload for the API.
@@ -162,13 +179,21 @@ export function toMaterialReceiptRequest(
   value: MaterialReceiptFormValue,
   rowVersion: string,
 ): RecordMaterialStockReceiptRequest {
-  return {
+  const request: RecordMaterialStockReceiptRequest = {
     receivedAt: value.receivedAt.toISOString(),
     packageQuantity: value.packageQuantity,
     packagePrice: value.packagePrice,
     sourceType: RECEIPT_SOURCE_TYPE,
     note: value.note.trim() || null,
     rowVersion,
+  };
+  if (value.packageUnitId === null || value.quantityPerPackage === null) {
+    return request;
+  }
+  return {
+    ...request,
+    packageUnitId: value.packageUnitId,
+    quantityPerPackage: value.quantityPerPackage,
   };
 }
 

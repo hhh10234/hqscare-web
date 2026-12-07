@@ -24,7 +24,6 @@ describe('parseInventoryItemError', () => {
       'InventoryItem.InputProductInactive',
       'InputProduct.NotFound',
       'InventoryItem.StockUnitInactive',
-      'Unit.NotFound',
     ]) {
       const product =
         errorCode === 'InventoryItem.InputProductInactive' || errorCode === 'InputProduct.NotFound';
@@ -82,7 +81,10 @@ describe('parseInventoryItemError', () => {
       { field: 'itemName', code: 'InventoryItem.ItemName.TooLong' },
       { field: 'stockUnitId', code: 'InventoryItem.StockUnitId.Required' },
       { field: 'inputProductId', code: 'InventoryItem.InputProductId.InvalidValue' },
-      { field: 'purchasePackage', code: 'InventoryItem.PurchasePackage.TooLong' },
+      {
+        field: 'purchasePackageUnitId',
+        code: 'InventoryItem.PurchasePackageUnitId.InvalidValue',
+      },
       { field: 'conversionFactor', code: 'InventoryItem.ConversionFactor.OutOfRange' },
       { field: 'rowVersion', code: 'InventoryItem.RowVersion.Required' },
       { field: '', code: 'Unknown.Code' },
@@ -102,11 +104,14 @@ describe('parseInventoryItemError', () => {
       'itemName',
       'stockUnitId',
       'inputProductId',
-      'purchasePackage',
+      'purchasePackageUnitId',
       'conversionFactor',
     ]) {
       expect(parsed.fieldErrors).toHaveProperty(field);
     }
+    expect(parsed.fieldErrors.purchasePackageUnitId).toEqual([
+      'The selected package unit is invalid.',
+    ]);
     expect(parsed.fieldErrors.itemName).toEqual([
       'Item name is required.',
       'Item name must not exceed 150 characters.',
@@ -219,5 +224,81 @@ describe('parseInventoryItemError', () => {
       kind: 'validation',
       formErrors: ['Invalid value.'],
     });
+  });
+
+  it('shows a missing unit on the banner and reloads lookups', () => {
+    expect(
+      parseInventoryItemError(new HandledHttpError({ status: 404, errorCode: 'Unit.NotFound' })),
+    ).toMatchObject({
+      kind: 'unit',
+      reloadLookups: true,
+      fieldErrors: {},
+      formErrors: [INVENTORY_ITEM_ERROR_MESSAGES['Unit.NotFound']],
+    });
+  });
+
+  it('maps PackageUnitInactive to the package unit and reloads lookups', () => {
+    const code = 'InventoryItem.PackageUnitInactive';
+    expect(
+      parseInventoryItemError(new HandledHttpError({ status: 409, errorCode: code })),
+    ).toMatchObject({
+      kind: 'unit',
+      reloadLookups: true,
+      fieldErrors: { purchasePackageUnitId: [INVENTORY_ITEM_ERROR_MESSAGES[code]] },
+      formErrors: [],
+    });
+  });
+
+  it('maps ConversionFactorLocked to conversionFactor with kind factorLocked', () => {
+    const code = 'InventoryItem.ConversionFactorLocked';
+    expect(
+      parseInventoryItemError(new HandledHttpError({ status: 409, errorCode: code })),
+    ).toMatchObject({
+      kind: 'factorLocked',
+      fieldErrors: { conversionFactor: [INVENTORY_ITEM_ERROR_MESSAGES[code]] },
+      formErrors: [],
+      reloadLookups: false,
+    });
+  });
+
+  it('maps DuplicateName to itemName with kind duplicateName', () => {
+    const code = 'InventoryItem.DuplicateName';
+    expect(
+      parseInventoryItemError(new HandledHttpError({ status: 409, errorCode: code })),
+    ).toMatchObject({
+      kind: 'duplicateName',
+      fieldErrors: { itemName: [INVENTORY_ITEM_ERROR_MESSAGES[code]] },
+      formErrors: [],
+    });
+  });
+
+  it('routes a domain InvalidPackageSize 400 to the conversion factor', () => {
+    const code = 'InventoryItem.InvalidPackageSize';
+    expect(
+      parseInventoryItemError(new HandledHttpError({ status: 400, errorCode: code })),
+    ).toMatchObject({
+      kind: 'validation',
+      fieldErrors: { conversionFactor: [INVENTORY_ITEM_ERROR_MESSAGES[code]] },
+    });
+  });
+
+  it('maps new validation codes to their message keys', () => {
+    const code = 'InventoryItem.ConversionFactor.RequiresPackageUnit';
+    const parsed = parseInventoryItemError(
+      new ValidationErrors([{ field: 'conversionFactor', code, message: 'x' }], {
+        errorCode: 'Common.ValidationFailed',
+      }),
+    );
+    expect(parsed.fieldErrors.conversionFactor).toEqual([INVENTORY_ITEM_ERROR_MESSAGES[code]]);
+  });
+
+  it('no longer maps the removed PurchasePackage.TooLong code', () => {
+    const parsed = parseInventoryItemError(
+      new ValidationErrors(
+        [{ field: 'itemName', code: 'InventoryItem.PurchasePackage.TooLong', message: 'x' }],
+        { errorCode: 'Common.ValidationFailed' },
+      ),
+    );
+    expect(parsed.fieldErrors.itemName).toEqual(['Invalid value.']);
   });
 });

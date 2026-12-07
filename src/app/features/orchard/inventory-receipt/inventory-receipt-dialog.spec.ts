@@ -6,11 +6,13 @@ import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { InventoryItemDto } from '@api/models/inventory-item-dto';
+import { UnitDto } from '@api/models/unit-dto';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ParsedStockMovementError, StockMovementResult } from '../models/stock-movement.model';
 import { InventoryItemService } from '../services/inventory-item.service';
+import { InventoryLookupService } from '../services/inventory-lookup.service';
 import { STOCK_MOVEMENT_ERROR_MESSAGES } from '../utils/stock-movement-error.util';
 import { InventoryReceiptDialog } from './inventory-receipt-dialog';
 
@@ -44,7 +46,10 @@ const sampleConsumable = {
   inputProductId: 'prod-001',
   inputProductName: 'Phân bón NPK 20-20-15',
   purchasePackage: 'Bao 50 kg',
+  purchasePackageUnitId: null,
+  purchasePackageUnitName: null,
   conversionFactor: 50,
+  conversionFactorLocked: false,
   onHandQuantity: 750,
   reservedQuantity: 100,
   availableQuantity: 650,
@@ -56,6 +61,24 @@ const sampleConsumable = {
   rowVersion: 'v1',
 } satisfies InventoryItemDto;
 
+const unitKg = {
+  id: 'unit-kg',
+  code: 'KG',
+  name: 'kg',
+  description: null,
+  status: 'Active',
+  rowVersion: 'v-kg',
+} satisfies UnitDto;
+
+const unitBag = {
+  id: 'unit-bag',
+  code: 'BAO',
+  name: 'Bao',
+  description: null,
+  status: 'Active',
+  rowVersion: 'v-bag',
+} satisfies UnitDto;
+
 describe('InventoryReceiptDialog', () => {
   let fixture: ComponentFixture<InventoryReceiptDialog>;
   let component: InventoryReceiptDialog;
@@ -65,6 +88,14 @@ describe('InventoryReceiptDialog', () => {
   let fakeService: {
     saving: WritableSignal<boolean>;
     recordMaterialReceipt: ReturnType<typeof vi.fn>;
+  };
+
+  let fakeLookup: {
+    units: WritableSignal<UnitDto[]>;
+    loading: WritableSignal<boolean>;
+    loadFailed: WritableSignal<boolean>;
+    ensureLoaded: ReturnType<typeof vi.fn>;
+    reload: ReturnType<typeof vi.fn>;
   };
 
   let mockMessageService: {
@@ -91,6 +122,14 @@ describe('InventoryReceiptDialog', () => {
       recordMaterialReceipt: vi.fn(),
     };
 
+    fakeLookup = {
+      units: signal<UnitDto[]>([unitKg, unitBag]),
+      loading: signal(false),
+      loadFailed: signal(false),
+      ensureLoaded: vi.fn().mockResolvedValue(undefined),
+      reload: vi.fn().mockResolvedValue(undefined),
+    };
+
     mockMessageService = {
       add: vi.fn(),
     };
@@ -102,6 +141,7 @@ describe('InventoryReceiptDialog', () => {
         provideHttpClientTesting(),
         provideTranslateService(),
         { provide: InventoryItemService, useValue: fakeService },
+        { provide: InventoryLookupService, useValue: fakeLookup },
         { provide: MessageService, useValue: mockMessageService },
       ],
     }).compileComponents();
@@ -280,6 +320,8 @@ describe('InventoryReceiptDialog', () => {
         receivedAt: expect.any(Date),
         packageQuantity: 4,
         packagePrice: 650000,
+        packageUnitId: null,
+        quantityPerPackage: null,
         note: ' x ',
       },
       'v1',
@@ -410,6 +452,9 @@ describe('InventoryReceiptDialog', () => {
       receivedAt: expectedDate,
       packageQuantity: 4,
       packagePrice: 650000,
+      customPackage: false,
+      packageUnitId: null,
+      quantityPerPackage: null,
       note: 'keep this draft',
     });
   });
@@ -573,6 +618,7 @@ describe('InventoryReceiptDialog', () => {
     expect(est).toEqual({
       stockQuantity: 200,
       totalCost: 2600000,
+      stockUnitCost: 13000,
     });
 
     const text = document.body.textContent ?? '';
@@ -713,10 +759,298 @@ describe('InventoryReceiptDialog', () => {
       'Total amount is required.',
       'Total amount must be 0 or more with at most 2 decimal places.',
       'Note must not exceed 500 characters.',
+      'Use a different package size',
+      'Package unit',
+      'Stock units per package',
+      'In {{unit}}, up to 4 decimal places',
+      'Choose a package unit.',
+      'Stock units per package is required.',
+      'Stock units per package must be greater than 0 with at most 4 decimal places.',
+      'When the package unit is the stock unit, stock units per package must be 1.',
+      'Cost per stock unit',
+      '≈ {{amount}} đ/{{unit}}',
+      "Couldn't load units or products.",
       ...Object.values(STOCK_MOVEMENT_ERROR_MESSAGES),
     ];
     for (const key of keysToCheck) {
       expect(viCatalog[key], `Missing translation key: ${key}`).toBeDefined();
     }
+  });
+
+  it('loads units when opened', async () => {
+    fixture.componentRef.setInput('visible', true);
+    fixture.componentRef.setInput('item', sampleConsumable);
+    await fixture.whenStable();
+
+    fakeLookup.ensureLoaded.mockClear();
+    component['onShow']();
+    await fixture.whenStable();
+
+    expect(fakeLookup.ensureLoaded).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the package unit and size when a different package size is used', async () => {
+    fixture.componentRef.setInput('visible', true);
+    fixture.componentRef.setInput('item', sampleConsumable);
+    await fixture.whenStable();
+
+    component['form'].patchValue({
+      receivedAt: new Date(Date.now() - 60_000),
+      packageQuantity: 4,
+      packagePrice: 650000,
+      customPackage: true,
+    });
+    component['form'].patchValue({
+      packageUnitId: 'unit-bag',
+      quantityPerPackage: 25,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    fakeService.recordMaterialReceipt.mockResolvedValue({ ok: true, value: undefined });
+
+    triggerSubmit();
+    await fixture.whenStable();
+
+    expect(fakeService.recordMaterialReceipt).toHaveBeenCalledWith(
+      'item-1',
+      expect.objectContaining({
+        packageUnitId: 'unit-bag',
+        quantityPerPackage: 25,
+      }),
+      'v1',
+    );
+    expect(mockMessageService.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        detail: expect.stringContaining('+100 kg'),
+      }),
+    );
+  });
+
+  it('requires the package unit and size when a different package size is used', async () => {
+    fixture.componentRef.setInput('visible', true);
+    fixture.componentRef.setInput('item', sampleConsumable);
+    await fixture.whenStable();
+
+    component['form'].patchValue({
+      receivedAt: new Date(Date.now() - 60_000),
+      packageQuantity: 4,
+      packagePrice: 650000,
+      customPackage: true,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    triggerSubmit();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(fakeService.recordMaterialReceipt).not.toHaveBeenCalled();
+    expect(component['getFieldError']('packageUnitId')).toBe('Choose a package unit.');
+    expect(component['getFieldError']('quantityPerPackage')).toBe(
+      'Stock units per package is required.',
+    );
+    expect(document.getElementById('packageUnitId-error')?.textContent).toContain(
+      viCatalog['Choose a package unit.'],
+    );
+    expect(document.getElementById('quantityPerPackage-error')?.textContent).toContain(
+      viCatalog['Stock units per package is required.'],
+    );
+  });
+
+  it('rejects a size other than 1 when the package unit is the stock unit', async () => {
+    fixture.componentRef.setInput('visible', true);
+    fixture.componentRef.setInput('item', sampleConsumable);
+    await fixture.whenStable();
+
+    component['form'].patchValue({
+      receivedAt: new Date(Date.now() - 60_000),
+      packageQuantity: 4,
+      packagePrice: 650000,
+      customPackage: true,
+    });
+    component['form'].patchValue({
+      packageUnitId: 'unit-kg',
+      quantityPerPackage: 2,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    triggerSubmit();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(fakeService.recordMaterialReceipt).not.toHaveBeenCalled();
+    expect(component['getFieldError']('quantityPerPackage')).toBe(
+      'When the package unit is the stock unit, stock units per package must be 1.',
+    );
+  });
+
+  it('prefills the default package unit only when it is active and clears it when switched off', async () => {
+    fixture.componentRef.setInput('visible', true);
+    fixture.componentRef.setInput('item', {
+      ...sampleConsumable,
+      purchasePackageUnitId: 'unit-bag',
+      purchasePackageUnitName: 'Bao',
+    });
+    await fixture.whenStable();
+
+    component['form'].patchValue({ customPackage: true });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component['form'].controls.packageUnitId.value).toBe('unit-bag');
+    expect(component['form'].controls.quantityPerPackage.value).toBeNull();
+
+    component['form'].patchValue({ customPackage: false });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component['form'].controls.packageUnitId.value).toBeNull();
+    expect(component['form'].controls.quantityPerPackage.value).toBeNull();
+
+    fixture.componentRef.setInput('item', {
+      ...sampleConsumable,
+      purchasePackageUnitId: 'unit-old',
+      purchasePackageUnitName: 'Thùng',
+    });
+    await fixture.whenStable();
+
+    component['form'].patchValue({ customPackage: true });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component['form'].controls.packageUnitId.value).toBeNull();
+  });
+
+  it('estimates with the receipt package size, including the cost per stock unit', async () => {
+    fixture.componentRef.setInput('visible', true);
+    fixture.componentRef.setInput('item', sampleConsumable);
+    await fixture.whenStable();
+
+    component['form'].patchValue({
+      packageQuantity: 4,
+      packagePrice: 500000,
+      customPackage: true,
+    });
+    component['form'].patchValue({
+      packageUnitId: 'unit-bag',
+      quantityPerPackage: 25,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component['estimate']()).toEqual({
+      stockQuantity: 100,
+      totalCost: 2_000_000,
+      stockUnitCost: 20_000,
+    });
+    expect(document.body.textContent ?? '').toContain('20.000');
+
+    component['form'].patchValue({ quantityPerPackage: null });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(component['estimate']()).toBeNull();
+  });
+
+  it('keeps the dialog open and reloads units on a package unit error', async () => {
+    fixture.componentRef.setInput('visible', true);
+    fixture.componentRef.setInput('item', sampleConsumable);
+    await fixture.whenStable();
+
+    component['form'].patchValue({
+      receivedAt: new Date(Date.now() - 60_000),
+      packageQuantity: 4,
+      packagePrice: 650000,
+      customPackage: true,
+    });
+    component['form'].patchValue({
+      packageUnitId: 'unit-bag',
+      quantityPerPackage: 25,
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    fakeService.recordMaterialReceipt.mockResolvedValue({
+      ok: false,
+      error: {
+        kind: 'packageUnit',
+        status: 409,
+        errorCode: 'InventoryItem.PackageUnitInactive',
+        fieldErrors: {
+          packageUnitId: ['The package unit was just retired. Choose another unit.'],
+        },
+        formErrors: [],
+      },
+    });
+
+    const goneSpy = vi.fn();
+    component.itemGone.subscribe(goneSpy);
+
+    triggerSubmit();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component.visible()).toBe(true);
+    expect(document.getElementById('packageUnitId-error')?.textContent).toContain(
+      viCatalog['The package unit was just retired. Choose another unit.'],
+    );
+    expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
+    expect(goneSpy).not.toHaveBeenCalled();
+  });
+
+  it('shows package size errors on the banner when the default package is used', async () => {
+    fixture.componentRef.setInput('visible', true);
+    fixture.componentRef.setInput('item', sampleConsumable);
+    await fixture.whenStable();
+
+    component['form'].patchValue({
+      receivedAt: new Date(Date.now() - 60_000),
+      packageQuantity: 4,
+      packagePrice: 650000,
+    });
+
+    fakeService.recordMaterialReceipt.mockResolvedValue({
+      ok: false,
+      error: {
+        kind: 'validation',
+        status: 400,
+        errorCode: 'InventoryItem.InvalidPackageSize',
+        fieldErrors: {
+          quantityPerPackage: [
+            'When the package unit is the stock unit, stock units per package must be 1.',
+          ],
+        },
+        formErrors: [],
+      },
+    });
+
+    triggerSubmit();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(component['formErrors']()).toEqual([
+      'When the package unit is the stock unit, stock units per package must be 1.',
+    ]);
+  });
+
+  it('shows the structured default package in the read-only block', async () => {
+    fixture.componentRef.setInput('visible', true);
+    fixture.componentRef.setInput('item', {
+      ...sampleConsumable,
+      purchasePackageUnitId: 'unit-bag',
+      purchasePackageUnitName: 'Bao',
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.body.textContent ?? '').toContain('1 Bao = 50 kg');
+
+    fixture.componentRef.setInput('item', sampleConsumable);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.body.textContent ?? '').toContain('1 Bao 50 kg = 50 kg');
   });
 });

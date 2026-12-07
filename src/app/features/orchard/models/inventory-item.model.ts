@@ -23,8 +23,18 @@ export interface InventoryItemFormValue {
   itemName: string;
   stockUnitId: string;
   inputProductId: string | null;
-  purchasePackage: string;
+  purchasePackageUnitId: string | null;
   conversionFactor: number | null;
+}
+
+/** Cross-field rule broken by a conversion factor other than 1 (SPEC §22.2). */
+export type PackageRuleError = 'requiresPackageUnit' | 'invalidPackageSize';
+
+/** Purchase package unit option; `retired` marks the unit already attached to the item but no longer active. */
+export interface PackageUnitOption {
+  readonly id: string;
+  readonly label: string;
+  readonly retired: boolean;
 }
 
 export type InventoryItemField = keyof InventoryItemFormValue;
@@ -33,6 +43,8 @@ export type InventoryItemErrorKind =
   | 'mapping'
   | 'unit'
   | 'unitLocked'
+  | 'factorLocked'
+  | 'duplicateName'
   | 'retired'
   | 'statusChanged'
   | 'conflict'

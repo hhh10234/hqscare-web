@@ -36,12 +36,12 @@
       <div class="flex items-center justify-between gap-4">
         <dt class="text-muted-color">{{ 'Purchase package' | translate }}</dt>
         <dd class="font-medium text-color m-0">
-          @if (item()?.purchasePackage) {
+          @if (defaultPackageName(); as pkg) {
             {{
               factorPattern
                 | translate
                   : {
-                      package: item()?.purchasePackage,
+                      package: pkg,
                       factor: (item()?.conversionFactor | number: '1.0-4' : 'vi'),
                       unit: item()?.stockUnitName,
                     }
@@ -58,6 +58,105 @@
         </dd>
       </div>
     </dl>
+
+    <!-- Different package size (D1) -->
+    <div class="flex items-center gap-3">
+      <p-toggleswitch inputId="customPackage" formControlName="customPackage" />
+      <label for="customPackage" class="text-sm text-color">
+        {{ 'Use a different package size' | translate }}
+      </label>
+    </div>
+
+    @if (formValue().customPackage) {
+      @if (lookup.loadFailed()) {
+        <p-message severity="warn" class="w-full">
+          <div class="flex items-center justify-between gap-3 w-full">
+            <span>{{ "Couldn't load units or products." | translate }}</span>
+            <p-button
+              type="button"
+              [label]="'Try again' | translate"
+              size="small"
+              [text]="true"
+              severity="warn"
+              (onClick)="lookup.reload()"
+            />
+          </div>
+        </p-message>
+      }
+      <div class="grid grid-cols-2 gap-3">
+        <div class="flex flex-col gap-1">
+          <app-form-label id="packageUnitId-label" for="packageUnitId" [required]="true">
+            {{ 'Package unit' | translate }}
+          </app-form-label>
+          <p-select
+            inputId="packageUnitId"
+            ariaLabelledBy="packageUnitId-label"
+            formControlName="packageUnitId"
+            [options]="packageUnitOptions()"
+            optionLabel="label"
+            optionValue="id"
+            [filter]="true"
+            filterBy="label"
+            appendTo="body"
+            [invalid]="hasError('packageUnitId')"
+            [pt]="{
+              label: {
+                'aria-invalid': hasError('packageUnitId') ? 'true' : null,
+                'aria-describedby': getDescribedBy('packageUnitId'),
+              },
+            }"
+            (onChange)="clearFieldError('packageUnitId')"
+            styleClass="w-full"
+          />
+          @if (hasError('packageUnitId')) {
+            <p-message
+              severity="error"
+              size="small"
+              variant="simple"
+              id="packageUnitId-error"
+              role="alert"
+            >
+              {{ getFieldError('packageUnitId') | translate }}
+            </p-message>
+          }
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <app-form-label id="quantityPerPackage-label" for="quantityPerPackage" [required]="true">
+            {{ 'Stock units per package' | translate }}
+          </app-form-label>
+          <p-inputnumber
+            inputId="quantityPerPackage"
+            ariaLabelledBy="quantityPerPackage-label"
+            [ariaDescribedBy]="getDescribedBy('quantityPerPackage') ?? undefined"
+            formControlName="quantityPerPackage"
+            mode="decimal"
+            locale="vi"
+            [minFractionDigits]="0"
+            [maxFractionDigits]="4"
+            [min]="0"
+            [useGrouping]="true"
+            [fluid]="true"
+            [invalid]="hasError('quantityPerPackage')"
+            [pt]="{
+              pcInputText: {
+                root: { 'aria-invalid': hasError('quantityPerPackage') ? 'true' : null },
+              },
+            }"
+            (onInput)="clearFieldError('quantityPerPackage')"
+          />
+          @if (hasError('quantityPerPackage')) {
+            <p-message severity="error" size="small" variant="simple" id="quantityPerPackage-error">
+              {{ getFieldError('quantityPerPackage') | translate }}
+            </p-message>
+          } @else {
+            <small class="text-xs text-muted-color" id="quantityPerPackage-help">
+              {{ quantityPerPackageHelpKey | translate: { unit: item()?.stockUnitName ?? '' } }}
+            </small>
+          }
+        </div>
+      </div>
+    }
 
     <!-- Receipt Time -->
     <div class="flex flex-col gap-1">
@@ -234,6 +333,23 @@
         <span class="font-bold text-color">
           @if (estimate(); as est) {
             {{ estimateCostKey | translate: { amount: (est.totalCost | number: '1.0-0' : 'vi') } }}
+          } @else {
+            —
+          }
+        </span>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-muted-color">{{ 'Cost per stock unit' | translate }}</span>
+        <span class="font-bold text-color">
+          @if (estimate(); as est) {
+            {{
+              estimateUnitCostKey
+                | translate
+                  : {
+                      amount: (est.stockUnitCost | number: '1.0-2' : 'vi'),
+                      unit: item()?.stockUnitName,
+                    }
+            }}
           } @else {
             —
           }

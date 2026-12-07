@@ -312,6 +312,13 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.InputProduct_Status_InvalidValue]:
     'Invalid list filters. Reset the filters and try again.',
   [API_ERROR_CODES.InputProduct_Id_Required]: 'Enter a valid record ID.',
+  // FE-05 orchard inventory conflicts that can surface without a form (e.g. reactivating an item).
+  [API_ERROR_CODES.InventoryItem_DuplicateName]:
+    'Another active item in this orchard already has this name. Choose a different name.',
+  [API_ERROR_CODES.InventoryItem_ConversionFactorLocked]:
+    'This item already has stock receipts, so its conversion factor cannot be changed.',
+  [API_ERROR_CODES.InventoryItem_PackageUnitInactive]:
+    'The package unit was just retired. Choose another unit.',
   [API_ERROR_CODES.Common_PageNumber_OutOfRange]:
     'Invalid list filters. Reset the filters and try again.',
   [API_ERROR_CODES.Common_PageSize_OutOfRange]:

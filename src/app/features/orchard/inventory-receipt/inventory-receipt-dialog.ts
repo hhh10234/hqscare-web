@@ -15,7 +15,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   NonNullableFormBuilder,
@@ -32,7 +32,9 @@ import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
 import { InputNumber } from 'primeng/inputnumber';
 import { Message } from 'primeng/message';
+import { Select } from 'primeng/select';
 import { Textarea } from 'primeng/textarea';
+import { ToggleSwitch } from 'primeng/toggleswitch';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
 import { STOCK_MOVEMENT_LIMITS } from '../constants/stock-movement.constants';
 import {
@@ -42,11 +44,13 @@ import {
   StockMovementField,
 } from '../models/stock-movement.model';
 import { InventoryItemService } from '../services/inventory-item.service';
+import { InventoryLookupService } from '../services/inventory-lookup.service';
 import {
   estimateReceipt,
   isExactStockQuantity,
   isInFuture,
   isValidReceiptValue,
+  receiptPackageSizeError,
 } from '../utils/stock-movement-form.util';
 
 /**
@@ -75,6 +79,29 @@ function receiptValueValidator(control: AbstractControl<number | null>): Validat
 }
 
 /**
+ * Requires the package unit and the stock units per package when a different package size is used.
+ *
+ * @param group - Receipt form group.
+ * @returns {ValidationErrors | null} `packageUnitRequired` and/or `quantityPerPackageRequired` flags, otherwise null.
+ */
+function customPackageValidator(group: AbstractControl): ValidationErrors | null {
+  const customPackage: unknown = group.get('customPackage')?.value;
+  if (customPackage !== true) {
+    return null;
+  }
+  const packageUnitId: unknown = group.get('packageUnitId')?.value;
+  const quantityPerPackage: unknown = group.get('quantityPerPackage')?.value;
+  const errors: ValidationErrors = {};
+  if (typeof packageUnitId !== 'string' || packageUnitId === '') {
+    errors['packageUnitRequired'] = true;
+  }
+  if (typeof quantityPerPackage !== 'number') {
+    errors['quantityPerPackageRequired'] = true;
+  }
+  return Object.keys(errors).length > 0 ? errors : null;
+}
+
+/**
  * Dialog component for recording consumable material stock receipts (UC-069).
  */
 @Component({
@@ -88,7 +115,9 @@ function receiptValueValidator(control: AbstractControl<number | null>): Validat
     Dialog,
     InputNumber,
     Message,
+    Select,
     Textarea,
+    ToggleSwitch,
     AppFormLabelComponent,
   ],
   templateUrl: './inventory-receipt-dialog.html',
@@ -96,6 +125,7 @@ function receiptValueValidator(control: AbstractControl<number | null>): Validat
 })
 export class InventoryReceiptDialog {
   protected readonly service = inject(InventoryItemService);
+  protected readonly lookup = inject(InventoryLookupService);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly messageService = inject(MessageService);
   private readonly translate = inject(TranslateService);
@@ -119,8 +149,10 @@ export class InventoryReceiptDialog {
   protected readonly factorPattern = '1 {{package}} = {{factor}} {{unit}}';
   protected readonly packageUnitHelpKey = 'Unit: {{package}}, up to 4 decimal places';
   protected readonly packagePriceHelpKey = 'Price for 1 {{package}}';
+  protected readonly quantityPerPackageHelpKey = 'In {{unit}}, up to 4 decimal places';
   protected readonly estimateQuantityKey = '≈ {{value}} {{unit}}';
   protected readonly estimateCostKey = '≈ {{amount}} đ';
+  protected readonly estimateUnitCostKey = '≈ {{amount}} đ/{{unit}}';
   protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly maxDate = signal<Date>(new Date());
@@ -133,18 +165,24 @@ export class InventoryReceiptDialog {
   protected readonly formErrors = signal<readonly string[]>([]);
   protected readonly submitted = signal<boolean>(false);
 
-  protected readonly form = this.fb.group({
-    receivedAt: this.fb.control<Date | null>(null, [Validators.required, notInFutureValidator]),
-    packageQuantity: this.fb.control<number | null>(null, [
-      Validators.required,
-      receiptValueValidator,
-    ]),
-    packagePrice: this.fb.control<number | null>(null, [
-      Validators.required,
-      receiptValueValidator,
-    ]),
-    note: ['', [Validators.maxLength(STOCK_MOVEMENT_LIMITS.note)]],
-  });
+  protected readonly form = this.fb.group(
+    {
+      receivedAt: this.fb.control<Date | null>(null, [Validators.required, notInFutureValidator]),
+      packageQuantity: this.fb.control<number | null>(null, [
+        Validators.required,
+        receiptValueValidator,
+      ]),
+      packagePrice: this.fb.control<number | null>(null, [
+        Validators.required,
+        receiptValueValidator,
+      ]),
+      customPackage: this.fb.control<boolean>(false),
+      packageUnitId: this.fb.control<string | null>(null),
+      quantityPerPackage: this.fb.control<number | null>(null, [receiptValueValidator]),
+      note: ['', [Validators.maxLength(STOCK_MOVEMENT_LIMITS.note)]],
+    },
+    { validators: [customPackageValidator] },
+  );
 
   protected readonly formValue = toSignal(
     merge(this.form.valueChanges, this.form.statusChanges).pipe(map(() => this.form.getRawValue())),
@@ -153,9 +191,56 @@ export class InventoryReceiptDialog {
     },
   );
 
-  protected readonly packageUnitLabel = computed(
-    () => this.item()?.purchasePackage || this.item()?.stockUnitName || '',
+  protected readonly packageUnitOptions = computed(() =>
+    this.lookup.units().map((unit) => ({ id: unit.id, label: `${unit.code} — ${unit.name}` })),
   );
+
+  /** Default purchase package of the item: structured unit name, then the legacy free text. */
+  protected readonly defaultPackageName = computed(
+    () => this.item()?.purchasePackageUnitName || this.item()?.purchasePackage || null,
+  );
+
+  /** Package name shown in the quantity and price hints: the receipt's own unit when a different size is used. */
+  protected readonly packageUnitLabel = computed(() => {
+    const currentItem = this.item();
+    if (!currentItem) {
+      return '';
+    }
+    const value = this.formValue();
+    if (value.customPackage) {
+      return this.lookup.units().find((unit) => unit.id === value.packageUnitId)?.name ?? '—';
+    }
+    return this.defaultPackageName() || currentItem.stockUnitName;
+  });
+
+  /** Stock units per package used for the preview and checks; null while a different size is not valid yet. */
+  protected readonly effectiveFactor = computed<number | null>(() => {
+    const currentItem = this.item();
+    if (!currentItem) {
+      return null;
+    }
+    const value = this.formValue();
+    if (!value.customPackage) {
+      return currentItem.conversionFactor;
+    }
+    const size = value.quantityPerPackage;
+    return size !== null && isValidReceiptValue(size) ? size : null;
+  });
+
+  /** True when a different package size uses the stock unit with a size other than 1. */
+  protected readonly packageSizeInvalid = computed(() => {
+    const currentItem = this.item();
+    const value = this.formValue();
+    return (
+      currentItem !== null &&
+      value.customPackage &&
+      receiptPackageSizeError(
+        value.packageUnitId,
+        currentItem.stockUnitId,
+        value.quantityPerPackage,
+      )
+    );
+  });
 
   protected readonly canSave = computed(
     () =>
@@ -165,17 +250,20 @@ export class InventoryReceiptDialog {
   );
 
   protected readonly estimate = computed<ReceiptEstimate | null>(() => {
-    const currentItem = this.item();
+    const factor = this.effectiveFactor();
     const val = this.formValue();
-    if (!currentItem) {
-      return null;
-    }
     const q = val.packageQuantity;
     const p = val.packagePrice;
-    if (q === null || p === null || !isValidReceiptValue(q) || !isValidReceiptValue(p)) {
+    if (
+      factor === null ||
+      q === null ||
+      p === null ||
+      !isValidReceiptValue(q) ||
+      !isValidReceiptValue(p)
+    ) {
       return null;
     }
-    return estimateReceipt(q, p, currentItem.conversionFactor);
+    return estimateReceipt(q, p, factor);
   });
 
   constructor() {
@@ -183,6 +271,20 @@ export class InventoryReceiptDialog {
       this.pendingFocusRenderRef?.destroy();
       this.pendingFocusRenderRef = null;
     });
+
+    this.form.controls.customPackage.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((enabled) => {
+        const defaultUnitId = this.item()?.purchasePackageUnitId ?? null;
+        const defaultIsActive =
+          defaultUnitId !== null && this.lookup.units().some((unit) => unit.id === defaultUnitId);
+        this.form.patchValue({
+          packageUnitId: enabled && defaultIsActive ? defaultUnitId : null,
+          quantityPerPackage: null,
+        });
+        this.clearFieldError('packageUnitId');
+        this.clearFieldError('quantityPerPackage');
+      });
   }
 
   /**
@@ -196,6 +298,9 @@ export class InventoryReceiptDialog {
       receivedAt: now,
       packageQuantity: null,
       packagePrice: null,
+      customPackage: false,
+      packageUnitId: null,
+      quantityPerPackage: null,
       note: '',
     });
     this.serverErrors.set({});
@@ -204,6 +309,7 @@ export class InventoryReceiptDialog {
     this.submitted.set(false);
     this.retiredLocked.set(false);
     this.bannerSeverity.set('error');
+    void this.lookup.ensureLoaded();
   }
 
   /**
@@ -228,11 +334,20 @@ export class InventoryReceiptDialog {
    * @returns {string | null} Translation key of the error or null if valid.
    */
   protected getFieldError(
-    field: 'receivedAt' | 'packageQuantity' | 'packagePrice' | 'note',
+    field:
+      | 'receivedAt'
+      | 'packageQuantity'
+      | 'packagePrice'
+      | 'packageUnitId'
+      | 'quantityPerPackage'
+      | 'note',
   ): string | null {
     const server = this.serverErrors()[field];
     if (server && server.length > 0) {
       return server[0];
+    }
+    if (field === 'packageUnitId' || field === 'quantityPerPackage') {
+      return this.packageFieldError(field);
     }
     const control = this.form.controls[field];
     if (!control.invalid || (!control.touched && !this.submitted())) {
@@ -270,12 +385,46 @@ export class InventoryReceiptDialog {
   }
 
   /**
+   * Resolves the error key of the different-package-size controls once touched or submitted.
+   *
+   * @param field - Package unit or stock units per package control.
+   * @returns {string | null} Translation key of the error, or null when none should be shown.
+   */
+  private packageFieldError(field: 'packageUnitId' | 'quantityPerPackage'): string | null {
+    const control = this.form.controls[field];
+    if (!this.form.controls.customPackage.value || (!control.touched && !this.submitted())) {
+      return null;
+    }
+    if (field === 'packageUnitId') {
+      return this.form.hasError('packageUnitRequired') ? 'Choose a package unit.' : null;
+    }
+    if (this.form.hasError('quantityPerPackageRequired')) {
+      return 'Stock units per package is required.';
+    }
+    if (control.hasError('invalidReceiptValue')) {
+      return 'Stock units per package must be greater than 0 with at most 4 decimal places.';
+    }
+    if (this.packageSizeInvalid()) {
+      return 'When the package unit is the stock unit, stock units per package must be 1.';
+    }
+    return null;
+  }
+
+  /**
    * Determines whether a field currently has an active error to display.
    *
    * @param field - Form field to check.
    * @returns {boolean} True if an error should be presented.
    */
-  protected hasError(field: 'receivedAt' | 'packageQuantity' | 'packagePrice' | 'note'): boolean {
+  protected hasError(
+    field:
+      | 'receivedAt'
+      | 'packageQuantity'
+      | 'packagePrice'
+      | 'packageUnitId'
+      | 'quantityPerPackage'
+      | 'note',
+  ): boolean {
     return this.getFieldError(field) !== null;
   }
 
@@ -286,13 +435,19 @@ export class InventoryReceiptDialog {
    * @returns {string | null} DOM element ID of the active error or helper description.
    */
   protected getDescribedBy(
-    field: 'receivedAt' | 'packageQuantity' | 'packagePrice' | 'note',
+    field:
+      | 'receivedAt'
+      | 'packageQuantity'
+      | 'packagePrice'
+      | 'packageUnitId'
+      | 'quantityPerPackage'
+      | 'note',
   ): string | null {
     if (this.hasError(field)) {
       return `${field}-error`;
     }
-    // The note field has a character counter but no helper text element.
-    return field === 'note' ? null : `${field}-help`;
+    // The note field has a character counter and the package unit has no helper text element.
+    return field === 'note' || field === 'packageUnitId' ? null : `${field}-help`;
   }
 
   /**
@@ -307,7 +462,7 @@ export class InventoryReceiptDialog {
     this.submitted.set(true);
     this.traceId.set(null);
     this.form.markAllAsTouched();
-    if (this.form.invalid) {
+    if (this.form.invalid || this.packageSizeInvalid()) {
       this.formErrors.set(['Please check the highlighted fields.']);
       this.bannerSeverity.set('error');
       this.focusErrorSummary();
@@ -319,6 +474,10 @@ export class InventoryReceiptDialog {
     if (!currentItem) {
       return;
     }
+    const factor = this.effectiveFactor();
+    if (factor === null) {
+      return;
+    }
 
     if (value.receivedAt === null || isInFuture(value.receivedAt, new Date())) {
       this.serverErrors.set({ receivedAt: ['Receipt time cannot be in the future.'] });
@@ -328,10 +487,7 @@ export class InventoryReceiptDialog {
       return;
     }
 
-    if (
-      value.packageQuantity === null ||
-      !isExactStockQuantity(value.packageQuantity, currentItem.conversionFactor)
-    ) {
+    if (value.packageQuantity === null || !isExactStockQuantity(value.packageQuantity, factor)) {
       this.serverErrors.set({
         packageQuantity: [
           'Package quantity × conversion factor must give at most 4 decimal places. Adjust the package quantity.',
@@ -351,6 +507,8 @@ export class InventoryReceiptDialog {
       receivedAt: value.receivedAt,
       packageQuantity: value.packageQuantity,
       packagePrice: value.packagePrice,
+      packageUnitId: value.customPackage ? value.packageUnitId : null,
+      quantityPerPackage: value.customPackage ? value.quantityPerPackage : null,
       note: value.note,
     };
     const generation = this.openGeneration;
@@ -367,11 +525,7 @@ export class InventoryReceiptDialog {
 
     if (result.ok) {
       const summary = this.translate.instant('Stock received');
-      const quantityFormatted = formatNumber(
-        receiptValue.packageQuantity * currentItem.conversionFactor,
-        'vi',
-        '1.0-4',
-      );
+      const quantityFormatted = formatNumber(receiptValue.packageQuantity * factor, 'vi', '1.0-4');
       const detail = this.translate.instant('"{{name}}": +{{quantity}} {{unit}}.', {
         name: currentItem.itemName,
         quantity: quantityFormatted,
@@ -395,10 +549,29 @@ export class InventoryReceiptDialog {
     switch (error.kind) {
       case 'validation': {
         this.serverErrors.set(error.fieldErrors);
+        // Errors of the hidden different-size controls must stay visible on the banner.
+        const hidden = this.form.controls.customPackage.value
+          ? []
+          : [
+              ...(error.fieldErrors.packageUnitId ?? []),
+              ...(error.fieldErrors.quantityPerPackage ?? []),
+            ];
+        const banner = [...error.formErrors, ...hidden];
+        this.formErrors.set(banner.length > 0 ? banner : ['Please check the highlighted fields.']);
+        this.bannerSeverity.set('error');
+        this.focusErrorSummary();
+        break;
+      }
+      case 'packageUnit': {
+        this.serverErrors.set(error.fieldErrors);
+        const message = error.fieldErrors.packageUnitId ?? [];
         this.formErrors.set(
-          error.formErrors.length > 0 ? error.formErrors : ['Please check the highlighted fields.'],
+          this.form.controls.customPackage.value || message.length === 0
+            ? ['Please check the highlighted fields.']
+            : message,
         );
         this.bannerSeverity.set('error');
+        void this.lookup.reload();
         this.focusErrorSummary();
         break;
       }
