@@ -42,6 +42,14 @@
     <div class="flex flex-wrap gap-2">
       @if (contract()?.status === 'Open' && context()) {
         <p-button
+          icon="pi pi-pencil"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Amend contract' | translate"
+          [disabled]="loading()"
+          (onClick)="amending.set(true)"
+        />
+        <p-button
           icon="pi pi-check-circle"
           [label]="'Complete contract' | translate"
           [disabled]="loading() || !progressRows().length"
@@ -149,6 +157,13 @@
         [rowVersion]="c.rowVersion ?? ''"
         [lines]="completionLines()"
         (closed)="onCompleted($event)"
+      />
+      <app-amend-contract-dialog
+        [(visible)]="amending"
+        [contract]="c"
+        [lookups]="lookups()"
+        [accepted]="acceptedByItem()"
+        (amended)="onCompleted($event)"
       />
     }
   }
@@ -278,6 +293,12 @@
             ><i class="pi pi-paperclip mr-2" aria-hidden="true"></i
             >{{ 'Attachments' | translate }}</p-tab
           >
+          @if (amendmentCount() > 0) {
+            <p-tab value="history"
+              ><i class="pi pi-history mr-2" aria-hidden="true"></i
+              >{{ 'Amendment history' | translate }}</p-tab
+            >
+          }
         </p-tablist>
         <p-tabpanels>
           <p-tabpanel value="supply">
@@ -308,6 +329,11 @@
           <p-tabpanel value="attachments">
             @if (tab() === 'attachments') {
               <app-attachment-panel [context]="ctx" />
+            }
+          </p-tabpanel>
+          <p-tabpanel value="history">
+            @if (tab() === 'history') {
+              <app-amendment-history-panel [context]="ctx" />
             }
           </p-tabpanel>
         </p-tabpanels>
