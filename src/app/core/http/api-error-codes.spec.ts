@@ -148,8 +148,8 @@ describe('api-error-codes contract and type parity', () => {
     const validationExpected = catalogEntries.filter(
       (e) => e.defaultLocation === 'validationErrorItem' || e.defaultLocation === 'both',
     );
-    expect(validationExpected.length).toBe(717);
-    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(717);
+    expect(validationExpected.length).toBe(719);
+    expect(Object.keys(VALIDATION_ERROR_CODES).length).toBe(719);
     const validationCodesRecord: Record<string, string> = VALIDATION_ERROR_CODES;
     const generatedValidationKeys = Object.keys(VALIDATION_ERROR_CODES);
     const expectedValidationKeys = validationExpected.map((e) => e.code.replace(/\./g, '_'));

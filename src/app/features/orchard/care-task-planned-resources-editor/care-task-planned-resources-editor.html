@@ -134,6 +134,25 @@
                   {{ qtyErr | translate }}
                 </p-message>
               }
+              @let available = availableQuantity(row);
+              @if (available !== null) {
+                <p class="m-0 text-sm text-muted-color">
+                  {{
+                    availableLabelKey
+                      | translate
+                        : { value: (available | number: '1.0-4' : 'vi'), unit: selectedUnit(row) }
+                  }}
+                </p>
+                @if (isOverAvailable(row)) {
+                  <p-message severity="warn" variant="simple" size="small">
+                    {{
+                      overAvailableWarningKey
+                        | translate
+                          : { value: (available | number: '1.0-4' : 'vi'), unit: selectedUnit(row) }
+                    }}
+                  </p-message>
+                }
+              }
             </div>
 
             <div class="flex justify-end md:col-span-1 md:pt-7">

@@ -3,11 +3,17 @@ import { CreateInventoryItemRequest } from '@api/models/create-inventory-item-re
 import { InventoryItemDto } from '@api/models/inventory-item-dto';
 import { InventoryItemType } from '@api/models/inventory-item-type';
 import { UpdateInventoryItemRequest } from '@api/models/update-inventory-item-request';
+import { FilterSort } from '@shared/components/app-filter/models/filter.model';
 import {
   CONVERSION_FACTOR_EXCLUSIVE_MAX,
   CONVERSION_FACTOR_MAX_DECIMALS,
+  INVENTORY_ITEM_SORT_FIELDS,
 } from '../constants/inventory-item.constants';
-import { InventoryItemFilter, InventoryItemFormValue } from '../models/inventory-item.model';
+import {
+  InventoryItemFilter,
+  InventoryItemFormValue,
+  InventoryItemSort,
+} from '../models/inventory-item.model';
 
 /**
  * Validates the optional positive conversion factor with four decimal places.
@@ -94,9 +100,21 @@ export function toInventoryItemFormValue(dto: InventoryItemDto): InventoryItemFo
 }
 
 /**
+ * Converts the app-filter sort selection into the inventory API sort.
+ * @param sort - Sort emitted by app-filter, or null when none is selected.
+ * @returns {InventoryItemSort | null} API sort, or null when nothing is selected or the column is not sortable.
+ */
+export function toInventoryItemSort(sort: FilterSort | null): InventoryItemSort | null {
+  if (sort === null) return null;
+  const field = INVENTORY_ITEM_SORT_FIELDS.find((f) => f.key === sort.sortBy);
+  if (field === undefined) return null;
+  return { sortBy: field.key, sortDirection: sort.sortType === 'DESC' ? 'Desc' : 'Asc' };
+}
+
+/**
  * Builds lower-case inventory query keys and omits empty filters.
  * @param orchardId - Orchard owning the inventory.
- * @param filter - Current list filters.
+ * @param filter - Current list filters and sort.
  * @param pageIndex - Zero-based UI page index.
  * @param pageSize - Requested number of items.
  * @returns {InventoryItemsGetItems$Params} Generated API parameters.
@@ -112,5 +130,9 @@ export function buildInventoryItemsQuery(
   if (searchTerm) query.searchTerm = searchTerm;
   if (filter.itemType !== null) query.itemType = filter.itemType;
   if (filter.status !== null) query.status = filter.status;
+  if (filter.sort !== null) {
+    query.sortBy = filter.sort.sortBy;
+    query.sortDirection = filter.sort.sortDirection;
+  }
   return query;
 }

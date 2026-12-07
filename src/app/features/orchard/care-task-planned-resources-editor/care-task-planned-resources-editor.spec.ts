@@ -1,3 +1,5 @@
+import { registerLocaleData } from '@angular/common';
+import localeVi from '@angular/common/locales/vi';
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormArray, NonNullableFormBuilder } from '@angular/forms';
@@ -10,6 +12,8 @@ import {
 } from '../models/variety-lifecycle.model';
 import { buildPlannedResourcesFormArray, PlannedResourceFormGroup } from '../utils/care-task.util';
 import { CareTaskPlannedResourcesEditor } from './care-task-planned-resources-editor';
+
+registerLocaleData(localeVi, 'vi');
 
 const ITEM_1: InventoryItemLookupOption = {
   id: '11111111-1111-1111-1111-111111111111',
@@ -33,6 +37,22 @@ const ITEM_RETIRED: InventoryItemLookupOption = {
   retired: true,
 };
 
+const ITEM_STOCKED: InventoryItemLookupOption = {
+  id: '44444444-4444-4444-4444-444444444444',
+  name: 'Urea',
+  stockUnitName: 'kg',
+  label: 'Urea (kg)',
+  availableQuantity: 12.5,
+};
+
+const ITEM_LOW: InventoryItemLookupOption = {
+  id: '55555555-5555-5555-5555-555555555555',
+  name: 'Copper',
+  stockUnitName: 'kg',
+  label: 'Copper (kg)',
+  availableQuantity: 2,
+};
+
 @Component({
   standalone: true,
   imports: [CareTaskPlannedResourcesEditor],
@@ -43,6 +63,7 @@ const ITEM_RETIRED: InventoryItemLookupOption = {
       [serverErrors]="serverErrors()"
       [submitted]="submitted()"
       [disabled]="disabled()"
+      [reservedQuantityByItem]="reservedQuantityByItem()"
       (retryInventory)="retryCount.set(retryCount() + 1)"
       (changed)="changeCount.set(changeCount() + 1)"
     />
@@ -62,6 +83,7 @@ class TestHostComponent {
   readonly serverErrors = signal<PlannedResourceRowErrors>({});
   readonly submitted = signal(false);
   readonly disabled = signal(false);
+  readonly reservedQuantityByItem = signal<ReadonlyMap<string, number>>(new Map<string, number>());
   readonly retryCount = signal(0);
   readonly changeCount = signal(0);
 }
@@ -246,5 +268,138 @@ describe('CareTaskPlannedResourcesEditor', () => {
     editor.addResourceRow();
     editor.removeResourceRow(0);
     expect(host.resourcesArray().length).toBe(1);
+  });
+
+  it('shows the available quantity of the selected inventory item', () => {
+    host.inventoryLookup.set({
+      options: [ITEM_STOCKED, ITEM_LOW, ITEM_RETIRED],
+      loading: false,
+      failed: false,
+      truncated: false,
+      loaded: true,
+    });
+    const arr = buildPlannedResourcesFormArray(
+      fb,
+      [{ uid: 'r-1', inventoryItemId: ITEM_STOCKED.id, plannedQuantity: 5 }],
+      () => 'r-auto',
+    );
+    host.resourcesArray.set(arr);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Available: 12,5 kg');
+    expect(fixture.nativeElement.querySelector('p-message[severity="warn"]')).toBeNull();
+  });
+
+  it('shows a non-blocking warning when planned quantity exceeds available', () => {
+    host.inventoryLookup.set({
+      options: [ITEM_STOCKED, ITEM_LOW, ITEM_RETIRED],
+      loading: false,
+      failed: false,
+      truncated: false,
+      loaded: true,
+    });
+    const arr = buildPlannedResourcesFormArray(
+      fb,
+      [{ uid: 'r-1', inventoryItemId: ITEM_STOCKED.id, plannedQuantity: 5 }],
+      () => 'r-auto',
+    );
+    host.resourcesArray.set(arr);
+    fixture.detectChanges();
+
+    arr.at(0).controls.plannedQuantity.setValue(20);
+    fixture.detectChanges();
+
+    const warnings = fixture.nativeElement.querySelectorAll('p-message[severity="warn"]');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0].textContent).toContain('Planned quantity exceeds available stock (12,5 kg)');
+    expect(fixture.nativeElement.querySelector('p-message[severity="error"]')).toBeNull();
+    expect(arr.valid).toBe(true);
+    expect(getEditor().isOverAvailable(arr.at(0))).toBe(true);
+  });
+
+  it('does not warn when planned quantity equals available', () => {
+    host.inventoryLookup.set({
+      options: [ITEM_STOCKED, ITEM_LOW, ITEM_RETIRED],
+      loading: false,
+      failed: false,
+      truncated: false,
+      loaded: true,
+    });
+    const arr = buildPlannedResourcesFormArray(
+      fb,
+      [{ uid: 'r-1', inventoryItemId: ITEM_STOCKED.id, plannedQuantity: 12.5 }],
+      () => 'r-auto',
+    );
+    host.resourcesArray.set(arr);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('p-message[severity="warn"]')).toBeNull();
+  });
+
+  it('adds the quantity reserved by this task when editing', () => {
+    host.inventoryLookup.set({
+      options: [ITEM_STOCKED, ITEM_LOW, ITEM_RETIRED],
+      loading: false,
+      failed: false,
+      truncated: false,
+      loaded: true,
+    });
+    host.reservedQuantityByItem.set(new Map([[ITEM_LOW.id, 3]]));
+    const arr = buildPlannedResourcesFormArray(
+      fb,
+      [{ uid: 'r-1', inventoryItemId: ITEM_LOW.id, plannedQuantity: 5 }],
+      () => 'r-auto',
+    );
+    host.resourcesArray.set(arr);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Available: 5 kg');
+    expect(fixture.nativeElement.querySelector('p-message[severity="warn"]')).toBeNull();
+
+    arr.at(0).controls.plannedQuantity.setValue(6);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelectorAll('p-message[severity="warn"]')).toHaveLength(1);
+  });
+
+  it('hides available and warning for options without availableQuantity', () => {
+    host.inventoryLookup.set({
+      options: [ITEM_STOCKED, ITEM_LOW, ITEM_RETIRED],
+      loading: false,
+      failed: false,
+      truncated: false,
+      loaded: true,
+    });
+    const arr = buildPlannedResourcesFormArray(
+      fb,
+      [{ uid: 'r-1', inventoryItemId: ITEM_RETIRED.id, plannedQuantity: 999 }],
+      () => 'r-auto',
+    );
+    host.resourcesArray.set(arr);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).not.toContain('Available:');
+    expect(fixture.nativeElement.querySelector('p-message[severity="warn"]')).toBeNull();
+  });
+
+  it('shows zero availability and warns for any positive planned quantity', () => {
+    const outOfStock: InventoryItemLookupOption = { ...ITEM_STOCKED, availableQuantity: 0 };
+    host.inventoryLookup.set({
+      options: [outOfStock],
+      loading: false,
+      failed: false,
+      truncated: false,
+      loaded: true,
+    });
+    const arr = buildPlannedResourcesFormArray(
+      fb,
+      [{ uid: 'r-1', inventoryItemId: outOfStock.id, plannedQuantity: 1 }],
+      () => 'r-auto',
+    );
+    host.resourcesArray.set(arr);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Available: 0 kg');
+    expect(fixture.nativeElement.querySelectorAll('p-message[severity="warn"]')).toHaveLength(1);
   });
 });

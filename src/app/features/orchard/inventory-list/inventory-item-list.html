@@ -28,6 +28,7 @@
     >
       <app-filter
         [fields]="filterFields"
+        [sortFields]="sortFields"
         [loading]="service.loading()"
         (filterApply)="onFilterApply($event)"
         (filterReset)="onFilterReset()"
