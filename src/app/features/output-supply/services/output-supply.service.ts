@@ -3,12 +3,14 @@ import { HttpContext } from '@angular/common/http';
 import { Api } from '@api/api';
 import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
 import {
+  CancelDeliveryLotBody,
   CommitmentBatchResultDto,
   CommitmentMutationDto,
   CreateDeliveryLotBody,
   CreatedDeliveryLotDto,
   CropSeasonSummaryDto,
   DeliveryLotDetailDto,
+  DeliveryLotMutationDto,
   OrchardSupplyContributionDto,
   OutputCommitmentDetailDto,
   ReviseCommitmentBody,
@@ -16,6 +18,7 @@ import {
   SupplementaryRequestDetailDto,
   SupplyRequestDetailDto,
   UnitDto,
+  UpdateDeliveryLotBody,
 } from '@api/models';
 import { accountGetMyProfile } from '@api/fn/account/account-get-my-profile';
 import { supplyRequestsGetPaged } from '@api/fn/supply-requests/supply-requests-get-paged';
@@ -25,6 +28,8 @@ import { commitmentsRevise } from '@api/fn/commitments/commitments-revise';
 import { commitmentsWithdraw } from '@api/fn/commitments/commitments-withdraw';
 import { deliveryLotsGetPaged } from '@api/fn/delivery-lots/delivery-lots-get-paged';
 import { deliveryLotsCreate } from '@api/fn/delivery-lots/delivery-lots-create';
+import { deliveryLotsUpdate } from '@api/fn/delivery-lots/delivery-lots-update';
+import { deliveryLotsCancel } from '@api/fn/delivery-lots/delivery-lots-cancel';
 import { supplementaryRequestsGetPaged } from '@api/fn/supplementary-requests/supplementary-requests-get-paged';
 import { orchardSupplyContributionsGetPaged } from '@api/fn/orchard-supply-contributions/orchard-supply-contributions-get-paged';
 import { cropSeasonsGetPaged } from '@api/fn/crop-seasons/crop-seasons-get-paged';
@@ -172,6 +177,26 @@ export class OutputSupplyService {
     body: CreateDeliveryLotBody,
   ): Promise<CreatedDeliveryLotDto> {
     return this.api.invoke(deliveryLotsCreate, { orchardId, body }, this.context());
+  }
+
+  /**
+   * Edits a lot that is still awaiting inspection, with a mandatory reason (UC-028 Alt).
+   * @param id - Delivery lot UUID.
+   * @param body - New values, reason and row version.
+   * @returns {Promise<DeliveryLotMutationDto>} Updated lot summary.
+   */
+  updateDeliveryLot(id: string, body: UpdateDeliveryLotBody): Promise<DeliveryLotMutationDto> {
+    return this.api.invoke(deliveryLotsUpdate, { id, body }, this.context());
+  }
+
+  /**
+   * Cancels a lot that is still awaiting inspection, with a mandatory reason (UC-028 Alt).
+   * @param id - Delivery lot UUID.
+   * @param body - Reason and row version.
+   * @returns {Promise<DeliveryLotMutationDto>} Cancelled lot summary.
+   */
+  cancelDeliveryLot(id: string, body: CancelDeliveryLotBody): Promise<DeliveryLotMutationDto> {
+    return this.api.invoke(deliveryLotsCancel, { id, body }, this.context());
   }
 
   /**

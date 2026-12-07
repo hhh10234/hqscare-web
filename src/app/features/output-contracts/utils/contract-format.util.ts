@@ -164,6 +164,7 @@ export function supplementaryStatusSeverity(status: string | null | undefined): 
 export function lotStatusLabel(status: string | null | undefined): string {
   if (status === 'Delivered') return 'Awaiting inspection';
   if (status === 'Inspected') return 'Inspected';
+  if (status === 'Cancelled') return 'Lot cancelled';
   return 'Unknown status';
 }
 
