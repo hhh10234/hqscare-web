@@ -108,6 +108,17 @@ export class AmendmentHistoryPanel {
   }
 
   /**
+   * Renders the "before → after" part of a change line; added and removed items have none.
+   * @param change - Change line.
+   * @returns {string} Text starting with a colon, or empty.
+   */
+  protected values(change: AmendmentChange): string {
+    if (change.label === 'Contract item added' || change.label === 'Contract item removed')
+      return '';
+    return `: ${this.format(change, change.before)} → ${this.format(change, change.after)}`;
+  }
+
+  /**
    * Formats a before or after value of a change line for display.
    * @param change - Change line.
    * @param value - Value to format.

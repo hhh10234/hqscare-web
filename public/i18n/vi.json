@@ -4223,5 +4223,6 @@
   "Contract item removed": "Bỏ mặt hàng",
   "Contract appendix": "Phụ lục hợp đồng",
   "Attach appendix": "Đính kèm phụ lục",
-  "This contract has not been amended.": "Hợp đồng chưa được sửa lần nào."
+  "This contract has not been amended.": "Hợp đồng chưa được sửa lần nào.",
+  "Draft a supply request from the contract items, then publish it so every member orchard can commit volumes. Orchards see the member purchase price only, never the contract price or the buyer.": "Lập thông báo nhu cầu từ các mặt hàng hợp đồng rồi phát hành để vườn thành viên đăng ký cam kết. Vườn chỉ thấy giá thu mua thành viên, không thấy đơn giá hợp đồng và thông tin người mua."
 }

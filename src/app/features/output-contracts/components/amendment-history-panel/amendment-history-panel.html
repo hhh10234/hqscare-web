@@ -24,12 +24,7 @@
                 @if (change.item; as item) {
                   <span class="font-medium">{{ itemLabel(item) }}</span> ·
                 }
-                {{ change.label | translate }}
-                @if (
-                  change.label !== 'Contract item added' && change.label !== 'Contract item removed'
-                ) {
-                  : {{ format(change, change.before) }} → {{ format(change, change.after) }}
-                }
+                {{ change.label | translate }}{{ values(change) }}
               </li>
             }
           </ul>
