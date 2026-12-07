@@ -162,6 +162,12 @@ export function amendmentChanges(
   }
   for (const item of before.items)
     if (!kept.has(item.id))
-      changes.push({ label: 'Contract item removed', item, kind: 'none', before: null, after: null });
+      changes.push({
+        label: 'Contract item removed',
+        item,
+        kind: 'none',
+        before: null,
+        after: null,
+      });
   return changes;
 }
