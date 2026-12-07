@@ -60,7 +60,12 @@ function isInputProductField(field: string | undefined): field is InputProductFi
     field === 'purchasePackage' ||
     field === 'brand' ||
     field === 'manufacturer' ||
-    field === 'activeIngredient'
+    field === 'activeIngredient' ||
+    field === 'registrationCode' ||
+    field === 'vietGapPermittedStatus' ||
+    field === 'preHarvestIntervalDays' ||
+    field === 'reEntryIntervalHours' ||
+    field === 'usageRestrictionNote'
   );
 }
 

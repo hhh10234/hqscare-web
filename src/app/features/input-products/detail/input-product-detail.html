@@ -86,6 +86,35 @@
           <dt class="text-muted-color">{{ 'Active ingredient' | translate }}</dt>
           <dd class="font-semibold text-color m-0">{{ prod.activeIngredient || '—' }}</dd>
         </div>
+        <div class="flex items-center justify-between gap-4">
+          <dt class="text-muted-color">{{ 'Registration code' | translate }}</dt>
+          <dd class="font-semibold text-color m-0">{{ prod.registrationCode ?? '—' }}</dd>
+        </div>
+        <div class="flex items-center justify-between gap-4">
+          <dt class="text-muted-color">{{ 'VietGAP status' | translate }}</dt>
+          <dd class="font-semibold text-color m-0">
+            @if (prod.vietGapPermittedStatus; as status) {
+              <p-tag
+                [severity]="permittedStatuses[status].severity"
+                [value]="permittedStatuses[status].label | translate"
+              />
+            } @else {
+              —
+            }
+          </dd>
+        </div>
+        <div class="flex items-center justify-between gap-4">
+          <dt class="text-muted-color">{{ 'Pre-harvest interval (days)' | translate }}</dt>
+          <dd class="font-semibold text-color m-0">{{ prod.preHarvestIntervalDays ?? '—' }}</dd>
+        </div>
+        <div class="flex items-center justify-between gap-4">
+          <dt class="text-muted-color">{{ 'Re-entry interval (hours)' | translate }}</dt>
+          <dd class="font-semibold text-color m-0">{{ prod.reEntryIntervalHours ?? '—' }}</dd>
+        </div>
+        <div class="flex items-center justify-between gap-4">
+          <dt class="text-muted-color">{{ 'Usage restrictions' | translate }}</dt>
+          <dd class="font-semibold text-color m-0">{{ prod.usageRestrictionNote ?? '—' }}</dd>
+        </div>
       </dl>
 
       @if (service.canManage()) {

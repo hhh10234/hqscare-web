@@ -718,7 +718,10 @@ describe('HarvestRecordService', () => {
       harvestDate: '2026-06-12',
       measurementUnitId: 'u-kg',
     });
-    createReq.flush({ id: 'r-new' }, { status: 201, statusText: 'Created' });
+    createReq.flush(
+      { id: 'r-new', hasPhiWarning: true, phiWarningDetails: null },
+      { status: 201, statusText: 'Created' },
+    );
 
     const reloadReq = await vi.waitFor(() =>
       http.expectOne((r) => r.url === recordsUrl && r.method === 'GET'),
@@ -727,7 +730,10 @@ describe('HarvestRecordService', () => {
     reloadReq.flush(page([makeRecord({ id: 'r-new' })]));
 
     const result = await createPending;
-    expect(result).toEqual({ ok: true, value: 'r-new' });
+    expect(result).toEqual({
+      ok: true,
+      value: { id: 'r-new', hasPhiWarning: true, phiWarningDetails: null },
+    });
     expect(service.saving()).toBe(false);
     expect(service.records().map((r) => r.id)).toEqual(['r-new']);
   });
@@ -788,6 +794,10 @@ describe('HarvestRecordService', () => {
     expect(reloadReq.request.params.get('pageNumber')).toBe('2');
     reloadReq.flush(page([makeRecord({ id: 'r1', enteredQuantity: 600 })]));
 
+    const detailReq = await vi.waitFor(() =>
+      http.expectOne((r) => r.url === `${recordsUrl}/r1` && r.method === 'GET'),
+    );
+    detailReq.flush(makeRecord({ id: 'r1', enteredQuantity: 600 }));
     const result = await correctPending;
     expect(result).toEqual({ ok: true, value: undefined });
   });

@@ -4,9 +4,9 @@ import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angul
 import { AuthService } from '@core/auth/auth.service';
 import { provideTranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
+import { onTestFinished } from 'vitest';
 import { InventoryOrchardState } from '../models/inventory-item.model';
 import {
-  InventoryItemLookupOption,
   LifecycleSnapshotKeys,
   LookupCollectionState,
   VarietyLookupOption,
@@ -16,6 +16,10 @@ import { VarietyLifecycleCreate } from './variety-lifecycle-create';
 
 const VARIETY_ID = '11111111-1111-4111-8111-111111111111';
 const CREATED_ID = '55555555-5555-4555-8555-555555555555';
+const ORCHARDS = [
+  { id: 'orchard-a', orchardName: 'Vườn A' },
+  { id: 'orchard-b', orchardName: 'Vườn B' },
+];
 
 describe('VarietyLifecycleCreate', () => {
   let fixture: ComponentFixture<VarietyLifecycleCreate>;
@@ -25,7 +29,6 @@ describe('VarietyLifecycleCreate', () => {
   let getCurrentByVarietySpy: ReturnType<typeof vi.fn>;
   let orchardState: ReturnType<typeof signal<InventoryOrchardState>>;
   let varieties: ReturnType<typeof signal<LookupCollectionState<VarietyLookupOption>>>;
-  let inventoryItems: ReturnType<typeof signal<LookupCollectionState<InventoryItemLookupOption>>>;
   let queryParamMap: ReturnType<typeof convertToParamMap>;
 
   beforeEach(async () => {
@@ -39,13 +42,6 @@ describe('VarietyLifecycleCreate', () => {
           label: 'Ri6 Durian (Durian)',
         },
       ],
-      loading: false,
-      failed: false,
-      truncated: false,
-      loaded: true,
-    });
-    inventoryItems = signal<LookupCollectionState<InventoryItemLookupOption>>({
-      options: [{ id: 'inv-1', name: 'NPK', stockUnitName: 'kg', label: 'NPK (kg)' }],
       loading: false,
       failed: false,
       truncated: false,
@@ -71,7 +67,7 @@ describe('VarietyLifecycleCreate', () => {
           useValue: {
             sessionEpoch: signal(1),
             sessionState: signal('authenticated'),
-            currentRole: signal('OrchardOwner'),
+            currentRole: signal('CooperativeRepresentative'),
           },
         },
         {
@@ -82,13 +78,12 @@ describe('VarietyLifecycleCreate', () => {
           provide: VarietyLifecycleService,
           useValue: {
             orchardState,
+            loadProtocolProducts: vi.fn().mockResolvedValue([]),
+            loadProtocolOrchards: vi.fn().mockResolvedValue(ORCHARDS),
             varieties,
-            inventoryItems,
             ensureOrchardReady: vi.fn().mockResolvedValue('orch-1'),
             ensureVarieties: vi.fn().mockResolvedValue(undefined),
-            ensureInventoryItems: vi.fn().mockResolvedValue(undefined),
             reloadVarieties: vi.fn().mockResolvedValue(undefined),
-            reloadInventoryItems: vi.fn().mockResolvedValue(undefined),
             create: createSpy,
             getCurrentByVariety: getCurrentByVarietySpy,
           },
@@ -98,6 +93,10 @@ describe('VarietyLifecycleCreate', () => {
 
     router = TestBed.inject(Router);
     fixture = TestBed.createComponent(VarietyLifecycleCreate);
+    fixture.componentInstance['form'].controls.metadata.patchValue({
+      protocolCode: 'VG-001',
+      protocolName: 'Orchard care',
+    });
   });
 
   afterEach(() => {
@@ -112,6 +111,76 @@ describe('VarietyLifecycleCreate', () => {
     expect(comp['form'].controls.varietyId.value).toBe(VARIETY_ID);
     expect(comp['form'].dirty).toBe(false);
     expect(comp.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('shows the orchard picker as scope changes, focuses it on failure, and keeps orchard IDs as an array', async () => {
+    if (!Element.prototype.scrollIntoView) {
+      Element.prototype.scrollIntoView = vi.fn();
+      onTestFinished(() => {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      });
+    }
+    await fixture.whenStable();
+
+    const root: HTMLElement = fixture.nativeElement;
+    const scope = root.querySelector<HTMLElement>('#create-scope-type[role="combobox"]');
+    const submit = root.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!scope || !submit) throw new Error('Create protocol controls are missing');
+    expect(scope.getAttribute('aria-labelledby')).toBe('create-scope-type-label');
+    expect(root.querySelector('#create-designated-orchards')).toBeNull();
+
+    scope.click();
+    await fixture.whenStable();
+    root.querySelector<HTMLElement>('[role="option"][aria-label="DesignatedOrchards"]')?.click();
+    await fixture.whenStable();
+
+    const orchards = root.querySelector<HTMLInputElement>('#create-designated-orchards');
+    if (!orchards) throw new Error('The designated orchard picker did not render');
+    expect(document.activeElement).toBe(scope);
+    expect(orchards.getAttribute('aria-labelledby')).toBe('create-designated-orchards-label');
+    expect(orchards.getAttribute('aria-required')).toBe('true');
+    expect(orchards.getAttribute('aria-invalid')).toBeNull();
+
+    submit.click();
+    await fixture.whenStable();
+    expect(createSpy).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(orchards);
+    expect(orchards.getAttribute('aria-describedby')).toBe('create-orchards-error');
+    expect(orchards.getAttribute('aria-invalid')).toBe('true');
+
+    orchards.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true }),
+    );
+    await fixture.whenStable();
+    const first = root.querySelector<HTMLElement>('[role="option"][aria-label="Vườn A"]');
+    const second = root.querySelector<HTMLElement>('[role="option"][aria-label="Vườn B"]');
+    if (!first || !second) throw new Error('Orchard options are missing');
+    first.click();
+    second.click();
+    await fixture.whenStable();
+
+    const control =
+      fixture.componentInstance['form'].controls.metadata.controls.designatedOrchardIds;
+    expect(control.value).toEqual(['orchard-a', 'orchard-b']);
+    expect(orchards.getAttribute('aria-invalid')).toBeNull();
+    expect(root.querySelector('#create-orchards-error')).toBeNull();
+
+    first.click();
+    second.click();
+    await fixture.whenStable();
+    expect(control.value).toEqual([]);
+    expect(orchards.getAttribute('aria-invalid')).toBe('true');
+
+    orchards.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }),
+    );
+    await fixture.whenStable();
+    scope.click();
+    await fixture.whenStable();
+    root.querySelector<HTMLElement>('[role="option"][aria-label="AllVarietyOrchards"]')?.click();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(scope);
+    expect(root.querySelector('#create-designated-orchards')).toBeNull();
   });
 
   it('blocks submit when form or tree structure is invalid and reveals p-message validation errors', async () => {
@@ -161,7 +230,41 @@ describe('VarietyLifecycleCreate', () => {
     expect(commandArg.stages[0]?.stageOrder).toBe(2);
     expect(messageAddSpy).toHaveBeenCalledTimes(1);
     expect(comp.hasUnsavedChanges()).toBe(false);
-    expect(navSpy).toHaveBeenCalledWith(`/orchard/variety-lifecycles/${CREATED_ID}`);
+    expect(navSpy).toHaveBeenCalledWith(`/variety-lifecycles/${CREATED_ID}`);
+  });
+
+  it('requires both technical credentials before publishing and pins new publications to 2026', async () => {
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    const metadata = component['form'].controls.metadata;
+    metadata.patchValue({
+      publishImmediately: true,
+      standardCode: 'TCVN 11892-1:2017',
+      standardVersion: '2017',
+    });
+    component['form'].controls.effectiveDate.setValue(new Date(2026, 10, 26));
+    const stage = component['stages'].at(0);
+    stage.controls.stageName.setValue('Flowering');
+    stage.controls.seasonalStages.at(0).controls.stageName.setValue('Early flower');
+
+    await component['submit']();
+    expect(createSpy).not.toHaveBeenCalled();
+
+    metadata.patchValue({
+      approverTechnicalTitle: 'Agronomist',
+      approverCredentialRef: 'CERT-2026',
+    });
+    createSpy.mockResolvedValueOnce({ ok: true, value: { id: CREATED_ID } });
+    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    await component['submit']();
+
+    expect(createSpy.mock.calls[0]?.[0]).toMatchObject({
+      publishImmediately: true,
+      standardCode: 'TCVN 11892-1:2026',
+      standardVersion: '2026',
+      approverTechnicalTitle: 'Agronomist',
+      approverCredentialRef: 'CERT-2026',
+    });
   });
 
   it('surfaces 409 ActiveLifecycleAlreadyExists with shortcut to existing active version and maps 422 node errors', async () => {
@@ -203,7 +306,7 @@ describe('VarietyLifecycleCreate', () => {
     ).find((b) => b.textContent?.includes('Open active version'));
     openBtn?.click();
     await fixture.whenStable();
-    expect(navSpy).toHaveBeenCalledWith(`/orchard/variety-lifecycles/${CREATED_ID}`);
+    expect(navSpy).toHaveBeenCalledWith(`/variety-lifecycles/${CREATED_ID}`);
 
     const stageUid = stage.controls.uid.value;
     createSpy.mockImplementationOnce(async (_body: unknown, snapshot: LifecycleSnapshotKeys) => {

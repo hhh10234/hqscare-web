@@ -14,6 +14,8 @@ import { CooperativeCampaignItemDemandSummaryDto } from '@api/models/cooperative
 import { CooperativeContractSummaryDto } from '@api/models/cooperative-contract-summary-dto';
 import { CooperativeIndicatorItemDto } from '@api/models/cooperative-indicator-item-dto';
 import { PublishedSeasonSummaryDto } from '@api/models/published-season-summary-dto';
+import { RouterLink } from '@angular/router';
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { TranslatePipe } from '@ngx-translate/core';
 import { ButtonDirective } from 'primeng/button';
 import { Message } from 'primeng/message';
@@ -61,6 +63,7 @@ import { LanguageService } from '@core/i18n/language.service';
     Skeleton,
     Tag,
     TranslatePipe,
+    RouterLink,
   ],
   providers: [CooperativeDashboardService],
   templateUrl: './cooperative-dashboard.html',
@@ -113,9 +116,15 @@ export class CooperativeDashboard implements OnInit, OnDestroy {
    */
   readonly isDrawerOpen = signal<boolean>(false);
 
-  /**
-   * Effective overview snapshot from service or synthetic sample.
-   */
+  protected readonly registry = ROUTES_REGISTRY;
+
+  protected readonly governanceRoutes = [
+    ROUTES_REGISTRY.cooperativeVarietyLifecycles,
+    ROUTES_REGISTRY.cooperativeProtocolExceptions,
+    ROUTES_REGISTRY.cooperativeProtocolCompliance,
+  ];
+
+  /** Effective overview snapshot from service or synthetic sample. */
   readonly dashboard = computed(() => {
     return this.devSampleService.isSampleModeActive()
       ? SYNTHETIC_COOPERATIVE_OVERVIEW

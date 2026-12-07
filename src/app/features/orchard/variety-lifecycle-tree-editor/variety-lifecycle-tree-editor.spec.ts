@@ -1,7 +1,14 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormArray, FormBuilder } from '@angular/forms';
-import { provideTranslateService } from '@ngx-translate/core';
-import { buildGrowthStagesFormArray, GrowthStageFormGroup } from '../utils/variety-lifecycle.util';
+import { InputProductDto } from '@api/models/input-product-dto';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
+import { firstValueFrom } from 'rxjs';
+import { onTestFinished } from 'vitest';
+import {
+  buildGrowthStagesFormArray,
+  createCareActionFormGroup,
+  GrowthStageFormGroup,
+} from '../utils/variety-lifecycle.util';
 import { VarietyLifecycleTreeEditor } from './variety-lifecycle-tree-editor';
 
 describe('VarietyLifecycleTreeEditor', () => {
@@ -39,7 +46,7 @@ describe('VarietyLifecycleTreeEditor', () => {
                   recurrence: 'Recurring',
                   cycleIntervalDays: 10,
                   milestone: '',
-                  defaultInventoryItemId: null,
+                  defaultInputProductId: null,
                   defaultQuantity: 2.5,
                   instructions: '',
                 },
@@ -59,16 +66,6 @@ describe('VarietyLifecycleTreeEditor', () => {
     fixture = TestBed.createComponent(VarietyLifecycleTreeEditor);
     fixture.componentRef.setInput('stagesArray', stagesArray);
     fixture.componentRef.setInput('createUid', nextUid);
-    fixture.componentRef.setInput('inventoryOptions', [
-      { id: 'item-1', name: 'NPK', stockUnitName: 'kg', label: 'NPK (kg)' },
-      {
-        id: 'item-ret',
-        name: 'Legacy Spray',
-        stockUnitName: 'L',
-        label: 'Legacy Spray (L)',
-        retired: true,
-      },
-    ]);
   });
 
   afterEach(() => {
@@ -110,6 +107,144 @@ describe('VarietyLifecycleTreeEditor', () => {
     removeButtons[1]?.click();
     await fixture.whenStable();
     expect(stagesArray.at(0).controls.seasonalStages.at(0).controls.careActions.length).toBe(1);
+  });
+
+  it('selects and clears a material on one action while preserving another action’s historical material', async () => {
+    if (!Element.prototype.scrollIntoView) {
+      Element.prototype.scrollIntoView = vi.fn();
+      onTestFinished(() => {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      });
+    }
+
+    const actions = stagesArray.at(0).controls.seasonalStages.at(0).controls.careActions;
+    const historicalAction = createCareActionFormGroup(new FormBuilder().nonNullable, 'action-2', {
+      defaultInputProductId: 'historical',
+      existingProductName: 'Historical material',
+      existingProductStatus: 'Prohibited',
+    });
+    actions.push(historicalAction);
+    const product = {
+      activeIngredient: null,
+      brand: null,
+      category: 'Fertilizer',
+      manufacturer: null,
+      purchasePackage: 'Bag',
+      rowVersion: 'version',
+      status: 'Active',
+    } satisfies Partial<InputProductDto>;
+    fixture.componentRef.setInput('products', [
+      {
+        ...product,
+        id: 'restricted',
+        productName: 'Restricted material',
+        registrationCode: 'REG-01',
+        vietGapPermittedStatus: 'Restricted',
+        preHarvestIntervalDays: 7,
+        usageRestrictionNote: 'Apply once',
+      },
+      {
+        ...product,
+        id: 'prohibited',
+        productName: 'Catalog prohibited material',
+        vietGapPermittedStatus: 'Prohibited',
+      },
+    ] satisfies InputProductDto[]);
+    const translate = TestBed.inject(TranslateService);
+    await firstValueFrom(translate.use('en'));
+    await fixture.whenStable();
+
+    const root: HTMLElement = fixture.nativeElement;
+    const first = root.querySelector<HTMLElement>('#action-action-1-material[role="combobox"]');
+    const second = root.querySelector<HTMLElement>('#action-action-2-material[role="combobox"]');
+    const control = actions.at(0).controls.defaultInputProductId;
+    expect(first?.getAttribute('aria-labelledby')).toBe('action-action-1-material-label');
+    expect(root.querySelector('#action-action-1-material-label')?.textContent?.trim()).toBe(
+      'Default material',
+    );
+    expect(first?.textContent?.trim()).toBe('No default material');
+    expect(second?.textContent?.trim()).toBe('Historical material Prohibited');
+
+    first?.click();
+    await fixture.whenStable();
+    const prohibited = root.querySelector<HTMLElement>(
+      '[role="option"][aria-label="Catalog prohibited material Prohibited"]',
+    );
+    expect(prohibited?.getAttribute('aria-disabled')).toBe('true');
+    prohibited?.click();
+    expect(control.value).toBeNull();
+    expect(root.querySelector('[role="option"][aria-label^="Historical material"]')).toBeNull();
+    const restricted = root.querySelector<HTMLElement>(
+      '[role="option"][aria-label="Restricted material REG-01 Restricted use"]',
+    );
+    expect(restricted).toBeTruthy();
+    restricted?.click();
+    await fixture.whenStable();
+    expect(control.value).toBe('restricted');
+    expect(root.querySelector('[data-care-action-uid="action-1"]')?.textContent).toContain(
+      'Pre-harvest interval (days) 7',
+    );
+    expect(root.querySelector('[data-care-action-uid="action-1"]')?.textContent).toContain(
+      'Apply once',
+    );
+    expect(historicalAction.controls.defaultInputProductId.value).toBe('historical');
+
+    translate.setTranslation('vi', {
+      'No default material': 'Không chọn vật tư mặc định',
+      'Restricted use': 'Hạn chế có điều kiện',
+      Prohibited: 'Cấm sử dụng',
+    });
+    await firstValueFrom(translate.use('vi'));
+    await fixture.whenStable();
+    expect(first?.textContent?.trim()).toBe('Restricted material REG-01 Hạn chế có điều kiện');
+    expect(second?.textContent?.trim()).toBe('Historical material Cấm sử dụng');
+
+    first?.click();
+    await fixture.whenStable();
+    const clear = root.querySelector<HTMLElement>(
+      '[role="option"][aria-label="Không chọn vật tư mặc định"]',
+    );
+    expect(clear).toBeTruthy();
+    clear?.click();
+    await fixture.whenStable();
+    expect(control.value).toBeNull();
+    expect(first?.textContent?.trim()).toBe('Không chọn vật tư mặc định');
+    expect(root.querySelector('[data-care-action-uid="action-1"]')?.textContent).not.toContain(
+      'Apply once',
+    );
+    expect(historicalAction.controls.defaultInputProductId.value).toBe('historical');
+  });
+
+  it('selects an enforcement enum value and updates its accessible label when the language changes', async () => {
+    if (!Element.prototype.scrollIntoView) {
+      Element.prototype.scrollIntoView = vi.fn();
+      onTestFinished(() => {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      });
+    }
+    const translate = TestBed.inject(TranslateService);
+    await firstValueFrom(translate.use('en'));
+    await fixture.whenStable();
+
+    const root: HTMLElement = fixture.nativeElement;
+    const enforcement = root.querySelector<HTMLElement>(
+      '#action-action-1-enforcement[role="combobox"]',
+    );
+    if (!enforcement) throw new Error('Enforcement level combobox is missing');
+    expect(enforcement.getAttribute('aria-labelledby')).toBe('action-action-1-enforcement-label');
+    enforcement.click();
+    await fixture.whenStable();
+    root.querySelector<HTMLElement>('[role="option"][aria-label="Advisory"]')?.click();
+    await fixture.whenStable();
+
+    const action = stagesArray.at(0).controls.seasonalStages.at(0).controls.careActions.at(0);
+    expect(action.controls.enforcementLevel.value).toBe('Advisory');
+    expect(enforcement.textContent?.trim()).toBe('Advisory');
+    translate.setTranslation('vi', { Advisory: 'Tham khảo' });
+    await firstValueFrom(translate.use('vi'));
+    await fixture.whenStable();
+    expect(enforcement.textContent?.trim()).toBe('Tham khảo');
+    expect(action.controls.enforcementLevel.value).toBe('Advisory');
   });
 
   it('switches Recurring <-> OneTime via SelectButton, clearing opposing control and toggling DOM field', async () => {
@@ -174,13 +309,10 @@ describe('VarietyLifecycleTreeEditor', () => {
     expect(nameInput?.getAttribute('aria-describedby')).toBe('stage-stage-1-name-error');
   });
 
-  it('renders node-scoped server errors and emits retryInventory and nodeFieldEdited events', async () => {
+  it('renders node-scoped server errors and emits nodeFieldEdited events', async () => {
     const editedEvents: { uid: string; field: string }[] = [];
-    const retryEvents: boolean[] = [];
     fixture.componentInstance.nodeFieldEdited.subscribe((ev) => editedEvents.push(ev));
-    fixture.componentInstance.retryInventory.subscribe(() => retryEvents.push(true));
 
-    fixture.componentRef.setInput('inventoryFailed', true);
     fixture.componentRef.setInput('nodeErrors', {
       'action-1': {
         milestone:
@@ -192,16 +324,9 @@ describe('VarietyLifecycleTreeEditor', () => {
     });
     await fixture.whenStable();
 
-    expect(fixture.nativeElement.textContent).toContain("Couldn't load default inventory items.");
     expect(fixture.nativeElement.textContent).toContain(
       'At least one growth stage must contain at least one seasonal stage.',
     );
-
-    const retryBtn = Array.from<HTMLButtonElement>(
-      fixture.nativeElement.querySelectorAll('button'),
-    ).find((b) => b.textContent?.includes('Try again'));
-    retryBtn?.click();
-    expect(retryEvents).toEqual([true]);
 
     const nameInput: HTMLInputElement | null =
       fixture.nativeElement.querySelector('#stage-stage-1-name');

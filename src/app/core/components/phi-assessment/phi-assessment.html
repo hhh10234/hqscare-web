@@ -1,0 +1,68 @@
+<div class="flex flex-col gap-1 text-sm">
+  @if (status() === 'Compliant') {
+    <strong>{{ statuses.Compliant | translate }}</strong>
+  } @else {
+    <p-tag
+      class="self-start"
+      [severity]="status() === 'Violation' ? 'danger' : 'warn'"
+      [value]="statuses[status()] | translate"
+    />
+  }
+  @for (reason of assessment()?.reasonCodes ?? []; track reason) {
+    <p class="m-0">{{ reasons[reason] | translate }}</p>
+  }
+  @if (!compact()) {
+    @if (assessment(); as result) {
+      <p class="m-0">{{ 'Actual harvest date' | translate }} · {{ result.harvestDate ?? '—' }}</p>
+      <p class="m-0">
+        {{ 'Earliest safe harvest date' | translate }} · {{ result.earliestSafeHarvestDate ?? '—' }}
+      </p>
+      @if (result.status === 'Compliant' && !result.applications.length) {
+        <p class="m-0">{{ 'Verified pesticide non-use' | translate }}</p>
+      }
+      @for (application of result.applications; track $index) {
+        <div class="rounded-md border border-surface p-2">
+          <p class="m-0">
+            {{ 'Actual application date' | translate }} ·
+            {{ application.actualApplicationDate ?? '—' }}
+          </p>
+          <p class="m-0">
+            {{ 'Safe harvest date for this application' | translate }} ·
+            {{ application.earliestSafeHarvestDate ?? '—' }}
+          </p>
+          <p class="m-0">
+            {{ 'PHI (days)' | translate }} · {{ application.preHarvestIntervalDays ?? '—' }}
+          </p>
+          <p class="m-0">
+            {{ 'REI (hours)' | translate }} · {{ application.reEntryIntervalHours ?? '—' }}
+          </p>
+          @if (application.labelBasis; as label) {
+            <p class="m-0">
+              {{ 'Label registration version' | translate }} · {{ label.registrationVersion }}
+            </p>
+          } @else {
+            <p class="m-0">{{ 'The applicable label evidence is missing.' | translate }}</p>
+          }
+          @if (application.sourceReference; as reference) {
+            <p class="m-0">{{ 'Source reference' | translate }} · {{ reference }}</p>
+          }
+        </div>
+      }
+    }
+  }
+  @if (showLegacyTag()) {
+    <p-tag
+      class="self-start"
+      [severity]="status() === 'Violation' ? 'danger' : 'warn'"
+      [value]="'VietGAP pre-harvest interval warning' | translate"
+    />
+  }
+  @if (localizedLegacyEarliestDate(); as earliestDate) {
+    <p class="m-0">
+      {{ earliestDateWarningKey | translate: { date: earliestDate } }}
+    </p>
+  }
+  @if (visibleLegacyDetails(); as details) {
+    <p class="m-0 whitespace-pre-line">{{ details }}</p>
+  }
+</div>

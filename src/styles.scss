@@ -7,6 +7,15 @@
   --app-scrollbar-size: 7px;
 }
 
+// The layout main grows with the page. Let the protocol editor's toolbar stick to the page scroll.
+.layout-content:has(.protocol-edit-actions) {
+  overflow: visible;
+}
+
+:root:has(.protocol-edit-actions) {
+  scroll-padding-block-start: 10rem;
+}
+
 :is(#app-desktop-sidebar, #app-mobile-drawer) {
   container-type: inline-size;
 }

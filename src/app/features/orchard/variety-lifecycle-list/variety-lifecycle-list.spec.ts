@@ -6,6 +6,7 @@ import { VarietyLifecycleSummaryDto } from '@api/models/variety-lifecycle-summar
 import { AuthService } from '@core/auth/auth.service';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
+import { onTestFinished } from 'vitest';
 import { InventoryOrchardState } from '../models/inventory-item.model';
 import {
   LookupCollectionState,
@@ -36,6 +37,7 @@ describe('VarietyLifecycleList', () => {
   let getCurrentByVarietySpy: ReturnType<typeof vi.fn>;
   let retryContextSpy: ReturnType<typeof vi.fn>;
   let loadSpy: ReturnType<typeof vi.fn>;
+  let currentRole: ReturnType<typeof signal<'OrchardOwner' | 'CooperativeRepresentative'>>;
 
   beforeEach(async () => {
     orchardState = signal<InventoryOrchardState>('ready');
@@ -80,6 +82,7 @@ describe('VarietyLifecycleList', () => {
     getCurrentByVarietySpy = vi.fn();
     retryContextSpy = vi.fn().mockResolvedValue(undefined);
     loadSpy = vi.fn().mockResolvedValue(undefined);
+    currentRole = signal('OrchardOwner');
 
     await TestBed.configureTestingModule({
       imports: [VarietyLifecycleList],
@@ -96,7 +99,7 @@ describe('VarietyLifecycleList', () => {
           useValue: {
             sessionEpoch: signal(1),
             sessionState: signal('authenticated'),
-            currentRole: signal('OrchardOwner'),
+            currentRole,
           },
         },
         {
@@ -149,6 +152,44 @@ describe('VarietyLifecycleList', () => {
     );
     expect(detailAnchor).toBeTruthy();
     expect(detailAnchor?.tabIndex).toBe(0);
+  });
+
+  it('applies and clears the cooperative status filter through its combobox', async () => {
+    if (!Element.prototype.scrollIntoView) {
+      Element.prototype.scrollIntoView = vi.fn();
+      onTestFinished(() => {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      });
+    }
+    currentRole.set('CooperativeRepresentative');
+    await fixture.whenStable();
+
+    const root: HTMLElement = fixture.nativeElement;
+    const status = root.querySelector<HTMLElement>('#protocol-status-filter[role="combobox"]');
+    const apply = [...root.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Apply filter',
+    );
+    if (!status || !apply) throw new Error('Protocol status filter controls are missing');
+    expect(status.getAttribute('aria-labelledby')).toBe('protocol-status-filter-label');
+    expect(status.textContent?.trim()).toBe('All statuses');
+
+    status.click();
+    await fixture.whenStable();
+    root.querySelector<HTMLElement>('[role="option"][aria-label="Draft"]')?.click();
+    await fixture.whenStable();
+    expect(setVarietyFilterSpy).not.toHaveBeenCalled();
+    apply.click();
+    await fixture.whenStable();
+    expect(setVarietyFilterSpy).toHaveBeenLastCalledWith(null, 'Draft');
+
+    status.click();
+    await fixture.whenStable();
+    root.querySelector<HTMLElement>('[role="option"][aria-label="All statuses"]')?.click();
+    await fixture.whenStable();
+    apply.click();
+    await fixture.whenStable();
+    expect(setVarietyFilterSpy).toHaveBeenLastCalledWith(null, null);
+    expect(status.textContent?.trim()).toBe('All statuses');
   });
 
   it('renders context states (noOrchard, orchardNotFound, orchardError, listError, empty, emptyFiltered)', async () => {
@@ -212,7 +253,7 @@ describe('VarietyLifecycleList', () => {
     expect(setVarietyFilterSpy).toHaveBeenLastCalledWith(null);
   });
 
-  it('navigates directly when Open current version finds an active lifecycle and renders create CTA on 404', async () => {
+  it('navigates directly when Open current version finds an active lifecycle and gives read-only feedback on 404', async () => {
     const navSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     await fixture.whenStable();
 
@@ -254,8 +295,6 @@ describe('VarietyLifecycleList', () => {
     const createLink: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
       `a[href*="varietyId=${VARIETY_ID}"]`,
     );
-    expect(createLink).toBeTruthy();
-    expect(createLink?.getAttribute('href')).toContain('/orchard/variety-lifecycles/create');
-    expect(createLink?.getAttribute('href')).toContain(`varietyId=${VARIETY_ID}`);
+    expect(createLink).toBeNull();
   });
 });

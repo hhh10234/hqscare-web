@@ -3,9 +3,11 @@
 
 import { SeasonalStageDto } from '../models/seasonal-stage-dto';
 export interface LifecycleStageDto {
+  description?: (string | null);
   id?: string;
   seasonalStages?: Array<SeasonalStageDto>;
   stageName?: string;
   stageOrder?: number;
   technicalGuidance?: (string | null);
+  vietGapClauseRef?: (string | null);
 }

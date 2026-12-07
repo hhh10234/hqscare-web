@@ -3,7 +3,10 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Api } from '@api/api';
+import { CareTaskSummaryDto } from '@api/models/care-task-summary-dto';
+import { ScheduleCareTaskRequestDto } from '@api/models/schedule-care-task-request-dto';
 import { AuthService } from '@core/auth/auth.service';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
 import { CareTaskService } from './care-task.service';
 import { OrchardContextData, OrchardContextService } from './orchard-context.service';
@@ -13,6 +16,13 @@ describe('CareTaskService', () => {
   const orchardB = '22222222-2222-4222-8222-222222222222';
   const zoneId = '33333333-3333-4333-8333-333333333333';
   const taskId = '44444444-4444-4444-8444-444444444444';
+  const scheduleBody = {
+    rowVersion: 'AAAAAAAAAAE=',
+    executionDate: '2026-12-08',
+    targetScope: 'Zone',
+    targetZoneId: zoneId,
+    executionMethod: 'Personal',
+  } satisfies ScheduleCareTaskRequestDto;
 
   let service: CareTaskService;
   let httpTesting: HttpTestingController;
@@ -70,6 +80,71 @@ describe('CareTaskService', () => {
     httpTesting.verify();
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
+  });
+
+  it('gets names in timeline batches by pending task ID and stops when the visible rows are found', async () => {
+    const row: CareTaskSummaryDto = {
+      id: taskId,
+      status: 'PendingScheduling',
+      taskType: 'RoutineCare',
+      executionDate: null,
+      executionMethod: null,
+      targetDescription: null,
+      targetScope: null,
+      plannedResourceCount: 0,
+      rowVersion: 'v1',
+      isOverdue: false,
+      expectedDate: '2026-12-08',
+    };
+    const anotherTaskId = '55555555-5555-4555-8555-555555555555';
+    const pending = service.getPendingTaskNames(
+      [row, { ...row, id: anotherTaskId, expectedDate: '2026-12-01' }],
+      () => true,
+    );
+
+    const url = '/api/orchards/' + orchardA + '/care-schedule';
+    const firstPage = httpTesting.expectOne(
+      (req) => req.url === url && req.params.get('pageNumber') === '1',
+    );
+    expect(firstPage.request.params.get('status')).toBe('Planned');
+    expect(firstPage.request.params.get('fromDate')).toBe('2026-12-01');
+    expect(firstPage.request.params.get('toDate')).toBe('2026-12-08');
+    expect(firstPage.request.params.get('pageSize')).toBe('100');
+    firstPage.flush({
+      pagedTimeline: {
+        items: [
+          { id: anotherTaskId, careActionName: 'Unlinked' },
+          { pendingCareTaskId: taskId, careActionName: 'Watering' },
+        ],
+        metadata: { hasNextPage: true },
+      },
+    });
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+    const secondPage = httpTesting.expectOne(
+      (req) => req.url === url && req.params.get('pageNumber') === '2',
+    );
+    secondPage.flush({
+      pagedTimeline: {
+        items: [{ pendingCareTaskId: anotherTaskId, careActionName: 'Garden check' }],
+        metadata: { hasNextPage: true },
+      },
+    });
+    await expect(pending).resolves.toEqual(
+      new Map([
+        [taskId, 'Watering'],
+        [anotherTaskId, 'Garden check'],
+      ]),
+    );
+    httpTesting.expectNone((req) => req.url === url);
+
+    const stale = service.getPendingTaskNames([row], () => true);
+    const staleRequest = httpTesting.expectOne((req) => req.url === url);
+    mockOrchardId.set(orchardB);
+    staleRequest.flush({
+      pagedTimeline: { items: [{ pendingCareTaskId: taskId, careActionName: 'Old orchard' }] },
+    });
+    await expect(stale).resolves.toEqual(new Map());
   });
 
   it('initializes orchard context, zones, crop seasons, and scoped care task list', async () => {
@@ -233,6 +308,86 @@ describe('CareTaskService', () => {
     if (!plantResult.ok) {
       expect(plantResult.error.kind).toBe('discarded');
     }
+  });
+
+  it.each([false, true])(
+    'sends one same-ID PUT with exact resource semantics (explicit: %s)',
+    async (explicit) => {
+      const body = explicit ? { ...scheduleBody, plannedResources: [] } : scheduleBody;
+      const pending = service.schedule(taskId, body, []);
+      expect(service.saving()).toBe(true);
+      const req = httpTesting.expectOne({
+        method: 'PUT',
+        url: `/api/care-tasks/${taskId}/schedule`,
+      });
+      expect(req.request.context.get(FEATURE_FORM_ERRORS)).toBe(true);
+      expect(req.request.serializeBody()).toBe(JSON.stringify(body));
+      const saved = {
+        id: taskId,
+        status: 'Scheduled',
+        rowVersion: 'AAAAAAAAAAI=',
+        shortageWarnings: [{ inventoryItemId: zoneId, shortageQuantity: 7 }],
+      };
+      req.flush(saved);
+
+      await expect(pending).resolves.toEqual({ ok: true, value: saved });
+      expect(service.saving()).toBe(false);
+    },
+  );
+
+  it.each([
+    [400, 'Common.ValidationFailed', 'validation'],
+    [403, 'AccessDenied', 'forbidden'],
+    [404, API_ERROR_CODES.CareTask_NotFound, 'notFound'],
+    [409, API_ERROR_CODES.Common_ConcurrencyConflict, 'conflict'],
+    [409, API_ERROR_CODES.CareTask_InvalidStatusTransition, 'invalidTransition'],
+    [409, API_ERROR_CODES.CarePlanAdjustment_PhiEvidenceInsufficient, 'error'],
+    [409, API_ERROR_CODES.CarePlanAdjustment_PhiShorteningForbidden, 'error'],
+  ])('classifies a scheduling rejection (%s, %s)', async (status, errorCode, kind) => {
+    const pending = service.schedule(taskId, scheduleBody, []);
+    const req = httpTesting.expectOne({ method: 'PUT', url: `/api/care-tasks/${taskId}/schedule` });
+    req.flush(
+      {
+        status,
+        title: 'Backend detail is not user-facing',
+        errorCode,
+        validationErrors:
+          status === 400
+            ? [
+                {
+                  field: 'executionDate',
+                  code: API_ERROR_CODES.CareTask_PastExecutionDateNotAllowed,
+                },
+              ]
+            : [],
+      },
+      { status, statusText: 'Rejected' },
+    );
+    const result = await pending;
+    expect(result).toMatchObject({ ok: false, error: { kind, errorCode } });
+    if (errorCode === API_ERROR_CODES.CarePlanAdjustment_PhiEvidenceInsufficient) {
+      expect(result).toMatchObject({
+        error: { messageKey: 'PHI evidence is insufficient for this care plan adjustment.' },
+      });
+    }
+    if (errorCode === API_ERROR_CODES.CarePlanAdjustment_PhiShorteningForbidden) {
+      expect(result).toMatchObject({
+        error: { messageKey: 'PHI cannot be shortened by a care plan adjustment.' },
+      });
+    }
+  });
+
+  it('discards a schedule response after the orchard changes during the PUT', async () => {
+    const pending = service.schedule(taskId, scheduleBody, []);
+    const req = httpTesting.expectOne({ method: 'PUT', url: `/api/care-tasks/${taskId}/schedule` });
+    mockOrchardId.set(orchardB);
+    req.flush({
+      id: taskId,
+      status: 'Scheduled',
+      rowVersion: 'AAAAAAAAAAI=',
+      shortageWarnings: [],
+    });
+    await expect(pending).resolves.toMatchObject({ ok: false, error: { kind: 'discarded' } });
   });
 
   it('reports truncated plant search results when orchardMapSearch includes Plant in truncatedTypes', async () => {

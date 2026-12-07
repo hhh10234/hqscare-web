@@ -7,8 +7,8 @@ import { CareTaskType } from '../models/care-task-type';
 import { TaskLaborCostWorkerDto } from '../models/task-labor-cost-worker-dto';
 export interface TaskLaborCostDto {
   completedAt: (string | null);
-  executionDate: string;
-  executionMethod: CareTaskExecutionMethod;
+  executionDate: (string | null);
+  executionMethod: (null | CareTaskExecutionMethod);
   laborCostNote: (string | null);
   rowVersion: string;
   startedAt: (string | null);

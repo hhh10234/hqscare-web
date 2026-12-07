@@ -1,11 +1,21 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { FormGroupDirective } from '@angular/forms';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, convertToParamMap, ParamMap, provideRouter } from '@angular/router';
 import { CareTaskDetailDto } from '@api/models/care-task-detail-dto';
+import { CareTaskTargetScope } from '@api/models/care-task-target-scope';
+import { CreateCareTaskResponseDto } from '@api/models/create-care-task-response-dto';
 import { CropSeasonDetailDto } from '@api/models/crop-season-detail-dto';
+import { AuthService } from '@core/auth/auth.service';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
-import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
-import { BehaviorSubject } from 'rxjs';
+import {
+  MissingTranslationHandler,
+  provideTranslateService,
+  TranslateService,
+} from '@ngx-translate/core';
+import { formatLocalDate } from '@shared/utils/calendar-date.util';
+import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import {
   CareTaskOrchardState,
   CareTaskResult,
@@ -25,6 +35,9 @@ const SEASON_ID = '33333333-3333-4333-8333-333333333333';
 const STAGE_ID = '44444444-4444-4444-8444-444444444444';
 const EXP_ID = '55555555-5555-4555-8555-555555555555';
 const ITEM_ID = '66666666-6666-4666-8666-666666666666';
+const ORCHARD_ID = '00000000-0000-4000-8000-000000000001';
+const ROW_ID = '77777777-7777-4777-8777-777777777777';
+const PLANT_ID = '88888888-8888-4888-8888-888888888888';
 
 /**
  * Builds a complete `CareTaskDetailDto` fixture for detail workflow tests.
@@ -35,7 +48,7 @@ const ITEM_ID = '66666666-6666-4666-8666-666666666666';
 function makeDetail(overrides: Partial<CareTaskDetailDto> = {}): CareTaskDetailDto {
   return {
     id: TASK_ID,
-    memberOrchardId: '00000000-0000-4000-8000-000000000001',
+    memberOrchardId: ORCHARD_ID,
     taskType: 'RoutineCare',
     status: 'Scheduled',
     targetScope: 'Zone',
@@ -72,6 +85,26 @@ function makeDetail(overrides: Partial<CareTaskDetailDto> = {}): CareTaskDetailD
 }
 
 /**
+ * Builds a pending care task with distinct expected date and due date.
+ *
+ * @param canSchedule - Permission returned by the backend.
+ * @returns {CareTaskDetailDto} Pending care task.
+ */
+function makePending(canSchedule = true): CareTaskDetailDto {
+  return makeDetail({
+    status: 'PendingScheduling',
+    canSchedule,
+    executionDate: null,
+    executionMethod: null,
+    targetScope: null,
+    targetZoneId: null,
+    expectedDate: '2026-12-01',
+    dueWindowEnd: '2026-12-06',
+    resources: [],
+  });
+}
+
+/**
  * Returns a local `Date` strictly in the future relative to Vietnam timezone (`UTC+7`).
  *
  * @returns {Date} Future local Date instance.
@@ -90,6 +123,8 @@ describe('CareTaskDetail', () => {
   let zones: ReturnType<typeof signal<LookupCollectionState<ZoneLookupOption>>>;
   let allCropSeasons: ReturnType<typeof signal<LookupCollectionState<CropSeasonLookupOption>>>;
   let inventoryItems: ReturnType<typeof signal<LookupCollectionState<InventoryItemLookupOption>>>;
+  let orchardId: ReturnType<typeof signal<string>>;
+  let currentRole: ReturnType<typeof signal<string>>;
 
   let ensureOrchardReadySpy: ReturnType<typeof vi.fn>;
   let getByIdSpy: ReturnType<typeof vi.fn>;
@@ -98,6 +133,9 @@ describe('CareTaskDetail', () => {
   let updateNotesSpy: ReturnType<typeof vi.fn>;
   let rescheduleSpy: ReturnType<typeof vi.fn>;
   let cancelSpy: ReturnType<typeof vi.fn>;
+  let scheduleSpy: ReturnType<typeof vi.fn>;
+  let loadRowsSpy: ReturnType<typeof vi.fn>;
+  let searchPlantsSpy: ReturnType<typeof vi.fn>;
 
   /**
    * Configures TestBed and mounts `CareTaskDetail` with initial route `:id`.
@@ -114,6 +152,8 @@ describe('CareTaskDetail', () => {
     orchardState = signal<CareTaskOrchardState>('ready');
     saving = signal(false);
     uploadingPhotos = signal(false);
+    orchardId = signal(ORCHARD_ID);
+    currentRole = signal('OrchardOwner');
     zones = signal<LookupCollectionState<ZoneLookupOption>>({
       options: [{ id: ZONE_ID, name: 'Zone Alpha', label: 'Zone Alpha' }],
       loading: false,
@@ -211,6 +251,18 @@ describe('CareTaskDetail', () => {
         rowVersion: 'rv-2',
       },
     });
+    scheduleSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      value: { id: TASK_ID, status: 'Scheduled', rowVersion: 'rv-2', shortageWarnings: [] },
+    } satisfies CareTaskResult<CreateCareTaskResponseDto>);
+    loadRowsSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      value: { options: [{ id: ROW_ID, label: 'Row 1' }], truncated: false },
+    });
+    searchPlantsSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      value: { options: [{ id: PLANT_ID, label: 'Plant 1', zoneId: ZONE_ID }], truncated: false },
+    });
 
     await TestBed.configureTestingModule({
       imports: [CareTaskDetail],
@@ -229,8 +281,17 @@ describe('CareTaskDetail', () => {
           },
         },
         {
+          provide: AuthService,
+          useValue: {
+            currentRole,
+            sessionState: signal('authenticated'),
+            sessionEpoch: signal(1),
+          },
+        },
+        {
           provide: CareTaskService,
           useValue: {
+            orchardId,
             orchardState,
             saving,
             uploadingPhotos,
@@ -248,6 +309,9 @@ describe('CareTaskDetail', () => {
             updateNotes: updateNotesSpy,
             reschedule: rescheduleSpy,
             cancel: cancelSpy,
+            schedule: scheduleSpy,
+            loadPlantingRows: loadRowsSpy,
+            searchActivePlants: searchPlantsSpy,
             startTask: vi.fn().mockResolvedValue({
               ok: true,
               value: { id: TASK_ID, status: 'InProgress', rowVersion: 'rv-2' },
@@ -378,6 +442,344 @@ describe('CareTaskDetail', () => {
     await fixture.whenStable();
     fixture.detectChanges();
   }
+
+  it('localizes the stage status and recurrence without translating a custom action name', async () => {
+    await mountDetail();
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', {
+      Active: 'Đang thực hiện',
+      'One-time': 'Một lần',
+      'Foliar spray': 'Unwanted name translation',
+      '{{name}} ({{status}})': '{{name}} ({{status}})',
+      '{{name}} ({{details}})': '{{name}} ({{details}})',
+    });
+    await firstValueFrom(translate.use('vi'));
+    await fixture.whenStable();
+
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.textContent).toContain('1. Flowering (Đang thực hiện)');
+    expect(host.textContent).toContain('Foliar spray (01/12/2026 · Một lần)');
+    expect(host.textContent).not.toContain('Unwanted name translation');
+  });
+
+  /**
+   * Gets the form directive from the mounted schedule editor.
+   *
+   * @returns {FormGroupDirective} Schedule form directive.
+   */
+  function scheduleForm(): FormGroupDirective {
+    return fixture.debugElement
+      .query(By.css('app-care-task-schedule-panel form'))
+      .injector.get(FormGroupDirective);
+  }
+
+  /**
+   * Fills the editable fields for a valid schedule.
+   *
+   * @param scope - Target scope under test.
+   * @param date - Date selected by the owner.
+   * @returns {void}
+   */
+  function fillSchedule(scope: CareTaskTargetScope, date: Date): void {
+    const form = scheduleForm().form;
+    form.get('executionDate')?.setValue(date);
+    form.get('executionMethod')?.setValue(scope === 'Row' ? 'Worker' : 'Personal');
+    form.get('targetScope')?.setValue(scope);
+    form.get('targetZoneId')?.setValue(ZONE_ID);
+    if (scope === 'Row') form.get('targetRowId')?.setValue(ROW_ID);
+    if (scope === 'Plant') form.get('targetPlantId')?.setValue(PLANT_ID);
+    if (scope === 'SpecificPlants') form.get('specificPlantIds')?.setValue([PLANT_ID]);
+  }
+
+  /**
+   * Dispatches a submit event through the mounted Angular form.
+   *
+   * @returns {void}
+   */
+  function submitSchedule(): void {
+    const el: HTMLElement = fixture.debugElement.query(
+      By.css('app-care-task-schedule-panel form'),
+    ).nativeElement;
+    el.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  }
+
+  it('shows empty scheduling fields only for a permitted owner and keeps the lifecycle hidden', async () => {
+    await mountDetail(TASK_ID, makePending());
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.textContent).toContain('Expected date');
+    expect(host.textContent).toContain('Due date');
+    expect(host.querySelector('app-care-task-execution-panel')).toBeNull();
+    expect(host.querySelector('app-care-task-verification-panel')).toBeNull();
+    expect(host.querySelector('app-care-task-worker-invitation-panel')).toBeNull();
+    expect(scheduleForm().form.value).toEqual(
+      expect.objectContaining({
+        executionDate: null,
+        targetScope: null,
+        executionMethod: null,
+      }),
+    );
+    submitSchedule();
+    fixture.detectChanges();
+    expect(scheduleSpy).not.toHaveBeenCalled();
+    expect(host.querySelector('#care-task-schedule-date-error')?.textContent).toContain(
+      'Please select an execution date.',
+    );
+
+    currentRole.set('CooperativeRepresentative');
+    fixture.detectChanges();
+    expect(host.querySelector('app-care-task-schedule-panel')).toBeNull();
+
+    currentRole.set('OrchardOwner');
+    fixture.componentInstance.detail.set(makePending(false));
+    fixture.detectChanges();
+    expect(host.querySelector('app-care-task-schedule-panel')).toBeNull();
+  });
+
+  /**
+   * Enters text through the DatePicker's native input and Angular value accessor.
+   *
+   * @param input - DatePicker input.
+   * @param value - Date text to enter, or an empty value to clear it.
+   */
+  function enterScheduleDate(input: HTMLInputElement, value: string): void {
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', { key: value ? '0' : 'Backspace', bubbles: true }),
+    );
+    input.value = value;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  it('shows a required scheduling date error when a date is cleared before blur', async () => {
+    await mountDetail(TASK_ID, makePending());
+    const host: HTMLElement = fixture.nativeElement;
+    const input = host.querySelector<HTMLInputElement>('#care-task-schedule-date');
+    if (!input) throw new Error('Expected the arrangement date input to be rendered.');
+
+    const dateControl = scheduleForm().form.get('executionDate');
+    const errorId = 'care-task-schedule-date-error';
+    const validDate = futureDate().toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    });
+
+    expect(dateControl?.hasError('required')).toBe(true);
+    expect(dateControl?.pristine).toBe(true);
+    expect(dateControl?.untouched).toBe(true);
+    expect(host.querySelector('#care-task-schedule-date-error')).toBeNull();
+    expect(input.getAttribute('aria-describedby')).toBeNull();
+    expect(input.classList.contains('p-invalid')).toBe(false);
+
+    input.focus();
+    enterScheduleDate(input, validDate);
+    await fixture.whenStable();
+    expect(dateControl?.valid).toBe(true);
+
+    enterScheduleDate(input, '');
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(input);
+    expect(dateControl?.dirty).toBe(true);
+    expect(dateControl?.untouched).toBe(true);
+    expect(dateControl?.hasError('required')).toBe(true);
+    expect(host.querySelector('p-message#care-task-schedule-date-error')?.textContent?.trim()).toBe(
+      'Please select an execution date.',
+    );
+    expect(input.classList.contains('p-invalid')).toBe(true);
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe(errorId);
+
+    enterScheduleDate(input, validDate);
+    await fixture.whenStable();
+    expect(dateControl?.valid).toBe(true);
+    expect(host.querySelector('#care-task-schedule-date-error')).toBeNull();
+    expect(input.classList.contains('p-invalid')).toBe(false);
+    expect(input.getAttribute('aria-invalid')).toBe('false');
+    expect(input.getAttribute('aria-describedby')).toBeNull();
+    expect(scheduleSpy).not.toHaveBeenCalled();
+  });
+
+  it.each<{
+    scope: CareTaskTargetScope;
+    ids: Readonly<Record<string, string | string[]>>;
+  }>([
+    { scope: 'Zone', ids: { targetZoneId: ZONE_ID } },
+    { scope: 'Row', ids: { targetRowId: ROW_ID } },
+    { scope: 'Plant', ids: { targetPlantId: PLANT_ID } },
+    { scope: 'SpecificPlants', ids: { targetZoneId: ZONE_ID, specificPlantIds: [PLANT_ID] } },
+  ])(
+    'sends only the applicable IDs for $scope and refreshes the same task',
+    async ({ scope, ids }) => {
+      await mountDetail(TASK_ID, makePending());
+      const date = futureDate();
+      fillSchedule(scope, date);
+      const form = scheduleForm().form;
+      const explicitEmpty = scope === 'SpecificPlants';
+      form.get('customizeResources')?.setValue(explicitEmpty);
+      getByIdSpy.mockResolvedValueOnce({
+        ok: true,
+        value: makeDetail({
+          rowVersion: 'rv-2',
+          targetScope: scope,
+          executionMethod: scope === 'Row' ? 'Worker' : 'Personal',
+        }),
+      });
+
+      submitSchedule();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(scheduleSpy).toHaveBeenCalledExactlyOnceWith(
+        TASK_ID,
+        {
+          rowVersion: 'rv-1',
+          executionDate: formatLocalDate(date),
+          executionMethod: scope === 'Row' ? 'Worker' : 'Personal',
+          targetScope: scope,
+          workInstructions: undefined,
+          notes: undefined,
+          ...ids,
+          ...(explicitEmpty ? { plannedResources: [] } : {}),
+        },
+        [],
+        expect.any(Function),
+      );
+      if (scope === 'Row')
+        expect(loadRowsSpy).toHaveBeenCalledWith(ZONE_ID, expect.any(Function), 1);
+      if (scope === 'Plant' || scope === 'SpecificPlants') {
+        expect(searchPlantsSpy).toHaveBeenCalledWith(
+          { zoneId: ZONE_ID, searchTerm: '' },
+          expect.any(Function),
+        );
+      }
+      expect(getByIdSpy).toHaveBeenLastCalledWith(TASK_ID, expect.any(Function));
+      expect(fixture.componentInstance.detail()?.rowVersion).toBe('rv-2');
+      expect(fixture.componentInstance.detail()?.status).toBe('Scheduled');
+      expect(fixture.debugElement.query(By.css('app-care-task-schedule-panel'))).toBeNull();
+    },
+  );
+
+  it('keeps the draft after stale token and requires the owner to reload and submit again', async () => {
+    await mountDetail(TASK_ID, makePending());
+    fillSchedule('Zone', futureDate());
+    scheduleForm().form.get('notes')?.setValue('Keep this draft');
+    scheduleSpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'conflict',
+        messageKey: 'Conflict',
+        fieldErrors: {},
+        resourceErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    } satisfies CareTaskResult<CreateCareTaskResponseDto>);
+    getByIdSpy
+      .mockResolvedValueOnce({ ok: true, value: { ...makePending(), rowVersion: 'rv-fresh' } })
+      .mockResolvedValueOnce({ ok: true, value: makeDetail({ rowVersion: 'rv-2' }) });
+
+    submitSchedule();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    submitSchedule();
+    expect(scheduleSpy).toHaveBeenCalledTimes(1);
+
+    const host: HTMLElement = fixture.nativeElement;
+    const reload = Array.from(host.querySelectorAll('app-care-task-schedule-panel button')).find(
+      (button) => button.textContent?.includes('Reload latest'),
+    );
+    expect(reload).toBeInstanceOf(HTMLButtonElement);
+    if (!(reload instanceof HTMLButtonElement)) return;
+    reload.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(scheduleForm().form.get('notes')?.value).toBe('Keep this draft');
+    expect(scheduleSpy).toHaveBeenCalledTimes(1);
+
+    submitSchedule();
+    await fixture.whenStable();
+    expect(scheduleSpy).toHaveBeenLastCalledWith(
+      TASK_ID,
+      expect.objectContaining({
+        rowVersion: 'rv-fresh',
+        notes: 'Keep this draft',
+      }),
+      [],
+      expect.any(Function),
+    );
+  });
+
+  it('preserves shortage warnings after refreshing the arranged task', async () => {
+    await mountDetail(TASK_ID, makePending());
+    fillSchedule('Zone', futureDate());
+    const shortageWarnings = [{ inventoryItemId: ITEM_ID, shortageQuantity: 2 }];
+    scheduleSpy.mockResolvedValueOnce({
+      ok: true,
+      value: { id: TASK_ID, status: 'Scheduled', rowVersion: 'rv-2', shortageWarnings },
+    } satisfies CareTaskResult<CreateCareTaskResponseDto>);
+    getByIdSpy.mockResolvedValueOnce({
+      ok: true,
+      value: makeDetail({ status: 'Scheduled', rowVersion: 'rv-2', resources: [] }),
+    });
+
+    submitSchedule();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.shortageWarnings()).toEqual(shortageWarnings);
+    expect(fixture.nativeElement.textContent).toContain('Inventory shortage warning');
+    expect(fixture.nativeElement.textContent).toContain('Care task scheduled.');
+  });
+
+  it('requires a reload if the server returns a successful response for another ID', async () => {
+    await mountDetail(TASK_ID, makePending());
+    fillSchedule('Zone', futureDate());
+    scheduleSpy.mockResolvedValueOnce({
+      ok: true,
+      value: { id: ROW_ID, status: 'Scheduled', rowVersion: 'rv-2' },
+    } satisfies CareTaskResult<CreateCareTaskResponseDto>);
+
+    submitSchedule();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.detail()?.status).toBe('PendingScheduling');
+    expect(fixture.componentInstance.actionBannerSuccessKey()).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain("Couldn't confirm the schedule status.");
+    submitSchedule();
+    expect(scheduleSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores duplicate submit and an in-flight success after the active orchard changes', async () => {
+    await mountDetail(TASK_ID, makePending());
+    fillSchedule('Zone', futureDate());
+    /**
+     * Holds a no-op until the test captures the pending schedule response resolver.
+     * @param value - Schedule result supplied when the test settles the response.
+     */
+    let resolveSchedule: (value: CareTaskResult<CreateCareTaskResponseDto>) => void = () =>
+      undefined;
+    const response = new Promise<CareTaskResult<CreateCareTaskResponseDto>>((resolve) => {
+      resolveSchedule = resolve;
+    });
+    scheduleSpy.mockReturnValueOnce(response);
+    submitSchedule();
+    submitSchedule();
+    expect(scheduleSpy).toHaveBeenCalledTimes(1);
+    orchardId.set(ZONE_ID);
+
+    resolveSchedule({
+      ok: true,
+      value: {
+        id: TASK_ID,
+        status: 'Scheduled',
+        rowVersion: 'unexpected-success',
+        shortageWarnings: [{ inventoryItemId: ITEM_ID, shortageQuantity: 2 }],
+      },
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.actionBannerSuccessKey()).toBeNull();
+    expect(fixture.componentInstance.shortageWarnings()).toEqual([]);
+    expect(fixture.componentInstance.detail()).toBeNull();
+  });
 
   it('rejects malformed :id without invoking getById and renders invalidId state', async () => {
     await mountDetail('invalid-task-id');

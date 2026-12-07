@@ -536,7 +536,7 @@ export class CropSeasonService {
     try {
       const value = await this.api.invoke(
         varietyLifecyclesGetCurrentByVariety,
-        { varietyId },
+        { varietyId, orchardId },
         buildFeatureHttpContext(owns),
       );
       if (

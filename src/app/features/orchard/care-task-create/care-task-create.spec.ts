@@ -238,6 +238,7 @@ describe('CareTaskCreate', () => {
           provide: CareTaskService,
           useValue: {
             orchardState,
+            orchardId: signal(SAMPLE_SEASON_DETAIL.memberOrchardId),
             saving,
             activeCropSeasons,
             zones,
@@ -419,6 +420,76 @@ describe('CareTaskCreate', () => {
     expect(comp.form.controls.cropSeasonStageId.value).toBe(STAGE_1_ID);
     expect(comp.form.controls.expectedCareId.value).toBe(EXP_1_ID);
     expect(comp.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('offers the existing task from an older direct create link and disables duplicate creation', async () => {
+    await mountCreate({
+      cropSeasonId: SEASON_ID,
+      cropSeasonStageId: STAGE_1_ID,
+      expectedCareId: EXP_1_ID,
+    });
+    const component = fixture.componentInstance;
+    component.selectedSeasonDetail.set({
+      ...SAMPLE_SEASON_DETAIL,
+      stages: [
+        {
+          stageId: STAGE_1_ID,
+          expectedCares: [{ expectedCareId: EXP_1_ID, pendingCareTaskId: CREATED_TASK_ID }],
+        },
+      ],
+    });
+    component.form.controls.targetZoneId.setValue(ZONE_ID);
+    component.form.controls.executionDate.setValue(futureExecutionDate());
+    await fixture.whenStable();
+
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.querySelector(`a[href="/orchard/care-tasks/${CREATED_TASK_ID}"]`)).not.toBeNull();
+    expect(host.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
+    await component.onSubmit();
+    expect(createRoutineSpy).not.toHaveBeenCalled();
+  });
+
+  it('refreshes the existing task after a stale create receives the duplicate conflict', async () => {
+    await mountCreate({
+      cropSeasonId: SEASON_ID,
+      cropSeasonStageId: STAGE_1_ID,
+      expectedCareId: EXP_1_ID,
+    });
+    const component = fixture.componentInstance;
+    component.form.controls.targetZoneId.setValue(ZONE_ID);
+    component.form.controls.executionDate.setValue(futureExecutionDate());
+    createRoutineSpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'conflict',
+        errorCode: 'CareTask.ExpectedCareTaskAlreadyExists',
+        messageKey: 'A care task already exists for this occurrence.',
+        fieldErrors: {},
+        resourceErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    });
+    getCropSeasonByIdSpy.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        ...SAMPLE_SEASON_DETAIL,
+        stages: [
+          {
+            stageId: STAGE_1_ID,
+            expectedCares: [{ expectedCareId: EXP_1_ID, pendingCareTaskId: CREATED_TASK_ID }],
+          },
+        ],
+      } satisfies CropSeasonDetailDto,
+    });
+
+    await component.onSubmit();
+    await fixture.whenStable();
+
+    const host: HTMLElement = fixture.nativeElement;
+    expect(createRoutineSpy).toHaveBeenCalledTimes(1);
+    expect(getCropSeasonByIdSpy).toHaveBeenCalledTimes(2);
+    expect(host.querySelector(`a[href="/orchard/care-tasks/${CREATED_TASK_ID}"]`)).not.toBeNull();
   });
 
   it('updates targetZoneId and cascades loadPlantingRows when selecting a zone via map picker', async () => {

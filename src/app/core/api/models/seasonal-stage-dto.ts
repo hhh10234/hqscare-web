@@ -4,7 +4,11 @@
 import { CareActionDto } from '../models/care-action-dto';
 export interface SeasonalStageDto {
   careActions?: Array<CareActionDto>;
+  description?: (string | null);
+  expectedDurationDays?: (number | null);
   id?: string;
   stageName?: string;
   stageOrder?: number;
+  transitionCriteria?: (string | null);
+  vietGapClauseRef?: (string | null);
 }

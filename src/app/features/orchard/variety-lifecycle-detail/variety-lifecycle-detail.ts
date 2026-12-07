@@ -1,13 +1,21 @@
+import { InputProductDto } from '@api/models/input-product-dto';
+import { MemberOrchardDetailDto } from '@api/models/member-orchard-detail-dto';
 import { DatePipe } from '@angular/common';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  effect,
+  ElementRef,
   inject,
+  Injector,
   signal,
+  untracked,
+  viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   FormControl,
@@ -21,6 +29,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { VarietyLifecycleDetailDto } from '@api/models/variety-lifecycle-detail-dto';
 import { VarietyLifecycleVersionDto } from '@api/models/variety-lifecycle-version-dto';
 import { AuthService } from '@core/auth/auth.service';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { isRecordId } from '@core/routing/utils/route-url.util';
@@ -31,17 +40,20 @@ import { MessageService } from 'primeng/api';
 import { Button, ButtonDirective } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
+import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
+import { MultiSelect } from 'primeng/multiselect';
+import { Select } from 'primeng/select';
 import { Skeleton } from 'primeng/skeleton';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
+import { map } from 'rxjs';
 import {
   VARIETY_LIFECYCLE_DATE_BOUNDS,
   VARIETY_LIFECYCLE_LIMITS,
   VARIETY_LIFECYCLE_SKELETON_ROWS,
 } from '../constants/variety-lifecycle.constants';
 import {
-  InventoryItemLookupOption,
   NodeErrorMap,
   VarietyLifecycleDetailViewState,
   VarietyLifecycleFailure,
@@ -53,10 +65,13 @@ import {
   extractLifecycleDraftAndSnapshot,
   formatCalendarDateDisplay,
   isEffectiveDateOnOrAfter,
-  mergeInventoryItemOptions,
   parseCalendarDateInput,
   toUpdateVarietyLifecycleRequest,
   validateLifecycleStagePresence,
+  createProtocolMetadataForm,
+  protocolMetadataPayload,
+  hasProhibitedProtocolProduct,
+  VIETGAP_STANDARD_CODE,
 } from '../utils/variety-lifecycle.util';
 import { VarietyLifecycleTreeEditor } from '../variety-lifecycle-tree-editor/variety-lifecycle-tree-editor';
 import { VarietyLifecycleTreeView } from '../variety-lifecycle-tree-view/variety-lifecycle-tree-view';
@@ -77,7 +92,10 @@ import { VarietyLifecycleTreeView } from '../variety-lifecycle-tree-view/variety
     ButtonDirective,
     DatePicker,
     Dialog,
+    InputText,
     Message,
+    MultiSelect,
+    Select,
     Skeleton,
     Tag,
     Textarea,
@@ -97,10 +115,15 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly updateForm = viewChild<ElementRef<HTMLFormElement>>('updateForm');
+  private readonly editHeading = viewChild<ElementRef<HTMLHeadingElement>>('editHeading');
+  private readonly updateFailure = viewChild<ElementRef<HTMLElement>>('updateFailure');
 
   private readonly initialEpoch = this.authService.sessionEpoch();
   private destroyed = false;
   private loadGeneration = 0;
+  private loadedOrchardId: string | null = null;
   private uidSequence = 0;
   private discardResolve: ((accept: boolean) => void) | null = null;
 
@@ -108,6 +131,16 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   protected readonly nextUid = (): string => `vl-edit-${++this.uidSequence}`;
 
   protected readonly registry = ROUTES_REGISTRY;
+  protected readonly isCooperative = computed(
+    () => this.authService.currentRole() === 'CooperativeRepresentative',
+  );
+  protected readonly listRoute = computed(() =>
+    this.isCooperative()
+      ? this.registry.cooperativeVarietyLifecycles.router
+      : this.registry.orchardVarietyLifecycles.router,
+  );
+  protected readonly adoptionBusy = signal(false);
+  protected readonly adoptionError = signal<string | null>(null);
   protected readonly limits = VARIETY_LIFECYCLE_LIMITS;
   protected readonly dateBounds = VARIETY_LIFECYCLE_DATE_BOUNDS;
   protected readonly skeletonRows = VARIETY_LIFECYCLE_SKELETON_ROWS;
@@ -120,15 +153,22 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   protected readonly loadFailure = signal<VarietyLifecycleFailure | null>(null);
 
   protected readonly editMode = signal(false);
+  protected readonly showVersionsInEdit = signal(false);
   protected readonly submitted = signal(false);
+  protected readonly blockedUpdate = signal(false);
+  protected readonly draftSaved = signal(false);
   protected readonly saving = signal(false);
   protected readonly discardVisible = signal(false);
   protected readonly failure = signal<VarietyLifecycleFailure | null>(null);
   protected readonly treeStructureError = signal<string | null>(null);
   protected readonly conflictDismissed = signal(false);
 
-  /** Authoritative flag controlling whether any edit or update operation is allowed. */
+  /** Identifies the published version currently in effect. */
   protected readonly isCurrentVersion = computed<boolean>(() => this.detail()?.isCurrent === true);
+  protected readonly isDraft = computed(() => this.detail()?.status === 'Draft');
+  protected readonly canEditVersion = computed(
+    () => this.isCooperative() && (this.isDraft() || this.isCurrentVersion()),
+  );
 
   /** UUID of the active current version from version history (used for shortcut navigation). */
   protected readonly currentVersionId = computed<string | null>(() => {
@@ -139,15 +179,16 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
     return match?.id ?? null;
   });
 
+  protected hasValidCreatedAt(value: string | null | undefined): boolean {
+    return typeof value === 'string' && value.trim().length > 0 && !value.startsWith('0001-01-01');
+  }
+
   /** Earliest selectable effective Date enforced on update to prevent preceding current version. */
   protected readonly minEffectiveDate = computed<Date>(() => {
-    return parseLocalDate(this.detail()?.effectiveDate) ?? this.dateBounds.min;
+    return this.isCurrentVersion()
+      ? (parseLocalDate(this.detail()?.effectiveDate) ?? this.dateBounds.min)
+      : this.dateBounds.min;
   });
-
-  /** Inventory lookup options merged with any retired items already assigned on this template. */
-  protected readonly mergedInventoryOptions = computed<readonly InventoryItemLookupOption[]>(() =>
-    mergeInventoryItemOptions(this.service.inventoryItems().options, this.detail()?.stages),
-  );
 
   /** Banner error message lines derived from submit/concurrency failures. */
   protected readonly bannerErrors = computed<readonly string[]>(() => {
@@ -176,7 +217,7 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
     control: AbstractControl,
   ): ValidationErrors | null => {
     const value: unknown = control.value;
-    if (!(value instanceof Date)) {
+    if (!this.isCurrentVersion() || !(value instanceof Date)) {
       return null;
     }
     return isEffectiveDateOnOrAfter(value, this.detail()?.effectiveDate)
@@ -186,13 +227,26 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
 
   protected stages = buildGrowthStagesFormArray(this.fb, [], this.nextUid);
 
+  protected readonly standardCode = VIETGAP_STANDARD_CODE;
+  protected readonly products = signal<readonly InputProductDto[]>([]);
+  protected readonly scopeOrchards = signal<MemberOrchardDetailDto[]>([]);
+  protected readonly lookupFailed = signal(false);
+  protected readonly lookupsLoading = signal(false);
+
   protected readonly editForm = this.fb.group({
+    metadata: createProtocolMetadataForm(this.fb),
     effectiveDate: new FormControl<Date | null>(null, {
       validators: [Validators.required, this.effectiveDateOnOrAfterValidator],
     }),
     reason: this.fb.control('', [Validators.maxLength(VARIETY_LIFECYCLE_LIMITS.reasonMaxLength)]),
     stages: this.stages,
   });
+
+  // Observe the parent form so metadata changes still notify the view after enterEdit replaces it.
+  protected readonly editMetadata = toSignal(
+    this.editForm.valueChanges.pipe(map(({ metadata }) => metadata)),
+    { initialValue: this.editForm.value.metadata },
+  );
 
   constructor() {
     /**
@@ -216,16 +270,39 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     });
 
+    effect(() => {
+      const orchardId = this.service.orchardId?.() ?? null;
+      if (
+        this.isCooperative() ||
+        this.loadedOrchardId === null ||
+        orchardId === this.loadedOrchardId
+      )
+        return;
+      untracked(() => {
+        this.loadedOrchardId = null;
+        ++this.loadGeneration;
+        this.detail.set(null);
+        this.versions.set([]);
+        this.adoptionBusy.set(false);
+        this.adoptionError.set(null);
+        void this.loadVersionData(this.routeId());
+      });
+    });
+
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const nextId = params.get('id') ?? '';
       ++this.loadGeneration;
       this.routeId.set(nextId);
       this.editMode.set(false);
       this.submitted.set(false);
+      this.blockedUpdate.set(false);
+      this.draftSaved.set(false);
       this.failure.set(null);
       this.treeStructureError.set(null);
       this.conflictDismissed.set(false);
       this.loadFailure.set(null);
+      this.adoptionBusy.set(false);
+      this.adoptionError.set(null);
       this.detail.set(null);
       this.versions.set([]);
       this.resetEditFormClean();
@@ -243,7 +320,7 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
       !this.destroyed &&
       this.authService.sessionState() === 'authenticated' &&
       this.authService.sessionEpoch() === this.initialEpoch &&
-      this.authService.currentRole() === 'OrchardOwner'
+      (this.authService.currentRole() === 'OrchardOwner' || this.isCooperative())
     );
   }
 
@@ -301,7 +378,7 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
       return;
     }
 
-    if (!orchardId) {
+    if (!orchardId && !this.isCooperative()) {
       this.viewState.set('error');
       this.loadFailure.set({
         kind: this.service.orchardState() === 'noOrchard' ? 'orchardNotFound' : 'error',
@@ -317,12 +394,18 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
       return;
     }
 
+    this.loadedOrchardId = orchardId;
+    /** @returns {boolean} Whether the record context is unchanged while reading the selected version. */
+    const ownsOrchard = (): boolean =>
+      ownsLoad() &&
+      (this.isCooperative() || (this.service.orchardId?.() ?? orchardId) === orchardId);
+
     const [detailResult, versionsResult] = await Promise.all([
-      this.service.getById(id, ownsLoad),
-      this.service.getVersions(id, ownsLoad),
+      this.service.getById(id, ownsOrchard),
+      this.service.getVersions(id, ownsOrchard),
     ]);
 
-    if (!ownsLoad()) {
+    if (!ownsOrchard()) {
       return;
     }
 
@@ -348,13 +431,53 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
       this.versions.set([]);
     }
 
-    if (detailResult.value.isCurrent !== true) {
+    if (!this.canEditVersion()) {
       this.editMode.set(false);
       this.resetEditFormClean();
     }
 
     this.viewState.set('ready');
-    void this.service.ensureInventoryItems();
+  }
+
+  /**
+   * Confirms adoption for the loaded version and the current owner orchard.
+   * @returns {Promise<void>} Completes after the acknowledgment or its error is visible.
+   */
+  protected async acknowledgeAdoption(): Promise<void> {
+    const detail = this.detail();
+    const id = this.routeId();
+    const orchardId = this.service.orchardId();
+    if (
+      this.isCooperative() ||
+      !this.owns() ||
+      !isRecordId(id) ||
+      !orchardId ||
+      this.adoptionBusy() ||
+      this.viewState() !== 'ready' ||
+      detail?.currentOrchardAdoptionStatus !== 'PendingAcknowledgment'
+    )
+      return;
+    const generation = this.loadGeneration;
+    /** @returns {boolean} Whether this action still owns the same owner, orchard and version. */
+    const owns = (): boolean =>
+      this.owns() &&
+      this.loadGeneration === generation &&
+      this.service.orchardId() === orchardId &&
+      this.routeId() === id;
+    this.adoptionBusy.set(true);
+    this.adoptionError.set(null);
+    try {
+      const result = await this.service.acknowledgeAdoption(id, owns);
+      if (!owns()) return;
+      if (result.ok) {
+        this.detail.set({ ...detail, currentOrchardAdoptionStatus: result.value.adoptionStatus });
+        await this.loadVersionData(id);
+      } else if (result.error.kind !== 'discarded') {
+        this.adoptionError.set(result.error.messageKey);
+      }
+    } finally {
+      if (owns()) this.adoptionBusy.set(false);
+    }
   }
 
   /**
@@ -377,24 +500,24 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
     if (!versionId || !isRecordId(versionId)) {
       return null;
     }
-    return this.registry.orchardVarietyLifecycleDetail.router.replace(
-      ':id',
-      encodeURIComponent(versionId),
-    );
+    const route = this.isCooperative()
+      ? this.registry.cooperativeVarietyLifecycleDetail
+      : this.registry.orchardVarietyLifecycleDetail;
+    return route.router.replace(':id', encodeURIComponent(versionId));
   }
 
   /**
-   * Transitions the view into edit mode ONLY when viewing the current active version (`isCurrent === true`).
-   * Strictly rejects attempts on historical versions.
+   * Opens the editor for the selected draft or the current published version.
    *
    * @returns {void}
    */
   protected enterEdit(): void {
     const current = this.detail();
-    if (!this.owns() || !current || !this.isCurrentVersion() || this.viewState() !== 'ready') {
+    if (!this.owns() || !current || !this.canEditVersion() || this.viewState() !== 'ready') {
       return;
     }
 
+    this.editForm.setControl('metadata', createProtocolMetadataForm(this.fb, current));
     const drafts = detailStagesToDrafts(current.stages, this.nextUid);
     this.stages = buildGrowthStagesFormArray(this.fb, drafts, this.nextUid);
     this.editForm.setControl('stages', this.stages);
@@ -411,9 +534,45 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
     this.failure.set(null);
     this.treeStructureError.set(null);
     this.conflictDismissed.set(false);
+    this.blockedUpdate.set(false);
+    this.draftSaved.set(false);
+    this.showVersionsInEdit.set(false);
     this.editMode.set(true);
+    afterNextRender(
+      {
+        write: () => {
+          const heading = this.editHeading()?.nativeElement;
+          heading?.scrollIntoView?.({ block: 'start' });
+          heading?.focus({ preventScroll: true });
+        },
+      },
+      { injector: this.injector },
+    );
+    void this.loadProtocolLookups();
+  }
 
-    void this.service.ensureInventoryItems();
+  /**
+   * Opens draft editing directly in publish mode so technical approval fields are visible.
+   *
+   * @returns {void}
+   */
+  protected enterPublishDraft(): void {
+    this.enterEdit();
+    if (!this.editMode()) {
+      return;
+    }
+    const metadata = this.editForm.controls.metadata;
+    metadata.controls.publishImmediately.setValue(true);
+    metadata.updateValueAndValidity();
+  }
+
+  /**
+   * Toggles the version switcher panel while editing in full-width mode.
+   *
+   * @returns {void}
+   */
+  protected toggleVersionsInEdit(): void {
+    this.showVersionsInEdit.update((open) => !open);
   }
 
   /**
@@ -426,20 +585,12 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
       return;
     }
     this.editMode.set(false);
+    this.showVersionsInEdit.set(false);
     this.submitted.set(false);
     this.failure.set(null);
     this.treeStructureError.set(null);
     this.conflictDismissed.set(false);
     this.resetEditFormClean();
-  }
-
-  /**
-   * Retries loading orchard inventory lookup items inside edit mode.
-   *
-   * @returns {void}
-   */
-  protected onRetryInventory(): void {
-    void this.service.reloadInventoryItems();
   }
 
   /**
@@ -461,7 +612,7 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   hasUnsavedChanges(): boolean {
     return (
       this.owns() &&
-      this.isCurrentVersion() &&
+      this.canEditVersion() &&
       this.editMode() &&
       (this.saving() || this.editForm.dirty)
     );
@@ -508,11 +659,18 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   /**
    * Clears server error state for a top-level edit field after user modification.
    *
-   * @param field - Top-level edit form field name (`effectiveDate`, `reason`).
+   * @param field - Canonical server error key for a top-level edit field.
    * @returns {void}
    */
   protected onRootFieldEdited(field: string): void {
     const current = this.failure();
+    if (
+      (field === 'reason' || field === 'changeSummary') &&
+      current?.errorCode === API_ERROR_CODES.VarietyLifecycle_ChangeSummaryRequired
+    ) {
+      this.failure.set(null);
+      return;
+    }
     if (!current || !Object.prototype.hasOwnProperty.call(current.rootFieldErrors, field)) {
       return;
     }
@@ -608,6 +766,92 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   }
 
   /**
+   * Returns the message for an invalid protocol name after editing or trying to save.
+   * @returns {string | null} Protocol name error key when visible.
+   */
+  protected protocolNameError(): string | null {
+    const serverError = this.failure()?.rootFieldErrors['protocolName'];
+    const name = this.editForm.controls.metadata.controls.protocolName;
+    if (serverError) return serverError;
+    if (!name.invalid || (!name.touched && !name.dirty && !this.submitted())) return null;
+    return name.hasError('required')
+      ? 'Enter the protocol name.'
+      : 'The protocol name must be at most 200 characters.';
+  }
+
+  /**
+   * Resolves an orchard-selection error for the designated scope after a save attempt.
+   * @returns {string | null} Orchard selection error key when visible.
+   */
+  protected orchardSelectionError(): string | null {
+    return (
+      this.failure()?.rootFieldErrors['designatedOrchardIds'] ??
+      (this.submitted() && this.editForm.controls.metadata.hasError('missingOrchards')
+        ? 'Select at least one member orchard.'
+        : null)
+    );
+  }
+
+  /**
+   * Reports the missing approval details only on the field that needs correction.
+   * @param field - Technical title or credential field.
+   * @returns {string | null} Approval error key when visible.
+   */
+  protected approvalFieldError(
+    field: 'approverTechnicalTitle' | 'approverCredentialRef',
+  ): string | null {
+    const metadata = this.editForm.controls.metadata;
+    return (
+      this.failure()?.rootFieldErrors[field] ??
+      (this.submitted() &&
+      metadata.hasError('missingApproval') &&
+      !metadata.controls[field].value.trim()
+        ? field === 'approverTechnicalTitle'
+          ? 'Enter the approver’s technical title.'
+          : 'Enter the approver’s credential reference.'
+        : null)
+    );
+  }
+
+  /**
+   * Connects the publication-level summary rejection to the editable summary field.
+   * @returns {string | null} Change summary message when the server rejects the update.
+   */
+  protected changeSummaryError(): string | null {
+    const failure = this.failure();
+    if (failure?.errorCode === API_ERROR_CODES.VarietyLifecycle_ChangeSummaryRequired) {
+      return 'Enter a change summary or update reason before publishing a new version.';
+    }
+    return failure?.rootFieldErrors['changeSummary'] ?? null;
+  }
+
+  /**
+   * Moves focus to the first visible invalid control or the relevant feedback when none can receive focus.
+   * @param serverFailure - Whether to fall back to the server error banner instead of the local form summary.
+   */
+  private focusUpdateFeedback(serverFailure: boolean): void {
+    const generation = this.loadGeneration;
+    afterNextRender(
+      {
+        write: () => {
+          if (!this.owns() || this.loadGeneration !== generation || !this.editMode()) return;
+          const form = this.updateForm()?.nativeElement;
+          const invalidControl = form?.querySelector<HTMLElement>(
+            'input[aria-invalid="true"]:not(:disabled), [role="combobox"][aria-invalid="true"][tabindex="0"], textarea[aria-invalid="true"]:not(:disabled)',
+          );
+          const summary = serverFailure
+            ? this.updateFailure()?.nativeElement
+            : form?.querySelector<HTMLElement>('#edit-validation-summary');
+          const feedback = invalidControl ?? summary;
+          feedback?.scrollIntoView?.({ block: 'center' });
+          feedback?.focus({ preventScroll: true });
+        },
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /**
    * Reloads the latest server state after a `409 Common.ConcurrencyConflict` failure, discarding local draft edits.
    *
    * @returns {void}
@@ -632,9 +876,32 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
   }
 
   /**
-   * Validates and submits `PUT /api/variety-lifecycles/{id}` for the current active version only.
-   * Strictly aborts if the displayed version is historical (`isCurrent !== true`),
-   * handles concurrency conflicts (`409`), historical version blocks, and version UUID transitions cleanly.
+   * Fetches both cooperative catalogs for the current form.
+   * @returns {Promise<void>} Resolves once selectors have loaded or surfaced an error.
+   */
+  protected async loadProtocolLookups(): Promise<void> {
+    const id = this.routeId();
+    /** @returns {boolean} Whether the editor still owns these catalog requests. */
+    const owns = (): boolean => this.owns() && id === this.routeId() && this.editMode();
+    this.lookupFailed.set(false);
+    this.lookupsLoading.set(true);
+    try {
+      const [products, orchards] = await Promise.all([
+        this.service.loadProtocolProducts(owns),
+        this.service.loadProtocolOrchards(owns),
+      ]);
+      if (!owns()) return;
+      this.products.set(products);
+      this.scopeOrchards.set([...orchards]);
+    } catch {
+      if (owns()) this.lookupFailed.set(true);
+    } finally {
+      if (owns()) this.lookupsLoading.set(false);
+    }
+  }
+
+  /**
+   * Updates a draft or publishes the successor to the current version using its concurrency token.
    *
    * @returns {Promise<void>} Completes once the update attempt settles.
    */
@@ -644,7 +911,7 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
     if (
       !this.owns() ||
       !current ||
-      !this.isCurrentVersion() ||
+      !this.canEditVersion() ||
       !this.editMode() ||
       this.saving() ||
       !isRecordId(id)
@@ -653,12 +920,15 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
     }
 
     this.submitted.set(true);
+    this.blockedUpdate.set(false);
     this.failure.set(null);
     this.conflictDismissed.set(false);
     this.editForm.markAllAsTouched();
 
     const { drafts, snapshot } = extractLifecycleDraftAndSnapshot(this.stages);
-    const presenceError = validateLifecycleStagePresence(drafts);
+    const presenceError = hasProhibitedProtocolProduct(drafts, this.products())
+      ? 'Prohibited products cannot be assigned to a VietGAP care action.'
+      : validateLifecycleStagePresence(drafts);
     this.treeStructureError.set(presenceError);
 
     const effectiveDate = this.editForm.controls.effectiveDate.value;
@@ -673,10 +943,13 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
         unmappedErrors: [],
         uncertain: false,
       });
+      this.focusUpdateFeedback(true);
       return;
     }
 
     if (this.editForm.invalid || presenceError !== null || !effectiveDate) {
+      this.blockedUpdate.set(true);
+      this.focusUpdateFeedback(false);
       return;
     }
 
@@ -691,12 +964,15 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
 
     this.saving.set(true);
     try {
-      const request = toUpdateVarietyLifecycleRequest(
-        effectiveDate,
-        this.editForm.controls.reason.value,
-        rowVersion,
-        drafts,
-      );
+      const request = {
+        ...protocolMetadataPayload(this.editForm.controls.metadata),
+        ...toUpdateVarietyLifecycleRequest(
+          effectiveDate,
+          this.editForm.controls.reason.value,
+          rowVersion,
+          drafts,
+        ),
+      };
 
       const result = await this.service.update(id, request, snapshot, ownsUpdate);
       if (!ownsUpdate()) {
@@ -719,6 +995,7 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
         if (result.error.rootFieldErrors['stages']) {
           this.treeStructureError.set(result.error.rootFieldErrors['stages']);
         }
+        this.focusUpdateFeedback(true);
         return;
       }
 
@@ -727,13 +1004,19 @@ export class VarietyLifecycleDetail implements HasUnsavedChanges {
       this.editMode.set(false);
       this.failure.set(null);
       this.treeStructureError.set(null);
+      this.draftSaved.set(updated.status === 'Draft');
 
       this.messageService.add({
         severity: 'success',
-        summary: this.translate.instant('Lifecycle template updated'),
-        detail: this.translate.instant('Version v{{version}} is now active.', {
-          version: updated.version ?? (current.version ?? 1) + 1,
-        }),
+        summary: this.translate.instant(
+          updated.status === 'Draft' ? 'Protocol draft saved' : 'Protocol version published',
+        ),
+        detail:
+          updated.status === 'Draft'
+            ? undefined
+            : this.translate.instant('Version v{{version}} is now active.', {
+                version: updated.version ?? current.version ?? 1,
+              }),
       });
 
       if (updated.id && isRecordId(updated.id) && updated.id !== id) {

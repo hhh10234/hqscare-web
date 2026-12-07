@@ -8,9 +8,11 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { PaginatedListOfVarietyLifecycleSummaryDto } from '../../models/paginated-list-of-variety-lifecycle-summary-dto';
+import { ProtocolLifecycleStatus } from '../../models/protocol-lifecycle-status';
 
 export interface VarietyLifecyclesGetPaged$Params {
   varietyId?: string;
+  status?: ProtocolLifecycleStatus;
   pageNumber?: number;
   pageSize?: number;
 }
@@ -19,6 +21,7 @@ export function varietyLifecyclesGetPaged(http: HttpClient, rootUrl: string, par
   const rb = new RequestBuilder(rootUrl, varietyLifecyclesGetPaged.PATH, 'get');
   if (params) {
     rb.query('varietyId', params.varietyId, {});
+    rb.query('status', params.status, {});
     rb.query('pageNumber', params.pageNumber, {});
     rb.query('pageSize', params.pageSize, {});
   }

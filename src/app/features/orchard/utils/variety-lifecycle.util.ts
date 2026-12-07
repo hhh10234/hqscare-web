@@ -9,6 +9,12 @@ import {
   Validators,
 } from '@angular/forms';
 import { VarietyLifecyclesGetPaged$Params } from '@api/fn/variety-lifecycles/variety-lifecycles-get-paged';
+import { ProtocolScopeType } from '@api/models/protocol-scope-type';
+import { VarietyLifecycleDetailDto } from '@api/models/variety-lifecycle-detail-dto';
+import { InputProductDto } from '@api/models/input-product-dto';
+import { CareEnforcementLevel } from '@api/models/care-enforcement-level';
+import { VietGapPermittedStatus } from '@api/models/viet-gap-permitted-status';
+import { ProtocolLifecycleStatus } from '@api/models/protocol-lifecycle-status';
 import { CareActionRecurrence } from '@api/models/care-action-recurrence';
 import { CreateCareActionInput } from '@api/models/create-care-action-input';
 import { CreateLifecycleStageInput } from '@api/models/create-lifecycle-stage-input';
@@ -49,9 +55,17 @@ export type CareActionFormGroup = FormGroup<{
   recurrence: FormControl<CareActionRecurrence>;
   cycleIntervalDays: FormControl<number | null>;
   milestone: FormControl<string>;
-  defaultInventoryItemId: FormControl<string | null>;
+  defaultInputProductId: FormControl<string | null>;
   defaultQuantity: FormControl<number | null>;
   instructions: FormControl<string>;
+  enforcementLevel: FormControl<CareEnforcementLevel>;
+  vietGapCriterionCode: FormControl<string>;
+  allowedToleranceDays: FormControl<number | null>;
+  recommendedDosage: FormControl<string>;
+  preHarvestCutoffDays: FormControl<number | null>;
+  existingProductStatus: FormControl<VietGapPermittedStatus | null>;
+  existingProductName: FormControl<string>;
+  existingProductId: FormControl<string | null>;
 }>;
 
 /**
@@ -62,6 +76,8 @@ export type SeasonalStageFormGroup = FormGroup<{
   stageOrder: FormControl<number | null>;
   stageName: FormControl<string>;
   careActions: FormArray<CareActionFormGroup>;
+  vietGapClauseRef: FormControl<string>;
+  expectedDurationDays: FormControl<number | null>;
 }>;
 
 /**
@@ -73,6 +89,7 @@ export type GrowthStageFormGroup = FormGroup<{
   stageName: FormControl<string>;
   technicalGuidance: FormControl<string>;
   seasonalStages: FormArray<SeasonalStageFormGroup>;
+  vietGapClauseRef: FormControl<string>;
 }>;
 
 /**
@@ -81,6 +98,7 @@ export type GrowthStageFormGroup = FormGroup<{
  *
  * @param varietyId - Selected variety filter UUID or null.
  * @param pageIndex - Zero-based pagination page index.
+ * @param status - Optional cooperative protocol status.
  * @param pageSize - Requested page size.
  * @returns {VarietyLifecyclesGetPaged$Params} Query parameters for `varietyLifecyclesGetPaged`.
  */
@@ -88,6 +106,7 @@ export function buildVarietyLifecyclesPagedQuery(
   varietyId: string | null,
   pageIndex: number,
   pageSize: number,
+  status: ProtocolLifecycleStatus | null = null,
 ): VarietyLifecyclesGetPaged$Params {
   const query: VarietyLifecyclesGetPaged$Params = {
     pageNumber: pageIndex + 1,
@@ -96,6 +115,7 @@ export function buildVarietyLifecyclesPagedQuery(
   if (typeof varietyId === 'string' && varietyId.trim().length > 0) {
     query.varietyId = varietyId.trim();
   }
+  if (status) query.status = status;
   return query;
 }
 
@@ -354,10 +374,26 @@ export function createCareActionFormGroup(
       recurrence === 'Recurring' ? (initial?.cycleIntervalDays ?? null) : null,
     ),
     milestone: fb.control(recurrence === 'OneTime' ? (initial?.milestone ?? '') : ''),
-    defaultInventoryItemId: new FormControl<string | null>(initial?.defaultInventoryItemId ?? null),
+    defaultInputProductId: new FormControl<string | null>(initial?.defaultInputProductId ?? null),
     defaultQuantity: new FormControl<number | null>(initial?.defaultQuantity ?? null, {
       validators: [optionalDefaultQuantityValidator],
     }),
+    enforcementLevel: fb.control<CareEnforcementLevel>(initial?.enforcementLevel ?? 'Recommended'),
+    vietGapCriterionCode: fb.control(initial?.vietGapCriterionCode ?? ''),
+    allowedToleranceDays: new FormControl<number | null>(initial?.allowedToleranceDays ?? 3, [
+      Validators.min(0),
+      Validators.pattern(/^\d+$/),
+    ]),
+    recommendedDosage: fb.control(initial?.recommendedDosage ?? ''),
+    preHarvestCutoffDays: new FormControl<number | null>(initial?.preHarvestCutoffDays ?? null, [
+      Validators.min(0),
+      Validators.pattern(/^\d+$/),
+    ]),
+    existingProductStatus: new FormControl<VietGapPermittedStatus | null>(
+      initial?.existingProductStatus ?? null,
+    ),
+    existingProductName: fb.control(initial?.existingProductName ?? ''),
+    existingProductId: new FormControl<string | null>(initial?.defaultInputProductId ?? null),
     instructions: fb.control(initial?.instructions ?? '', [
       Validators.maxLength(VARIETY_LIFECYCLE_LIMITS.instructionsMaxLength),
     ]),
@@ -396,6 +432,11 @@ export function createSeasonalStageFormGroup(
         uniqueStageOrderValidator(getSiblingOrders),
       ],
     }),
+    vietGapClauseRef: fb.control(initial?.vietGapClauseRef ?? ''),
+    expectedDurationDays: new FormControl<number | null>(initial?.expectedDurationDays ?? null, [
+      Validators.min(1),
+      Validators.pattern(/^\d+$/),
+    ]),
     stageName: fb.control(initial?.stageName ?? '', [
       requiredTrimmedValidator,
       Validators.maxLength(VARIETY_LIFECYCLE_LIMITS.seasonalStageNameMaxLength),
@@ -459,6 +500,7 @@ export function createGrowthStageFormGroup(
       requiredTrimmedValidator,
       Validators.maxLength(VARIETY_LIFECYCLE_LIMITS.stageNameMaxLength),
     ]),
+    vietGapClauseRef: fb.control(initial?.vietGapClauseRef ?? ''),
     technicalGuidance: fb.control(initial?.technicalGuidance ?? '', [
       Validators.maxLength(VARIETY_LIFECYCLE_LIMITS.technicalGuidanceMaxLength),
     ]),
@@ -538,9 +580,19 @@ export function extractLifecycleDraftAndSnapshot(stagesArray: FormArray<GrowthSt
           recurrence,
           cycleIntervalDays: recurrence === 'Recurring' ? rawAction.cycleIntervalDays : null,
           milestone: recurrence === 'OneTime' ? rawAction.milestone : '',
-          defaultInventoryItemId: rawAction.defaultInventoryItemId,
+          defaultInputProductId: rawAction.defaultInputProductId,
           defaultQuantity: rawAction.defaultQuantity,
           instructions: rawAction.instructions,
+          enforcementLevel: rawAction.enforcementLevel,
+          vietGapCriterionCode: rawAction.vietGapCriterionCode,
+          allowedToleranceDays: rawAction.allowedToleranceDays,
+          recommendedDosage: rawAction.recommendedDosage,
+          preHarvestCutoffDays: rawAction.preHarvestCutoffDays,
+          existingProductStatus:
+            rawAction.defaultInputProductId === rawAction.existingProductId
+              ? rawAction.existingProductStatus
+              : null,
+          existingProductName: rawAction.existingProductName,
         });
         snapshotActions.push({ uid: rawAction.uid });
       }
@@ -549,6 +601,8 @@ export function extractLifecycleDraftAndSnapshot(stagesArray: FormArray<GrowthSt
         uid: rawSeasonal.uid,
         stageOrder: rawSeasonal.stageOrder,
         stageName: rawSeasonal.stageName,
+        vietGapClauseRef: rawSeasonal.vietGapClauseRef,
+        expectedDurationDays: rawSeasonal.expectedDurationDays,
         careActions: actionDrafts,
       });
       snapshotSeasonal.push({ uid: rawSeasonal.uid, careActions: snapshotActions });
@@ -559,6 +613,7 @@ export function extractLifecycleDraftAndSnapshot(stagesArray: FormArray<GrowthSt
       stageOrder: rawStage.stageOrder,
       stageName: rawStage.stageName,
       technicalGuidance: rawStage.technicalGuidance,
+      vietGapClauseRef: rawStage.vietGapClauseRef,
       seasonalStages: seasonalDrafts,
     });
     snapshotStages.push({ uid: rawStage.uid, seasonalStages: snapshotSeasonal });
@@ -584,17 +639,43 @@ export function mapGrowthStagesToInput(
     stageOrder: stage.stageOrder,
     stageName: stage.stageName.trim(),
     technicalGuidance: normalizeOptionalText(stage.technicalGuidance),
+    ...(stage.vietGapClauseRef == null
+      ? {}
+      : { vietGapClauseRef: normalizeOptionalText(stage.vietGapClauseRef) }),
     seasonalStages: stage.seasonalStages.map((seasonal): CreateSeasonalStageInput => ({
       stageOrder: seasonal.stageOrder,
       stageName: seasonal.stageName.trim(),
+      ...(seasonal.vietGapClauseRef == null
+        ? {}
+        : { vietGapClauseRef: normalizeOptionalText(seasonal.vietGapClauseRef) }),
+      ...(seasonal.expectedDurationDays === undefined
+        ? {}
+        : { expectedDurationDays: seasonal.expectedDurationDays }),
       careActions: seasonal.careActions.map((action): CreateCareActionInput => ({
         careType: action.careType.trim(),
         recurrence: action.recurrence,
         cycleIntervalDays: action.recurrence === 'Recurring' ? action.cycleIntervalDays : null,
         milestone: action.recurrence === 'OneTime' ? normalizeOptionalText(action.milestone) : null,
-        defaultInventoryItemId: action.defaultInventoryItemId ?? null,
+        ...(action.defaultInputProductId === null
+          ? {}
+          : { defaultInputProductId: action.defaultInputProductId }),
         defaultQuantity: action.defaultQuantity ?? null,
         instructions: normalizeOptionalText(action.instructions),
+        ...(action.enforcementLevel === undefined
+          ? {}
+          : { enforcementLevel: action.enforcementLevel }),
+        ...(action.vietGapCriterionCode == null
+          ? {}
+          : { vietGapCriterionCode: normalizeOptionalText(action.vietGapCriterionCode) }),
+        ...(action.allowedToleranceDays == null
+          ? {}
+          : { allowedToleranceDays: action.allowedToleranceDays }),
+        ...(action.recommendedDosage == null
+          ? {}
+          : { recommendedDosage: normalizeOptionalText(action.recommendedDosage) }),
+        ...(action.preHarvestCutoffDays === undefined
+          ? {}
+          : { preHarvestCutoffDays: action.preHarvestCutoffDays }),
       })),
     })),
   }));
@@ -666,10 +747,17 @@ export function detailStagesToDrafts(
       stageOrder: stage.stageOrder ?? null,
       stageName: stage.stageName ?? '',
       technicalGuidance: stage.technicalGuidance ?? '',
+      ...(stage.vietGapClauseRef == null ? {} : { vietGapClauseRef: stage.vietGapClauseRef }),
       seasonalStages: sortedSeasonal.map((seasonal) => ({
         uid: createUid(),
         stageOrder: seasonal.stageOrder ?? null,
         stageName: seasonal.stageName ?? '',
+        ...(seasonal.vietGapClauseRef == null
+          ? {}
+          : { vietGapClauseRef: seasonal.vietGapClauseRef }),
+        ...(seasonal.expectedDurationDays === undefined
+          ? {}
+          : { expectedDurationDays: seasonal.expectedDurationDays }),
         careActions: (seasonal.careActions ?? []).map((action) => ({
           uid: createUid(),
           careType: action.careType ?? '',
@@ -677,9 +765,30 @@ export function detailStagesToDrafts(
           cycleIntervalDays:
             action.recurrence === 'OneTime' ? null : (action.cycleIntervalDays ?? null),
           milestone: action.recurrence === 'OneTime' ? (action.milestone ?? '') : '',
-          defaultInventoryItemId: action.defaultInventoryItemId ?? null,
+          defaultInputProductId: action.defaultInputProductId ?? null,
           defaultQuantity: action.defaultQuantity ?? null,
           instructions: action.instructions ?? '',
+          ...(action.enforcementLevel === undefined
+            ? {}
+            : { enforcementLevel: action.enforcementLevel }),
+          ...(action.vietGapCriterionCode == null
+            ? {}
+            : { vietGapCriterionCode: action.vietGapCriterionCode }),
+          ...(action.allowedToleranceDays === undefined
+            ? {}
+            : { allowedToleranceDays: action.allowedToleranceDays }),
+          ...(action.recommendedDosage == null
+            ? {}
+            : { recommendedDosage: action.recommendedDosage }),
+          ...(action.preHarvestCutoffDays === undefined
+            ? {}
+            : { preHarvestCutoffDays: action.preHarvestCutoffDays }),
+          ...(action.defaultInputProductVietGapStatus === undefined
+            ? {}
+            : { existingProductStatus: action.defaultInputProductVietGapStatus }),
+          ...(action.defaultInputProductName == null
+            ? {}
+            : { existingProductName: action.defaultInputProductName }),
         })),
       })),
     };
@@ -744,45 +853,6 @@ export function toInventoryItemLookupOptions(
 }
 
 /**
- * Merges active orchard inventory options with any retired inventory items already referenced in template stages.
- * Prevents editing an active template from silently losing a previously linked retired item selection.
- *
- * @param activeOptions - Currently active orchard inventory lookup options.
- * @param stages - Existing lifecycle stages containing referenced default inventory items.
- * @returns {InventoryItemLookupOption[]} Combined lookup options including retired fallbacks.
- */
-export function mergeInventoryItemOptions(
-  activeOptions: readonly InventoryItemLookupOption[],
-  stages: readonly LifecycleStageDto[] | undefined,
-): InventoryItemLookupOption[] {
-  const seenIds = new Set(activeOptions.map((option) => option.id));
-  const merged = [...activeOptions];
-
-  for (const stage of stages ?? []) {
-    for (const seasonal of stage.seasonalStages ?? []) {
-      for (const action of seasonal.careActions ?? []) {
-        const itemId = action.defaultInventoryItemId;
-        if (!itemId || seenIds.has(itemId)) {
-          continue;
-        }
-        seenIds.add(itemId);
-        const name = action.defaultItemName ?? itemId;
-        const unit = action.unitName ?? action.unitCode ?? '';
-        merged.push({
-          id: itemId,
-          name,
-          stockUnitName: unit,
-          label: unit ? `${name} (${unit})` : name,
-          retired: true,
-        });
-      }
-    }
-  }
-
-  return merged;
-}
-
-/**
  * Comparator sorting lifecycle versions with the current version first, then descending version numbers.
  *
  * @param a - First version summary.
@@ -797,4 +867,120 @@ export function compareLifecycleVersions(
     return a.isCurrent ? -1 : 1;
   }
   return (b.version ?? 0) - (a.version ?? 0);
+}
+
+export const VIETGAP_STANDARD_CODE = 'TCVN 11892-1:2026';
+
+/**
+ * Creates the protocol metadata controls shared by both version forms.
+ * @param fb - Typed form builder.
+ * @param detail - Existing version being edited, if any.
+ * @returns {ReturnType<typeof createProtocolMetadataForm>} Protocol metadata controls.
+ */
+export function createProtocolMetadataForm(
+  fb: NonNullableFormBuilder,
+  detail?: VarietyLifecycleDetailDto,
+) {
+  return fb.group(
+    {
+      protocolCode: fb.control(
+        detail?.protocolCode ?? '',
+        detail ? [] : [requiredTrimmedValidator, Validators.maxLength(50)],
+      ),
+      protocolName: fb.control(detail?.protocolName ?? '', [
+        requiredTrimmedValidator,
+        Validators.maxLength(200),
+      ]),
+      standardCode: detail?.standardCode ?? VIETGAP_STANDARD_CODE,
+      standardVersion: detail?.standardVersion ?? '2026',
+      technicalReference: detail?.technicalReference ?? '',
+      scopeType: fb.control<ProtocolScopeType>(detail?.scopeType ?? 'AllVarietyOrchards'),
+      designatedOrchardIds: fb.control(
+        detail?.adoptions?.flatMap((adoption) =>
+          adoption.memberOrchardId ? [adoption.memberOrchardId] : [],
+        ) ?? [],
+      ),
+      publishImmediately: detail?.isCurrent === true && detail.status !== 'Draft',
+      approverTechnicalTitle: '',
+      approverCredentialRef: '',
+      changeSummary: '',
+    },
+    { validators: [validateProtocolMetadata] },
+  );
+}
+
+/**
+ * Checks conditional publication and orchard assignment requirements.
+ * @param control - Group whose metadata is validated.
+ * @returns {ValidationErrors | null} Metadata constraints violated by the current form.
+ */
+function validateProtocolMetadata(control: AbstractControl): ValidationErrors | null {
+  const title = control.get('approverTechnicalTitle')?.value;
+  const credential = control.get('approverCredentialRef')?.value;
+  const designatedIds: unknown = control.get('designatedOrchardIds')?.value;
+  const isDesignated = control.get('scopeType')?.value === 'DesignatedOrchards';
+  const requiresApproval = control.get('publishImmediately')?.value === true;
+  const missingApproval =
+    requiresApproval &&
+    (typeof title !== 'string' ||
+      !title.trim() ||
+      typeof credential !== 'string' ||
+      !credential.trim());
+  const missingOrchards =
+    isDesignated && (!Array.isArray(designatedIds) || designatedIds.length === 0);
+  return missingApproval || missingOrchards ? { missingApproval, missingOrchards } : null;
+}
+
+/**
+ * Projects metadata into the generated write payload and pins new publications to VietGAP 2026.
+ * @param form - Validated metadata controls.
+ * @returns {Partial<CreateVarietyLifecycleCommand>} Normalized protocol metadata.
+ */
+export function protocolMetadataPayload(
+  form: ReturnType<typeof createProtocolMetadataForm>,
+): Partial<CreateVarietyLifecycleCommand> {
+  const value = form.getRawValue();
+  return {
+    protocolName: normalizeOptionalText(value.protocolName),
+    standardCode: value.publishImmediately
+      ? VIETGAP_STANDARD_CODE
+      : normalizeOptionalText(value.standardCode),
+    standardVersion: value.publishImmediately
+      ? '2026'
+      : normalizeOptionalText(value.standardVersion),
+    technicalReference: normalizeOptionalText(value.technicalReference),
+    scopeType: value.scopeType,
+    designatedOrchardIds:
+      value.scopeType === 'DesignatedOrchards' ? value.designatedOrchardIds : null,
+    publishImmediately: value.publishImmediately,
+    approverTechnicalTitle: value.publishImmediately
+      ? normalizeOptionalText(value.approverTechnicalTitle)
+      : null,
+    approverCredentialRef: value.publishImmediately
+      ? normalizeOptionalText(value.approverCredentialRef)
+      : null,
+    changeSummary: normalizeOptionalText(value.changeSummary),
+  };
+}
+
+/**
+ * Checks assignments against the current product catalog and the status of previously assigned products.
+ * @param stages - Proposed stage tree.
+ * @param products - Products returned by the cooperative catalog.
+ * @returns {boolean} Whether any assigned product is prohibited.
+ */
+export function hasProhibitedProtocolProduct(
+  stages: readonly GrowthStageNodeDraft[],
+  products: readonly InputProductDto[],
+): boolean {
+  const byId = new Map(products.map((product) => [product.id, product.vietGapPermittedStatus]));
+  return stages.some((stage) =>
+    stage.seasonalStages.some((seasonal) =>
+      seasonal.careActions.some(
+        (action) =>
+          !!action.defaultInputProductId &&
+          (byId.get(action.defaultInputProductId) ?? action.existingProductStatus) === 'Prohibited',
+      ),
+    ),
+  );
 }

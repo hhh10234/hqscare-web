@@ -1,3 +1,4 @@
+import { VietGapPermittedStatus } from '@api/models/viet-gap-permitted-status';
 import { MasterDataStatus } from '@api/models/master-data-status';
 
 export interface InputProductFilter {
@@ -13,6 +14,11 @@ export interface InputProductFormValue {
   brand: string;
   manufacturer: string;
   activeIngredient: string;
+  registrationCode?: string;
+  vietGapPermittedStatus?: VietGapPermittedStatus | null;
+  preHarvestIntervalDays?: number | null;
+  reEntryIntervalHours?: number | null;
+  usageRestrictionNote?: string;
 }
 
 export type InputProductField = keyof InputProductFormValue;

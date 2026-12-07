@@ -227,6 +227,22 @@
 
           <!-- Metadata Grid -->
           <dl class="grid grid-cols-1 gap-4 m-0 md:grid-cols-2 lg:grid-cols-3">
+            @if (task.expectedDate) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'Expected date' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">{{ formatDate(task.expectedDate) }}</dd>
+              </div>
+            }
+            @if (task.dueWindowEnd) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'Due date' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">{{ formatDate(task.dueWindowEnd) }}</dd>
+              </div>
+            }
             <div>
               <dt class="text-xs font-medium uppercase text-muted-color">
                 {{ 'Execution date' | translate }}
@@ -241,7 +257,11 @@
                 {{ 'Execution method' | translate }}
               </dt>
               <dd class="m-0 mt-1 text-sm text-color">
-                {{ methodLabelOf(task.executionMethod) | translate }}
+                @if (task.executionMethod; as method) {
+                  {{ methodLabelOf(method) | translate }}
+                } @else {
+                  —
+                }
               </dd>
             </div>
 
@@ -250,7 +270,11 @@
                 {{ 'Target scope' | translate }}
               </dt>
               <dd class="m-0 mt-1 text-sm text-color">
-                {{ targetScopeLabelOf(task.targetScope) | translate }}
+                @if (task.targetScope; as scope) {
+                  {{ targetScopeLabelOf(scope) | translate }}
+                } @else {
+                  —
+                }
               </dd>
             </div>
 
@@ -359,6 +383,15 @@
             </div>
           </div>
         </section>
+
+        @if (canSchedule()) {
+          <app-care-task-schedule-panel
+            [detail]="task"
+            (scheduled)="onScheduled($event)"
+            (refreshed)="onScheduleRefreshed($event)"
+            (unavailable)="onScheduleUnavailable()"
+          />
+        }
 
         <!-- Inline Edit Details Card -->
         @if (activeInlineMode() === 'details') {
@@ -607,27 +640,29 @@
           }
         </section>
 
-        <!-- UC-057: Owner Execution & Completion Photos -->
-        <app-care-task-execution-panel
-          [detail]="task"
-          (taskMutated)="onChildPanelMutated($event)"
-          (reloadRequested)="onChildPanelReloadRequested()"
-        />
-
-        <!-- UC-058: Completion Report, Private Photos, Rework & Verification -->
-        <app-care-task-verification-panel
-          [detail]="task"
-          (taskMutated)="onChildPanelMutated($event)"
-          (reloadRequested)="onChildPanelReloadRequested()"
-        />
-
-        <!-- UC-056 (O1-O7): Worker Portal Invitations & Rejoin Queue -->
-        @if (task.executionMethod === 'Worker') {
-          <app-care-task-worker-invitation-panel
+        @if (task.status !== 'PendingScheduling') {
+          <!-- UC-057: Owner Execution & Completion Photos -->
+          <app-care-task-execution-panel
             [detail]="task"
             (taskMutated)="onChildPanelMutated($event)"
             (reloadRequested)="onChildPanelReloadRequested()"
           />
+
+          <!-- UC-058: Completion Report, Private Photos, Rework & Verification -->
+          <app-care-task-verification-panel
+            [detail]="task"
+            (taskMutated)="onChildPanelMutated($event)"
+            (reloadRequested)="onChildPanelReloadRequested()"
+          />
+
+          <!-- UC-056 (O1-O7): Worker Portal Invitations & Rejoin Queue -->
+          @if (task.executionMethod === 'Worker') {
+            <app-care-task-worker-invitation-panel
+              [detail]="task"
+              (taskMutated)="onChildPanelMutated($event)"
+              (reloadRequested)="onChildPanelReloadRequested()"
+            />
+          }
         }
       }
     }

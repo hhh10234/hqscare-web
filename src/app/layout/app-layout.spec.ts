@@ -491,25 +491,41 @@ describe('AppLayout', () => {
     fixture.detectChanges();
 
     const menuItems = getSidebar(fixture).menuItems();
-    // Cooperative navigation includes member orchards; logout stays in the account footer.
-    expect(menuItems.map((item) => item.routerLink)).toEqual([
+    const flattenedLinks = menuItems
+      .flatMap((item) => (item.items ? item.items : [item]))
+      .map((item) => item.routerLink);
+    // Cooperative navigation groups domain items cleanly; logout stays in the account footer.
+    expect(menuItems.map((item) => item.id)).toEqual([
+      'home',
+      'monitoringCooperative',
+      'vietgapGovernance',
+      'memberManagement',
+      'supplyAndOutput',
+      'catalogManagement',
+      'profile',
+      'notifications',
+    ]);
+    expect(flattenedLinks).toEqual([
       '/home',
+      '/monitoring/cooperative',
+      '/variety-lifecycles',
+      '/variety-lifecycles/exceptions',
+      '/reports/protocol-compliance',
       '/member-orchards',
       '/orchard-owners',
-      '/profile',
+      '/input-campaigns',
+      '/output-contracts',
       '/catalogs/fruit-types',
       '/catalogs/varieties',
       '/catalogs/units',
       '/input-products',
-      '/input-campaigns',
-      '/output-contracts',
-      '/monitoring/cooperative',
+      '/profile',
       '/notifications',
     ]);
-    // All twelve cooperative links appear once; logout remains in the account footer.
-    expect(menuItems).toHaveLength(12);
+    // All cooperative links appear once inside top-level and domain groups; logout remains in the account footer.
+    expect(menuItems).toHaveLength(8);
     expect(menuItems[0]?.label).toBe('Trang chủ');
-    expect(menuItems.filter((item) => item.routerLink === '/input-products')).toHaveLength(1);
+    expect(flattenedLinks.filter((link) => link === '/input-products')).toHaveLength(1);
     expect(menuItems.find((i) => i.id === 'logout')).toBeUndefined();
 
     // 1. Trigger logout via desktop account footer native button

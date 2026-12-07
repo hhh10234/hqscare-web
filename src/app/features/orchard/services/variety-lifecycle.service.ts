@@ -1,7 +1,23 @@
 import { HttpContext } from '@angular/common/http';
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
+import {
+  varietyLifecyclesGetExceptions,
+  VarietyLifecyclesGetExceptions$Params,
+} from '@api/fn/variety-lifecycles/variety-lifecycles-get-exceptions';
+import {
+  varietyLifecyclesReviewException,
+  VarietyLifecyclesReviewException$Params,
+} from '@api/fn/variety-lifecycles/variety-lifecycles-review-exception';
+import { PaginatedListOfProtocolExceptionItemDto } from '@api/models/paginated-list-of-protocol-exception-item-dto';
+import { ProtocolExceptionReviewResponseDto } from '@api/models/protocol-exception-review-response-dto';
 import { Api } from '@api/api';
-import { inventoryItemsGetItems } from '@api/fn/inventory-items/inventory-items-get-items';
+import { InputProductDto } from '@api/models/input-product-dto';
+import { inputProductsGetPaged } from '@api/fn/input-products/input-products-get-paged';
+import { memberOrchardsGetPaged } from '@api/fn/member-orchards/member-orchards-get-paged';
+import { MemberOrchardDetailDto } from '@api/models/member-orchard-detail-dto';
+import { ProtocolLifecycleStatus } from '@api/models/protocol-lifecycle-status';
+import { ProtocolAdoptionDto } from '@api/models/protocol-adoption-dto';
+import { varietyLifecyclesAcknowledgeAdoption } from '@api/fn/variety-lifecycles/variety-lifecycles-acknowledge-adoption';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
 import { varietyLifecyclesCreate } from '@api/fn/variety-lifecycles/variety-lifecycles-create';
 import { varietyLifecyclesGetById } from '@api/fn/variety-lifecycles/variety-lifecycles-get-by-id';
@@ -28,7 +44,6 @@ import {
 import { VARIETY_LIFECYCLE_LIMITS } from '../constants/variety-lifecycle.constants';
 import { InventoryOrchardState } from '../models/inventory-item.model';
 import {
-  InventoryItemLookupOption,
   LifecycleSnapshotKeys,
   LookupCollectionState,
   VarietyLifecycleFailure,
@@ -39,20 +54,11 @@ import { parseVarietyLifecycleError } from '../utils/variety-lifecycle-error.uti
 import {
   buildVarietyLifecyclesPagedQuery,
   compareLifecycleVersions,
-  toInventoryItemLookupOptions,
   toVarietyLookupOptions,
 } from '../utils/variety-lifecycle.util';
 import { OrchardContextService } from './orchard-context.service';
 
 const EMPTY_VARIETY_LOOKUP: LookupCollectionState<VarietyLookupOption> = {
-  options: [],
-  loading: false,
-  failed: false,
-  truncated: false,
-  loaded: false,
-};
-
-const EMPTY_INVENTORY_LOOKUP: LookupCollectionState<InventoryItemLookupOption> = {
   options: [],
   loading: false,
   failed: false,
@@ -114,7 +120,6 @@ export class VarietyLifecycleService {
   private detailToken = 0;
   private versionsToken = 0;
   private lookupVarietiesToken = 0;
-  private lookupInventoryToken = 0;
   private pendingMutations = 0;
 
   private readonly _items = signal<VarietyLifecycleSummaryDto[]>([]);
@@ -128,8 +133,6 @@ export class VarietyLifecycleService {
   private readonly _orchardState = signal<InventoryOrchardState>('idle');
   private readonly _varieties =
     signal<LookupCollectionState<VarietyLookupOption>>(EMPTY_VARIETY_LOOKUP);
-  private readonly _inventoryItems =
-    signal<LookupCollectionState<InventoryItemLookupOption>>(EMPTY_INVENTORY_LOOKUP);
 
   readonly items = this._items.asReadonly();
   readonly totalCount = this._totalCount.asReadonly();
@@ -140,10 +143,13 @@ export class VarietyLifecycleService {
   readonly loadError = this._loadError.asReadonly();
   readonly saving = this._saving.asReadonly();
   readonly orchardState = this._orchardState.asReadonly();
+  private readonly protocolStatus = signal<ProtocolLifecycleStatus | null>(null);
+  readonly isCooperative = computed(
+    () => this.authService.currentRole?.() === 'CooperativeRepresentative',
+  );
   readonly orchardId = computed(() => this.context.orchardId());
   readonly orchardName = computed(() => this.context.data()?.orchardName ?? '');
   readonly varieties = this._varieties.asReadonly();
-  readonly inventoryItems = this._inventoryItems.asReadonly();
 
   constructor() {
     effect(() => {
@@ -174,7 +180,6 @@ export class VarietyLifecycleService {
       this.detailToken++;
       this.versionsToken++;
       this.lookupVarietiesToken++;
-      this.lookupInventoryToken++;
       this.pendingMutations = 0;
       this._orchardState.set('idle');
       this._items.set([]);
@@ -186,7 +191,6 @@ export class VarietyLifecycleService {
       this._loadError.set(null);
       this._saving.set(false);
       this._varieties.set(EMPTY_VARIETY_LOOKUP);
-      this._inventoryItems.set(EMPTY_INVENTORY_LOOKUP);
       return { epoch, orchardId };
     }
 
@@ -196,13 +200,11 @@ export class VarietyLifecycleService {
       this.currentByVarietyToken++;
       this.detailToken++;
       this.versionsToken++;
-      this.lookupInventoryToken++;
       this._items.set([]);
       this._totalCount.set(0);
       this._pageIndex.set(0);
       this._loading.set(false);
       this._loadError.set(null);
-      this._inventoryItems.set(EMPTY_INVENTORY_LOOKUP);
     }
 
     return { epoch, orchardId };
@@ -257,6 +259,10 @@ export class VarietyLifecycleService {
    */
   async ensureOrchardReady(retry = false): Promise<string | null> {
     const { epoch } = this.synchronizeSession();
+    if (this.isCooperative()) {
+      this._orchardState.set('ready');
+      return null;
+    }
     const token = ++this.contextToken;
     this._orchardState.set('loading');
     const data = await (retry ? this.context.retry() : this.context.ensureInitialized());
@@ -280,9 +286,10 @@ export class VarietyLifecycleService {
    */
   private async initializeAndLoadList(retry: boolean): Promise<void> {
     const orchardId = await this.ensureOrchardReady(retry);
-    if (!orchardId) {
+    if (!orchardId && !this.isCooperative()) {
       return;
     }
+    this.protocolStatus.set(null);
     this._selectedVarietyId.set(null);
     this._pageIndex.set(0);
     await Promise.all([this.ensureVarieties(), this.load()]);
@@ -296,7 +303,7 @@ export class VarietyLifecycleService {
   async load(): Promise<void> {
     const { epoch, orchardId } = this.synchronizeSession();
     const token = ++this.listToken;
-    if (!orchardId) {
+    if (!orchardId && !this.isCooperative()) {
       return;
     }
 
@@ -311,6 +318,7 @@ export class VarietyLifecycleService {
           this._selectedVarietyId(),
           this._pageIndex(),
           this._pageSize(),
+          this.isCooperative() ? this.protocolStatus() : null,
         ),
         buildFeatureHttpContext(),
       );
@@ -353,9 +361,14 @@ export class VarietyLifecycleService {
    * Updates the active variety filter, resets pagination to page 0, and reloads the list.
    *
    * @param varietyId - Selected variety UUID filter or null to show all varieties.
+   * @param status - Optional cooperative protocol lifecycle status filter.
    * @returns {Promise<void>} Completes once the filtered page finishes loading.
    */
-  setVarietyFilter(varietyId: string | null): Promise<void> {
+  setVarietyFilter(
+    varietyId: string | null,
+    status: ProtocolLifecycleStatus | null = null,
+  ): Promise<void> {
+    this.protocolStatus.set(status);
     this.synchronizeSession();
     const normalized =
       typeof varietyId === 'string' && varietyId.trim().length > 0 ? varietyId : null;
@@ -427,58 +440,6 @@ export class VarietyLifecycleService {
   }
 
   /**
-   * Ensures active orchard inventory items are loaded for care action default material selects.
-   *
-   * @returns {Promise<void>} Resolves once inventory lookup options settle.
-   */
-  ensureInventoryItems(): Promise<void> {
-    this.synchronizeSession();
-    if (this._inventoryItems().loaded || this._inventoryItems().loading) {
-      return Promise.resolve();
-    }
-    return this.reloadInventoryItems();
-  }
-
-  /**
-   * Forces reloading active orchard inventory items scoped to the current orchard ID.
-   *
-   * @returns {Promise<void>} Resolves once inventory item lookup completes or is discarded.
-   */
-  async reloadInventoryItems(): Promise<void> {
-    const { epoch, orchardId } = this.synchronizeSession();
-    if (!orchardId) {
-      return;
-    }
-
-    const token = ++this.lookupInventoryToken;
-    this._inventoryItems.set({ ...EMPTY_INVENTORY_LOOKUP, loading: true });
-
-    try {
-      const res = await this.api.invoke(inventoryItemsGetItems, {
-        orchardId,
-        pageNumber: 1,
-        pageSize: VARIETY_LIFECYCLE_LIMITS.lookupPageSize,
-        status: 'Active',
-      });
-      if (token !== this.lookupInventoryToken || !this.isOperationCurrent(epoch, orchardId)) {
-        return;
-      }
-      this._inventoryItems.set({
-        options: toInventoryItemLookupOptions(res.items),
-        loading: false,
-        failed: false,
-        truncated: res.metadata.totalCount > res.items.length,
-        loaded: true,
-      });
-    } catch {
-      if (token !== this.lookupInventoryToken || !this.isOperationCurrent(epoch, orchardId)) {
-        return;
-      }
-      this._inventoryItems.set({ ...EMPTY_INVENTORY_LOOKUP, failed: true });
-    }
-  }
-
-  /**
    * Looks up the currently active lifecycle template for a selected variety.
    * Uses `FEATURE_FORM_ERRORS` so a 404 (`VarietyLifecycle.NotFound`) is surfaced cleanly inline without global error toasts.
    *
@@ -492,14 +453,14 @@ export class VarietyLifecycleService {
   ): Promise<VarietyLifecycleResult<VarietyLifecycleDetailDto>> {
     const { epoch, orchardId } = this.synchronizeSession();
     const token = ++this.currentByVarietyToken;
-    if (!orchardId || (owns && !owns())) {
+    if ((!orchardId && !this.isCooperative()) || (owns && !owns())) {
       return discardedResult();
     }
 
     try {
       const value = await this.api.invoke(
         varietyLifecyclesGetCurrentByVariety,
-        { varietyId },
+        { varietyId, ...(orchardId ? { orchardId } : {}) },
         buildFeatureHttpContext(owns),
       );
       if (
@@ -544,7 +505,7 @@ export class VarietyLifecycleService {
     try {
       const value = await this.api.invoke(
         varietyLifecyclesGetById,
-        { id },
+        { id, ...(orchardId ? { orchardId } : {}) },
         buildFeatureHttpContext(owns),
       );
       if (token !== this.detailToken || !this.isOperationCurrent(epoch, orchardId, owns)) {
@@ -600,6 +561,96 @@ export class VarietyLifecycleService {
       }
       return { ok: false, error: parsed };
     }
+  }
+
+  /**
+   * Retrieves every page of active catalog products for the protocol editor.
+   * @param owns - Current editor ownership predicate.
+   * @returns {Promise<InputProductDto[]>} Available standard products.
+   */
+  async loadProtocolProducts(owns: () => boolean): Promise<InputProductDto[]> {
+    const products: InputProductDto[] = [];
+    for (let page = 1; owns(); page++) {
+      const response = await this.api.invoke(
+        inputProductsGetPaged,
+        { PageNumber: page, PageSize: 100, Status: 'Active' },
+        buildFeatureHttpContext(owns),
+      );
+      products.push(...response.items);
+      if (!response.items.length || products.length >= response.metadata.totalCount) break;
+    }
+    return owns() ? products : [];
+  }
+
+  /**
+   * Retrieves the cooperative's member orchards for protocol scope selection.
+   * @param owns - Current editor or list ownership predicate.
+   * @returns {Promise<MemberOrchardDetailDto[]>} Available member orchards.
+   */
+  async loadProtocolOrchards(owns: () => boolean): Promise<MemberOrchardDetailDto[]> {
+    const orchards: MemberOrchardDetailDto[] = [];
+    for (let page = 1; owns(); page++) {
+      const response = await this.api.invoke(
+        memberOrchardsGetPaged,
+        { PageNumber: page, PageSize: 100 },
+        buildFeatureHttpContext(owns),
+      );
+      orchards.push(...response.items);
+      if (!response.items.length || orchards.length >= response.metadata.totalCount) break;
+    }
+    return owns() ? orchards : [];
+  }
+
+  /**
+   * Acknowledges the pending protocol for the owner’s active member orchard.
+   * @param id - Protocol version identifier.
+   * @param owns - Detail request ownership predicate.
+   * @returns {Promise<VarietyLifecycleResult<ProtocolAdoptionDto>>} Updated adoption or a structured failure.
+   */
+  acknowledgeAdoption(
+    id: string,
+    owns: () => boolean,
+  ): Promise<VarietyLifecycleResult<ProtocolAdoptionDto>> {
+    const orchardId = this.context.orchardId();
+    if (!orchardId || this.authService.currentRole() !== 'OrchardOwner' || !owns()) {
+      return Promise.resolve(discardedResult());
+    }
+    return this.runMutation(
+      () =>
+        this.api.invoke(
+          varietyLifecyclesAcknowledgeAdoption,
+          { id, memberOrchardId: orchardId },
+          buildFeatureHttpContext(owns),
+        ),
+      { stages: [] },
+      owns,
+    );
+  }
+
+  /**
+   * Reads the cooperative protocol exception queue.
+   * @param params - Filters and one-based pagination.
+   * @param owns - Current view ownership predicate.
+   * @returns {Promise<PaginatedListOfProtocolExceptionItemDto>} Matching exception page.
+   */
+  getExceptions(
+    params: VarietyLifecyclesGetExceptions$Params,
+    owns: () => boolean,
+  ): Promise<PaginatedListOfProtocolExceptionItemDto> {
+    return this.api.invoke(varietyLifecyclesGetExceptions, params, buildFeatureHttpContext(owns));
+  }
+
+  /**
+   * Records an exception decision with the reviewer's credential reference.
+   * @param params - Adjustment identifier and generated review payload.
+   * @param owns - Current review ownership predicate.
+   * @returns {Promise<ProtocolExceptionReviewResponseDto>} Server decision and audit metadata.
+   */
+  reviewException(
+    params: VarietyLifecyclesReviewException$Params,
+    owns: () => boolean,
+  ): Promise<ProtocolExceptionReviewResponseDto> {
+    return this.api.invoke(varietyLifecyclesReviewException, params, buildFeatureHttpContext(owns));
   }
 
   /**
@@ -659,7 +710,7 @@ export class VarietyLifecycleService {
     owns?: () => boolean,
   ): Promise<VarietyLifecycleResult<T>> {
     const { epoch, orchardId } = this.synchronizeSession();
-    if (!orchardId || (owns && !owns())) {
+    if ((!orchardId && !this.isCooperative()) || (owns && !owns())) {
       return discardedResult();
     }
 
