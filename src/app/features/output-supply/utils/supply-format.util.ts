@@ -25,6 +25,10 @@ export interface SupplyItemOption {
   readonly product: string;
   readonly grade: string | null;
   readonly label: string;
+  /** Short unit code, e.g. "KG". */
+  readonly unitCode?: string;
+  /** Price the cooperative pays members per unit, when set. */
+  readonly memberPurchasePrice?: number | null;
 }
 
 /**

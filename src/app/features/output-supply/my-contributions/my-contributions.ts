@@ -81,7 +81,7 @@ export class MyContributions {
       const [rows, supplementary, requests, units] = await Promise.all([
         this.service.contributions(orchardId),
         this.service.supplementaryRequests(),
-        this.service.publishedRequests(),
+        this.service.visibleRequests(),
         this.service.units(),
       ]);
       if (this.destroy.destroyed || ticket !== this.sequence) return;

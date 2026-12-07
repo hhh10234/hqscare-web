@@ -65,17 +65,21 @@ export class OutputSupplyService {
   }
 
   /**
-   * Reads every published supply request visible to member orchards.
-   * @returns {Promise<SupplyRequestDetailDto[]>} Published supply requests.
+   * Reads every published or closed supply request visible to member orchards.
+   * Closed requests are still needed to label commitments and delivery lots made before closing.
+   * @returns {Promise<SupplyRequestDetailDto[]>} Published requests first, then closed ones.
    */
-  publishedRequests(): Promise<SupplyRequestDetailDto[]> {
-    return collectPages((pageNumber) =>
-      this.api.invoke(
-        supplyRequestsGetPaged,
-        { status: 'Published', pageNumber, pageSize: LOOKUP_PAGE_SIZE },
-        this.context(),
-      ),
-    );
+  async visibleRequests(): Promise<SupplyRequestDetailDto[]> {
+    const read = (status: 'Published' | 'Closed') =>
+      collectPages((pageNumber) =>
+        this.api.invoke(
+          supplyRequestsGetPaged,
+          { status, pageNumber, pageSize: LOOKUP_PAGE_SIZE },
+          this.context(),
+        ),
+      );
+    const [published, closed] = await Promise.all([read('Published'), read('Closed')]);
+    return [...published, ...closed];
   }
 
   /**

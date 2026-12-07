@@ -37,6 +37,7 @@ describe('supply-format.util', () => {
             unitName: 'kg',
             unitCode: 'KG',
             grade: null,
+            memberPurchasePrice: null,
           },
         ],
       },

@@ -4172,5 +4172,17 @@
   "This delivery exceeds the orchard allocation. Confirm to continue.": "Lượng giao vượt chỉ tiêu phân bổ của vườn. Hãy xác nhận để tiếp tục.",
   "Enter a trip code of at most 50 characters.": "Nhập mã chuyến tối đa 50 ký tự.",
   "This lot has already been inspected or cancelled and can no longer change.": "Lô đã được kiểm định hoặc đã hủy, không thể thay đổi nữa.",
-  "Only an inspected lot can have its result corrected.": "Chỉ sửa được kết quả của lô đã kiểm định."
+  "Only an inspected lot can have its result corrected.": "Chỉ sửa được kết quả của lô đã kiểm định.",
+  "Adjust": "Điều chỉnh",
+  "Close request": "Đóng thông báo",
+  "Member purchase price": "Giá thu mua thành viên",
+  "Member purchase price (VND)": "Giá thu mua thành viên (VND)",
+  "Adjust supply request": "Điều chỉnh thông báo nhu cầu",
+  "Close supply request": "Đóng thông báo nhu cầu",
+  "Reason for the change": "Lý do điều chỉnh",
+  "Supply request changed. Orchards have been notified.": "Đã điều chỉnh thông báo nhu cầu. Các vườn đã được thông báo.",
+  "Supply request closed. Orchards can no longer commit to it.": "Đã đóng thông báo nhu cầu. Các vườn không thể cam kết thêm.",
+  "Once an orchard has committed to an item, you can only extend its response deadline or raise its quantity.": "Khi đã có vườn cam kết một mặt hàng, chỉ có thể gia hạn phản hồi hoặc tăng số lượng của mặt hàng đó.",
+  "Close {{code}}? Orchards can no longer commit to it. Existing commitments and allocations are kept.": "Đóng {{code}}? Các vườn sẽ không thể cam kết thêm. Cam kết và phân bổ hiện có được giữ nguyên.",
+  "Publish {{code}}? Every member orchard will be notified. After publishing, changes need a reason.": "Phát hành {{code}}? Mọi vườn thành viên sẽ được thông báo. Sau khi phát hành, mọi điều chỉnh đều cần ghi lý do."
 }

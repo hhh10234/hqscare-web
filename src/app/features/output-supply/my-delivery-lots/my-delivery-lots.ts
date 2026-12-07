@@ -167,7 +167,7 @@ export class MyDeliveryLots {
       this.orchardId = orchardId;
       const [lots, requests, seasons, supplementary] = await Promise.all([
         this.service.deliveryLots(orchardId),
-        this.service.publishedRequests(),
+        this.service.visibleRequests(),
         this.service.cropSeasons(orchardId),
         this.service.supplementaryRequests(),
       ]);
