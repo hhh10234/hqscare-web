@@ -19,6 +19,7 @@ import { careTasksReschedule } from '@api/fn/care-tasks/care-tasks-reschedule';
 import { careTasksReserveWorkerRejoinAdmission } from '@api/fn/care-tasks/care-tasks-reserve-worker-rejoin-admission';
 import { careTasksRevokeWorkerInvitation } from '@api/fn/care-tasks/care-tasks-revoke-worker-invitation';
 import { careTasksRework } from '@api/fn/care-tasks/care-tasks-rework';
+import { careTasksSchedule } from '@api/fn/care-tasks/care-tasks-schedule';
 import { careTasksStart } from '@api/fn/care-tasks/care-tasks-start';
 import { careTasksUpdateDetails } from '@api/fn/care-tasks/care-tasks-update-details';
 import { careTasksUpdateNotes } from '@api/fn/care-tasks/care-tasks-update-notes';
@@ -51,6 +52,7 @@ import { RescheduleCareTaskRequestDto } from '@api/models/reschedule-care-task-r
 import { RescheduleCareTaskResponseDto } from '@api/models/reschedule-care-task-response-dto';
 import { ReserveWorkerRejoinAdmissionRequestDto } from '@api/models/reserve-worker-rejoin-admission-request-dto';
 import { RevokeWorkerInvitationResponseDto } from '@api/models/revoke-worker-invitation-response-dto';
+import { ScheduleCareTaskRequestDto } from '@api/models/schedule-care-task-request-dto';
 import { TaskLaborCostDto } from '@api/models/task-labor-cost-dto';
 import { UpdateCareTaskDetailsRequestDto } from '@api/models/update-care-task-details-request-dto';
 import { UpdateCareTaskDetailsResponseDto } from '@api/models/update-care-task-details-response-dto';
@@ -65,6 +67,9 @@ import {
   FEATURE_FORM_ERRORS,
   FEATURE_REQUEST_OWNERSHIP,
 } from '@core/constants/http-context.constants';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
+import { getBackendErrorMessageKey } from '@core/http/constants/http-error.constants';
+import { isValidCalendarDateString } from '@shared/utils/calendar-date.util';
 import { PAGE_SIZE_OPTIONS } from '@shared/components/app-pagination/constants/pagination.constants';
 import {
   PageChangeEvent,
@@ -690,6 +695,63 @@ export class CareTaskService {
   }
 
   /**
+   * Resolves visible pending task names in batches from planned timeline entries.
+   * @param rows - Visible care task summaries needing an action name.
+   * @param owns - Whether the page still owns this lookup.
+   * @returns {Promise<ReadonlyMap<string, string>>} Names keyed by the pending task ID.
+   */
+  async getPendingTaskNames(
+    rows: readonly CareTaskSummaryDto[],
+    owns: () => boolean,
+  ): Promise<ReadonlyMap<string, string>> {
+    const { epoch, orchardId } = this.synchronizeSession();
+    const names = new Map<string, string>();
+    const remaining = new Set(rows.map((row) => row.id));
+    if (!orchardId || remaining.size === 0) {
+      return names;
+    }
+
+    const dates = rows
+      .map((row) => row.expectedDate)
+      .filter(isValidCalendarDateString)
+      .sort();
+    const hasCompleteDates = dates.length === rows.length;
+    /** Confirms that the page and orchard still own the enrichment results. */
+    const isCurrent = (): boolean => owns() && this.isOperationCurrent(epoch, orchardId);
+    let hasNextPage = true;
+    for (let pageNumber = 1; hasNextPage && remaining.size > 0 && isCurrent(); pageNumber++) {
+      try {
+        const response = await this.api.invoke(
+          orchardsGetCareSchedule,
+          {
+            orchardId,
+            status: 'Planned',
+            fromDate: hasCompleteDates ? dates[0] : undefined,
+            toDate: hasCompleteDates ? dates.at(-1) : undefined,
+            pageNumber,
+            pageSize: CARE_TASK_LIMITS.lookupPageSize,
+          },
+          buildFeatureHttpContext(isCurrent),
+        );
+        if (!isCurrent()) {
+          break;
+        }
+        for (const item of response.pagedTimeline?.items ?? []) {
+          const id = item.pendingCareTaskId;
+          const name = item.careActionName;
+          if (id && name?.trim() && remaining.delete(id)) {
+            names.set(id, name);
+          }
+        }
+        hasNextPage = response.pagedTimeline?.metadata?.hasNextPage === true;
+      } catch {
+        break;
+      }
+    }
+    return isCurrent() ? names : new Map();
+  }
+
+  /**
    * Updates Care Schedule timeline filters, resets pagination to page 0, and reloads the timeline (`UC-051`).
    *
    * @param filters - Normalized Care Schedule filter state.
@@ -1016,12 +1078,14 @@ export class CareTaskService {
    *
    * @param zoneId - Selected zone UUID.
    * @param owns - Optional mounted component ownership predicate.
+   * @param pageNumber - One-based lookup page.
    * @returns {Promise<CareTaskResult<{ readonly options: readonly PlantingRowLookupOption[]; readonly truncated: boolean }>>}
    *   Row lookup options and truncation indicator, or classified failure.
    */
   async loadPlantingRows(
     zoneId: string,
     owns?: () => boolean,
+    pageNumber = 1,
   ): Promise<
     CareTaskResult<{
       readonly options: readonly PlantingRowLookupOption[];
@@ -1040,7 +1104,7 @@ export class CareTaskService {
         {
           orchardId,
           zoneId,
-          pageNumber: 1,
+          pageNumber,
           pageSize: CARE_TASK_LIMITS.lookupPageSize,
         },
         buildFeatureHttpContext(owns),
@@ -1052,7 +1116,9 @@ export class CareTaskService {
         ok: true,
         value: {
           options: toPlantingRowLookupOptions(res.items),
-          truncated: res.metadata.totalCount > res.items.length,
+          truncated:
+            res.metadata.totalCount >
+            (pageNumber - 1) * CARE_TASK_LIMITS.lookupPageSize + res.items.length,
         },
       };
     } catch (err: unknown) {
@@ -1145,6 +1211,44 @@ export class CareTaskService {
       { plannedResourceSnapshot, dateFieldName: 'executionDate' },
       owns,
     );
+  }
+
+  /**
+   * Schedules an existing mandatory care task using its latest concurrency token.
+   *
+   * @param id - UUID of the pending care task.
+   * @param body - Validated schedule request from the owner.
+   * @param plannedResourceSnapshot - Submit-time resource row keys for validation mapping.
+   * @param owns - Optional predicate for the route, task, and orchard that initiated the request.
+   * @returns {Promise<CareTaskResult<CreateCareTaskResponseDto>>} Schedule response or classified failure.
+   */
+  async schedule(
+    id: string,
+    body: ScheduleCareTaskRequestDto,
+    plannedResourceSnapshot: readonly PlannedResourceSnapshotKey[],
+    owns?: () => boolean,
+  ): Promise<CareTaskResult<CreateCareTaskResponseDto>> {
+    const result = await this.runMutation(
+      () => this.api.invoke(careTasksSchedule, { id, body }, buildFeatureHttpContext(owns)),
+      { plannedResourceSnapshot, dateFieldName: 'executionDate' },
+      owns,
+    );
+    if (result.ok) return result;
+    const { error } = result;
+    if (
+      error.errorCode !== API_ERROR_CODES.CarePlanAdjustment_PhiEvidenceInsufficient &&
+      error.errorCode !== API_ERROR_CODES.CarePlanAdjustment_PhiShorteningForbidden
+    ) {
+      return result;
+    }
+    return {
+      ok: false,
+      error: {
+        ...error,
+        kind: 'error',
+        messageKey: getBackendErrorMessageKey(error.errorCode) ?? error.messageKey,
+      },
+    };
   }
 
   /**

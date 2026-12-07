@@ -1,3 +1,4 @@
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -12,6 +13,7 @@ import {
   untracked,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
 import {
   AbstractControl,
   NonNullableFormBuilder,
@@ -25,11 +27,13 @@ import { CropSeasonDetailDto } from '@api/models/crop-season-detail-dto';
 import { SeasonalCarePlanDetailDto } from '@api/models/seasonal-care-plan-detail-dto';
 import { SeasonalCarePlanExpectedCareItemDto } from '@api/models/seasonal-care-plan-expected-care-item-dto';
 import { AuthService } from '@core/auth/auth.service';
+import { ProfileService } from '@core/profile/profile.service';
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
 import { compareCalendarDates, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { MessageService } from 'primeng/api';
-import { Button } from 'primeng/button';
+import { Button, ButtonDirective } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
 import { InputNumber } from 'primeng/inputnumber';
@@ -47,6 +51,7 @@ import {
   SeasonalCarePlanViewState,
 } from '../models/crop-season.model';
 import { CropSeasonService } from '../services/crop-season.service';
+import { resolveAssignedCareOwnerName, resolveCareActionLabelKey } from '../utils/care-task.util';
 import {
   formatCropSeasonCalendarDate,
   isCarePlanActionRecurring,
@@ -104,8 +109,10 @@ function positiveIntegerValidator(): ValidatorFn {
   imports: [
     DatePipe,
     ReactiveFormsModule,
+    RouterLink,
     TranslatePipe,
     Button,
+    ButtonDirective,
     DatePicker,
     Dialog,
     InputNumber,
@@ -120,8 +127,12 @@ function positiveIntegerValidator(): ValidatorFn {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CropSeasonCarePlan {
+  protected readonly careTasksRoute = ROUTES_REGISTRY.orchardCareTasks.router;
   private readonly service = inject(CropSeasonService);
   private readonly authService = inject(AuthService);
+  protected readonly ownerProfile = inject(ProfileService).profile;
+  protected readonly assignedOwnerName = resolveAssignedCareOwnerName;
+  protected readonly actionLabelKey = resolveCareActionLabelKey;
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly messageService = inject(MessageService);
   private readonly translate = inject(TranslateService);
@@ -139,6 +150,8 @@ export class CropSeasonCarePlan {
 
   protected readonly skeletonRows: readonly number[] = [0, 1, 2];
   protected readonly traceIdKey = 'Trace ID: {{traceId}}';
+  protected readonly versionMismatchKey =
+    'This season currently uses protocol version v{{appliedVersion}}, while the latest active cooperative version is v{{latestVersion}}.';
   protected readonly limits = CROP_SEASON_LIMITS;
 
   protected readonly carePlanState = signal<SeasonalCarePlanViewState>('loading');
@@ -159,6 +172,8 @@ export class CropSeasonCarePlan {
   protected readonly adjustFailure = signal<CropSeasonFailure | null>(null);
   protected readonly conflictDismissed = signal(false);
   protected readonly clearedServerFields = signal<ReadonlySet<string>>(new Set());
+  protected readonly autoFilledRule = signal(false);
+  private ruleAutoFilled = true;
 
   private readonly modeTranslations = toSignal(
     merge(this.translate.onLangChange, this.translate.onTranslationChange).pipe(
@@ -278,6 +293,9 @@ export class CropSeasonCarePlan {
       .subscribe((mode) => {
         this.selectedMode.set(mode);
         this.syncModeValidators(mode);
+        if (this.adjustDialogVisible()) {
+          this.fillAdjustedRuleSummary(false);
+        }
       });
 
     effect(() => {
@@ -409,6 +427,8 @@ export class CropSeasonCarePlan {
     this.conflictDismissed.set(false);
     this.adjustSubmitted.set(false);
     this.clearedServerFields.set(new Set());
+    this.ruleAutoFilled = true;
+    this.autoFilledRule.set(false);
     this.selectedMode.set(defaultMode);
 
     this.adjustForm.reset(
@@ -547,12 +567,32 @@ export class CropSeasonCarePlan {
       if (!res.ok) {
         if (res.error.kind !== 'discarded') {
           this.adjustFailure.set(res.error);
+          if (
+            res.error.errorCode === API_ERROR_CODES.CarePlanAdjustment_PhiShorteningForbidden ||
+            res.error.errorCode === API_ERROR_CODES.CarePlanAdjustment_PhiEvidenceInsufficient
+          ) {
+            await this.reloadAll();
+          }
         }
         return;
       }
 
+      for (const reason of res.value.phiDecision?.reasonCodes ?? []) {
+        this.messageService.add({ severity: 'warn', summary: this.translate.instant(reason) });
+      }
       this.adjustForm.markAsPristine();
       this.adjustDialogVisible.set(false);
+      if (res.value.approvalStatus === 'PendingExceptionReview') {
+        this.messageService.add({
+          severity: 'info',
+          summary: this.translate.instant('PendingExceptionReview'),
+          detail: this.translate.instant(
+            'The original schedule stays in place pending cooperative approval.',
+          ),
+        });
+        await this.loadAdjustments(seasonId, null, false, this.loadGeneration);
+        return;
+      }
       this.messageService.add({
         severity: 'success',
         summary: this.translate.instant('Care plan adjusted'),
@@ -668,6 +708,50 @@ export class CropSeasonCarePlan {
       return 'Text cannot exceed 500 characters.';
     }
     return 'Invalid value.';
+  }
+
+  protected onScheduleInputChanged(field: 'newCycleIntervalDays' | 'newOneTimeDate'): void {
+    this.clearAdjustFieldError(field);
+    this.fillAdjustedRuleSummary(false);
+  }
+
+  protected onAdjustedRuleManualInput(): void {
+    this.ruleAutoFilled = false;
+    this.autoFilledRule.set(false);
+    this.clearAdjustFieldError('adjustedRule');
+  }
+
+  protected fillAdjustedRuleSummary(force: boolean): void {
+    const ruleCtrl = this.adjustForm.controls.adjustedRule;
+    if (!force && !this.ruleAutoFilled && ruleCtrl.value.trim().length > 0) {
+      return;
+    }
+
+    const mode = this.selectedMode();
+    let summary = '';
+    if (mode === 'recurringInterval') {
+      const days = this.adjustForm.controls.newCycleIntervalDays.value;
+      if (isPositiveInteger(days)) {
+        summary = this.translate.instant('Every {{days}} days', { days });
+      }
+    } else if (mode === 'oneTimeDate') {
+      const date = this.adjustForm.controls.newOneTimeDate.value;
+      if (date instanceof Date && !Number.isNaN(date.getTime())) {
+        const pad = (value: number): string => String(value).padStart(2, '0');
+        const formatted = `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+        summary = this.translate.instant('New planned date {{date}}', { date: formatted });
+      }
+    }
+
+    if (!summary) {
+      return;
+    }
+
+    ruleCtrl.setValue(summary);
+    ruleCtrl.markAsDirty();
+    this.ruleAutoFilled = true;
+    this.autoFilledRule.set(true);
+    this.clearAdjustFieldError('adjustedRule');
   }
 
   /**

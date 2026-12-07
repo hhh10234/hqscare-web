@@ -17,7 +17,7 @@ import {
   ValidatorFn,
   Validators,
 } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { VarietyLifecycleDetailDto } from '@api/models/variety-lifecycle-detail-dto';
 import { AuthService } from '@core/auth/auth.service';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
@@ -94,6 +94,7 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
   private readonly messageService = inject(MessageService);
   private readonly translate = inject(TranslateService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly initialEpoch = this.authService.sessionEpoch();
@@ -274,6 +275,22 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
       return;
     }
     await Promise.all([this.service.ensureZones(), this.service.ensureVarieties()]);
+    this.applyVarietyQueryParam();
+  }
+
+  private applyVarietyQueryParam(): void {
+    const preselectedVarietyId = this.route?.snapshot.queryParamMap.get('varietyId')?.trim() ?? '';
+    if (
+      !preselectedVarietyId ||
+      !isRecordId(preselectedVarietyId) ||
+      this.form.controls.varietyId.value ||
+      !this.service.varieties().options.some((option) => option.id === preselectedVarietyId)
+    ) {
+      return;
+    }
+    this.form.controls.varietyId.setValue(preselectedVarietyId, { emitEvent: false });
+    this.form.controls.varietyId.markAsPristine();
+    this.onVarietyChanged(preselectedVarietyId);
   }
 
   /**
@@ -296,6 +313,7 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
       return;
     }
     await Promise.all([this.service.ensureZones(), this.service.ensureVarieties()]);
+    this.applyVarietyQueryParam();
   }
 
   /**
@@ -313,7 +331,11 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
    * @returns {void}
    */
   protected onRetryVarieties(): void {
-    void this.service.reloadVarieties();
+    void this.service.reloadVarieties().then(() => {
+      if (this.owns()) {
+        this.applyVarietyQueryParam();
+      }
+    });
   }
 
   /**
@@ -423,7 +445,11 @@ export class CropSeasonCreate implements OnInit, HasUnsavedChanges {
       }
 
       if (result.ok) {
-        this.baselineLifecycle.set(result.value);
+        if (result.value.status === 'Published') {
+          this.baselineLifecycle.set(result.value);
+        } else {
+          this.lifecycleNotFoundVarietyId.set(varietyId);
+        }
         return;
       }
 

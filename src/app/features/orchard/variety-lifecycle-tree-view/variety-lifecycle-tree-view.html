@@ -24,6 +24,9 @@
 
         <p-accordion-content>
           <div class="flex flex-col gap-4 pt-2">
+            @if (stage.vietGapClauseRef) {
+              <small>{{ 'VietGAP clause' | translate }} {{ stage.vietGapClauseRef }}</small>
+            }
             @if (stage.technicalGuidance) {
               <div class="rounded-md bg-surface-50 dark:bg-surface-800 border border-surface p-3">
                 <div class="text-xs font-semibold uppercase text-muted-color mb-1">
@@ -59,6 +62,20 @@
                       </h4>
                     </div>
 
+                    @if (seasonal.vietGapClauseRef) {
+                      <small
+                        >{{ 'VietGAP clause' | translate }} {{ seasonal.vietGapClauseRef }}</small
+                      >
+                    }
+                    @if (
+                      seasonal.expectedDurationDays !== null &&
+                      seasonal.expectedDurationDays !== undefined
+                    ) {
+                      <small
+                        >{{ 'Expected duration (days)' | translate }}
+                        {{ seasonal.expectedDurationDays }}</small
+                      >
+                    }
                     @if ((seasonal.careActions?.length ?? 0) === 0) {
                       <p class="text-sm text-muted-color m-0">
                         {{ 'No care actions configured for this seasonal stage.' | translate }}
@@ -105,11 +122,11 @@
                                 }
                               }
 
-                              @if (action.defaultItemName || action.defaultInventoryItemId) {
+                              @if (action.defaultInputProductName || action.defaultInputProductId) {
                                 <span>
                                   {{ 'Default material' | translate }}:
                                   <strong>{{
-                                    action.defaultItemName ?? action.defaultInventoryItemId
+                                    action.defaultInputProductName ?? action.defaultInputProductId
                                   }}</strong>
                                 </span>
                               }
@@ -119,25 +136,85 @@
                                 action.defaultQuantity !== undefined
                               ) {
                                 <span>
-                                  @if (action.unitName || action.unitCode) {
-                                    {{
-                                      defaultQtyWithUnitKey
-                                        | translate
-                                          : {
-                                              quantity: action.defaultQuantity,
-                                              unit: action.unitName ?? action.unitCode,
-                                            }
-                                    }}
-                                  } @else {
-                                    {{
-                                      defaultQtyKey
-                                        | translate: { quantity: action.defaultQuantity }
-                                    }}
-                                  }
+                                  {{
+                                    defaultQtyKey | translate: { quantity: action.defaultQuantity }
+                                  }}
                                 </span>
                               }
                             </div>
 
+                            <div class="flex flex-wrap gap-2">
+                              @if (action.enforcementLevel) {
+                                <p-tag
+                                  [severity]="
+                                    action.enforcementLevel === 'Mandatory' ? 'warn' : 'secondary'
+                                  "
+                                  [value]="action.enforcementLevel | translate"
+                                />
+                              }
+                              @if (action.vietGapCriterionCode) {
+                                <small
+                                  >{{ 'VietGAP criterion' | translate }}
+                                  {{ action.vietGapCriterionCode }}</small
+                                >
+                              }
+                              @if (
+                                action.allowedToleranceDays !== null &&
+                                action.allowedToleranceDays !== undefined
+                              ) {
+                                <small
+                                  >{{ 'Allowed tolerance (days)' | translate }}
+                                  {{ action.allowedToleranceDays }}</small
+                                >
+                              }
+                              @if (action.recommendedDosage) {
+                                <small
+                                  >{{ 'Recommended dosage' | translate }}
+                                  {{ action.recommendedDosage }}</small
+                                >
+                              }
+                              @if (
+                                action.preHarvestCutoffDays !== null &&
+                                action.preHarvestCutoffDays !== undefined
+                              ) {
+                                <small
+                                  >{{ 'Pre-harvest cutoff (days)' | translate }}
+                                  {{ action.preHarvestCutoffDays }}</small
+                                >
+                              }
+                              @if (
+                                action.preHarvestIntervalDays !== null &&
+                                action.preHarvestIntervalDays !== undefined
+                              ) {
+                                <small
+                                  >{{ 'Pre-harvest interval (days)' | translate }}
+                                  {{ action.preHarvestIntervalDays }}</small
+                                >
+                              }
+                              @if (action.defaultInputProductRegistrationCode) {
+                                <small
+                                  >{{ 'Registration code' | translate }}
+                                  {{ action.defaultInputProductRegistrationCode }}</small
+                                >
+                              }
+                              @if (action.defaultInputProductVietGapStatus) {
+                                <p-tag
+                                  [severity]="
+                                    action.defaultInputProductVietGapStatus === 'Prohibited'
+                                      ? 'danger'
+                                      : action.defaultInputProductVietGapStatus === 'Restricted'
+                                        ? 'warn'
+                                        : 'success'
+                                  "
+                                  [value]="
+                                    (action.defaultInputProductVietGapStatus === 'Restricted'
+                                      ? 'Restricted use'
+                                      : action.defaultInputProductVietGapStatus
+                                    ) | translate
+                                  "
+                                />
+                              }
+                            </div>
                             @if (action.instructions) {
                               <p class="text-xs text-muted-color m-0 whitespace-pre-line">
                                 {{ action.instructions }}

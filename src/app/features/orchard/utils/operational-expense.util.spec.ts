@@ -463,6 +463,13 @@ describe('operational-expense.util', () => {
         targetDescription: 'Row 2 · Zone B',
         status: 'Verified',
       }),
+      makeTask({
+        id: 't4',
+        status: 'PendingScheduling',
+        expectedDate: '2026-11-20',
+        executionDate: null,
+        targetDescription: null,
+      }),
     ];
 
     const options = toCareTaskOptions(tasks);
@@ -484,6 +491,15 @@ describe('operational-expense.util', () => {
         statusKey: 'Verified',
         statusSeverity: 'success',
         searchText: '15/11/2026 Row 2 · Zone B',
+      },
+      {
+        id: 't4',
+        typeKey: 'Routine care',
+        text: '—',
+        subtitle: null,
+        statusKey: 'Awaiting scheduling',
+        statusSeverity: 'warn',
+        searchText: '—',
       },
     ]);
   });

@@ -1,15 +1,18 @@
+import { PhiAssessment } from '@core/components/phi-assessment/phi-assessment';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   OnInit,
   signal,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import { Button } from 'primeng/button';
+import { Button, ButtonDirective } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Skeleton } from 'primeng/skeleton';
@@ -18,6 +21,7 @@ import { Tooltip } from 'primeng/tooltip';
 import { merge, startWith, switchMap } from 'rxjs';
 import { HarvestRecordDto } from '@api/models/harvest-record-dto';
 import { LanguageService } from '@core/i18n/language.service';
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { AppPaginationComponent } from '@shared/components/app-pagination/app-pagination';
 import { PageChangeEvent } from '@shared/components/app-pagination/models/pagination.model';
 import { AppTableComponent } from '@shared/components/app-table/app-table';
@@ -66,10 +70,13 @@ export type HarvestRecordListViewState =
 @Component({
   selector: 'app-harvest-record-list',
   imports: [
+    PhiAssessment,
     TranslatePipe,
     FormsModule,
+    RouterLink,
     Select,
     Button,
+    ButtonDirective,
     Tag,
     Message,
     Skeleton,
@@ -85,6 +92,11 @@ export type HarvestRecordListViewState =
 export class HarvestRecordList implements OnInit {
   protected readonly service = inject(HarvestRecordService);
   private readonly translate = inject(TranslateService);
+  private readonly destroy = inject(DestroyRef);
+  private detailSequence = 0;
+  protected readonly assessmentRecord = signal<HarvestRecordDto | null>(null);
+  protected readonly assessmentError = signal<string | null>(null);
+  protected readonly assessmentLoading = signal(false);
   private readonly language = inject(LanguageService);
 
   protected readonly lang = computed(() => this.language.currentLang());
@@ -103,6 +115,11 @@ export class HarvestRecordList implements OnInit {
     unitsError: "Couldn't load units",
     noUnits: 'No kg, quintal or tonne unit',
   };
+
+  protected readonly phiEvidenceLink = computed<string | null>(() => {
+    const seasonId = this.service.selectedSeasonId();
+    return seasonId ? ROUTES_REGISTRY.cropSeasonPhiEvidence.router.replace(':id', seasonId) : null;
+  });
 
   protected readonly headerTitleKey = 'Harvests — {{name}}';
   protected readonly startsLabelKey = 'Starts {{date}} · {{count}} harvests';
@@ -235,6 +252,7 @@ export class HarvestRecordList implements OnInit {
    * @returns {void}
    */
   protected onSeasonChange(id: string | null): void {
+    this.closeAssessment();
     void this.service.selectSeason(id);
   }
 
@@ -244,7 +262,36 @@ export class HarvestRecordList implements OnInit {
    * @returns {void}
    */
   protected onPageChange(event: PageChangeEvent): void {
+    this.closeAssessment();
     void this.service.setPage(event);
+  }
+
+  /**
+   * Opens the current PHI assessment for an existing harvest record.
+   * @param row - Selected harvest record.
+   * @returns {Promise<void>} Completion of the detail read.
+   */
+  protected async readAssessment(row: HarvestRecordDto): Promise<void> {
+    const ticket = ++this.detailSequence;
+    this.assessmentRecord.set(null);
+    this.assessmentError.set(null);
+    this.assessmentLoading.set(true);
+    const result = await this.service.refreshRecord(row.id);
+    if (this.destroy.destroyed || ticket !== this.detailSequence) return;
+    this.assessmentLoading.set(false);
+    if (result.ok) this.assessmentRecord.set(result.value);
+    else if (result.error.kind !== 'discarded')
+      this.assessmentError.set(result.error.formErrors[0] ?? "Couldn't load harvest records.");
+  }
+
+  /**
+   * Dismisses the assessment and invalidates any outstanding read.
+   */
+  protected closeAssessment(): void {
+    this.detailSequence++;
+    this.assessmentRecord.set(null);
+    this.assessmentError.set(null);
+    this.assessmentLoading.set(false);
   }
 
   /**

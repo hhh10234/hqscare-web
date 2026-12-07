@@ -177,6 +177,7 @@ export type CropSeasonFailureKind =
   | 'adjustmentBacklogPending'
   | 'adjustmentOrderViolation'
   | 'invalidAdjustmentStatusTransition'
+  | 'unresolvedMandatoryObligations'
   | 'unfinishedTasksRemain'
   | 'invalidStageTransition'
   | 'oneTimeExpectedDateRequired'

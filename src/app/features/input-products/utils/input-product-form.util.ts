@@ -28,6 +28,21 @@ export function toCreateInputProductCommand(
     brand: trimToNull(value.brand),
     manufacturer: trimToNull(value.manufacturer),
     activeIngredient: trimToNull(value.activeIngredient),
+    ...(value.registrationCode == null
+      ? {}
+      : { registrationCode: trimToNull(value.registrationCode) }),
+    ...(value.vietGapPermittedStatus == null
+      ? {}
+      : { vietGapPermittedStatus: value.vietGapPermittedStatus }),
+    ...(value.preHarvestIntervalDays == null
+      ? {}
+      : { preHarvestIntervalDays: value.preHarvestIntervalDays }),
+    ...(value.reEntryIntervalHours == null
+      ? {}
+      : { reEntryIntervalHours: value.reEntryIntervalHours }),
+    ...(value.usageRestrictionNote == null
+      ? {}
+      : { usageRestrictionNote: trimToNull(value.usageRestrictionNote) }),
   };
 }
 
@@ -57,6 +72,19 @@ export function toInputProductFormValue(dto: InputProductDto): InputProductFormV
     brand: dto.brand ?? '',
     manufacturer: dto.manufacturer ?? '',
     activeIngredient: dto.activeIngredient ?? '',
+    ...(dto.registrationCode === undefined ? {} : { registrationCode: dto.registrationCode ?? '' }),
+    ...(dto.vietGapPermittedStatus === undefined
+      ? {}
+      : { vietGapPermittedStatus: dto.vietGapPermittedStatus }),
+    ...(dto.preHarvestIntervalDays === undefined
+      ? {}
+      : { preHarvestIntervalDays: dto.preHarvestIntervalDays }),
+    ...(dto.reEntryIntervalHours === undefined
+      ? {}
+      : { reEntryIntervalHours: dto.reEntryIntervalHours }),
+    ...(dto.usageRestrictionNote === undefined
+      ? {}
+      : { usageRestrictionNote: dto.usageRestrictionNote ?? '' }),
   };
 }
 

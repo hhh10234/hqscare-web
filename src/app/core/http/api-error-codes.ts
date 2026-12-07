@@ -154,6 +154,18 @@ export const API_ERROR_CODES = {
    */
   CareAction_NotFound: 'CareAction.NotFound',
   /**
+   * Verified planned harvest or applicable label evidence is incomplete.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: A schedule change cannot be proved safe, or an update to a published protocol replaces a pinned product or adds or increases its default quantity.
+   */
+  CarePlanAdjustment_PhiEvidenceInsufficient: 'CarePlanAdjustment.PhiEvidenceInsufficient',
+  /**
+   * The change would put an application inside its pre-harvest cutoff.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: An application window overlaps the cutoff for the verified planned harvest, or a protocol proposes a cutoff below the prior rule or the product label.
+   */
+  CarePlanAdjustment_PhiShorteningForbidden: 'CarePlanAdjustment.PhiShorteningForbidden',
+  /**
    * Care type filter is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Query parameter careType is present and is not Recurring or OneTime (case-insensitive, trimmed).
@@ -291,6 +303,12 @@ export const API_ERROR_CODES = {
    * Conditions: Execution method value is not a valid CareTaskExecutionMethod enum member.
    */
   CareTask_ExecutionMethod_InvalidValue: 'CareTask.ExecutionMethod.InvalidValue',
+  /**
+   * A plan-generated care task already exists for this expected care occurrence.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Creating routine care when a non-cancelled plan-generated task already covers the current occurrence.
+   */
+  CareTask_ExpectedCareTaskAlreadyExists: 'CareTask.ExpectedCareTaskAlreadyExists',
   /**
    * Photo file source is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -1241,6 +1259,24 @@ export const API_ERROR_CODES = {
    */
   CropSeason_OneTimeExpectedDateRequired: 'CropSeason.OneTimeExpectedDateRequired',
   /**
+   * A cooperative exception review request is already pending for this care action.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Submitting a care plan adjustment while a prior MajorExceptionRequired request on the same action is still PendingExceptionReview.
+   */
+  CropSeason_PendingExceptionAlreadyExists: 'CropSeason.PendingExceptionAlreadyExists',
+  /**
+   * Selected cooperative VietGAP protocol is not published.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to start a crop season or apply a care plan against a Draft, Superseded, or Retired protocol version.
+   */
+  CropSeason_ProtocolNotPublished: 'CropSeason.ProtocolNotPublished',
+  /**
+   * Member orchard is outside the designated scope of the selected cooperative protocol.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to create a crop season with a DesignatedOrchards protocol that was not assigned to the orchard.
+   */
+  CropSeason_ProtocolScopeExcluded: 'CropSeason.ProtocolScopeExcluded',
+  /**
    * Adjustment reason is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Adjustment reason is missing, null, empty, or whitespace.
@@ -1374,6 +1410,12 @@ export const API_ERROR_CODES = {
    */
   CropSeason_UnfinishedTasksRemain: 'CropSeason.UnfinishedTasksRemain',
   /**
+   * Cannot transition stage or close season while due mandatory VietGAP obligations remain unresolved.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: One or more due Mandatory expected care items have not reached Verified or ExceptionApproved compliance status.
+   */
+  CropSeason_UnresolvedMandatoryObligations: 'CropSeason.UnresolvedMandatoryObligations',
+  /**
    * Variety identifier is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Variety identifier is missing, null, or empty GUID.
@@ -1506,6 +1548,18 @@ export const API_ERROR_CODES = {
    * Conditions: CropSeason.ZoneId != DeliveryLot.ZoneId or CropSeason.Zone.MemberOrchardId != DeliveryLot.MemberOrchardId.
    */
   DeliveryLot_OriginOrchardMismatch: 'DeliveryLot.OriginOrchardMismatch',
+  /**
+   * The lot lacks sufficient preharvest interval evidence.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The actual harvest date, applicable applications, verified coverage, or historical label basis cannot be established.
+   */
+  DeliveryLot_PhiEvidenceInsufficient: 'DeliveryLot.PhiEvidenceInsufficient',
+  /**
+   * The lot was harvested before satisfying its preharvest interval.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: At least one applicable actual application requires a later harvest date.
+   */
+  DeliveryLot_PhiViolation: 'DeliveryLot.PhiViolation',
   /**
    * Quality result conclusion is required for inspection.
    * HTTP 400 | Default location hint: errorCode
@@ -2975,6 +3029,12 @@ export const API_ERROR_CODES = {
    */
   InputProduct_NotFound: 'InputProduct.NotFound',
   /**
+   * Pre-harvest interval days cannot be negative.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Pre-harvest interval days is strictly less than zero.
+   */
+  InputProduct_PreHarvestIntervalDays_Negative: 'InputProduct.PreHarvestIntervalDays.Negative',
+  /**
    * Product name is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Product name is missing, empty, or whitespace.
@@ -2999,6 +3059,18 @@ export const API_ERROR_CODES = {
    */
   InputProduct_PurchasePackage_TooLong: 'InputProduct.PurchasePackage.TooLong',
   /**
+   * Re-entry interval hours cannot be negative.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Re-entry interval hours is strictly less than zero.
+   */
+  InputProduct_ReEntryIntervalHours_Negative: 'InputProduct.ReEntryIntervalHours.Negative',
+  /**
+   * Registration code exceeds the maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed registration code exceeds 100 characters.
+   */
+  InputProduct_RegistrationCode_TooLong: 'InputProduct.RegistrationCode.TooLong',
+  /**
    * Row version has an invalid length.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: The decoded version does not contain exactly eight bytes.
@@ -3016,6 +3088,19 @@ export const API_ERROR_CODES = {
    * Conditions: The optional status filter is outside Active and Inactive.
    */
   InputProduct_Status_InvalidValue: 'InputProduct.Status.InvalidValue',
+  /**
+   * Usage restriction note exceeds the maximum length.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed usage restriction note exceeds 500 characters.
+   */
+  InputProduct_UsageRestrictionNote_TooLong: 'InputProduct.UsageRestrictionNote.TooLong',
+  /**
+   * VietGAP permitted status is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Supplied VietGAP permitted status is outside Permitted, Restricted, and Prohibited.
+   */
+  InputProduct_VietGapPermittedStatus_InvalidValue:
+    'InputProduct.VietGapPermittedStatus.InvalidValue',
   /**
    * Inspection target belongs to a different orchard.
    * HTTP 400 | Default location hint: errorCode
@@ -4588,6 +4673,54 @@ export const API_ERROR_CODES = {
    */
   OutputContract_UploadRowVersions_InvalidValue: 'OutputContract.UploadRowVersions.InvalidValue',
   /**
+   * Evidence of this kind already exists for this task resource in the zone.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: The same task resource is already recorded with the submitted evidence kind in this zone.
+   */
+  PhiEvidence_ApplicationAlreadyRecorded: 'PhiEvidence.ApplicationAlreadyRecorded',
+  /**
+   * PHI evidence content is missing or invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The kind, dates, document source, evidence values, or review reason fail field validation.
+   */
+  PhiEvidence_Content_Invalid: 'PhiEvidence.Content.Invalid',
+  /**
+   * The evidence identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The evidence identifier is an empty GUID.
+   */
+  PhiEvidence_Id_Required: 'PhiEvidence.Id.Required',
+  /**
+   * The evidence fields do not match its kind or scope.
+   * HTTP 400 | Default location hint: both
+   * Conditions: Evidence contains incompatible details or references an unrelated lot, application resource, or label revision.
+   */
+  PhiEvidence_InvalidContent: 'PhiEvidence.InvalidContent',
+  /**
+   * The PHI evidence was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The evidence or requested revision is absent or outside the addressed crop season.
+   */
+  PhiEvidence_NotFound: 'PhiEvidence.NotFound',
+  /**
+   * A positive evidence version and an explicit review decision are required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The review version is nonpositive or the review decision is missing.
+   */
+  PhiEvidence_Review_Invalid: 'PhiEvidence.Review.Invalid',
+  /**
+   * The row version must be an eight-byte SQL Server token.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: A correction did not include a valid row version.
+   */
+  PhiEvidence_RowVersion_Invalid: 'PhiEvidence.RowVersion.Invalid',
+  /**
+   * Submitters cannot review their own PHI evidence.
+   * HTTP 403 | Default location hint: errorCode
+   * Conditions: The HTX reviewer has the same authenticated identity as the submitter.
+   */
+  PhiEvidence_SelfReviewForbidden: 'PhiEvidence.SelfReviewForbidden',
+  /**
    * An active plant already exists at this plant position.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Attempting to create an active plant at a position where an active plant is already present.
@@ -5420,6 +5553,24 @@ export const API_ERROR_CODES = {
    * Conditions: ZoneRowVersion field is missing, null, or whitespace.
    */
   PlantingRow_ZoneRowVersion_Required: 'PlantingRow.ZoneRowVersion.Required',
+  /**
+   * Orchard identifier is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The route orchard identifier is empty GUID.
+   */
+  ProtocolCompliance_OrchardId_Required: 'ProtocolCompliance.OrchardId.Required',
+  /**
+   * The report period ends before it starts.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: The supplied end date precedes the supplied start date.
+   */
+  ProtocolCompliance_PeriodEnd_BeforeStart: 'ProtocolCompliance.PeriodEnd.BeforeStart',
+  /**
+   * Season status filter is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Supplied season status filter is outside Active and Closed.
+   */
+  ProtocolCompliance_SeasonStatus_InvalidValue: 'ProtocolCompliance.SeasonStatus.InvalidValue',
   /**
    * Revenue amount exceeds allowed upper range.
    * HTTP 400 | Default location hint: errorCode
@@ -6507,15 +6658,66 @@ export const API_ERROR_CODES = {
    */
   Variety_Status_InvalidValue: 'Variety.Status.InvalidValue',
   /**
-   * An active variety lifecycle template already exists for this variety in the member orchard.
+   * A cooperative VietGAP protocol already exists for this variety.
    * HTTP 409 | Default location hint: errorCode
-   * Conditions: Attempting to create a duplicate active variety lifecycle template when one is already active.
+   * Conditions: Attempting to create a duplicate cooperative variety lifecycle protocol when one already exists for the variety.
    */
   VarietyLifecycle_ActiveLifecycleAlreadyExists: 'VarietyLifecycle.ActiveLifecycleAlreadyExists',
   /**
-   * Only the current active lifecycle template can be updated.
+   * Protocol adoption record was not found for the member orchard.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: Attempting to acknowledge a cooperative protocol that has not been published or does not apply to the orchard.
+   */
+  VarietyLifecycle_AdoptionNotFound: 'VarietyLifecycle.AdoptionNotFound',
+  /**
+   * Protocol adoption has already been superseded by a newer protocol version.
    * HTTP 409 | Default location hint: errorCode
-   * Conditions: Attempting to update a historical or inactive variety lifecycle template.
+   * Conditions: Attempting to acknowledge a protocol adoption whose protocol version has already been superseded or retired.
+   */
+  VarietyLifecycle_AdoptionSuperseded: 'VarietyLifecycle.AdoptionSuperseded',
+  /**
+   * Allowed tolerance days must be zero or greater.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: AllowedToleranceDays is less than zero.
+   */
+  VarietyLifecycle_AllowedToleranceDays_Invalid: 'VarietyLifecycle.AllowedToleranceDays.Invalid',
+  /**
+   * Approver credential reference is required to publish a protocol.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: PublishImmediately is true and approverCredentialRef is missing or whitespace.
+   */
+  VarietyLifecycle_ApproverCredentialRef_Required:
+    'VarietyLifecycle.ApproverCredentialRef.Required',
+  /**
+   * Approver credential reference cannot exceed 200 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed approver credential reference exceeds 200 characters.
+   */
+  VarietyLifecycle_ApproverCredentialRef_TooLong: 'VarietyLifecycle.ApproverCredentialRef.TooLong',
+  /**
+   * Approver technical title and credential reference are required to publish a VietGAP protocol.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to publish a cooperative protocol without technical approver metadata.
+   */
+  VarietyLifecycle_ApproverCredentialsRequired: 'VarietyLifecycle.ApproverCredentialsRequired',
+  /**
+   * Approver technical title is required to publish a protocol.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: PublishImmediately is true and approverTechnicalTitle is missing or whitespace.
+   */
+  VarietyLifecycle_ApproverTechnicalTitle_Required:
+    'VarietyLifecycle.ApproverTechnicalTitle.Required',
+  /**
+   * Approver technical title cannot exceed 150 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed approver technical title exceeds 150 characters.
+   */
+  VarietyLifecycle_ApproverTechnicalTitle_TooLong:
+    'VarietyLifecycle.ApproverTechnicalTitle.TooLong',
+  /**
+   * Only the current active protocol or a draft protocol can be updated.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to update a superseded, retired, or non-current historical variety lifecycle version.
    */
   VarietyLifecycle_CannotUpdateHistoricalVersion: 'VarietyLifecycle.CannotUpdateHistoricalVersion',
   /**
@@ -6549,18 +6751,29 @@ export const API_ERROR_CODES = {
    */
   VarietyLifecycle_CareTypeRequired: 'VarietyLifecycle.CareTypeRequired',
   /**
-   * Default inventory item must belong to the same member orchard.
-   * HTTP 400 | Default location hint: errorCode
-   * Conditions: Attempting to link a care action to an inventory item of a different orchard.
-   */
-  VarietyLifecycle_CrossOrchardInventoryItem: 'VarietyLifecycle.CrossOrchardInventoryItem',
-  /**
-   * Default inventory item identifier cannot be empty.
+   * Change summary is required when publishing a new protocol version.
    * HTTP 400 | Default location hint: validationErrorItem
-   * Conditions: Default inventory item ID is specified as empty GUID.
+   * Conditions: Publishing a new version of a published protocol without a change summary.
    */
-  VarietyLifecycle_DefaultInventoryItemId_Invalid:
-    'VarietyLifecycle.DefaultInventoryItemId.Invalid',
+  VarietyLifecycle_ChangeSummary_Required: 'VarietyLifecycle.ChangeSummary.Required',
+  /**
+   * Change summary cannot exceed 1000 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed change summary exceeds 1000 characters.
+   */
+  VarietyLifecycle_ChangeSummary_TooLong: 'VarietyLifecycle.ChangeSummary.TooLong',
+  /**
+   * A change summary is required when publishing a new protocol version.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to revise and publish a new version of an existing protocol without specifying changeSummary.
+   */
+  VarietyLifecycle_ChangeSummaryRequired: 'VarietyLifecycle.ChangeSummaryRequired',
+  /**
+   * Default input product identifier cannot be empty.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Default input product ID is specified as empty GUID.
+   */
+  VarietyLifecycle_DefaultInputProductId_Invalid: 'VarietyLifecycle.DefaultInputProductId.Invalid',
   /**
    * Default quantity must be greater than zero when specified.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -6574,6 +6787,24 @@ export const API_ERROR_CODES = {
    */
   VarietyLifecycle_DefaultQuantity_ScalePrecision:
     'VarietyLifecycle.DefaultQuantity.ScalePrecision',
+  /**
+   * Designated orchard identifier cannot be empty.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: designatedOrchardIds contains an empty GUID.
+   */
+  VarietyLifecycle_DesignatedOrchards_InvalidId: 'VarietyLifecycle.DesignatedOrchards.InvalidId',
+  /**
+   * Designated orchard identifiers are required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: ScopeType is DesignatedOrchards and designatedOrchardIds is missing or empty.
+   */
+  VarietyLifecycle_DesignatedOrchards_Required: 'VarietyLifecycle.DesignatedOrchards.Required',
+  /**
+   * Designated orchard identifiers are required when protocol scope is DesignatedOrchards.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Creating or publishing a protocol with ScopeType equal to DesignatedOrchards and an empty orchard list.
+   */
+  VarietyLifecycle_DesignatedOrchardsRequired: 'VarietyLifecycle.DesignatedOrchardsRequired',
   /**
    * Duplicate stage order within the same lifecycle parent scope.
    * HTTP 400 | Default location hint: errorCode
@@ -6589,9 +6820,45 @@ export const API_ERROR_CODES = {
   /**
    * New version effective date must be on or after current version effective date.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: Attempting to create a new version with an effective date earlier than the current version.
+   * Conditions: Attempting to publish a new protocol version with an effective date earlier than the current version.
    */
   VarietyLifecycle_EffectiveDatePrecedesCurrent: 'VarietyLifecycle.EffectiveDatePrecedesCurrent',
+  /**
+   * Care action enforcement level is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Supplied enforcement level is outside Mandatory, Recommended, and Advisory.
+   */
+  VarietyLifecycle_EnforcementLevel_Invalid: 'VarietyLifecycle.EnforcementLevel.Invalid',
+  /**
+   * Care plan exception request was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The specified care plan adjustment ID does not exist or does not require cooperative exception review.
+   */
+  VarietyLifecycle_ExceptionAdjustmentNotFound: 'VarietyLifecycle.ExceptionAdjustmentNotFound',
+  /**
+   * Protocol exception request has already been reviewed or is no longer pending approval.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Attempting to approve or reject a care plan adjustment whose ApprovalStatus is not PendingExceptionReview.
+   */
+  VarietyLifecycle_ExceptionAlreadyReviewed: 'VarietyLifecycle.ExceptionAlreadyReviewed',
+  /**
+   * Exception review decision must be Approve or Reject.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Non-empty decision value is not Approve or Reject.
+   */
+  VarietyLifecycle_ExceptionDecision_Invalid: 'VarietyLifecycle.ExceptionDecision.Invalid',
+  /**
+   * Exception review decision is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Decision is missing, null, empty, or whitespace when reviewing an exception.
+   */
+  VarietyLifecycle_ExceptionDecision_Required: 'VarietyLifecycle.ExceptionDecision.Required',
+  /**
+   * Expected seasonal stage duration days must be greater than zero.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: ExpectedDurationDays is specified and less than or equal to zero.
+   */
+  VarietyLifecycle_ExpectedDurationDays_Invalid: 'VarietyLifecycle.ExpectedDurationDays.Invalid',
   /**
    * Variety lifecycle identifier is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -6605,6 +6872,18 @@ export const API_ERROR_CODES = {
    */
   VarietyLifecycle_InvalidDefaultQuantity: 'VarietyLifecycle.InvalidDefaultQuantity',
   /**
+   * Expected seasonal stage duration days must be greater than zero when specified.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Specifying a zero or negative expectedDurationDays on a seasonal stage.
+   */
+  VarietyLifecycle_InvalidExpectedDurationDays: 'VarietyLifecycle.InvalidExpectedDurationDays',
+  /**
+   * Pre-harvest cutoff days must be zero or greater when specified.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Specifying a negative preHarvestCutoffDays on a care action.
+   */
+  VarietyLifecycle_InvalidPreHarvestCutoffDays: 'VarietyLifecycle.InvalidPreHarvestCutoffDays',
+  /**
    * Care action recurrence rule is invalid.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Recurring action lacks positive cycle interval or specifies milestone; or one-time action lacks milestone or specifies cycle interval.
@@ -6617,15 +6896,21 @@ export const API_ERROR_CODES = {
    */
   VarietyLifecycle_InvalidStageOrder: 'VarietyLifecycle.InvalidStageOrder',
   /**
+   * Allowed tolerance days must be zero or greater.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Specifying a negative allowedToleranceDays on a care action.
+   */
+  VarietyLifecycle_InvalidToleranceDays: 'VarietyLifecycle.InvalidToleranceDays',
+  /**
    * Lifecycle version must be greater than or equal to one.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: Attempting to initialize a variety lifecycle template with a version less than one.
+   * Conditions: Attempting to initialize a variety lifecycle protocol with a version less than one.
    */
   VarietyLifecycle_InvalidVersion: 'VarietyLifecycle.InvalidVersion',
   /**
-   * The variety lifecycle template was not found.
+   * The cooperative variety VietGAP protocol was not found.
    * HTTP 404 | Default location hint: errorCode
-   * Conditions: The requested variety lifecycle template ID does not exist in the database.
+   * Conditions: The requested variety lifecycle protocol ID does not exist or is not accessible to the caller.
    */
   VarietyLifecycle_NotFound: 'VarietyLifecycle.NotFound',
   /**
@@ -6635,11 +6920,59 @@ export const API_ERROR_CODES = {
    */
   VarietyLifecycle_OneTimeRule_Invalid: 'VarietyLifecycle.OneTimeRule.Invalid',
   /**
+   * Orchard identifier cannot be empty GUID.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Optional memberOrchardId parameter is provided as empty GUID.
+   */
+  VarietyLifecycle_OrchardId_Invalid: 'VarietyLifecycle.OrchardId.Invalid',
+  /**
+   * Pre-harvest cutoff days must be zero or greater.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: PreHarvestCutoffDays is specified and less than zero.
+   */
+  VarietyLifecycle_PreHarvestCutoffDays_Invalid: 'VarietyLifecycle.PreHarvestCutoffDays.Invalid',
+  /**
+   * Prohibited agricultural input product cannot be configured in a VietGAP protocol care action.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Attempting to link a default input product whose VietGapPermittedStatus is Prohibited.
+   */
+  VarietyLifecycle_ProhibitedInputProduct: 'VarietyLifecycle.ProhibitedInputProduct',
+  /**
+   * Protocol code is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Protocol code is missing, null, empty, or whitespace.
+   */
+  VarietyLifecycle_ProtocolCode_Required: 'VarietyLifecycle.ProtocolCode.Required',
+  /**
+   * Protocol code cannot exceed 50 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed protocol code exceeds 50 characters.
+   */
+  VarietyLifecycle_ProtocolCode_TooLong: 'VarietyLifecycle.ProtocolCode.TooLong',
+  /**
+   * Protocol name is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Protocol name is missing, null, empty, or whitespace.
+   */
+  VarietyLifecycle_ProtocolName_Required: 'VarietyLifecycle.ProtocolName.Required',
+  /**
+   * Protocol name cannot exceed 200 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed protocol name exceeds 200 characters.
+   */
+  VarietyLifecycle_ProtocolName_TooLong: 'VarietyLifecycle.ProtocolName.TooLong',
+  /**
    * Reason cannot exceed 500 characters.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Update reason exceeds the maximum allowed length of 500 characters.
    */
   VarietyLifecycle_Reason_TooLong: 'VarietyLifecycle.Reason.TooLong',
+  /**
+   * Recommended dosage cannot exceed 200 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed recommended dosage exceeds 200 characters.
+   */
+  VarietyLifecycle_RecommendedDosage_TooLong: 'VarietyLifecycle.RecommendedDosage.TooLong',
   /**
    * Recurrence must be either Recurring or OneTime.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -6653,6 +6986,31 @@ export const API_ERROR_CODES = {
    */
   VarietyLifecycle_RecurringRule_Invalid: 'VarietyLifecycle.RecurringRule.Invalid',
   /**
+   * Review decision note is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: ReviewDecisionNote is missing or whitespace when reviewing an exception.
+   */
+  VarietyLifecycle_ReviewDecisionNote_Required: 'VarietyLifecycle.ReviewDecisionNote.Required',
+  /**
+   * Review decision note cannot exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed review decision note exceeds 500 characters.
+   */
+  VarietyLifecycle_ReviewDecisionNote_TooLong: 'VarietyLifecycle.ReviewDecisionNote.TooLong',
+  /**
+   * Reviewer credential reference is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: ReviewerCredentialRef is missing or whitespace when reviewing an exception.
+   */
+  VarietyLifecycle_ReviewerCredentialRef_Required:
+    'VarietyLifecycle.ReviewerCredentialRef.Required',
+  /**
+   * Reviewer credential reference cannot exceed 200 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed reviewer credential reference exceeds 200 characters.
+   */
+  VarietyLifecycle_ReviewerCredentialRef_TooLong: 'VarietyLifecycle.ReviewerCredentialRef.TooLong',
+  /**
    * Row version must be a valid base64 string decoding to 8 bytes.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Row version is not valid base64 or does not decode to exactly 8 bytes.
@@ -6664,6 +7022,12 @@ export const API_ERROR_CODES = {
    * Conditions: Row version is missing, null, empty, or whitespace when updating a variety lifecycle template.
    */
   VarietyLifecycle_RowVersion_Required: 'VarietyLifecycle.RowVersion.Required',
+  /**
+   * Protocol scope type is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Scope type is outside AllVarietyOrchards and DesignatedOrchards.
+   */
+  VarietyLifecycle_ScopeType_Invalid: 'VarietyLifecycle.ScopeType.Invalid',
   /**
    * Seasonal stage name is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -6710,9 +7074,15 @@ export const API_ERROR_CODES = {
   /**
    * At least one lifecycle stage must contain seasonal stages.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: Attempting to validate a variety lifecycle template where no stage contains seasonal stages.
+   * Conditions: Attempting to validate a cooperative protocol where no stage contains seasonal stages.
    */
   VarietyLifecycle_SeasonalStagesRequired: 'VarietyLifecycle.SeasonalStagesRequired',
+  /**
+   * Stage description cannot exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed stage description exceeds 500 characters.
+   */
+  VarietyLifecycle_StageDescription_TooLong: 'VarietyLifecycle.StageDescription.TooLong',
   /**
    * Stage name is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -6758,15 +7128,63 @@ export const API_ERROR_CODES = {
   /**
    * Variety lifecycle must contain at least one lifecycle stage.
    * HTTP 400 | Default location hint: errorCode
-   * Conditions: Attempting to create or validate a variety lifecycle template without any lifecycle stages.
+   * Conditions: Attempting to create or validate a cooperative protocol without any lifecycle stages.
    */
   VarietyLifecycle_StagesRequired: 'VarietyLifecycle.StagesRequired',
+  /**
+   * Standard code is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Standard code is missing, empty, or whitespace when supplied.
+   */
+  VarietyLifecycle_StandardCode_Required: 'VarietyLifecycle.StandardCode.Required',
+  /**
+   * Standard code cannot exceed 50 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed standard code exceeds 50 characters.
+   */
+  VarietyLifecycle_StandardCode_TooLong: 'VarietyLifecycle.StandardCode.TooLong',
+  /**
+   * Standard version is required.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Standard version is missing, empty, or whitespace when supplied.
+   */
+  VarietyLifecycle_StandardVersion_Required: 'VarietyLifecycle.StandardVersion.Required',
+  /**
+   * Standard version cannot exceed 30 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed standard version exceeds 30 characters.
+   */
+  VarietyLifecycle_StandardVersion_TooLong: 'VarietyLifecycle.StandardVersion.TooLong',
+  /**
+   * Technical reference cannot exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed technical reference exceeds 500 characters.
+   */
+  VarietyLifecycle_TechnicalReference_TooLong: 'VarietyLifecycle.TechnicalReference.TooLong',
+  /**
+   * Transition criteria cannot exceed 500 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed transition criteria exceeds 500 characters.
+   */
+  VarietyLifecycle_TransitionCriteria_TooLong: 'VarietyLifecycle.TransitionCriteria.TooLong',
   /**
    * Variety identifier is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Variety identifier is missing, null, or empty GUID.
    */
   VarietyLifecycle_VarietyId_Required: 'VarietyLifecycle.VarietyId.Required',
+  /**
+   * VietGAP clause reference cannot exceed 100 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed VietGAP clause reference exceeds 100 characters.
+   */
+  VarietyLifecycle_VietGapClauseRef_TooLong: 'VarietyLifecycle.VietGapClauseRef.TooLong',
+  /**
+   * VietGAP criterion code cannot exceed 100 characters.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Trimmed VietGAP criterion code exceeds 100 characters.
+   */
+  VarietyLifecycle_VietGapCriterionCode_TooLong: 'VarietyLifecycle.VietGapCriterionCode.TooLong',
   /**
    * A worker with the same phone number already exists in this orchard.
    * HTTP 409 | Default location hint: errorCode
@@ -7262,6 +7680,8 @@ export const ROOT_ERROR_CODES = {
   CampaignItem_NotFound: 'CampaignItem.NotFound',
   CampaignItem_PurchasedQuantityAndPriceRequired: 'CampaignItem.PurchasedQuantityAndPriceRequired',
   CareAction_NotFound: 'CareAction.NotFound',
+  CarePlanAdjustment_PhiEvidenceInsufficient: 'CarePlanAdjustment.PhiEvidenceInsufficient',
+  CarePlanAdjustment_PhiShorteningForbidden: 'CarePlanAdjustment.PhiShorteningForbidden',
   CareSchedule_ConsistentReadUnavailable: 'CareSchedule.ConsistentReadUnavailable',
   CareTask_AmbiguousCarePlanAdjustment: 'CareTask.AmbiguousCarePlanAdjustment',
   CareTask_CancellationReasonRequired: 'CareTask.CancellationReasonRequired',
@@ -7271,6 +7691,7 @@ export const ROOT_ERROR_CODES = {
   CareTask_CrossOrchardTarget: 'CareTask.CrossOrchardTarget',
   CareTask_DetailsLockedAfterStart: 'CareTask.DetailsLockedAfterStart',
   CareTask_DuplicateAssignment: 'CareTask.DuplicateAssignment',
+  CareTask_ExpectedCareTaskAlreadyExists: 'CareTask.ExpectedCareTaskAlreadyExists',
   CareTask_InsufficientMaterialReservation: 'CareTask.InsufficientMaterialReservation',
   CareTask_InvalidLaborCost: 'CareTask.InvalidLaborCost',
   CareTask_InvalidPlannedQuantity: 'CareTask.InvalidPlannedQuantity',
@@ -7339,12 +7760,16 @@ export const ROOT_ERROR_CODES = {
   CropSeason_ObservationsRequired: 'CropSeason.ObservationsRequired',
   CropSeason_OneTimeDateNotAllowedForRecurring: 'CropSeason.OneTimeDateNotAllowedForRecurring',
   CropSeason_OneTimeExpectedDateRequired: 'CropSeason.OneTimeExpectedDateRequired',
+  CropSeason_PendingExceptionAlreadyExists: 'CropSeason.PendingExceptionAlreadyExists',
+  CropSeason_ProtocolNotPublished: 'CropSeason.ProtocolNotPublished',
+  CropSeason_ProtocolScopeExcluded: 'CropSeason.ProtocolScopeExcluded',
   CropSeason_SeasonNameRequired: 'CropSeason.SeasonNameRequired',
   CropSeason_SeasonNotActive: 'CropSeason.SeasonNotActive',
   CropSeason_SeasonalStageNotFound: 'CropSeason.SeasonalStageNotFound',
   CropSeason_StageNotFound: 'CropSeason.StageNotFound',
   CropSeason_TargetStageMismatch: 'CropSeason.TargetStageMismatch',
   CropSeason_UnfinishedTasksRemain: 'CropSeason.UnfinishedTasksRemain',
+  CropSeason_UnresolvedMandatoryObligations: 'CropSeason.UnresolvedMandatoryObligations',
   CropSeason_VarietyMismatch: 'CropSeason.VarietyMismatch',
   Dashboard_NotFound: 'Dashboard.NotFound',
   Dashboard_OrchardNotFound: 'Dashboard.OrchardNotFound',
@@ -7361,6 +7786,8 @@ export const ROOT_ERROR_CODES = {
   DeliveryLot_NotFound: 'DeliveryLot.NotFound',
   DeliveryLot_OrchardNotEligibleForDelivery: 'DeliveryLot.OrchardNotEligibleForDelivery',
   DeliveryLot_OriginOrchardMismatch: 'DeliveryLot.OriginOrchardMismatch',
+  DeliveryLot_PhiEvidenceInsufficient: 'DeliveryLot.PhiEvidenceInsufficient',
+  DeliveryLot_PhiViolation: 'DeliveryLot.PhiViolation',
   DeliveryLot_QualityResultRequired: 'DeliveryLot.QualityResultRequired',
   DeliveryLot_RejectionReasonRequired: 'DeliveryLot.RejectionReasonRequired',
   DeliveryLot_SupplementaryRequestMismatch: 'DeliveryLot.SupplementaryRequestMismatch',
@@ -7542,6 +7969,10 @@ export const ROOT_ERROR_CODES = {
   OutputContract_ExpiryDatePrecedesSigning: 'OutputContract.ExpiryDatePrecedesSigning',
   OutputContract_FinalHandoverDocumentRequired: 'OutputContract.FinalHandoverDocumentRequired',
   OutputContract_NotFound: 'OutputContract.NotFound',
+  PhiEvidence_ApplicationAlreadyRecorded: 'PhiEvidence.ApplicationAlreadyRecorded',
+  PhiEvidence_InvalidContent: 'PhiEvidence.InvalidContent',
+  PhiEvidence_NotFound: 'PhiEvidence.NotFound',
+  PhiEvidence_SelfReviewForbidden: 'PhiEvidence.SelfReviewForbidden',
   Plant_ActivePlantAlreadyExistsAtPosition: 'Plant.ActivePlantAlreadyExistsAtPosition',
   Plant_AllPositionsOccupied: 'Plant.AllPositionsOccupied',
   Plant_AlreadyActive: 'Plant.AlreadyActive',
@@ -7713,16 +8144,26 @@ export const ROOT_ERROR_CODES = {
   Variety_NameAlreadyExists: 'Variety.NameAlreadyExists',
   Variety_NotFound: 'Variety.NotFound',
   VarietyLifecycle_ActiveLifecycleAlreadyExists: 'VarietyLifecycle.ActiveLifecycleAlreadyExists',
+  VarietyLifecycle_AdoptionNotFound: 'VarietyLifecycle.AdoptionNotFound',
+  VarietyLifecycle_AdoptionSuperseded: 'VarietyLifecycle.AdoptionSuperseded',
+  VarietyLifecycle_ApproverCredentialsRequired: 'VarietyLifecycle.ApproverCredentialsRequired',
   VarietyLifecycle_CannotUpdateHistoricalVersion: 'VarietyLifecycle.CannotUpdateHistoricalVersion',
   VarietyLifecycle_CareTypeRequired: 'VarietyLifecycle.CareTypeRequired',
-  VarietyLifecycle_CrossOrchardInventoryItem: 'VarietyLifecycle.CrossOrchardInventoryItem',
+  VarietyLifecycle_ChangeSummaryRequired: 'VarietyLifecycle.ChangeSummaryRequired',
+  VarietyLifecycle_DesignatedOrchardsRequired: 'VarietyLifecycle.DesignatedOrchardsRequired',
   VarietyLifecycle_DuplicateStageOrder: 'VarietyLifecycle.DuplicateStageOrder',
   VarietyLifecycle_EffectiveDatePrecedesCurrent: 'VarietyLifecycle.EffectiveDatePrecedesCurrent',
+  VarietyLifecycle_ExceptionAdjustmentNotFound: 'VarietyLifecycle.ExceptionAdjustmentNotFound',
+  VarietyLifecycle_ExceptionAlreadyReviewed: 'VarietyLifecycle.ExceptionAlreadyReviewed',
   VarietyLifecycle_InvalidDefaultQuantity: 'VarietyLifecycle.InvalidDefaultQuantity',
+  VarietyLifecycle_InvalidExpectedDurationDays: 'VarietyLifecycle.InvalidExpectedDurationDays',
+  VarietyLifecycle_InvalidPreHarvestCutoffDays: 'VarietyLifecycle.InvalidPreHarvestCutoffDays',
   VarietyLifecycle_InvalidRecurrenceRule: 'VarietyLifecycle.InvalidRecurrenceRule',
   VarietyLifecycle_InvalidStageOrder: 'VarietyLifecycle.InvalidStageOrder',
+  VarietyLifecycle_InvalidToleranceDays: 'VarietyLifecycle.InvalidToleranceDays',
   VarietyLifecycle_InvalidVersion: 'VarietyLifecycle.InvalidVersion',
   VarietyLifecycle_NotFound: 'VarietyLifecycle.NotFound',
+  VarietyLifecycle_ProhibitedInputProduct: 'VarietyLifecycle.ProhibitedInputProduct',
   VarietyLifecycle_SeasonalStagesRequired: 'VarietyLifecycle.SeasonalStagesRequired',
   VarietyLifecycle_StageNameRequired: 'VarietyLifecycle.StageNameRequired',
   VarietyLifecycle_StagesRequired: 'VarietyLifecycle.StagesRequired',
@@ -8062,13 +8503,19 @@ export const VALIDATION_ERROR_CODES = {
   InputProduct_Id_Required: 'InputProduct.Id.Required',
   InputProduct_IsActive_Required: 'InputProduct.IsActive.Required',
   InputProduct_Manufacturer_TooLong: 'InputProduct.Manufacturer.TooLong',
+  InputProduct_PreHarvestIntervalDays_Negative: 'InputProduct.PreHarvestIntervalDays.Negative',
   InputProduct_ProductName_Required: 'InputProduct.ProductName.Required',
   InputProduct_ProductName_TooLong: 'InputProduct.ProductName.TooLong',
   InputProduct_PurchasePackage_Required: 'InputProduct.PurchasePackage.Required',
   InputProduct_PurchasePackage_TooLong: 'InputProduct.PurchasePackage.TooLong',
+  InputProduct_ReEntryIntervalHours_Negative: 'InputProduct.ReEntryIntervalHours.Negative',
+  InputProduct_RegistrationCode_TooLong: 'InputProduct.RegistrationCode.TooLong',
   InputProduct_RowVersion_InvalidFormat: 'InputProduct.RowVersion.InvalidFormat',
   InputProduct_RowVersion_Required: 'InputProduct.RowVersion.Required',
   InputProduct_Status_InvalidValue: 'InputProduct.Status.InvalidValue',
+  InputProduct_UsageRestrictionNote_TooLong: 'InputProduct.UsageRestrictionNote.TooLong',
+  InputProduct_VietGapPermittedStatus_InvalidValue:
+    'InputProduct.VietGapPermittedStatus.InvalidValue',
   Inspection_Date_Required: 'Inspection.Date.Required',
   Inspection_DateRange_Invalid: 'Inspection.DateRange.Invalid',
   Inspection_Notes_TooLong: 'Inspection.Notes.TooLong',
@@ -8256,6 +8703,11 @@ export const VALIDATION_ERROR_CODES = {
   OutputContract_RowVersion_Required: 'OutputContract.RowVersion.Required',
   OutputContract_SigningDate_Required: 'OutputContract.SigningDate.Required',
   OutputContract_UploadRowVersions_InvalidValue: 'OutputContract.UploadRowVersions.InvalidValue',
+  PhiEvidence_Content_Invalid: 'PhiEvidence.Content.Invalid',
+  PhiEvidence_Id_Required: 'PhiEvidence.Id.Required',
+  PhiEvidence_InvalidContent: 'PhiEvidence.InvalidContent',
+  PhiEvidence_Review_Invalid: 'PhiEvidence.Review.Invalid',
+  PhiEvidence_RowVersion_Invalid: 'PhiEvidence.RowVersion.Invalid',
   Plant_Confirmation_NotAllowedForEmptyMode: 'Plant.Confirmation.NotAllowedForEmptyMode',
   Plant_ConfirmationSnapshotToken_Invalid: 'Plant.ConfirmationSnapshotToken.Invalid',
   Plant_ConfirmationSnapshotToken_NotAllowed: 'Plant.ConfirmationSnapshotToken.NotAllowed',
@@ -8349,6 +8801,9 @@ export const VALIDATION_ERROR_CODES = {
   PlantingRow_ZoneId_Required: 'PlantingRow.ZoneId.Required',
   PlantingRow_ZoneRowVersion_InvalidFormat: 'PlantingRow.ZoneRowVersion.InvalidFormat',
   PlantingRow_ZoneRowVersion_Required: 'PlantingRow.ZoneRowVersion.Required',
+  ProtocolCompliance_OrchardId_Required: 'ProtocolCompliance.OrchardId.Required',
+  ProtocolCompliance_PeriodEnd_BeforeStart: 'ProtocolCompliance.PeriodEnd.BeforeStart',
+  ProtocolCompliance_SeasonStatus_InvalidValue: 'ProtocolCompliance.SeasonStatus.InvalidValue',
   SeasonProductionSummary_CropSeasonId_Required: 'SeasonProductionSummary.CropSeasonId.Required',
   SupplementaryRequest_Field_InvalidValue: 'SupplementaryRequest.Field.InvalidValue',
   SupplementaryRequest_Field_Required: 'SupplementaryRequest.Field.Required',
@@ -8431,23 +8886,51 @@ export const VALIDATION_ERROR_CODES = {
   Variety_RowVersion_InvalidFormat: 'Variety.RowVersion.InvalidFormat',
   Variety_RowVersion_Required: 'Variety.RowVersion.Required',
   Variety_Status_InvalidValue: 'Variety.Status.InvalidValue',
+  VarietyLifecycle_AllowedToleranceDays_Invalid: 'VarietyLifecycle.AllowedToleranceDays.Invalid',
+  VarietyLifecycle_ApproverCredentialRef_Required:
+    'VarietyLifecycle.ApproverCredentialRef.Required',
+  VarietyLifecycle_ApproverCredentialRef_TooLong: 'VarietyLifecycle.ApproverCredentialRef.TooLong',
+  VarietyLifecycle_ApproverTechnicalTitle_Required:
+    'VarietyLifecycle.ApproverTechnicalTitle.Required',
+  VarietyLifecycle_ApproverTechnicalTitle_TooLong:
+    'VarietyLifecycle.ApproverTechnicalTitle.TooLong',
   VarietyLifecycle_CareActions_ElementRequired: 'VarietyLifecycle.CareActions.ElementRequired',
   VarietyLifecycle_CareActions_NotNull: 'VarietyLifecycle.CareActions.NotNull',
   VarietyLifecycle_CareType_Required: 'VarietyLifecycle.CareType.Required',
   VarietyLifecycle_CareType_TooLong: 'VarietyLifecycle.CareType.TooLong',
-  VarietyLifecycle_DefaultInventoryItemId_Invalid:
-    'VarietyLifecycle.DefaultInventoryItemId.Invalid',
+  VarietyLifecycle_ChangeSummary_Required: 'VarietyLifecycle.ChangeSummary.Required',
+  VarietyLifecycle_ChangeSummary_TooLong: 'VarietyLifecycle.ChangeSummary.TooLong',
+  VarietyLifecycle_DefaultInputProductId_Invalid: 'VarietyLifecycle.DefaultInputProductId.Invalid',
   VarietyLifecycle_DefaultQuantity_Invalid: 'VarietyLifecycle.DefaultQuantity.Invalid',
   VarietyLifecycle_DefaultQuantity_ScalePrecision:
     'VarietyLifecycle.DefaultQuantity.ScalePrecision',
+  VarietyLifecycle_DesignatedOrchards_InvalidId: 'VarietyLifecycle.DesignatedOrchards.InvalidId',
+  VarietyLifecycle_DesignatedOrchards_Required: 'VarietyLifecycle.DesignatedOrchards.Required',
   VarietyLifecycle_EffectiveDate_Required: 'VarietyLifecycle.EffectiveDate.Required',
+  VarietyLifecycle_EnforcementLevel_Invalid: 'VarietyLifecycle.EnforcementLevel.Invalid',
+  VarietyLifecycle_ExceptionDecision_Invalid: 'VarietyLifecycle.ExceptionDecision.Invalid',
+  VarietyLifecycle_ExceptionDecision_Required: 'VarietyLifecycle.ExceptionDecision.Required',
+  VarietyLifecycle_ExpectedDurationDays_Invalid: 'VarietyLifecycle.ExpectedDurationDays.Invalid',
   VarietyLifecycle_Id_Required: 'VarietyLifecycle.Id.Required',
   VarietyLifecycle_OneTimeRule_Invalid: 'VarietyLifecycle.OneTimeRule.Invalid',
+  VarietyLifecycle_OrchardId_Invalid: 'VarietyLifecycle.OrchardId.Invalid',
+  VarietyLifecycle_PreHarvestCutoffDays_Invalid: 'VarietyLifecycle.PreHarvestCutoffDays.Invalid',
+  VarietyLifecycle_ProtocolCode_Required: 'VarietyLifecycle.ProtocolCode.Required',
+  VarietyLifecycle_ProtocolCode_TooLong: 'VarietyLifecycle.ProtocolCode.TooLong',
+  VarietyLifecycle_ProtocolName_Required: 'VarietyLifecycle.ProtocolName.Required',
+  VarietyLifecycle_ProtocolName_TooLong: 'VarietyLifecycle.ProtocolName.TooLong',
   VarietyLifecycle_Reason_TooLong: 'VarietyLifecycle.Reason.TooLong',
+  VarietyLifecycle_RecommendedDosage_TooLong: 'VarietyLifecycle.RecommendedDosage.TooLong',
   VarietyLifecycle_Recurrence_Invalid: 'VarietyLifecycle.Recurrence.Invalid',
   VarietyLifecycle_RecurringRule_Invalid: 'VarietyLifecycle.RecurringRule.Invalid',
+  VarietyLifecycle_ReviewDecisionNote_Required: 'VarietyLifecycle.ReviewDecisionNote.Required',
+  VarietyLifecycle_ReviewDecisionNote_TooLong: 'VarietyLifecycle.ReviewDecisionNote.TooLong',
+  VarietyLifecycle_ReviewerCredentialRef_Required:
+    'VarietyLifecycle.ReviewerCredentialRef.Required',
+  VarietyLifecycle_ReviewerCredentialRef_TooLong: 'VarietyLifecycle.ReviewerCredentialRef.TooLong',
   VarietyLifecycle_RowVersion_Invalid: 'VarietyLifecycle.RowVersion.Invalid',
   VarietyLifecycle_RowVersion_Required: 'VarietyLifecycle.RowVersion.Required',
+  VarietyLifecycle_ScopeType_Invalid: 'VarietyLifecycle.ScopeType.Invalid',
   VarietyLifecycle_SeasonalStageName_Required: 'VarietyLifecycle.SeasonalStageName.Required',
   VarietyLifecycle_SeasonalStageName_TooLong: 'VarietyLifecycle.SeasonalStageName.TooLong',
   VarietyLifecycle_SeasonalStageOrder_Duplicate: 'VarietyLifecycle.SeasonalStageOrder.Duplicate',
@@ -8456,13 +8939,22 @@ export const VALIDATION_ERROR_CODES = {
     'VarietyLifecycle.SeasonalStages.ElementRequired',
   VarietyLifecycle_SeasonalStages_NotNull: 'VarietyLifecycle.SeasonalStages.NotNull',
   VarietyLifecycle_SeasonalStages_Required: 'VarietyLifecycle.SeasonalStages.Required',
+  VarietyLifecycle_StageDescription_TooLong: 'VarietyLifecycle.StageDescription.TooLong',
   VarietyLifecycle_StageName_Required: 'VarietyLifecycle.StageName.Required',
   VarietyLifecycle_StageName_TooLong: 'VarietyLifecycle.StageName.TooLong',
   VarietyLifecycle_StageOrder_Duplicate: 'VarietyLifecycle.StageOrder.Duplicate',
   VarietyLifecycle_StageOrder_Invalid: 'VarietyLifecycle.StageOrder.Invalid',
   VarietyLifecycle_Stages_ElementRequired: 'VarietyLifecycle.Stages.ElementRequired',
   VarietyLifecycle_Stages_Required: 'VarietyLifecycle.Stages.Required',
+  VarietyLifecycle_StandardCode_Required: 'VarietyLifecycle.StandardCode.Required',
+  VarietyLifecycle_StandardCode_TooLong: 'VarietyLifecycle.StandardCode.TooLong',
+  VarietyLifecycle_StandardVersion_Required: 'VarietyLifecycle.StandardVersion.Required',
+  VarietyLifecycle_StandardVersion_TooLong: 'VarietyLifecycle.StandardVersion.TooLong',
+  VarietyLifecycle_TechnicalReference_TooLong: 'VarietyLifecycle.TechnicalReference.TooLong',
+  VarietyLifecycle_TransitionCriteria_TooLong: 'VarietyLifecycle.TransitionCriteria.TooLong',
   VarietyLifecycle_VarietyId_Required: 'VarietyLifecycle.VarietyId.Required',
+  VarietyLifecycle_VietGapClauseRef_TooLong: 'VarietyLifecycle.VietGapClauseRef.TooLong',
+  VarietyLifecycle_VietGapCriterionCode_TooLong: 'VarietyLifecycle.VietGapCriterionCode.TooLong',
   WorkerPortal_AdmissionReceiptId_Required: 'WorkerPortal.AdmissionReceiptId.Required',
   WorkerPortal_AdmissionReceiptId_TooLong: 'WorkerPortal.AdmissionReceiptId.TooLong',
   WorkerPortal_Body_NotAllowed: 'WorkerPortal.Body.NotAllowed',

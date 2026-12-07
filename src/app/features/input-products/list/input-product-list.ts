@@ -41,9 +41,12 @@ const COLUMN_KEYS = [
   'Purchase package',
   'Brand',
   'Manufacturer',
+  'VietGAP status',
   'Status',
   'Actions',
 ] as const;
+
+import { VIETGAP_PRODUCT_STATUSES } from '../constants/input-product.constants';
 
 /**
  * Shared input product catalogue list component displaying filterable and paginated items.
@@ -69,6 +72,7 @@ const COLUMN_KEYS = [
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InputProductList implements OnInit {
+  protected readonly permittedStatuses = VIETGAP_PRODUCT_STATUSES;
   protected readonly service = inject(InputProductService);
   private readonly translate = inject(TranslateService);
 
@@ -152,6 +156,11 @@ export class InputProductList implements OnInit {
         kind: 'data',
         name: this.labelFor(labels, 'Manufacturer'),
         field: 'manufacturer',
+      },
+      {
+        kind: 'custom',
+        name: this.labelFor(labels, 'VietGAP status'),
+        key: 'vietgap',
       },
       {
         kind: 'custom',

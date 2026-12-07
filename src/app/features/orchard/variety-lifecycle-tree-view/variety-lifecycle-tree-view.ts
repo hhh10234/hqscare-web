@@ -23,7 +23,6 @@ export class VarietyLifecycleTreeView {
   protected readonly intervalDaysKey = 'Every {{days}} days';
   protected readonly milestoneKey = 'Milestone: {{milestone}}';
   protected readonly defaultQtyKey = 'Default quantity: {{quantity}}';
-  protected readonly defaultQtyWithUnitKey = 'Default quantity: {{quantity}} {{unit}}';
   protected readonly seasonalCountKey = '{{count}} seasonal stages';
 
   /** Stages sorted ascending by stageOrder without mutating the source input array. */

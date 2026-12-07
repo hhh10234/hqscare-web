@@ -1,3 +1,5 @@
+import { CareEnforcementLevel } from '@api/models/care-enforcement-level';
+import { VietGapPermittedStatus } from '@api/models/viet-gap-permitted-status';
 import { CareActionRecurrence } from '@api/models/care-action-recurrence';
 
 /**
@@ -95,12 +97,19 @@ export interface CareActionNodeDraft {
   readonly cycleIntervalDays: number | null;
   /** Milestone description when recurrence is 'OneTime'; empty string otherwise. */
   readonly milestone: string;
-  /** Optional default inventory item UUID. */
-  readonly defaultInventoryItemId: string | null;
-  /** Optional default quantity when inventory item or quantity is configured. */
+  /** Catalog product UUID already assigned by the API, if present. */
+  readonly defaultInputProductId: string | null;
+  /** Optional default quantity. */
   readonly defaultQuantity: number | null;
   /** Optional care instructions. */
   readonly instructions: string;
+  readonly enforcementLevel?: CareEnforcementLevel;
+  readonly vietGapCriterionCode?: string;
+  readonly allowedToleranceDays?: number | null;
+  readonly recommendedDosage?: string;
+  readonly preHarvestCutoffDays?: number | null;
+  readonly existingProductStatus?: VietGapPermittedStatus | null;
+  readonly existingProductName?: string;
 }
 
 /**
@@ -115,6 +124,8 @@ export interface SeasonalStageNodeDraft {
   readonly stageName: string;
   /** Ordered list of care actions belonging to this seasonal stage. */
   readonly careActions: readonly CareActionNodeDraft[];
+  readonly vietGapClauseRef?: string;
+  readonly expectedDurationDays?: number | null;
 }
 
 /**
@@ -131,6 +142,7 @@ export interface GrowthStageNodeDraft {
   readonly technicalGuidance: string;
   /** Nested seasonal stages belonging to this growth stage. */
   readonly seasonalStages: readonly SeasonalStageNodeDraft[];
+  readonly vietGapClauseRef?: string;
 }
 
 /**

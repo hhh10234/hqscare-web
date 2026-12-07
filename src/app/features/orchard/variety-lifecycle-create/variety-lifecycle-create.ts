@@ -1,12 +1,19 @@
+import { InputProductDto } from '@api/models/input-product-dto';
+import { MemberOrchardDetailDto } from '@api/models/member-orchard-detail-dto';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  ElementRef,
   inject,
+  Injector,
   OnInit,
   signal,
+  viewChild,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import {
   FormControl,
   NonNullableFormBuilder,
@@ -24,7 +31,9 @@ import { MessageService } from 'primeng/api';
 import { Button, ButtonDirective } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
+import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
+import { MultiSelect } from 'primeng/multiselect';
 import { Select } from 'primeng/select';
 import { Skeleton } from 'primeng/skeleton';
 import {
@@ -42,6 +51,10 @@ import {
   extractLifecycleDraftAndSnapshot,
   toCreateVarietyLifecycleCommand,
   validateLifecycleStagePresence,
+  createProtocolMetadataForm,
+  protocolMetadataPayload,
+  hasProhibitedProtocolProduct,
+  VIETGAP_STANDARD_CODE,
 } from '../utils/variety-lifecycle.util';
 import { VarietyLifecycleTreeEditor } from '../variety-lifecycle-tree-editor/variety-lifecycle-tree-editor';
 
@@ -57,7 +70,9 @@ import { VarietyLifecycleTreeEditor } from '../variety-lifecycle-tree-editor/var
     TranslatePipe,
     Button,
     ButtonDirective,
+    InputText,
     Select,
+    MultiSelect,
     DatePicker,
     Message,
     Dialog,
@@ -77,6 +92,10 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly orchardPicker = viewChild<unknown, ElementRef<HTMLElement>>('orchardPicker', {
+    read: ElementRef,
+  });
 
   private readonly initialEpoch = this.authService.sessionEpoch();
   private destroyed = false;
@@ -121,11 +140,24 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
     this.nextUid,
   );
 
+  protected readonly standardCode = VIETGAP_STANDARD_CODE;
+  protected readonly products = signal<readonly InputProductDto[]>([]);
+  protected readonly scopeOrchards = signal<MemberOrchardDetailDto[]>([]);
+  protected readonly lookupFailed = signal(false);
+
   protected readonly form = this.fb.group({
+    metadata: createProtocolMetadataForm(this.fb),
     varietyId: new FormControl<string | null>(null, { validators: [Validators.required] }),
     effectiveDate: new FormControl<Date | null>(null, { validators: [Validators.required] }),
     stages: this.stages,
   });
+
+  protected readonly scopeType = toSignal(
+    this.form.controls.metadata.controls.scopeType.valueChanges,
+    {
+      initialValue: this.form.controls.metadata.controls.scopeType.value,
+    },
+  );
 
   /** Mutable variety options array compatible with PrimeNG Select `[options]` input typing. */
   protected readonly varietyOptions = computed<VarietyLookupOption[]>(() => [
@@ -175,7 +207,7 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
 
   /**
    * Initializes orchard context, preselects a valid `?varietyId=` query parameter if provided,
-   * and loads active variety and inventory lookups.
+   * and loads the active variety lookup.
    *
    * @returns {void}
    */
@@ -198,21 +230,21 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
       !this.destroyed &&
       this.authService.sessionState() === 'authenticated' &&
       this.authService.sessionEpoch() === this.initialEpoch &&
-      this.authService.currentRole() === 'OrchardOwner'
+      this.authService.currentRole() === 'CooperativeRepresentative'
     );
   }
 
   /**
-   * Bootstraps owner orchard context followed by variety and active inventory lookup options.
+   * Bootstraps owner orchard context before loading active variety options.
    *
-   * @returns {Promise<void>} Completes when initial lookups settle.
+   * @returns {Promise<void>} Completes when the variety lookup settles.
    */
   protected async initializePage(): Promise<void> {
-    const orchardId = await this.service.ensureOrchardReady();
-    if (!this.owns() || !orchardId) {
+    await this.service.ensureOrchardReady();
+    if (!this.owns()) {
       return;
     }
-    await Promise.all([this.service.ensureVarieties(), this.service.ensureInventoryItems()]);
+    await Promise.all([this.service.ensureVarieties(), this.loadProtocolLookups()]);
   }
 
   /**
@@ -230,11 +262,11 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
    * @returns {Promise<void>} Completes after retry settles.
    */
   private async retryContextAndLookups(): Promise<void> {
-    const orchardId = await this.service.ensureOrchardReady(true);
-    if (!this.owns() || !orchardId) {
+    await this.service.ensureOrchardReady(true);
+    if (!this.owns()) {
       return;
     }
-    await Promise.all([this.service.ensureVarieties(), this.service.ensureInventoryItems()]);
+    await Promise.all([this.service.ensureVarieties(), this.loadProtocolLookups()]);
   }
 
   /**
@@ -244,15 +276,6 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
    */
   protected onRetryVarieties(): void {
     void this.service.reloadVarieties();
-  }
-
-  /**
-   * Retries loading active orchard inventory lookup after a failed lookup call.
-   *
-   * @returns {void}
-   */
-  protected onRetryInventory(): void {
-    void this.service.reloadInventoryItems();
   }
 
   /**
@@ -399,6 +422,27 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
   }
 
   /**
+   * Fetches both cooperative catalogs for the current form.
+   * @returns {Promise<void>} Resolves once selectors have loaded or surfaced an error.
+   */
+  protected async loadProtocolLookups(): Promise<void> {
+    /** @returns {boolean} Whether the editor still owns these catalog requests. */
+    const owns = (): boolean => this.owns();
+    this.lookupFailed.set(false);
+    try {
+      const [products, orchards] = await Promise.all([
+        this.service.loadProtocolProducts(owns),
+        this.service.loadProtocolOrchards(owns),
+      ]);
+      if (!owns()) return;
+      this.products.set(products);
+      this.scopeOrchards.set([...orchards]);
+    } catch {
+      if (owns()) this.lookupFailed.set(true);
+    }
+  }
+
+  /**
    * Validates the complete creation form and nested tree, submits `POST /api/variety-lifecycles`,
    * displays localized toast on success, and navigates to the new lifecycle template detail route.
    *
@@ -414,19 +458,26 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
     this.form.markAllAsTouched();
 
     const { drafts, snapshot } = extractLifecycleDraftAndSnapshot(this.stages);
-    const presenceError = validateLifecycleStagePresence(drafts);
+    const presenceError = hasProhibitedProtocolProduct(drafts, this.products())
+      ? 'Prohibited products cannot be assigned to a VietGAP care action.'
+      : validateLifecycleStagePresence(drafts);
     this.treeStructureError.set(presenceError);
 
     const varietyId = this.form.controls.varietyId.value;
     const effectiveDate = this.form.controls.effectiveDate.value;
 
     if (this.form.invalid || presenceError !== null || !varietyId || !effectiveDate) {
+      this.focusInvalidOrchardPicker();
       return;
     }
 
     this.saving.set(true);
     try {
-      const command = toCreateVarietyLifecycleCommand(varietyId, effectiveDate, drafts);
+      const command = {
+        ...protocolMetadataPayload(this.form.controls.metadata),
+        ...toCreateVarietyLifecycleCommand(varietyId, effectiveDate, drafts),
+        protocolCode: this.form.controls.metadata.controls.protocolCode.value.trim() || null,
+      };
       const result = await this.service.create(command, snapshot, () => this.owns());
       if (!this.owns()) {
         return;
@@ -438,6 +489,7 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
           if (result.error.rootFieldErrors['stages']) {
             this.treeStructureError.set(result.error.rootFieldErrors['stages']);
           }
+          this.focusInvalidOrchardPicker();
         }
         return;
       }
@@ -448,26 +500,59 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
       this.messageService.add({
         severity: 'success',
         summary: this.translate.instant('Lifecycle template created'),
-        detail: this.translate.instant('Version v{{version}} is now active.', {
-          version: result.value.version ?? 1,
-        }),
       });
 
       const createdId = result.value.id;
       if (createdId && isRecordId(createdId)) {
-        const detailUrl = this.registry.orchardVarietyLifecycleDetail.router.replace(
+        const detailUrl = this.registry.cooperativeVarietyLifecycleDetail.router.replace(
           ':id',
           encodeURIComponent(createdId),
         );
         await this.router.navigateByUrl(detailUrl);
       } else {
-        await this.router.navigateByUrl(this.registry.orchardVarietyLifecycles.router);
+        await this.router.navigateByUrl(this.registry.cooperativeVarietyLifecycles.router);
       }
     } finally {
       if (this.owns()) {
         this.saving.set(false);
       }
     }
+  }
+
+  /**
+   * Resolves the message associated with the designated orchard picker.
+   *
+   * @returns {string | null} The visible error key, if any.
+   */
+  protected orchardSelectionError(): string | null {
+    return (
+      this.failure()?.rootFieldErrors['designatedOrchardIds'] ??
+      (this.submitted() && this.form.controls.metadata.hasError('missingOrchards')
+        ? 'Select at least one member orchard.'
+        : null)
+    );
+  }
+
+  /**
+   * Focuses the native orchard combobox once its validation feedback has rendered.
+   *
+   * @returns {void}
+   */
+  private focusInvalidOrchardPicker(): void {
+    if (!this.orchardSelectionError()) return;
+    afterNextRender(
+      {
+        write: () => {
+          if (!this.owns()) return;
+          this.orchardPicker()
+            ?.nativeElement.querySelector<HTMLInputElement>(
+              '#create-designated-orchards[aria-invalid="true"]',
+            )
+            ?.focus();
+        },
+      },
+      { injector: this.injector },
+    );
   }
 
   /**
@@ -492,7 +577,7 @@ export class VarietyLifecycleCreate implements OnInit, HasUnsavedChanges {
         return;
       }
       if (result.ok && result.value.id && isRecordId(result.value.id)) {
-        const detailUrl = this.registry.orchardVarietyLifecycleDetail.router.replace(
+        const detailUrl = this.registry.cooperativeVarietyLifecycleDetail.router.replace(
           ':id',
           encodeURIComponent(result.value.id),
         );

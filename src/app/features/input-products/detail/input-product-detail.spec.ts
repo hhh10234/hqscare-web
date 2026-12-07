@@ -117,7 +117,7 @@ describe('InputProductDetail', () => {
     expect(headerTitle.nativeElement.textContent.trim()).toBe('Organic Compost');
 
     const dds = fixture.debugElement.queryAll(By.css('dd'));
-    expect(dds.length).toBe(5);
+    expect(dds.length).toBe(10);
     expect(dds[0].nativeElement.textContent.trim()).toBe('Fertilizer');
     expect(dds[1].nativeElement.textContent.trim()).toBe('25kg bag');
     expect(dds[2].nativeElement.textContent.trim()).toBe('—');

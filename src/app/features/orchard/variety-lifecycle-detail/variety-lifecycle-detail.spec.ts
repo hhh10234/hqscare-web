@@ -10,21 +10,20 @@ import {
 import { VarietyLifecycleDetailDto } from '@api/models/variety-lifecycle-detail-dto';
 import { VarietyLifecycleVersionDto } from '@api/models/variety-lifecycle-version-dto';
 import { AuthService } from '@core/auth/auth.service';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { provideTranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { BehaviorSubject } from 'rxjs';
+import { onTestFinished } from 'vitest';
 import { InventoryOrchardState } from '../models/inventory-item.model';
-import {
-  InventoryItemLookupOption,
-  LookupCollectionState,
-} from '../models/variety-lifecycle.model';
 import { VarietyLifecycleService } from '../services/variety-lifecycle.service';
 import { VarietyLifecycleDetail } from './variety-lifecycle-detail';
 
 const CURRENT_ID = '11111111-1111-4111-8111-111111111111';
 const HISTORICAL_ID = '22222222-2222-4222-8222-222222222222';
 const NEXT_VERSION_ID = '33333333-3333-4333-8333-333333333333';
-const RETIRED_ITEM_ID = '99999999-9999-4999-8999-999999999999';
+const CATALOG_PRODUCT_ID = '77777777-7777-4777-8777-777777777777';
+const DESIGNATED_ORCHARD_ID = '88888888-8888-4888-8888-888888888888';
 
 /**
  * Builds a complete VarietyLifecycleDetailDto fixture for current vs historical assertions.
@@ -35,10 +34,11 @@ const RETIRED_ITEM_ID = '99999999-9999-4999-8999-999999999999';
 function buildDetailFixture(isCurrent: boolean): VarietyLifecycleDetailDto {
   return {
     id: isCurrent ? CURRENT_ID : HISTORICAL_ID,
-    memberOrchardId: 'orch-1',
     varietyId: 'var-1',
     varietyName: 'Xoài Cát Hòa Lộc',
     fruitTypeName: 'Xoài',
+    protocolName: 'Orchard care',
+    status: isCurrent ? 'Published' : 'Superseded',
     version: isCurrent ? 2 : 1,
     isCurrent,
     effectiveDate: isCurrent ? '2026-11-20' : '2026-10-01',
@@ -61,11 +61,9 @@ function buildDetailFixture(isCurrent: boolean): VarietyLifecycleDetailDto {
                 recurrence: 'Recurring',
                 cycleIntervalDays: 7,
                 milestone: null,
-                defaultInventoryItemId: RETIRED_ITEM_ID,
-                defaultItemName: 'Legacy Boron',
+                defaultInputProductId: CATALOG_PRODUCT_ID,
+                defaultInputProductName: 'Legacy Boron',
                 defaultQuantity: 1.5,
-                unitCode: 'L',
-                unitName: 'L',
                 instructions: 'Spray evenly',
               },
             ],
@@ -81,11 +79,42 @@ describe('VarietyLifecycleDetail', () => {
   let router: Router;
   let paramMap$: BehaviorSubject<ParamMap>;
   let orchardState: ReturnType<typeof signal<InventoryOrchardState>>;
-  let inventoryItems: ReturnType<typeof signal<LookupCollectionState<InventoryItemLookupOption>>>;
   let getByIdSpy: ReturnType<typeof vi.fn>;
   let getVersionsSpy: ReturnType<typeof vi.fn>;
   let updateSpy: ReturnType<typeof vi.fn>;
   let messageAddSpy: ReturnType<typeof vi.fn>;
+
+  /**
+   * Chooses an option from the rendered PrimeNG combobox.
+   *
+   * @param control - Combobox element.
+   * @param label - Accessible option label.
+   * @returns {Promise<void>} Resolves after the form reacts to the choice.
+   */
+  async function chooseOption(control: HTMLElement, label: string): Promise<void> {
+    if (!Element.prototype.scrollIntoView) {
+      Element.prototype.scrollIntoView = vi.fn();
+      onTestFinished(() => {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      });
+    }
+
+    control.focus();
+    control.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', bubbles: true }),
+    );
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const option = root.querySelector<HTMLElement>(`[role="option"][aria-label="${label}"]`);
+    if (!option) throw new Error(`Option "${label}" is missing`);
+    option.click();
+    if (control instanceof HTMLInputElement) {
+      control.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }),
+      );
+    }
+    await fixture.whenStable();
+  }
 
   const versionsFixture: VarietyLifecycleVersionDto[] = [
     {
@@ -107,15 +136,6 @@ describe('VarietyLifecycleDetail', () => {
   beforeEach(async () => {
     paramMap$ = new BehaviorSubject<ParamMap>(convertToParamMap({ id: CURRENT_ID }));
     orchardState = signal<InventoryOrchardState>('ready');
-    inventoryItems = signal<LookupCollectionState<InventoryItemLookupOption>>({
-      options: [
-        { id: 'inv-active', name: 'Active NPK', stockUnitName: 'kg', label: 'Active NPK (kg)' },
-      ],
-      loading: false,
-      failed: false,
-      truncated: false,
-      loaded: true,
-    });
     getByIdSpy = vi.fn().mockImplementation(async (id: string) => ({
       ok: true,
       value: buildDetailFixture(id === CURRENT_ID),
@@ -138,7 +158,7 @@ describe('VarietyLifecycleDetail', () => {
           useValue: {
             sessionEpoch: signal(1),
             sessionState: signal('authenticated'),
-            currentRole: signal('OrchardOwner'),
+            currentRole: signal('CooperativeRepresentative'),
           },
         },
         {
@@ -149,10 +169,11 @@ describe('VarietyLifecycleDetail', () => {
           provide: VarietyLifecycleService,
           useValue: {
             orchardState,
-            inventoryItems,
+            loadProtocolProducts: vi.fn().mockResolvedValue([]),
+            loadProtocolOrchards: vi
+              .fn()
+              .mockResolvedValue([{ id: DESIGNATED_ORCHARD_ID, orchardName: 'Vườn A' }]),
             ensureOrchardReady: vi.fn().mockResolvedValue('orch-1'),
-            ensureInventoryItems: vi.fn().mockResolvedValue(undefined),
-            reloadInventoryItems: vi.fn().mockResolvedValue(undefined),
             getById: getByIdSpy,
             getVersions: getVersionsSpy,
             update: updateSpy,
@@ -168,6 +189,354 @@ describe('VarietyLifecycleDetail', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
+  });
+
+  it('keeps a draft editable before publication and uses the same ID when the draft is published', async () => {
+    const draft: VarietyLifecycleDetailDto = {
+      ...buildDetailFixture(false),
+      id: CURRENT_ID,
+      status: 'Draft',
+      effectiveDate: '2026-11-20',
+    };
+    await fixture.whenStable();
+    const component = fixture.componentInstance;
+    getByIdSpy.mockResolvedValueOnce({ ok: true, value: draft });
+    component['onRetryLoad']();
+    await fixture.whenStable();
+    expect(component['isCurrentVersion']()).toBe(false);
+
+    component['enterEdit']();
+    expect(component['editMode']()).toBe(true);
+    const metadata = component['editForm'].controls.metadata;
+    expect(metadata.controls.publishImmediately.value).toBe(false);
+    metadata.patchValue({
+      publishImmediately: true,
+      approverTechnicalTitle: 'Agronomist',
+      approverCredentialRef: 'AUTH-2026',
+    });
+    updateSpy.mockResolvedValueOnce({
+      ok: true,
+      value: { ...draft, isCurrent: true, status: 'Published', standardCode: 'TCVN 11892-1:2026' },
+    });
+    await component['submitUpdate']();
+    await fixture.whenStable();
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      CURRENT_ID,
+      expect.objectContaining({
+        publishImmediately: true,
+        standardCode: 'TCVN 11892-1:2026',
+        rowVersion: draft.rowVersion,
+      }),
+      expect.anything(),
+      expect.any(Function),
+    );
+    expect(component['detail']()?.status).toBe('Published');
+    expect(component['editMode']()).toBe(false);
+  });
+
+  it('updates draft publication controls immediately on native checkbox changes and keeps approval input', async () => {
+    const draft: VarietyLifecycleDetailDto = {
+      ...buildDetailFixture(false),
+      id: CURRENT_ID,
+      status: 'Draft',
+    };
+    await fixture.whenStable();
+    getByIdSpy.mockResolvedValueOnce({ ok: true, value: draft });
+    paramMap$.next(convertToParamMap({ id: CURRENT_ID }));
+    await fixture.whenStable();
+
+    const root: HTMLElement = fixture.nativeElement;
+    [...root.querySelectorAll('button')]
+      .find((button) => button.textContent?.trim() === 'Edit protocol draft')
+      ?.click();
+    await fixture.whenStable();
+
+    const toggle = root.querySelector<HTMLInputElement>('[formControlName="publishImmediately"]');
+    const submit = root.querySelector<HTMLButtonElement>(
+      'button[type="submit"][form="protocol-update-form"]',
+    );
+    const help = root.querySelector('#edit-publish-help');
+    const approvalTitle = '[formControlName="approverTechnicalTitle"]';
+    if (!toggle || !submit || !help) throw new Error('Draft publication controls are missing');
+
+    expect(submit.textContent?.trim()).toBe('Save draft');
+    expect(help.textContent).toContain('continue editing this draft later');
+    expect(root.querySelector(approvalTitle)).toBeNull();
+
+    toggle.focus();
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('change', { bubbles: true }));
+    await fixture.whenStable();
+
+    expect(toggle.checked).toBe(true);
+    expect(document.activeElement).toBe(toggle);
+    expect(submit.textContent?.trim()).toBe('Publish protocol');
+    expect(help.textContent).toContain('technical approval details below');
+    const title = root.querySelector<HTMLInputElement>(approvalTitle);
+    if (!title) throw new Error('Approval title control is missing');
+    title.value = 'Agronomist';
+    title.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+
+    toggle.checked = false;
+    toggle.dispatchEvent(new Event('change', { bubbles: true }));
+    await fixture.whenStable();
+
+    expect(toggle.checked).toBe(false);
+    expect(document.activeElement).toBe(toggle);
+    expect(submit.textContent?.trim()).toBe('Save draft');
+    expect(help.textContent).toContain('continue editing this draft later');
+    expect(root.querySelector(approvalTitle)).toBeNull();
+
+    toggle.checked = true;
+    toggle.dispatchEvent(new Event('change', { bubbles: true }));
+    await fixture.whenStable();
+
+    expect(root.querySelector<HTMLInputElement>(approvalTitle)?.value).toBe('Agronomist');
+    expect(updateSpy).not.toHaveBeenCalled();
+  });
+
+  it('renders publication and scope updates from the current metadata form without DOM listener notifications', async () => {
+    const draft: VarietyLifecycleDetailDto = {
+      ...buildDetailFixture(false),
+      id: CURRENT_ID,
+      status: 'Draft',
+    };
+    await fixture.whenStable();
+    getByIdSpy.mockResolvedValueOnce({ ok: true, value: draft });
+    paramMap$.next(convertToParamMap({ id: CURRENT_ID }));
+    await fixture.whenStable();
+
+    fixture.componentInstance['enterEdit']();
+    await fixture.whenStable();
+
+    const root: HTMLElement = fixture.nativeElement;
+    const metadata = fixture.componentInstance['editForm'].controls.metadata;
+    const submit = root.querySelector('button[type="submit"][form="protocol-update-form"]');
+    expect(submit?.textContent?.trim()).toBe('Save draft');
+    expect(root.querySelector('#edit-designated-orchards')).toBeNull();
+
+    metadata.patchValue({ publishImmediately: true, scopeType: 'DesignatedOrchards' });
+    await fixture.whenStable();
+
+    expect(submit?.textContent?.trim()).toBe('Publish protocol');
+    expect(root.querySelector('[formControlName="approverTechnicalTitle"]')).not.toBeNull();
+    expect(root.querySelector('#edit-designated-orchards')).not.toBeNull();
+  });
+
+  it('saves a designated orchard draft after turning off publication with blank approval fields', async () => {
+    const draft: VarietyLifecycleDetailDto = {
+      ...buildDetailFixture(false),
+      id: CURRENT_ID,
+      status: 'Draft',
+      scopeType: 'AllVarietyOrchards',
+    };
+    await fixture.whenStable();
+    getByIdSpy.mockResolvedValueOnce({ ok: true, value: draft });
+    paramMap$.next(convertToParamMap({ id: CURRENT_ID }));
+    await fixture.whenStable();
+
+    const root: HTMLElement = fixture.nativeElement;
+    [...root.querySelectorAll('button')]
+      .find((button) => button.textContent?.trim() === 'Edit protocol draft')
+      ?.click();
+    await fixture.whenStable();
+
+    const toggle = root.querySelector<HTMLInputElement>('[formControlName="publishImmediately"]');
+    const scope = root.querySelector<HTMLElement>('#edit-scope-type[role="combobox"]');
+    const summary = root.querySelector<HTMLInputElement>('#edit-change-summary');
+    const submit = root.querySelector<HTMLButtonElement>(
+      'button[type="submit"][form="protocol-update-form"]',
+    );
+    if (!toggle || !scope || !summary || !submit) throw new Error('Draft controls are missing');
+
+    toggle.click();
+    await fixture.whenStable();
+    const title = root.querySelector<HTMLInputElement>(
+      '[formControlName="approverTechnicalTitle"]',
+    );
+    const credential = root.querySelector<HTMLInputElement>(
+      '[formControlName="approverCredentialRef"]',
+    );
+    expect(title?.value).toBe('');
+    expect(credential?.value).toBe('');
+    expect(submit.textContent?.trim()).toBe('Publish protocol');
+    submit.click();
+    await fixture.whenStable();
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(root.querySelector('#edit-approval-title-error')).not.toBeNull();
+    expect(root.querySelector('#edit-approval-credential-error')).not.toBeNull();
+
+    toggle.click();
+    await chooseOption(scope, 'DesignatedOrchards');
+
+    const orchards = root.querySelector<HTMLInputElement>('#edit-designated-orchards');
+    if (!orchards) throw new Error('Designated orchard control is missing');
+    await chooseOption(orchards, 'Vườn A');
+    summary.value = 'Field notes';
+    summary.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+
+    expect(title?.isConnected).toBe(false);
+    expect(credential?.isConnected).toBe(false);
+    expect(submit.textContent?.trim()).toBe('Save draft');
+    updateSpy.mockResolvedValueOnce({ ok: true, value: { ...draft, rowVersion: 'new-token' } });
+    submit.click();
+    await fixture.whenStable();
+
+    expect(updateSpy).toHaveBeenCalledExactlyOnceWith(
+      CURRENT_ID,
+      expect.objectContaining({
+        approverTechnicalTitle: null,
+        approverCredentialRef: null,
+        changeSummary: 'Field notes',
+        designatedOrchardIds: [DESIGNATED_ORCHARD_ID],
+        publishImmediately: false,
+        scopeType: 'DesignatedOrchards',
+        rowVersion: draft.rowVersion,
+      }),
+      expect.anything(),
+      expect.any(Function),
+    );
+    expect(title?.getAttribute('aria-required')).toBe('true');
+    expect(credential?.getAttribute('aria-required')).toBe('true');
+  });
+
+  it('updates designated orchard visibility immediately when the draft scope changes', async () => {
+    const draft: VarietyLifecycleDetailDto = {
+      ...buildDetailFixture(false),
+      id: CURRENT_ID,
+      status: 'Draft',
+      scopeType: 'AllVarietyOrchards',
+    };
+    await fixture.whenStable();
+    getByIdSpy.mockResolvedValueOnce({ ok: true, value: draft });
+    paramMap$.next(convertToParamMap({ id: CURRENT_ID }));
+    await fixture.whenStable();
+
+    const root: HTMLElement = fixture.nativeElement;
+    [...root.querySelectorAll('button')]
+      .find((button) => button.textContent?.trim() === 'Edit protocol draft')
+      ?.click();
+    await fixture.whenStable();
+
+    const scope = root.querySelector<HTMLElement>('#edit-scope-type[role="combobox"]');
+    if (!scope) throw new Error('Orchard scope control is missing');
+    expect(scope.getAttribute('aria-labelledby')).toBe('edit-scope-type-label');
+    expect(root.querySelector('#edit-designated-orchards')).toBeNull();
+
+    await chooseOption(scope, 'DesignatedOrchards');
+
+    expect(document.activeElement).toBe(scope);
+    expect(root.querySelector('#edit-designated-orchards')).not.toBeNull();
+
+    await chooseOption(scope, 'AllVarietyOrchards');
+
+    expect(document.activeElement).toBe(scope);
+    expect(root.querySelector('#edit-designated-orchards')).toBeNull();
+  });
+
+  it('explains a blocked draft save, focuses the missing orchard and keeps edits through server rejection and retry', async () => {
+    const draft: VarietyLifecycleDetailDto = {
+      ...buildDetailFixture(false),
+      id: CURRENT_ID,
+      status: 'Draft',
+      scopeType: 'DesignatedOrchards',
+    };
+    await fixture.whenStable();
+    getVersionsSpy.mockResolvedValueOnce({ ok: true, value: [draft] });
+    getByIdSpy.mockResolvedValueOnce({ ok: true, value: draft });
+    paramMap$.next(convertToParamMap({ id: CURRENT_ID }));
+    await fixture.whenStable();
+
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('aside p-tag')?.textContent?.trim()).toBe('Draft');
+    const edit = [...root.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Edit protocol draft',
+    );
+    expect(edit).toBeDefined();
+    edit?.click();
+    await fixture.whenStable();
+
+    const reason = root.querySelector<HTMLTextAreaElement>('#edit-reason');
+    const orchards = root.querySelector<HTMLInputElement>('#edit-designated-orchards');
+    const save = root.querySelector<HTMLButtonElement>(
+      'button[type="submit"][form="protocol-update-form"]',
+    );
+    expect(reason).not.toBeNull();
+    expect(orchards).not.toBeNull();
+    expect(save?.textContent?.trim()).toBe('Save draft');
+    expect(root.querySelector('#edit-orchards-error')).toBeNull();
+    if (!reason || !orchards || !save) throw new Error('Draft controls are missing');
+
+    reason.value = 'Field notes';
+    reason.dispatchEvent(new Event('input', { bubbles: true }));
+    save.click();
+    await fixture.whenStable();
+
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(root.querySelector('#edit-validation-summary')?.textContent).toContain(
+      'Changes were not saved.',
+    );
+    expect(root.querySelector('#edit-orchards-error')?.textContent).toContain(
+      'Select at least one member orchard.',
+    );
+    expect(orchards.getAttribute('aria-describedby')).toContain('edit-orchards-error');
+    expect(orchards.getAttribute('aria-invalid')).toBe('true');
+    expect(orchards.getAttribute('aria-labelledby')).toBe('edit-designated-orchards-label');
+    expect(orchards.getAttribute('aria-required')).toBe('true');
+    expect(document.activeElement).toBe(orchards);
+    expect(reason.value).toBe('Field notes');
+
+    await chooseOption(orchards, 'Vườn A');
+    expect(root.querySelector('#edit-orchards-error')).toBeNull();
+    expect(orchards.getAttribute('aria-invalid')).toBeNull();
+    expect(document.activeElement).toBe(orchards);
+
+    updateSpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'validation',
+        messageKey: 'Review the submitted update.',
+        rootFieldErrors: { reason: 'Review the update reason.' },
+        nodeErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    });
+    save.click();
+    await fixture.whenStable();
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      CURRENT_ID,
+      expect.objectContaining({
+        designatedOrchardIds: [DESIGNATED_ORCHARD_ID],
+        publishImmediately: false,
+        reason: 'Field notes',
+        rowVersion: draft.rowVersion,
+      }),
+      expect.anything(),
+      expect.any(Function),
+    );
+    expect(root.querySelector('#edit-reason-error')?.textContent).toContain(
+      'Review the update reason.',
+    );
+    expect(document.activeElement).toBe(reason);
+    expect(reason.value).toBe('Field notes');
+    expect(orchards.closest('p-multiselect')?.textContent).toContain('Vườn A');
+
+    updateSpy.mockResolvedValueOnce({ ok: true, value: { ...draft, rowVersion: 'new-token' } });
+    save.click();
+    await fixture.whenStable();
+    expect(root.querySelector('form')).toBeNull();
+    expect(root.textContent).toContain('The protocol draft has been saved.');
+    expect(messageAddSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: 'success',
+        summary: 'Protocol draft saved',
+      }),
+    );
   });
 
   it('rejects malformed :id without invoking backend APIs', async () => {
@@ -191,7 +560,7 @@ describe('VarietyLifecycleDetail', () => {
     expect(text).toContain('This is a historical lifecycle version and is strictly read-only.');
 
     const goCurrentLink: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
-      `a[href="/orchard/variety-lifecycles/${CURRENT_ID}"]`,
+      `a[href="/variety-lifecycles/${CURRENT_ID}"]`,
     );
     expect(goCurrentLink).toBeTruthy();
 
@@ -200,7 +569,7 @@ describe('VarietyLifecycleDetail', () => {
     ).filter(
       (b) =>
         b.textContent?.includes('Edit template') ||
-        b.textContent?.includes('Save new version') ||
+        b.textContent?.includes('Publish new version') ||
         b.textContent?.includes('Add growth stage'),
     );
     expect(editButtons).toHaveLength(0);
@@ -214,7 +583,7 @@ describe('VarietyLifecycleDetail', () => {
     expect(comp.hasUnsavedChanges()).toBe(false);
   });
 
-  it('allows entering edit on current version, merges retired inventory fallback, validates effectiveDate >= current, and navigates to new version ID on PUT success', async () => {
+  it('allows entering edit on current version, preserves the catalog product, validates effectiveDate >= current, and navigates to new version ID on PUT success', async () => {
     const navSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     await fixture.whenStable();
 
@@ -228,9 +597,6 @@ describe('VarietyLifecycleDetail', () => {
 
     const comp = fixture.componentInstance;
     expect(comp['editMode']()).toBe(true);
-    expect(
-      comp['mergedInventoryOptions']().some((opt) => opt.id === RETIRED_ITEM_ID && opt.retired),
-    ).toBe(true);
 
     comp['editForm'].controls.effectiveDate.setValue(new Date(2026, 10, 10));
     comp['editForm'].controls.effectiveDate.markAsTouched();
@@ -239,10 +605,48 @@ describe('VarietyLifecycleDetail', () => {
       'New version effective date must be on or after the current version effective date.',
     );
 
+    comp['editForm'].controls.metadata.patchValue({
+      approverTechnicalTitle: 'Agronomist',
+      approverCredentialRef: 'AUTH-2026',
+    });
     comp['editForm'].controls.effectiveDate.setValue(new Date(2026, 10, 28));
-    comp['editForm'].controls.reason.setValue('Adjusted seasonal bloom cycle');
     comp['editForm'].markAsDirty();
     expect(comp.hasUnsavedChanges()).toBe(true);
+
+    const root: HTMLElement = fixture.nativeElement;
+    const saveBtn = root.querySelector<HTMLButtonElement>(
+      'button[type="submit"][form="protocol-update-form"]',
+    );
+    expect(saveBtn?.textContent?.trim()).toBe('Publish new version');
+    expect(root.querySelector('#edit-change-summary-help')?.textContent).toContain(
+      'Enter a change summary or update reason before publishing a new version.',
+    );
+    updateSpy.mockResolvedValueOnce({
+      ok: false,
+      error: {
+        kind: 'validation',
+        errorCode: API_ERROR_CODES.VarietyLifecycle_ChangeSummaryRequired,
+        messageKey: 'Review the submitted update.',
+        rootFieldErrors: {},
+        nodeErrors: {},
+        unmappedErrors: [],
+        uncertain: false,
+      },
+    });
+    saveBtn?.click();
+    await fixture.whenStable();
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('#edit-change-summary-error')?.textContent).toContain(
+      'Enter a change summary or update reason before publishing a new version.',
+    );
+    expect(document.activeElement).toBe(root.querySelector('#edit-change-summary'));
+
+    const reason = root.querySelector<HTMLTextAreaElement>('#edit-reason');
+    if (!reason) throw new Error('Update reason control is missing');
+    reason.value = 'Adjusted seasonal bloom cycle';
+    reason.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    expect(root.querySelector('#edit-change-summary-error')).toBeNull();
 
     updateSpy.mockResolvedValueOnce({
       ok: true,
@@ -254,20 +658,20 @@ describe('VarietyLifecycleDetail', () => {
       },
     });
 
-    const saveBtn = Array.from<HTMLButtonElement>(
-      fixture.nativeElement.querySelectorAll('button[type="submit"]'),
-    ).find((b) => b.textContent?.includes('Save new version'));
     saveBtn?.click();
     await fixture.whenStable();
 
-    expect(updateSpy).toHaveBeenCalledTimes(1);
-    const reqBody = updateSpy.mock.calls[0]?.[1];
+    expect(updateSpy).toHaveBeenCalledTimes(2);
+    const reqBody = updateSpy.mock.calls[1]?.[1];
     expect(reqBody.effectiveDate).toBe('2026-11-28');
     expect(reqBody.rowVersion).toBe('rv-current-token');
     expect(reqBody.reason).toBe('Adjusted seasonal bloom cycle');
+    expect(reqBody.stages?.[0]?.seasonalStages?.[0]?.careActions?.[0]?.defaultInputProductId).toBe(
+      CATALOG_PRODUCT_ID,
+    );
     expect(messageAddSpy).toHaveBeenCalledTimes(1);
     expect(comp.hasUnsavedChanges()).toBe(false);
-    expect(navSpy).toHaveBeenCalledWith(`/orchard/variety-lifecycles/${NEXT_VERSION_ID}`);
+    expect(navSpy).toHaveBeenCalledWith(`/variety-lifecycles/${NEXT_VERSION_ID}`);
   });
 
   it('handles 409 Common.ConcurrencyConflict with Reload vs Keep draft options', async () => {
@@ -275,6 +679,10 @@ describe('VarietyLifecycleDetail', () => {
 
     const comp = fixture.componentInstance;
     comp['enterEdit']();
+    comp['editForm'].controls.metadata.patchValue({
+      approverTechnicalTitle: 'Agronomist',
+      approverCredentialRef: 'AUTH-2026',
+    });
     comp['editForm'].controls.reason.setValue('My pending change');
     comp['editForm'].markAsDirty();
     await fixture.whenStable();
@@ -321,6 +729,10 @@ describe('VarietyLifecycleDetail', () => {
 
     const comp = fixture.componentInstance;
     comp['enterEdit']();
+    comp['editForm'].controls.metadata.patchValue({
+      approverTechnicalTitle: 'Agronomist',
+      approverCredentialRef: 'AUTH-2026',
+    });
     comp['editForm'].markAsDirty();
     await fixture.whenStable();
 

@@ -18,6 +18,65 @@ const draft: InputProductFormValue = {
 };
 
 describe('input product form mapping', () => {
+  it('keeps explicit zero PHI and REI while omitting an unspecified interval', () => {
+    const draft = {
+      productName: 'Test input',
+      category: 'Category',
+      purchasePackage: 'Box',
+      brand: '',
+      manufacturer: '',
+      activeIngredient: '',
+      preHarvestIntervalDays: 0,
+      reEntryIntervalHours: 0,
+    };
+    expect(toCreateInputProductCommand(draft)).toMatchObject({
+      preHarvestIntervalDays: 0,
+      reEntryIntervalHours: 0,
+    });
+    expect(
+      toCreateInputProductCommand({ ...draft, preHarvestIntervalDays: null }),
+    ).not.toHaveProperty('preHarvestIntervalDays');
+  });
+
+  it('round-trips registered product metadata and clears only user-cleared optional text', () => {
+    const dto: InputProductDto = {
+      id: 'product-1',
+      productName: 'Fertilizer',
+      category: 'Nutrition',
+      purchasePackage: '25 kg',
+      brand: 'Brand',
+      manufacturer: 'Supplier',
+      activeIngredient: 'Nitrogen',
+      rowVersion: 'AQ==',
+      status: 'Active',
+      registrationCode: 'REG-1',
+      usageRestrictionNote: 'Apply to mature trees',
+      vietGapPermittedStatus: 'Restricted',
+      preHarvestIntervalDays: 0,
+      reEntryIntervalHours: 12,
+    };
+    const form = toInputProductFormValue(dto);
+    expect(toUpdateInputProductRequest(form, dto.rowVersion)).toMatchObject({
+      registrationCode: 'REG-1',
+      usageRestrictionNote: 'Apply to mature trees',
+      vietGapPermittedStatus: 'Restricted',
+      preHarvestIntervalDays: 0,
+      reEntryIntervalHours: 12,
+    });
+    expect(
+      toInputProductFormValue({ ...dto, registrationCode: null, usageRestrictionNote: null }),
+    ).toMatchObject({
+      registrationCode: '',
+      usageRestrictionNote: '',
+    });
+    expect(
+      toCreateInputProductCommand({ ...form, registrationCode: '', usageRestrictionNote: '' }),
+    ).toMatchObject({
+      registrationCode: null,
+      usageRestrictionNote: null,
+    });
+  });
+
   it('trims required fields and converts blank optional fields to null', () => {
     expect(toCreateInputProductCommand(draft)).toEqual({
       productName: 'Fertilizer',

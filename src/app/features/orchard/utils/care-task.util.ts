@@ -32,6 +32,7 @@ import { ResourceVerificationItemDto } from '@api/models/resource-verification-i
 import { TaskLaborCostDto } from '@api/models/task-labor-cost-dto';
 import { UpdateCareTaskDetailsRequestDto } from '@api/models/update-care-task-details-request-dto';
 import { UpdateCareTaskNotesRequestDto } from '@api/models/update-care-task-notes-request-dto';
+import { UserProfileDto } from '@api/models/user-profile-dto';
 import { VerifyCareTaskRequestDto } from '@api/models/verify-care-task-request-dto';
 import { WorkerRejoinRequestItemDto } from '@api/models/worker-rejoin-request-item-dto';
 import {
@@ -474,6 +475,41 @@ export function toCropSeasonLookupOptions(
     });
   }
   return options;
+}
+
+/**
+ * Gets a translation key for a standard action without treating custom names as keys.
+ * @param name - Action name supplied by the care plan.
+ * @returns {string | null} Translation key for a known action.
+ */
+export function resolveCareActionLabelKey(name: string | null | undefined): string | null {
+  const standardName = name?.trim();
+  switch (standardName) {
+    case 'Watering':
+    case 'Pruning':
+    case 'Pesticide':
+    case 'Fertilization':
+      return standardName;
+    case 'Fertilizing':
+      return 'Fertilization';
+    default:
+      return null;
+  }
+}
+
+/**
+ * Resolves the responsible owner's name only when the available profile matches the assignment.
+ * @param ownerId - Owner ID stored on the expected care record.
+ * @param profile - Active user's profile, when available.
+ * @returns {string | null} Display name, or null when the assignment cannot be resolved.
+ */
+export function resolveAssignedCareOwnerName(
+  ownerId: string,
+  profile: Pick<UserProfileDto, 'id' | 'fullName'> | null,
+): string | null {
+  return profile?.id.toLowerCase() === ownerId.toLowerCase()
+    ? profile.fullName.trim() || null
+    : null;
 }
 
 /**
@@ -1122,6 +1158,7 @@ export function resolveCareTaskStatusDisplay(status: CareTaskStatus | string | n
   severity: CareTaskTagSeverity;
 } {
   if (
+    status === 'PendingScheduling' ||
     status === 'Scheduled' ||
     status === 'InProgress' ||
     status === 'Completed' ||

@@ -53,6 +53,7 @@ export const CARE_TASK_STATUS_FILTER_OPTIONS: readonly {
   readonly value: CareTaskStatus;
   readonly labelKey: string;
 }[] = [
+  { value: 'PendingScheduling', labelKey: CARE_TASK_STATUS_LABELS.PendingScheduling },
   { value: 'Scheduled', labelKey: CARE_TASK_STATUS_LABELS.Scheduled },
   { value: 'InProgress', labelKey: CARE_TASK_STATUS_LABELS.InProgress },
   { value: 'Completed', labelKey: CARE_TASK_STATUS_LABELS.Completed },

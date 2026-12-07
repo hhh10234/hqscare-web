@@ -11,12 +11,14 @@ import { VarietyLifecycleDetailDto } from '../../models/variety-lifecycle-detail
 
 export interface VarietyLifecyclesGetById$Params {
   id: string;
+  orchardId?: string;
 }
 
 export function varietyLifecyclesGetById(http: HttpClient, rootUrl: string, params: VarietyLifecyclesGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<VarietyLifecycleDetailDto>> {
   const rb = new RequestBuilder(rootUrl, varietyLifecyclesGetById.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('orchardId', params.orchardId, {});
   }
 
   return http.request(

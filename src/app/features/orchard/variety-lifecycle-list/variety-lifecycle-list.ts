@@ -3,6 +3,8 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
+  untracked,
   inject,
   OnInit,
   signal,
@@ -25,6 +27,7 @@ import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Skeleton } from 'primeng/skeleton';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { merge, startWith, switchMap } from 'rxjs';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { VARIETY_LIFECYCLE_SKELETON_ROWS } from '../constants/variety-lifecycle.constants';
@@ -35,8 +38,11 @@ import {
 import { VarietyLifecycleService } from '../services/variety-lifecycle.service';
 import { formatCalendarDateDisplay } from '../utils/variety-lifecycle.util';
 
+import { ProtocolLifecycleStatus } from '@api/models/protocol-lifecycle-status';
+
 const COLUMN_KEYS = [
   'Variety',
+  'Protocol',
   'Fruit type',
   'Current version',
   'Effective date',
@@ -60,6 +66,7 @@ const COLUMN_KEYS = [
     Select,
     Skeleton,
     Tag,
+    Tooltip,
     AppFormLabelComponent,
     AppTableComponent,
     AppTableCellDirective,
@@ -76,11 +83,16 @@ export class VarietyLifecycleList implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly initialEpoch = this.authService.sessionEpoch();
+  private previousOrchardId: string | null = null;
   private destroyed = false;
   private shortcutToken = 0;
 
   protected readonly registry = ROUTES_REGISTRY;
   protected readonly skeletonRows = VARIETY_LIFECYCLE_SKELETON_ROWS;
+  protected readonly isCooperative = computed(
+    () => this.authService.currentRole() === 'CooperativeRepresentative',
+  );
+  protected readonly filterStatusControl = new FormControl<ProtocolLifecycleStatus | null>(null);
   protected readonly filterVarietyControl = new FormControl<string | null>(null);
   protected readonly selectedVarietyDraft = signal<string | null>(null);
   protected readonly shortcutLoading = signal(false);
@@ -106,6 +118,7 @@ export class VarietyLifecycleList implements OnInit {
     () => {
       const labels = this.columnLabels();
       return [
+        { kind: 'custom', name: this.labelFor(labels, 'Protocol'), key: 'protocol' },
         { kind: 'custom', name: this.labelFor(labels, 'Variety'), key: 'varietyName' },
         { kind: 'custom', name: this.labelFor(labels, 'Fruit type'), key: 'fruitTypeName' },
         { kind: 'custom', name: this.labelFor(labels, 'Current version'), key: 'currentVersion' },
@@ -143,12 +156,29 @@ export class VarietyLifecycleList implements OnInit {
       return 'loading';
     }
     if (this.service.items().length === 0) {
-      return this.service.selectedVarietyId() !== null ? 'emptyFiltered' : 'empty';
+      return this.service.selectedVarietyId() !== null || this.filterStatusControl.value !== null
+        ? 'emptyFiltered'
+        : 'empty';
     }
     return 'data';
   });
 
   constructor() {
+    effect(() => {
+      const orchardId = this.service.orchardId?.() ?? null;
+      const changedOrchard =
+        this.previousOrchardId !== null && this.previousOrchardId !== orchardId;
+      this.previousOrchardId = orchardId;
+      if (changedOrchard && this.owns()) {
+        untracked(() => {
+          ++this.shortcutToken;
+          this.shortcutLoading.set(false);
+          this.shortcutError.set(null);
+          this.shortcutNotFoundVarietyId.set(null);
+          void this.service.init();
+        });
+      }
+    });
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
       ++this.shortcutToken;
@@ -174,7 +204,7 @@ export class VarietyLifecycleList implements OnInit {
       !this.destroyed &&
       this.authService.sessionState() === 'authenticated' &&
       this.authService.sessionEpoch() === this.initialEpoch &&
-      this.authService.currentRole() === 'OrchardOwner'
+      (this.authService.currentRole() === 'OrchardOwner' || this.isCooperative())
     );
   }
 
@@ -207,10 +237,10 @@ export class VarietyLifecycleList implements OnInit {
     if (!id || !isRecordId(id)) {
       return null;
     }
-    return this.registry.orchardVarietyLifecycleDetail.router.replace(
-      ':id',
-      encodeURIComponent(id),
-    );
+    const route = this.isCooperative()
+      ? this.registry.cooperativeVarietyLifecycleDetail
+      : this.registry.orchardVarietyLifecycleDetail;
+    return route.router.replace(':id', encodeURIComponent(id));
   }
 
   /**
@@ -234,7 +264,12 @@ export class VarietyLifecycleList implements OnInit {
   protected onFilterApply(): void {
     this.shortcutNotFoundVarietyId.set(null);
     this.shortcutError.set(null);
-    void this.service.setVarietyFilter(this.filterVarietyControl.value);
+    void (this.isCooperative()
+      ? this.service.setVarietyFilter(
+          this.filterVarietyControl.value,
+          this.filterStatusControl.value,
+        )
+      : this.service.setVarietyFilter(this.filterVarietyControl.value));
   }
 
   /**
@@ -243,6 +278,7 @@ export class VarietyLifecycleList implements OnInit {
    * @returns {void}
    */
   protected onFilterReset(): void {
+    this.filterStatusControl.setValue(null);
     this.filterVarietyControl.setValue(null);
     this.selectedVarietyDraft.set(null);
     this.shortcutNotFoundVarietyId.set(null);

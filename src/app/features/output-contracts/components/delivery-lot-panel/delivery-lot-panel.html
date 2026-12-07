@@ -62,6 +62,12 @@
           <tr class="border-t border-surface">
             <td class="px-4 py-2">
               <span class="font-mono font-semibold">{{ lot.lotCode }}</span>
+              <app-phi-assessment
+                [assessment]="lot.phiAssessment"
+                [legacyWarning]="lot.hasPhiWarning === true"
+                [legacyDetails]="lot.phiWarningDetails"
+                [compact]="true"
+              />
               @if (lot.supplementaryRequestId) {
                 <span class="ml-2 text-xs text-muted-color">{{ 'Supplementary' | translate }}</span>
               }
@@ -90,21 +96,35 @@
                   [label]="'Inspect' | translate"
                   (onClick)="startInspection(lot)"
                 />
-              } @else {
-                <p-button
-                  [icon]="expanded() === lot.id ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
-                  severity="secondary"
-                  [text]="true"
-                  size="small"
-                  [label]="'QC result' | translate"
-                  (onClick)="toggle(lot.id)"
-                />
               }
+              <p-button
+                [icon]="expanded() === lot.id ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
+                severity="secondary"
+                [text]="true"
+                size="small"
+                [label]="'QC result' | translate"
+                (onClick)="toggle(lot.id)"
+              />
             </td>
           </tr>
           @if (expanded() === lot.id) {
             <tr class="bg-emphasis">
               <td colspan="8" class="px-4 py-3">
+                @if (detail() ?? lot; as selected) {
+                  <app-phi-assessment
+                    [assessment]="selected.phiAssessment"
+                    [legacyWarning]="selected.hasPhiWarning === true"
+                    [legacyDetails]="selected.phiWarningDetails"
+                  />
+                  @if (selected.phiAssessment?.permitsAcceptance !== true) {
+                    <a
+                      [routerLink]="evidenceRoute.replace(':id', selected.cropSeasonId)"
+                      [queryParams]="{ lotId: selected.id }"
+                      class="text-primary hover:underline"
+                      >{{ 'PHI evidence' | translate }}</a
+                    >
+                  }
+                }
                 <dl class="m-0 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
                   <div>
                     <dt class="text-xs text-muted-color">{{ 'Rejected' | translate }}</dt>
@@ -160,6 +180,16 @@
   styleClass="w-full max-w-2xl mx-4"
 >
   @if (inspecting(); as lot) {
+    <app-phi-assessment
+      [assessment]="lot.phiAssessment"
+      [legacyWarning]="lot.hasPhiWarning === true"
+      [legacyDetails]="lot.phiWarningDetails"
+    />
+    @if (lot.phiAssessment?.permitsAcceptance !== true) {
+      <p-message severity="warn">{{
+        'Only full rejection can be recorded while PHI holds this lot.' | translate
+      }}</p-message>
+    }
     <form [formGroup]="form" (ngSubmit)="inspect()" class="flex flex-col gap-4" novalidate>
       <div class="rounded-lg bg-emphasis px-4 py-3 text-sm">
         <p class="m-0">
@@ -276,6 +306,7 @@
           icon="pi pi-check"
           [label]="'Record inspection' | translate"
           [loading]="saving()"
+          [disabled]="!inspectionPermitted()"
         />
       </div>
     </form>

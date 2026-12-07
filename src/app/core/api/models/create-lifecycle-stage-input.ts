@@ -3,8 +3,10 @@
 
 import { CreateSeasonalStageInput } from '../models/create-seasonal-stage-input';
 export interface CreateLifecycleStageInput {
+  description?: (string | null);
   seasonalStages?: (Array<CreateSeasonalStageInput> | null);
   stageName?: (string | null);
   stageOrder?: (number | null);
   technicalGuidance?: (string | null);
+  vietGapClauseRef?: (string | null);
 }

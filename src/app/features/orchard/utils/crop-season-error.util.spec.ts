@@ -26,6 +26,20 @@ describe('crop-season-error.util', () => {
     expect(parsedConcurrency.traceId).toBe('trace-c-1');
     expect(parsedConcurrency.messageKey).not.toContain('RAW CONCURRENCY');
 
+    const mandatoryError = new HttpErrorResponse({
+      status: 409,
+      error: {
+        status: 409,
+        errorCode: 'CropSeason.UnresolvedMandatoryObligations',
+        detail: 'RAW SERVER DETAIL',
+      },
+    });
+    expect(parseCropSeasonError(mandatoryError)).toMatchObject({
+      kind: 'unresolvedMandatoryObligations',
+      messageKey:
+        'Resolve all due mandatory VietGAP obligations before transitioning stages or closing the crop season.',
+    });
+
     const carePlanAppliedErr = new HttpErrorResponse({
       status: 409,
       error: { status: 409, errorCode: 'CropSeason.CarePlanAlreadyApplied' },

@@ -14,7 +14,13 @@ import {
   viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import {
+  FormControl,
+  NonNullableFormBuilder,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
+import { VietGapPermittedStatus } from '@api/models/viet-gap-permitted-status';
 import { InputProductDto } from '@api/models/input-product-dto';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
@@ -22,9 +28,13 @@ import { Button } from 'primeng/button';
 import { Drawer } from 'primeng/drawer';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
+import { Select } from 'primeng/select';
 import { Textarea } from 'primeng/textarea';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
-import { INPUT_PRODUCT_LIMITS } from '../constants/input-product.constants';
+import {
+  INPUT_PRODUCT_LIMITS,
+  VIETGAP_PRODUCT_STATUSES,
+} from '../constants/input-product.constants';
 import { InputProductField, ParsedInputProductError } from '../models/input-product.model';
 import { InputProductService } from '../services/input-product.service';
 import { toInputProductFormValue } from '../utils/input-product-form.util';
@@ -42,6 +52,7 @@ import { toInputProductFormValue } from '../utils/input-product-form.util';
     InputText,
     Textarea,
     Message,
+    Select,
     AppFormLabelComponent,
   ],
   templateUrl: './input-product-form.html',
@@ -69,6 +80,7 @@ export class InputProductForm {
 
   protected readonly limits = INPUT_PRODUCT_LIMITS;
 
+  protected readonly permittedStatuses = VIETGAP_PRODUCT_STATUSES;
   protected readonly form = this.fb.group({
     productName: [
       '',
@@ -97,6 +109,17 @@ export class InputProductForm {
     brand: ['', [Validators.maxLength(INPUT_PRODUCT_LIMITS.brand)]],
     manufacturer: ['', [Validators.maxLength(INPUT_PRODUCT_LIMITS.manufacturer)]],
     activeIngredient: ['', [Validators.maxLength(INPUT_PRODUCT_LIMITS.activeIngredient)]],
+    registrationCode: '',
+    vietGapPermittedStatus: new FormControl<VietGapPermittedStatus | null>(null),
+    preHarvestIntervalDays: new FormControl<number | null>(null, [
+      Validators.min(0),
+      Validators.pattern(/^\d+$/),
+    ]),
+    reEntryIntervalHours: new FormControl<number | null>(null, [
+      Validators.min(0),
+      Validators.pattern(/^\d+$/),
+    ]),
+    usageRestrictionNote: '',
   });
 
   protected readonly formValue = toSignal(this.form.valueChanges, {
@@ -131,6 +154,7 @@ export class InputProductForm {
     this.serverErrors.set({});
     this.formErrors.set([]);
     this.submitted.set(false);
+    this.form.reset();
     if (this.mode() === 'edit') {
       const prod = this.product();
       if (prod) {
