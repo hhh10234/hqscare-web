@@ -42,6 +42,14 @@
     <div class="flex flex-wrap gap-2">
       @if (contract()?.status === 'Open' && context()) {
         <p-button
+          icon="pi pi-pencil"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Amend contract' | translate"
+          [disabled]="loading()"
+          (onClick)="amending.set(true)"
+        />
+        <p-button
           icon="pi pi-check-circle"
           [label]="'Complete contract' | translate"
           [disabled]="loading() || !progressRows().length"
@@ -50,7 +58,7 @@
         <p-button
           icon="pi pi-flag"
           severity="warn"
-          [outlined]="true"
+          [text]="true"
           [label]="'Close contract short' | translate"
           [disabled]="loading() || !progressRows().length"
           (onClick)="openClose('closeShort')"
@@ -72,7 +80,10 @@
         icon="pi pi-refresh"
         severity="secondary"
         [text]="true"
-        [label]="'Refresh' | translate"
+        [rounded]="true"
+        [ariaLabel]="'Refresh' | translate"
+        [pTooltip]="'Refresh' | translate"
+        tooltipPosition="bottom"
         [disabled]="loading()"
         (onClick)="load()"
       />
@@ -147,6 +158,13 @@
         [lines]="completionLines()"
         (closed)="onCompleted($event)"
       />
+      <app-amend-contract-dialog
+        [(visible)]="amending"
+        [contract]="c"
+        [lookups]="lookups()"
+        [accepted]="acceptedByItem()"
+        (amended)="onCompleted($event)"
+      />
     }
   }
 
@@ -171,7 +189,7 @@
                     "
                   ></span>
                   @if (row.price !== null) {
-                    · {{ row.price | number: '1.0-2' }} {{ 'VND per unit' | translate }}
+                    · {{ row.price | number: '1.0-2' }} VND/{{ row.unit }}
                   }
                 </p>
               </div>
@@ -240,19 +258,31 @@
       <p-tabs [value]="tab()" (valueChange)="selectTab($event)" [scrollable]="true">
         <p-tablist>
           <p-tab value="supply"
-            ><i class="pi pi-megaphone mr-2" aria-hidden="true"></i
+            ><span
+              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
+              aria-hidden="true"
+              >1</span
             >{{ 'Supply requests' | translate }}</p-tab
           >
           <p-tab value="allocation"
-            ><i class="pi pi-sitemap mr-2" aria-hidden="true"></i
+            ><span
+              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
+              aria-hidden="true"
+              >2</span
             >{{ 'Commitments & allocation' | translate }}</p-tab
           >
           <p-tab value="lots"
-            ><i class="pi pi-truck mr-2" aria-hidden="true"></i
+            ><span
+              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
+              aria-hidden="true"
+              >3</span
             >{{ 'Delivery lots & QC' | translate }}</p-tab
           >
           <p-tab value="supplementary"
-            ><i class="pi pi-plus-circle mr-2" aria-hidden="true"></i
+            ><span
+              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
+              aria-hidden="true"
+              >4</span
             >{{ 'Supplementary requests' | translate }}</p-tab
           >
           <p-tab value="contributions"
@@ -263,6 +293,12 @@
             ><i class="pi pi-paperclip mr-2" aria-hidden="true"></i
             >{{ 'Attachments' | translate }}</p-tab
           >
+          @if (amendmentCount() > 0) {
+            <p-tab value="history"
+              ><i class="pi pi-history mr-2" aria-hidden="true"></i
+              >{{ 'Amendment history' | translate }}</p-tab
+            >
+          }
         </p-tablist>
         <p-tabpanels>
           <p-tabpanel value="supply">
@@ -293,6 +329,11 @@
           <p-tabpanel value="attachments">
             @if (tab() === 'attachments') {
               <app-attachment-panel [context]="ctx" />
+            }
+          </p-tabpanel>
+          <p-tabpanel value="history">
+            @if (tab() === 'history') {
+              <app-amendment-history-panel [context]="ctx" />
             }
           </p-tabpanel>
         </p-tabpanels>

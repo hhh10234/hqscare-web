@@ -19,6 +19,7 @@ import { Message } from 'primeng/message';
 import { ProgressBar } from 'primeng/progressbar';
 import { Tab, TabList, TabPanel, TabPanels, Tabs } from 'primeng/tabs';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { ContractLookups, EMPTY_LOOKUPS } from '../models/contract-lookups.model';
 import { ContractContext } from '../models/contract-context.model';
 import { OutputContractsService } from '../services/output-contracts.service';
@@ -26,7 +27,7 @@ import {
   contractItemLabel,
   contractStatusLabel,
   contractStatusSeverity,
-  labelOf,
+  shortLabelOf,
   progressPercent,
 } from '../utils/contract-format.util';
 import { SupplyRequestPanel } from '../components/supply-request-panel/supply-request-panel';
@@ -43,10 +44,12 @@ import {
   CloseContractDialog,
   CloseContractMode,
 } from '../components/close-contract-dialog/close-contract-dialog';
+import { AmendContractDialog } from '../components/amend-contract-dialog/amend-contract-dialog';
+import { AmendmentHistoryPanel } from '../components/amendment-history-panel/amendment-history-panel';
 
 /** Tabs of the contract workspace, in display order. */
 export type ContractTab =
-  'supply' | 'allocation' | 'lots' | 'supplementary' | 'contributions' | 'attachments';
+  'supply' | 'allocation' | 'lots' | 'supplementary' | 'contributions' | 'attachments' | 'history';
 
 @Component({
   selector: 'app-contract-detail',
@@ -64,6 +67,7 @@ export type ContractTab =
     TabPanels,
     TabPanel,
     Tag,
+    Tooltip,
     SupplyRequestPanel,
     AllocationPanel,
     DeliveryLotPanel,
@@ -72,6 +76,8 @@ export type ContractTab =
     AttachmentPanel,
     CompleteContractDialog,
     CloseContractDialog,
+    AmendContractDialog,
+    AmendmentHistoryPanel,
   ],
   templateUrl: './contract-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -92,6 +98,9 @@ export class ContractDetail {
   protected readonly completing = signal(false);
   protected readonly closing = signal(false);
   protected readonly closeMode = signal<CloseContractMode>('closeShort');
+  protected readonly amending = signal(false);
+  /** Number of amendments; the history tab only appears once the contract has been amended. */
+  protected readonly amendmentCount = signal(0);
   protected readonly statusLabel = contractStatusLabel;
   protected readonly statusSeverity = contractStatusSeverity;
   protected readonly percent = progressPercent;
@@ -118,7 +127,7 @@ export class ContractDetail {
       return {
         ...row,
         label: contractItemLabel(item, lookups),
-        unit: labelOf(lookups.units, row.unitId),
+        unit: shortLabelOf(lookups.units, row.unitId),
         price: item?.agreedUnitPrice ?? null,
       };
     });
@@ -139,6 +148,13 @@ export class ContractDetail {
       accepted: row.totalAccepted,
       pending: row.pendingInspectionQuantity,
     })),
+  );
+
+  /** Accepted quantity per contract item, the floor of an amended required quantity (MSG-96). */
+  protected readonly acceptedByItem = computed<Record<string, number>>(() =>
+    Object.fromEntries(
+      (this.summary()?.items ?? []).map((row) => [row.contractItemId, row.totalAccepted]),
+    ),
   );
 
   constructor() {
@@ -166,13 +182,15 @@ export class ContractDetail {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const [contract, summary] = await Promise.all([
+      const [contract, summary, amendments] = await Promise.all([
         this.service.getContract({ id }),
         this.service.fulfillmentSummary({ id }),
+        this.service.listAmendments({ id, pageNumber: 1, pageSize: 1 }),
       ]);
       if (this.destroy.destroyed || ticket !== this.sequence) return;
       this.contract.set(contract);
       this.summary.set(summary);
+      this.amendmentCount.set(amendments.metadata.totalCount);
     } catch (error: unknown) {
       if (!this.destroy.destroyed && ticket === this.sequence) this.error.set(featureError(error));
     } finally {
@@ -242,6 +260,7 @@ export class ContractDetail {
       'supplementary',
       'contributions',
       'attachments',
+      'history',
     ];
     const next = tabs.find((t) => t === value);
     if (next) this.tab.set(next);

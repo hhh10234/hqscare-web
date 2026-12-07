@@ -69,6 +69,47 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Enter the quantity delivered to the buyer for every contract item.',
   [API_ERROR_CODES.OutputContract_Reason_Required]: 'Enter a reason of at most 500 characters.',
   [API_ERROR_CODES.OutputContract_Reason_TooLong]: 'Enter a reason of at most 500 characters.',
+  // FE-02 changes after publishing (AMENDMENT-v0.5 §2–§6).
+  [API_ERROR_CODES.OutputContract_NoChanges]:
+    'Nothing was changed. Edit the contract or attach an appendix before saving.',
+  [API_ERROR_CODES.ContractItem_InUse]:
+    'This item is already used by a supply request. Its fruit type, variety and unit cannot change, it cannot be removed, and its deadline cannot be earlier than the request.',
+  [API_ERROR_CODES.ContractItem_RequiredBelowAccepted]:
+    'The required quantity cannot be lower than the quantity already accepted.',
+  [API_ERROR_CODES.OrchardSupplyRequest_AlreadyClosed]:
+    'This supply request has already been closed.',
+  [API_ERROR_CODES.OrchardSupplyRequest_NoChanges]:
+    'Nothing was changed. Edit at least one value before saving.',
+  [API_ERROR_CODES.OrchardSupplyRequest_Reason_Required]:
+    'Enter a reason of at most 500 characters.',
+  [API_ERROR_CODES.OrchardSupplyRequest_Reason_TooLong]:
+    'Enter a reason of at most 500 characters.',
+  [API_ERROR_CODES.SupplyRequestItem_HasActiveCommitments]:
+    'Orchards have already committed to this item. You can only extend the response deadline or raise the quantity.',
+  [API_ERROR_CODES.SupplyRequestItem_MemberPurchasePriceInvalid]:
+    'Enter a member purchase price that is not negative, with at most two decimals.',
+  [API_ERROR_CODES.SupplyRequestItem_MemberPurchasePriceRequired]:
+    'Enter the member purchase price for every item before publishing.',
+  [API_ERROR_CODES.SupplyRequestItem_ResponseDeadlineInPast]:
+    'The new response deadline cannot be in the past.',
+  [API_ERROR_CODES.SupplyRequestItem_ResponseDeadlineNotExtended]:
+    'The response deadline can only be extended.',
+  [API_ERROR_CODES.OutputCommitment_SupplyRequestClosed]:
+    'This supply request is closed. Commitments can no longer change.',
+  [API_ERROR_CODES.ContractAllocation_BelowDeliveredQuantity]:
+    'The allocation cannot be lower than what the orchard has already delivered.',
+  [API_ERROR_CODES.DeliveryLot_AllocationExceededConfirmationRequired]:
+    'This delivery exceeds the orchard allocation. Confirm to continue.',
+  [API_ERROR_CODES.DeliveryLot_DeliveryTripReferenceTooLong]:
+    'Enter a trip code of at most 50 characters.',
+  [API_ERROR_CODES.DeliveryLot_NoChanges]:
+    'Nothing was changed. Edit at least one value before saving.',
+  [API_ERROR_CODES.DeliveryLot_NotEditable]:
+    'This lot has already been inspected or cancelled and can no longer change.',
+  [API_ERROR_CODES.DeliveryLot_NotInspected]:
+    'Only an inspected lot can have its result corrected.',
+  [API_ERROR_CODES.DeliveryLot_Reason_Required]: 'Enter a reason of at most 500 characters.',
+  [API_ERROR_CODES.DeliveryLot_Reason_TooLong]: 'Enter a reason of at most 500 characters.',
   [API_ERROR_CODES.Attachment_UnsupportedFileType]:
     'Only PDF, JPEG, PNG, DOCX and XLSX files are accepted.',
   [API_ERROR_CODES.Attachment_InvalidFileContent]:

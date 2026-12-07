@@ -54,7 +54,7 @@ export class MyContributions {
    * @returns {string} Unit name, or an empty string when unknown.
    */
   protected unitLabel(unitId: string): string {
-    return this.units().find((u) => u.id === unitId)?.name ?? '';
+    return this.units().find((u) => u.id === unitId)?.code ?? '';
   }
 
   /**
@@ -81,7 +81,7 @@ export class MyContributions {
       const [rows, supplementary, requests, units] = await Promise.all([
         this.service.contributions(orchardId),
         this.service.supplementaryRequests(),
-        this.service.publishedRequests(),
+        this.service.visibleRequests(),
         this.service.units(),
       ]);
       if (this.destroy.destroyed || ticket !== this.sequence) return;

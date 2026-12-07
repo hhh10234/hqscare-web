@@ -4,11 +4,14 @@
 import { DeliveryLotStatus } from '../models/delivery-lot-status';
 export interface DeliveryLotDetailDto {
   acceptedQuantity: (number | null);
+  cancellationReason: (string | null);
+  cancelledAt: (string | null);
   cropSeasonId: string;
   deliveredAt: string;
   deliveredQuantity: number;
   deliveryDate: string;
   deliveryInformation: string;
+  deliveryTripReference: (string | null);
   grade: (string | null);
   harvestRecordId: (string | null);
   id: string;

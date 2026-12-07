@@ -4,6 +4,7 @@
 export interface CreateSupplyRequestItem {
   contractItemId: (string | null);
   deliveryDeadline: (string | null);
+  memberPurchasePrice?: (number | null);
   qualityCriteria: string;
   quantityNeeded: (number | null);
   responseDeadline: (string | null);
