@@ -1,8 +1,24 @@
+import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import { OutputContractItemDto, PaginationMetadata } from '@api/models';
 import { ContractLookups, LookupOption } from '../models/contract-lookups.model';
 
 /** Page size used when reading whole lookup lists (backend maximum is 100). */
 export const LOOKUP_PAGE_SIZE = 100;
+
+/** Maximum length of a change, closure or correction reason (AMENDMENT-v0.5 §0). */
+export const REASON_MAX_LENGTH = 500;
+
+/**
+ * Rejects an empty or whitespace-only value with the standard `required` key.
+ * @param control - Text control.
+ * @returns {ValidationErrors | null} `required` when blank.
+ */
+export function notBlank(control: AbstractControl): ValidationErrors | null {
+  return typeof control.value === 'string' && control.value.trim() ? null : { required: true };
+}
+
+/** Validators of a mandatory reason: not blank, at most 500 characters. */
+export const REASON_VALIDATORS: ValidatorFn[] = [notBlank, Validators.maxLength(REASON_MAX_LENGTH)];
 
 /** Upper bound of pages read for one lookup list, to keep a runaway list bounded. */
 export const LOOKUP_MAX_PAGES = 20;

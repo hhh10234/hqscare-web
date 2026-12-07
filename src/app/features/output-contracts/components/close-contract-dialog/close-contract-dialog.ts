@@ -35,22 +35,17 @@ import { Textarea } from 'primeng/textarea';
 import { CONTRACT_DOCUMENT_MAX_BYTES } from '@app/features/output-contracts/contract-create/contract-create';
 import { OutputContractsService } from '@app/features/output-contracts/services/output-contracts.service';
 import { formatFileSize } from '@app/features/output-contracts/utils/file-download.util';
+import {
+  notBlank,
+  REASON_MAX_LENGTH,
+} from '@app/features/output-contracts/utils/contract-format.util';
 import { CompletionLine } from '../complete-contract-dialog/complete-contract-dialog';
 
 /** How an open contract is ended: close short (UC-031 Alt 1.1) or cancel (Alt 1.2). */
 export type CloseContractMode = 'closeShort' | 'cancel';
 
 /** Maximum length of the closure reason (AMENDMENT-v0.5 §0). */
-export const CLOSURE_REASON_MAX_LENGTH = 500;
-
-/**
- * Rejects an empty or whitespace-only value with the standard `required` key.
- * @param control - Text control.
- * @returns {ValidationErrors | null} `required` when blank.
- */
-function notBlank(control: AbstractControl): ValidationErrors | null {
-  return typeof control.value === 'string' && control.value.trim() ? null : { required: true };
-}
+export const CLOSURE_REASON_MAX_LENGTH = REASON_MAX_LENGTH;
 
 /**
  * Rejects a quantity above the accepted quantity of its item.
