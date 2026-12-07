@@ -40,6 +40,7 @@ import {
   LOOKUP_PAGE_SIZE,
   lotStatusLabel,
   lotStatusSeverity,
+  REASON_VALIDATORS,
 } from '@app/features/output-contracts/utils/contract-format.util';
 import { massBalanced } from '@app/features/output-contracts/utils/inspection.util';
 
@@ -84,6 +85,8 @@ export class DeliveryLotPanel {
   protected readonly notice = signal<string | null>(null);
   protected readonly expanded = signal<string | null>(null);
   protected readonly inspecting = signal<DeliveryLotDetailDto | null>(null);
+  /** True when the dialog corrects an earlier inspection instead of recording a new one. */
+  protected readonly correcting = signal(false);
   protected readonly saving = signal(false);
   protected readonly dialogError = signal<FeatureError | null>(null);
   protected readonly statusLabel = lotStatusLabel;
@@ -95,6 +98,7 @@ export class DeliveryLotPanel {
       { value: null, key: 'All statuses' },
       { value: 'Delivered', key: 'Awaiting inspection' },
       { value: 'Inspected', key: 'Inspected' },
+      { value: 'Cancelled', key: 'Lot cancelled' },
     ];
     return options.map((o) => ({ value: o.value, label: String(this.translate.instant(o.key)) }));
   });
@@ -117,6 +121,10 @@ export class DeliveryLotPanel {
       nonNullable: true,
       validators: [Validators.maxLength(500)],
     }),
+    correctionReason: new FormControl(
+      { value: '', disabled: true },
+      { nonNullable: true, validators: REASON_VALIDATORS },
+    ),
   });
 
   private readonly formValue = toSignal(this.form.valueChanges, {
@@ -245,7 +253,10 @@ export class DeliveryLotPanel {
         qualityResult: '',
         grade: '',
         rejectionReason: '',
+        correctionReason: '',
       });
+      this.form.controls.correctionReason.disable();
+      this.correcting.set(false);
       this.inspecting.set(latest);
     } catch (error: unknown) {
       if (!this.destroy.destroyed) this.error.set(featureError(error));
@@ -256,6 +267,33 @@ export class DeliveryLotPanel {
    * Fills the rejected quantity so the two quantities add up to the delivered quantity.
    * @returns {void}
    */
+  /**
+   * Opens the inspection form prefilled with the current result of an inspected lot (UC-029 Alt 11.1).
+   * @param lot - Inspected lot of an open contract.
+   * @returns {Promise<void>} Completion of the lot reload.
+   */
+  protected async startCorrection(lot: DeliveryLotDetailDto): Promise<void> {
+    this.dialogError.set(null);
+    this.notice.set(null);
+    try {
+      const latest = await this.service.getDeliveryLot({ id: lot.id });
+      if (this.destroy.destroyed) return;
+      this.form.reset({
+        acceptedQuantity: String(latest.acceptedQuantity ?? latest.deliveredQuantity),
+        rejectedQuantity: String(latest.rejectedQuantity ?? 0),
+        qualityResult: latest.qualityResult ?? '',
+        grade: latest.grade ?? '',
+        rejectionReason: latest.rejectionReason ?? '',
+        correctionReason: '',
+      });
+      this.form.controls.correctionReason.enable();
+      this.correcting.set(true);
+      this.inspecting.set(latest);
+    } catch (error: unknown) {
+      if (!this.destroy.destroyed) this.error.set(featureError(error));
+    }
+  }
+
   protected balanceRejected(): void {
     const lot = this.inspecting();
     const accepted = parseDecimal(this.form.controls.acceptedQuantity.value);
@@ -286,21 +324,25 @@ export class DeliveryLotPanel {
     if (this.needsReason() && !value.rejectionReason.trim()) return;
     this.saving.set(true);
     this.dialogError.set(null);
+    const body = {
+      rowVersion: lot.rowVersion,
+      acceptedQuantity: parseDecimal(value.acceptedQuantity),
+      rejectedQuantity: parseDecimal(value.rejectedQuantity),
+      qualityResult: value.qualityResult.trim(),
+      grade: value.grade.trim() || null,
+      rejectionReason: value.rejectionReason.trim() || null,
+    };
+    const correcting = this.correcting();
     try {
-      await this.service.inspectDeliveryLot({
-        id: lot.id,
-        body: {
-          rowVersion: lot.rowVersion,
-          acceptedQuantity: parseDecimal(value.acceptedQuantity),
-          rejectedQuantity: parseDecimal(value.rejectedQuantity),
-          qualityResult: value.qualityResult.trim(),
-          grade: value.grade.trim() || null,
-          rejectionReason: value.rejectionReason.trim() || null,
-        },
-      });
+      if (correcting)
+        await this.service.correctInspection({
+          id: lot.id,
+          body: { ...body, reason: value.correctionReason.trim() },
+        });
+      else await this.service.inspectDeliveryLot({ id: lot.id, body });
       if (this.destroy.destroyed) return;
       this.inspecting.set(null);
-      this.notice.set('Inspection recorded.');
+      this.notice.set(correcting ? 'Inspection result corrected.' : 'Inspection recorded.');
       this.changed.emit();
       await this.load();
     } catch (error: unknown) {

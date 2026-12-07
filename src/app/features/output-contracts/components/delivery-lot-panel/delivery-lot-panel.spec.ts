@@ -20,6 +20,8 @@ class DeliveryLotPanelHarness extends DeliveryLotPanel {
     startInspection: this.startInspection.bind(this),
     balanceRejected: this.balanceRejected.bind(this),
     inspect: this.inspect.bind(this),
+    startCorrection: this.startCorrection.bind(this),
+    correcting: this.correcting,
     statusOptions: this.statusOptions,
   };
 }
@@ -87,6 +89,7 @@ describe('DeliveryLotPanel', () => {
     listDeliveryLots: ReturnType<typeof vi.fn>;
     getDeliveryLot: ReturnType<typeof vi.fn>;
     inspectDeliveryLot: ReturnType<typeof vi.fn>;
+    correctInspection: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -96,6 +99,7 @@ describe('DeliveryLotPanel', () => {
       inspectDeliveryLot: vi
         .fn()
         .mockResolvedValue({ id: lot.id, acceptedQuantity: 7.5, rejectedQuantity: 2.5 }),
+      correctInspection: vi.fn().mockResolvedValue({ id: lot.id }),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -124,6 +128,7 @@ describe('DeliveryLotPanel', () => {
       'All statuses',
       'Awaiting inspection',
       'Inspected',
+      'Lot cancelled',
     ]);
   });
 
@@ -177,5 +182,41 @@ describe('DeliveryLotPanel', () => {
       },
     });
     expect(panel.inspecting()).toBeNull();
+  });
+
+  it('prefills a correction with the current result and requires a reason', async () => {
+    const inspected: DeliveryLotDetailDto = {
+      ...lot,
+      status: 'Inspected',
+      acceptedQuantity: 8,
+      rejectedQuantity: 2,
+      qualityResult: 'Good',
+      grade: 'A',
+      rejectionReason: 'Small fruit',
+    };
+    service.getDeliveryLot.mockResolvedValue(inspected);
+    const panel = await create();
+    await panel.startCorrection(inspected);
+    expect(panel.correcting()).toBe(true);
+    expect(panel.form.controls.acceptedQuantity.value).toBe('8');
+    expect(panel.form.controls.rejectedQuantity.value).toBe('2');
+    await panel.inspect();
+    expect(service.correctInspection).not.toHaveBeenCalled();
+    panel.form.patchValue({ acceptedQuantity: '9', rejectedQuantity: '1' });
+    panel.form.controls.correctionReason.setValue(' Weighing error ');
+    await panel.inspect();
+    expect(service.inspectDeliveryLot).not.toHaveBeenCalled();
+    expect(service.correctInspection).toHaveBeenCalledWith({
+      id: lot.id,
+      body: {
+        rowVersion: lot.rowVersion,
+        acceptedQuantity: 9,
+        rejectedQuantity: 1,
+        qualityResult: 'Good',
+        grade: 'A',
+        rejectionReason: 'Small fruit',
+        reason: 'Weighing error',
+      },
+    });
   });
 });
