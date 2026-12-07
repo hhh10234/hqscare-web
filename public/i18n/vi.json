@@ -4205,5 +4205,6 @@
   "Lot cancelled": "Đã hủy",
   "Delivery lot cancelled.": "Đã hủy lô giao.",
   "Delivery lot updated.": "Đã cập nhật lô giao.",
-  "Inspection result corrected.": "Đã sửa kết quả kiểm định."
+  "Inspection result corrected.": "Đã sửa kết quả kiểm định.",
+  "Cannot be lower than the {{qty}} this orchard already delivered.": "Không được thấp hơn {{qty}} mà vườn đã giao."
 }

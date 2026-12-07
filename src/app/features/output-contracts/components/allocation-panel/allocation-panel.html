@@ -106,6 +106,20 @@
                   <p-message severity="error" variant="simple" size="small">{{
                     'Enter a nonnegative quantity with at most four decimal places.' | translate
                   }}</p-message>
+                } @else if (belowDelivered().has(row.key)) {
+                  <p-message severity="error" variant="simple" size="small"
+                    ><span
+                      [textContent]="
+                        'Cannot be lower than the {{qty}} this orchard already delivered.'
+                          | translate
+                            : {
+                                qty:
+                                  (deliveredQuantity(row.contractItemId, row.memberOrchardId)
+                                  | number: '1.0-4'),
+                              }
+                      "
+                    ></span
+                  ></p-message>
                 }
               </td>
             </tr>
