@@ -1,3 +1,8 @@
+import { PhiAssessment } from '@core/components/phi-assessment/phi-assessment';
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { RouterLink } from '@angular/router';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
+import { extractProblemDetails } from '@core/http/utils/http-error.util';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -36,11 +41,16 @@ import {
   collectPages,
   contractItemLabel,
   labelOf,
+  shortLabelOf,
   LOOKUP_PAGE_SIZE,
   lotStatusLabel,
   lotStatusSeverity,
+  REASON_VALIDATORS,
 } from '@app/features/output-contracts/utils/contract-format.util';
-import { massBalanced } from '@app/features/output-contracts/utils/inspection.util';
+import {
+  massBalanced,
+  permitsLotInspection,
+} from '@app/features/output-contracts/utils/inspection.util';
 
 /** Lot row joined with the contract item it delivers. */
 export interface LotRow extends DeliveryLotDetailDto {
@@ -51,6 +61,8 @@ export interface LotRow extends DeliveryLotDetailDto {
   selector: 'app-delivery-lot-panel',
   imports: [
     TranslatePipe,
+    PhiAssessment,
+    RouterLink,
     FormsModule,
     ReactiveFormsModule,
     DatePipe,
@@ -73,6 +85,8 @@ export class DeliveryLotPanel {
   /** Emits once translations are loaded and on language changes, so translated labels recompute. */
   private readonly translations = toSignal(this.translate.stream('All statuses'));
   private sequence = 0;
+  private inspectionSequence = 0;
+  private detailSequence = 0;
   readonly context = input.required<ContractContext>();
   /** Emits after a lot has been inspected. */
   readonly changed = output<void>();
@@ -83,8 +97,12 @@ export class DeliveryLotPanel {
   protected readonly notice = signal<string | null>(null);
   protected readonly expanded = signal<string | null>(null);
   protected readonly inspecting = signal<DeliveryLotDetailDto | null>(null);
+  /** True when the dialog corrects an earlier inspection instead of recording a new one. */
+  protected readonly correcting = signal(false);
+  protected readonly detail = signal<DeliveryLotDetailDto | null>(null);
   protected readonly saving = signal(false);
   protected readonly dialogError = signal<FeatureError | null>(null);
+  protected readonly evidenceRoute = ROUTES_REGISTRY.cropSeasonPhiEvidence.router;
   protected readonly statusLabel = lotStatusLabel;
   protected readonly statusSeverity = lotStatusSeverity;
   /** Status filter options; the translated `label` is also each option's accessible name. */
@@ -94,6 +112,7 @@ export class DeliveryLotPanel {
       { value: null, key: 'All statuses' },
       { value: 'Delivered', key: 'Awaiting inspection' },
       { value: 'Inspected', key: 'Inspected' },
+      { value: 'Cancelled', key: 'Lot cancelled' },
     ];
     return options.map((o) => ({ value: o.value, label: String(this.translate.instant(o.key)) }));
   });
@@ -116,6 +135,10 @@ export class DeliveryLotPanel {
       nonNullable: true,
       validators: [Validators.maxLength(500)],
     }),
+    correctionReason: new FormControl(
+      { value: '', disabled: true },
+      { nonNullable: true, validators: REASON_VALIDATORS },
+    ),
   });
 
   private readonly formValue = toSignal(this.form.valueChanges, {
@@ -134,6 +157,13 @@ export class DeliveryLotPanel {
     );
   });
 
+  /** Whether the dialog may be saved: a new inspection follows the PHI rule, a correction (no PHI check) needs an inspected lot. */
+  protected readonly inspectionPermitted = computed(() => {
+    const lot = this.inspecting();
+    if (this.correcting()) return !!lot?.rowVersion && lot.status === 'Inspected';
+    return permitsLotInspection(lot, parseDecimal(this.formValue().acceptedQuantity));
+  });
+
   /** Whether the entered rejected quantity is above zero, so a reason is required. */
   protected readonly needsReason = computed(
     () => (parseDecimal(this.formValue().rejectedQuantity) ?? 0) > 0,
@@ -143,6 +173,10 @@ export class DeliveryLotPanel {
     effect(() => {
       this.context();
       this.status();
+      this.inspectionSequence++;
+      this.detailSequence++;
+      this.inspecting.set(null);
+      this.expanded.set(null);
       untracked(() => void this.load());
     });
   }
@@ -176,7 +210,7 @@ export class DeliveryLotPanel {
    */
   protected unitLabel(contractItemId: string): string {
     const ctx = this.context();
-    return labelOf(ctx.lookups.units, ctx.items.find((i) => i.id === contractItemId)?.unitId);
+    return shortLabelOf(ctx.lookups.units, ctx.items.find((i) => i.id === contractItemId)?.unitId);
   }
 
   /**
@@ -221,10 +255,20 @@ export class DeliveryLotPanel {
   /**
    * Toggles the QC detail row of a lot.
    * @param id - Lot UUID.
-   * @returns {void}
+   * @returns {Promise<void>} Completion of the detail read.
    */
-  protected toggle(id: string): void {
+  protected async toggle(id: string): Promise<void> {
+    const ticket = ++this.detailSequence;
+    this.detail.set(null);
     this.expanded.update((current) => (current === id ? null : id));
+    if (this.expanded() !== id) return;
+    try {
+      const detail = await this.service.getDeliveryLot({ id });
+      if (!this.destroy.destroyed && ticket === this.detailSequence) this.detail.set(detail);
+    } catch (error: unknown) {
+      if (!this.destroy.destroyed && ticket === this.detailSequence)
+        this.error.set(featureError(error));
+    }
   }
 
   /**
@@ -235,16 +279,59 @@ export class DeliveryLotPanel {
   protected async startInspection(lot: DeliveryLotDetailDto): Promise<void> {
     this.dialogError.set(null);
     this.notice.set(null);
+    const ticket = ++this.inspectionSequence;
     try {
       const latest = await this.service.getDeliveryLot({ id: lot.id });
-      if (this.destroy.destroyed) return;
+      if (
+        this.destroy.destroyed ||
+        ticket !== this.inspectionSequence ||
+        latest.status !== 'Delivered'
+      )
+        return;
+      const permitted = latest.phiAssessment?.permitsAcceptance === true;
       this.form.reset({
-        acceptedQuantity: String(latest.deliveredQuantity),
-        rejectedQuantity: '0',
+        acceptedQuantity: permitted ? String(latest.deliveredQuantity) : '0',
+        rejectedQuantity: permitted ? '0' : String(latest.deliveredQuantity),
         qualityResult: '',
         grade: '',
         rejectionReason: '',
+        correctionReason: '',
       });
+      this.form.controls.correctionReason.disable();
+      this.correcting.set(false);
+      this.inspecting.set(latest);
+    } catch (error: unknown) {
+      if (!this.destroy.destroyed) this.error.set(featureError(error));
+    }
+  }
+
+  /**
+   * Opens the inspection form prefilled with the current result of an inspected lot (UC-029 Alt 11.1).
+   * @param lot - Inspected lot of an open contract.
+   * @returns {Promise<void>} Completion of the lot reload.
+   */
+  protected async startCorrection(lot: DeliveryLotDetailDto): Promise<void> {
+    this.dialogError.set(null);
+    this.notice.set(null);
+    const ticket = ++this.inspectionSequence;
+    try {
+      const latest = await this.service.getDeliveryLot({ id: lot.id });
+      if (
+        this.destroy.destroyed ||
+        ticket !== this.inspectionSequence ||
+        latest.status !== 'Inspected'
+      )
+        return;
+      this.form.reset({
+        acceptedQuantity: String(latest.acceptedQuantity ?? latest.deliveredQuantity),
+        rejectedQuantity: String(latest.rejectedQuantity ?? 0),
+        qualityResult: latest.qualityResult ?? '',
+        grade: latest.grade ?? '',
+        rejectionReason: latest.rejectionReason ?? '',
+        correctionReason: '',
+      });
+      this.form.controls.correctionReason.enable();
+      this.correcting.set(true);
       this.inspecting.set(latest);
     } catch (error: unknown) {
       if (!this.destroy.destroyed) this.error.set(featureError(error));
@@ -281,29 +368,51 @@ export class DeliveryLotPanel {
     if (!lot || this.saving()) return;
     this.form.markAllAsTouched();
     const value = this.form.getRawValue();
-    if (this.form.invalid || !this.balanced()) return;
+    if (this.form.invalid || !this.balanced() || !this.inspectionPermitted()) return;
     if (this.needsReason() && !value.rejectionReason.trim()) return;
+    const ticket = this.inspectionSequence;
     this.saving.set(true);
     this.dialogError.set(null);
+    const body = {
+      rowVersion: lot.rowVersion,
+      acceptedQuantity: parseDecimal(value.acceptedQuantity),
+      rejectedQuantity: parseDecimal(value.rejectedQuantity),
+      qualityResult: value.qualityResult.trim(),
+      grade: value.grade.trim() || null,
+      rejectionReason: value.rejectionReason.trim() || null,
+    };
+    const correcting = this.correcting();
     try {
-      await this.service.inspectDeliveryLot({
-        id: lot.id,
-        body: {
-          rowVersion: lot.rowVersion,
-          acceptedQuantity: parseDecimal(value.acceptedQuantity),
-          rejectedQuantity: parseDecimal(value.rejectedQuantity),
-          qualityResult: value.qualityResult.trim(),
-          grade: value.grade.trim() || null,
-          rejectionReason: value.rejectionReason.trim() || null,
-        },
-      });
-      if (this.destroy.destroyed) return;
+      if (correcting)
+        await this.service.correctInspection({
+          id: lot.id,
+          body: { ...body, reason: value.correctionReason.trim() },
+        });
+      else await this.service.inspectDeliveryLot({ id: lot.id, body });
+      if (this.destroy.destroyed || ticket !== this.inspectionSequence) return;
       this.inspecting.set(null);
-      this.notice.set('Inspection recorded.');
+      this.notice.set(correcting ? 'Inspection result corrected.' : 'Inspection recorded.');
       this.changed.emit();
       await this.load();
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+      if (this.destroy.destroyed || ticket !== this.inspectionSequence) return;
+      const failure = featureError(error);
+      this.dialogError.set(failure);
+      const code = extractProblemDetails(error)?.errorCode;
+      if (
+        failure?.conflict ||
+        code === API_ERROR_CODES.DeliveryLot_PhiViolation ||
+        code === API_ERROR_CODES.DeliveryLot_PhiEvidenceInsufficient
+      ) {
+        this.inspecting.set({ ...lot, rowVersion: '' });
+        try {
+          const latest = await this.service.getDeliveryLot({ id: lot.id });
+          if (!this.destroy.destroyed && ticket === this.inspectionSequence)
+            this.inspecting.set(latest);
+        } catch {
+          // Keep the draft visible with the stale token removed.
+        }
+      }
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }

@@ -4,7 +4,7 @@
     severity="secondary"
     [text]="true"
     class="self-start"
-    [routerLink]="registry.orchardVarietyLifecycles.router"
+    [routerLink]="registry.cooperativeVarietyLifecycles.router"
   >
     <i class="pi pi-arrow-left" aria-hidden="true"></i>
     {{ 'Back to variety lifecycles' | translate }}
@@ -12,7 +12,7 @@
 
   <header>
     <span class="text-xs uppercase text-muted-color font-semibold">
-      {{ 'YOUR ORCHARD' | translate }}
+      {{ 'Cooperative' | translate }}
     </span>
     <h1 class="text-2xl font-bold text-color m-0 mt-1">
       {{ 'Create variety lifecycle template' | translate }}
@@ -240,17 +240,248 @@
         }
 
         <!-- 3-Level Tree Editor -->
+        <fieldset
+          formGroupName="metadata"
+          class="flex flex-col gap-3 border border-surface rounded-lg p-4"
+        >
+          <legend class="font-semibold">{{ 'Protocol metadata' | translate }}</legend>
+          @if (lookupFailed()) {
+            <p-message severity="error">{{
+              "Couldn't load the product and orchard catalogs." | translate
+            }}</p-message>
+            <p-button
+              type="button"
+              [text]="true"
+              [label]="'Try again' | translate"
+              (onClick)="loadProtocolLookups()"
+            />
+          }
+          <div class="grid gap-4 md:grid-cols-2 items-start">
+            <div class="flex flex-col gap-1.5">
+              <app-form-label for="create-protocol-code">{{
+                'Protocol code' | translate
+              }}</app-form-label>
+              <input
+                pInputText
+                id="create-protocol-code"
+                class="w-full"
+                formControlName="protocolCode"
+              />
+              @if (failure()?.rootFieldErrors?.['protocolCode']; as error) {
+                <p-message severity="error" variant="simple" size="small">{{
+                  error | translate
+                }}</p-message>
+              }
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <app-form-label for="create-protocol-name" [required]="true">{{
+                'Protocol name' | translate
+              }}</app-form-label>
+              <input
+                pInputText
+                id="create-protocol-name"
+                class="w-full"
+                formControlName="protocolName"
+              />
+              @if (failure()?.rootFieldErrors?.['protocolName']; as error) {
+                <p-message severity="error" variant="simple" size="small">{{
+                  error | translate
+                }}</p-message>
+              }
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <app-form-label for="create-standard-code">{{
+                'Standard code' | translate
+              }}</app-form-label>
+              <input
+                pInputText
+                id="create-standard-code"
+                class="w-full"
+                formControlName="standardCode"
+                [readOnly]="form.get('metadata')?.get('publishImmediately')?.value"
+              />
+              @if (failure()?.rootFieldErrors?.['standardCode']; as error) {
+                <p-message severity="error" variant="simple" size="small">{{
+                  error | translate
+                }}</p-message>
+              }
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <app-form-label for="create-standard-version">{{
+                'Standard version' | translate
+              }}</app-form-label>
+              <input
+                pInputText
+                id="create-standard-version"
+                class="w-full"
+                formControlName="standardVersion"
+                [readOnly]="form.controls.metadata.controls.publishImmediately.value"
+              />
+              @if (failure()?.rootFieldErrors?.['standardVersion']; as error) {
+                <p-message severity="error" variant="simple" size="small">{{
+                  error | translate
+                }}</p-message>
+              }
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <app-form-label for="create-technical-reference">{{
+                'Technical reference with section or page' | translate
+              }}</app-form-label>
+              <input
+                pInputText
+                id="create-technical-reference"
+                class="w-full"
+                formControlName="technicalReference"
+              />
+              @if (failure()?.rootFieldErrors?.['technicalReference']; as error) {
+                <p-message severity="error" variant="simple" size="small">{{
+                  error | translate
+                }}</p-message>
+              }
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <app-form-label for="create-change-summary">{{
+                'Change summary' | translate
+              }}</app-form-label>
+              <input
+                pInputText
+                id="create-change-summary"
+                class="w-full"
+                formControlName="changeSummary"
+              />
+              @if (failure()?.rootFieldErrors?.['changeSummary']; as error) {
+                <p-message severity="error" variant="simple" size="small">{{
+                  error | translate
+                }}</p-message>
+              }
+            </div>
+
+            <div class="flex flex-col gap-1.5">
+              <app-form-label id="create-scope-type-label" for="create-scope-type">
+                {{ 'Orchard scope' | translate }}
+              </app-form-label>
+              <p-select
+                inputId="create-scope-type"
+                ariaLabelledBy="create-scope-type-label"
+                formControlName="scopeType"
+                [options]="[
+                  { value: 'AllVarietyOrchards', label: ('AllVarietyOrchards' | translate) },
+                  { value: 'DesignatedOrchards', label: ('DesignatedOrchards' | translate) },
+                ]"
+                optionValue="value"
+                optionLabel="label"
+                [fluid]="true"
+              />
+            </div>
+            @if (scopeType() === 'DesignatedOrchards') {
+              @let orchardError = orchardSelectionError();
+              @let orchardPickerPt =
+                {
+                  root: { class: 'min-w-0' },
+                  hiddenInput: {
+                    'aria-required': 'true',
+                    'aria-invalid': orchardError ? 'true' : null,
+                    'aria-describedby': orchardError ? 'create-orchards-error' : null,
+                  },
+                };
+              <div class="flex flex-col gap-1">
+                <app-form-label
+                  id="create-designated-orchards-label"
+                  for="create-designated-orchards"
+                  [required]="true"
+                >
+                  {{ 'DesignatedOrchards' | translate }}
+                </app-form-label>
+                <p-multiselect
+                  #orchardPicker
+                  inputId="create-designated-orchards"
+                  ariaLabelledBy="create-designated-orchards-label"
+                  formControlName="designatedOrchardIds"
+                  [options]="scopeOrchards()"
+                  optionValue="id"
+                  optionLabel="orchardName"
+                  [placeholder]="'Select one or more member orchards' | translate"
+                  [emptyMessage]="'No member orchards are available to select.' | translate"
+                  [filter]="false"
+                  [showToggleAll]="false"
+                  [invalid]="!!orchardError"
+                  [pt]="orchardPickerPt"
+                  [fluid]="true"
+                  (onChange)="onRootFieldEdited('designatedOrchardIds')"
+                />
+                @if (orchardError) {
+                  <p-message
+                    id="create-orchards-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ orchardError | translate }}
+                  </p-message>
+                }
+              </div>
+            }
+          </div>
+          <div
+            class="rounded-lg border border-surface bg-surface-50 dark:bg-surface-800/60 p-4 flex flex-col gap-3"
+          >
+            <h3 class="text-sm font-semibold text-color m-0">
+              {{ 'Save mode & approval' | translate }}
+            </h3>
+            <label class="flex items-center gap-2 font-medium text-sm cursor-pointer">
+              <input type="checkbox" formControlName="publishImmediately" />
+              {{ 'Publish immediately' | translate }}
+            </label>
+            @if (form.controls.metadata.controls.publishImmediately.value) {
+              <p class="m-0 text-xs text-muted-color">
+                {{ 'Publication standard' | translate }}:
+                <strong class="text-color">{{ standardCode }}</strong>
+              </p>
+              <div class="grid gap-4 md:grid-cols-2 items-start">
+                <div class="flex flex-col gap-1.5">
+                  <app-form-label for="create-approver-title" [required]="true">
+                    {{ 'Approver technical title' | translate }}
+                  </app-form-label>
+                  <input
+                    pInputText
+                    id="create-approver-title"
+                    class="w-full"
+                    formControlName="approverTechnicalTitle"
+                    required
+                  />
+                </div>
+                <div class="flex flex-col gap-1.5">
+                  <app-form-label for="create-approver-credential" [required]="true">
+                    {{ 'Approver credential reference' | translate }}
+                  </app-form-label>
+                  <input
+                    pInputText
+                    id="create-approver-credential"
+                    class="w-full"
+                    formControlName="approverCredentialRef"
+                    required
+                  />
+                </div>
+              </div>
+            }
+            @if (
+              submitted() &&
+              form.controls.metadata.hasError('missingApproval') &&
+              form.controls.metadata.errors?.['missingApproval']
+            ) {
+              <p-message severity="error" size="small">{{
+                'Publication requires a technical title and credential reference.' | translate
+              }}</p-message>
+            }
+          </div>
+        </fieldset>
         <app-variety-lifecycle-tree-editor
+          [products]="products()"
           [stagesArray]="stages"
-          [inventoryOptions]="service.inventoryItems().options"
-          [inventoryLoading]="service.inventoryItems().loading"
-          [inventoryFailed]="service.inventoryItems().failed"
-          [inventoryTruncated]="service.inventoryItems().truncated"
           [nodeErrors]="nodeErrors()"
           [submitted]="submitted()"
           [disabled]="saving()"
           [createUid]="nextUid"
-          (retryInventory)="onRetryInventory()"
           (treeMutated)="onTreeMutated()"
           (nodeFieldEdited)="onNodeFieldEdited($event)"
         />
@@ -260,7 +491,7 @@
             pButton
             severity="secondary"
             [outlined]="true"
-            [routerLink]="registry.orchardVarietyLifecycles.router"
+            [routerLink]="registry.cooperativeVarietyLifecycles.router"
           >
             {{ 'Cancel' | translate }}
           </a>

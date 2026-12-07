@@ -5,7 +5,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { firstValueFrom } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { InputProductDto } from '@api/models/input-product-dto';
 import { InputProductResult, ParsedInputProductError } from '../models/input-product.model';
 import { InputProductService } from '../services/input-product.service';
@@ -155,7 +156,7 @@ describe('InputProductForm', () => {
       } satisfies InputProductDto);
       component.visible.set(true);
       await fixture.whenStable();
-      component['form'].setValue({
+      component['form'].patchValue({
         productName: 'NPK',
         category: 'Fertilizer',
         purchasePackage: 'Bag',
@@ -244,7 +245,7 @@ describe('InputProductForm', () => {
     expect(mfgInput.classList.contains('p-invalid')).toBe(false);
     expect(ingInput.classList.contains('p-invalid')).toBe(false);
 
-    component['form'].setValue({
+    component['form'].patchValue({
       productName: 'Duplicate Name',
       category: 'Fertilizer',
       purchasePackage: 'Bag 50 kg',
@@ -280,11 +281,70 @@ describe('InputProductForm', () => {
     expect(catInput.classList.contains('p-invalid')).toBe(false);
   });
 
+  it('selects and clears the VietGAP status and clears its server validation error', async () => {
+    if (!Element.prototype.scrollIntoView) {
+      Element.prototype.scrollIntoView = vi.fn();
+      onTestFinished(() => {
+        Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+      });
+    }
+    component.visible.set(true);
+    await fixture.whenStable();
+    await firstValueFrom(translate.use('en'));
+    component['form'].patchValue({
+      productName: 'NPK',
+      category: 'Fertilizer',
+      purchasePackage: 'Bag',
+    });
+    fakeService.create.mockResolvedValue({
+      ok: false,
+      error: {
+        kind: 'validation',
+        status: 400,
+        fieldErrors: { vietGapPermittedStatus: ['Invalid value.'] },
+        formErrors: [],
+      },
+    });
+    triggerSubmit();
+    await fixture.whenStable();
+
+    const root: HTMLElement = fixture.nativeElement;
+    const status = root.querySelector<HTMLElement>('#vietGapPermittedStatus[role="combobox"]');
+    expect(status?.getAttribute('aria-labelledby')).toBe('vietGapPermittedStatus-label');
+    expect(status?.getAttribute('aria-describedby')).toBe('vietGapPermittedStatus-error');
+    expect(status?.textContent?.trim()).toBe('Unspecified');
+    status?.click();
+    await fixture.whenStable();
+    const restricted = root.querySelector<HTMLElement>(
+      '[role="option"][aria-label="Restricted use"]',
+    );
+    expect(restricted).toBeTruthy();
+    restricted?.click();
+    await fixture.whenStable();
+    const control = component['form'].controls.vietGapPermittedStatus;
+    expect(control.value).toBe('Restricted');
+    expect(status?.getAttribute('aria-describedby')).toBeNull();
+    expect(root.querySelector('#vietGapPermittedStatus-error')).toBeNull();
+
+    await firstValueFrom(translate.use('vi'));
+    await fixture.whenStable();
+    expect(status?.textContent?.trim()).toBe(viCatalog['Restricted use']);
+    status?.click();
+    await fixture.whenStable();
+    const unspecified = root.querySelector<HTMLElement>(
+      `[role="option"][aria-label="${viCatalog['Unspecified']}"]`,
+    );
+    expect(unspecified).toBeTruthy();
+    unspecified?.click();
+    await fixture.whenStable();
+    expect(control.value).toBeNull();
+  });
+
   it('treats whitespace-only required values as blank', async () => {
     component.visible.set(true);
     await fixture.whenStable();
 
-    component['form'].setValue({
+    component['form'].patchValue({
       productName: '   ',
       category: '   ',
       purchasePackage: '   ',
@@ -311,7 +371,7 @@ describe('InputProductForm', () => {
     component.visible.set(true);
     await fixture.whenStable();
 
-    component['form'].setValue({
+    component['form'].patchValue({
       productName: 'NPK 20-20-15 Special',
       category: 'Fertilizer',
       purchasePackage: 'Bag 50 kg',
@@ -341,6 +401,11 @@ describe('InputProductForm', () => {
       brand: 'Phu My',
       manufacturer: 'PVFCCo',
       activeIngredient: 'N 20%, P 20%, K 15%',
+      registrationCode: '',
+      usageRestrictionNote: '',
+      vietGapPermittedStatus: null,
+      preHarvestIntervalDays: null,
+      reEntryIntervalHours: null,
     });
     expect(mockMessageService.add).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -357,7 +422,7 @@ describe('InputProductForm', () => {
     component.visible.set(true);
     await fixture.whenStable();
 
-    component['form'].setValue({
+    component['form'].patchValue({
       productName: 'Draft 1',
       category: 'Fertilizer',
       purchasePackage: 'Bag 50 kg',
@@ -419,7 +484,7 @@ describe('InputProductForm', () => {
     component.visible.set(true);
     await fixture.whenStable();
 
-    expect(component['form'].getRawValue()).toEqual({
+    expect(component['form'].getRawValue()).toMatchObject({
       productName: 'Original Product',
       category: 'Original Category',
       purchasePackage: 'Original Pack',
@@ -470,7 +535,7 @@ describe('InputProductForm', () => {
       activeIngredient: 'Active Substance 5%',
     };
 
-    component['form'].setValue(draft);
+    component['form'].patchValue(draft);
     fixture.detectChanges();
     await fixture.whenStable();
 
@@ -511,7 +576,7 @@ describe('InputProductForm', () => {
       ],
     );
 
-    expect(component['form'].getRawValue()).toEqual(draft);
+    expect(component['form'].getRawValue()).toMatchObject(draft);
     const prodInput = getInputElement('#productName');
     const catInput = getInputElement('#category');
     const pkgInput = getInputElement('#purchasePackage');
@@ -531,7 +596,7 @@ describe('InputProductForm', () => {
     component.visible.set(true);
     await fixture.whenStable();
 
-    component['form'].setValue({
+    component['form'].patchValue({
       productName: 'Valid Name',
       category: 'Valid Cat',
       purchasePackage: 'Valid Pack',
@@ -588,7 +653,7 @@ describe('InputProductForm', () => {
       manufacturer: 'Edited Mfg',
       activeIngredient: 'Edited Ing',
     };
-    component['form'].setValue(updatedDraft);
+    component['form'].patchValue(updatedDraft);
     fixture.detectChanges();
     await fixture.whenStable();
 
@@ -613,7 +678,7 @@ describe('InputProductForm', () => {
     expect(component.visible()).toBe(true);
     expect(emittedConflict).toEqual(conflictError);
 
-    expect(component['form'].getRawValue()).toEqual(updatedDraft);
+    expect(component['form'].getRawValue()).toMatchObject(updatedDraft);
     const prodInput = getInputElement('#productName');
     const catInput = getInputElement('#category');
     const pkgInput = getInputElement('#purchasePackage');
@@ -672,7 +737,7 @@ describe('InputProductForm', () => {
     component.visible.set(true);
     await fixture.whenStable();
 
-    component['form'].setValue({
+    component['form'].patchValue({
       productName: 'Any Product',
       category: 'Any Cat',
       purchasePackage: 'Any Pack',

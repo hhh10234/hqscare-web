@@ -56,7 +56,7 @@ describe('VarietyLifecycleTreeView', () => {
                 recurrence: 'OneTime',
                 cycleIntervalDays: null,
                 milestone: '7 days before harvest',
-                defaultInventoryItemId: null,
+                defaultInputProductId: null,
                 defaultQuantity: null,
                 instructions: 'Record brix level',
               },
@@ -87,10 +87,9 @@ describe('VarietyLifecycleTreeView', () => {
                 recurrence: 'Recurring',
                 cycleIntervalDays: 5,
                 milestone: null,
-                defaultInventoryItemId: 'inv-1',
-                defaultItemName: 'Humic Acid',
+                defaultInputProductId: 'product-1',
+                defaultInputProductName: 'Humic Acid',
                 defaultQuantity: 1.25,
-                unitName: 'L',
                 instructions: 'Apply early morning',
               },
             ],
@@ -116,6 +115,7 @@ describe('VarietyLifecycleTreeView', () => {
     expect(fullText).toContain('Keep root zone moist');
     expect(fullText).toContain('Every 5 days');
     expect(fullText).toContain('Humic Acid');
+    expect(fullText).toContain('Default quantity: 1.25');
     expect(fullText).toContain('Milestone: 7 days before harvest');
     expect(fixture.nativeElement.querySelector('input, select, textarea')).toBeNull();
   });

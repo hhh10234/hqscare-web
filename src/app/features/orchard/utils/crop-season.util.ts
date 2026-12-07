@@ -765,14 +765,16 @@ export function resolveAdjustmentStatusDisplay(status: string | null | undefined
  * Resolves localized label key for an expected care recurrence rule.
  *
  * @param recurrence - Raw recurrence string from `ExpectedCareDto`.
- * @returns {string} Localized English translation key or fallback.
+ * @returns {string | null} Translation key when recurrence is present.
  */
-export function resolveCareRecurrenceLabelKey(recurrence: string | null | undefined): string {
+export function resolveCareRecurrenceLabelKey(
+  recurrence: string | null | undefined,
+): string | null {
   if (
     typeof recurrence === 'string' &&
     Object.prototype.hasOwnProperty.call(CARE_RECURRENCE_LABEL_KEYS, recurrence)
   ) {
     return CARE_RECURRENCE_LABEL_KEYS[recurrence];
   }
-  return recurrence && recurrence.trim().length > 0 ? recurrence : '—';
+  return recurrence && recurrence.trim().length > 0 ? recurrence : null;
 }

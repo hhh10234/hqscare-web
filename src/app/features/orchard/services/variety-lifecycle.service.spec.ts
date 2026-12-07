@@ -2,8 +2,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Api } from '@api/api';
-import { inventoryItemsGetItems } from '@api/fn/inventory-items/inventory-items-get-items';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
+import { varietyLifecyclesAcknowledgeAdoption } from '@api/fn/variety-lifecycles/variety-lifecycles-acknowledge-adoption';
 import { varietyLifecyclesCreate } from '@api/fn/variety-lifecycles/variety-lifecycles-create';
 import { varietyLifecyclesGetById } from '@api/fn/variety-lifecycles/variety-lifecycles-get-by-id';
 import { varietyLifecyclesGetCurrentByVariety } from '@api/fn/variety-lifecycles/variety-lifecycles-get-current-by-variety';
@@ -101,6 +101,20 @@ describe('VarietyLifecycleService', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
+  });
+
+  it('acknowledges the selected protocol with the active member orchard ID', async () => {
+    const adoption = { id: 'adoption-record', adoptionStatus: 'Adopted' };
+    invokeSpy.mockResolvedValueOnce(adoption);
+    await expect(service.acknowledgeAdoption(LIFECYCLE_ID, () => true)).resolves.toEqual({
+      ok: true,
+      value: adoption,
+    });
+    expect(invokeSpy).toHaveBeenCalledWith(
+      varietyLifecyclesAcknowledgeAdoption,
+      { id: LIFECYCLE_ID, memberOrchardId: ORCHARD_A },
+      expect.anything(),
+    );
   });
 
   it('initializes orchard context, varieties lookup, and first lifecycle page', async () => {
@@ -229,26 +243,19 @@ describe('VarietyLifecycleService', () => {
     expect(service.orchardState()).toBe('orchardNotFound');
   });
 
-  it('discards stale in-flight list and lookup responses when orchardId changes mid-flight', async () => {
+  it('discards stale in-flight list responses when orchardId changes mid-flight', async () => {
     await service.ensureOrchardReady();
 
     const listDeferred = createDeferred<{
       items: { id: string }[];
       metadata: { totalCount: number };
     }>();
-    const invDeferred = createDeferred<{
-      items: { id: string; itemName: string; stockUnitName: string }[];
-      metadata: { totalCount: number };
-    }>();
-
     invokeSpy.mockImplementation((fn: unknown) => {
       if (fn === varietyLifecyclesGetPaged) return listDeferred.promise;
-      if (fn === inventoryItemsGetItems) return invDeferred.promise;
       return Promise.resolve({ items: [], metadata: { totalCount: 0 } });
     });
 
     const listPromise = service.load();
-    const invPromise = service.reloadInventoryItems();
 
     orchardId.set(ORCHARD_B);
     contextData.set({
@@ -262,16 +269,9 @@ describe('VarietyLifecycleService', () => {
       items: [{ id: 'stale-lifecycle-from-A' }],
       metadata: { totalCount: 1 },
     });
-    invDeferred.resolve({
-      items: [{ id: 'stale-item-from-A', itemName: 'Urea A', stockUnitName: 'kg' }],
-      metadata: { totalCount: 1 },
-    });
-
-    await Promise.all([listPromise, invPromise]);
+    await listPromise;
 
     expect(service.items()).toEqual([]);
-    expect(service.inventoryItems().options).toEqual([]);
-    expect(service.inventoryItems().loaded).toBe(false);
   });
 
   it('discards stale getById, getVersions, create, and update responses when sessionEpoch changes', async () => {
@@ -369,7 +369,7 @@ describe('VarietyLifecycleService', () => {
     }
     expect(invokeSpy).toHaveBeenCalledWith(
       varietyLifecyclesGetCurrentByVariety,
-      { varietyId: VARIETY_ID },
+      { varietyId: VARIETY_ID, orchardId: ORCHARD_A },
       expect.anything(),
     );
     const callCtx = invokeSpy.mock.calls[0]?.[2];
@@ -433,38 +433,5 @@ describe('VarietyLifecycleService', () => {
       );
     }
     expect(service.saving()).toBe(false);
-  });
-
-  it('tracks inventory lookup truncation and reloads cleanly when orchard matches', async () => {
-    await service.ensureOrchardReady();
-    invokeSpy.mockResolvedValueOnce({
-      items: [
-        {
-          id: 'inv-1',
-          itemName: 'Potassium Nitrate',
-          stockUnitName: 'kg',
-        },
-      ],
-      metadata: { totalCount: 120, pageNumber: 1, pageSize: 100, totalPages: 2 },
-    });
-
-    await service.ensureInventoryItems();
-
-    expect(invokeSpy).toHaveBeenCalledWith(inventoryItemsGetItems, {
-      orchardId: ORCHARD_A,
-      pageNumber: 1,
-      pageSize: 100,
-      status: 'Active',
-    });
-    expect(service.inventoryItems().loaded).toBe(true);
-    expect(service.inventoryItems().truncated).toBe(true);
-    expect(service.inventoryItems().options).toEqual([
-      {
-        id: 'inv-1',
-        name: 'Potassium Nitrate',
-        stockUnitName: 'kg',
-        label: 'Potassium Nitrate (kg)',
-      },
-    ]);
   });
 });

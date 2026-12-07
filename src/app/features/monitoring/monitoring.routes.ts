@@ -7,6 +7,14 @@ import { routeFor } from '@core/routing/route-for';
  * Protected by authGuard enforcing required role authorization.
  */
 export const MONITORING_ROUTES: Routes = [
+  routeFor(ROUTES_REGISTRY.orchardProtocolCompliance, {
+    loadComponent: () =>
+      import('./pages/protocol-compliance/protocol-compliance').then((m) => m.ProtocolCompliance),
+  }),
+  routeFor(ROUTES_REGISTRY.cooperativeProtocolCompliance, {
+    loadComponent: () =>
+      import('./pages/protocol-compliance/protocol-compliance').then((m) => m.ProtocolCompliance),
+  }),
   routeFor(ROUTES_REGISTRY.monitoringOwner, {
     loadComponent: () =>
       import('./pages/owner-dashboard/owner-dashboard').then((m) => m.OwnerDashboard),

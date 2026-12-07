@@ -1,3 +1,4 @@
+import { InputProductDto } from '@api/models/input-product-dto';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -5,6 +6,7 @@ import {
   inject,
   input,
   output,
+  Signal,
   signal,
 } from '@angular/core';
 import {
@@ -14,8 +16,10 @@ import {
   ReactiveFormsModule,
 } from '@angular/forms';
 import { CareActionRecurrence } from '@api/models/care-action-recurrence';
-import { TranslatePipe } from '@ngx-translate/core';
+import { VietGapPermittedStatus } from '@api/models/viet-gap-permitted-status';
+import { TranslatePipe, TranslateService, TranslationObject } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { PassThroughContext } from 'primeng/api';
 import { Button } from 'primeng/button';
 import { InputNumber } from 'primeng/inputnumber';
 import { InputText } from 'primeng/inputtext';
@@ -25,11 +29,12 @@ import { SelectButton } from 'primeng/selectbutton';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
 import { Tooltip } from 'primeng/tooltip';
+import { SelectPassThrough } from 'primeng/types/select';
 import {
   CARE_ACTION_RECURRENCE_OPTIONS,
   VARIETY_LIFECYCLE_LIMITS,
 } from '../constants/variety-lifecycle.constants';
-import { InventoryItemLookupOption, NodeErrorMap } from '../models/variety-lifecycle.model';
+import { NodeErrorMap } from '../models/variety-lifecycle.model';
 import {
   CareActionFormGroup,
   createCareActionFormGroup,
@@ -39,6 +44,12 @@ import {
   SeasonalStageFormGroup,
   syncCareActionRecurrenceControls,
 } from '../utils/variety-lifecycle.util';
+
+interface DefaultMaterialOption {
+  value: string | null;
+  label: string;
+  disabled: boolean;
+}
 
 /**
  * Interactive 3-level hierarchy editor (Growth Stage -> Seasonal Stage -> Care Action)
@@ -65,18 +76,32 @@ import {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class VarietyLifecycleTreeEditor {
+  readonly products = input<readonly InputProductDto[]>([]);
+  private readonly productsById = computed(
+    () => new Map(this.products().map((product) => [product.id, product])),
+  );
+  private readonly materialLabels: Signal<TranslationObject> = inject(TranslateService).translate([
+    'No default material',
+    'Permitted',
+    'Restricted use',
+    'Prohibited',
+    'Unspecified',
+  ]);
+  private readonly catalogMaterialOptions = computed(() => [
+    { value: null, label: this.materialLabel('No default material'), disabled: false },
+    ...this.products().map((product) =>
+      this.materialOption(
+        product.id,
+        product.productName,
+        product.registrationCode,
+        product.vietGapPermittedStatus,
+      ),
+    ),
+  ]);
   private readonly fb = inject(NonNullableFormBuilder);
 
   /** Parent reactive array of growth stage form groups. */
   readonly stagesArray = input.required<FormArray<GrowthStageFormGroup>>();
-  /** Inventory item lookup options (active orchard items plus retired fallbacks if editing). */
-  readonly inventoryOptions = input<readonly InventoryItemLookupOption[]>([]);
-  /** Whether orchard inventory items are currently loading. */
-  readonly inventoryLoading = input<boolean>(false);
-  /** Whether loading orchard inventory items failed. */
-  readonly inventoryFailed = input<boolean>(false);
-  /** Whether inventory items exceeded the single-page lookup limit. */
-  readonly inventoryTruncated = input<boolean>(false);
   /** Server-side validation errors keyed by stable node UID and field name. */
   readonly nodeErrors = input<NodeErrorMap>({});
   /** Whether the parent form has been submitted, revealing untouched control errors. */
@@ -86,29 +111,36 @@ export class VarietyLifecycleTreeEditor {
   /** Factory generating unique stable client node UIDs. */
   readonly createUid = input.required<() => string>();
 
-  /** Emits when the user retries loading orchard inventory items. */
-  readonly retryInventory = output<void>();
   /** Emits whenever rows are added, removed, or recurrence transitions modify the tree. */
   readonly treeMutated = output<void>();
   /** Emits when a node field is edited so stale server errors for that field clear. */
   readonly nodeFieldEdited = output<{ uid: string; field: string }>();
 
   protected readonly limits = VARIETY_LIFECYCLE_LIMITS;
+  protected readonly materialSelectPt: SelectPassThrough = {
+    option: ({ context }: PassThroughContext & { context?: { disabled: boolean } }) => ({
+      'aria-disabled': context?.disabled ?? false,
+    }),
+  };
   protected readonly recurrenceOptions = CARE_ACTION_RECURRENCE_OPTIONS.map((option) => ({
     ...option,
   }));
   private readonly treeRevision = signal(0);
-
-  /** Mutable inventory options list compatible with PrimeNG Select `[options]` input typing. */
-  protected readonly selectInventoryOptions = computed<InventoryItemLookupOption[]>(() => [
-    ...this.inventoryOptions(),
-  ]);
+  protected readonly collapsedActions = signal<ReadonlySet<string>>(new Set());
 
   /** Live snapshot of growth stage groups for Angular `@for` rendering in zoneless mode. */
   protected readonly growthStages = computed<readonly GrowthStageFormGroup[]>(() => {
     this.treeRevision();
     return [...this.stagesArray().controls];
   });
+
+  protected readonly hasCareActions = computed<boolean>(() =>
+    this.growthStages().some((stage) =>
+      stage.controls.seasonalStages.controls.some(
+        (seasonal) => seasonal.controls.careActions.controls.length > 0,
+      ),
+    ),
+  );
 
   /**
    * Returns a reactive snapshot of seasonal stage groups for a growth stage under zoneless tracking.
@@ -130,6 +162,66 @@ export class VarietyLifecycleTreeEditor {
   protected careActionsOf(seasonalGroup: SeasonalStageFormGroup): readonly CareActionFormGroup[] {
     this.treeRevision();
     return [...seasonalGroup.controls.careActions.controls];
+  }
+
+  /**
+   * Includes the original material even when it is no longer in the current catalog.
+   * @param actionGroup - Care action whose material is being edited.
+   * @returns {DefaultMaterialOption[]} Localized options for the care action.
+   */
+  protected materialOptionsOf(actionGroup: CareActionFormGroup): DefaultMaterialOption[] {
+    const catalogOptions = this.catalogMaterialOptions();
+    const { existingProductId, existingProductName, existingProductStatus } = actionGroup.controls;
+    const id = existingProductId.value;
+    if (!id) {
+      return catalogOptions;
+    }
+    const product = this.productsById().get(id);
+    const originalOption = this.materialOption(
+      id,
+      product?.productName || existingProductName.value || id,
+      product?.registrationCode,
+      product?.vietGapPermittedStatus ?? existingProductStatus.value,
+    );
+    return [
+      catalogOptions[0],
+      originalOption,
+      ...catalogOptions.slice(1).filter((option) => option.value !== id),
+    ];
+  }
+
+  /**
+   * Builds the option text used for display, accessible names, and keyboard searches.
+   * @param id - Material ID written to the form.
+   * @param name - Catalog or historical name.
+   * @param registrationCode - Current registration code when available.
+   * @param status - Current or historical VietGAP status.
+   * @returns {DefaultMaterialOption} Material option.
+   */
+  private materialOption(
+    id: string,
+    name: string,
+    registrationCode: string | null | undefined,
+    status: VietGapPermittedStatus | null | undefined,
+  ): DefaultMaterialOption {
+    const statusLabel = this.materialLabel(
+      status === 'Restricted' ? 'Restricted use' : (status ?? 'Unspecified'),
+    );
+    return {
+      value: id,
+      label: [name, registrationCode, statusLabel].filter(Boolean).join(' '),
+      disabled: status === 'Prohibited',
+    };
+  }
+
+  /**
+   * Resolves a plain-text option label from the active translation dictionary.
+   * @param key - English translation key.
+   * @returns {string} Translated label or English text before the dictionary is ready.
+   */
+  private materialLabel(key: string): string {
+    const label = this.materialLabels()[key];
+    return typeof label === 'string' ? label : key;
   }
 
   /**
@@ -420,6 +512,46 @@ export class VarietyLifecycleTreeEditor {
       return true;
     }
     return control.invalid && (control.touched || control.dirty || this.submitted());
+  }
+
+  protected toggleActionCollapsed(uid: string): void {
+    this.collapsedActions.update((current) => {
+      const next = new Set(current);
+      if (next.has(uid)) {
+        next.delete(uid);
+      } else {
+        next.add(uid);
+      }
+      return next;
+    });
+  }
+
+  protected expandAllActions(): void {
+    this.collapsedActions.set(new Set());
+  }
+
+  protected collapseAllActions(): void {
+    const next = new Set<string>();
+    for (const stage of this.stagesArray().controls) {
+      for (const seasonal of stage.controls.seasonalStages.controls) {
+        for (const action of seasonal.controls.careActions.controls) {
+          next.add(action.controls.uid.value);
+        }
+      }
+    }
+    this.collapsedActions.set(next);
+  }
+
+  protected isActionCollapsed(actionCtrl: CareActionFormGroup, uid: string): boolean {
+    const map = this.nodeErrors();
+    const hasServerErrors =
+      Object.prototype.hasOwnProperty.call(map, uid) && Object.keys(map[uid] ?? {}).length > 0;
+    const hasClientErrors =
+      actionCtrl.invalid && (actionCtrl.touched || actionCtrl.dirty || this.submitted());
+    if (hasServerErrors || hasClientErrors) {
+      return false;
+    }
+    return this.collapsedActions().has(uid);
   }
 
   /**

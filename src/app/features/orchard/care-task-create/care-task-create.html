@@ -228,6 +228,11 @@
                 {{ expErr | translate }}
               </p-message>
             }
+            @if (pendingCareTaskId(); as taskId) {
+              <a pButton [text]="true" [routerLink]="[registry.orchardCareTasks.router, taskId]">
+                {{ 'Open care task' | translate }}
+              </a>
+            }
           </div>
         </section>
 
@@ -796,7 +801,7 @@
             icon="pi pi-check"
             [label]="'Create Care Task' | translate"
             [loading]="service.saving()"
-            [disabled]="service.saving()"
+            [disabled]="service.saving() || !!pendingCareTaskId()"
           />
         </div>
       </form>

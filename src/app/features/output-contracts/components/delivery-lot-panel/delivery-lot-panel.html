@@ -62,8 +62,19 @@
           <tr class="border-t border-surface">
             <td class="px-4 py-2">
               <span class="font-mono font-semibold">{{ lot.lotCode }}</span>
+              <app-phi-assessment
+                [assessment]="lot.phiAssessment"
+                [legacyWarning]="lot.hasPhiWarning === true"
+                [legacyDetails]="lot.phiWarningDetails"
+                [compact]="true"
+              />
               @if (lot.supplementaryRequestId) {
                 <span class="ml-2 text-xs text-muted-color">{{ 'Supplementary' | translate }}</span>
+              }
+              @if (lot.deliveryTripReference) {
+                <span class="block text-xs text-muted-color">
+                  {{ 'Trip' | translate }}: {{ lot.deliveryTripReference }}
+                </span>
               }
             </td>
             <td class="px-4 py-2">{{ orchardLabel(lot.memberOrchardId) }}</td>
@@ -82,7 +93,7 @@
                 [rounded]="true"
               />
             </td>
-            <td class="px-4 py-2 text-right">
+            <td class="whitespace-nowrap px-4 py-2 text-right">
               @if (lot.status === 'Delivered') {
                 <p-button
                   icon="pi pi-check-square"
@@ -90,43 +101,79 @@
                   [label]="'Inspect' | translate"
                   (onClick)="startInspection(lot)"
                 />
-              } @else {
+              } @else if (lot.status === 'Inspected' && context().open) {
                 <p-button
-                  [icon]="expanded() === lot.id ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
+                  icon="pi pi-pencil"
                   severity="secondary"
                   [text]="true"
                   size="small"
-                  [label]="'QC result' | translate"
-                  (onClick)="toggle(lot.id)"
+                  [label]="'Correct result' | translate"
+                  (onClick)="startCorrection(lot)"
                 />
               }
+              <p-button
+                [icon]="expanded() === lot.id ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
+                severity="secondary"
+                [text]="true"
+                size="small"
+                [label]="'QC result' | translate"
+                (onClick)="toggle(lot.id)"
+              />
             </td>
           </tr>
           @if (expanded() === lot.id) {
             <tr class="bg-emphasis">
               <td colspan="8" class="px-4 py-3">
+                @if (detail() ?? lot; as selected) {
+                  <app-phi-assessment
+                    [assessment]="selected.phiAssessment"
+                    [legacyWarning]="selected.hasPhiWarning === true"
+                    [legacyDetails]="selected.phiWarningDetails"
+                  />
+                  @if (selected.phiAssessment?.permitsAcceptance !== true) {
+                    <a
+                      [routerLink]="evidenceRoute.replace(':id', selected.cropSeasonId)"
+                      [queryParams]="{ lotId: selected.id }"
+                      class="text-primary hover:underline"
+                      >{{ 'PHI evidence' | translate }}</a
+                    >
+                  }
+                }
                 <dl class="m-0 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                  <div>
-                    <dt class="text-xs text-muted-color">{{ 'Rejected' | translate }}</dt>
-                    <dd class="m-0">{{ lot.rejectedQuantity ?? 0 | number: '1.0-4' }}</dd>
-                  </div>
-                  <div>
-                    <dt class="text-xs text-muted-color">{{ 'Grade' | translate }}</dt>
-                    <dd class="m-0">{{ lot.grade ?? '—' }}</dd>
-                  </div>
-                  <div>
-                    <dt class="text-xs text-muted-color">{{ 'Inspected at' | translate }}</dt>
-                    <dd class="m-0">{{ lot.inspectedAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
-                  </div>
-                  <div class="sm:col-span-2 lg:col-span-4">
-                    <dt class="text-xs text-muted-color">{{ 'Quality result' | translate }}</dt>
-                    <dd class="m-0 whitespace-pre-line">{{ lot.qualityResult ?? '—' }}</dd>
-                  </div>
-                  @if (lot.rejectionReason) {
-                    <div class="sm:col-span-2 lg:col-span-4">
-                      <dt class="text-xs text-muted-color">{{ 'Rejection reason' | translate }}</dt>
-                      <dd class="m-0 whitespace-pre-line">{{ lot.rejectionReason }}</dd>
+                  @if (lot.status === 'Cancelled') {
+                    <div>
+                      <dt class="text-xs text-muted-color">{{ 'Cancelled at' | translate }}</dt>
+                      <dd class="m-0">{{ lot.cancelledAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
                     </div>
+                    <div class="sm:col-span-2 lg:col-span-3">
+                      <dt class="text-xs text-muted-color">{{ 'Reason' | translate }}</dt>
+                      <dd class="m-0 whitespace-pre-line">{{ lot.cancellationReason ?? '—' }}</dd>
+                    </div>
+                  } @else {
+                    <div>
+                      <dt class="text-xs text-muted-color">{{ 'Rejected' | translate }}</dt>
+                      <dd class="m-0">{{ lot.rejectedQuantity ?? 0 | number: '1.0-4' }}</dd>
+                    </div>
+                    <div>
+                      <dt class="text-xs text-muted-color">{{ 'Grade' | translate }}</dt>
+                      <dd class="m-0">{{ lot.grade ?? '—' }}</dd>
+                    </div>
+                    <div>
+                      <dt class="text-xs text-muted-color">{{ 'Inspected at' | translate }}</dt>
+                      <dd class="m-0">{{ lot.inspectedAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
+                    </div>
+                    <div class="sm:col-span-2 lg:col-span-4">
+                      <dt class="text-xs text-muted-color">{{ 'Quality result' | translate }}</dt>
+                      <dd class="m-0 whitespace-pre-line">{{ lot.qualityResult ?? '—' }}</dd>
+                    </div>
+                    @if (lot.rejectionReason) {
+                      <div class="sm:col-span-2 lg:col-span-4">
+                        <dt class="text-xs text-muted-color">
+                          {{ 'Rejection reason' | translate }}
+                        </dt>
+                        <dd class="m-0 whitespace-pre-line">{{ lot.rejectionReason }}</dd>
+                      </div>
+                    }
                   }
                   <div class="sm:col-span-2 lg:col-span-4">
                     <dt class="text-xs text-muted-color">
@@ -151,7 +198,7 @@
 </div>
 
 <p-dialog
-  [header]="'Inspect delivery lot' | translate"
+  [header]="(correcting() ? 'Correct inspection result' : 'Inspect delivery lot') | translate"
   [visible]="!!inspecting()"
   (visibleChange)="closeInspection($event)"
   [modal]="true"
@@ -160,6 +207,16 @@
   styleClass="w-full max-w-2xl mx-4"
 >
   @if (inspecting(); as lot) {
+    <app-phi-assessment
+      [assessment]="lot.phiAssessment"
+      [legacyWarning]="lot.hasPhiWarning === true"
+      [legacyDetails]="lot.phiWarningDetails"
+    />
+    @if (lot.phiAssessment?.permitsAcceptance !== true) {
+      <p-message severity="warn">{{
+        'Only full rejection can be recorded while PHI holds this lot.' | translate
+      }}</p-message>
+    }
     <form [formGroup]="form" (ngSubmit)="inspect()" class="flex flex-col gap-4" novalidate>
       <div class="rounded-lg bg-emphasis px-4 py-3 text-sm">
         <p class="m-0">
@@ -252,9 +309,30 @@
           }}</p-message>
         }
       </div>
-      <p-message severity="info" size="small">{{
-        'An inspection is final and cannot be changed afterwards.' | translate
-      }}</p-message>
+      @if (correcting()) {
+        <div class="flex flex-col gap-2">
+          <label for="qc-correction">{{ 'Reason for the correction' | translate }} *</label>
+          <textarea
+            pTextarea
+            id="qc-correction"
+            formControlName="correctionReason"
+            rows="2"
+            maxlength="500"
+          ></textarea>
+          @if (form.controls.correctionReason.touched && form.controls.correctionReason.invalid) {
+            <p-message severity="error" variant="simple" size="small">{{
+              'Enter a reason of at most 500 characters.' | translate
+            }}</p-message>
+          }
+        </div>
+        <p-message severity="info" size="small">{{
+          'The orchard is notified and the contract progress is recalculated.' | translate
+        }}</p-message>
+      } @else {
+        <p-message severity="info" size="small">{{
+          'While the contract is open, you can correct this result later with a reason.' | translate
+        }}</p-message>
+      }
       @if (dialogError(); as failure) {
         <p-message severity="error" size="small"
           >{{ failure.key | translate }}
@@ -274,8 +352,9 @@
         <p-button
           type="submit"
           icon="pi pi-check"
-          [label]="'Record inspection' | translate"
+          [label]="(correcting() ? 'Save correction' : 'Record inspection') | translate"
           [loading]="saving()"
+          [disabled]="!inspectionPermitted()"
         />
       </div>
     </form>

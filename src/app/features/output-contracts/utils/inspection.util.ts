@@ -1,3 +1,23 @@
+import { DeliveryLotDetailDto } from '@api/models';
+
+/**
+ * Applies the current lot state and backend PHI decision to the draft quantity.
+ * @param lot - Current lot detail.
+ * @param accepted - Accepted quantity, or null while invalid.
+ * @returns {boolean} Whether the accepted quantity can be submitted.
+ */
+export function permitsLotInspection(
+  lot: DeliveryLotDetailDto | null,
+  accepted: number | null,
+): boolean {
+  return (
+    !!lot?.rowVersion &&
+    lot.status === 'Delivered' &&
+    (accepted === 0 ||
+      (accepted !== null && accepted > 0 && lot.phiAssessment?.permitsAcceptance === true))
+  );
+}
+
 /** Scale factor of backend decimal(18,4) quantities. */
 const QUANTITY_SCALE = 10_000;
 

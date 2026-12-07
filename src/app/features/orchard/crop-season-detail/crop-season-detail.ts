@@ -21,11 +21,14 @@ import {
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CropSeasonDetailDto } from '@api/models/crop-season-detail-dto';
 import { CropSeasonStageDto } from '@api/models/crop-season-stage-dto';
+import { ReviewStageResponseDto } from '@api/models/review-stage-response-dto';
 import { SeasonProductionSummaryDto } from '@api/models/season-production-summary-dto';
 import { SeasonProductionSummaryPreviewDto } from '@api/models/season-production-summary-preview-dto';
 import { AuthService } from '@core/auth/auth.service';
+import { ProfileService } from '@core/profile/profile.service';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
+import { isValidUuid } from '@core/routing/utils/route-param.util';
 import { isRecordId } from '@core/routing/utils/route-url.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
@@ -52,6 +55,7 @@ import {
   ProductionSummaryViewState,
 } from '../models/crop-season.model';
 import { CropSeasonService } from '../services/crop-season.service';
+import { resolveAssignedCareOwnerName, resolveCareActionLabelKey } from '../utils/care-task.util';
 import {
   extractApplyCarePlanPrompts,
   formatCropSeasonCalendarDate,
@@ -94,6 +98,9 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   private readonly fb = inject(NonNullableFormBuilder);
   protected readonly service = inject(CropSeasonService);
   private readonly authService = inject(AuthService);
+  protected readonly ownerProfile = inject(ProfileService).profile;
+  protected readonly assignedOwnerName = resolveAssignedCareOwnerName;
+  protected readonly actionLabelKey = resolveCareActionLabelKey;
   private readonly messageService = inject(MessageService);
   private readonly translate = inject(TranslateService);
   private readonly route = inject(ActivatedRoute);
@@ -118,6 +125,23 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   protected readonly loadFailure = signal<CropSeasonFailure | null>(null);
   protected readonly carePlanRefreshTick = signal(0);
   protected readonly stageReviewDialogVisible = signal(false);
+  protected readonly expandedStageIds = signal<ReadonlySet<string>>(new Set());
+
+  protected isStageExpanded(stageKey: string): boolean {
+    return this.expandedStageIds().has(stageKey);
+  }
+
+  protected toggleStageExpanded(stageKey: string): void {
+    this.expandedStageIds.update((current) => {
+      const next = new Set(current);
+      if (next.has(stageKey)) {
+        next.delete(stageKey);
+      } else {
+        next.add(stageKey);
+      }
+      return next;
+    });
+  }
 
   // UC-048: Care plan application state
   protected readonly baselineLoading = signal(false);
@@ -128,6 +152,7 @@ export class CropSeasonDetail implements HasUnsavedChanges {
   protected readonly applyingCarePlan = signal(false);
   protected readonly applyFailure = signal<CropSeasonFailure | null>(null);
   protected readonly applyWarnings = signal<readonly string[]>([]);
+  protected readonly pendingCareTaskIdsAfterWrite = signal<readonly string[]>([]);
   protected readonly conflictDismissed = signal(false);
   protected readonly discardVisible = signal(false);
 
@@ -301,6 +326,7 @@ export class CropSeasonDetail implements HasUnsavedChanges {
     this.applyingCarePlan.set(false);
     this.applyFailure.set(null);
     this.applyWarnings.set([]);
+    this.pendingCareTaskIdsAfterWrite.set([]);
     this.conflictDismissed.set(false);
 
     this.summaryState.set('loading');
@@ -572,9 +598,9 @@ export class CropSeasonDetail implements HasUnsavedChanges {
    * Resolves localized label key for an expected care recurrence rule.
    *
    * @param recurrence - Recurrence rule string.
-   * @returns {string} Localized key.
+   * @returns {string | null} Translation key when recurrence is present.
    */
-  protected recurrenceLabel(recurrence: string | null | undefined): string {
+  protected recurrenceLabel(recurrence: string | null | undefined): string | null {
     return resolveCareRecurrenceLabelKey(recurrence);
   }
 
@@ -827,13 +853,17 @@ export class CropSeasonDetail implements HasUnsavedChanges {
     }
 
     const generation = this.loadGeneration;
+    const orchardId = this.service.orchardId();
     /**
      * Checks ownership across async care-plan application and detail reload.
      *
      * @returns {boolean} True when current.
      */
     const ownsApply = (): boolean =>
-      this.owns() && generation === this.loadGeneration && this.routeId() === id;
+      this.owns() &&
+      generation === this.loadGeneration &&
+      this.routeId() === id &&
+      this.service.orchardId() === orchardId;
 
     this.applyingCarePlan.set(true);
     try {
@@ -874,6 +904,11 @@ export class CropSeasonDetail implements HasUnsavedChanges {
       this.carePlanForm.markAsPristine();
       this.applyWarnings.set(res.value.warnings ?? []);
       this.applyFailure.set(null);
+      this.pendingCareTaskIdsAfterWrite.set(
+        (res.value.activeStage?.expectedCares ?? [])
+          .map((care) => care.pendingCareTaskId)
+          .filter(isValidUuid),
+      );
 
       this.messageService.add({
         severity: 'success',
@@ -883,7 +918,7 @@ export class CropSeasonDetail implements HasUnsavedChanges {
 
       await this.refreshSeasonDetailOnly(id, generation);
     } finally {
-      if (this.owns()) {
+      if (ownsApply()) {
         this.applyingCarePlan.set(false);
       }
     }
@@ -898,19 +933,24 @@ export class CropSeasonDetail implements HasUnsavedChanges {
    * @returns {Promise<void>} Completes once refresh finishes or is discarded.
    */
   private async refreshSeasonDetailOnly(id: string, generation: number): Promise<void> {
+    const orchardId = this.service.orchardId();
     /**
      * Checks ownership during in-place crop season detail refresh.
      *
      * @returns {boolean} True when current.
      */
     const ownsRefresh = (): boolean =>
-      this.owns() && generation === this.loadGeneration && this.routeId() === id;
+      this.owns() &&
+      generation === this.loadGeneration &&
+      this.routeId() === id &&
+      this.service.orchardId() === orchardId;
 
     const refreshed = await this.service.getById(id, ownsRefresh);
     if (!ownsRefresh()) {
       return;
     }
     if (refreshed.ok) {
+      this.pendingCareTaskIdsAfterWrite.set([]);
       this.detail.set(refreshed.value);
       if (refreshed.value.hasCarePlan === true) {
         this.carePlanPrompts.set(null);
@@ -957,15 +997,19 @@ export class CropSeasonDetail implements HasUnsavedChanges {
    * Handles stage review completion (`UC-050`) by closing the modal and reloading season details,
    * seasonal care plan overview, and adjustment history.
    *
+   * @param result - Review receipt with any new care task IDs.
    * @returns {Promise<void>} Completes once post-review refreshes finish.
    */
-  protected async onStageReviewCompleted(): Promise<void> {
-    this.stageReviewDialogVisible.set(false);
+  protected async onStageReviewCompleted(result: ReviewStageResponseDto): Promise<void> {
     const id = this.routeId();
     const generation = this.loadGeneration;
-    if (!this.owns() || !isRecordId(id)) {
+    if (!this.owns() || !isRecordId(id) || result.cropSeasonId !== id) {
       return;
     }
+    this.stageReviewDialogVisible.set(false);
+    this.pendingCareTaskIdsAfterWrite.set(
+      (result.nextActivatedStage?.pendingCareTaskIds ?? []).filter(isValidUuid),
+    );
     await this.refreshSeasonDetailOnly(id, generation);
     if (this.owns() && generation === this.loadGeneration && this.routeId() === id) {
       this.carePlanRefreshTick.update((count) => count + 1);

@@ -22,6 +22,8 @@ const STAGE_ID = '33333333-3333-4333-8333-333333333333';
 const ZONE_ID = '44444444-4444-4444-8444-444444444444';
 const TASK_ID = '55555555-5555-4555-8555-555555555555';
 const EXPECTED_CARE_ID = '66666666-6666-4666-8666-666666666666';
+const PENDING_TASK_ID = '77777777-7777-4777-8777-777777777777';
+const NEXT_TASK_ID = '88888888-8888-4888-8888-888888888888';
 
 const DEFAULT_FILTERS: CareScheduleFilterState = {
   cropSeasonId: null,
@@ -237,6 +239,62 @@ describe('CareScheduleTimeline', () => {
     expect(createLink?.getAttribute('href')).toContain(`cropSeasonId=${SEASON_ID}`);
     expect(createLink?.getAttribute('href')).toContain(`cropSeasonStageId=${STAGE_ID}`);
     expect(createLink?.getAttribute('href')).toContain(`expectedCareId=${EXPECTED_CARE_ID}`);
+  });
+
+  it('opens the current pending task for one expected milestone and preserves manual scheduling', async () => {
+    const host: HTMLElement = fixture.nativeElement;
+    for (const [pendingTaskId, scheduledDate] of [
+      [PENDING_TASK_ID, '2026-12-07'],
+      [NEXT_TASK_ID, '2026-12-14'],
+    ]) {
+      scheduleData.set(
+        buildScheduleResponse({
+          pagedTimeline: {
+            items: [
+              {
+                id: EXPECTED_CARE_ID,
+                expectedCareId: EXPECTED_CARE_ID,
+                itemKind: 'ExpectedCare',
+                status: 'Planned',
+                enforcementLevel: 'Mandatory',
+                pendingCareTaskId: pendingTaskId,
+                scheduledDate,
+                dueWindowStart: scheduledDate,
+                dueWindowEnd: '2026-12-15',
+              },
+              {
+                id: 'recommended-care',
+                itemKind: 'ExpectedCare',
+                enforcementLevel: 'Recommended',
+              },
+              {
+                id: 'reference-care',
+                itemKind: 'ExpectedCare',
+                enforcementLevel: 'Advisory',
+              },
+              {
+                id: 'legacy-mandatory-care',
+                itemKind: 'ExpectedCare',
+                enforcementLevel: 'Mandatory',
+              },
+            ],
+          },
+        }),
+      );
+      await fixture.whenStable();
+
+      const pendingLinks = host.querySelectorAll<HTMLAnchorElement>(
+        'a[href^="/orchard/care-tasks/"]:not([href*="/create"])',
+      );
+      expect(pendingLinks).toHaveLength(1);
+      expect(pendingLinks[0]?.getAttribute('href')).toBe(`/orchard/care-tasks/${pendingTaskId}`);
+      const milestone = pendingLinks[0]?.closest('li');
+      expect(milestone?.textContent).toContain('Awaiting scheduling');
+      expect(milestone?.textContent).toContain('Expected date');
+      expect(milestone?.textContent).toContain('Due window');
+      expect(milestone?.textContent).not.toContain('Execution date');
+      expect(host.querySelectorAll('a[href*="/care-tasks/create"]')).toHaveLength(3);
+    }
   });
 
   it('validates fromDate <= toDate before applying multi-token filters and loads stages when crop season changes', async () => {

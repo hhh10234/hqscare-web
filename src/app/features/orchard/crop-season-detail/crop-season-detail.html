@@ -124,6 +124,15 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
+              @if (current.id) {
+                <a
+                  pButton
+                  severity="secondary"
+                  [outlined]="true"
+                  [routerLink]="registry.cropSeasonPhiEvidence.router.replace(':id', current.id)"
+                  >{{ 'PHI evidence' | translate }}</a
+                >
+              }
               <a
                 pButton
                 severity="secondary"
@@ -155,12 +164,14 @@
               <span class="text-xs text-muted-color">{{ 'Growth stage' | translate }}</span>
               <span class="font-medium text-color">
                 {{ current.currentLifecycleStageName ?? '—' }}
-                @if (current.baselineLifecycleVersion !== undefined) {
-                  <span class="text-xs text-muted-color">
-                    (v{{ current.baselineLifecycleVersion }})
-                  </span>
-                }
               </span>
+              @if (current.baselineLifecycleVersion !== undefined) {
+                <span class="text-xs text-muted-color">
+                  {{ 'Applied lifecycle version' | translate }}: v{{
+                    current.baselineLifecycleVersion
+                  }}
+                </span>
+              }
             </div>
 
             <div class="flex flex-col gap-1">
@@ -195,6 +206,19 @@
           </p-message>
         }
 
+        @if (pendingCareTaskIdsAfterWrite().length > 0) {
+          <p-message severity="info" size="small">
+            <div class="flex flex-wrap items-center gap-2">
+              <span>{{ 'Care tasks awaiting scheduling' | translate }}</span>
+              @for (taskId of pendingCareTaskIdsAfterWrite(); track taskId) {
+                <a pButton [text]="true" [routerLink]="[registry.orchardCareTasks.router, taskId]">
+                  {{ 'Open care task {{id}}' | translate: { id: taskId.slice(0, 8) } }}
+                </a>
+              }
+            </div>
+          </p-message>
+        }
+
         <!-- Branch 1: Care Plan Applied (Read-Only Seasonal Stages & Expected Cares) -->
         @if (current.hasCarePlan) {
           <section
@@ -218,6 +242,8 @@
             } @else {
               <div class="flex flex-col gap-4">
                 @for (stage of sortedStages(); track stage.stageId ?? $index) {
+                  @let stageKey = stage.stageId ?? 'stage-' + $index;
+                  @let stageExpanded = isStageExpanded(stageKey);
                   <article class="rounded-lg border border-surface p-4 flex flex-col gap-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <div class="flex flex-wrap items-center gap-2">
@@ -253,10 +279,34 @@
                       </p>
                     } @else {
                       <div class="flex flex-col gap-2 border-t border-surface pt-3">
-                        <span class="text-xs font-semibold uppercase text-muted-color">
-                          {{ 'Expected care actions' | translate }}
-                        </span>
-                        <ul class="list-none m-0 p-0 flex flex-col gap-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-xs font-semibold uppercase text-muted-color">
+                              {{ 'Expected care actions' | translate }}
+                            </span>
+                            <p-tag
+                              severity="secondary"
+                              [value]="
+                                '{{count}} care actions'
+                                  | translate: { count: (stage.expectedCares ?? []).length }
+                              "
+                            />
+                          </div>
+                          <p-button
+                            type="button"
+                            size="small"
+                            severity="secondary"
+                            [text]="true"
+                            [icon]="stageExpanded ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
+                            [label]="'Toggle stage care schedule' | translate"
+                            [attr.aria-expanded]="stageExpanded"
+                            (onClick)="toggleStageExpanded(stageKey)"
+                          />
+                        </div>
+                        <ul
+                          class="list-none m-0 p-0 flex flex-col gap-2"
+                          [class.hidden]="!stageExpanded"
+                        >
                           @for (
                             care of stage.expectedCares ?? [];
                             track care.expectedCareId ?? care.careActionId ?? $index
@@ -266,12 +316,51 @@
                             >
                               <div class="flex flex-wrap items-center gap-2">
                                 <span class="font-medium text-color">{{
-                                  care.careType ?? '—'
+                                  (actionLabelKey(care.careType) | translate) ??
+                                    (care.careType?.trim() || '—')
                                 }}</span>
                                 <p-tag
                                   severity="secondary"
-                                  [value]="recurrenceLabel(care.recurrence) | translate"
+                                  [value]="(recurrenceLabel(care.recurrence) | translate) ?? '—'"
                                 />
+                                @if (care.enforcementLevel) {
+                                  <p-tag
+                                    [severity]="
+                                      care.enforcementLevel === 'Mandatory' ? 'warn' : 'secondary'
+                                    "
+                                    [value]="care.enforcementLevel | translate"
+                                  />
+                                }
+                                @if (care.complianceStatus) {
+                                  <p-tag
+                                    [severity]="
+                                      care.complianceStatus === 'ExceptionPending' ? 'warn' : 'info'
+                                    "
+                                    [value]="care.complianceStatus | translate"
+                                  />
+                                }
+                                @if (care.pendingCareTaskId) {
+                                  <p-tag
+                                    severity="warn"
+                                    [value]="'Awaiting scheduling' | translate"
+                                  />
+                                }
+                                @if (care.dueWindowStart || care.dueWindowEnd) {
+                                  <small
+                                    >{{ 'Due window' | translate }}
+                                    {{ formatCalendarDate(care.dueWindowStart) }} –
+                                    {{ formatCalendarDate(care.dueWindowEnd) }}</small
+                                  >
+                                }
+                                @if (care.assignedOwnerUserId) {
+                                  <small
+                                    >{{ 'Assigned owner' | translate }}
+                                    {{
+                                      assignedOwnerName(care.assignedOwnerUserId, ownerProfile()) ??
+                                        ('Owner name unavailable' | translate)
+                                    }}</small
+                                  >
+                                }
                               </div>
                               <span class="text-xs text-muted-color">
                                 {{ 'Expected date' | translate }}:
@@ -279,6 +368,16 @@
                                   formatCalendarDate(care.expectedDate)
                                 }}</strong>
                               </span>
+                              @if (care.pendingCareTaskId; as taskId) {
+                                <a
+                                  pButton
+                                  severity="secondary"
+                                  [outlined]="true"
+                                  [routerLink]="[registry.orchardCareTasks.router, taskId]"
+                                >
+                                  {{ 'Open care task' | translate }}
+                                </a>
+                              }
                             </li>
                           }
                         </ul>
@@ -304,7 +403,7 @@
               [activeStage]="active"
               [carePlanRowVersion]="carePlanRowVersion()"
               (closed)="closeStageReviewDialog()"
-              (reviewCompleted)="onStageReviewCompleted()"
+              (reviewCompleted)="onStageReviewCompleted($event)"
               (reloadRequested)="onStageReviewReloadRequested()"
             />
           }
@@ -319,7 +418,7 @@
               </h2>
               <p class="text-xs text-muted-color m-0 mt-1">
                 {{
-                  'Schedule required dates for one-time care actions in the initial seasonal stage and optional review dates for each stage.'
+                  'Applying the plan creates tasks awaiting scheduling for mandatory work. Choose the execution date when you schedule each task.'
                     | translate
                 }}
               </p>
@@ -395,10 +494,13 @@
                 novalidate
                 class="flex flex-col gap-5"
               >
-                <!-- Required One-Time Care Action Dates -->
+                <!-- Required Expected Dates for One-Time Care Actions -->
                 <div class="flex flex-col gap-3" formGroupName="oneTimeDates">
                   <h3 class="text-base font-semibold text-color m-0">
-                    {{ 'One-time care action dates (initial seasonal stage)' | translate }}
+                    {{
+                      'Expected dates for one-time care actions (initial seasonal stage)'
+                        | translate
+                    }}
                   </h3>
 
                   @if (prompts.oneTimeActions.length === 0) {
@@ -415,7 +517,8 @@
                         @let errorId = 'onetime-' + action.id + '-error';
                         <div class="flex flex-col gap-1 rounded-lg border border-surface p-3">
                           <app-form-label [for]="inputId" [required]="true">
-                            {{ action.careType }} — {{ action.milestone }}
+                            {{ (actionLabelKey(action.careType) | translate) ?? action.careType }} —
+                            {{ action.milestone }}
                           </app-form-label>
                           @if (action.instructions) {
                             <small class="text-xs text-muted-color mb-1">

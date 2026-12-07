@@ -7,12 +7,14 @@ import { BoundedIndicatorSectionDtoOfCooperativeSupplementaryRequestSummaryDto }
 import { BoundedIndicatorSectionDtoOfPublishedSeasonSummaryDto } from '../models/bounded-indicator-section-dto-of-published-season-summary-dto';
 import { BoundedIndicatorSectionDtoOfUnpublishedOrchardSummaryDto } from '../models/bounded-indicator-section-dto-of-unpublished-orchard-summary-dto';
 import { CooperativeInputDemandKpiDto } from '../models/cooperative-input-demand-kpi-dto';
+import { ProtocolGovernanceSummaryDto } from '../models/protocol-governance-summary-dto';
 export interface CooperativeCoordinationDashboardDto {
   activeCampaigns: BoundedIndicatorSectionDtoOfCooperativeCampaignSummaryDto;
   asOfDate: string;
   inputDemandSummary: CooperativeInputDemandKpiDto;
   openSupplementaryRequests: BoundedIndicatorSectionDtoOfCooperativeSupplementaryRequestSummaryDto;
   outputContracts: BoundedIndicatorSectionDtoOfCooperativeContractSummaryDto;
+  protocolGovernance?: (null | ProtocolGovernanceSummaryDto);
   publishedSummaries: BoundedIndicatorSectionDtoOfPublishedSeasonSummaryDto;
   unpublishedOrchards: BoundedIndicatorSectionDtoOfUnpublishedOrchardSummaryDto;
 }

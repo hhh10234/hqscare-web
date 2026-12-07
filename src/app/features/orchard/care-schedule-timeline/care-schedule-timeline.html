@@ -423,18 +423,24 @@
                 @let statusBadge = statusDisplayOf(item.status);
                 @let opBadge = operationalDisplayOf(item.operationalState);
                 @let expectedCare = isExpectedCare(item);
+                @let pendingCareTaskId = expectedCare ? item.pendingCareTaskId : null;
                 <li
                   class="rounded-lg border border-surface p-4 flex flex-wrap items-center justify-between gap-3"
                 >
                   <div class="flex flex-col gap-1.5 min-w-0">
                     <div class="flex flex-wrap items-center gap-2">
                       <span class="font-semibold text-color">
+                        {{ (expectedCare ? 'Expected date' : 'Execution date') | translate }}
                         {{ formatDate(item.scheduledDate) }}
                       </span>
-                      <p-tag
-                        [severity]="statusBadge.severity"
-                        [value]="statusBadge.labelKey | translate"
-                      />
+                      @if (pendingCareTaskId) {
+                        <p-tag severity="warn" [value]="'Awaiting scheduling' | translate" />
+                      } @else {
+                        <p-tag
+                          [severity]="statusBadge.severity"
+                          [value]="statusBadge.labelKey | translate"
+                        />
+                      }
                       @if (item.operationalState && item.operationalState !== 'Normal') {
                         <p-tag
                           [severity]="opBadge.severity"
@@ -445,7 +451,10 @@
                     </div>
 
                     <div class="text-sm font-medium text-color">
-                      {{ item.careActionName || item.targetDescription || '—' }}
+                      {{
+                        (actionLabelKey(item.careActionName) | translate) ??
+                          (item.careActionName?.trim() || item.targetDescription || '—')
+                      }}
                     </div>
 
                     <div class="flex flex-wrap items-center gap-3 text-xs text-muted-color">
@@ -460,11 +469,26 @@
                       @if (item.targetDescription && item.careActionName) {
                         <span>{{ item.targetDescription }}</span>
                       }
+                      @if (expectedCare && (item.dueWindowStart || item.dueWindowEnd)) {
+                        <span>
+                          {{ 'Due window' | translate }} {{ formatDate(item.dueWindowStart) }} –
+                          {{ formatDate(item.dueWindowEnd) }}
+                        </span>
+                      }
                     </div>
                   </div>
 
                   <div class="flex items-center gap-2">
-                    @if (expectedCare) {
+                    @if (pendingCareTaskId) {
+                      <a
+                        pButton
+                        severity="secondary"
+                        [outlined]="true"
+                        [routerLink]="[registry.orchardCareTasks.router, pendingCareTaskId]"
+                      >
+                        {{ 'Open care task' | translate }}
+                      </a>
+                    } @else if (expectedCare) {
                       <a
                         pButton
                         severity="secondary"

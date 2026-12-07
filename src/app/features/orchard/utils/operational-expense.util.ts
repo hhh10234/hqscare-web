@@ -295,11 +295,11 @@ export function toCareTaskOptions(tasks: readonly CareTaskSummaryDto[]): Expense
     }
 
     const typeKey = CARE_TASK_TYPE_LABELS[task.taskType];
-    const text = formatDateOnly(task.executionDate);
+    const text = task.executionDate ? formatDateOnly(task.executionDate) : '—';
     const subtitle = task.targetDescription;
     const statusKey = CARE_TASK_STATUS_LABELS[task.status];
     const statusSeverity = CARE_TASK_STATUS_SEVERITY[task.status];
-    const searchText = `${text} ${task.targetDescription}`;
+    const searchText = `${text} ${task.targetDescription ?? ''}`.trim();
 
     options.push({
       id: task.id,

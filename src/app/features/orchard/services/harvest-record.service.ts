@@ -1,3 +1,4 @@
+import { RecordHarvestResponseDto } from '@api/models/record-harvest-response-dto';
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { Api } from '@api/api';
 import { cropSeasonsGetById } from '@api/fn/crop-seasons/crop-seasons-get-by-id';
@@ -575,19 +576,16 @@ export class HarvestRecordService {
    * Creates a new harvest record and returns to the first page of records.
    * @param value - Validated form values for recording a harvest.
    * @param lines - Configured grade lines in presentation order.
-   * @returns {Promise<HarvestRecordResult<string>>} Identifier of created record or parsed error.
+   * @returns {Promise<HarvestRecordResult<RecordHarvestResponseDto>>} Created record and any PHI warning, or parsed error.
    */
   create(
     value: HarvestRecordFormValue,
     lines: readonly HarvestGradeLine[],
-  ): Promise<HarvestRecordResult<string>> {
+  ): Promise<HarvestRecordResult<RecordHarvestResponseDto>> {
     const body = toRecordHarvestRequest(value, lines);
     return this.runMutation(
       { seasonClosed: false, sentGradeIds: sentGradeIds(body) },
-      async (cropSeasonId) => {
-        const res = await this.api.invoke(harvestRecordsCreate, { cropSeasonId, body });
-        return res.id;
-      },
+      (cropSeasonId) => this.api.invoke(harvestRecordsCreate, { cropSeasonId, body }),
       async () => {
         this._notice.set(null);
         this._pageIndex.set(0);
@@ -620,7 +618,15 @@ export class HarvestRecordService {
       },
       async () => {
         this._notice.set(null);
-        await this.loadRecords();
+        const [, refreshed] = await Promise.all([
+          this.loadRecords(),
+          this.refreshRecord(record.id),
+        ]);
+        if (refreshed.ok && this._selectedSeasonId() === refreshed.value.cropSeasonId) {
+          this._records.update((records) =>
+            records.map((item) => (item.id === record.id ? refreshed.value : item)),
+          );
+        }
       },
     );
   }
@@ -645,7 +651,7 @@ export class HarvestRecordService {
         cropSeasonId,
         harvestRecordId: recordId,
       });
-      if (epoch !== this.authService.sessionEpoch()) {
+      if (epoch !== this.authService.sessionEpoch() || cropSeasonId !== this._selectedSeasonId()) {
         return {
           ok: false,
           error: parseHarvestRecordError({ name: 'SessionDiscardedError' }),

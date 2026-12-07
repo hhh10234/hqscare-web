@@ -28,7 +28,7 @@
       {{ 'Target Scope' | translate }}:
     </span>
     <span class="ml-2 text-surface-900 dark:text-surface-0">
-      {{ branch().payload.targetScope }}
+      {{ branch().payload.targetScope ?? '—' }}
     </span>
   </div>
   @if (branch().payload.targetZoneId) {

@@ -12,34 +12,37 @@
       </p>
     </div>
 
-    <p-button
-      type="button"
-      icon="pi pi-plus"
-      [outlined]="true"
-      [label]="'Add growth stage' | translate"
-      [disabled]="disabled()"
-      (onClick)="addGrowthStage()"
-    />
-  </div>
-
-  @if (inventoryFailed()) {
-    <p-message severity="warn" size="small" class="w-full">
-      <div class="flex flex-wrap items-center justify-between gap-3 w-full">
-        <span>{{ "Couldn't load default inventory items." | translate }}</span>
+    <div class="flex flex-wrap items-center gap-2">
+      @if (hasCareActions()) {
         <p-button
           type="button"
+          size="small"
+          severity="secondary"
           [text]="true"
-          severity="warn"
-          [label]="'Try again' | translate"
-          (onClick)="retryInventory.emit()"
+          icon="pi pi-angle-double-down"
+          [label]="'Expand all actions' | translate"
+          (onClick)="expandAllActions()"
         />
-      </div>
-    </p-message>
-  } @else if (inventoryTruncated()) {
-    <p-message severity="info" size="small" class="w-full">
-      {{ 'Only the first 100 active inventory items are listed.' | translate }}
-    </p-message>
-  }
+        <p-button
+          type="button"
+          size="small"
+          severity="secondary"
+          [text]="true"
+          icon="pi pi-angle-double-up"
+          [label]="'Collapse all actions' | translate"
+          (onClick)="collapseAllActions()"
+        />
+      }
+      <p-button
+        type="button"
+        icon="pi pi-plus"
+        [outlined]="true"
+        [label]="'Add growth stage' | translate"
+        [disabled]="disabled()"
+        (onClick)="addGrowthStage()"
+      />
+    </div>
+  </div>
 
   @if (growthStages().length === 0) {
     <div
@@ -204,6 +207,14 @@
         </div>
 
         <!-- Technical Guidance -->
+        <label class="flex flex-col gap-1">
+          <span>{{ 'VietGAP clause' | translate }}</span>
+          <input pInputText type="text" [formControl]="stageCtrl.controls.vietGapClauseRef" />
+        </label>
+        @if (nodeErrors()[stageUid]?.['vietGapClauseRef']; as error) {
+          <p-message severity="error" size="small">{{ error | translate }}</p-message>
+        }
+
         <div class="flex flex-col gap-1 md:col-span-4">
           <app-form-label [for]="'stage-' + stageUid + '-guidance'">
             {{ 'Technical guidance' | translate }}
@@ -391,6 +402,30 @@
                 }
               </div>
 
+              <label class="flex flex-col gap-1">
+                <span>{{ 'VietGAP clause' | translate }}</span>
+                <input
+                  pInputText
+                  type="text"
+                  [formControl]="seasonalCtrl.controls.vietGapClauseRef"
+                />
+              </label>
+              @if (nodeErrors()[seasonalUid]?.['vietGapClauseRef']; as error) {
+                <p-message severity="error" size="small">{{ error | translate }}</p-message>
+              }
+              <label class="flex flex-col gap-1">
+                <span>{{ 'Expected duration (days)' | translate }}</span>
+                <input
+                  pInputText
+                  type="number"
+                  min="0"
+                  step="1"
+                  [formControl]="seasonalCtrl.controls.expectedDurationDays"
+                />
+              </label>
+              @if (nodeErrors()[seasonalUid]?.['expectedDurationDays']; as error) {
+                <p-message severity="error" size="small">{{ error | translate }}</p-message>
+              }
               <div class="flex flex-col gap-1 md:col-span-3">
                 <app-form-label [for]="'seasonal-' + seasonalUid + '-name'" [required]="true">
                   {{ 'Seasonal stage name' | translate }}
@@ -462,14 +497,51 @@
                 let actionIdx = $index
               ) {
                 @let actionUid = actionCtrl.controls.uid.value;
+                @let actionCollapsed = isActionCollapsed(actionCtrl, actionUid);
                 <div
                   class="rounded-md border border-surface bg-surface-0 dark:bg-surface-900 p-3 flex flex-col gap-3"
                   [attr.data-care-action-uid]="actionUid"
                 >
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="text-sm font-medium text-color">
-                      {{ actionCtrl.controls.careType.value.trim() || ('Care action' | translate) }}
-                    </span>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      class="flex min-w-0 flex-1 flex-wrap items-center gap-2 border-0 bg-transparent p-0 text-left cursor-pointer"
+                      [attr.aria-expanded]="!actionCollapsed"
+                      (click)="toggleActionCollapsed(actionUid)"
+                    >
+                      <i
+                        class="pi text-xs text-muted-color"
+                        [class.pi-chevron-down]="!actionCollapsed"
+                        [class.pi-chevron-right]="actionCollapsed"
+                        aria-hidden="true"
+                      ></i>
+                      <span class="text-sm font-medium text-color">
+                        {{
+                          actionCtrl.controls.careType.value.trim() || ('Care action' | translate)
+                        }}
+                      </span>
+                      <span
+                        class="rounded bg-surface-100 dark:bg-surface-800 px-2 py-0.5 text-xs text-muted-color"
+                      >
+                        {{
+                          (actionCtrl.controls.recurrence.value === 'OneTime'
+                            ? 'One-time'
+                            : 'Recurring'
+                          ) | translate
+                        }}
+                      </span>
+                      <p-tag
+                        [severity]="
+                          actionCtrl.controls.enforcementLevel.value === 'Mandatory'
+                            ? 'warn'
+                            : 'secondary'
+                        "
+                        [value]="actionCtrl.controls.enforcementLevel.value | translate"
+                      />
+                      @if (actionCtrl.controls.vietGapCriterionCode.value.trim(); as criterion) {
+                        <span class="text-xs text-muted-color">{{ criterion }}</span>
+                      }
+                    </button>
                     <p-button
                       type="button"
                       icon="pi pi-trash"
@@ -484,210 +556,58 @@
                     />
                   </div>
 
-                  @if (getServerFieldError(actionUid, '_action'); as actionSelfErr) {
-                    <p-message severity="error" size="small" class="w-full">
-                      {{ actionSelfErr | translate }}
-                    </p-message>
-                  }
+                  <div class="flex flex-col gap-3" [class.hidden]="actionCollapsed">
+                    @if (getServerFieldError(actionUid, '_action'); as actionSelfErr) {
+                      <p-message severity="error" size="small" class="w-full">
+                        {{ actionSelfErr | translate }}
+                      </p-message>
+                    }
 
-                  <div class="grid gap-3 md:grid-cols-2">
-                    <!-- Care Type -->
-                    <div class="flex flex-col gap-1">
-                      <app-form-label [for]="'action-' + actionUid + '-type'" [required]="true">
-                        {{ 'Care type' | translate }}
-                      </app-form-label>
-                      <input
-                        pInputText
-                        type="text"
-                        [id]="'action-' + actionUid + '-type'"
-                        [formControl]="actionCtrl.controls.careType"
-                        [attr.maxlength]="limits.careTypeMaxLength"
-                        class="w-full"
-                        [invalid]="
-                          hasNodeFieldError(actionCtrl.controls.careType, actionUid, 'careType')
-                        "
-                        [attr.aria-invalid]="
-                          hasNodeFieldError(actionCtrl.controls.careType, actionUid, 'careType')
-                            ? 'true'
-                            : null
-                        "
-                        [attr.aria-describedby]="
-                          getDescribedBy(
-                            actionCtrl.controls.careType,
-                            actionUid,
-                            'careType',
-                            'action-' + actionUid + '-type-error'
-                          )
-                        "
-                        (input)="onFieldEdited(actionUid, 'careType')"
-                      />
-                      @if (
-                        resolveNodeFieldError(actionCtrl.controls.careType, actionUid, 'careType', {
-                          required: 'Care type is required.',
-                          maxlength: 'Care type must not exceed 100 characters.',
-                        });
-                        as errKey
-                      ) {
-                        <p-message
-                          [id]="'action-' + actionUid + '-type-error'"
-                          severity="error"
-                          variant="simple"
-                          size="small"
-                          class="mt-1 inline-block"
-                        >
-                          {{ errKey | translate }}
-                        </p-message>
-                      }
-                    </div>
-
-                    <!-- Recurrence -->
-                    <div class="flex flex-col gap-1">
-                      <app-form-label
-                        [id]="'action-' + actionUid + '-recurrence-label'"
-                        [required]="true"
-                      >
-                        {{ 'Recurrence' | translate }}
-                      </app-form-label>
-                      <p-selectbutton
-                        [formControl]="actionCtrl.controls.recurrence"
-                        [options]="recurrenceOptions"
-                        optionValue="value"
-                        optionLabel="labelKey"
-                        [allowEmpty]="false"
-                        [ariaLabelledBy]="'action-' + actionUid + '-recurrence-label'"
-                        (onChange)="onRecurrenceChange(actionCtrl, $event.value)"
-                      >
-                        <ng-template #item let-opt>
-                          {{ opt.labelKey | translate }}
-                        </ng-template>
-                      </p-selectbutton>
-                      @if (getServerFieldError(actionUid, 'recurrence'); as recurrenceErr) {
-                        <p-message
-                          [id]="'action-' + actionUid + '-recurrence-error'"
-                          severity="error"
-                          variant="simple"
-                          size="small"
-                          class="mt-1 inline-block"
-                        >
-                          {{ recurrenceErr | translate }}
-                        </p-message>
-                      }
-                    </div>
-
-                    <!-- Conditional Field: Cycle Interval Days vs Milestone -->
-                    @if (actionCtrl.controls.recurrence.value === 'Recurring') {
-                      <div class="flex flex-col gap-1 md:col-span-2">
-                        <app-form-label [for]="'action-' + actionUid + '-cycle'" [required]="true">
-                          {{ 'Cycle interval (days)' | translate }}
-                        </app-form-label>
-                        <p-inputnumber
-                          [inputId]="'action-' + actionUid + '-cycle'"
-                          [formControl]="actionCtrl.controls.cycleIntervalDays"
-                          [min]="1"
-                          [max]="limits.int32Max"
-                          [maxFractionDigits]="0"
-                          [useGrouping]="false"
-                          [fluid]="true"
-                          [invalid]="
-                            hasNodeFieldError(
-                              actionCtrl.controls.cycleIntervalDays,
-                              actionUid,
-                              'cycleIntervalDays'
-                            )
-                          "
-                          [ariaDescribedBy]="
-                            getDescribedBy(
-                              actionCtrl.controls.cycleIntervalDays,
-                              actionUid,
-                              'cycleIntervalDays',
-                              'action-' + actionUid + '-cycle-error'
-                            ) ?? undefined
-                          "
-                          [pt]="{
-                            pcInputText: {
-                              root: {
-                                'aria-invalid': hasNodeFieldError(
-                                  actionCtrl.controls.cycleIntervalDays,
-                                  actionUid,
-                                  'cycleIntervalDays'
-                                )
-                                  ? 'true'
-                                  : null,
-                              },
-                            },
-                          }"
-                          (onInput)="onFieldEdited(actionUid, 'cycleIntervalDays')"
-                        />
-                        @if (
-                          resolveNodeFieldError(
-                            actionCtrl.controls.cycleIntervalDays,
-                            actionUid,
-                            'cycleIntervalDays',
-                            {
-                              required: 'Cycle interval days is required for recurring actions.',
-                              positiveInteger: 'Cycle interval days must be greater than 0.',
-                            }
-                          );
-                          as errKey
-                        ) {
-                          <p-message
-                            [id]="'action-' + actionUid + '-cycle-error'"
-                            severity="error"
-                            variant="simple"
-                            size="small"
-                            class="mt-1 inline-block"
-                          >
-                            {{ errKey | translate }}
-                          </p-message>
-                        }
-                      </div>
-                    } @else {
-                      <div class="flex flex-col gap-1 md:col-span-2">
-                        <app-form-label
-                          [for]="'action-' + actionUid + '-milestone'"
-                          [required]="true"
-                        >
-                          {{ 'Milestone' | translate }}
+                    <div class="grid gap-3 md:grid-cols-2 items-start">
+                      <!-- Care Type -->
+                      <div class="flex flex-col gap-1">
+                        <app-form-label [for]="'action-' + actionUid + '-type'" [required]="true">
+                          {{ 'Care type' | translate }}
                         </app-form-label>
                         <input
                           pInputText
                           type="text"
-                          [id]="'action-' + actionUid + '-milestone'"
-                          [formControl]="actionCtrl.controls.milestone"
-                          [attr.maxlength]="limits.milestoneMaxLength"
+                          [id]="'action-' + actionUid + '-type'"
+                          [formControl]="actionCtrl.controls.careType"
+                          [attr.maxlength]="limits.careTypeMaxLength"
                           class="w-full"
                           [invalid]="
-                            hasNodeFieldError(actionCtrl.controls.milestone, actionUid, 'milestone')
+                            hasNodeFieldError(actionCtrl.controls.careType, actionUid, 'careType')
                           "
                           [attr.aria-invalid]="
-                            hasNodeFieldError(actionCtrl.controls.milestone, actionUid, 'milestone')
+                            hasNodeFieldError(actionCtrl.controls.careType, actionUid, 'careType')
                               ? 'true'
                               : null
                           "
                           [attr.aria-describedby]="
                             getDescribedBy(
-                              actionCtrl.controls.milestone,
+                              actionCtrl.controls.careType,
                               actionUid,
-                              'milestone',
-                              'action-' + actionUid + '-milestone-error'
+                              'careType',
+                              'action-' + actionUid + '-type-error'
                             )
                           "
-                          (input)="onFieldEdited(actionUid, 'milestone')"
+                          (input)="onFieldEdited(actionUid, 'careType')"
                         />
                         @if (
                           resolveNodeFieldError(
-                            actionCtrl.controls.milestone,
+                            actionCtrl.controls.careType,
                             actionUid,
-                            'milestone',
+                            'careType',
                             {
-                              required: 'Milestone is required for one-time care actions.',
-                              maxlength: 'Milestone must not exceed 150 characters.',
+                              required: 'Care type is required.',
+                              maxlength: 'Care type must not exceed 100 characters.',
                             }
                           );
                           as errKey
                         ) {
                           <p-message
-                            [id]="'action-' + actionUid + '-milestone-error'"
+                            [id]="'action-' + actionUid + '-type-error'"
                             severity="error"
                             variant="simple"
                             size="small"
@@ -697,221 +617,447 @@
                           </p-message>
                         }
                       </div>
-                    }
 
-                    <!-- Default Inventory Item -->
-                    <div class="flex flex-col gap-1">
-                      <app-form-label
-                        [id]="'action-' + actionUid + '-item-label'"
-                        [for]="'action-' + actionUid + '-item'"
-                      >
-                        {{ 'Default inventory item' | translate }}
-                      </app-form-label>
-                      <p-select
-                        [inputId]="'action-' + actionUid + '-item'"
-                        [ariaLabelledBy]="'action-' + actionUid + '-item-label'"
-                        [formControl]="actionCtrl.controls.defaultInventoryItemId"
-                        [options]="selectInventoryOptions()"
-                        optionValue="id"
-                        optionLabel="label"
-                        [filter]="true"
-                        filterBy="label"
-                        [showClear]="true"
-                        [loading]="inventoryLoading()"
-                        [placeholder]="'Optional.' | translate"
-                        [fluid]="true"
-                        class="w-full"
-                        [invalid]="
-                          hasNodeFieldError(
-                            actionCtrl.controls.defaultInventoryItemId,
-                            actionUid,
-                            'defaultInventoryItemId'
-                          )
-                        "
-                        [pt]="{
-                          label: {
-                            'aria-invalid': hasNodeFieldError(
-                              actionCtrl.controls.defaultInventoryItemId,
-                              actionUid,
-                              'defaultInventoryItemId'
-                            )
-                              ? 'true'
-                              : null,
-                            'aria-describedby': getDescribedBy(
-                              actionCtrl.controls.defaultInventoryItemId,
-                              actionUid,
-                              'defaultInventoryItemId',
-                              'action-' + actionUid + '-item-error'
-                            ),
-                          },
-                        }"
-                        (onChange)="onFieldEdited(actionUid, 'defaultInventoryItemId')"
-                      >
-                        <ng-template #item let-opt>
-                          <span>{{ opt.label }}</span>
-                          @if (opt.retired) {
-                            <span class="text-xs text-muted-color">
-                              ({{ 'Retired' | translate }})
-                            </span>
-                          }
-                        </ng-template>
-                        <ng-template #selectedItem let-opt>
-                          <span>{{ opt.label }}</span>
-                          @if (opt.retired) {
-                            <span class="text-xs text-muted-color">
-                              ({{ 'Retired' | translate }})
-                            </span>
-                          }
-                        </ng-template>
-                      </p-select>
-                      @if (
-                        resolveNodeFieldError(
-                          actionCtrl.controls.defaultInventoryItemId,
-                          actionUid,
-                          'defaultInventoryItemId',
-                          {}
-                        );
-                        as errKey
-                      ) {
-                        <p-message
-                          [id]="'action-' + actionUid + '-item-error'"
-                          severity="error"
-                          variant="simple"
-                          size="small"
-                          class="mt-1 inline-block"
+                      <!-- Recurrence -->
+                      <div class="flex flex-col gap-1">
+                        <app-form-label
+                          [id]="'action-' + actionUid + '-recurrence-label'"
+                          [required]="true"
                         >
-                          {{ errKey | translate }}
-                        </p-message>
-                      }
-                    </div>
+                          {{ 'Recurrence' | translate }}
+                        </app-form-label>
+                        <p-selectbutton
+                          [formControl]="actionCtrl.controls.recurrence"
+                          [options]="recurrenceOptions"
+                          optionValue="value"
+                          optionLabel="labelKey"
+                          [allowEmpty]="false"
+                          [ariaLabelledBy]="'action-' + actionUid + '-recurrence-label'"
+                          (onChange)="onRecurrenceChange(actionCtrl, $event.value)"
+                        >
+                          <ng-template #item let-opt>
+                            {{ opt.labelKey | translate }}
+                          </ng-template>
+                        </p-selectbutton>
+                        @if (getServerFieldError(actionUid, 'recurrence'); as recurrenceErr) {
+                          <p-message
+                            [id]="'action-' + actionUid + '-recurrence-error'"
+                            severity="error"
+                            variant="simple"
+                            size="small"
+                            class="mt-1 inline-block"
+                          >
+                            {{ recurrenceErr | translate }}
+                          </p-message>
+                        }
+                      </div>
 
-                    <!-- Default Quantity -->
-                    <div class="flex flex-col gap-1">
-                      <app-form-label [for]="'action-' + actionUid + '-qty'">
-                        {{ 'Default quantity' | translate }}
-                      </app-form-label>
-                      <p-inputnumber
-                        [inputId]="'action-' + actionUid + '-qty'"
-                        [formControl]="actionCtrl.controls.defaultQuantity"
-                        mode="decimal"
-                        [min]="0"
-                        [minFractionDigits]="0"
-                        [maxFractionDigits]="limits.quantityDecimals"
-                        [useGrouping]="false"
-                        [placeholder]="'Optional.' | translate"
-                        [fluid]="true"
-                        [invalid]="
-                          hasNodeFieldError(
-                            actionCtrl.controls.defaultQuantity,
-                            actionUid,
-                            'defaultQuantity'
-                          )
-                        "
-                        [ariaDescribedBy]="
-                          getDescribedBy(
-                            actionCtrl.controls.defaultQuantity,
-                            actionUid,
-                            'defaultQuantity',
-                            'action-' + actionUid + '-qty-error'
-                          ) ?? undefined
-                        "
-                        [pt]="{
-                          pcInputText: {
-                            root: {
-                              'aria-invalid': hasNodeFieldError(
-                                actionCtrl.controls.defaultQuantity,
+                      <!-- Conditional Field: Cycle Interval Days vs Milestone -->
+                      @if (actionCtrl.controls.recurrence.value === 'Recurring') {
+                        <div class="flex flex-col gap-1 md:col-span-2">
+                          <app-form-label
+                            [for]="'action-' + actionUid + '-cycle'"
+                            [required]="true"
+                          >
+                            {{ 'Cycle interval (days)' | translate }}
+                          </app-form-label>
+                          <p-inputnumber
+                            [inputId]="'action-' + actionUid + '-cycle'"
+                            [formControl]="actionCtrl.controls.cycleIntervalDays"
+                            [min]="1"
+                            [max]="limits.int32Max"
+                            [maxFractionDigits]="0"
+                            [useGrouping]="false"
+                            [fluid]="true"
+                            [invalid]="
+                              hasNodeFieldError(
+                                actionCtrl.controls.cycleIntervalDays,
                                 actionUid,
-                                'defaultQuantity'
+                                'cycleIntervalDays'
+                              )
+                            "
+                            [ariaDescribedBy]="
+                              getDescribedBy(
+                                actionCtrl.controls.cycleIntervalDays,
+                                actionUid,
+                                'cycleIntervalDays',
+                                'action-' + actionUid + '-cycle-error'
+                              ) ?? undefined
+                            "
+                            [pt]="{
+                              pcInputText: {
+                                root: {
+                                  'aria-invalid': hasNodeFieldError(
+                                    actionCtrl.controls.cycleIntervalDays,
+                                    actionUid,
+                                    'cycleIntervalDays'
+                                  )
+                                    ? 'true'
+                                    : null,
+                                },
+                              },
+                            }"
+                            (onInput)="onFieldEdited(actionUid, 'cycleIntervalDays')"
+                          />
+                          @if (
+                            resolveNodeFieldError(
+                              actionCtrl.controls.cycleIntervalDays,
+                              actionUid,
+                              'cycleIntervalDays',
+                              {
+                                required: 'Cycle interval days is required for recurring actions.',
+                                positiveInteger: 'Cycle interval days must be greater than 0.',
+                              }
+                            );
+                            as errKey
+                          ) {
+                            <p-message
+                              [id]="'action-' + actionUid + '-cycle-error'"
+                              severity="error"
+                              variant="simple"
+                              size="small"
+                              class="mt-1 inline-block"
+                            >
+                              {{ errKey | translate }}
+                            </p-message>
+                          }
+                        </div>
+                      } @else {
+                        <div class="flex flex-col gap-1 md:col-span-2">
+                          <app-form-label
+                            [for]="'action-' + actionUid + '-milestone'"
+                            [required]="true"
+                          >
+                            {{ 'Milestone' | translate }}
+                          </app-form-label>
+                          <input
+                            pInputText
+                            type="text"
+                            [id]="'action-' + actionUid + '-milestone'"
+                            [formControl]="actionCtrl.controls.milestone"
+                            [attr.maxlength]="limits.milestoneMaxLength"
+                            class="w-full"
+                            [invalid]="
+                              hasNodeFieldError(
+                                actionCtrl.controls.milestone,
+                                actionUid,
+                                'milestone'
+                              )
+                            "
+                            [attr.aria-invalid]="
+                              hasNodeFieldError(
+                                actionCtrl.controls.milestone,
+                                actionUid,
+                                'milestone'
                               )
                                 ? 'true'
+                                : null
+                            "
+                            [attr.aria-describedby]="
+                              getDescribedBy(
+                                actionCtrl.controls.milestone,
+                                actionUid,
+                                'milestone',
+                                'action-' + actionUid + '-milestone-error'
+                              )
+                            "
+                            (input)="onFieldEdited(actionUid, 'milestone')"
+                          />
+                          @if (
+                            resolveNodeFieldError(
+                              actionCtrl.controls.milestone,
+                              actionUid,
+                              'milestone',
+                              {
+                                required: 'Milestone is required for one-time care actions.',
+                                maxlength: 'Milestone must not exceed 150 characters.',
+                              }
+                            );
+                            as errKey
+                          ) {
+                            <p-message
+                              [id]="'action-' + actionUid + '-milestone-error'"
+                              severity="error"
+                              variant="simple"
+                              size="small"
+                              class="mt-1 inline-block"
+                            >
+                              {{ errKey | translate }}
+                            </p-message>
+                          }
+                        </div>
+                      }
+
+                      <div class="flex flex-col gap-1">
+                        @let enforcementId = 'action-' + actionUid + '-enforcement';
+                        @let enforcementError = nodeErrors()[actionUid]?.['enforcementLevel'];
+                        <app-form-label [id]="enforcementId + '-label'" [for]="enforcementId">
+                          {{ 'Enforcement level' | translate }}
+                        </app-form-label>
+                        <p-select
+                          [inputId]="enforcementId"
+                          [ariaLabelledBy]="enforcementId + '-label'"
+                          [formControl]="actionCtrl.controls.enforcementLevel"
+                          [options]="[
+                            { value: 'Mandatory', label: ('Mandatory' | translate) },
+                            { value: 'Recommended', label: ('Recommended' | translate) },
+                            { value: 'Advisory', label: ('Advisory' | translate) },
+                          ]"
+                          optionValue="value"
+                          optionLabel="label"
+                          [invalid]="!!enforcementError"
+                          [pt]="{
+                            label: {
+                              'aria-invalid': enforcementError ? 'true' : null,
+                              'aria-describedby': enforcementError
+                                ? enforcementId + '-error'
                                 : null,
                             },
-                          },
-                        }"
-                        (onInput)="onFieldEdited(actionUid, 'defaultQuantity')"
-                      />
-                      @if (
-                        resolveNodeFieldError(
-                          actionCtrl.controls.defaultQuantity,
-                          actionUid,
-                          'defaultQuantity',
-                          {
-                            invalidQuantity:
-                              'Default quantity must be greater than 0 with at most 4 decimal places.',
-                          }
-                        );
-                        as errKey
-                      ) {
-                        <p-message
-                          [id]="'action-' + actionUid + '-qty-error'"
-                          severity="error"
-                          variant="simple"
-                          size="small"
-                          class="mt-1 inline-block"
-                        >
-                          {{ errKey | translate }}
-                        </p-message>
-                      }
-                    </div>
+                          }"
+                          [fluid]="true"
+                        />
+                        @if (enforcementError) {
+                          <p-message [id]="enforcementId + '-error'" severity="error" size="small">
+                            {{ enforcementError | translate }}
+                          </p-message>
+                        }
+                      </div>
 
-                    <!-- Instructions -->
-                    <div class="flex flex-col gap-1 md:col-span-2">
-                      <app-form-label [for]="'action-' + actionUid + '-instructions'">
-                        {{ 'Instructions' | translate }}
-                      </app-form-label>
-                      <textarea
-                        pTextarea
-                        rows="2"
-                        [id]="'action-' + actionUid + '-instructions'"
-                        [formControl]="actionCtrl.controls.instructions"
-                        [placeholder]="'Optional.' | translate"
-                        class="w-full"
-                        [fluid]="true"
-                        [invalid]="
-                          hasNodeFieldError(
-                            actionCtrl.controls.instructions,
-                            actionUid,
-                            'instructions'
-                          )
-                        "
-                        [attr.aria-invalid]="
-                          hasNodeFieldError(
-                            actionCtrl.controls.instructions,
-                            actionUid,
-                            'instructions'
-                          )
-                            ? 'true'
-                            : null
-                        "
-                        [attr.aria-describedby]="
-                          getDescribedBy(
+                      <div
+                        class="md:col-span-2 rounded-lg border border-surface bg-surface-50 dark:bg-surface-800/60 p-3 flex flex-col gap-3"
+                      >
+                        <span
+                          class="text-xs font-semibold uppercase tracking-wide text-muted-color"
+                        >
+                          {{ 'VietGAP setup & default material (optional)' | translate }}
+                        </span>
+                        <div class="grid gap-3 md:grid-cols-2 items-start">
+                          <label class="flex flex-col gap-1 text-sm">
+                            <span>{{ 'VietGAP criterion' | translate }}</span>
+                            <input
+                              pInputText
+                              type="text"
+                              class="w-full"
+                              [formControl]="actionCtrl.controls.vietGapCriterionCode"
+                            />
+                            @if (nodeErrors()[actionUid]?.['vietGapCriterionCode']; as error) {
+                              <p-message severity="error" variant="simple" size="small">{{
+                                error | translate
+                              }}</p-message>
+                            }
+                          </label>
+                          <label class="flex flex-col gap-1 text-sm">
+                            <span>{{ 'Allowed tolerance (days)' | translate }}</span>
+                            <input
+                              pInputText
+                              type="number"
+                              min="0"
+                              step="1"
+                              class="w-full"
+                              [formControl]="actionCtrl.controls.allowedToleranceDays"
+                            />
+                            @if (nodeErrors()[actionUid]?.['allowedToleranceDays']; as error) {
+                              <p-message severity="error" variant="simple" size="small">{{
+                                error | translate
+                              }}</p-message>
+                            }
+                          </label>
+                          <label class="flex flex-col gap-1 text-sm">
+                            <span>{{ 'Recommended dosage' | translate }}</span>
+                            <input
+                              pInputText
+                              type="text"
+                              class="w-full"
+                              [formControl]="actionCtrl.controls.recommendedDosage"
+                            />
+                            @if (nodeErrors()[actionUid]?.['recommendedDosage']; as error) {
+                              <p-message severity="error" variant="simple" size="small">{{
+                                error | translate
+                              }}</p-message>
+                            }
+                          </label>
+                          <label class="flex flex-col gap-1 text-sm">
+                            <span>{{ 'Pre-harvest cutoff (days)' | translate }}</span>
+                            <input
+                              pInputText
+                              type="number"
+                              min="0"
+                              step="1"
+                              class="w-full"
+                              [formControl]="actionCtrl.controls.preHarvestCutoffDays"
+                            />
+                            @if (nodeErrors()[actionUid]?.['preHarvestCutoffDays']; as error) {
+                              <p-message severity="error" variant="simple" size="small">{{
+                                error | translate
+                              }}</p-message>
+                            }
+                          </label>
+
+                          <div class="flex flex-col gap-1">
+                            <span [id]="'action-' + actionUid + '-material-label'" class="text-sm">
+                              {{ 'Default material' | translate }}
+                            </span>
+                            <p-select
+                              [inputId]="'action-' + actionUid + '-material'"
+                              [ariaLabelledBy]="'action-' + actionUid + '-material-label'"
+                              [formControl]="actionCtrl.controls.defaultInputProductId"
+                              [options]="materialOptionsOf(actionCtrl)"
+                              optionLabel="label"
+                              optionValue="value"
+                              optionDisabled="disabled"
+                              [pt]="materialSelectPt"
+                              [placeholder]="'No default material' | translate"
+                              class="w-full"
+                            />
+                            @for (product of products(); track product.id) {
+                              @if (product.id === actionCtrl.controls.defaultInputProductId.value) {
+                                <small class="text-xs text-muted-color">
+                                  {{ 'Pre-harvest interval (days)' | translate }}
+                                  {{ product.preHarvestIntervalDays ?? '—' }} ·
+                                  {{
+                                    (product.vietGapPermittedStatus === 'Restricted'
+                                      ? 'Restricted use'
+                                      : (product.vietGapPermittedStatus ?? 'Unspecified')
+                                    ) | translate
+                                  }}
+                                </small>
+                                @if (product.usageRestrictionNote) {
+                                  <small class="text-xs text-amber-700 dark:text-amber-300">
+                                    {{ product.usageRestrictionNote }}
+                                  </small>
+                                }
+                              }
+                            }
+                          </div>
+                          <div class="flex flex-col gap-1">
+                            <app-form-label [for]="'action-' + actionUid + '-qty'">
+                              {{ 'Default quantity' | translate }}
+                            </app-form-label>
+                            <p-inputnumber
+                              [inputId]="'action-' + actionUid + '-qty'"
+                              [formControl]="actionCtrl.controls.defaultQuantity"
+                              mode="decimal"
+                              [min]="0"
+                              [minFractionDigits]="0"
+                              [maxFractionDigits]="limits.quantityDecimals"
+                              [useGrouping]="false"
+                              [placeholder]="'Optional.' | translate"
+                              [fluid]="true"
+                              [invalid]="
+                                hasNodeFieldError(
+                                  actionCtrl.controls.defaultQuantity,
+                                  actionUid,
+                                  'defaultQuantity'
+                                )
+                              "
+                              [ariaDescribedBy]="
+                                getDescribedBy(
+                                  actionCtrl.controls.defaultQuantity,
+                                  actionUid,
+                                  'defaultQuantity',
+                                  'action-' + actionUid + '-qty-error'
+                                ) ?? undefined
+                              "
+                              [pt]="{
+                                pcInputText: {
+                                  root: {
+                                    'aria-invalid': hasNodeFieldError(
+                                      actionCtrl.controls.defaultQuantity,
+                                      actionUid,
+                                      'defaultQuantity'
+                                    )
+                                      ? 'true'
+                                      : null,
+                                  },
+                                },
+                              }"
+                              (onInput)="onFieldEdited(actionUid, 'defaultQuantity')"
+                            />
+                            @if (
+                              resolveNodeFieldError(
+                                actionCtrl.controls.defaultQuantity,
+                                actionUid,
+                                'defaultQuantity',
+                                {
+                                  invalidQuantity:
+                                    'Default quantity must be greater than 0 with at most 4 decimal places.',
+                                }
+                              );
+                              as errKey
+                            ) {
+                              <p-message
+                                [id]="'action-' + actionUid + '-qty-error'"
+                                severity="error"
+                                variant="simple"
+                                size="small"
+                                class="mt-1 inline-block"
+                              >
+                                {{ errKey | translate }}
+                              </p-message>
+                            }
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- Instructions -->
+                      <div class="flex flex-col gap-1 md:col-span-2">
+                        <app-form-label [for]="'action-' + actionUid + '-instructions'">
+                          {{ 'Instructions' | translate }}
+                        </app-form-label>
+                        <textarea
+                          pTextarea
+                          rows="2"
+                          [id]="'action-' + actionUid + '-instructions'"
+                          [formControl]="actionCtrl.controls.instructions"
+                          [placeholder]="'Optional.' | translate"
+                          class="w-full"
+                          [fluid]="true"
+                          [invalid]="
+                            hasNodeFieldError(
+                              actionCtrl.controls.instructions,
+                              actionUid,
+                              'instructions'
+                            )
+                          "
+                          [attr.aria-invalid]="
+                            hasNodeFieldError(
+                              actionCtrl.controls.instructions,
+                              actionUid,
+                              'instructions'
+                            )
+                              ? 'true'
+                              : null
+                          "
+                          [attr.aria-describedby]="
+                            getDescribedBy(
+                              actionCtrl.controls.instructions,
+                              actionUid,
+                              'instructions',
+                              'action-' + actionUid + '-instructions-error'
+                            )
+                          "
+                          (input)="onFieldEdited(actionUid, 'instructions')"
+                        ></textarea>
+                        @if (
+                          resolveNodeFieldError(
                             actionCtrl.controls.instructions,
                             actionUid,
                             'instructions',
-                            'action-' + actionUid + '-instructions-error'
-                          )
-                        "
-                        (input)="onFieldEdited(actionUid, 'instructions')"
-                      ></textarea>
-                      @if (
-                        resolveNodeFieldError(
-                          actionCtrl.controls.instructions,
-                          actionUid,
-                          'instructions',
-                          { maxlength: 'This value is too long.' }
-                        );
-                        as errKey
-                      ) {
-                        <p-message
-                          [id]="'action-' + actionUid + '-instructions-error'"
-                          severity="error"
-                          variant="simple"
-                          size="small"
-                          class="mt-1 inline-block"
-                        >
-                          {{ errKey | translate }}
-                        </p-message>
-                      }
+                            { maxlength: 'This value is too long.' }
+                          );
+                          as errKey
+                        ) {
+                          <p-message
+                            [id]="'action-' + actionUid + '-instructions-error'"
+                            severity="error"
+                            variant="simple"
+                            size="small"
+                            class="mt-1 inline-block"
+                          >
+                            {{ errKey | translate }}
+                          </p-message>
+                        }
+                      </div>
                     </div>
                   </div>
                 </div>

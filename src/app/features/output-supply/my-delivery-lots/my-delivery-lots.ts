@@ -1,3 +1,6 @@
+import { PhiAssessment } from '@core/components/phi-assessment/phi-assessment';
+import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { RouterLink } from '@angular/router';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -14,10 +17,13 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   CropSeasonSummaryDto,
   DeliveryLotDetailDto,
+  HarvestRecordDto,
   SupplementaryRequestDetailDto,
 } from '@api/models';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
-import { formatLocalDate } from '@shared/utils/calendar-date.util';
+import { extractProblemDetails } from '@core/http/utils/http-error.util';
+import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
@@ -27,10 +33,12 @@ import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
+import { Tooltip } from 'primeng/tooltip';
 import { NoOrchardError, OutputSupplyService } from '../services/output-supply.service';
 import {
   lotStatusLabel,
   lotStatusSeverity,
+  REASON_VALIDATORS,
   SupplyItemOption,
   supplyItemOptions,
 } from '../utils/supply-format.util';
@@ -42,6 +50,8 @@ import {
     ReactiveFormsModule,
     DatePipe,
     DecimalPipe,
+    PhiAssessment,
+    RouterLink,
     Button,
     DatePicker,
     Dialog,
@@ -50,6 +60,7 @@ import {
     Select,
     Tag,
     Textarea,
+    Tooltip,
   ],
   templateUrl: './my-delivery-lots.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -60,6 +71,8 @@ export class MyDeliveryLots {
   private readonly translate = inject(TranslateService);
   private readonly locale = inject(LOCALE_ID);
   private sequence = 0;
+  private harvestSequence = 0;
+  private detailSequence = 0;
   private orchardId: string | null = null;
   protected readonly lots = signal<DeliveryLotDetailDto[]>([]);
   protected readonly items = signal<SupplyItemOption[]>([]);
@@ -70,11 +83,21 @@ export class MyDeliveryLots {
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly notice = signal<string | null>(null);
   protected readonly creating = signal(false);
+  /** Lot being edited; null while creating a new lot. */
+  protected readonly editing = signal<DeliveryLotDetailDto | null>(null);
+  protected readonly cancelling = signal<DeliveryLotDetailDto | null>(null);
+  /** Set when the backend asks to confirm a delivery above the orchard allocation (MSG-88). */
+  protected readonly confirmAbove = signal(false);
   protected readonly saving = signal(false);
   protected readonly dialogError = signal<FeatureError | null>(null);
+  protected readonly detail = signal<DeliveryLotDetailDto | null>(null);
+  protected readonly harvests = signal<HarvestRecordDto[]>([]);
+  protected readonly harvestLoading = signal(false);
+  protected readonly harvestError = signal(false);
   protected readonly expanded = signal<string | null>(null);
   protected readonly statusLabel = lotStatusLabel;
   protected readonly statusSeverity = lotStatusSeverity;
+  protected readonly evidenceRoute = ROUTES_REGISTRY.cropSeasonPhiEvidence.router;
   protected readonly today = new Date();
 
   protected readonly form = new FormGroup({
@@ -85,6 +108,7 @@ export class MyDeliveryLots {
     supplyRequestItemId: new FormControl<string | null>(null, Validators.required),
     supplementaryRequestId: new FormControl<string | null>(null),
     cropSeasonId: new FormControl<string | null>(null, Validators.required),
+    harvestRecordId: new FormControl<string | null>(null, Validators.required),
     deliveryDate: new FormControl<Date | null>(new Date(), Validators.required),
     deliveredQuantity: new FormControl('', {
       nonNullable: true,
@@ -94,7 +118,33 @@ export class MyDeliveryLots {
       nonNullable: true,
       validators: [Validators.required, Validators.maxLength(1000)],
     }),
+    deliveryTripReference: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(50)],
+    }),
+    reason: new FormControl(
+      { value: '', disabled: true },
+      { nonNullable: true, validators: REASON_VALIDATORS },
+    ),
   });
+
+  protected readonly cancelReason = new FormControl('', {
+    nonNullable: true,
+    validators: REASON_VALIDATORS,
+  });
+
+  private readonly harvestId = toSignal(this.form.controls.harvestRecordId.valueChanges, {
+    initialValue: null,
+  });
+  protected readonly selectedHarvest = computed(() =>
+    this.harvests().find((record) => record.id === this.harvestId()),
+  );
+  protected readonly harvestOptions = computed(() =>
+    this.harvests().map((record) => ({
+      id: record.id,
+      label: `${record.harvestDate} · ${record.enteredQuantity} ${record.measurementUnitCode}`,
+    })),
+  );
 
   private readonly selectedItemId = toSignal(this.form.controls.supplyRequestItemId.valueChanges, {
     initialValue: null,
@@ -141,6 +191,8 @@ export class MyDeliveryLots {
     this.form.controls.supplyRequestItemId.valueChanges.subscribe(() =>
       this.form.controls.supplementaryRequestId.setValue(null),
     );
+    this.form.controls.deliveredQuantity.valueChanges.subscribe(() => this.confirmAbove.set(false));
+    this.form.controls.cropSeasonId.valueChanges.subscribe(() => void this.loadHarvests());
     void this.load();
   }
 
@@ -167,7 +219,7 @@ export class MyDeliveryLots {
       this.orchardId = orchardId;
       const [lots, requests, seasons, supplementary] = await Promise.all([
         this.service.deliveryLots(orchardId),
-        this.service.publishedRequests(),
+        this.service.visibleRequests(),
         this.service.cropSeasons(orchardId),
         this.service.supplementaryRequests(),
       ]);
@@ -192,10 +244,50 @@ export class MyDeliveryLots {
   /**
    * Toggles the detail row of a lot.
    * @param id - Lot UUID.
-   * @returns {void}
+   * @returns {Promise<void>} Completion of the detail read.
    */
-  protected toggle(id: string): void {
+  protected async toggle(id: string): Promise<void> {
+    const ticket = ++this.detailSequence;
+    this.detail.set(null);
     this.expanded.update((current) => (current === id ? null : id));
+    if (this.expanded() !== id) return;
+    try {
+      const detail = await this.service.deliveryLot(id);
+      if (!this.destroy.destroyed && ticket === this.detailSequence) this.detail.set(detail);
+    } catch (error: unknown) {
+      if (!this.destroy.destroyed && ticket === this.detailSequence)
+        this.error.set(featureError(error));
+    }
+  }
+
+  /**
+   * Refreshes server assessments for the selected harvest origin.
+   * @param retain - Keeps the selected identifier if it still belongs to the origin.
+   * @returns {Promise<void>} Current origin records have settled.
+   */
+  protected async loadHarvests(retain = false): Promise<void> {
+    const ticket = ++this.harvestSequence;
+    const season = this.seasonOptions().find(
+      (item) => item.id === this.form.controls.cropSeasonId.value,
+    );
+    const selected = this.form.controls.harvestRecordId.value;
+    this.form.controls.harvestRecordId.setValue(null);
+    this.harvests.set([]);
+    this.harvestError.set(false);
+    this.harvestLoading.set(!!season);
+    if (!season) return;
+    try {
+      const records = await this.service.harvests(season.id, season.zoneId);
+      if (this.destroy.destroyed || ticket !== this.harvestSequence) return;
+      this.harvests.set(records);
+      if (retain && records.some((record) => record.id === selected))
+        this.form.controls.harvestRecordId.setValue(selected);
+    } catch {
+      if (!this.destroy.destroyed && ticket === this.harvestSequence) this.harvestError.set(true);
+    } finally {
+      if (!this.destroy.destroyed && ticket === this.harvestSequence)
+        this.harvestLoading.set(false);
+    }
   }
 
   /**
@@ -204,6 +296,68 @@ export class MyDeliveryLots {
    */
   protected create(): void {
     this.form.reset({ deliveryDate: new Date() });
+    this.setEditMode(false);
+    this.editing.set(null);
+    this.openDialog();
+  }
+
+  /**
+   * Opens the form for a lot still awaiting inspection; only delivery details can change.
+   * @param lot - Lot in Delivered status.
+   * @returns {void}
+   */
+  protected edit(lot: DeliveryLotDetailDto): void {
+    this.form.reset({
+      lotCode: lot.lotCode,
+      supplyRequestItemId: lot.supplyRequestItemId,
+      supplementaryRequestId: lot.supplementaryRequestId,
+      cropSeasonId: lot.cropSeasonId,
+      harvestRecordId: lot.harvestRecordId,
+      deliveryDate: parseLocalDate(lot.deliveryDate),
+      deliveredQuantity: String(lot.deliveredQuantity),
+      deliveryInformation: lot.deliveryInformation,
+      deliveryTripReference: lot.deliveryTripReference ?? '',
+      reason: '',
+    });
+    this.setEditMode(true);
+    this.editing.set(lot);
+    this.openDialog();
+  }
+
+  /**
+   * Locks the fields an edit cannot change and requires a reason while editing.
+   * @param editing - Whether the form edits an existing lot.
+   * @returns {void}
+   */
+  private setEditMode(editing: boolean): void {
+    const {
+      lotCode,
+      supplyRequestItemId,
+      supplementaryRequestId,
+      cropSeasonId,
+      harvestRecordId,
+      reason,
+    } = this.form.controls;
+    for (const control of [
+      lotCode,
+      supplyRequestItemId,
+      supplementaryRequestId,
+      cropSeasonId,
+      harvestRecordId,
+    ]) {
+      if (editing) control.disable({ emitEvent: false });
+      else control.enable({ emitEvent: false });
+    }
+    if (editing) reason.enable();
+    else reason.disable();
+  }
+
+  /**
+   * Shows the lot dialog with a clean error and confirmation state.
+   * @returns {void}
+   */
+  private openDialog(): void {
+    this.confirmAbove.set(false);
     this.dialogError.set(null);
     this.notice.set(null);
     this.creating.set(true);
@@ -215,12 +369,54 @@ export class MyDeliveryLots {
    * @returns {void}
    */
   protected close(visible: boolean): void {
-    if (!visible && !this.saving()) this.creating.set(false);
+    if (!visible && !this.saving()) {
+      this.harvestSequence++;
+      this.creating.set(false);
+    }
   }
 
   /**
-   * Records the new delivery lot.
-   * @returns {Promise<void>} Completion of the create request.
+   * Opens the cancel dialog of a lot still awaiting inspection.
+   * @param lot - Lot in Delivered status.
+   * @returns {void}
+   */
+  protected openCancel(lot: DeliveryLotDetailDto): void {
+    this.cancelReason.reset('');
+    this.dialogError.set(null);
+    this.notice.set(null);
+    this.cancelling.set(lot);
+  }
+
+  /**
+   * Cancels the chosen lot with its reason.
+   * @returns {Promise<void>} Completion of the cancel request.
+   */
+  protected async cancelLot(): Promise<void> {
+    const lot = this.cancelling();
+    if (!lot || this.saving()) return;
+    this.cancelReason.markAsTouched();
+    if (this.cancelReason.invalid) return;
+    this.saving.set(true);
+    this.dialogError.set(null);
+    try {
+      await this.service.cancelDeliveryLot(lot.id, {
+        reason: this.cancelReason.value.trim(),
+        rowVersion: lot.rowVersion,
+      });
+      if (this.destroy.destroyed) return;
+      this.cancelling.set(null);
+      this.notice.set('Delivery lot cancelled.');
+      await this.load();
+    } catch (error: unknown) {
+      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+    } finally {
+      if (!this.destroy.destroyed) this.saving.set(false);
+    }
+  }
+
+  /**
+   * Records a new lot or saves the edited one.
+   * @returns {Promise<void>} Completion of the request.
    */
   protected async save(): Promise<void> {
     const orchardId = this.orchardId;
@@ -228,28 +424,90 @@ export class MyDeliveryLots {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     const value = this.form.getRawValue();
+    const confirmAboveAllocation = this.confirmAbove();
+    const trip = value.deliveryTripReference.trim() || null;
+    const lot = this.editing();
+    if (lot) {
+      await this.run(async () => {
+        await this.service.updateDeliveryLot(lot.id, {
+          deliveryDate: formatLocalDate(value.deliveryDate),
+          deliveredQuantity: parseDecimal(value.deliveredQuantity),
+          deliveryInformation: value.deliveryInformation.trim(),
+          deliveryTripReference: trip,
+          reason: value.reason.trim(),
+          rowVersion: lot.rowVersion,
+          confirmAboveAllocation,
+        });
+        return 'Delivery lot updated.';
+      });
+      return;
+    }
     const season = this.seasonOptions().find((s) => s.id === value.cropSeasonId);
-    if (!season || !value.supplyRequestItemId) return;
-    this.saving.set(true);
-    this.dialogError.set(null);
-    try {
+    const supplyRequestItemId = value.supplyRequestItemId;
+    const harvest = this.selectedHarvest();
+    if (
+      !season ||
+      !supplyRequestItemId ||
+      harvest?.phiAssessment?.permitsDelivery !== true ||
+      harvest.cropSeasonId !== season.id ||
+      harvest.zoneId !== season.zoneId
+    )
+      return;
+    await this.run(async () => {
       const created = await this.service.createDeliveryLot(orchardId, {
         lotCode: value.lotCode.trim(),
-        supplyRequestItemId: value.supplyRequestItemId,
+        supplyRequestItemId,
         cropSeasonId: season.id,
         zoneId: season.zoneId,
-        harvestRecordId: null,
+        harvestRecordId: harvest.id,
         supplementaryRequestId: value.supplementaryRequestId,
         deliveryDate: formatLocalDate(value.deliveryDate),
         deliveredQuantity: parseDecimal(value.deliveredQuantity),
         deliveryInformation: value.deliveryInformation.trim(),
+        deliveryTripReference: trip,
+        confirmAboveAllocation,
       });
+      return String(
+        this.translate.instant('Delivery lot {{code}} recorded. It now waits for inspection.', {
+          code: created.lotCode,
+        }),
+      );
+    });
+  }
+
+  /**
+   * Sends a lot request; asks for confirmation instead of failing when it exceeds the allocation.
+   * @param send - Request to send; resolves to the success notice.
+   * @returns {Promise<void>} Completion of the request and reload.
+   */
+  private async run(send: () => Promise<string>): Promise<void> {
+    this.saving.set(true);
+    this.dialogError.set(null);
+    try {
+      const notice = await send();
       if (this.destroy.destroyed) return;
       this.creating.set(false);
-      this.notice.set(created.lotCode);
+      this.notice.set(notice);
       await this.load();
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+      if (this.destroy.destroyed) return;
+      if (
+        extractProblemDetails(error)?.errorCode ===
+        API_ERROR_CODES.DeliveryLot_AllocationExceededConfirmationRequired
+      ) {
+        this.confirmAbove.set(true);
+        return;
+      }
+      const failure = featureError(error);
+      this.dialogError.set(failure);
+      const code = extractProblemDetails(error)?.errorCode;
+      if (
+        !this.editing() &&
+        (failure?.conflict ||
+          code === API_ERROR_CODES.DeliveryLot_PhiViolation ||
+          code === API_ERROR_CODES.DeliveryLot_PhiEvidenceInsufficient)
+      )
+        await this.loadHarvests(true);
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }

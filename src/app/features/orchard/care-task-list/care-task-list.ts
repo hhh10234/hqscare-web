@@ -15,6 +15,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CareTaskStatus } from '@api/models/care-task-status';
 import { CareTaskSummaryDto } from '@api/models/care-task-summary-dto';
 import { CareTaskType } from '@api/models/care-task-type';
+import { AuthService } from '@core/auth/auth.service';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { isValidUuid } from '@core/routing/utils/route-param.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -52,6 +53,7 @@ import {
   formatCareTaskCalendarDate,
   hasActiveCareTaskFilters,
   isFromDateOnOrBeforeToDate,
+  resolveCareActionLabelKey,
   resolveCareTaskStatusDisplay,
   resolveCareTaskTypeDisplay,
   resolveExecutionMethodLabelKey,
@@ -94,6 +96,7 @@ interface SelectLabeledOption<T> {
 })
 export class CareTaskList implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
@@ -119,6 +122,22 @@ export class CareTaskList implements OnInit {
   readonly viewModeControl = new FormControl<'list' | 'timeline'>('list', { nonNullable: true });
 
   private readonly langTick = toSignal(this.translate.onLangChange, { initialValue: null });
+  protected readonly actionLabelKey = resolveCareActionLabelKey;
+  protected readonly isOwner = computed(
+    () =>
+      this.auth.sessionState() === 'authenticated' && this.auth.currentRole() === 'OrchardOwner',
+  );
+  private readonly pendingNames = signal<{
+    orchardId: string;
+    rows: readonly CareTaskSummaryDto[];
+    names: ReadonlyMap<string, string>;
+  } | null>(null);
+  protected readonly currentPendingNames = computed(() => {
+    const result = this.pendingNames();
+    return result?.orchardId === this.service.orchardId() && result?.rows === this.service.items()
+      ? result.names
+      : null;
+  });
   private initialCropSeasonId: string | null = null;
   private listInitialized = false;
   private timelineInitialized = false;
@@ -258,6 +277,40 @@ export class CareTaskList implements OnInit {
           void this.service.ensureAllCropSeasons();
         });
       }
+    });
+
+    effect((onCleanup) => {
+      if (this.activeView() !== 'list' || this.viewState() !== 'data' || !this.isOwner()) {
+        return;
+      }
+      const orchardId = this.service.orchardId();
+      const rows = this.service.items();
+      const pending = rows.filter((row) => row.status === 'PendingScheduling');
+      if (!orchardId || pending.length === 0) {
+        return;
+      }
+
+      let active = true;
+      /**
+       * Checks whether this lookup still belongs to the rendered list.
+       * @returns {boolean} Whether the list, orchard and session still match.
+       */
+      const owns = (): boolean =>
+        active &&
+        this.activeView() === 'list' &&
+        this.isOwner() &&
+        this.service.orchardId() === orchardId &&
+        this.service.items() === rows;
+      onCleanup(() => {
+        active = false;
+      });
+      untracked(() => {
+        void this.service.getPendingTaskNames(pending, owns).then((names) => {
+          if (owns()) {
+            this.pendingNames.set({ orchardId, rows, names });
+          }
+        });
+      });
     });
   }
 
@@ -464,10 +517,10 @@ export class CareTaskList implements OnInit {
   /**
    * Formats a backend `YYYY-MM-DD` calendar date string without host timezone shift.
    *
-   * @param dateValue - Calendar date string from `CareTaskSummaryDto`.
+   * @param dateValue - Calendar date string or absent date from `CareTaskSummaryDto`.
    * @returns {string} Formatted `dd/MM/yyyy` string or `'—'`.
    */
-  formatDate(dateValue: string): string {
+  formatDate(dateValue: string | null | undefined): string {
     return formatCareTaskCalendarDate(dateValue);
   }
 

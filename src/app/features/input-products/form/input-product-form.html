@@ -237,6 +237,125 @@
         </span>
       </div>
     </div>
+    <div class="flex flex-col gap-1">
+      <app-form-label for="registrationCode">{{ 'Registration code' | translate }}</app-form-label>
+      <input
+        pInputText
+        class="w-full"
+        id="registrationCode"
+        formControlName="registrationCode"
+        [attr.aria-describedby]="getDescribedBy('registrationCode')"
+        [invalid]="hasError('registrationCode')"
+        (input)="clearFieldError('registrationCode')"
+      />
+      @if (getFieldError('registrationCode'); as problem) {
+        <p-message severity="error" size="small" id="registrationCode-error">{{
+          problem | translate
+        }}</p-message>
+      }
+    </div>
+    <div class="flex flex-col gap-1">
+      <app-form-label id="vietGapPermittedStatus-label" for="vietGapPermittedStatus">{{
+        'VietGAP status' | translate
+      }}</app-form-label>
+      <p-select
+        inputId="vietGapPermittedStatus"
+        ariaLabelledBy="vietGapPermittedStatus-label"
+        formControlName="vietGapPermittedStatus"
+        [options]="[
+          { value: null, label: ('Unspecified' | translate) },
+          { value: 'Permitted', label: (permittedStatuses.Permitted.label | translate) },
+          { value: 'Restricted', label: (permittedStatuses.Restricted.label | translate) },
+          { value: 'Prohibited', label: (permittedStatuses.Prohibited.label | translate) },
+        ]"
+        optionLabel="label"
+        optionValue="value"
+        [invalid]="hasError('vietGapPermittedStatus')"
+        [pt]="{
+          label: {
+            'aria-invalid': hasError('vietGapPermittedStatus') ? 'true' : null,
+            'aria-describedby': getDescribedBy('vietGapPermittedStatus'),
+          },
+        }"
+        (onChange)="clearFieldError('vietGapPermittedStatus')"
+      />
+      @if (getFieldError('vietGapPermittedStatus'); as problem) {
+        <p-message severity="error" size="small" id="vietGapPermittedStatus-error">{{
+          problem | translate
+        }}</p-message>
+      }
+    </div>
+    <div class="flex flex-col gap-1">
+      <app-form-label for="preHarvestIntervalDays">{{
+        'Pre-harvest interval (days)' | translate
+      }}</app-form-label>
+      <input
+        pInputText
+        class="w-full"
+        id="preHarvestIntervalDays"
+        formControlName="preHarvestIntervalDays"
+        min="0"
+        step="1"
+        type="number"
+        [attr.aria-describedby]="getDescribedBy('preHarvestIntervalDays')"
+        [invalid]="hasError('preHarvestIntervalDays')"
+        (input)="clearFieldError('preHarvestIntervalDays')"
+      />
+      @if (getFieldError('preHarvestIntervalDays'); as problem) {
+        <p-message severity="error" size="small" id="preHarvestIntervalDays-error">{{
+          problem | translate
+        }}</p-message>
+      }
+    </div>
+    <div class="flex flex-col gap-1">
+      <app-form-label for="reEntryIntervalHours">{{
+        'Re-entry interval (hours)' | translate
+      }}</app-form-label>
+      <input
+        pInputText
+        class="w-full"
+        id="reEntryIntervalHours"
+        formControlName="reEntryIntervalHours"
+        min="0"
+        step="1"
+        type="number"
+        [attr.aria-describedby]="getDescribedBy('reEntryIntervalHours')"
+        [invalid]="hasError('reEntryIntervalHours')"
+        (input)="clearFieldError('reEntryIntervalHours')"
+      />
+      @if (getFieldError('reEntryIntervalHours'); as problem) {
+        <p-message severity="error" size="small" id="reEntryIntervalHours-error">{{
+          problem | translate
+        }}</p-message>
+      }
+    </div>
+    <div class="flex flex-col gap-1">
+      <app-form-label for="usageRestrictionNote">{{
+        'Usage restrictions' | translate
+      }}</app-form-label>
+      <input
+        pInputText
+        class="w-full"
+        id="usageRestrictionNote"
+        formControlName="usageRestrictionNote"
+        [attr.aria-describedby]="getDescribedBy('usageRestrictionNote')"
+        [invalid]="hasError('usageRestrictionNote')"
+        (input)="clearFieldError('usageRestrictionNote')"
+      />
+      @if (getFieldError('usageRestrictionNote'); as problem) {
+        <p-message severity="error" size="small" id="usageRestrictionNote-error">{{
+          problem | translate
+        }}</p-message>
+      }
+      @if (
+        formValue().vietGapPermittedStatus === 'Restricted' ||
+        formValue().vietGapPermittedStatus === 'Prohibited'
+      ) {
+        <small class="text-muted-color">{{
+          'Record the conditions or reason for the VietGAP restriction.' | translate
+        }}</small>
+      }
+    </div>
   </form>
 
   <ng-template #footer>

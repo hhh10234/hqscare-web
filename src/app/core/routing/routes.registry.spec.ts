@@ -403,11 +403,6 @@ describe('FE04-1 orchard variety lifecycles registry', () => {
   it.each([
     [ROUTES_REGISTRY.orchardVarietyLifecycles, '/orchard/variety-lifecycles', 'Variety Lifecycles'],
     [
-      ROUTES_REGISTRY.orchardVarietyLifecycleCreate,
-      '/orchard/variety-lifecycles/create',
-      'Create Variety Lifecycle',
-    ],
-    [
       ROUTES_REGISTRY.orchardVarietyLifecycleDetail,
       '/orchard/variety-lifecycles/:id',
       'Variety Lifecycle Details',
@@ -420,9 +415,35 @@ describe('FE04-1 orchard variety lifecycles registry', () => {
     expect(item.displayInNav).toBe(false);
     expect(item.role).toEqual(['OrchardOwner']);
   });
+  it.each([
+    [ROUTES_REGISTRY.orchardVarietyLifecycleCreate, '/variety-lifecycles/create', false],
+    [ROUTES_REGISTRY.cooperativeVarietyLifecycles, '/variety-lifecycles', true],
+    [ROUTES_REGISTRY.cooperativeVarietyLifecycleDetail, '/variety-lifecycles/:id', false],
+    [ROUTES_REGISTRY.cooperativeProtocolExceptions, '/variety-lifecycles/exceptions', true],
+    [ROUTES_REGISTRY.cooperativeProtocolCompliance, '/reports/protocol-compliance', true],
+    [
+      ROUTES_REGISTRY.orchardProtocolCompliance,
+      '/reports/protocol-compliance/orchards/:orchardId',
+      false,
+    ],
+  ])('restricts %s to cooperative representatives', (item, url, inNavigation) => {
+    expect(item.router).toBe(url);
+    expect(item.path).toBe(url.slice(1));
+    expect(item.protected).toBe(true);
+    expect(item.displayInNav).toBe(inNavigation);
+    expect(item.role).toEqual(['CooperativeRepresentative']);
+  });
 });
 
 describe('FE04-2 orchard crop seasons registry', () => {
+  it('restricts the evidence deep link to the owner and cooperative representative', () => {
+    const item = ROUTES_REGISTRY.cropSeasonPhiEvidence;
+    expect(item.router).toBe('/orchard/crop-seasons/:id/phi-evidence');
+    expect(item.protected).toBe(true);
+    expect(item.displayInNav).toBe(false);
+    expect(item.role).toEqual(['OrchardOwner', 'CooperativeRepresentative']);
+  });
+
   it.each([
     [ROUTES_REGISTRY.orchardCropSeasons, '/orchard/crop-seasons', 'Crop Seasons'],
     [ROUTES_REGISTRY.orchardCropSeasonCreate, '/orchard/crop-seasons/create', 'Create Crop Season'],

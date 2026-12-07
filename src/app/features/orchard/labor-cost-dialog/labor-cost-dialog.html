@@ -90,7 +90,7 @@
         <div class="flex items-center justify-between gap-4">
           <dt class="text-muted-color">{{ 'Execution date' | translate }}</dt>
           <dd class="font-medium text-color m-0">
-            {{ cur.executionDate | date: 'dd/MM/yyyy' }}
+            {{ (cur.executionDate | date: 'dd/MM/yyyy') ?? '—' }}
           </dd>
         </div>
         <div class="flex items-center justify-between gap-4">
@@ -113,7 +113,11 @@
         <div class="flex items-center justify-between gap-4">
           <dt class="text-muted-color">{{ 'Method' | translate }}</dt>
           <dd class="font-medium text-color m-0">
-            {{ executionMethodLabels[cur.executionMethod] | translate }}
+            @if (cur.executionMethod; as method) {
+              {{ executionMethodLabels[method] | translate }}
+            } @else {
+              —
+            }
           </dd>
         </div>
       </dl>
@@ -142,7 +146,7 @@
             }
           </ul>
         </div>
-      } @else {
+      } @else if (cur.executionMethod === 'Personal') {
         <div class="text-sm text-muted-color">
           {{ 'The owner did the task.' | translate }}
         </div>

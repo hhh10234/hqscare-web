@@ -9,7 +9,9 @@ export interface SeasonalCarePlanDetailDto {
   createdDate?: string;
   cropSeasonId?: string;
   expectedCares?: Array<SeasonalCarePlanExpectedCareItemDto>;
+  protocolAdoptionId?: (string | null);
   rowVersion?: string;
   seasonName?: string;
   seasonStatus?: string;
+  varietyLifecycleId?: string;
 }

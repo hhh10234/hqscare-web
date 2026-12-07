@@ -176,6 +176,10 @@ export const ORCHARD_ROUTES: Routes = [
   routeFor(ROUTES_REGISTRY.orchardSeasonResults, {
     loadComponent: () => import('./season-results/season-results').then((m) => m.SeasonResults),
   }),
+  routeFor(ROUTES_REGISTRY.cooperativeVarietyLifecycles, {
+    loadComponent: () =>
+      import('./variety-lifecycle-list/variety-lifecycle-list').then((m) => m.VarietyLifecycleList),
+  }),
   routeFor(ROUTES_REGISTRY.orchardVarietyLifecycles, {
     loadComponent: () =>
       import('./variety-lifecycle-list/variety-lifecycle-list').then((m) => m.VarietyLifecycleList),
@@ -185,6 +189,19 @@ export const ORCHARD_ROUTES: Routes = [
     loadComponent: () =>
       import('./variety-lifecycle-create/variety-lifecycle-create').then(
         (m) => m.VarietyLifecycleCreate,
+      ),
+    canDeactivate: [dirtyNavigationGuard],
+  }),
+  routeFor(ROUTES_REGISTRY.cooperativeProtocolExceptions, {
+    loadComponent: () =>
+      import('./variety-lifecycle-exceptions/variety-lifecycle-exceptions').then(
+        (m) => m.VarietyLifecycleExceptions,
+      ),
+  }),
+  routeFor(ROUTES_REGISTRY.cooperativeVarietyLifecycleDetail, {
+    loadComponent: () =>
+      import('./variety-lifecycle-detail/variety-lifecycle-detail').then(
+        (m) => m.VarietyLifecycleDetail,
       ),
     canDeactivate: [dirtyNavigationGuard],
   }),
@@ -204,6 +221,9 @@ export const ORCHARD_ROUTES: Routes = [
     loadComponent: () =>
       import('./crop-season-create/crop-season-create').then((m) => m.CropSeasonCreate),
     canDeactivate: [dirtyNavigationGuard],
+  }),
+  routeFor(ROUTES_REGISTRY.cropSeasonPhiEvidence, {
+    loadComponent: () => import('./phi-evidence/phi-evidence').then((m) => m.PhiEvidence),
   }),
   routeFor(ROUTES_REGISTRY.orchardCropSeasonDetail, {
     loadComponent: () =>

@@ -53,6 +53,7 @@ import {
   hasActiveCareScheduleFilters,
   isExpectedCareScheduleItem,
   isFromDateOnOrBeforeToDate,
+  resolveCareActionLabelKey,
   resolveCareScheduleStatusDisplay,
   resolveCareTaskTypeDisplay,
   resolveOperationalStateDisplay,
@@ -101,6 +102,7 @@ export class CareScheduleTimeline {
   readonly initialStageId = input<string | null>(null);
 
   protected readonly registry = ROUTES_REGISTRY;
+  protected readonly actionLabelKey = resolveCareActionLabelKey;
   protected readonly skeletonRows = CARE_TASK_SKELETON_ROWS;
   protected readonly dateBounds = CARE_TASK_DATE_BOUNDS;
   protected readonly traceIdKey = 'Trace ID: {{traceId}}';

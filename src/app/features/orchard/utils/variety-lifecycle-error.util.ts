@@ -13,6 +13,17 @@ import {
 } from './orchard-error.util';
 
 const ROOT_FIELD_CANONICAL_NAMES: Readonly<Record<string, string>> = {
+  protocolcode: 'protocolCode',
+  protocolname: 'protocolName',
+  standardcode: 'standardCode',
+  standardversion: 'standardVersion',
+  technicalreference: 'technicalReference',
+  scopetype: 'scopeType',
+  designatedorchardids: 'designatedOrchardIds',
+  publishimmediately: 'publishImmediately',
+  approvertechnicaltitle: 'approverTechnicalTitle',
+  approvercredentialref: 'approverCredentialRef',
+  changesummary: 'changeSummary',
   varietyid: 'varietyId',
   effectivedate: 'effectiveDate',
   reason: 'reason',
@@ -23,6 +34,7 @@ const ROOT_FIELD_CANONICAL_NAMES: Readonly<Record<string, string>> = {
 const STAGE_FIELD_CANONICAL_NAMES: Readonly<Record<string, string>> = {
   stageorder: 'stageOrder',
   stagename: 'stageName',
+  vietgapclauseref: 'vietGapClauseRef',
   technicalguidance: 'technicalGuidance',
   seasonalstages: 'seasonalStages',
 };
@@ -30,6 +42,8 @@ const STAGE_FIELD_CANONICAL_NAMES: Readonly<Record<string, string>> = {
 const SEASONAL_FIELD_CANONICAL_NAMES: Readonly<Record<string, string>> = {
   stageorder: 'stageOrder',
   stagename: 'stageName',
+  vietgapclauseref: 'vietGapClauseRef',
+  expecteddurationdays: 'expectedDurationDays',
   careactions: 'careActions',
 };
 
@@ -38,7 +52,12 @@ const ACTION_FIELD_CANONICAL_NAMES: Readonly<Record<string, string>> = {
   recurrence: 'recurrence',
   cycleintervaldays: 'cycleIntervalDays',
   milestone: 'milestone',
-  defaultinventoryitemid: 'defaultInventoryItemId',
+  defaultinputproductid: 'defaultInputProductId',
+  enforcementlevel: 'enforcementLevel',
+  allowedtolerancedays: 'allowedToleranceDays',
+  vietgapcriterioncode: 'vietGapCriterionCode',
+  recommendeddosage: 'recommendedDosage',
+  preharvestcutoffdays: 'preHarvestCutoffDays',
   defaultquantity: 'defaultQuantity',
   instructions: 'instructions',
 };
@@ -239,6 +258,18 @@ export function parseVarietyLifecycleError(
   const errorCode = parsed.errorCode;
   const traceId = parsed.traceId;
   const rootFieldErrors: Record<string, string> = {};
+  if (errorCode === API_ERROR_CODES.VarietyLifecycle_ProhibitedInputProduct) {
+    return {
+      kind: 'validation',
+      messageKey: 'Prohibited products cannot be assigned to a VietGAP care action.',
+      errorCode,
+      traceId,
+      rootFieldErrors,
+      nodeErrors: {},
+      unmappedErrors: [],
+      uncertain: false,
+    };
+  }
   const nodeErrors: Record<string, Record<string, string>> = {};
   const unmappedErrors: string[] = [];
 
