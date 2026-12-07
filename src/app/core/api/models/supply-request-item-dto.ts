@@ -8,6 +8,7 @@ export interface SupplyRequestItemDto {
   fruitTypeName: string;
   grade: (string | null);
   id: string;
+  memberPurchasePrice: (number | null);
   qualityCriteria: string;
   quantityNeeded: number;
   responseDeadline: string;
