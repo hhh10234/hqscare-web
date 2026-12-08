@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TranslateService } from '@ngx-translate/core';
@@ -8,6 +9,7 @@ import { SeasonProductionSummaryDto } from '@api/models/season-production-summar
 import { SeasonProductionSummaryPreviewDto } from '@api/models/season-production-summary-preview-dto';
 import { AuthService } from '@core/auth/auth.service';
 import { SessionState } from '@core/auth/models/auth.model';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { HandledHttpError, ValidationErrors } from '@core/http/utils/http-error.util';
 import { SYSTEM_ROLES } from '@core/routing/constants/roles.constants';
 import { isRecord } from '@shared/utils/type-guards.util';
@@ -138,9 +140,12 @@ describe('ProductionSummaryService', () => {
     expect(service.canPublish()).toBe(true);
   });
 
-  it('falls back to published summary if preview fails for OrchardOwner', async () => {
+  it('loads the published summary for an AlreadyPublished preview conflict', async () => {
     vi.spyOn(service, 'callGetSummaryPreview').mockRejectedValue(
-      new Error('Preview not available'),
+      new HttpErrorResponse({
+        status: 409,
+        error: { errorCode: API_ERROR_CODES.SeasonProductionSummary_AlreadyPublished },
+      }),
     );
     vi.spyOn(service, 'callGetPublishedSummary').mockResolvedValue(mockPublishedDto);
 
@@ -411,12 +416,68 @@ describe('ProductionSummaryService', () => {
     expect(service.summary()?.isPublished).toBe(true);
   });
 
-  it('falls back to published summary when preview fails for owner', async () => {
-    vi.spyOn(service, 'callGetSummaryPreview').mockRejectedValue(new Error('Preview failed'));
+  it('recovers an AlreadyPublished conflict represented by HandledHttpError', async () => {
+    vi.spyOn(service, 'callGetSummaryPreview').mockRejectedValue(
+      new HandledHttpError({
+        status: 409,
+        problem: { errorCode: API_ERROR_CODES.SeasonProductionSummary_AlreadyPublished },
+      }),
+    );
     const pubSpy = vi.spyOn(service, 'callGetPublishedSummary').mockResolvedValue(mockPublishedDto);
     await service.loadSummary('season-101');
     expect(pubSpy).toHaveBeenCalledWith('season-101');
     expect(service.mode()).toBe('published');
+  });
+
+  it.each([
+    { status: 400, errorCode: API_ERROR_CODES.SeasonProductionSummary_NoHarvestRecords },
+    { status: 400, errorCode: API_ERROR_CODES.SeasonProductionSummary_AlreadyPublished },
+    { status: 409, errorCode: 'Unexpected.Conflict' },
+    { status: 404, errorCode: 'CropSeason.NotFound' },
+    { status: 500, errorCode: undefined },
+    { status: 0, errorCode: undefined },
+  ])(
+    'preserves preview failure $status/$errorCode without a published GET',
+    async ({ status, errorCode }) => {
+      vi.spyOn(service, 'callGetSummaryPreview').mockRejectedValue(
+        new HttpErrorResponse({ status, error: { errorCode, traceId: 'preview-trace' } }),
+      );
+      const publishedSpy = vi.spyOn(service, 'callGetPublishedSummary');
+
+      await service.loadSummary('season-101');
+
+      expect(publishedSpy).not.toHaveBeenCalled();
+      expect(service.summary()).toBeNull();
+      expect(service.error()?.errorCode).toBe(errorCode);
+      expect(service.error()?.message).toContain('preview-trace');
+      expect(service.canPublish()).toBe(false);
+      expect(service.loading()).toBe(false);
+    },
+  );
+
+  it('does not recover a stale AlreadyPublished preview after selecting another season', async () => {
+    let rejectPreview: (error: unknown) => void = () => undefined;
+    vi.spyOn(service, 'callGetSummaryPreview')
+      .mockReturnValueOnce(
+        new Promise<SeasonProductionSummaryPreviewDto>((_resolve, reject) => {
+          rejectPreview = reject;
+        }),
+      )
+      .mockResolvedValueOnce({ ...mockPreviewDto, cropSeasonId: 'season-102' });
+    const publishedSpy = vi.spyOn(service, 'callGetPublishedSummary');
+    const staleLoad = service.loadSummary('season-101');
+    await service.loadSummary('season-102');
+    rejectPreview(
+      new HttpErrorResponse({
+        status: 409,
+        error: { errorCode: API_ERROR_CODES.SeasonProductionSummary_AlreadyPublished },
+      }),
+    );
+    await staleLoad;
+
+    expect(publishedSpy).not.toHaveBeenCalled();
+    expect(service.summary()?.cropSeasonId).toBe('season-102');
+    expect(service.error()).toBeNull();
   });
 
   it('loads published summary for cooperative user', async () => {
