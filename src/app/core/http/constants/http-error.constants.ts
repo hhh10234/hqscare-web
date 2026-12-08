@@ -118,7 +118,7 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.OutputCommitment_SupplyRequestClosed]:
     'This supply request is closed. Commitments can no longer change.',
   [API_ERROR_CODES.ContractAllocation_BelowDeliveredQuantity]:
-    'The allocation cannot be lower than what the orchard has already delivered.',
+    'The allocation cannot be lower than what the orchard has already supplied: the accepted quantity of inspected lots plus lots awaiting inspection.',
   [API_ERROR_CODES.DeliveryLot_AllocationExceededConfirmationRequired]:
     'This delivery exceeds the orchard allocation. Confirm to continue.',
   [API_ERROR_CODES.DeliveryLot_DeliveryTripReferenceTooLong]:
@@ -145,7 +145,7 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.OrchardSupplyRequest_ResponseDeadlineExpired]:
     'The response deadline of this supply request has passed.',
   [API_ERROR_CODES.SupplyRequestItem_ResponseDeadlineExceedsDelivery]:
-    'Choose both deadlines; the response deadline cannot be after the delivery deadline.',
+    'The response deadline cannot be after the delivery deadline.',
   [API_ERROR_CODES.SupplyRequestItem_ResponseDeadline_ExceedsDelivery]:
     'Choose both deadlines; the response deadline cannot be after the delivery deadline.',
   [API_ERROR_CODES.SupplyRequestItem_NotFound]: 'The supply request item was not found.',

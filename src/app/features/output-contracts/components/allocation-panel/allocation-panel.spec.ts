@@ -121,7 +121,7 @@ describe('AllocationPanel', () => {
     rowB?.control.setValue('0');
     await panel.runPreview();
     expect(panel.error()?.key).toBe(
-      'The allocation cannot be lower than what the orchard has already delivered.',
+      'The allocation cannot be lower than what the orchard has already supplied: the accepted quantity of inspected lots plus lots awaiting inspection.',
     );
     expect([...panel.belowDelivered()]).toEqual([rowA?.key]);
     rowA?.control.setValue('40');

@@ -110,7 +110,7 @@
                   <p-message severity="error" variant="simple" size="small"
                     ><span
                       [textContent]="
-                        'Cannot be lower than the {{qty}} this orchard already delivered.'
+                        'Cannot be lower than {{qty}}: accepted in inspected lots plus lots awaiting inspection.'
                           | translate
                             : {
                                 qty:
