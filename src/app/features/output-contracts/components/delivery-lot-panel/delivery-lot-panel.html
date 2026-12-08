@@ -54,7 +54,11 @@
           <th class="px-4 py-2 text-right font-medium">{{ 'Delivered' | translate }}</th>
           <th class="px-4 py-2 text-right font-medium">{{ 'Accepted' | translate }}</th>
           <th class="px-4 py-2 font-medium">{{ 'Status' | translate }}</th>
-          <th class="px-4 py-2 text-right font-medium">{{ 'Actions' | translate }}</th>
+          <th
+            class="sticky right-0 border-l border-surface bg-surface-0 px-4 py-2 text-right font-medium dark:bg-surface-900"
+          >
+            {{ 'Actions' | translate }}
+          </th>
         </tr>
       </thead>
       <tbody>
@@ -93,7 +97,9 @@
                 [rounded]="true"
               />
             </td>
-            <td class="whitespace-nowrap px-4 py-2 text-right">
+            <td
+              class="sticky right-0 whitespace-nowrap border-l border-surface bg-surface-0 px-4 py-2 text-right dark:bg-surface-900"
+            >
               @if (lot.status === 'Delivered') {
                 <p-button
                   icon="pi pi-check-square"
