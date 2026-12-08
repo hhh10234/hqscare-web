@@ -4566,5 +4566,14 @@
   "PHI warning: earliest safe harvest date {{date}}": "Cảnh báo PHI: Ngày hái sớm nhất đủ thời gian cách ly là {{date}}",
   "Approved by": "Người phê duyệt",
   "Approved on": "Ngày phê duyệt",
-  "Delivery lot": "Lô giao hàng"
+  "Delivery lot": "Lô giao hàng",
+  "Contract overview": "Tổng quan",
+  "Delivery lots": "Lô giao hàng",
+  "Quality inspection": "Kiểm định chất lượng",
+  "Lots awaiting inspection": "Có lô đang chờ kiểm định",
+  "No fulfillment data yet.": "Chưa có dữ liệu thực hiện.",
+  "No lot is awaiting inspection.": "Không có lô nào đang chờ kiểm định.",
+  "Orchard commitments compared with the contract target. They become official quotas only after you apply an allocation plan.": "Cam kết của các vườn so với chỉ tiêu hợp đồng. Cam kết chỉ trở thành chỉ tiêu chính thức sau khi bạn áp dụng kế hoạch phân bổ.",
+  "Adjust each official quota, then preview the plan before applying it.": "Điều chỉnh chỉ tiêu chính thức của từng vườn, rồi xem trước kế hoạch trước khi áp dụng.",
+  "Every delivery lot of the contract with its inspection result. Lots awaiting inspection are handled in the Inspection tab.": "Tất cả lô giao của hợp đồng kèm kết quả kiểm định. Lô đang chờ kiểm định được xử lý ở tab Kiểm định chất lượng."
 }

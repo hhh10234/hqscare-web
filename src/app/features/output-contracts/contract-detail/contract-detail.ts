@@ -17,7 +17,6 @@ import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
 import { ProgressBar } from 'primeng/progressbar';
-import { Tab, TabList, TabPanel, TabPanels, Tabs } from 'primeng/tabs';
 import { Tag } from 'primeng/tag';
 import { Tooltip } from 'primeng/tooltip';
 import { ContractLookups, EMPTY_LOOKUPS } from '../models/contract-lookups.model';
@@ -49,7 +48,67 @@ import { AmendmentHistoryPanel } from '../components/amendment-history-panel/ame
 
 /** Tabs of the contract workspace, in display order. */
 export type ContractTab =
-  'supply' | 'allocation' | 'lots' | 'supplementary' | 'contributions' | 'attachments' | 'history';
+  | 'overview'
+  | 'supply'
+  | 'commitments'
+  | 'allocation'
+  | 'lots'
+  | 'inspection'
+  | 'supplementary'
+  | 'contributions'
+  | 'attachments'
+  | 'history';
+
+/** One entry of the workspace tab list. */
+interface WorkspaceTab {
+  readonly value: ContractTab;
+  /** Translation key of the label. */
+  readonly label: string;
+  /** Step number of the fulfillment flow, or null for reference tabs. */
+  readonly step: number | null;
+  /** Icon class of a reference tab. */
+  readonly icon: string;
+  /** Whether a separator precedes the tab (start of the reference group). */
+  readonly groupStart: boolean;
+}
+
+/** Workspace tabs: the overview, the fulfillment steps in order, then reference records. */
+const WORKSPACE_TABS: readonly WorkspaceTab[] = [
+  {
+    value: 'overview',
+    label: 'Contract overview',
+    step: null,
+    icon: 'pi pi-home',
+    groupStart: false,
+  },
+  { value: 'supply', label: 'Supply requests', step: 1, icon: '', groupStart: false },
+  { value: 'commitments', label: 'Orchard commitments', step: 2, icon: '', groupStart: false },
+  { value: 'allocation', label: 'Allocation plan', step: 3, icon: '', groupStart: false },
+  { value: 'lots', label: 'Delivery lots', step: 4, icon: '', groupStart: false },
+  { value: 'inspection', label: 'Quality inspection', step: 5, icon: '', groupStart: false },
+  { value: 'supplementary', label: 'Supplementary requests', step: 6, icon: '', groupStart: false },
+  {
+    value: 'contributions',
+    label: 'Orchard contributions',
+    step: null,
+    icon: 'pi pi-chart-bar',
+    groupStart: true,
+  },
+  {
+    value: 'attachments',
+    label: 'Attachments',
+    step: null,
+    icon: 'pi pi-paperclip',
+    groupStart: false,
+  },
+  {
+    value: 'history',
+    label: 'Amendment history',
+    step: null,
+    icon: 'pi pi-history',
+    groupStart: false,
+  },
+];
 
 @Component({
   selector: 'app-contract-detail',
@@ -61,11 +120,6 @@ export type ContractTab =
     Button,
     Message,
     ProgressBar,
-    Tabs,
-    TabList,
-    Tab,
-    TabPanels,
-    TabPanel,
     Tag,
     Tooltip,
     SupplyRequestPanel,
@@ -94,13 +148,17 @@ export class ContractDetail {
   protected readonly lookups = signal<ContractLookups>(EMPTY_LOOKUPS);
   protected readonly loading = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
-  protected readonly tab = signal<ContractTab>('supply');
+  protected readonly tab = signal<ContractTab>('overview');
   protected readonly completing = signal(false);
   protected readonly closing = signal(false);
   protected readonly closeMode = signal<CloseContractMode>('closeShort');
   protected readonly amending = signal(false);
   /** Number of amendments; the history tab only appears once the contract has been amended. */
   protected readonly amendmentCount = signal(0);
+  /** Tabs shown in the workspace; the history tab only once the contract has been amended. */
+  protected readonly tabs = computed(() =>
+    WORKSPACE_TABS.filter((t) => t.value !== 'history' || this.amendmentCount() > 0),
+  );
   protected readonly statusLabel = contractStatusLabel;
   protected readonly statusSeverity = contractStatusSeverity;
   protected readonly percent = progressPercent;
@@ -136,6 +194,11 @@ export class ContractDetail {
   /** Whether any lot was recorded for the contract; such a contract can only be closed short (GBR-121). */
   protected readonly hasDeliveries = computed(() =>
     this.progressRows().some((row) => row.totalDelivered > 0 || row.pendingInspectionQuantity > 0),
+  );
+
+  /** Whether a lot still awaits inspection, flagged on the inspection tab. */
+  protected readonly hasPendingInspection = computed(() =>
+    this.progressRows().some((row) => row.pendingInspectionQuantity > 0),
   );
 
   /** Contract items with their accepted totals, for the completion form. */
@@ -248,21 +311,36 @@ export class ContractDetail {
   }
 
   /**
-   * Switches the workspace tab from the PrimeNG tab value.
-   * @param value - Selected tab value.
+   * Switches the workspace tab.
+   * @param value - Tab to show.
    * @returns {void}
    */
-  protected selectTab(value: string | number | undefined): void {
-    const tabs: ContractTab[] = [
-      'supply',
-      'allocation',
-      'lots',
-      'supplementary',
-      'contributions',
-      'attachments',
-      'history',
-    ];
-    const next = tabs.find((t) => t === value);
-    if (next) this.tab.set(next);
+  protected selectTab(value: ContractTab): void {
+    this.tab.set(value);
+  }
+
+  /**
+   * Moves between tabs with the arrow, Home and End keys (WAI-ARIA tabs pattern).
+   * @param event - Key event on a tab.
+   * @returns {void}
+   */
+  protected onTabKey(event: KeyboardEvent): void {
+    const tabs = this.tabs();
+    const index = tabs.findIndex((t) => t.value === this.tab());
+    const moves: Record<string, number> = {
+      ArrowDown: index + 1,
+      ArrowRight: index + 1,
+      ArrowUp: index - 1,
+      ArrowLeft: index - 1,
+      Home: 0,
+      End: tabs.length - 1,
+    };
+    const target = moves[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    const next = tabs[(target + tabs.length) % tabs.length];
+    if (!next) return;
+    this.tab.set(next.value);
+    document.getElementById(`contract-tab-${next.value}`)?.focus();
   }
 }

@@ -168,176 +168,194 @@
     }
   }
 
-  @if (progressRows().length) {
-    <section aria-labelledby="progress-heading" class="flex flex-col gap-3">
-      <h2 id="progress-heading" class="font-semibold">
-        {{ 'Fulfillment progress' | translate }}
-      </h2>
-      <div class="grid gap-4 lg:grid-cols-2">
-        @for (row of progressRows(); track row.contractItemId) {
-          <article
-            class="flex flex-col gap-4 rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900"
-          >
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div class="min-w-0">
-                <h3 class="m-0 font-semibold">{{ row.label }}</h3>
-                <p class="m-0 text-xs text-muted-color">
-                  <span
-                    [textContent]="
-                      'Deliver by {{date}}'
-                        | translate: { date: (row.deliveryDeadline | date: 'dd/MM/yyyy') }
-                    "
-                  ></span>
-                  @if (row.price !== null) {
-                    · {{ row.price | number: '1.0-2' }} VND/{{ row.unit }}
-                  }
-                </p>
-              </div>
-              @if (row.isOverdue) {
-                <p-tag [value]="'Overdue' | translate" severity="danger" [rounded]="true" />
-              } @else if (row.remainingQuantity <= 0) {
-                <p-tag [value]="'Target reached' | translate" severity="success" [rounded]="true" />
-              }
-            </div>
-            <div>
-              <div class="mb-1 flex items-baseline justify-between text-sm">
-                <span class="text-muted-color">{{ 'Accepted' | translate }}</span>
-                <span class="font-semibold"
-                  >{{ row.totalAccepted | number: '1.0-4' }} /
-                  {{ row.requiredQuantity | number: '1.0-4' }} {{ row.unit }}</span
-                >
-              </div>
-              <p-progressbar
-                [value]="percent(row.totalAccepted, row.requiredQuantity)"
-                [showValue]="false"
-                styleClass="h-2"
-                [ariaLabel]="'Accepted progress' | translate"
-              />
-            </div>
-            <dl class="m-0 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
-              <div>
-                <dt class="text-xs text-muted-color">{{ 'Committed' | translate }}</dt>
-                <dd class="m-0 font-medium">{{ row.totalCommitted | number: '1.0-4' }}</dd>
-              </div>
-              <div>
-                <dt class="text-xs text-muted-color">{{ 'Allocated' | translate }}</dt>
-                <dd class="m-0 font-medium">{{ row.totalAllocated | number: '1.0-4' }}</dd>
-              </div>
-              <div>
-                <dt class="text-xs text-muted-color">{{ 'Delivered' | translate }}</dt>
-                <dd class="m-0 font-medium">{{ row.totalDelivered | number: '1.0-4' }}</dd>
-              </div>
-              <div>
-                <dt class="text-xs text-muted-color">{{ 'Awaiting inspection' | translate }}</dt>
-                <dd class="m-0 font-medium">
-                  {{ row.pendingInspectionQuantity | number: '1.0-4' }}
-                </dd>
-              </div>
-              <div>
-                <dt class="text-xs text-muted-color">{{ 'Rejected' | translate }}</dt>
-                <dd class="m-0 font-medium">{{ row.totalRejected | number: '1.0-4' }}</dd>
-              </div>
-              <div>
-                <dt class="text-xs text-muted-color">{{ 'Remaining' | translate }}</dt>
-                <dd class="m-0 font-medium">
-                  {{ row.remainingQuantity | number: '1.0-4' }}
-                </dd>
-              </div>
-            </dl>
-          </article>
-        }
-      </div>
-    </section>
-  }
-
   @if (context(); as ctx) {
     <section
-      class="min-w-0 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
+      class="grid min-w-0 items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]"
       aria-label="{{ 'Contract workspace' | translate }}"
     >
-      <p-tabs [value]="tab()" (valueChange)="selectTab($event)" [scrollable]="true">
-        <p-tablist>
-          <p-tab value="supply"
-            ><span
-              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
-              aria-hidden="true"
-              >1</span
-            >{{ 'Supply requests' | translate }}</p-tab
+      <nav
+        role="tablist"
+        aria-orientation="vertical"
+        [attr.aria-label]="'Contract workspace' | translate"
+        class="flex gap-1 overflow-x-auto rounded-xl border border-surface bg-surface-0 p-2 lg:sticky lg:top-24 lg:flex-col lg:overflow-visible dark:bg-surface-900"
+      >
+        @for (item of tabs(); track item.value) {
+          <button
+            type="button"
+            role="tab"
+            [id]="'contract-tab-' + item.value"
+            [attr.aria-selected]="tab() === item.value"
+            aria-controls="contract-tab-panel"
+            [tabindex]="tab() === item.value ? 0 : -1"
+            class="flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg border-0 bg-transparent px-3 py-2 text-left text-sm text-color hover:bg-emphasis"
+            [class.bg-highlight]="tab() === item.value"
+            [class.font-semibold]="tab() === item.value"
+            [class]="
+              item.groupStart ? 'lg:mt-2 lg:rounded-t-none lg:border-t lg:border-surface' : ''
+            "
+            (click)="selectTab(item.value)"
+            (keydown)="onTabKey($event)"
           >
-          <p-tab value="allocation"
-            ><span
-              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
-              aria-hidden="true"
-              >2</span
-            >{{ 'Commitments & allocation' | translate }}</p-tab
-          >
-          <p-tab value="lots"
-            ><span
-              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
-              aria-hidden="true"
-              >3</span
-            >{{ 'Delivery lots & QC' | translate }}</p-tab
-          >
-          <p-tab value="supplementary"
-            ><span
-              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
-              aria-hidden="true"
-              >4</span
-            >{{ 'Supplementary requests' | translate }}</p-tab
-          >
-          <p-tab value="contributions"
-            ><i class="pi pi-chart-bar mr-2" aria-hidden="true"></i
-            >{{ 'Orchard contributions' | translate }}</p-tab
-          >
-          <p-tab value="attachments"
-            ><i class="pi pi-paperclip mr-2" aria-hidden="true"></i
-            >{{ 'Attachments' | translate }}</p-tab
-          >
-          @if (amendmentCount() > 0) {
-            <p-tab value="history"
-              ><i class="pi pi-history mr-2" aria-hidden="true"></i
-              >{{ 'Amendment history' | translate }}</p-tab
-            >
+            @if (item.step !== null) {
+              <span
+                class="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-emphasis text-xs font-semibold"
+                aria-hidden="true"
+                >{{ item.step }}</span
+              >
+            } @else {
+              <i [class]="item.icon + ' w-5 text-center'" aria-hidden="true"></i>
+            }
+            <span class="grow">{{ item.label | translate }}</span>
+            @if (item.value === 'inspection' && hasPendingInspection()) {
+              <span class="size-2 shrink-0 rounded-full bg-orange-500" aria-hidden="true"></span>
+              <span class="sr-only">{{ 'Lots awaiting inspection' | translate }}</span>
+            }
+          </button>
+        }
+      </nav>
+      <div
+        id="contract-tab-panel"
+        role="tabpanel"
+        [attr.aria-labelledby]="'contract-tab-' + tab()"
+        class="min-w-0 rounded-xl border border-surface bg-surface-0 p-3 sm:p-4 dark:bg-surface-900"
+      >
+        @switch (tab()) {
+          @case ('overview') {
+            @if (progressRows().length) {
+              <section aria-labelledby="progress-heading" class="flex flex-col gap-3">
+                <h2 id="progress-heading" class="font-semibold">
+                  {{ 'Fulfillment progress' | translate }}
+                </h2>
+                <div class="grid gap-4 lg:grid-cols-2">
+                  @for (row of progressRows(); track row.contractItemId) {
+                    <article
+                      class="flex flex-col gap-4 rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900"
+                    >
+                      <div class="flex flex-wrap items-start justify-between gap-2">
+                        <div class="min-w-0">
+                          <h3 class="m-0 font-semibold">{{ row.label }}</h3>
+                          <p class="m-0 text-xs text-muted-color">
+                            <span
+                              [textContent]="
+                                'Deliver by {{date}}'
+                                  | translate: { date: (row.deliveryDeadline | date: 'dd/MM/yyyy') }
+                              "
+                            ></span>
+                            @if (row.price !== null) {
+                              · {{ row.price | number: '1.0-2' }} VND/{{ row.unit }}
+                            }
+                          </p>
+                        </div>
+                        @if (row.isOverdue) {
+                          <p-tag
+                            [value]="'Overdue' | translate"
+                            severity="danger"
+                            [rounded]="true"
+                          />
+                        } @else if (row.remainingQuantity <= 0) {
+                          <p-tag
+                            [value]="'Target reached' | translate"
+                            severity="success"
+                            [rounded]="true"
+                          />
+                        }
+                      </div>
+                      <div>
+                        <div class="mb-1 flex items-baseline justify-between text-sm">
+                          <span class="text-muted-color">{{ 'Accepted' | translate }}</span>
+                          <span class="font-semibold"
+                            >{{ row.totalAccepted | number: '1.0-4' }} /
+                            {{ row.requiredQuantity | number: '1.0-4' }} {{ row.unit }}</span
+                          >
+                        </div>
+                        <p-progressbar
+                          [value]="percent(row.totalAccepted, row.requiredQuantity)"
+                          [showValue]="false"
+                          styleClass="h-2"
+                          [ariaLabel]="'Accepted progress' | translate"
+                        />
+                      </div>
+                      <dl class="m-0 grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3">
+                        <div>
+                          <dt class="text-xs text-muted-color">{{ 'Committed' | translate }}</dt>
+                          <dd class="m-0 font-medium">
+                            {{ row.totalCommitted | number: '1.0-4' }}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt class="text-xs text-muted-color">{{ 'Allocated' | translate }}</dt>
+                          <dd class="m-0 font-medium">
+                            {{ row.totalAllocated | number: '1.0-4' }}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt class="text-xs text-muted-color">{{ 'Delivered' | translate }}</dt>
+                          <dd class="m-0 font-medium">
+                            {{ row.totalDelivered | number: '1.0-4' }}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt class="text-xs text-muted-color">
+                            {{ 'Awaiting inspection' | translate }}
+                          </dt>
+                          <dd class="m-0 font-medium">
+                            {{ row.pendingInspectionQuantity | number: '1.0-4' }}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt class="text-xs text-muted-color">{{ 'Rejected' | translate }}</dt>
+                          <dd class="m-0 font-medium">{{ row.totalRejected | number: '1.0-4' }}</dd>
+                        </div>
+                        <div>
+                          <dt class="text-xs text-muted-color">{{ 'Remaining' | translate }}</dt>
+                          <dd class="m-0 font-medium">
+                            {{ row.remainingQuantity | number: '1.0-4' }}
+                          </dd>
+                        </div>
+                      </dl>
+                    </article>
+                  }
+                </div>
+              </section>
+            } @else {
+              <p class="m-0 text-sm text-muted-color">
+                {{ (loading() ? 'Loading…' : 'No fulfillment data yet.') | translate }}
+              </p>
+            }
           }
-        </p-tablist>
-        <p-tabpanels>
-          <p-tabpanel value="supply">
-            @if (tab() === 'supply') {
-              <app-supply-request-panel [context]="ctx" />
-            }
-          </p-tabpanel>
-          <p-tabpanel value="allocation">
-            @if (tab() === 'allocation') {
-              <app-allocation-panel [context]="ctx" (changed)="refreshSummary()" />
-            }
-          </p-tabpanel>
-          <p-tabpanel value="lots">
-            @if (tab() === 'lots') {
-              <app-delivery-lot-panel [context]="ctx" (changed)="refreshSummary()" />
-            }
-          </p-tabpanel>
-          <p-tabpanel value="supplementary">
-            @if (tab() === 'supplementary') {
-              <app-supplementary-panel [context]="ctx" [summary]="summary()" />
-            }
-          </p-tabpanel>
-          <p-tabpanel value="contributions">
-            @if (tab() === 'contributions') {
-              <app-contribution-panel [context]="ctx" />
-            }
-          </p-tabpanel>
-          <p-tabpanel value="attachments">
-            @if (tab() === 'attachments') {
-              <app-attachment-panel [context]="ctx" />
-            }
-          </p-tabpanel>
-          <p-tabpanel value="history">
-            @if (tab() === 'history') {
-              <app-amendment-history-panel [context]="ctx" />
-            }
-          </p-tabpanel>
-        </p-tabpanels>
-      </p-tabs>
+          @case ('supply') {
+            <app-supply-request-panel [context]="ctx" />
+          }
+          @case ('commitments') {
+            <app-allocation-panel
+              [context]="ctx"
+              section="commitments"
+              (changed)="refreshSummary()"
+            />
+          }
+          @case ('allocation') {
+            <app-allocation-panel [context]="ctx" section="plan" (changed)="refreshSummary()" />
+          }
+          @case ('lots') {
+            <app-delivery-lot-panel [context]="ctx" (changed)="refreshSummary()" />
+          }
+          @case ('inspection') {
+            <app-delivery-lot-panel [context]="ctx" [queue]="true" (changed)="refreshSummary()" />
+          }
+          @case ('supplementary') {
+            <app-supplementary-panel [context]="ctx" [summary]="summary()" />
+          }
+          @case ('contributions') {
+            <app-contribution-panel [context]="ctx" />
+          }
+          @case ('attachments') {
+            <app-attachment-panel [context]="ctx" />
+          }
+          @case ('history') {
+            <app-amendment-history-panel [context]="ctx" />
+          }
+        }
+      </div>
     </section>
   } @else if (loading()) {
     <p class="text-sm text-muted-color">{{ 'Loading…' | translate }}</p>
