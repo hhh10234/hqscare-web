@@ -95,6 +95,8 @@ export class CloseContractDialog {
   protected readonly error = signal<FeatureError | null>(null);
   protected readonly size = formatFileSize;
   protected readonly closeShort = computed(() => this.mode() === 'closeShort');
+  /** Whether a lot still awaits inspection; closing short is then rejected by the server. */
+  protected readonly hasPending = computed(() => this.lines().some((line) => line.pending > 0));
   protected readonly reason = new FormControl('', {
     nonNullable: true,
     validators: [notBlank, Validators.maxLength(CLOSURE_REASON_MAX_LENGTH)],
@@ -185,7 +187,11 @@ export class CloseContractDialog {
     this.quantities.markAllAsTouched();
     this.handoverDate.markAsTouched();
     if (this.reason.invalid) return;
-    if (this.closeShort() && (this.quantities.invalid || this.handoverDate.invalid)) return;
+    if (
+      this.closeShort() &&
+      (this.hasPending() || this.quantities.invalid || this.handoverDate.invalid)
+    )
+      return;
     this.saving.set(true);
     this.error.set(null);
     try {

@@ -20,6 +20,7 @@ class CloseContractDialogHarness extends CloseContractDialog {
     error: this.error,
     upload: this.upload.bind(this),
     submit: this.submit.bind(this),
+    hasPending: this.hasPending,
   };
 }
 
@@ -93,12 +94,15 @@ describe('CloseContractDialog', () => {
    * @param mode - Close short or cancel.
    * @returns {CloseContractDialogHarness['testing']} Exposed protected members.
    */
-  function open(mode: CloseContractMode): CloseContractDialogHarness['testing'] {
+  function open(
+    mode: CloseContractMode,
+    rows: CompletionLine[] = lines,
+  ): CloseContractDialogHarness['testing'] {
     const fixture = TestBed.createComponent(CloseContractDialogHarness);
     fixture.componentRef.setInput('mode', mode);
     fixture.componentRef.setInput('contractId', contractId);
     fixture.componentRef.setInput('rowVersion', 'AAAAAAAAB9E=');
-    fixture.componentRef.setInput('lines', lines);
+    fixture.componentRef.setInput('lines', rows);
     fixture.componentInstance.closed.subscribe((detail) => closed.push(detail));
     fixture.detectChanges();
     fixture.componentInstance.visible.set(true);
@@ -129,6 +133,17 @@ describe('CloseContractDialog', () => {
     dialog.quantity(firstId).setValue('61');
     await dialog.submit();
     expect(dialog.quantity(firstId).hasError('exceedsAccepted')).toBe(true);
+    expect(service.closeShortContract).not.toHaveBeenCalled();
+  });
+
+  it('warns up front and does not send while a lot is still awaiting inspection', async () => {
+    const dialog = open(
+      'closeShort',
+      lines.map((line) => (line.contractItemId === firstId ? { ...line, pending: 20 } : line)),
+    );
+    expect(dialog.hasPending()).toBe(true);
+    dialog.reason.setValue('Buyer reduced the agreement');
+    await dialog.submit();
     expect(service.closeShortContract).not.toHaveBeenCalled();
   });
 
