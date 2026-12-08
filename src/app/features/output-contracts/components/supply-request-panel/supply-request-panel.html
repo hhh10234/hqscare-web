@@ -161,7 +161,7 @@
   (visibleChange)="closeEditor($event)"
   [modal]="true"
   [closable]="!saving()"
-  [closeOnEscape]="!saving()"
+  [closeOnEscape]="false"
   styleClass="w-full max-w-4xl mx-4"
 >
   <form [formGroup]="form" (ngSubmit)="save()" class="flex flex-col gap-4" novalidate>
@@ -375,7 +375,7 @@
   (visibleChange)="!$event && !saving() ? changing.set(null) : null"
   [modal]="true"
   [closable]="!saving()"
-  [closeOnEscape]="!saving()"
+  [closeOnEscape]="false"
   styleClass="w-full max-w-4xl mx-4"
 >
   @if (changing(); as target) {
@@ -436,11 +436,28 @@
                   [inputId]="'sc-resp-' + i"
                   formControlName="responseDeadline"
                   dateFormat="dd/mm/yy"
-                  [minDate]="today"
+                  [minDate]="changeBounds()[i]?.min ?? today"
+                  [maxDate]="changeBounds()[i]?.max ?? null"
                   [showIcon]="true"
                   appendTo="body"
                   class="w-full"
                 />
+                @if (
+                  row.controls.responseDeadline.touched && row.controls.responseDeadline.invalid
+                ) {
+                  <p-message severity="error" variant="simple" size="small"
+                    ><span
+                      [textContent]="
+                        'Choose a date from {{from}} to the delivery deadline {{to}}.'
+                          | translate
+                            : {
+                                from: (changeBounds()[i]?.min | date: 'dd/MM/yyyy'),
+                                to: (item.deliveryDeadline | date: 'dd/MM/yyyy'),
+                              }
+                      "
+                    ></span
+                  ></p-message>
+                }
               </div>
               <div class="flex flex-col gap-2 md:col-span-2 lg:col-span-4">
                 <label [for]="'sc-criteria-' + i">{{ 'Quality criteria' | translate }}</label>
