@@ -2,24 +2,30 @@
   <div class="flex flex-wrap items-end justify-between gap-3">
     <p class="m-0 max-w-2xl text-sm text-muted-color">
       {{
-        'Lots delivered by member orchards wait here for quality inspection. Only accepted quantity counts toward the contract.'
-          | translate
+        (queue()
+          ? 'Lots delivered by member orchards wait here for quality inspection. Only accepted quantity counts toward the contract.'
+          : 'Every delivery lot of the contract with its inspection result. Lots awaiting inspection are handled in the Inspection tab.'
+        ) | translate
       }}
     </p>
     <div class="flex items-end gap-2">
-      <div class="flex flex-col gap-1">
-        <label for="lot-status" class="text-xs text-muted-color">{{ 'Status' | translate }}</label>
-        <p-select
-          inputId="lot-status"
-          [options]="statusOptions()"
-          optionLabel="label"
-          optionValue="value"
-          [ngModel]="status()"
-          (ngModelChange)="status.set($event)"
-          class="min-w-48"
-        >
-        </p-select>
-      </div>
+      @if (!queue()) {
+        <div class="flex flex-col gap-1">
+          <label for="lot-status" class="text-xs text-muted-color">{{
+            'Status' | translate
+          }}</label>
+          <p-select
+            inputId="lot-status"
+            [options]="statusOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [ngModel]="status()"
+            (ngModelChange)="status.set($event)"
+            class="min-w-48"
+          >
+          </p-select>
+        </div>
+      }
       <p-button
         icon="pi pi-refresh"
         severity="secondary"
@@ -194,7 +200,14 @@
         } @empty {
           <tr>
             <td colspan="8" class="px-4 py-8 text-center text-muted-color">
-              {{ (loading() ? 'Loading…' : 'No delivery lots for this contract yet.') | translate }}
+              {{
+                (loading()
+                  ? 'Loading…'
+                  : queue()
+                    ? 'No lot is awaiting inspection.'
+                    : 'No delivery lots for this contract yet.'
+                ) | translate
+              }}
             </td>
           </tr>
         }

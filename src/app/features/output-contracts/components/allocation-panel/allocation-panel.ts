@@ -56,6 +56,9 @@ export interface AllocationRow {
   readonly control: FormControl<string>;
 }
 
+/** Part of the allocation workspace shown by the panel. */
+export type AllocationSection = 'commitments' | 'plan';
+
 @Component({
   selector: 'app-allocation-panel',
   imports: [
@@ -81,6 +84,8 @@ export class AllocationPanel {
   private readonly destroy = inject(DestroyRef);
   private sequence = 0;
   readonly context = input.required<ContractContext>();
+  /** Which part of the workspace this panel shows: commitments received, or the allocation plan. */
+  readonly section = input<AllocationSection>('plan');
   /** Emits after an allocation plan has been applied. */
   readonly changed = output<void>();
   protected readonly summary = signal<ContractCommitmentItemSummaryDto[]>([]);
