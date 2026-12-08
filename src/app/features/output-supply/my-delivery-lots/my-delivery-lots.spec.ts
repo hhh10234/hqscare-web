@@ -17,6 +17,7 @@ class MyDeliveryLotsHarness extends MyDeliveryLots {
     open: this.create.bind(this),
     save: this.save.bind(this),
     harvests: this.harvests,
+    harvestOptions: this.harvestOptions,
     detail: this.detail,
     noOrchard: this.noOrchard,
     error: this.error,
@@ -81,6 +82,15 @@ describe('MyDeliveryLots PHI delivery', () => {
     TestBed.configureTestingModule({
       providers: [{ provide: OutputSupplyService, useValue: service }, provideTranslateService()],
     });
+  });
+
+  it('shows harvest dates as day/month/year in the harvest selector', async () => {
+    service.harvests.mockResolvedValue([]);
+    const fixture = TestBed.createComponent(MyDeliveryLotsHarness);
+    await fixture.whenStable();
+    const page = fixture.componentInstance.testing;
+    page.harvests.set([record]);
+    expect(page.harvestOptions()).toEqual([{ id: record.id, label: '25/11/2026 · 10 kg' }]);
   });
 
   it('requires permission from a harvest in the selected zone before submitting its identifier', async () => {

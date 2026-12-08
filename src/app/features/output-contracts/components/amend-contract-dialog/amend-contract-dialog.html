@@ -4,7 +4,7 @@
   (visibleChange)="close($event)"
   [modal]="true"
   [closable]="!saving() && !uploading()"
-  [closeOnEscape]="!saving() && !uploading()"
+  [closeOnEscape]="false"
   styleClass="w-full max-w-5xl mx-4"
 >
   <form [formGroup]="form" (ngSubmit)="save()" class="flex flex-col gap-5" novalidate>
