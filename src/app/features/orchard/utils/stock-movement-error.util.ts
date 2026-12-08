@@ -22,6 +22,15 @@ export const STOCK_MOVEMENT_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   'InventoryItem.PackagePrice.Required': 'Package price is required.',
   'InventoryItem.PackagePrice.OutOfRange':
     'Package price must be greater than 0 with at most 4 decimal places.',
+  'InventoryItem.PackageUnitId.Required': 'Choose a package unit.',
+  'InventoryItem.PackageUnitId.InvalidValue': 'The selected package unit is invalid.',
+  'InventoryItem.QuantityPerPackage.Required': 'Stock units per package is required.',
+  'InventoryItem.QuantityPerPackage.OutOfRange':
+    'Stock units per package must be greater than 0 with at most 4 decimal places.',
+  'InventoryItem.InvalidPackageSize':
+    'When the package unit is the stock unit, stock units per package must be 1.',
+  'InventoryItem.PackageUnitInactive': 'The package unit was just retired. Choose another unit.',
+  'Unit.NotFound': 'The selected unit no longer exists. Choose another unit.',
   'InventoryItem.PurchasedAt.Required': 'Purchase time is required.',
   'InventoryItem.PurchasedAt.OutOfRange': 'Purchase time cannot be in the future.',
   'InventoryItem.Quantity.Required': 'Quantity is required.',
@@ -78,6 +87,11 @@ const FIELD_BY_CODE: Readonly<Record<string, StockMovementField>> = {
   'InventoryItem.PackageQuantity.OutOfRange': 'packageQuantity',
   'InventoryItem.PackagePrice.Required': 'packagePrice',
   'InventoryItem.PackagePrice.OutOfRange': 'packagePrice',
+  'InventoryItem.PackageUnitId.Required': 'packageUnitId',
+  'InventoryItem.PackageUnitId.InvalidValue': 'packageUnitId',
+  'InventoryItem.QuantityPerPackage.Required': 'quantityPerPackage',
+  'InventoryItem.QuantityPerPackage.OutOfRange': 'quantityPerPackage',
+  'InventoryItem.InvalidPackageSize': 'quantityPerPackage',
   'InventoryItem.PurchasedAt.Required': 'purchasedAt',
   'InventoryItem.PurchasedAt.OutOfRange': 'purchasedAt',
   'InventoryItem.Quantity.Required': 'quantity',
@@ -130,6 +144,8 @@ function isStockMovementField(field: string | undefined): field is StockMovement
     field === 'receivedAt' ||
     field === 'packageQuantity' ||
     field === 'packagePrice' ||
+    field === 'packageUnitId' ||
+    field === 'quantityPerPackage' ||
     field === 'purchasedAt' ||
     field === 'quantity' ||
     field === 'amount' ||
@@ -212,6 +228,9 @@ function parseHttp(status: number, errorCode?: string, traceId?: string): Parsed
     kind = 'conflict';
   } else if (errorCode === 'MemberOrchard.NotFound') {
     kind = 'orchardNotFound';
+  } else if (errorCode === 'InventoryItem.PackageUnitInactive' || errorCode === 'Unit.NotFound') {
+    // A retired or deleted receipt package unit keeps the dialog open; a 404 here is not a missing item.
+    kind = 'packageUnit';
   } else if (errorCode === 'InventoryItem.NotFound' || status === 404) {
     kind = 'notFound';
   } else if (status === 403) {
@@ -220,6 +239,16 @@ function parseHttp(status: number, errorCode?: string, traceId?: string): Parsed
     kind = 'network';
   }
   const key = messageFor(errorCode);
+  if (kind === 'packageUnit') {
+    return {
+      kind,
+      status,
+      errorCode,
+      traceId,
+      fieldErrors: key ? { packageUnitId: [key] } : {},
+      formErrors: [],
+    };
+  }
   return {
     kind,
     status,

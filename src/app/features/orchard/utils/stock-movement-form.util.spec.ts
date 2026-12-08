@@ -28,6 +28,7 @@ import {
   maxTransferQuantity,
   previewStockAdjustment,
   previewToolStatusChange,
+  receiptPackageSizeError,
   toMaterialReceiptRequest,
   toStockAdjustmentRequest,
   toToolPurchaseRequest,
@@ -40,6 +41,8 @@ describe('stock movement form mapping', () => {
     receivedAt: new Date(Date.UTC(2026, 10, 9, 14, 30)),
     packageQuantity: 10,
     packagePrice: 50_000,
+    packageUnitId: null,
+    quantityPerPackage: null,
     note: 'Initial receipt',
   };
 
@@ -146,7 +149,51 @@ describe('stock movement form mapping', () => {
     expect(estimateReceipt(2, 50_000, 25)).toEqual({
       stockQuantity: 50,
       totalCost: 100_000,
+      stockUnitCost: 2_000,
     });
+  });
+
+  it('estimateReceipt uses the receipt package size for quantity and cost per stock unit', () => {
+    expect(estimateReceipt(4, 500_000, 25)).toEqual({
+      stockQuantity: 100,
+      totalCost: 2_000_000,
+      stockUnitCost: 20_000,
+    });
+  });
+
+  it('toMaterialReceiptRequest omits the package size when the item default is used', () => {
+    const request = toMaterialReceiptRequest(receiptForm, 'v');
+    expect('packageUnitId' in request).toBe(false);
+    expect('quantityPerPackage' in request).toBe(false);
+  });
+
+  it('toMaterialReceiptRequest sends the package unit and size together', () => {
+    const request = toMaterialReceiptRequest(
+      { ...receiptForm, packageUnitId: 'unit-bag', quantityPerPackage: 25 },
+      'v',
+    );
+    expect(request).toMatchObject({
+      packageUnitId: 'unit-bag',
+      quantityPerPackage: 25,
+    });
+  });
+
+  it('toMaterialReceiptRequest sends neither field when only one is set', () => {
+    const onlyUnit = toMaterialReceiptRequest({ ...receiptForm, packageUnitId: 'unit-bag' }, 'v');
+    expect('packageUnitId' in onlyUnit).toBe(false);
+    expect('quantityPerPackage' in onlyUnit).toBe(false);
+
+    const onlySize = toMaterialReceiptRequest({ ...receiptForm, quantityPerPackage: 25 }, 'v');
+    expect('packageUnitId' in onlySize).toBe(false);
+    expect('quantityPerPackage' in onlySize).toBe(false);
+  });
+
+  it('receiptPackageSizeError flags a size other than 1 only for the stock unit', () => {
+    expect(receiptPackageSizeError('kg', 'kg', 2)).toBe(true);
+    expect(receiptPackageSizeError('kg', 'kg', 1)).toBe(false);
+    expect(receiptPackageSizeError('kg', 'kg', null)).toBe(false);
+    expect(receiptPackageSizeError('bag', 'kg', 2)).toBe(false);
+    expect(receiptPackageSizeError(null, 'kg', 2)).toBe(false);
   });
 
   it('estimateToolUnitPrice returns null for quantity 0', () => {
@@ -339,6 +386,7 @@ function makeItem(overrides: Partial<InventoryItemDto> = {}): InventoryItemDto {
     stockUnitId: 'unit-1',
     stockUnitName: 'Piece',
     conversionFactor: 1,
+    conversionFactorLocked: false,
     onHandQuantity: 10,
     availableQuantity: 5,
     reservedQuantity: 2,
@@ -349,6 +397,8 @@ function makeItem(overrides: Partial<InventoryItemDto> = {}): InventoryItemDto {
     inputProductId: null,
     inputProductName: null,
     purchasePackage: null,
+    purchasePackageUnitId: null,
+    purchasePackageUnitName: null,
     rowVersion: 'token-123',
     ...overrides,
   };

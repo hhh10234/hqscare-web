@@ -35,8 +35,16 @@ class MockLoginComponent {}
 class MockForbiddenComponent {}
 
 describe('MONITORING_ROUTES', () => {
-  it('should define exactly 5 routes for monitoring and notifications', () => {
-    expect(MONITORING_ROUTES).toHaveLength(5);
+  it('includes both VietGAP report routes with the cooperative guard', () => {
+    expect(MONITORING_ROUTES).toHaveLength(7);
+    for (const reportRoute of [
+      ROUTES_REGISTRY.cooperativeProtocolCompliance,
+      ROUTES_REGISTRY.orchardProtocolCompliance,
+    ]) {
+      const route = MONITORING_ROUTES.find((item) => item.path === reportRoute.path);
+      expect(route?.canActivate).toContain(authGuard);
+      expect(route?.data?.['roles']).toEqual(['CooperativeRepresentative']);
+    }
   });
 
   it('should configure monitoring/owner with authGuard and OrchardOwner role requirement', async () => {
@@ -119,6 +127,17 @@ describe('MONITORING_ROUTES', () => {
     let mockSessionState: ReturnType<typeof signal<SessionState>>;
     let mockSessionEpoch: ReturnType<typeof signal<number>>;
     let mockCurrentRole: ReturnType<typeof signal<string | null>>;
+
+    it('denies direct access to a cooperative report and drill-down from the owner portal', async () => {
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl('/reports/protocol-compliance', MockForbiddenComponent);
+      expect(TestBed.inject(Router).url).toBe('/403');
+      await harness.navigateByUrl(
+        '/reports/protocol-compliance/orchards/11111111-1111-4111-8111-111111111111',
+        MockForbiddenComponent,
+      );
+      expect(TestBed.inject(Router).url).toBe('/403');
+    });
 
     beforeEach(() => {
       mockSessionState = signal<SessionState>('authenticated');

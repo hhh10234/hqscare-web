@@ -278,6 +278,133 @@ function convertTreeToMenuItems(
 }
 
 /**
+ * Cooperative representative group descriptors applied to `ROUTES_REGISTRY` top-level items.
+ */
+export const COOPERATIVE_NAV_GROUPS = [
+  {
+    id: 'vietgapGovernance',
+    titleKey: 'VietGAP Governance',
+    icon: 'pi pi-verified',
+    childIds: [
+      'cooperativeVarietyLifecycles',
+      'cooperativeProtocolExceptions',
+      'cooperativeProtocolCompliance',
+    ],
+  },
+  {
+    id: 'memberManagement',
+    titleKey: 'Member Management',
+    icon: 'pi pi-users',
+    childIds: ['orchards', 'orchardOwners'],
+  },
+  {
+    id: 'supplyAndOutput',
+    titleKey: 'Supply & Output Coordination',
+    icon: 'pi pi-truck',
+    childIds: ['inputCampaigns', 'outputContracts'],
+  },
+  {
+    id: 'catalogManagement',
+    titleKey: 'Shared Catalogs',
+    icon: 'pi pi-list',
+    childIds: ['fruitTypes', 'varieties', 'units', 'inputProducts'],
+  },
+] as const;
+
+/**
+ * Lookup mapping cooperative child route IDs to their parent navigation group ID.
+ */
+export const COOPERATIVE_CHILD_GROUP_MAP: ReadonlyMap<string, string> = new Map(
+  COOPERATIVE_NAV_GROUPS.flatMap((group) => group.childIds.map((childId) => [childId, group.id])),
+);
+
+/**
+ * Organizes flat `ROUTES_REGISTRY` items into domain groups for `CooperativeRepresentative`.
+ *
+ * @param {AppNavMenuItem[]} items - Flat converted menu items from `ROUTES_REGISTRY`.
+ * @param {Record<string, string> | ((key: string) => string)} navLabels - Label dictionary or translator.
+ * @param {ReadonlySet<string> | undefined} expandedItemIds - Expanded group IDs from sidebar UI state.
+ * @param {((itemId: string) => void) | undefined} onToggleExpand - Callback when group expansion is toggled.
+ * @returns {AppNavMenuItem[]} Grouped cooperative menu items.
+ */
+function buildCooperativeGroupedMenuItems(
+  items: AppNavMenuItem[],
+  navLabels: Record<string, string> | ((key: string) => string),
+  expandedItemIds?: ReadonlySet<string>,
+  onToggleExpand?: (itemId: string) => void,
+): AppNavMenuItem[] {
+  const resolveLabel = (key: string): string =>
+    typeof navLabels === 'function' ? navLabels(key) : (navLabels[key] ?? key);
+
+  const byId = new Map<string, AppNavMenuItem>();
+  for (const item of items) {
+    if (item.id) {
+      byId.set(item.id, item);
+    }
+  }
+
+  const ordered: AppNavMenuItem[] = [];
+  const pushDirect = (id: string): void => {
+    const item = byId.get(id);
+    if (item) {
+      ordered.push(item);
+    }
+  };
+
+  pushDirect('home');
+  pushDirect('monitoringCooperative');
+
+  for (const group of COOPERATIVE_NAV_GROUPS) {
+    const children: AppNavMenuItem[] = [];
+    for (const childId of group.childIds) {
+      const child = byId.get(childId);
+      if (child) {
+        children.push({ ...child, isChild: true });
+      }
+    }
+    if (children.length === 0) {
+      continue;
+    }
+    const isAncestorActive = children.some(
+      (child) => child.isCurrentRoute || child.isAncestorActive,
+    );
+    const expanded =
+      expandedItemIds !== undefined ? expandedItemIds.has(group.id) : isAncestorActive;
+    ordered.push({
+      id: group.id,
+      label: resolveLabel(group.titleKey),
+      icon: group.icon,
+      isCurrentRoute: false,
+      isAncestorActive,
+      expanded,
+      isChild: false,
+      styleClass: `app-nav-item${isAncestorActive ? ' ancestor-active' : ''}`,
+      items: children,
+      command: () => onToggleExpand?.(group.id),
+    });
+  }
+
+  pushDirect('profile');
+  pushDirect('notifications');
+
+  // Append any remaining non-grouped items safely without dropping custom links.
+  const placedIds = new Set<string>([
+    'home',
+    'monitoringCooperative',
+    'profile',
+    'notifications',
+    ...COOPERATIVE_CHILD_GROUP_MAP.keys(),
+  ]);
+  for (const item of items) {
+    if (!item.id || !placedIds.has(item.id)) {
+      ordered.push(item);
+    }
+  }
+
+  return ordered;
+}
+
+/**
  * Static descriptors for the OrchardOwner contextual navigation group.
  */
 export const ORCHARD_CHILD_DESCRIPTORS = [
@@ -389,7 +516,7 @@ export function buildMenuItems(
   const tree = buildNavTree(registry, isAuthenticated, orchardOptions?.userRole ?? null);
   const analysis = analyzeActiveRouteFromTree(tree, isRouteActive);
 
-  const items = convertTreeToMenuItems(
+  const rawItems = convertTreeToMenuItems(
     tree,
     navLabels,
     analysis.activeId,
@@ -398,6 +525,13 @@ export function buildMenuItems(
     onItemSelect,
     onToggleExpand,
   );
+
+  const items =
+    isAuthenticated &&
+    orchardOptions?.userRole === 'CooperativeRepresentative' &&
+    registry === ROUTES_REGISTRY
+      ? buildCooperativeGroupedMenuItems(rawItems, navLabels, expandedItemIds, onToggleExpand)
+      : rawItems;
 
   if (isAuthenticated && orchardOptions?.userRole === 'OrchardOwner') {
     const orchardGroup = buildContextualOrchardMenuItems({

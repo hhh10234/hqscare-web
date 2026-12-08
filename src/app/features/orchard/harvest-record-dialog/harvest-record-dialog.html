@@ -11,6 +11,13 @@
       : (headerKey | translate: { season: service.selectedSeason()?.seasonName ?? '' })
   "
 >
+  @if (record(); as harvest) {
+    <app-phi-assessment
+      [assessment]="harvest.phiAssessment"
+      [legacyWarning]="harvest.hasPhiWarning === true"
+      [legacyDetails]="harvest.phiWarningDetails"
+    />
+  }
   <div class="flex flex-col gap-4 py-2">
     <!-- 1. Banner for error summary -->
     <div

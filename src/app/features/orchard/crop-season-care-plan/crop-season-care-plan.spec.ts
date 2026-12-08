@@ -1,9 +1,11 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { Component, signal, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { CropSeasonDetailDto } from '@api/models/crop-season-detail-dto';
 import { SeasonalCarePlanDetailDto } from '@api/models/seasonal-care-plan-detail-dto';
 import { AuthService } from '@core/auth/auth.service';
+import { ProfileService } from '@core/profile/profile.service';
 import { provideTranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { CropSeasonOrchardState } from '../models/crop-season.model';
@@ -14,6 +16,7 @@ const SEASON_ID = '11111111-1111-4111-8111-111111111111';
 const STAGE_ID = '22222222-2222-4222-8222-222222222222';
 const RECURRING_ACTION_ID = '33333333-3333-4333-8333-333333333333';
 const ONE_TIME_ACTION_ID = '44444444-4444-4444-8444-444444444444';
+const PENDING_TASK_ID = '77777777-7777-4777-8777-777777777777';
 
 /**
  * Builds a test fixture for `CropSeasonDetailDto`.
@@ -143,10 +146,15 @@ describe('CropSeasonCarePlan', () => {
     await TestBed.configureTestingModule({
       imports: [TestHostComponent],
       providers: [
+        provideRouter([]),
         provideTranslateService(),
         {
           provide: DATE_PIPE_DEFAULT_OPTIONS,
           useValue: { timezone: '+0700', dateFormat: 'dd/MM/yyyy HH:mm' },
+        },
+        {
+          provide: ProfileService,
+          useValue: { profile: signal({ id: 'owner-fixture', fullName: 'Vườn An' }) },
         },
         {
           provide: AuthService,
@@ -183,6 +191,35 @@ describe('CropSeasonCarePlan', () => {
   function getCarePlanComponent(): CropSeasonCarePlan {
     return fixture.componentInstance.carePlanChild();
   }
+
+  it('links directly to the pending task returned for the milestone', async () => {
+    getSeasonalCarePlanSpy.mockResolvedValueOnce({
+      ok: true,
+      value: buildCarePlanFixture({
+        expectedCares: [
+          {
+            actionName: 'Drip Irrigation',
+            assignedOwnerUserId: 'owner-fixture',
+            expectedDate: '2026-12-08',
+            pendingCareTaskId: PENDING_TASK_ID,
+          },
+          { actionName: 'Manual inspection', expectedDate: '2026-12-09' },
+        ],
+      }),
+    });
+    getCarePlanAdjustmentsSpy.mockResolvedValueOnce({ ok: true, value: { items: [] } });
+
+    fixture = TestBed.createComponent(TestHostComponent);
+    await fixture.whenStable();
+
+    const host: HTMLElement = fixture.nativeElement;
+    const pendingLinks = host.querySelectorAll(`a[href^="/orchard/care-tasks/"]`);
+    expect(pendingLinks).toHaveLength(1);
+    expect(pendingLinks[0]?.getAttribute('href')).toBe(`/orchard/care-tasks/${PENDING_TASK_ID}`);
+    expect(pendingLinks[0]?.closest('li')?.textContent).toContain('Awaiting scheduling');
+    expect(pendingLinks[0]?.closest('li')?.textContent).toContain('Vườn An');
+    expect(pendingLinks[0]?.closest('li')?.textContent).not.toContain('owner-fixture');
+  });
 
   it('renders care plan overview, overdue badge, and preserves earlier adjustments when loading next cursor page', async () => {
     getSeasonalCarePlanSpy.mockResolvedValueOnce({ ok: true, value: buildCarePlanFixture() });
@@ -293,6 +330,43 @@ describe('CropSeasonCarePlan', () => {
     await fixture.whenStable();
     expect(comp['carePlanState']()).toBe('noCarePlan');
     expect(fixture.nativeElement.textContent).toContain('No seasonal care plan has been applied');
+  });
+
+  it('refreshes review history while keeping the original care plan when HTX approval is pending', async () => {
+    const plan = buildCarePlanFixture();
+    const expectedCare = (plan.expectedCares ?? []).find(
+      (item) => item.careActionId === RECURRING_ACTION_ID,
+    );
+    if (!expectedCare) throw new Error('Recurring care fixture is missing');
+    getSeasonalCarePlanSpy.mockResolvedValue({ ok: true, value: plan });
+    getCarePlanAdjustmentsSpy.mockResolvedValue({
+      ok: true,
+      value: { items: [], hasMore: false, nextCursor: null },
+    });
+    adjustCarePlanSpy.mockResolvedValue({
+      ok: true,
+      value: {
+        adjustmentId: 'adj-new',
+        approvalStatus: 'PendingExceptionReview',
+        deviationClassification: 'MajorExceptionRequired',
+      },
+    });
+    fixture = TestBed.createComponent(TestHostComponent);
+    await fixture.whenStable();
+
+    const component = getCarePlanComponent();
+    component['openAdjustDialog'](expectedCare);
+    component['adjustForm'].controls.effectiveDate.setValue(new Date(2026, 10, 20));
+    component['adjustForm'].controls.newCycleIntervalDays.setValue(8);
+    component['adjustForm'].controls.adjustedRule.setValue('Irrigate every 8 days');
+    component['adjustForm'].controls.reason.setValue('Cooler weather');
+    await component['submitAdjustment']();
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.updatedCount).toBe(0);
+    expect(getSeasonalCarePlanSpy).toHaveBeenCalledTimes(1);
+    expect(getCarePlanAdjustmentsSpy).toHaveBeenCalledTimes(2);
+    expect(messageAddSpy).toHaveBeenCalledWith(expect.objectContaining({ severity: 'info' }));
   });
 
   it('enforces 3 adjustment modes, rejects out-of-season effectiveDate, and sends strictly mutually exclusive fields', async () => {

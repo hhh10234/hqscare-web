@@ -46,6 +46,7 @@ export const CARE_TASK_TYPE_SEVERITY: Readonly<Record<CareTaskType, 'info' | 'wa
 
 /** English translation keys for care task execution statuses. */
 export const CARE_TASK_STATUS_LABELS: Readonly<Record<CareTaskStatus, string>> = {
+  PendingScheduling: 'Awaiting scheduling',
   Scheduled: 'Scheduled',
   InProgress: 'In progress',
   Completed: 'Awaiting verification',
@@ -57,6 +58,7 @@ export const CARE_TASK_STATUS_LABELS: Readonly<Record<CareTaskStatus, string>> =
 export const CARE_TASK_STATUS_SEVERITY: Readonly<
   Record<CareTaskStatus, 'success' | 'warn' | 'secondary'>
 > = {
+  PendingScheduling: 'warn',
   Scheduled: 'secondary',
   InProgress: 'secondary',
   Completed: 'warn',

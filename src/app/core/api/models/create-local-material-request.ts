@@ -4,6 +4,6 @@
 export interface CreateLocalMaterialRequest {
   conversionFactor?: (number | null);
   itemName: string;
-  purchasePackage?: (string | null);
+  purchasePackageUnitId?: (string | null);
   stockUnitId: string;
 }

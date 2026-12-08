@@ -55,27 +55,46 @@ describe('menu-builder', () => {
       { userRole: 'CooperativeRepresentative' },
     );
 
-    // Cooperative representatives see shared pages and member orchards.
-    expect(items.map((item) => item.routerLink).filter(Boolean)).toEqual([
+    // Cooperative representatives see top-level primary items and domain groups cleanly ordered.
+    const flatLinks = items
+      .flatMap((item) => (item.items ? item.items : [item]))
+      .map((item) => item.routerLink)
+      .filter(Boolean);
+    expect(items.map((item) => item.id)).toEqual([
+      'home',
+      'monitoringCooperative',
+      'vietgapGovernance',
+      'memberManagement',
+      'supplyAndOutput',
+      'catalogManagement',
+      'profile',
+      'notifications',
+      'logout',
+    ]);
+    expect(flatLinks).toEqual([
       '/home',
+      '/monitoring/cooperative',
+      '/variety-lifecycles',
+      '/variety-lifecycles/exceptions',
+      '/reports/protocol-compliance',
       '/member-orchards',
       '/orchard-owners',
-      '/profile',
+      '/input-campaigns',
+      '/output-contracts',
       '/catalogs/fruit-types',
       '/catalogs/varieties',
       '/catalogs/units',
       '/input-products',
-      '/input-campaigns',
-      '/output-contracts',
-      '/monitoring/cooperative',
+      '/profile',
       '/notifications',
     ]);
-    expect(items).toHaveLength(13);
+    expect(items).toHaveLength(9);
 
     const homeItem = items.find((i) => i.routerLink === '/home');
     expect(homeItem).toBeDefined();
 
-    const inputProductsItem = items.find((i) => i.routerLink === '/input-products');
+    const catalogGroup = items.find((i) => i.id === 'catalogManagement');
+    const inputProductsItem = catalogGroup?.items?.find((i) => i.routerLink === '/input-products');
     expect(inputProductsItem).toBeDefined();
 
     const loginItem = items.find((i) => i.routerLink === '/auth/login');
@@ -110,28 +129,48 @@ describe('menu-builder', () => {
       undefined,
       { userRole },
     );
-    const links = items.map((item) => item.routerLink).filter(Boolean);
+    const links = items
+      .flatMap((item) => (item.items && item.id !== 'orchardManagement' ? item.items : [item]))
+      .map((item) => item.routerLink)
+      .filter(Boolean);
     const shared = userRole === 'OrchardOwner' || userRole === 'CooperativeRepresentative';
-    expect(links).toEqual([
-      '/home',
-      ...(memberOrchards ? ['/member-orchards', '/orchard-owners'] : []),
-      ...(shared
-        ? [
-            '/profile',
-            '/catalogs/fruit-types',
-            '/catalogs/varieties',
-            '/catalogs/units',
-            '/input-products',
-            '/input-campaigns',
-          ]
-        : []),
-      ...(memberOrchards ? ['/output-contracts'] : []),
-      ...(userRole === 'OrchardOwner'
-        ? ['/supply-requests', '/my-delivery-lots', '/my-supply-contributions']
-        : []),
-      ...(userRole === 'CooperativeRepresentative' ? ['/monitoring/cooperative'] : []),
-      ...(shared ? ['/notifications'] : []),
-    ]);
+    if (userRole === 'CooperativeRepresentative') {
+      expect(links).toEqual([
+        '/home',
+        '/monitoring/cooperative',
+        '/variety-lifecycles',
+        '/variety-lifecycles/exceptions',
+        '/reports/protocol-compliance',
+        '/member-orchards',
+        '/orchard-owners',
+        '/input-campaigns',
+        '/output-contracts',
+        '/catalogs/fruit-types',
+        '/catalogs/varieties',
+        '/catalogs/units',
+        '/input-products',
+        '/profile',
+        '/notifications',
+      ]);
+    } else {
+      expect(links).toEqual([
+        '/home',
+        ...(shared
+          ? [
+              '/profile',
+              '/catalogs/fruit-types',
+              '/catalogs/varieties',
+              '/catalogs/units',
+              '/input-products',
+              '/input-campaigns',
+            ]
+          : []),
+        ...(userRole === 'OrchardOwner'
+          ? ['/supply-requests', '/my-delivery-lots', '/my-supply-contributions']
+          : []),
+        ...(shared ? ['/notifications'] : []),
+      ]);
+    }
     expect(items.some((item) => item.id === 'orchardManagement')).toBe(ownerGroup);
     const analysis = analyzeActiveRoute(
       ROUTES_REGISTRY,

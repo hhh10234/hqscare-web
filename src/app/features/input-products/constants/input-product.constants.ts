@@ -15,3 +15,9 @@ export const INPUT_PRODUCT_DEFAULT_FILTER: InputProductFilter = {
   category: '',
   status: null,
 };
+
+export const VIETGAP_PRODUCT_STATUSES = {
+  Permitted: { label: 'Permitted', severity: 'success' },
+  Restricted: { label: 'Restricted use', severity: 'warn' },
+  Prohibited: { label: 'Prohibited', severity: 'danger' },
+} as const;

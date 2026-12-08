@@ -5,6 +5,7 @@ export interface UpdateSupplyRequestItem {
   contractItemId: (string | null);
   deliveryDeadline: (string | null);
   id: (string | null);
+  memberPurchasePrice?: (number | null);
   qualityCriteria: string;
   quantityNeeded: (number | null);
   responseDeadline: (string | null);

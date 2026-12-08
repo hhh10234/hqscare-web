@@ -1,4 +1,32 @@
-import { RouterChildModel } from '../models/router-item.model';
+import { RouterChildModel, RouterItemModel } from '../models/router-item.model';
+
+/**
+ * Defines a cooperative-only protocol page.
+ * @param path - Absolute route segments without the leading slash.
+ * @param title - English translation key for the page title.
+ * @param displayInNav - Whether to expose the page in navigation.
+ * @returns {Required<Pick<RouterItemModel, "path" | "router" | "title" | "displayInNav" | "icon" | "protected" | "role">>} Registry entry with cooperative role enforcement.
+ */
+function cooperativeProtocolRoute(
+  path: string,
+  title: string,
+  displayInNav = false,
+): Required<
+  Pick<
+    RouterItemModel,
+    'path' | 'router' | 'title' | 'displayInNav' | 'icon' | 'protected' | 'role'
+  >
+> {
+  return {
+    path,
+    router: '/' + path,
+    title,
+    displayInNav,
+    icon: 'pi pi-sitemap',
+    protected: true,
+    role: ['CooperativeRepresentative'],
+  };
+}
 
 const INPUT_PRODUCT_CATALOG_ROLES = ['CooperativeRepresentative', 'OrchardOwner'];
 
@@ -303,7 +331,28 @@ export const ROUTES_REGISTRY = {
   orchardHarvests: orchardRoute('harvests', 'Harvests'),
   orchardSeasonResults: orchardRoute('season-results', 'Season Results'),
   orchardVarietyLifecycles: orchardRoute('variety-lifecycles', 'Variety Lifecycles'),
-  orchardVarietyLifecycleCreate: orchardRoute(
+  cooperativeVarietyLifecycles: cooperativeProtocolRoute(
+    'variety-lifecycles',
+    'VietGAP protocols',
+    true,
+  ),
+  cooperativeProtocolExceptions: {
+    ...cooperativeProtocolRoute('variety-lifecycles/exceptions', 'Protocol exceptions', true),
+    icon: 'pi pi-exclamation-circle',
+  },
+  cooperativeProtocolCompliance: {
+    ...cooperativeProtocolRoute('reports/protocol-compliance', 'VietGAP compliance report', true),
+    icon: 'pi pi-verified',
+  },
+  orchardProtocolCompliance: cooperativeProtocolRoute(
+    'reports/protocol-compliance/orchards/:orchardId',
+    'Orchard VietGAP report',
+  ),
+  cooperativeVarietyLifecycleDetail: cooperativeProtocolRoute(
+    'variety-lifecycles/:id',
+    'Variety Lifecycle Details',
+  ),
+  orchardVarietyLifecycleCreate: cooperativeProtocolRoute(
     'variety-lifecycles/create',
     'Create Variety Lifecycle',
   ),
@@ -314,6 +363,10 @@ export const ROUTES_REGISTRY = {
   orchardCropSeasons: orchardRoute('crop-seasons', 'Crop Seasons'),
   orchardCropSeasonCreate: orchardRoute('crop-seasons/create', 'Create Crop Season'),
   orchardCropSeasonDetail: orchardRoute('crop-seasons/:id', 'Crop Season Details'),
+  cropSeasonPhiEvidence: {
+    ...orchardRoute('crop-seasons/:id/phi-evidence', 'PHI evidence'),
+    role: ['OrchardOwner', 'CooperativeRepresentative'],
+  },
   orchardCareTasks: orchardRoute('care-tasks', 'Care Tasks'),
   orchardCareTaskCreate: orchardRoute('care-tasks/create', 'Create Care Task'),
   orchardCareTaskDetail: orchardRoute('care-tasks/:id', 'Care Task Details'),

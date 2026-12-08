@@ -86,14 +86,22 @@
 
         <div class="flex-1"></div>
 
-        <!-- Record harvest button -->
+        <!-- Record harvest & PHI evidence actions -->
         <div class="flex flex-col items-end gap-1">
-          <p-button
-            [label]="'Record harvest' | translate"
-            icon="pi pi-plus"
-            [disabled]="!service.canRecord()"
-            (onClick)="openCreate()"
-          />
+          <div class="flex flex-wrap items-center gap-2">
+            @if (phiEvidenceLink(); as phiHref) {
+              <a pButton severity="secondary" [outlined]="true" [routerLink]="phiHref">
+                <i class="pi pi-shield" aria-hidden="true"></i>
+                <span>{{ 'PHI evidence' | translate }}</span>
+              </a>
+            }
+            <p-button
+              [label]="'Record harvest' | translate"
+              icon="pi pi-plus"
+              [disabled]="!service.canRecord()"
+              (onClick)="openCreate()"
+            />
+          </div>
           @if (service.recordBlockReason(); as blockReason) {
             @if (blockReason !== 'noSeason') {
               <span class="text-xs text-muted-color">
@@ -335,6 +343,25 @@
               let-row="row"
             >
               <span class="font-semibold">{{ formatDate(row.harvestDate) }}</span>
+              <app-phi-assessment
+                [assessment]="row.phiAssessment"
+                [legacyWarning]="row.hasPhiWarning === true"
+                [legacyDetails]="row.phiWarningDetails"
+                [compact]="true"
+              />
+              @if (phiEvidenceLink(); as phiHref) {
+                @if (
+                  row.hasPhiWarning ||
+                  (row.phiAssessment && row.phiAssessment.status !== 'Compliant')
+                ) {
+                  <a
+                    [routerLink]="phiHref"
+                    class="inline-flex items-center gap-1 text-xs text-primary hover:underline mt-1"
+                  >
+                    {{ 'PHI evidence' | translate }}
+                  </a>
+                }
+              }
             </ng-template>
 
             <!-- Entered quantity custom column template -->
@@ -430,6 +457,13 @@
                   type="button"
                   [text]="true"
                   size="small"
+                  [label]="'PHI details' | translate"
+                  (onClick)="readAssessment(row)"
+                />
+                <p-button
+                  type="button"
+                  [text]="true"
+                  size="small"
                   icon="pi pi-pencil"
                   [label]="'Correct' | translate"
                   [ariaLabel]="correctDateKey | translate: { date: formatDate(row.harvestDate) }"
@@ -439,6 +473,42 @@
             </ng-template>
           </app-table>
 
+          @if (assessmentLoading()) {
+            <p role="status">{{ 'Loading…' | translate }}</p>
+          } @else if (assessmentError(); as failure) {
+            <p-message severity="error">{{ failure | translate }}</p-message>
+          } @else if (assessmentRecord(); as harvest) {
+            <section class="border border-surface rounded-md p-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-lg m-0">
+                  {{ 'PHI details' | translate }} · {{ formatDate(harvest.harvestDate) }}
+                </h2>
+                <div class="flex flex-wrap items-center gap-2">
+                  @if (phiEvidenceLink(); as phiHref) {
+                    <a
+                      pButton
+                      severity="secondary"
+                      [text]="true"
+                      size="small"
+                      [routerLink]="phiHref"
+                    >
+                      {{ 'PHI evidence' | translate }}
+                    </a>
+                  }
+                  <p-button
+                    [text]="true"
+                    [label]="'Close' | translate"
+                    (onClick)="closeAssessment()"
+                  />
+                </div>
+              </div>
+              <app-phi-assessment
+                [assessment]="harvest.phiAssessment"
+                [legacyWarning]="harvest.hasPhiWarning === true"
+                [legacyDetails]="harvest.phiWarningDetails"
+              />
+            </section>
+          }
           <app-pagination
             [pageIndex]="service.pageIndex()"
             [pageSize]="service.pageSize()"

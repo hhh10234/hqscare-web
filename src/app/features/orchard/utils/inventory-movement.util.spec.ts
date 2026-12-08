@@ -26,6 +26,9 @@ function makeMovement(overrides: Partial<InventoryMovementDto> = {}): InventoryM
     movementType: 'Receipt',
     note: null,
     packageQuantity: null,
+    packageUnitId: null,
+    packageUnitName: null,
+    quantityPerPackage: null,
     quantity: 10,
     reason: null,
     sourceReferenceId: null,
@@ -45,6 +48,7 @@ function makeItem(overrides: Partial<InventoryItemDto> = {}): InventoryItemDto {
   return {
     availableQuantity: 10,
     conversionFactor: 1,
+    conversionFactorLocked: false,
     damagedQuantity: 0,
     id: 'item-1',
     inputProductId: null,
@@ -55,6 +59,8 @@ function makeItem(overrides: Partial<InventoryItemDto> = {}): InventoryItemDto {
     onHandQuantity: 10,
     orchardId: 'orchard-1',
     purchasePackage: null,
+    purchasePackageUnitId: null,
+    purchasePackageUnitName: null,
     reservedQuantity: 0,
     retiredQuantity: 0,
     rowVersion: 'AAAA',
@@ -165,6 +171,28 @@ describe('inventory-movement.util', () => {
     expect(toMovementRow(makeMovement({ sourceType: 'StockCorrection' })).sourceLabel).toBe(
       MOVEMENT_SOURCE_LABELS.StockCorrection,
     );
+  });
+
+  it('toMovementRow maps the receipt package unit and size', () => {
+    const structured = toMovementRow(
+      makeMovement({
+        packageQuantity: 4,
+        packageUnitId: 'unit-bag',
+        packageUnitName: 'Bao',
+        quantityPerPackage: 25,
+      }),
+    );
+    expect(structured).toMatchObject({
+      packageQuantity: 4,
+      packageUnitName: 'Bao',
+      quantityPerPackage: 25,
+    });
+
+    const empty = toMovementRow(makeMovement());
+    expect(empty).toMatchObject({
+      packageUnitName: null,
+      quantityPerPackage: null,
+    });
   });
 
   it('toDateParam uses local date parts', () => {

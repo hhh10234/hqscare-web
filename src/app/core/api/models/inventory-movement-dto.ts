@@ -12,7 +12,10 @@ export interface InventoryMovementDto {
   movementType: MovementType;
   note: (string | null);
   packageQuantity: (number | null);
+  packageUnitId: (string | null);
+  packageUnitName: (string | null);
   quantity: number;
+  quantityPerPackage: (number | null);
   reason: (string | null);
   sourceReferenceId: (string | null);
   sourceType: MovementSourceType;

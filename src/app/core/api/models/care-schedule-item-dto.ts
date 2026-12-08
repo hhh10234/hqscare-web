@@ -4,10 +4,14 @@
 export interface CareScheduleItemDto {
   careActionId?: (string | null);
   careActionName?: (string | null);
+  complianceStatus?: (string | null);
   cropSeasonId?: (string | null);
   cropSeasonName?: (string | null);
   cropSeasonStageId?: (string | null);
   cropSeasonStageName?: (string | null);
+  dueWindowEnd?: (string | null);
+  dueWindowStart?: (string | null);
+  enforcementLevel?: (string | null);
   executionMethod?: (string | null);
   expectedCareId?: (string | null);
   id?: string;
@@ -16,6 +20,7 @@ export interface CareScheduleItemDto {
   isWaitingVerification?: boolean;
   itemKind?: string;
   operationalState?: string;
+  pendingCareTaskId?: (string | null);
   rowVersion?: (string | null);
   scheduledDate?: string;
   status?: string;

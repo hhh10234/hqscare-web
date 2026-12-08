@@ -8,6 +8,7 @@ import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { HarvestGradeDto } from '@api/models/harvest-grade-dto';
 import { HarvestRecordDto } from '@api/models/harvest-record-dto';
+import { PhiAssessmentDto } from '@api/models/phi-assessment-dto';
 import { UnitDto } from '@api/models/unit-dto';
 import { LanguageService } from '@core/i18n/language.service';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
@@ -533,7 +534,10 @@ describe('HarvestRecordDialog', () => {
       gradeQuantities: { ...v.gradeQuantities, 'g-phantom': 20 },
     }));
 
-    fakeService.create.mockResolvedValue({ ok: true, value: 'record-new-id' });
+    fakeService.create.mockResolvedValue({
+      ok: true,
+      value: { id: 'record-new-id', hasPhiWarning: true, phiWarningDetails: null },
+    });
     const emitSpy = vi.spyOn(component.saved, 'emit');
 
     await component['submit']();
@@ -552,10 +556,115 @@ describe('HarvestRecordDialog', () => {
     expect(emitSpy).toHaveBeenCalledWith('2026-06-20');
     expect(mockMessageService.add).toHaveBeenCalledWith(
       expect.objectContaining({
+        severity: 'warn',
+        sticky: true,
+        summary: viCatalog['VietGAP pre-harvest interval warning'],
+      }),
+    );
+    expect(mockMessageService.add).toHaveBeenCalledWith(
+      expect.objectContaining({
         severity: 'success',
         summary: viCatalog['Harvest of {{date}} recorded'].replace('{{date}}', '20/06/2026'),
       }),
     );
+  });
+
+  it.each([
+    {
+      status: 'Violation',
+      severity: 'error',
+      label: 'PHI violation',
+      details: null,
+      safeHarvestDate: '2026-06-21',
+      expectedDetail: '2026-06-21',
+    },
+    {
+      status: 'Violation',
+      severity: 'error',
+      label: 'PHI violation',
+      details: 'Recorded warning for the harvest on 2026-06-20.',
+      safeHarvestDate: '2026-06-21',
+      expectedDetail: 'Recorded warning for the harvest on 2026-06-20. · 2026-06-21',
+    },
+    {
+      status: 'Violation',
+      severity: 'error',
+      label: 'PHI violation',
+      details: 'The harvest was too early. The earliest safe harvest date was 2026-06-21.',
+      safeHarvestDate: '2026-06-21',
+      expectedDetail: 'The harvest was too early. The earliest safe harvest date was 2026-06-21.',
+    },
+    {
+      status: 'Violation',
+      severity: 'error',
+      label: 'PHI violation',
+      details: 'The harvest was too early.',
+      safeHarvestDate: null,
+      expectedDetail: 'The harvest was too early.',
+    },
+    {
+      status: 'Violation',
+      severity: 'error',
+      label: 'PHI violation',
+      details: null,
+      safeHarvestDate: null,
+      expectedDetail: undefined,
+    },
+    {
+      status: 'InsufficientEvidence',
+      severity: 'warn',
+      label: 'Insufficient PHI evidence',
+      details: null,
+      safeHarvestDate: '2026-06-21',
+      expectedDetail: '2026-06-21',
+    },
+    {
+      status: 'Compliant',
+      severity: 'success',
+      label: 'PHI compliant',
+      details: null,
+      safeHarvestDate: '2026-06-21',
+      expectedDetail: '2026-06-21',
+    },
+  ] as const)('shows PHI $status with detail $expectedDetail', async (test) => {
+    fixture.componentRef.setInput('visible', true);
+    await fixture.whenStable();
+
+    component['onShow']();
+    component['patch']('harvestDate', '2026-06-20');
+    component['patch']('measurementUnitId', 'u-kg');
+    component['patchNumber']('enteredQuantity', 100);
+
+    const phiAssessment: PhiAssessmentDto = {
+      status: test.status,
+      applications: [],
+      reasonCodes: [],
+      harvestDate: '2026-06-20',
+      earliestSafeHarvestDate: test.safeHarvestDate,
+      permitsAcceptance: test.status === 'Compliant',
+      permitsDelivery: test.status === 'Compliant',
+    };
+    fakeService.create.mockResolvedValue({
+      ok: true,
+      value: {
+        id: 'record-new-id',
+        hasPhiWarning: test.status === 'Violation',
+        phiWarningDetails: test.details,
+        phiAssessment,
+      },
+    });
+
+    await component['submit']();
+
+    expect(mockMessageService.add).toHaveBeenCalledWith(
+      expect.objectContaining({
+        severity: test.severity,
+        summary: viCatalog[test.label],
+        detail: test.expectedDetail,
+        sticky: test.status === 'Violation',
+      }),
+    );
+    expect(mockMessageService.add).toHaveBeenCalledTimes(2);
   });
 
   it('maps server field, grade line, grade block and balance errors into the dialog', async () => {

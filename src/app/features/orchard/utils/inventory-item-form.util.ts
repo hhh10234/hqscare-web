@@ -13,6 +13,8 @@ import {
   InventoryItemFilter,
   InventoryItemFormValue,
   InventoryItemSort,
+  PackageRuleError,
+  PackageUnitOption,
 } from '../models/inventory-item.model';
 
 /**
@@ -32,15 +34,6 @@ export function isValidConversionFactor(value: number | null): boolean {
 }
 
 /**
- * Normalizes optional purchase package text.
- * @param value - Untrimmed text.
- * @returns {string | null} Trimmed text or null when blank.
- */
-function trimToNull(value: string): string | null {
-  return value.trim() || null;
-}
-
-/**
  * Applies the tool or consumable rules to a new inventory item.
  * @param value - Current draft.
  * @returns {CreateInventoryItemRequest} Normalized generated create request.
@@ -54,7 +47,7 @@ export function toCreateInventoryItemRequest(
     itemName: value.itemName.trim(),
     stockUnitId: value.stockUnitId,
     inputProductId: tool ? null : value.inputProductId || null,
-    purchasePackage: tool ? null : trimToNull(value.purchasePackage),
+    purchasePackageUnitId: tool ? null : value.purchasePackageUnitId || null,
     conversionFactor: tool ? null : value.conversionFactor,
   };
 }
@@ -76,7 +69,7 @@ export function toUpdateInventoryItemRequest(
     itemName: request.itemName,
     stockUnitId: request.stockUnitId,
     inputProductId: request.inputProductId,
-    purchasePackage: request.purchasePackage,
+    purchasePackageUnitId: request.purchasePackageUnitId,
     conversionFactor: request.conversionFactor,
     rowVersion,
   };
@@ -94,9 +87,56 @@ export function toInventoryItemFormValue(dto: InventoryItemDto): InventoryItemFo
     itemName: dto.itemName,
     stockUnitId: dto.stockUnitId,
     inputProductId: tool ? null : dto.inputProductId,
-    purchasePackage: tool ? '' : (dto.purchasePackage ?? ''),
+    purchasePackageUnitId: tool ? null : dto.purchasePackageUnitId,
     conversionFactor: tool ? null : dto.conversionFactor,
   };
+}
+
+/**
+ * Checks the purchase package rule: a conversion factor other than 1 needs a package unit that differs from the stock unit.
+ * @param packageUnitId - Selected package unit id, or null/empty when the material is bought in its stock unit.
+ * @param stockUnitId - Selected stock unit id.
+ * @param conversionFactor - Entered conversion factor, or null for the backend default of 1.
+ * @returns {PackageRuleError | null} The broken rule, or null when the combination is valid.
+ */
+export function packageRuleError(
+  packageUnitId: string | null,
+  stockUnitId: string,
+  conversionFactor: number | null,
+): PackageRuleError | null {
+  if (conversionFactor === null || conversionFactor === 1) {
+    return null;
+  }
+  if (!packageUnitId) {
+    return 'requiresPackageUnit';
+  }
+  if (packageUnitId === stockUnitId) {
+    return 'invalidPackageSize';
+  }
+  return null;
+}
+
+/**
+ * Builds package unit options from the active units and keeps the unit already attached to the item when it is no longer active.
+ * @param active - Active unit options (id and display label).
+ * @param retainedId - Package unit id currently attached to the item, or null.
+ * @param retainedName - Display name of the attached package unit, or null when unknown.
+ * @returns {PackageUnitOption[]} Active options followed by the retained inactive unit when it is missing from the active list.
+ */
+export function withRetainedPackageUnit(
+  active: readonly { readonly id: string; readonly label: string }[],
+  retainedId: string | null,
+  retainedName: string | null,
+): PackageUnitOption[] {
+  const options: PackageUnitOption[] = active.map((unit) => ({
+    id: unit.id,
+    label: unit.label,
+    retired: false,
+  }));
+  if (retainedId !== null && !options.some((unit) => unit.id === retainedId)) {
+    options.push({ id: retainedId, label: retainedName ?? retainedId, retired: true });
+  }
+  return options;
 }
 
 /**

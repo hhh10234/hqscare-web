@@ -50,7 +50,10 @@ const sampleConsumable = {
   inputProductId: 'prod-001',
   inputProductName: 'Phân bón NPK 20-20-15',
   purchasePackage: 'Bao 50 kg',
+  purchasePackageUnitId: null,
+  purchasePackageUnitName: null,
   conversionFactor: 50,
+  conversionFactorLocked: false,
   onHandQuantity: 150,
   reservedQuantity: 40,
   availableQuantity: 110,
@@ -221,6 +224,8 @@ describe('InventoryMovementHistoryDialog', () => {
         unitPrice: 14200,
         amount: -42600,
         packageQuantity: null,
+        packageUnitName: null,
+        quantityPerPackage: null,
         sourceLabel: 'Stock correction',
         reason: 'Damaged goods',
         reasonIsKey: true,
@@ -236,6 +241,8 @@ describe('InventoryMovementHistoryDialog', () => {
         unitPrice: 14000,
         amount: 7000000,
         packageQuantity: 10,
+        packageUnitName: null,
+        quantityPerPackage: null,
         sourceLabel: 'Private purchase',
         reason: null,
         reasonIsKey: false,
@@ -251,6 +258,8 @@ describe('InventoryMovementHistoryDialog', () => {
         unitPrice: null,
         amount: null,
         packageQuantity: null,
+        packageUnitName: null,
+        quantityPerPackage: null,
         sourceLabel: 'Stock correction',
         reason: null,
         reasonIsKey: false,
@@ -281,6 +290,8 @@ describe('InventoryMovementHistoryDialog', () => {
         unitPrice: null,
         amount: null,
         packageQuantity: null,
+        packageUnitName: null,
+        quantityPerPackage: null,
         sourceLabel: 'Task usage',
         reason: null,
         reasonIsKey: false,
@@ -315,6 +326,8 @@ describe('InventoryMovementHistoryDialog', () => {
         unitPrice: null,
         amount: null,
         packageQuantity: null,
+        packageUnitName: null,
+        quantityPerPackage: null,
         sourceLabel: 'Stock correction',
         reason: 'Damaged goods',
         reasonIsKey: true,
@@ -330,6 +343,8 @@ describe('InventoryMovementHistoryDialog', () => {
         unitPrice: null,
         amount: null,
         packageQuantity: null,
+        packageUnitName: null,
+        quantityPerPackage: null,
         sourceLabel: 'Stock correction',
         reason: 'Custom raw reason from backend',
         reasonIsKey: false,
@@ -341,6 +356,78 @@ describe('InventoryMovementHistoryDialog', () => {
     const text = document.body.textContent ?? '';
     expect(text).toContain('Hàng bị hỏng (rách, vỡ…)');
     expect(text).toContain('Custom raw reason from backend');
+  });
+
+  it('shows the package size of new, older and cooperative receipts', async () => {
+    fixture.componentRef.setInput('visible', true);
+    fixture.componentRef.setInput('item', sampleConsumable);
+    fake.loaded.set(true);
+    fake.totalCount.set(3);
+    fake.rows.set([
+      {
+        id: 'm-new',
+        movementDate: '2026-10-05T08:15:00Z',
+        type: 'Receipt',
+        direction: 'in',
+        quantity: 100,
+        poolChange: null,
+        unitPrice: 14000,
+        amount: 1400000,
+        packageQuantity: 4,
+        packageUnitName: 'Bao',
+        quantityPerPackage: 25,
+        sourceLabel: 'Private purchase',
+        reason: null,
+        reasonIsKey: false,
+        note: 'Mua đầu vụ',
+      },
+      {
+        id: 'm-older',
+        movementDate: '2026-10-05T08:15:00Z',
+        type: 'Receipt',
+        direction: 'in',
+        quantity: 500,
+        poolChange: null,
+        unitPrice: 14000,
+        amount: 7000000,
+        packageQuantity: 10,
+        packageUnitName: null,
+        quantityPerPackage: 50,
+        sourceLabel: 'Private purchase',
+        reason: null,
+        reasonIsKey: false,
+        note: 'Mua đầu vụ',
+      },
+      {
+        id: 'm-coop',
+        movementDate: '2026-10-05T08:15:00Z',
+        type: 'Receipt',
+        direction: 'in',
+        quantity: 150,
+        poolChange: null,
+        unitPrice: 14000,
+        amount: 2100000,
+        packageQuantity: 3,
+        packageUnitName: null,
+        quantityPerPackage: null,
+        sourceLabel: 'Private purchase',
+        reason: null,
+        reasonIsKey: false,
+        note: 'Mua đầu vụ',
+      },
+    ]);
+    await fixture.whenStable();
+
+    const legacyPackageText = viCatalog['Packages: {{count}} × {{size}} {{unit}}']
+      .replace('{{count}}', '10')
+      .replace('{{size}}', '50')
+      .replace('{{unit}}', 'kg');
+    const coopPackageText = viCatalog['Packages: {{count}}'].replace('{{count}}', '3');
+
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('4 Bao × 25 kg');
+    expect(text).toContain(legacyPackageText);
+    expect(text).toContain(coopPackageText);
   });
 
   it('shows the date field error under To date', async () => {
@@ -476,6 +563,8 @@ describe('InventoryMovementHistoryDialog', () => {
       'Task usage',
       'Stock correction',
       '{{from}} → {{to}}',
+      '{{count}} {{package}} × {{size}} {{unit}}',
+      'Packages: {{count}} × {{size}} {{unit}}',
       'Packages: {{count}}',
       'No movements for this item yet.',
       'No movements in the selected date range.',

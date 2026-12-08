@@ -197,9 +197,33 @@
             }
             @if (row.packageQuantity !== null) {
               <span class="block text-xs text-muted-color">
-                {{
-                  packagesKey | translate: { count: (row.packageQuantity | number: '1.0-4' : 'vi') }
-                }}
+                @if (row.packageUnitName !== null && row.quantityPerPackage !== null) {
+                  {{
+                    packageSizeKey
+                      | translate
+                        : {
+                            count: (row.packageQuantity | number: '1.0-4' : 'vi'),
+                            package: row.packageUnitName,
+                            size: (row.quantityPerPackage | number: '1.0-4' : 'vi'),
+                            unit: item()?.stockUnitName ?? '',
+                          }
+                  }}
+                } @else if (row.quantityPerPackage !== null) {
+                  {{
+                    legacyPackageSizeKey
+                      | translate
+                        : {
+                            count: (row.packageQuantity | number: '1.0-4' : 'vi'),
+                            size: (row.quantityPerPackage | number: '1.0-4' : 'vi'),
+                            unit: item()?.stockUnitName ?? '',
+                          }
+                  }}
+                } @else {
+                  {{
+                    packagesKey
+                      | translate: { count: (row.packageQuantity | number: '1.0-4' : 'vi') }
+                  }}
+                }
               </span>
             }
           </ng-template>

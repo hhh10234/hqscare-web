@@ -25,6 +25,7 @@ const BASELINE_LIFECYCLE: VarietyLifecycleDetailDto = {
   varietyId: VARIETY_ID,
   version: 2,
   isCurrent: true,
+  status: 'Published',
   stages: [
     {
       id: GS_1,
@@ -121,7 +122,7 @@ describe('CropSeasonCreate', () => {
     vi.restoreAllMocks();
   });
 
-  it('shows guidance banner and link to /orchard/variety-lifecycles/create?varietyId= when variety has no active lifecycle (404)', async () => {
+  it('shows guidance without a create link when the orchard has no published protocol', async () => {
     await fixture.whenStable();
 
     getCurrentLifecycleByVarietySpy.mockResolvedValueOnce({
@@ -148,8 +149,21 @@ describe('CropSeasonCreate', () => {
     const link: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
       `a[href*="/orchard/variety-lifecycles/create"]`,
     );
-    expect(link).toBeTruthy();
-    expect(link?.getAttribute('href')).toContain(`varietyId=${VARIETY_ID}`);
+    expect(link).toBeNull();
+  });
+
+  it('excludes a draft even when the current endpoint returns it for the selected variety', async () => {
+    await fixture.whenStable();
+    getCurrentLifecycleByVarietySpy.mockResolvedValueOnce({
+      ok: true,
+      value: { ...BASELINE_LIFECYCLE, status: 'Draft' },
+    });
+    const component = fixture.componentInstance;
+    component['form'].controls.varietyId.setValue(VARIETY_ID);
+    component['onVarietyChanged'](VARIETY_ID);
+    await fixture.whenStable();
+    expect(component['baselineLifecycleId']()).toBeNull();
+    expect(component['growthStageOptions']()).toEqual([]);
   });
 
   it('cascades growth stage -> seasonal stage options strictly and resets initialSeasonalStageId on growth stage switch', async () => {

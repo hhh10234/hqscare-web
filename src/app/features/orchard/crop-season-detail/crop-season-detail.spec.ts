@@ -7,9 +7,10 @@ import { CropSeasonDetailDto } from '@api/models/crop-season-detail-dto';
 import { SeasonProductionSummaryDto } from '@api/models/season-production-summary-dto';
 import { VarietyLifecycleDetailDto } from '@api/models/variety-lifecycle-detail-dto';
 import { AuthService } from '@core/auth/auth.service';
-import { provideTranslateService } from '@ngx-translate/core';
+import { ProfileService } from '@core/profile/profile.service';
+import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, firstValueFrom } from 'rxjs';
 import { CropSeasonOrchardState } from '../models/crop-season.model';
 import { CropSeasonService } from '../services/crop-season.service';
 import { CropSeasonDetail } from './crop-season-detail';
@@ -23,6 +24,8 @@ const SS_INIT_ID = '44444444-4444-4444-8444-444444444444';
 const SS_SECOND_ID = '55555555-5555-4555-8555-555555555555';
 const ONE_TIME_ACTION_ID = '66666666-6666-4666-8666-666666666666';
 const RECURRING_ACTION_ID = '77777777-7777-4777-8777-777777777777';
+const PENDING_TASK_ID = '88888888-8888-4888-8888-888888888888';
+const NEXT_PENDING_TASK_ID = '99999999-9999-4999-8999-999999999999';
 
 /**
  * Builds a complete CropSeasonDetailDto fixture for pending/applied/closed tests.
@@ -174,6 +177,10 @@ describe('CropSeasonDetail', () => {
         },
         { provide: ActivatedRoute, useValue: { paramMap: paramMap$.asObservable() } },
         {
+          provide: ProfileService,
+          useValue: { profile: signal({ id: 'owner-fixture', fullName: 'Vườn An' }) },
+        },
+        {
           provide: AuthService,
           useValue: {
             sessionEpoch: signal(1),
@@ -186,6 +193,7 @@ describe('CropSeasonDetail', () => {
           provide: CropSeasonService,
           useValue: {
             orchardState,
+            orchardId: signal('orch-1'),
             ensureOrchardReady: vi.fn().mockResolvedValue('orch-1'),
             getById: getByIdSpy,
             getLifecycleById: getLifecycleByIdSpy,
@@ -260,6 +268,7 @@ describe('CropSeasonDetail', () => {
       value: {
         cropSeasonId: SEASON_ID,
         rowVersion: 'rv-applied',
+        activeStage: { expectedCares: [{ pendingCareTaskId: PENDING_TASK_ID }] },
         warnings: ['Adjusted initial scheduled date to match active stage window.'],
       },
     });
@@ -283,6 +292,7 @@ describe('CropSeasonDetail', () => {
                 careType: 'Basal Fertilizer',
                 recurrence: 'OneTime',
                 expectedDate: '2026-11-08',
+                pendingCareTaskId: PENDING_TASK_ID,
               },
             ],
           },
@@ -305,6 +315,9 @@ describe('CropSeasonDetail', () => {
     );
     expect(fixture.nativeElement.textContent).toContain('Basal Fertilizer');
     expect(fixture.nativeElement.textContent).toContain('08/11/2026');
+    expect(
+      fixture.nativeElement.querySelector(`a[href="/orchard/care-tasks/${PENDING_TASK_ID}"]`),
+    ).not.toBeNull();
   });
 
   it('handles 409 Common.ConcurrencyConflict and 409 CropSeason.CarePlanAlreadyApplied cleanly', async () => {
@@ -419,6 +432,61 @@ describe('CropSeasonDetail', () => {
     expect(fixture.nativeElement.textContent).toContain('Grade A');
   });
 
+  it('shows a dash for missing expected care recurrence and translates known recurrence', async () => {
+    getByIdSpy.mockResolvedValueOnce({
+      ok: true,
+      value: buildSeasonFixture({
+        hasCarePlan: true,
+        stages: [
+          {
+            stageId: SS_INIT_ID,
+            status: 'Active',
+            expectedCares: [
+              {
+                careActionId: RECURRING_ACTION_ID,
+                careType: 'Irrigation',
+                assignedOwnerUserId: 'owner-fixture',
+              },
+              {
+                careActionId: ONE_TIME_ACTION_ID,
+                careType: 'Fertilizing',
+                recurrence: 'OneTime',
+                assignedOwnerUserId: 'unresolved-owner-id',
+              },
+            ],
+          },
+        ],
+      }),
+    });
+    getPublishedSummarySpy.mockResolvedValueOnce({ ok: true, value: PUBLISHED_SUMMARY });
+
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', {
+      'One-time': 'Một lần',
+      Fertilization: 'Bón phân',
+      Irrigation: 'Unwanted name translation',
+      'Owner name unavailable': 'Chưa có tên người phụ trách',
+    });
+    await firstValueFrom(translate.use('vi'));
+    const translateSpy = vi.spyOn(translate, 'translate');
+
+    fixture = TestBed.createComponent(CropSeasonDetail);
+    await fixture.whenStable();
+
+    const root: HTMLElement = fixture.nativeElement;
+    const badges = [...root.querySelectorAll('article li p-tag')].map((tag) =>
+      tag.textContent.trim(),
+    );
+    expect(badges).toEqual(['—', 'Một lần']);
+    expect(root.textContent).toContain('Irrigation');
+    expect(root.textContent).not.toContain('Unwanted name translation');
+    expect(root.textContent).toContain('Bón phân');
+    expect(root.textContent).toContain('Vườn An');
+    expect(root.textContent).toContain('Chưa có tên người phụ trách');
+    expect(root.textContent).not.toContain('unresolved-owner-id');
+    expect(translateSpy.mock.calls.map(([key]) => key)).not.toContain('—');
+  });
+
   it('embeds UC-049 care plan overview, enables UC-050 stage review dialog on Active stage, exposes timeline deep link, and refreshes after stage review', async () => {
     getByIdSpy
       .mockResolvedValueOnce({
@@ -476,10 +544,19 @@ describe('CropSeasonDetail', () => {
     comp['openStageReviewDialog']();
     expect(comp['stageReviewDialogVisible']()).toBe(true);
 
-    await comp['onStageReviewCompleted']();
+    const completion = comp['onStageReviewCompleted']({
+      cropSeasonId: SEASON_ID,
+      nextActivatedStage: {
+        stageId: SS_SECOND_ID,
+        pendingCareTaskIds: [NEXT_PENDING_TASK_ID],
+      },
+    });
+    expect(comp['pendingCareTaskIdsAfterWrite']()).toEqual([NEXT_PENDING_TASK_ID]);
+    await completion;
     await fixture.whenStable();
 
     expect(comp['stageReviewDialogVisible']()).toBe(false);
+    expect(comp['pendingCareTaskIdsAfterWrite']()).toEqual([]);
     expect(getByIdSpy).toHaveBeenCalledTimes(2);
     expect(getSeasonalCarePlanSpy).toHaveBeenCalledTimes(2);
     expect(getCarePlanAdjustmentsSpy).toHaveBeenCalledTimes(2);

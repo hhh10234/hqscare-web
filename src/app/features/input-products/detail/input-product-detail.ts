@@ -19,6 +19,8 @@ import { Tag } from 'primeng/tag';
 import { ParsedInputProductError } from '../models/input-product.model';
 import { InputProductService } from '../services/input-product.service';
 
+import { VIETGAP_PRODUCT_STATUSES } from '../constants/input-product.constants';
+
 /**
  * Drawer component presenting detailed information, status toggling, and removal
  * actions for a selected input product.
@@ -31,6 +33,7 @@ import { InputProductService } from '../services/input-product.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class InputProductDetail {
+  protected readonly permittedStatuses = VIETGAP_PRODUCT_STATUSES;
   protected readonly service = inject(InputProductService);
   private readonly confirmationService = inject(ConfirmationService);
   private readonly messageService = inject(MessageService);

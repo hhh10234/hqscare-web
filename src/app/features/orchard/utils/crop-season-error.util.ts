@@ -390,6 +390,38 @@ export function parseCropSeasonError(
     };
   }
 
+  if (errorCode === API_ERROR_CODES.CropSeason_UnresolvedMandatoryObligations) {
+    return {
+      kind: 'unresolvedMandatoryObligations',
+      messageKey: resolveSafeErrorCodeMessage(errorCode, parsed.status),
+      errorCode,
+      traceId,
+      fieldErrors,
+      oneTimeDateErrors,
+      expectedReviewDateErrors,
+      nextStageOneTimeDateErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
+
+  if (
+    errorCode === API_ERROR_CODES.CarePlanAdjustment_PhiShorteningForbidden ||
+    errorCode === API_ERROR_CODES.CarePlanAdjustment_PhiEvidenceInsufficient
+  ) {
+    return {
+      kind: 'error',
+      messageKey: resolveSafeErrorCodeMessage(errorCode, parsed.status),
+      errorCode,
+      traceId,
+      fieldErrors,
+      oneTimeDateErrors,
+      expectedReviewDateErrors,
+      unmappedErrors,
+      uncertain: false,
+    };
+  }
+
   if (parsed.status === 409 || errorCode === API_ERROR_CODES.Common_ConcurrencyConflict) {
     return {
       kind: 'conflict',

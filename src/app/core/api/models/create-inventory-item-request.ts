@@ -7,6 +7,6 @@ export interface CreateInventoryItemRequest {
   inputProductId: (string | null);
   itemName: string;
   itemType: (null | InventoryItemType);
-  purchasePackage: (string | null);
+  purchasePackageUnitId: (string | null);
   stockUnitId: string;
 }

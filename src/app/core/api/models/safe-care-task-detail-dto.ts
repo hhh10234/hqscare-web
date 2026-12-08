@@ -4,7 +4,7 @@
 import { SafeTaskResourceDetailDto } from '../models/safe-task-resource-detail-dto';
 export interface SafeCareTaskDetailDto {
   detailCollectionLimit: number;
-  executionDate: string;
+  executionDate: (string | null);
   id: string;
   materials: Array<SafeTaskResourceDetailDto>;
   materialsCount: number;
@@ -14,7 +14,7 @@ export interface SafeCareTaskDetailDto {
   targetPlantIds: Array<string>;
   targetPlantsCount: number;
   targetRowId: (string | null);
-  targetScope: string;
+  targetScope: (string | null);
   targetZoneId: (string | null);
   taskName: string;
   totalLaborCost: (number | null);

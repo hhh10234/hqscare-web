@@ -57,13 +57,18 @@
     </div>
   }
 
-  @for (request of requests(); track request.id) {
+  @for (request of shownRequests(); track request.id) {
     <article class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900">
       <header
         class="flex flex-wrap items-center justify-between gap-3 border-b border-surface px-5 py-4"
       >
         <div>
-          <h2 class="m-0 font-mono font-semibold">{{ request.requestCode }}</h2>
+          <h2 class="m-0 flex items-center gap-2 font-mono font-semibold">
+            {{ request.requestCode }}
+            @if (request.status === 'Closed') {
+              <p-tag severity="secondary" [rounded]="true" [value]="'Closed' | translate" />
+            }
+          </h2>
           @if (request.publishedDate) {
             <p class="m-0 text-xs text-muted-color">
               <span
@@ -97,8 +102,18 @@
               <dl class="m-0 mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
                 <div class="flex gap-1">
                   <dt class="text-muted-color">{{ 'Quantity needed' | translate }}:</dt>
-                  <dd class="m-0 font-semibold">{{ item.quantityNeeded | number: '1.0-4' }}</dd>
+                  <dd class="m-0 font-semibold">
+                    {{ item.quantityNeeded | number: '1.0-4' }} {{ item.unitCode }}
+                  </dd>
                 </div>
+                @if (item.memberPurchasePrice !== null) {
+                  <div class="flex gap-1">
+                    <dt class="text-muted-color">{{ 'Member purchase price' | translate }}:</dt>
+                    <dd class="m-0 font-semibold">
+                      {{ item.memberPurchasePrice | number: '1.0-2' }} VND/{{ item.unitCode }}
+                    </dd>
+                  </div>
+                }
                 <div class="flex gap-1">
                   <dt class="text-muted-color">{{ 'Respond by' | translate }}:</dt>
                   <dd class="m-0">{{ item.responseDeadline | date: 'dd/MM/yyyy' }}</dd>
@@ -119,7 +134,12 @@
                       | translate: { qty: (mine.committedQuantity | number: '1.0-4') }
                   "
                 />
-                @if (canRespond(item.responseDeadline) && option(request, i); as opt) {
+                @if (
+                  request.status !== 'Closed' &&
+                    canRespond(item.responseDeadline) &&
+                    option(request, i);
+                  as opt
+                ) {
                   <p-button
                     icon="pi pi-pencil"
                     severity="secondary"
@@ -137,7 +157,7 @@
                     (onClick)="open({ kind: 'withdraw', item: opt, commitment: mine })"
                   />
                 }
-              } @else if (canRespond(item.responseDeadline)) {
+              } @else if (request.status !== 'Closed' && canRespond(item.responseDeadline)) {
                 @if (option(request, i); as opt) {
                   <p-button
                     icon="pi pi-check"
@@ -194,10 +214,19 @@
         <p class="m-0 font-medium">{{ current.item.product }}</p>
         <p class="m-0">{{ current.item.qualityCriteria }}</p>
         <p class="m-0 text-muted-color">
-          {{ 'Quantity needed' | translate }}: {{ current.item.quantityNeeded | number: '1.0-4' }} ·
-          {{ 'Respond by' | translate }}:
+          {{ 'Quantity needed' | translate }}: {{ current.item.quantityNeeded | number: '1.0-4' }}
+          {{ current.item.unitCode }} · {{ 'Respond by' | translate }}:
           {{ current.item.responseDeadline | date: 'dd/MM/yyyy' }}
         </p>
+        @if (
+          current.item.memberPurchasePrice !== null &&
+          current.item.memberPurchasePrice !== undefined
+        ) {
+          <p class="m-0 text-muted-color">
+            {{ 'Member purchase price' | translate }}:
+            {{ current.item.memberPurchasePrice | number: '1.0-2' }} VND/{{ current.item.unitCode }}
+          </p>
+        }
       </div>
       @if (current.kind === 'withdraw') {
         <p class="m-0">

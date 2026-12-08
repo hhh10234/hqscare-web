@@ -1259,19 +1259,17 @@ describe('AppRoutes', () => {
     expect(router.url).toBe('/orchard/map?mode=boundary');
   });
 
-  it('should redirect anonymous user navigating to /orchard/variety-lifecycles/create to /auth/login and Admin to /403', async () => {
+  it('should redirect anonymous user navigating to /variety-lifecycles/create to /auth/login and Admin to /403', async () => {
     authServiceMock.sessionState.set('anonymous');
     authServiceMock.role.set(null);
 
     const harness = await RouterTestingHarness.create();
-    const loginCmp = await harness.navigateByUrl('/orchard/variety-lifecycles/create', Login);
+    const loginCmp = await harness.navigateByUrl('/variety-lifecycles/create', Login);
     for (const r of httpTesting.match('/i18n/vi.json')) {
       r.flush(mockTranslations);
     }
     expect(loginCmp).toBeInstanceOf(Login);
-    expect(TestBed.inject(Router).url).toBe(
-      '/auth/login?returnUrl=%2Forchard%2Fvariety-lifecycles%2Fcreate',
-    );
+    expect(TestBed.inject(Router).url).toBe('/auth/login?returnUrl=%2Fvariety-lifecycles%2Fcreate');
 
     authServiceMock.sessionState.set('authenticated');
     authServiceMock.role.set('Admin');
@@ -1283,7 +1281,7 @@ describe('AppRoutes', () => {
     expect(TestBed.inject(Router).url).toBe('/403');
   });
 
-  it('should permit OrchardOwner navigating to /orchard/variety-lifecycles, /create, and /:id inside AppLayout', async () => {
+  it('keeps cooperative protocol writes out of the owner portal and sends orchard context for reads', async () => {
     const detailId = '77777777-7777-4777-8777-777777777777';
     authServiceMock.sessionState.set('authenticated');
     authServiceMock.role.set('OrchardOwner');
@@ -1343,26 +1341,17 @@ describe('AppRoutes', () => {
     expect(layoutComp).toBeInstanceOf(AppLayout);
     expect(TestBed.inject(Router).url).toBe('/orchard/variety-lifecycles');
 
-    await harness.navigateByUrl('/orchard/variety-lifecycles/create');
-    await harness.fixture.whenStable();
-    for (const r of httpTesting.match((req) => req.url.includes('/inventory-items'))) {
-      r.flush({
-        items: [],
-        metadata: {
-          pageNumber: 1,
-          pageSize: 100,
-          totalCount: 0,
-          totalPages: 0,
-          hasPreviousPage: false,
-          hasNextPage: false,
-        },
-      });
-    }
-    expect(TestBed.inject(Router).url).toBe('/orchard/variety-lifecycles/create');
+    await harness.navigateByUrl('/variety-lifecycles/create', Forbidden);
+    expect(TestBed.inject(Router).url).toBe('/403');
 
     await harness.navigateByUrl(`/orchard/variety-lifecycles/${detailId}`);
     await harness.fixture.whenStable();
-    for (const r of httpTesting.match(`/api/variety-lifecycles/${detailId}`)) {
+    const detailRequests = httpTesting.match(
+      (req) => req.url === `/api/variety-lifecycles/${detailId}`,
+    );
+    expect(detailRequests).toHaveLength(1);
+    for (const r of detailRequests) {
+      expect(r.request.params.get('orchardId')).toBe('11111111-1111-4111-8111-111111111111');
       r.flush({
         id: detailId,
         varietyId: '11111111-1111-4111-8111-111111111111',

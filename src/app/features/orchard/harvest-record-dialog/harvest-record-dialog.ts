@@ -1,3 +1,4 @@
+import { PhiAssessment, PHI_STATUS_LABELS } from '@core/components/phi-assessment/phi-assessment';
 import {
   afterNextRender,
   AfterRenderRef,
@@ -78,6 +79,7 @@ const INITIAL_FORM_VALUE: HarvestRecordFormValue = {
 @Component({
   selector: 'app-harvest-record-dialog',
   imports: [
+    PhiAssessment,
     FormsModule,
     TranslatePipe,
     RouterLink,
@@ -593,6 +595,30 @@ export class HarvestRecordDialog {
       });
       this.visible.set(false);
       this.saved.emit(date);
+      const { phiAssessment, hasPhiWarning, phiWarningDetails } = result.value;
+      if (phiAssessment) {
+        const violation = phiAssessment.status === 'Violation';
+        const warningDetails = violation && hasPhiWarning ? phiWarningDetails : null;
+        const safeHarvestDate = phiAssessment.earliestSafeHarvestDate;
+        const detail =
+          safeHarvestDate && !warningDetails?.includes(safeHarvestDate)
+            ? [warningDetails, safeHarvestDate].filter(Boolean).join(' · ')
+            : warningDetails;
+        this.messageService.add({
+          severity: violation ? 'error' : phiAssessment.status === 'Compliant' ? 'success' : 'warn',
+          summary: this.translate.instant(PHI_STATUS_LABELS[phiAssessment.status]),
+          detail: detail || undefined,
+          sticky: violation,
+        });
+      }
+      if (hasPhiWarning === true && phiAssessment?.status !== 'Violation') {
+        this.messageService.add({
+          severity: 'warn',
+          summary: this.translate.instant('VietGAP pre-harvest interval warning'),
+          detail: phiWarningDetails ?? undefined,
+          sticky: true,
+        });
+      }
       return;
     }
 
