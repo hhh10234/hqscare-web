@@ -1,3 +1,4 @@
+import { BACKEND_ERROR_MESSAGES } from '@core/http/constants/http-error.constants';
 import {
   allocationWarningLabel,
   contractStatusLabel,
@@ -75,5 +76,26 @@ describe('FE-02 Vietnamese resources', () => {
         (key.match(/{{\w+}}/g) ?? []).sort(),
       );
     }
+  });
+
+  it('translates every FE-02 wave 1 error code and warning to the approved Vietnamese text', () => {
+    const expected: Record<string, string> = {
+      'OutputCommitment.TermsChanged':
+        'Điều khoản vừa thay đổi. Đã tải lại, vui lòng xem và gửi lại.',
+      'OutputCommitment.NoReconfirmationNeeded': 'Cam kết đã theo điều khoản mới nhất.',
+      'DeliveryLot.TermsReconfirmationRequired':
+        'Cần xác nhận lại cam kết theo điều khoản mới trước khi giao.',
+      'DeliveryLot.ExceedsHarvestRemaining': 'Vượt sản lượng thu hoạch còn lại của bản ghi đã chọn.',
+      'DeliveryLot.HarvestUnitMismatch': 'Đơn vị của bản ghi thu hoạch khác đơn vị mặt hàng.',
+      'HarvestRecord.BelowDeliveredQuantity': 'Không thể giảm dưới lượng đã giao từ bản ghi này.',
+    };
+    for (const [code, vi] of Object.entries(expected)) {
+      const key = BACKEND_ERROR_MESSAGES[code];
+      expect(key, code).toBeTruthy();
+      expect(catalog[key ?? ''], code).toBe(vi);
+    }
+    expect(catalog[allocationWarningLabel('ContractAllocation.TermsNotReconfirmed')]).toBe(
+      'Vườn chưa xác nhận điều khoản mới.',
+    );
   });
 });

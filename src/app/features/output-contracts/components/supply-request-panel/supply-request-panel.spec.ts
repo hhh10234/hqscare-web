@@ -54,6 +54,7 @@ const published: SupplyRequestDetailDto = {
       contractItemId: contractItem.id,
       quantityNeeded: 100,
       qualityCriteria: 'Grade A',
+      termsVersion: 1,
       responseDeadline: '2099-12-01',
       deliveryDeadline: '2099-12-31',
       fruitTypeId: contractItem.fruitTypeId,

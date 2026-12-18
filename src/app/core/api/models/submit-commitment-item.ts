@@ -5,4 +5,5 @@ export interface SubmitCommitmentItem {
   notes: (string | null);
   quantity: (number | null);
   supplyRequestItemId: string;
+  termsVersion?: (number | null);
 }

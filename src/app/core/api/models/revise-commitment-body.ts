@@ -6,4 +6,5 @@ export interface ReviseCommitmentBody {
   quantity: (number | null);
   reason: (string | null);
   rowVersion: string;
+  termsVersion?: (number | null);
 }

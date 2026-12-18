@@ -1532,6 +1532,12 @@ export const API_ERROR_CODES = {
    */
   DeliveryLot_DeliveryTripReferenceTooLong: 'DeliveryLot.DeliveryTripReferenceTooLong',
   /**
+   * The lot exceeds what is left of its harvest record.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Kilograms of the non-cancelled lots of the harvest record in any contract, plus this lot, exceed the harvested total (MSG-100).
+   */
+  DeliveryLot_ExceedsHarvestRemaining: 'DeliveryLot.ExceedsHarvestRemaining',
+  /**
    * Delivery input exceeds its valid bounds.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Quantity precision/range, identifier or text length is invalid.
@@ -1549,6 +1555,12 @@ export const API_ERROR_CODES = {
    * Conditions: HarvestRecordId is supplied but does not match CropSeasonId, ZoneId, or orchard ownership.
    */
   DeliveryLot_HarvestRecordMismatch: 'DeliveryLot.HarvestRecordMismatch',
+  /**
+   * The item is not measured by mass, so the lot cannot be compared with the harvest.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Creating a lot for an item whose unit code is not KG, TA or TAN (MSG-101).
+   */
+  DeliveryLot_HarvestUnitMismatch: 'DeliveryLot.HarvestUnitMismatch',
   /**
    * Delivery lot is not in Delivered status for quality inspection.
    * HTTP 400 | Default location hint: errorCode
@@ -1639,6 +1651,12 @@ export const API_ERROR_CODES = {
    * Conditions: SupplementaryRequestId is supplied but does not match MemberOrchardId, ContractItemId, or is not Open.
    */
   DeliveryLot_SupplementaryRequestMismatch: 'DeliveryLot.SupplementaryRequestMismatch',
+  /**
+   * The orchard must reconfirm its commitment before delivering.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Creating a lot, or raising a lot's quantity, while the orchard's commitment for the item awaits reconfirmation of changed terms (MSG-98).
+   */
+  DeliveryLot_TermsReconfirmationRequired: 'DeliveryLot.TermsReconfirmationRequired',
   /**
    * Affected plant identifier cannot be empty.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -2101,6 +2119,12 @@ export const API_ERROR_CODES = {
    * Conditions: Summation of grade breakdown quantities and discarded quantity exceeds decimal capacity.
    */
   HarvestRecord_AccumulationOverflow: 'HarvestRecord.AccumulationOverflow',
+  /**
+   * The corrected harvest is smaller than what its delivery lots already use.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Correcting a harvest record to a total in kg below the kilograms of its non-cancelled delivery lots (GBR-134, MSG-102).
+   */
+  HarvestRecord_BelowDeliveredQuantity: 'HarvestRecord.BelowDeliveredQuantity',
   /**
    * Correction reason is required.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -4601,6 +4625,12 @@ export const API_ERROR_CODES = {
    */
   OutputCommitment_Items_Required: 'OutputCommitment.Items.Required',
   /**
+   * The commitment already follows the current supply terms.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Reconfirming a commitment whose accepted terms version equals the item's current terms version.
+   */
+  OutputCommitment_NoReconfirmationNeeded: 'OutputCommitment.NoReconfirmationNeeded',
+  /**
    * The output commitment was not found.
    * HTTP 404 | Default location hint: errorCode
    * Conditions: The specified output commitment identifier does not exist or does not belong to the orchard.
@@ -4642,6 +4672,12 @@ export const API_ERROR_CODES = {
    * Conditions: Optional supply item filter is empty.
    */
   OutputCommitment_SupplyRequestItemId_Required: 'OutputCommitment.SupplyRequestItemId.Required',
+  /**
+   * The supply terms changed after the orchard owner loaded them.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Submitting, revising or reconfirming with a termsVersion other than the item's current terms version (GBR-132, MSG-97).
+   */
+  OutputCommitment_TermsChanged: 'OutputCommitment.TermsChanged',
   /**
    * Commitment update value is invalid.
    * HTTP 400 | Default location hint: validationErrorItem
@@ -8017,7 +8053,9 @@ export const ROOT_ERROR_CODES = {
   DeliveryLot_DeliveryInformationRequired: 'DeliveryLot.DeliveryInformationRequired',
   DeliveryLot_DeliveryInformationTooLong: 'DeliveryLot.DeliveryInformationTooLong',
   DeliveryLot_DeliveryTripReferenceTooLong: 'DeliveryLot.DeliveryTripReferenceTooLong',
+  DeliveryLot_ExceedsHarvestRemaining: 'DeliveryLot.ExceedsHarvestRemaining',
   DeliveryLot_HarvestRecordMismatch: 'DeliveryLot.HarvestRecordMismatch',
+  DeliveryLot_HarvestUnitMismatch: 'DeliveryLot.HarvestUnitMismatch',
   DeliveryLot_InvalidStatusForInspection: 'DeliveryLot.InvalidStatusForInspection',
   DeliveryLot_MassConservationViolation: 'DeliveryLot.MassConservationViolation',
   DeliveryLot_NoChanges: 'DeliveryLot.NoChanges',
@@ -8031,6 +8069,7 @@ export const ROOT_ERROR_CODES = {
   DeliveryLot_QualityResultRequired: 'DeliveryLot.QualityResultRequired',
   DeliveryLot_RejectionReasonRequired: 'DeliveryLot.RejectionReasonRequired',
   DeliveryLot_SupplementaryRequestMismatch: 'DeliveryLot.SupplementaryRequestMismatch',
+  DeliveryLot_TermsReconfirmationRequired: 'DeliveryLot.TermsReconfirmationRequired',
   Finding_AlreadyResolved: 'Finding.AlreadyResolved',
   Finding_CrossOrchardTarget: 'Finding.CrossOrchardTarget',
   Finding_InvalidScope: 'Finding.InvalidScope',
@@ -8059,6 +8098,7 @@ export const ROOT_ERROR_CODES = {
   HarvestGradeQuantity_HarvestGradeIdRequired: 'HarvestGradeQuantity.HarvestGradeIdRequired',
   HarvestGradeQuantity_HarvestRecordIdRequired: 'HarvestGradeQuantity.HarvestRecordIdRequired',
   HarvestRecord_AccumulationOverflow: 'HarvestRecord.AccumulationOverflow',
+  HarvestRecord_BelowDeliveredQuantity: 'HarvestRecord.BelowDeliveredQuantity',
   HarvestRecord_CorrectionReasonExceedsLength: 'HarvestRecord.CorrectionReasonExceedsLength',
   HarvestRecord_CorrectionReasonRequired: 'HarvestRecord.CorrectionReasonRequired',
   HarvestRecord_CropSeasonIdMismatch: 'HarvestRecord.CropSeasonIdMismatch',
@@ -8202,11 +8242,13 @@ export const ROOT_ERROR_CODES = {
   OrchardSupplyRequest_ResponseDeadlineExpired: 'OrchardSupplyRequest.ResponseDeadlineExpired',
   OutputCommitment_AlreadyCommitted: 'OutputCommitment.AlreadyCommitted',
   OutputCommitment_AlreadyWithdrawn: 'OutputCommitment.AlreadyWithdrawn',
+  OutputCommitment_NoReconfirmationNeeded: 'OutputCommitment.NoReconfirmationNeeded',
   OutputCommitment_NotFound: 'OutputCommitment.NotFound',
   OutputCommitment_QuantityMustBePositive: 'OutputCommitment.QuantityMustBePositive',
   OutputCommitment_QuantityPrecisionInvalid: 'OutputCommitment.QuantityPrecisionInvalid',
   OutputCommitment_ResponseDeadlineExpired: 'OutputCommitment.ResponseDeadlineExpired',
   OutputCommitment_SupplyRequestClosed: 'OutputCommitment.SupplyRequestClosed',
+  OutputCommitment_TermsChanged: 'OutputCommitment.TermsChanged',
   OutputContract_BuyerDeliveriesMismatch: 'OutputContract.BuyerDeliveriesMismatch',
   OutputContract_BuyerDeliveryExceedsAcceptedQuantity:
     'OutputContract.BuyerDeliveryExceedsAcceptedQuantity',

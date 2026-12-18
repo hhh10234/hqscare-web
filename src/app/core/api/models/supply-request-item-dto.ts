@@ -12,6 +12,7 @@ export interface SupplyRequestItemDto {
   qualityCriteria: string;
   quantityNeeded: number;
   responseDeadline: string;
+  termsVersion: number;
   unitCode: string;
   unitId: string;
   unitName: string;

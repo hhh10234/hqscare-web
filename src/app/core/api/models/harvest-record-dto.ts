@@ -6,6 +6,7 @@ import { PhiAssessmentDto } from '../models/phi-assessment-dto';
 export interface HarvestRecordDto {
   correctionReason: (string | null);
   cropSeasonId: string;
+  deliveredQuantityKg?: number;
   enteredQuantity: number;
   estimatedDiscardedQuantityKg: (number | null);
   gradeQuantities: Array<HarvestRecordGradeQuantityDto>;
@@ -19,6 +20,7 @@ export interface HarvestRecordDto {
   measurementUnitName: string;
   phiAssessment?: PhiAssessmentDto;
   phiWarningDetails?: (string | null);
+  remainingQuantityKg?: number;
   rowVersion: string;
   totalHarvestedQuantityKg: number;
   zoneId: string;

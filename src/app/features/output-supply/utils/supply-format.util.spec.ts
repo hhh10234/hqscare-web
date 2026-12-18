@@ -27,6 +27,7 @@ describe('supply-format.util', () => {
             contractItemId: 'ci',
             quantityNeeded: 5,
             qualityCriteria: 'Grade A mango',
+            termsVersion: 1,
             responseDeadline: '2026-11-30',
             deliveryDeadline: '2026-12-10',
             fruitTypeId: 'f0000000-0000-4000-8000-00000000000f',
@@ -63,6 +64,7 @@ describe('supply-format.util', () => {
       unitName: 'Kilôgam',
       unitCode: 'KG',
       memberPurchasePrice: null,
+      termsVersion: 1,
     };
     const options = supplyItemOptions([
       {

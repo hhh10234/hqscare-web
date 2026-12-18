@@ -50,6 +50,8 @@ function commitment(orchard: string): OrchardCommitmentDetailDto {
     committedAt: '2026-11-20T01:00:00Z',
     notes: null,
     rowVersion: 'AAAAAAAAB9E=',
+    acceptedTermsVersion: 1,
+    needsReconfirmation: false,
   };
 }
 

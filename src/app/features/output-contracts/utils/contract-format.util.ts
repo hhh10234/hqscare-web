@@ -200,5 +200,7 @@ export function allocationWarningLabel(code: string): string {
     return 'Total allocation is below the contract target for this item.';
   if (code === 'ContractAllocation.AboveCommitment')
     return 'This orchard is allocated more than it committed.';
+  if (code === 'ContractAllocation.TermsNotReconfirmed')
+    return 'The orchard has not confirmed the new terms.';
   return 'The allocation plan has a warning.';
 }

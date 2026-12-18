@@ -33,6 +33,7 @@ const request: SupplyRequestDetailDto = {
       contractItemId: '50000000-0000-4000-8000-000000000005',
       quantityNeeded: 100,
       qualityCriteria: 'Grade A',
+      termsVersion: 1,
       responseDeadline: '2099-12-01',
       deliveryDeadline: '2099-12-31',
       fruitTypeId: 'f0000000-0000-4000-8000-00000000000f',
@@ -57,6 +58,11 @@ const commitment: OutputCommitmentDetailDto = {
   notes: null,
   deletedAt: null,
   rowVersion: 'AAAAAAAAB9I=',
+  acceptedTermsVersion: 1,
+  currentTermsVersion: 1,
+  needsReconfirmation: false,
+  acceptedQualityCriteria: 'Grade A',
+  acceptedMemberPurchasePrice: 42000,
 };
 
 describe('SupplyBoard', () => {

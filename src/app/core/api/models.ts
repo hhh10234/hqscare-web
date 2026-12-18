@@ -385,6 +385,7 @@ export type { ProtocolScopeType } from './models/protocol-scope-type';
 export type { PublishedSeasonSummaryDto } from './models/published-season-summary-dto';
 export type { PublishSupplyRequestBody } from './models/publish-supply-request-body';
 export type { PurchaseItemInput } from './models/purchase-item-input';
+export type { ReconfirmCommitmentBody } from './models/reconfirm-commitment-body';
 export type { RecordHarvestRequest } from './models/record-harvest-request';
 export type { RecordHarvestResponseDto } from './models/record-harvest-response-dto';
 export type { RecordMaterialStockReceiptRequest } from './models/record-material-stock-receipt-request';

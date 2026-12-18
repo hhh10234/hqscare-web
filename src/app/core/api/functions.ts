@@ -91,6 +91,8 @@ export type { CommitmentsGetById$Params as CommitmentsGetById$Params } from './f
 export { commitmentsGetById as commitmentsGetById } from './fn/commitments/commitments-get-by-id';
 export type { CommitmentsRevise$Params as CommitmentsRevise$Params } from './fn/commitments/commitments-revise';
 export { commitmentsRevise as commitmentsRevise } from './fn/commitments/commitments-revise';
+export type { CommitmentsReconfirm$Params as CommitmentsReconfirm$Params } from './fn/commitments/commitments-reconfirm';
+export { commitmentsReconfirm as commitmentsReconfirm } from './fn/commitments/commitments-reconfirm';
 export type { CommitmentsWithdraw$Params as CommitmentsWithdraw$Params } from './fn/commitments/commitments-withdraw';
 export { commitmentsWithdraw as commitmentsWithdraw } from './fn/commitments/commitments-withdraw';
 export type { ContractCommitmentsGetPaged$Params as ContractCommitmentsGetPaged$Params } from './fn/contract-commitments/contract-commitments-get-paged';

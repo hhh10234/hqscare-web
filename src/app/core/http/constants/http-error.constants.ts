@@ -121,6 +121,18 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'The allocation cannot be lower than what the orchard has already supplied: the accepted quantity of inspected lots plus lots awaiting inspection.',
   [API_ERROR_CODES.DeliveryLot_AllocationExceededConfirmationRequired]:
     'This delivery exceeds the orchard allocation. Confirm to continue.',
+  [API_ERROR_CODES.OutputCommitment_TermsChanged]:
+    'The terms have just changed. The page was reloaded; review them and submit again.',
+  [API_ERROR_CODES.OutputCommitment_NoReconfirmationNeeded]:
+    'This commitment already follows the latest terms.',
+  [API_ERROR_CODES.DeliveryLot_TermsReconfirmationRequired]:
+    'Reconfirm the commitment under the new terms before delivering.',
+  [API_ERROR_CODES.DeliveryLot_ExceedsHarvestRemaining]:
+    'This exceeds the remaining harvest of the selected record.',
+  [API_ERROR_CODES.DeliveryLot_HarvestUnitMismatch]:
+    'The harvest record unit differs from the item unit.',
+  [API_ERROR_CODES.HarvestRecord_BelowDeliveredQuantity]:
+    'The harvest cannot be reduced below what has already been delivered from it.',
   [API_ERROR_CODES.DeliveryLot_DeliveryTripReferenceTooLong]:
     'Enter a trip code of at most 50 characters.',
   [API_ERROR_CODES.DeliveryLot_NoChanges]:
