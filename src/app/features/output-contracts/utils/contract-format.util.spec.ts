@@ -151,8 +151,39 @@ describe('supply request reminder after a contract amendment', () => {
   });
 
   it('reminds only when a published or closed request of this contract carries a changed item', () => {
-    const request = (status: SupplyRequestDetailDto['status'], contractItemId: string, outputContractId = 'c') =>
-      ({ id: 'r', outputContractId, status, items: [{ contractItemId }] }) as SupplyRequestDetailDto;
+    const request = (
+      status: SupplyRequestDetailDto['status'],
+      contractItemId: string,
+      outputContractId = 'c',
+    ): SupplyRequestDetailDto => ({
+      id: 'r',
+      outputContractId,
+      requestCode: 'SR-01',
+      status,
+      publishedDate: null,
+      notes: null,
+      rowVersion: 'AAAAAAAAB9E=',
+      items: [
+        {
+          id: 'sri',
+          contractItemId,
+          quantityNeeded: 1,
+          qualityCriteria: 'Grade A',
+          termsVersion: 1,
+          responseDeadline: '2099-12-01',
+          deliveryDeadline: '2099-12-31',
+          fruitTypeId: 'f',
+          fruitTypeName: 'Mango',
+          varietyId: null,
+          varietyName: null,
+          unitId: 'u',
+          unitName: 'kg',
+          unitCode: 'KG',
+          grade: null,
+          memberPurchasePrice: null,
+        },
+      ],
+    });
     const changed = new Set(['i1']);
     expect(needsSupplyRequestUpdate(changed, 'c', [request('Published', 'i1')])).toBe(true);
     expect(needsSupplyRequestUpdate(changed, 'c', [request('Closed', 'i1')])).toBe(true);

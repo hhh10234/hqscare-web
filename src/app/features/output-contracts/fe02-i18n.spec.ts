@@ -85,7 +85,8 @@ describe('FE-02 Vietnamese resources', () => {
       'OutputCommitment.NoReconfirmationNeeded': 'Cam kết đã theo điều khoản mới nhất.',
       'DeliveryLot.TermsReconfirmationRequired':
         'Cần xác nhận lại cam kết theo điều khoản mới trước khi giao.',
-      'DeliveryLot.ExceedsHarvestRemaining': 'Vượt sản lượng thu hoạch còn lại của bản ghi đã chọn.',
+      'DeliveryLot.ExceedsHarvestRemaining':
+        'Vượt sản lượng thu hoạch còn lại của bản ghi đã chọn.',
       'DeliveryLot.HarvestUnitMismatch': 'Đơn vị của bản ghi thu hoạch khác đơn vị mặt hàng.',
       'HarvestRecord.BelowDeliveredQuantity': 'Không thể giảm dưới lượng đã giao từ bản ghi này.',
     };

@@ -480,15 +480,10 @@
                 ></textarea>
               </div>
               @if (bumpsTerms(i)) {
-                <p-message
-                  class="md:col-span-2 lg:col-span-4"
-                  severity="warn"
-                  size="small"
-                  >{{
-                    'Orchards that committed to this item will have to reconfirm the new terms.'
-                      | translate
-                  }}</p-message
-                >
+                <p-message class="md:col-span-2 lg:col-span-4" severity="warn" size="small">{{
+                  'Orchards that committed to this item will have to reconfirm the new terms.'
+                    | translate
+                }}</p-message>
               }
             </li>
           }
