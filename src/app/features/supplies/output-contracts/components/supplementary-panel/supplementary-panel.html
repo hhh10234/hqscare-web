@@ -117,7 +117,11 @@
           {{ r.deliveryDeadline | date: 'dd/MM/yyyy' }}
         </ng-template>
         <ng-template appTableCell="status" [appTableCellType]="requests()" let-r>
-          <p-tag [value]="'Open request' | translate" severity="info" [rounded]="true" />
+          <p-tag
+            [value]="supplementaryLabel(r.status) | translate"
+            [severity]="supplementarySeverity(r.status)"
+            [rounded]="true"
+          />
         </ng-template>
       </app-table>
     }

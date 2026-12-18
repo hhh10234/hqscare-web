@@ -88,6 +88,11 @@
     >
       <ng-template appTableCell="lot" [appTableCellType]="lots()" let-lot>
         <app-table-text class="font-mono font-semibold" size="code" [value]="lot.lotCode" />
+        @if (lot.deliveryTripReference) {
+          <span class="block text-xs text-muted-color">
+            {{ 'Trip' | translate }}: {{ lot.deliveryTripReference }}
+          </span>
+        }
         <app-phi-assessment
           [assessment]="lot.phiAssessment"
           [legacyWarning]="lot.hasPhiWarning === true"
@@ -132,6 +137,15 @@
             [label]="'Inspect' | translate"
             (onClick)="startInspection(lot)"
           />
+        } @else if (lot.status === 'Inspected' && context().open) {
+          <p-button
+            icon="pi pi-pencil"
+            severity="secondary"
+            variant="outlined"
+            size="small"
+            [label]="'Correct result' | translate"
+            (onClick)="startCorrection(lot)"
+          />
         }
         <p-button
           [icon]="expanded() === lot.id ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
@@ -171,27 +185,38 @@
             }
           }
           <dl class="m-0 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <dt class="text-xs text-muted-color">{{ 'Rejected' | translate }}</dt>
-              <dd class="m-0">{{ lot.rejectedQuantity ?? 0 | number: '1.0-4' }}</dd>
-            </div>
-            <div>
-              <dt class="text-xs text-muted-color">{{ 'Grade' | translate }}</dt>
-              <dd class="m-0">{{ lot.grade ?? '—' }}</dd>
-            </div>
-            <div>
-              <dt class="text-xs text-muted-color">{{ 'Inspected at' | translate }}</dt>
-              <dd class="m-0">{{ lot.inspectedAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
-            </div>
-            <div class="sm:col-span-2 lg:col-span-4">
-              <dt class="text-xs text-muted-color">{{ 'Quality result' | translate }}</dt>
-              <dd class="m-0 whitespace-pre-line">{{ lot.qualityResult ?? '—' }}</dd>
-            </div>
-            @if (lot.rejectionReason) {
-              <div class="sm:col-span-2 lg:col-span-4">
-                <dt class="text-xs text-muted-color">{{ 'Rejection reason' | translate }}</dt>
-                <dd class="m-0 whitespace-pre-line">{{ lot.rejectionReason }}</dd>
+            @if (lot.status === 'Cancelled') {
+              <div>
+                <dt class="text-xs text-muted-color">{{ 'Cancelled at' | translate }}</dt>
+                <dd class="m-0">{{ lot.cancelledAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
               </div>
+              <div class="sm:col-span-2 lg:col-span-3">
+                <dt class="text-xs text-muted-color">{{ 'Reason' | translate }}</dt>
+                <dd class="m-0 whitespace-pre-line">{{ lot.cancellationReason ?? '—' }}</dd>
+              </div>
+            } @else {
+              <div>
+                <dt class="text-xs text-muted-color">{{ 'Rejected' | translate }}</dt>
+                <dd class="m-0">{{ lot.rejectedQuantity ?? 0 | number: '1.0-4' }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-muted-color">{{ 'Grade' | translate }}</dt>
+                <dd class="m-0">{{ lot.grade ?? '—' }}</dd>
+              </div>
+              <div>
+                <dt class="text-xs text-muted-color">{{ 'Inspected at' | translate }}</dt>
+                <dd class="m-0">{{ lot.inspectedAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
+              </div>
+              <div class="sm:col-span-2 lg:col-span-4">
+                <dt class="text-xs text-muted-color">{{ 'Quality result' | translate }}</dt>
+                <dd class="m-0 whitespace-pre-line">{{ lot.qualityResult ?? '—' }}</dd>
+              </div>
+              @if (lot.rejectionReason) {
+                <div class="sm:col-span-2 lg:col-span-4">
+                  <dt class="text-xs text-muted-color">{{ 'Rejection reason' | translate }}</dt>
+                  <dd class="m-0 whitespace-pre-line">{{ lot.rejectionReason }}</dd>
+                </div>
+              }
             }
             <div class="sm:col-span-2 lg:col-span-4">
               <dt class="text-xs text-muted-color">
@@ -207,7 +232,7 @@
 </div>
 
 <p-dialog
-  [header]="'Inspect delivery lot' | translate"
+  [header]="(correcting() ? 'Correct inspection result' : 'Inspect delivery lot') | translate"
   [visible]="!!inspecting()"
   (visibleChange)="closeInspection($event)"
   [modal]="true"
@@ -369,9 +394,35 @@
             >
           }
         </div>
-        <p-message severity="info" size="small">{{
-          'An inspection is final and cannot be changed afterwards.' | translate
-        }}</p-message>
+        @if (correcting()) {
+          <div class="flex flex-col gap-2">
+            <label for="qc-correction">{{ 'Reason for the correction' | translate }} *</label>
+            <textarea
+              pTextarea
+              id="qc-correction"
+              formControlName="correctionReason"
+              rows="2"
+              [placeholder]="'Enter reason...' | translate"
+              [invalid]="
+                form.controls.correctionReason.touched && form.controls.correctionReason.invalid
+              "
+              maxlength="500"
+            ></textarea>
+            @if (form.controls.correctionReason.touched && form.controls.correctionReason.invalid) {
+              <p-message severity="error" variant="simple" size="small" role="alert">{{
+                'Enter a reason of at most 500 characters.' | translate
+              }}</p-message>
+            }
+          </div>
+          <p-message severity="info" size="small">{{
+            'The orchard is notified and the contract progress is recalculated.' | translate
+          }}</p-message>
+        } @else {
+          <p-message severity="info" size="small">{{
+            'While the contract is open, you can correct this result later with a reason.'
+              | translate
+          }}</p-message>
+        }
         @if (dialogError(); as failure) {
           <p-message severity="error" size="small"
             >{{ failure.key | translate }}
@@ -392,7 +443,7 @@
         <p-button
           type="submit"
           icon="pi pi-check"
-          [label]="'Record inspection' | translate"
+          [label]="(correcting() ? 'Save correction' : 'Record inspection') | translate"
           [loading]="saving()"
           [disabled]="!inspectionPermitted()"
         />

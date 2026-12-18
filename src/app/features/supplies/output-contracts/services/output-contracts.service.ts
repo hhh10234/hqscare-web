@@ -11,6 +11,7 @@ import {
   InspectedDeliveryLotResponse as InspectedDeliveryLotDto,
   OutputContractDetailResponse as OutputContractDetailDto,
   PaginatedListOfAttachmentMetadataResponse as PaginatedListOfAttachmentMetadataDto,
+  PaginatedListOfContractAmendmentResponse as PaginatedListOfContractAmendmentDto,
   PaginatedListOfContractFulfillmentContributionResponse as PaginatedListOfContractFulfillmentContributionDto,
   PaginatedListOfCooperativeIndicatorItemResponse as PaginatedListOfCooperativeIndicatorItemDto,
   PaginatedListOfDeliveryLotDetailResponse as PaginatedListOfDeliveryLotDetailDto,
@@ -37,6 +38,14 @@ import {
   outputContractsComplete,
   OutputContractsComplete$Params,
 } from '@api/fn/output-contracts/output-contracts-complete';
+import {
+  outputContractsCloseShort,
+  OutputContractsCloseShort$Params,
+} from '@api/fn/output-contracts/output-contracts-close-short';
+import {
+  outputContractsCancel,
+  OutputContractsCancel$Params,
+} from '@api/fn/output-contracts/output-contracts-cancel';
 import {
   outputContractsGetAttachments,
   OutputContractsGetAttachments$Params,
@@ -103,6 +112,26 @@ import {
   fulfillmentGetContributions,
   FulfillmentGetContributions$Params,
 } from '@api/fn/fulfillment/fulfillment-get-contributions';
+import {
+  outputContractsUpdate,
+  OutputContractsUpdate$Params,
+} from '@api/fn/output-contracts/output-contracts-update';
+import {
+  outputContractsGetAmendments,
+  OutputContractsGetAmendments$Params,
+} from '@api/fn/output-contracts/output-contracts-get-amendments';
+import {
+  supplyRequestsChange,
+  SupplyRequestsChange$Params,
+} from '@api/fn/supply-requests/supply-requests-change';
+import {
+  supplyRequestsClose,
+  SupplyRequestsClose$Params,
+} from '@api/fn/supply-requests/supply-requests-close';
+import {
+  deliveryLotsCorrectInspection,
+  DeliveryLotsCorrectInspection$Params,
+} from '@api/fn/delivery-lots/delivery-lots-correct-inspection';
 import { unitsGetPaged } from '@api/fn/units/units-get-paged';
 import { fruitTypesGetPaged } from '@api/fn/fruit-types/fruit-types-get-paged';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
@@ -185,6 +214,57 @@ export class OutputContractsService {
   }
 
   /**
+   * Ends an open contract that cannot be fully fulfilled (UC-031 Alt 1.1).
+   * @param params - Contract ID and close-short body.
+   * @returns {Promise<OutputContractDetailDto>} The contract in Closed Short status.
+   */
+  closeShortContract(params: OutputContractsCloseShort$Params): Promise<OutputContractDetailDto> {
+    return this.api.invoke(outputContractsCloseShort, params, this.context());
+  }
+
+  /**
+   * Cancels an open contract that has no delivery lot (UC-031 Alt 1.2).
+   * @param params - Contract ID and cancel body.
+   * @returns {Promise<OutputContractDetailDto>} The contract in Cancelled status.
+   */
+  cancelContract(params: OutputContractsCancel$Params): Promise<OutputContractDetailDto> {
+    return this.api.invoke(outputContractsCancel, params, this.context());
+  }
+  /**
+   * Amends an open contract with a mandatory reason and an optional appendix (UC-088).
+   * @param params - Contract ID and amendment body with row version.
+   * @returns {Promise<OutputContractDetailDto>} The amended contract.
+   */
+  amendContract(params: OutputContractsUpdate$Params): Promise<OutputContractDetailDto> {
+    return this.api.invoke(outputContractsUpdate, params, this.context());
+  }
+
+  /**
+   * Reads one page of the contract amendment history, newest first (UC-088).
+   * @param params - Contract ID and paging.
+   * @returns {Promise<PaginatedListOfContractAmendmentDto>} Amendment records.
+   */
+  listAmendments(
+    params: OutputContractsGetAmendments$Params,
+  ): Promise<PaginatedListOfContractAmendmentDto> {
+    return this.api.invoke(outputContractsGetAmendments, params, this.context());
+  }
+
+  /**
+   * Stages one contract appendix document for an amendment (UC-088).
+   * @param file - Selected PDF, image, DOCX or XLSX file.
+   * @param contractId - Contract the appendix belongs to.
+   * @returns {Promise<StagedContractUploadReceipt>} Staging receipt with ID and row version.
+   */
+  uploadAmendmentAppendix(file: Blob, contractId: string): Promise<StagedContractUploadReceipt> {
+    return this.api.invoke(
+      contractDocumentUploadsUpload,
+      { body: { file, purpose: 'Amendment', targetContractId: contractId } },
+      this.context(),
+    );
+  }
+
+  /**
    * Reads one page of the contract's commercial documents and final delivery receipt.
    * @param params - Contract ID and paging.
    * @returns {Promise<PaginatedListOfAttachmentMetadataDto>} Attachment metadata without storage locations.
@@ -254,6 +334,23 @@ export class OutputContractsService {
   publishSupplyRequest(params: SupplyRequestsPublish$Params): Promise<SupplyRequestMutationDto> {
     return this.api.invoke(supplyRequestsPublish, params, this.context());
   }
+  /**
+   * Changes a published supply request with a mandatory reason (UC-024 Alt 1).
+   * @param params - Supply request ID and change body with row version.
+   * @returns {Promise<SupplyRequestMutationDto>} Changed request.
+   */
+  changeSupplyRequest(params: SupplyRequestsChange$Params): Promise<SupplyRequestMutationDto> {
+    return this.api.invoke(supplyRequestsChange, params, this.context());
+  }
+
+  /**
+   * Closes a published supply request so orchards can no longer commit (UC-024 Alt 2).
+   * @param params - Supply request ID and close body with row version.
+   * @returns {Promise<SupplyRequestMutationDto>} Closed request.
+   */
+  closeSupplyRequest(params: SupplyRequestsClose$Params): Promise<SupplyRequestMutationDto> {
+    return this.api.invoke(supplyRequestsClose, params, this.context());
+  }
 
   /**
    * Reads per-item commitment totals, shortage and surplus for a contract (UC-025).
@@ -322,6 +419,16 @@ export class OutputContractsService {
    */
   inspectDeliveryLot(params: DeliveryLotsInspect$Params): Promise<InspectedDeliveryLotDto> {
     return this.api.invoke(deliveryLotsInspect, params, this.context());
+  }
+  /**
+   * Corrects the inspection result of an inspected lot with a mandatory reason (UC-029 Alt 11.1).
+   * @param params - Delivery lot ID and correction body with row version.
+   * @returns {Promise<InspectedDeliveryLotDto>} Corrected lot summary.
+   */
+  correctInspection(
+    params: DeliveryLotsCorrectInspection$Params,
+  ): Promise<InspectedDeliveryLotDto> {
+    return this.api.invoke(deliveryLotsCorrectInspection, params, this.context());
   }
 
   /**
@@ -393,7 +500,10 @@ export class OutputContractsService {
     const option = (id: string, label: string, active: boolean, parentId?: string): LookupOption =>
       parentId === undefined ? { id, label, active } : { id, label, active, parentId };
     return {
-      units: units.map((u) => option(u.id, `${u.name} (${u.code})`, u.status === 'Active')),
+      units: units.map((u) => ({
+        ...option(u.id, `${u.name} (${u.code})`, u.status === 'Active'),
+        shortLabel: u.code,
+      })),
       fruitTypes: fruitTypes.map((f) => option(f.id, f.name, f.status === 'Active')),
       varieties: varieties.map((v) => option(v.id, v.name, v.status === 'Active', v.fruitTypeId)),
       orchards: orchards.map((o) => option(o.id, o.orchardName, o.status === 'Active')),

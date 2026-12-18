@@ -9,7 +9,7 @@ describe('MyContributions recovery', () => {
   const service = {
     orchardId: vi.fn<OutputSupplyService['orchardId']>(),
     contributions: vi.fn<OutputSupplyService['contributions']>(),
-    publishedRequests: vi.fn<OutputSupplyService['publishedRequests']>(),
+    visibleRequests: vi.fn<OutputSupplyService['visibleRequests']>(),
     supplementaryRequests: vi.fn<OutputSupplyService['supplementaryRequests']>(),
     units: vi.fn<OutputSupplyService['units']>(),
   };
@@ -17,7 +17,7 @@ describe('MyContributions recovery', () => {
     vi.resetAllMocks();
     service.orchardId.mockResolvedValue(orchardId);
     service.contributions.mockResolvedValue([]);
-    service.publishedRequests.mockResolvedValue([]);
+    service.visibleRequests.mockResolvedValue([]);
     service.supplementaryRequests.mockResolvedValue([]);
     service.units.mockResolvedValue([]);
     TestBed.configureTestingModule({

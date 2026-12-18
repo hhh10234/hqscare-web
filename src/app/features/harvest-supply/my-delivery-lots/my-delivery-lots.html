@@ -32,14 +32,8 @@
       'Your account is not linked to an orchard yet. Contact the cooperative.' | translate
     }}</p-message>
   }
-  @if (notice(); as code) {
-    <p-message severity="success" size="small"
-      ><span
-        [textContent]="
-          'Delivery lot {{code}} recorded. It now waits for inspection.' | translate: { code }
-        "
-      ></span
-    ></p-message>
+  @if (notice(); as key) {
+    <p-message severity="success" size="small">{{ key | translate }}</p-message>
   }
   @if (error(); as failure) {
     <p-message severity="error" size="small"
@@ -111,6 +105,11 @@
     >
       <ng-template appTableCell="lot" [appTableCellType]="lots()" let-lot>
         <app-table-text class="font-mono font-semibold" size="code" [value]="lot.lotCode" />
+        @if (lot.deliveryTripReference) {
+          <span class="block text-xs text-muted-color">
+            {{ 'Trip' | translate }}: {{ lot.deliveryTripReference }}
+          </span>
+        }
         <app-phi-assessment
           [assessment]="lot.phiAssessment"
           [legacyWarning]="lot.hasPhiWarning === true"
@@ -141,6 +140,28 @@
         />
       </ng-template>
       <ng-template appTableCell="actions" [appTableCellType]="lots()" let-lot>
+        @if (lot.status === 'Delivered') {
+          <p-button
+            icon="pi pi-pencil"
+            severity="secondary"
+            [text]="true"
+            size="small"
+            [ariaLabel]="'Edit lot' | translate"
+            [pTooltip]="'Edit lot' | translate"
+            tooltipPosition="top"
+            (onClick)="edit(lot)"
+          />
+          <p-button
+            icon="pi pi-times"
+            severity="danger"
+            [text]="true"
+            size="small"
+            [ariaLabel]="'Cancel lot' | translate"
+            [pTooltip]="'Cancel lot' | translate"
+            tooltipPosition="top"
+            (onClick)="openCancel(lot)"
+          />
+        }
         <p-button
           [icon]="expanded() === lot.id ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
           [pt]="{ root: { 'aria-expanded': expanded() === lot.id ? 'true' : 'false' } }"
@@ -206,9 +227,21 @@
                   <dd class="m-0 whitespace-pre-line">{{ lot.rejectionReason }}</dd>
                 </div>
               }
+            } @else if (lot.status === 'Cancelled') {
+              <div>
+                <dt class="text-xs text-muted-color">{{ 'Cancelled at' | translate }}</dt>
+                <dd class="m-0">{{ lot.cancelledAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
+              </div>
+              <div class="sm:col-span-2 lg:col-span-2">
+                <dt class="text-xs text-muted-color">{{ 'Reason' | translate }}</dt>
+                <dd class="m-0 whitespace-pre-line">{{ lot.cancellationReason ?? '—' }}</dd>
+              </div>
             } @else {
               <p class="m-0 text-muted-color sm:col-span-2 lg:col-span-3">
-                {{ 'The cooperative has not inspected this lot yet.' | translate }}
+                {{
+                  'The cooperative has not inspected this lot yet. You can still edit or cancel it.'
+                    | translate
+                }}
               </p>
             }
           </dl>
@@ -219,7 +252,7 @@
 </section>
 
 <p-dialog
-  [header]="'New delivery lot' | translate"
+  [header]="(editing() ? 'Edit delivery lot' : 'New delivery lot') | translate"
   [visible]="creating()"
   (visibleChange)="close($event)"
   [modal]="true"
@@ -352,7 +385,7 @@
         <div
           id="lot-harvest-fields"
           class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none sm:col-span-2"
-          [attr.inert]="selectedSeasonId() ? null : ''"
+          [attr.inert]="selectedSeasonId() && !editing() ? null : ''"
         >
           <div class="-mx-1 min-h-0 overflow-hidden px-1">
             <div class="flex flex-col gap-2 sm:col-span-2">
@@ -439,6 +472,19 @@
             }}</p-message>
           }
         </div>
+        <div class="flex flex-col gap-2">
+          <label for="lot-trip">{{ 'Trip code (optional)' | translate }}</label>
+          <input
+            pInputText
+            id="lot-trip"
+            formControlName="deliveryTripReference"
+            [placeholder]="'Enter trip code' | translate"
+            maxlength="50"
+          />
+          <small class="text-muted-color">{{
+            'Lots brought on the same trip share one trip code.' | translate
+          }}</small>
+        </div>
         <div class="flex flex-col gap-2 sm:col-span-2">
           <label for="lot-info">{{ 'Delivery information' | translate }} *</label>
           <textarea
@@ -461,6 +507,31 @@
           }
         </div>
       </div>
+      @if (editing()) {
+        <div class="flex flex-col gap-2">
+          <label for="lot-reason">{{ 'Reason for the change' | translate }} *</label>
+          <textarea
+            pTextarea
+            id="lot-reason"
+            formControlName="reason"
+            rows="2"
+            [placeholder]="'Enter reason...' | translate"
+            [invalid]="form.controls.reason.touched && form.controls.reason.invalid"
+            maxlength="500"
+          ></textarea>
+          @if (form.controls.reason.touched && form.controls.reason.invalid) {
+            <p-message severity="error" variant="simple" size="small" role="alert">{{
+              'Enter a reason of at most 500 characters.' | translate
+            }}</p-message>
+          }
+        </div>
+      }
+      @if (confirmAbove()) {
+        <p-message severity="warn" size="small">{{
+          'This delivery exceeds the quota allocated to your orchard. The cooperative may not accept the extra quantity. Confirm to record it anyway.'
+            | translate
+        }}</p-message>
+      }
       @if (dialogError(); as failure) {
         <p-message severity="error" size="small"
           >{{ failure.key | translate }}
@@ -480,11 +551,85 @@
       />
       <p-button
         type="submit"
-        icon="pi pi-plus"
-        [label]="'Record lot' | translate"
+        [icon]="editing() ? 'pi pi-check' : 'pi pi-plus'"
+        [severity]="confirmAbove() ? 'warn' : 'primary'"
+        [label]="
+          (confirmAbove()
+            ? 'Confirm delivery above allocation'
+            : editing()
+              ? 'Save changes'
+              : 'Record lot'
+          ) | translate
+        "
         [loading]="saving()"
-        [disabled]="selectedHarvest()?.phiAssessment?.permitsDelivery !== true"
+        [disabled]="!editing() && selectedHarvest()?.phiAssessment?.permitsDelivery !== true"
       />
     </div>
   </form>
+</p-dialog>
+
+<p-dialog
+  [header]="'Cancel delivery lot' | translate"
+  [visible]="!!cancelling()"
+  (visibleChange)="!$event && !saving() ? cancelling.set(null) : null"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="w-full max-w-lg mx-4"
+>
+  @if (cancelling(); as lot) {
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body flex flex-col gap-4">
+        <p class="m-0">
+          <span
+            [textContent]="
+              'Cancel lot {{code}}? It will no longer count toward your deliveries.'
+                | translate: { code: lot.lotCode }
+            "
+          ></span>
+        </p>
+        <div class="flex flex-col gap-2">
+          <label for="lot-cancel-reason">{{ 'Reason' | translate }} *</label>
+          <textarea
+            pTextarea
+            id="lot-cancel-reason"
+            [formControl]="cancelReason"
+            rows="2"
+            [placeholder]="'Enter reason...' | translate"
+            [invalid]="cancelReason.touched && cancelReason.invalid"
+            maxlength="500"
+          ></textarea>
+          @if (cancelReason.touched && cancelReason.invalid) {
+            <p-message severity="error" variant="simple" size="small" role="alert">{{
+              'Enter a reason of at most 500 characters.' | translate
+            }}</p-message>
+          }
+        </div>
+        @if (dialogError(); as failure) {
+          <p-message severity="error" size="small"
+            >{{ failure.key | translate }}
+            @if (failure.traceId) {
+              {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+            }
+          </p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Back' | translate"
+          [disabled]="saving()"
+          (onClick)="cancelling.set(null)"
+        />
+        <p-button
+          icon="pi pi-times"
+          severity="danger"
+          [label]="'Cancel lot' | translate"
+          [loading]="saving()"
+          (onClick)="cancelLot()"
+        />
+      </div>
+    </div>
+  }
 </p-dialog>

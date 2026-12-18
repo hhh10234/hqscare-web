@@ -29,7 +29,7 @@ import { OutputContractsService } from '@app/features/supplies/output-contracts/
 import {
   collectPages,
   contractItemLabel,
-  labelOf,
+  shortLabelOf,
   LOOKUP_PAGE_SIZE,
   progressPercent,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
@@ -120,7 +120,7 @@ export class ContributionPanel {
    * @returns {string} Unit label.
    */
   protected unitLabel(unitId: string): string {
-    return labelOf(this.context().lookups.units, unitId);
+    return shortLabelOf(this.context().lookups.units, unitId);
   }
 
   /**

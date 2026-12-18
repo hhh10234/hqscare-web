@@ -34,6 +34,8 @@ class DeliveryLotPanelHarness extends DeliveryLotPanel {
     startInspection: this.startInspection.bind(this),
     balanceRejected: this.balanceRejected.bind(this),
     inspect: this.inspect.bind(this),
+    startCorrection: this.startCorrection.bind(this),
+    correcting: this.correcting,
   };
 }
 
@@ -50,6 +52,8 @@ const lot: DeliveryLotDetailDto = {
   deliveredQuantity: 10,
   deliveryInformation: 'Truck 1',
   deliveryTripReference: null,
+  cancelledAt: null,
+  cancellationReason: null,
   deliveredAt: '2026-11-20T02:00:00Z',
   status: 'Delivered',
   acceptedQuantity: null,
@@ -59,8 +63,6 @@ const lot: DeliveryLotDetailDto = {
   rejectionReason: null,
   inspectedAt: null,
   inspectedBy: null,
-  cancellationReason: null,
-  cancelledAt: null,
   rowVersion: 'AAAAAAAAB9E=',
   phiAssessment: {
     status: 'Compliant',
@@ -109,6 +111,7 @@ describe('DeliveryLotPanel', () => {
     listDeliveryLots: ReturnType<typeof vi.fn>;
     getDeliveryLot: ReturnType<typeof vi.fn>;
     inspectDeliveryLot: ReturnType<typeof vi.fn>;
+    correctInspection: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -118,6 +121,7 @@ describe('DeliveryLotPanel', () => {
       inspectDeliveryLot: vi
         .fn()
         .mockResolvedValue({ id: lot.id, acceptedQuantity: 7.5, rejectedQuantity: 2.5 }),
+      correctInspection: vi.fn().mockResolvedValue({ id: lot.id }),
     };
     TestBed.configureTestingModule({
       providers: [
@@ -253,6 +257,7 @@ describe('DeliveryLotPanel', () => {
       'All statuses',
       'Awaiting inspection',
       'Inspected',
+      'Lot cancelled',
     ]);
     expect(service.listDeliveryLots).toHaveBeenCalledTimes(1);
     const root: HTMLElement = fixture.nativeElement;
@@ -414,7 +419,7 @@ describe('DeliveryLotPanel', () => {
     const panel = await create();
     expect(panel.itemLabel('unknown')).toBe('—');
     expect(panel.orchardLabel(lot.memberOrchardId)).toBe('—');
-    expect(panel.unitLabel('unknown')).toBe('—');
+    expect(panel.unitLabel('unknown')).toBe('');
     await panel.inspect();
     service.getDeliveryLot.mockResolvedValueOnce({ ...lot, status: 'Inspected' });
     await panel.startInspection(lot);
@@ -514,5 +519,41 @@ describe('DeliveryLotPanel', () => {
     expect(reason.getAttribute('aria-describedby')).toBeNull();
     expect(root.querySelector('#qc-reason-error')).toBeNull();
     expect(root.querySelector('#qc-reason')).toBe(reason);
+  });
+
+  it('prefills a correction with the current result and requires a reason', async () => {
+    const inspected: DeliveryLotDetailDto = {
+      ...lot,
+      status: 'Inspected',
+      acceptedQuantity: 8,
+      rejectedQuantity: 2,
+      qualityResult: 'Good',
+      grade: 'A',
+      rejectionReason: 'Small fruit',
+    };
+    service.getDeliveryLot.mockResolvedValue(inspected);
+    const panel = await create();
+    await panel.startCorrection(inspected);
+    expect(panel.correcting()).toBe(true);
+    expect(panel.form.controls.acceptedQuantity.value).toBe('8');
+    expect(panel.form.controls.rejectedQuantity.value).toBe('2');
+    await panel.inspect();
+    expect(service.correctInspection).not.toHaveBeenCalled();
+    panel.form.patchValue({ acceptedQuantity: '9', rejectedQuantity: '1' });
+    panel.form.controls.correctionReason.setValue(' Weighing error ');
+    await panel.inspect();
+    expect(service.inspectDeliveryLot).not.toHaveBeenCalled();
+    expect(service.correctInspection).toHaveBeenCalledWith({
+      id: lot.id,
+      body: {
+        rowVersion: lot.rowVersion,
+        acceptedQuantity: 9,
+        rejectedQuantity: 1,
+        qualityResult: 'Good',
+        grade: 'A',
+        rejectionReason: 'Small fruit',
+        reason: 'Weighing error',
+      },
+    });
   });
 });

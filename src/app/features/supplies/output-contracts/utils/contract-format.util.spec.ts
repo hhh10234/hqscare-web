@@ -9,6 +9,9 @@ import {
   lotStatusLabel,
   lotStatusSeverity,
   progressPercent,
+  shortLabelOf,
+  supplementaryStatusLabel,
+  supplementaryStatusSeverity,
   supplyStatusLabel,
   supplyStatusSeverity,
 } from './contract-format.util';
@@ -45,6 +48,17 @@ describe('contract-format.util', () => {
     expect(labelOf(options, null)).toBe('—');
   });
 
+  it('uses the compact unit label next to quantities and falls back to the full label', () => {
+    const options = [
+      { id: 'kg', label: 'Kilôgam (KG)', active: true, shortLabel: 'KG' },
+      { id: 'box', label: 'Thùng', active: true },
+    ];
+    expect(shortLabelOf(options, 'kg')).toBe('KG');
+    expect(shortLabelOf(options, 'box')).toBe('Thùng');
+    expect(shortLabelOf(options, 'missing')).toBe('');
+    expect(shortLabelOf(options, undefined)).toBe('');
+  });
+
   it('labels contract items from catalogs and grade', () => {
     const lookups = {
       units: [],
@@ -78,6 +92,20 @@ describe('contract-format.util', () => {
     expect(lotStatusLabel('Delivered')).toBe('Awaiting inspection');
     expect(lotStatusSeverity('Delivered')).toBe('warn');
     expect(lotStatusSeverity(undefined)).toBe('secondary');
+  });
+
+  it('maps ended contract, closed request and supplementary statuses', () => {
+    expect(contractStatusLabel('ClosedShort')).toBe('Contract closed short');
+    expect(contractStatusSeverity('ClosedShort')).toBe('warn');
+    expect(contractStatusLabel('Cancelled')).toBe('Contract cancelled');
+    expect(contractStatusSeverity('Cancelled')).toBe('danger');
+    expect(supplyStatusLabel('Closed')).toBe('Closed');
+    expect(supplyStatusSeverity('Closed')).toBe('secondary');
+    expect(supplementaryStatusLabel('Open')).toBe('Open request');
+    expect(supplementaryStatusSeverity('Open')).toBe('info');
+    expect(supplementaryStatusLabel('Closed')).toBe('Closed');
+    expect(supplementaryStatusSeverity('Closed')).toBe('secondary');
+    expect(supplementaryStatusLabel(undefined)).toBe('Unknown status');
   });
 
   it('bounds progress percentages', () => {

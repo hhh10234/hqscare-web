@@ -13,6 +13,7 @@ import { SeasonProductionSummaryResponse as SeasonProductionSummaryDto } from '@
 import { SeasonProductionSummaryPreviewResponse as SeasonProductionSummaryPreviewDto } from '@api/models/season-production-summary-preview-response';
 import { AuthService } from '@core/auth/auth.service';
 import { SessionState } from '@core/auth/models/auth.model';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { SYSTEM_ROLES } from '@core/routing/constants/roles.constants';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ProductionSummaryService } from '@features/monitoring/production-summary/services/production-summary.service';
@@ -129,7 +130,7 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
       expect(productionService.canPublish()).toBe(true);
     });
 
-    it('falls back to published endpoint when preview returns 404', async () => {
+    it('loads the published summary when preview returns 409 AlreadyPublished', async () => {
       const loadPromise = productionService.loadSummary('season-http-1');
 
       const previewReq = httpTesting.expectOne(
@@ -137,14 +138,19 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
       );
       expect(previewReq.request.method).toBe('GET');
       previewReq.flush(
-        { title: 'Not Found', status: 404 },
-        { status: 404, statusText: 'Not Found' },
+        {
+          title: 'Conflict',
+          status: 409,
+          errorCode: API_ERROR_CODES.SeasonProductionSummary_AlreadyPublished,
+        },
+        { status: 409, statusText: 'Conflict' },
       );
 
       // Allow microtask to process catch branch
       await Promise.resolve();
       await Promise.resolve();
 
+      expect(productionService.error()).toBeNull();
       const publishedReq = httpTesting.expectOne(
         '/api/crop-seasons/season-http-1/production-summary',
       );
@@ -155,6 +161,33 @@ describe('Monitoring HTTP Integration (Real Generated API & HttpClientTesting)',
 
       expect(productionService.summary()?.isPublished).toBe(true);
       expect(productionService.mode()).toBe('published');
+      expect(productionService.canPublish()).toBe(false);
+    });
+
+    it('preserves a preview 404 without requesting the published summary', async () => {
+      const loadPromise = productionService.loadSummary('season-http-1');
+      const previewReq = httpTesting.expectOne(
+        '/api/crop-seasons/season-http-1/production-summary/preview',
+      );
+      expect(previewReq.request.method).toBe('GET');
+      previewReq.flush(
+        {
+          title: 'Not Found',
+          status: 404,
+          errorCode: API_ERROR_CODES.CropSeason_NotFound,
+          traceId: 'missing-preview-season',
+        },
+        { status: 404, statusText: 'Not Found' },
+      );
+
+      await loadPromise;
+
+      httpTesting.expectNone('/api/crop-seasons/season-http-1/production-summary');
+      expect(productionService.summary()).toBeNull();
+      expect(productionService.error()?.status).toBe(404);
+      expect(productionService.error()?.errorCode).toBe(API_ERROR_CODES.CropSeason_NotFound);
+      expect(productionService.error()?.message).toContain('missing-preview-season');
+      expect(productionService.loading()).toBe(false);
       expect(productionService.canPublish()).toBe(false);
     });
 

@@ -12,7 +12,12 @@ import { Message } from 'primeng/message';
 import { ProgressBar } from 'primeng/progressbar';
 import { Tag } from 'primeng/tag';
 import { NoOrchardError, OutputSupplyService } from '../services/output-supply.service';
-import { SupplyItemOption, supplyItemOptions } from '../utils/supply-format.util';
+import {
+  SupplyItemOption,
+  supplementaryStatusLabel,
+  supplementaryStatusSeverity,
+  supplyItemOptions,
+} from '../utils/supply-format.util';
 
 @Component({
   selector: 'app-my-contributions',
@@ -31,6 +36,8 @@ export class MyContributions {
   protected readonly loading = signal(false);
   protected readonly noOrchard = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
+  protected readonly supplementaryLabel = supplementaryStatusLabel;
+  protected readonly supplementarySeverity = supplementaryStatusSeverity;
 
   constructor() {
     void this.load();
@@ -51,7 +58,7 @@ export class MyContributions {
    * @returns {string} Unit name, or an empty string when unknown.
    */
   protected unitLabel(unitId: string): string {
-    return this.units().find((u) => u.id === unitId)?.name ?? '';
+    return this.units().find((u) => u.id === unitId)?.code ?? '';
   }
 
   /**
@@ -78,7 +85,7 @@ export class MyContributions {
       const [rows, supplementary, requests, units] = await Promise.all([
         this.service.contributions(orchardId),
         this.service.supplementaryRequests(),
-        this.service.publishedRequests(),
+        this.service.visibleRequests(),
         this.service.units(),
       ]);
       if (this.destroy.destroyed || ticket !== this.sequence) return;

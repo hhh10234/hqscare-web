@@ -122,7 +122,11 @@
         <li class="flex flex-col gap-1 border-b border-surface px-5 py-4 last:border-b-0">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="font-medium">{{ itemLabel(s.contractItemId) }}</span>
-            <p-tag [value]="'Open request' | translate" severity="info" [rounded]="true" />
+            <p-tag
+              [value]="supplementaryLabel(s.status) | translate"
+              [severity]="supplementarySeverity(s.status)"
+              [rounded]="true"
+            />
           </div>
           <p class="m-0 text-sm">
             <span

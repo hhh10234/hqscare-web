@@ -39,14 +39,44 @@
         }
       </div>
     </div>
-    @if (contract()?.status === 'Open' && context()) {
-      <p-button
-        icon="pi pi-check-circle"
-        [label]="'Complete contract' | translate"
-        [disabled]="loading() || !progressRows().length"
-        (onClick)="completing.set(true)"
-      />
-    }
+    <div class="flex flex-wrap gap-2">
+      @if (contract()?.status === 'Open' && context()) {
+        <p-button
+          icon="pi pi-pencil"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Amend contract' | translate"
+          [disabled]="loading()"
+          (onClick)="amending.set(true)"
+        />
+        <p-button
+          icon="pi pi-check-circle"
+          [label]="'Complete contract' | translate"
+          [disabled]="loading() || !progressRows().length"
+          (onClick)="completing.set(true)"
+        />
+        <p-button
+          icon="pi pi-flag"
+          severity="warn"
+          [text]="true"
+          [label]="'Close contract short' | translate"
+          [disabled]="loading() || !progressRows().length"
+          (onClick)="openClose('closeShort')"
+        />
+        <p-button
+          icon="pi pi-ban"
+          severity="danger"
+          [text]="true"
+          [label]="'Cancel contract' | translate"
+          [disabled]="loading() || hasDeliveries()"
+          [title]="
+            (hasDeliveries() ? 'A contract with delivery lots can only be closed short.' : '')
+              | translate
+          "
+          (onClick)="openClose('cancel')"
+        />
+      }
+    </div>
   </header>
 
   @if (error(); as failure) {
@@ -83,6 +113,23 @@
           }}
         }
       </p-message>
+    } @else if (c.status === 'ClosedShort' || c.status === 'Cancelled') {
+      <p-message [severity]="c.status === 'Cancelled' ? 'error' : 'warn'" size="small"
+        >{{
+          (c.status === 'Cancelled'
+            ? 'This contract was cancelled. Its data is locked.'
+            : 'This contract was closed short. Its data is locked and no new delivery lots can be created.'
+          ) | translate
+        }}
+        @if (c.closedAt) {
+          {{ 'Ended on {{date}}' | translate: { date: (c.closedAt | date: 'dd/MM/yyyy') } }}
+        }
+        @if (c.closureReason) {
+          <span class="mt-1 block whitespace-pre-line"
+            >{{ 'Reason' | translate }}: {{ c.closureReason }}</span
+          >
+        }
+      </p-message>
     } @else if (contractId(); as id) {
       <app-complete-contract-dialog
         [(visible)]="completing"
@@ -90,6 +137,22 @@
         [rowVersion]="c.rowVersion ?? ''"
         [lines]="completionLines()"
         (completed)="onCompleted($event)"
+        (closeShortRequested)="openClose('closeShort')"
+      />
+      <app-close-contract-dialog
+        [(visible)]="closing"
+        [mode]="closeMode()"
+        [contractId]="id"
+        [rowVersion]="c.rowVersion ?? ''"
+        [lines]="completionLines()"
+        (closed)="onCompleted($event)"
+      />
+      <app-amend-contract-dialog
+        [(visible)]="amending"
+        [contract]="c"
+        [lookups]="lookups()"
+        [accepted]="acceptedByItem()"
+        (amended)="onCompleted($event)"
       />
     }
   }
@@ -115,7 +178,7 @@
                     "
                   ></span>
                   @if (row.price !== null) {
-                    · {{ row.price | number: '1.0-2' }} {{ 'VND per unit' | translate }}
+                    · {{ row.price | number: '1.0-2' }} VND/{{ row.unit }}
                   }
                 </p>
               </div>
@@ -184,19 +247,31 @@
       <p-tabs [value]="tab()" (valueChange)="selectTab($event)" [scrollable]="true">
         <p-tablist>
           <p-tab value="supply"
-            ><i class="pi pi-megaphone mr-2" aria-hidden="true"></i
+            ><span
+              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
+              aria-hidden="true"
+              >1</span
             >{{ 'Supply requests' | translate }}</p-tab
           >
           <p-tab value="allocation"
-            ><i class="pi pi-sitemap mr-2" aria-hidden="true"></i
+            ><span
+              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
+              aria-hidden="true"
+              >2</span
             >{{ 'Commitments & allocation' | translate }}</p-tab
           >
           <p-tab value="lots"
-            ><i class="pi pi-truck mr-2" aria-hidden="true"></i
+            ><span
+              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
+              aria-hidden="true"
+              >3</span
             >{{ 'Delivery lots & QC' | translate }}</p-tab
           >
           <p-tab value="supplementary"
-            ><i class="pi pi-plus-circle mr-2" aria-hidden="true"></i
+            ><span
+              class="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-highlight text-xs font-semibold"
+              aria-hidden="true"
+              >4</span
             >{{ 'Supplementary requests' | translate }}</p-tab
           >
           <p-tab value="contributions"
@@ -207,6 +282,12 @@
             ><i class="pi pi-paperclip mr-2" aria-hidden="true"></i
             >{{ 'Attachments' | translate }}</p-tab
           >
+          @if (amendmentCount() > 0) {
+            <p-tab value="history"
+              ><i class="pi pi-history mr-2" aria-hidden="true"></i
+              >{{ 'Amendment history' | translate }}</p-tab
+            >
+          }
         </p-tablist>
         <p-tabpanels>
           <p-tabpanel value="supply">
@@ -237,6 +318,11 @@
           <p-tabpanel value="attachments">
             @if (tab() === 'attachments') {
               <app-attachment-panel [context]="ctx" />
+            }
+          </p-tabpanel>
+          <p-tabpanel value="history">
+            @if (tab() === 'history') {
+              <app-amendment-history-panel [context]="ctx" />
             }
           </p-tabpanel>
         </p-tabpanels>

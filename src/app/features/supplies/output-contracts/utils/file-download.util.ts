@@ -27,11 +27,12 @@ export function formatFileSize(bytes: number): string {
 
 /**
  * Labels the API document kind of a contract attachment.
- * @param kind - `Commercial` or `FinalDeliveryReceipt`.
+ * @param kind - `Commercial`, `FinalDeliveryReceipt` or `Amendment`.
  * @returns {string} English translation key.
  */
 export function attachmentKindLabel(kind: string): string {
   if (kind === 'Commercial') return 'Commercial contract';
   if (kind === 'FinalDeliveryReceipt') return 'Final delivery receipt';
+  if (kind === 'Amendment') return 'Contract appendix';
   return kind;
 }

@@ -83,6 +83,8 @@ export class CompleteContractDialog {
   readonly lines = input.required<readonly CompletionLine[]>();
   readonly visible = model(false);
   readonly completed = output<OutputContractDetailDto>();
+  /** MSG-93: the contract cannot be completed, so the user switches to closing it short. */
+  readonly closeShortRequested = output<void>();
 
   protected readonly today = new Date(new Date().setHours(0, 0, 0, 0));
   protected readonly uploads = signal<StagedContractUploadReceipt[]>([]);

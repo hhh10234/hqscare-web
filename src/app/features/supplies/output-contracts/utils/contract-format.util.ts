@@ -1,3 +1,4 @@
+import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
 import {
   OutputContractItemResponse as OutputContractItemDto,
   PaginationMetadata,
@@ -6,6 +7,21 @@ import { ContractLookups, LookupOption } from '../models/contract-lookups.model'
 
 /** Page size used when reading whole lookup lists (backend maximum is 100). */
 export const LOOKUP_PAGE_SIZE = 100;
+
+/** Maximum length of a change, closure or correction reason (AMENDMENT-v0.5 §0). */
+export const REASON_MAX_LENGTH = 500;
+
+/**
+ * Rejects an empty or whitespace-only value with the standard `required` key.
+ * @param control - Text control.
+ * @returns {ValidationErrors | null} `required` when blank.
+ */
+export function notBlank(control: AbstractControl): ValidationErrors | null {
+  return typeof control.value === 'string' && control.value.trim() ? null : { required: true };
+}
+
+/** Validators of a mandatory reason: not blank, at most 500 characters. */
+export const REASON_VALIDATORS: ValidatorFn[] = [notBlank, Validators.maxLength(REASON_MAX_LENGTH)];
 
 /** Upper bound of pages read for one lookup list, to keep a runaway list bounded. */
 export const LOOKUP_MAX_PAGES = 20;
@@ -44,6 +60,20 @@ export function labelOf(options: readonly LookupOption[], id: string | null | un
 }
 
 /**
+ * Resolves the compact label of a lookup record, used next to quantities ("5.000 KG").
+ * @param options - Lookup entries.
+ * @param id - Record ID, possibly absent.
+ * @returns {string} The short label, the full label when none is set, or an empty string when unknown.
+ */
+export function shortLabelOf(
+  options: readonly LookupOption[],
+  id: string | null | undefined,
+): string {
+  const option = id ? options.find((o) => o.id === id) : undefined;
+  return option ? (option.shortLabel ?? option.label) : '';
+}
+
+/**
  * Builds the short product label of a contract item from its catalogs and grade.
  * @param item - Contract item, possibly absent.
  * @param lookups - Loaded catalogs.
@@ -68,6 +98,8 @@ export function contractItemLabel(
 export function contractStatusLabel(status: string | null | undefined): string {
   if (status === 'Open') return 'Contract open';
   if (status === 'Completed') return 'Contract completed';
+  if (status === 'ClosedShort') return 'Contract closed short';
+  if (status === 'Cancelled') return 'Contract cancelled';
   return 'Unknown status';
 }
 
@@ -79,6 +111,8 @@ export function contractStatusLabel(status: string | null | undefined): string {
 export function contractStatusSeverity(status: string | null | undefined): StatusSeverity {
   if (status === 'Open') return 'info';
   if (status === 'Completed') return 'success';
+  if (status === 'ClosedShort') return 'warn';
+  if (status === 'Cancelled') return 'danger';
   return 'secondary';
 }
 
@@ -90,6 +124,7 @@ export function contractStatusSeverity(status: string | null | undefined): Statu
 export function supplyStatusLabel(status: string | null | undefined): string {
   if (status === 'Draft') return 'Draft';
   if (status === 'Published') return 'Published';
+  if (status === 'Closed') return 'Closed';
   return 'Unknown status';
 }
 
@@ -105,6 +140,26 @@ export function supplyStatusSeverity(status: string | null | undefined): StatusS
 }
 
 /**
+ * Maps a supplementary request status to its translation key.
+ * @param status - Backend supplementary request status.
+ * @returns {string} English i18n key.
+ */
+export function supplementaryStatusLabel(status: string | null | undefined): string {
+  if (status === 'Open') return 'Open request';
+  if (status === 'Closed') return 'Closed';
+  return 'Unknown status';
+}
+
+/**
+ * Maps a supplementary request status to a tag severity.
+ * @param status - Backend supplementary request status.
+ * @returns {StatusSeverity} Badge severity.
+ */
+export function supplementaryStatusSeverity(status: string | null | undefined): StatusSeverity {
+  return status === 'Open' ? 'info' : 'secondary';
+}
+
+/**
  * Maps a delivery lot status to its translation key.
  * @param status - Backend delivery lot status.
  * @returns {string} English i18n key.
@@ -112,6 +167,7 @@ export function supplyStatusSeverity(status: string | null | undefined): StatusS
 export function lotStatusLabel(status: string | null | undefined): string {
   if (status === 'Delivered') return 'Awaiting inspection';
   if (status === 'Inspected') return 'Inspected';
+  if (status === 'Cancelled') return 'Lot cancelled';
   return 'Unknown status';
 }
 

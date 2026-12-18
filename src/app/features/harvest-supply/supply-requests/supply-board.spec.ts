@@ -11,6 +11,8 @@ class SupplyBoardHarness extends SupplyBoard {
   readonly testing = {
     requests: this.requests,
     activeCommitments: this.activeCommitments,
+    commitments: this.commitments,
+    shownRequests: this.shownRequests,
     noOrchard: this.noOrchard,
     form: this.form,
     load: this.load.bind(this),
@@ -34,7 +36,6 @@ const request: SupplyRequestDetailDto = {
       id: '40000000-0000-4000-8000-000000000004',
       contractItemId: '50000000-0000-4000-8000-000000000005',
       quantityNeeded: 100,
-      memberPurchasePrice: null,
       qualityCriteria: 'Grade A',
       responseDeadline: '2099-12-01',
       deliveryDeadline: '2099-12-31',
@@ -46,6 +47,7 @@ const request: SupplyRequestDetailDto = {
       unitName: 'kg',
       unitCode: 'KG',
       grade: null,
+      memberPurchasePrice: 42000,
     },
   ],
 };
@@ -67,7 +69,7 @@ describe('SupplyBoard', () => {
   beforeEach(() => {
     service = {
       orchardId: vi.fn().mockResolvedValue(orchardId),
-      publishedRequests: vi.fn().mockResolvedValue([request]),
+      visibleRequests: vi.fn().mockResolvedValue([request]),
       commitments: vi.fn().mockResolvedValue([]),
       submitCommitments: vi.fn().mockResolvedValue({ items: [] }),
       reviseCommitment: vi.fn().mockResolvedValue({}),
@@ -92,7 +94,7 @@ describe('SupplyBoard', () => {
   }
 
   it('restores the board from a failed read without replaying a commitment', async () => {
-    service['publishedRequests']?.mockRejectedValueOnce(new Error('Offline'));
+    service['visibleRequests']?.mockRejectedValueOnce(new Error('Offline'));
     const fixture = TestBed.createComponent(SupplyBoard);
     await fixture.whenStable();
     const root: HTMLElement = fixture.nativeElement;
@@ -102,7 +104,7 @@ describe('SupplyBoard', () => {
     );
     retry?.click();
     await fixture.whenStable();
-    expect(service['publishedRequests']).toHaveBeenCalledTimes(2);
+    expect(service['visibleRequests']).toHaveBeenCalledTimes(2);
     expect(service['commitments']).toHaveBeenLastCalledWith(orchardId);
     expect(service['submitCommitments']).not.toHaveBeenCalled();
     expect(root.textContent).toContain(request.requestCode);
@@ -172,6 +174,32 @@ describe('SupplyBoard', () => {
     service['orchardId']?.mockRejectedValue(new NoOrchardError());
     const board = TestBed.runInInjectionContext(() => new SupplyBoardHarness()).testing;
     await vi.waitFor(() => expect(board.noOrchard()).toBe(true));
-    expect(service['publishedRequests']).not.toHaveBeenCalled();
+    expect(service['visibleRequests']).not.toHaveBeenCalled();
+  });
+
+  it('keeps a closed request only when the orchard has committed to it', async () => {
+    const closed: SupplyRequestDetailDto = {
+      ...request,
+      id: '30000000-0000-4000-8000-000000000099',
+      requestCode: 'SR-CLOSED',
+      status: 'Closed',
+      items: request.items.map((i) => ({ ...i, id: '40000000-0000-4000-8000-000000000099' })),
+    };
+    service['visibleRequests']?.mockResolvedValue([request, closed]);
+    const board = TestBed.runInInjectionContext(() => new SupplyBoardHarness()).testing;
+    await vi.waitFor(() => expect(board.requests()).toHaveLength(2));
+    expect(board.shownRequests().map((r) => r.requestCode)).toEqual([request.requestCode]);
+    board.commitments.set([{ ...commitment, supplyRequestItemId: closed.items[0]?.id ?? '' }]);
+    expect(board.shownRequests().map((r) => r.requestCode)).toEqual([
+      request.requestCode,
+      'SR-CLOSED',
+    ]);
+  });
+
+  it('passes the member purchase price and unit to the commit dialog', async () => {
+    const board = await create();
+    const option = board.option(request, 0);
+    expect(option?.memberPurchasePrice).toBe(42000);
+    expect(option?.unitCode).toBe('KG');
   });
 });

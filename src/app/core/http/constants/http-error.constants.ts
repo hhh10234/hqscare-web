@@ -64,10 +64,6 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   // FE-02 output contract fulfillment (UC-023 to UC-032).
   [API_ERROR_CODES.OutputContract_CodeAlreadyExists]: 'This contract code is already in use.',
   [API_ERROR_CODES.OutputContract_NotFound]: 'The output contract was not found.',
-  [API_ERROR_CODES.OutputContract_ContractNotOpen]:
-    'This contract was closed short or cancelled and cannot be changed.',
-  [API_ERROR_CODES.OutputContract_ContractHasDeliveryLots]:
-    'This contract already has delivery lots and cannot be cancelled.',
   [API_ERROR_CODES.OutputContract_ContractAlreadyCompleted]:
     'This contract is already completed and can no longer change.',
   [API_ERROR_CODES.OutputContract_ExpiryDatePrecedesSigning]:
@@ -81,8 +77,6 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.OutputContract_Items_InvalidValue]: 'A contract item has an invalid value.',
   [API_ERROR_CODES.OutputContract_UploadRowVersions_InvalidValue]:
     'An attached document changed or expired. Attach it again.',
-  [API_ERROR_CODES.ContractItem_InUse]:
-    'This contract item is already used in a supply or supplementary request and cannot be changed this way.',
   [API_ERROR_CODES.ContractItem_NotFound]: 'The contract item was not found.',
   [API_ERROR_CODES.OutputContract_ContractCompletionConditionsNotMet]:
     'The contract cannot be completed yet: every item needs enough accepted quantity and no lot may await inspection.',
@@ -96,6 +90,58 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'The handover date cannot be in the future.',
   [API_ERROR_CODES.OutputContract_BuyerDeliveries_InvalidValue]:
     'Enter a non-negative quantity with at most four decimal places.',
+  // FE-02 contract closure (AMENDMENT-v0.5 §1).
+  [API_ERROR_CODES.OutputContract_ContractNotOpen]:
+    'This contract has been closed short or cancelled and can no longer change.',
+  [API_ERROR_CODES.OutputContract_DeliveryLotAwaitingInspection]:
+    'A delivery lot is still awaiting inspection. Inspect it before closing the contract.',
+  [API_ERROR_CODES.OutputContract_ContractHasDeliveryLots]:
+    'This contract already has delivery lots. Close it short instead of cancelling.',
+  [API_ERROR_CODES.OutputContract_BuyerDeliveriesMismatch]:
+    'Enter the quantity delivered to the buyer for every contract item.',
+  [API_ERROR_CODES.OutputContract_Reason_Required]: 'Enter a reason of at most 500 characters.',
+  [API_ERROR_CODES.OutputContract_Reason_TooLong]: 'Enter a reason of at most 500 characters.',
+  // FE-02 changes after publishing (AMENDMENT-v0.5 §2–§6).
+  [API_ERROR_CODES.OutputContract_NoChanges]:
+    'Nothing was changed. Edit the contract or attach an appendix before saving.',
+  [API_ERROR_CODES.ContractItem_InUse]:
+    'This item is already used by a supply request. Its fruit type, variety and unit cannot change, it cannot be removed, and its deadline cannot be earlier than the request.',
+  [API_ERROR_CODES.ContractItem_RequiredBelowAccepted]:
+    'The required quantity cannot be lower than the quantity already accepted.',
+  [API_ERROR_CODES.OrchardSupplyRequest_AlreadyClosed]:
+    'This supply request has already been closed.',
+  [API_ERROR_CODES.OrchardSupplyRequest_NoChanges]:
+    'Nothing was changed. Edit at least one value before saving.',
+  [API_ERROR_CODES.OrchardSupplyRequest_Reason_Required]:
+    'Enter a reason of at most 500 characters.',
+  [API_ERROR_CODES.OrchardSupplyRequest_Reason_TooLong]:
+    'Enter a reason of at most 500 characters.',
+  [API_ERROR_CODES.SupplyRequestItem_HasActiveCommitments]:
+    'Orchards have already committed to this item. You can only extend the response deadline or raise the quantity.',
+  [API_ERROR_CODES.SupplyRequestItem_MemberPurchasePriceInvalid]:
+    'Enter a member purchase price that is not negative, with at most two decimals.',
+  [API_ERROR_CODES.SupplyRequestItem_MemberPurchasePriceRequired]:
+    'Enter the member purchase price for every item before publishing.',
+  [API_ERROR_CODES.SupplyRequestItem_ResponseDeadlineInPast]:
+    'The new response deadline cannot be in the past.',
+  [API_ERROR_CODES.SupplyRequestItem_ResponseDeadlineNotExtended]:
+    'The response deadline can only be extended.',
+  [API_ERROR_CODES.OutputCommitment_SupplyRequestClosed]:
+    'This supply request is closed. Commitments can no longer change.',
+  [API_ERROR_CODES.ContractAllocation_BelowDeliveredQuantity]:
+    'The allocation cannot be lower than what the orchard has already delivered.',
+  [API_ERROR_CODES.DeliveryLot_AllocationExceededConfirmationRequired]:
+    'This delivery exceeds the orchard allocation. Confirm to continue.',
+  [API_ERROR_CODES.DeliveryLot_DeliveryTripReferenceTooLong]:
+    'Enter a trip code of at most 50 characters.',
+  [API_ERROR_CODES.DeliveryLot_NoChanges]:
+    'Nothing was changed. Edit at least one value before saving.',
+  [API_ERROR_CODES.DeliveryLot_NotEditable]:
+    'This lot has already been inspected or cancelled and can no longer change.',
+  [API_ERROR_CODES.DeliveryLot_NotInspected]:
+    'Only an inspected lot can have its result corrected.',
+  [API_ERROR_CODES.DeliveryLot_Reason_Required]: 'Enter a reason of at most 500 characters.',
+  [API_ERROR_CODES.DeliveryLot_Reason_TooLong]: 'Enter a reason of at most 500 characters.',
   [API_ERROR_CODES.Attachment_UnsupportedFileType]:
     'Only PDF, JPEG, PNG, DOCX and XLSX files are accepted.',
   [API_ERROR_CODES.Attachment_InvalidFileContent]:
@@ -103,8 +149,7 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.Attachment_UploadExpired]: 'An attached document expired. Attach it again.',
   [API_ERROR_CODES.Attachment_UploadNotFound]: 'An attached document is no longer available.',
   [API_ERROR_CODES.Attachment_UploadConflict]:
-    'An attached document changed or was already used. Attach it again.',
-  [API_ERROR_CODES.OrchardSupplyRequest_AlreadyClosed]: 'This supply request is already closed.',
+    'An attached document changed or expired. Attach it again.',
   [API_ERROR_CODES.OrchardSupplyRequest_NotFound]: 'The supply request was not found.',
   [API_ERROR_CODES.OrchardSupplyRequest_InvalidStatusTransition]:
     'Only draft supply requests can be edited or published.',
@@ -114,8 +159,6 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Choose both deadlines; the response deadline cannot be after the delivery deadline.',
   [API_ERROR_CODES.SupplyRequestItem_ResponseDeadline_ExceedsDelivery]:
     'Choose both deadlines; the response deadline cannot be after the delivery deadline.',
-  [API_ERROR_CODES.SupplyRequestItem_HasActiveCommitments]:
-    'This item has active commitments. You can only increase the quantity or extend the response deadline.',
   [API_ERROR_CODES.SupplyRequestItem_NotFound]: 'The supply request item was not found.',
   [API_ERROR_CODES.OutputCommitment_AlreadyCommitted]:
     'Your orchard already committed to this item. Revise the existing commitment instead.',
@@ -153,10 +196,6 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.DeliveryLot_ContextResolutionFailed]:
     'The supply item, crop season or zone could not be found.',
   [API_ERROR_CODES.DeliveryLot_NotFound]: 'The delivery lot was not found.',
-  [API_ERROR_CODES.DeliveryLot_NotEditable]:
-    'Only delivery lots awaiting inspection can be edited or cancelled.',
-  [API_ERROR_CODES.DeliveryLot_NotInspected]:
-    'Only inspected delivery lots can have their inspection results corrected.',
   [API_ERROR_CODES.DeliveryLot_InvalidStatusForInspection]:
     'This lot was already inspected; inspection results cannot change.',
   [API_ERROR_CODES.DeliveryLot_MassConservationViolation]:
@@ -175,9 +214,9 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Choose an orchard and a positive quantity with at most four decimal places.',
   [API_ERROR_CODES.SupplementaryRequest_ResponseInformationRequired]:
     'Enter how orchards should respond (at most 500 characters).',
-  [API_ERROR_CODES.SupplementaryRequest_AlreadyClosed]:
-    'This supplementary request is already closed.',
   [API_ERROR_CODES.SupplementaryRequest_NotFound]: 'The supplementary request was not found.',
+  [API_ERROR_CODES.SupplementaryRequest_AlreadyClosed]:
+    'This supplementary request has already been closed.',
   [API_ERROR_CODES.CampaignItem_AllocationExceedsPurchasedQuantity]:
     'Total allocations cannot exceed the purchased quantity, including unchanged rows.',
   [API_ERROR_CODES.CampaignItem_PurchasedQuantityAndPriceRequired]:

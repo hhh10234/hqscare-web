@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -47,10 +48,20 @@ describe('Contract workspace reads', () => {
     fulfillmentContributions: vi.fn<OutputContractsService['fulfillmentContributions']>(),
     listDeliveryLots: vi.fn<OutputContractsService['listDeliveryLots']>(),
     listSupplementaryRequests: vi.fn<OutputContractsService['listSupplementaryRequests']>(),
+    listAmendments: vi.fn<OutputContractsService['listAmendments']>(),
     listAttachments: vi.fn<OutputContractsService['listAttachments']>(),
   };
 
   beforeEach(() => {
+    if (typeof globalThis.ResizeObserver === 'undefined') {
+      /** Minimal ResizeObserver stub for PrimeNG scrollable TabList in jsdom. */
+      class MockResizeObserver implements ResizeObserver {
+        observe = vi.fn<ResizeObserver['observe']>();
+        unobserve = vi.fn<ResizeObserver['unobserve']>();
+        disconnect = vi.fn<ResizeObserver['disconnect']>();
+      }
+      vi.stubGlobal('ResizeObserver', MockResizeObserver);
+    }
     vi.resetAllMocks();
     service.lookups.mockResolvedValue(EMPTY_LOOKUPS);
     service.getContract.mockResolvedValue(contract);
@@ -66,6 +77,7 @@ describe('Contract workspace reads', () => {
     service.fulfillmentContributions.mockResolvedValue(empty);
     service.listDeliveryLots.mockResolvedValue(empty);
     service.listSupplementaryRequests.mockResolvedValue(empty);
+    service.listAmendments.mockResolvedValue(empty);
     service.listAttachments.mockResolvedValue(empty);
     TestBed.configureTestingModule({
       providers: [
@@ -74,6 +86,10 @@ describe('Contract workspace reads', () => {
         { provide: OutputContractsService, useValue: service },
       ],
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('recovers contract and summary together, keeping the completion action', async () => {

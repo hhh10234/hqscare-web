@@ -24,7 +24,9 @@ import {
   OrchardCommitmentDetailResponse as OrchardCommitmentDetailDto,
   SupplyRequestDetailResponse as SupplyRequestDetailDto,
 } from '@api/models';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
+import { extractProblemDetails } from '@core/http/utils/http-error.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
 import { Checkbox } from 'primeng/checkbox';
@@ -41,6 +43,7 @@ import {
   collectPages,
   contractItemLabel,
   labelOf,
+  shortLabelOf,
   LOOKUP_PAGE_SIZE,
 } from '@app/features/supplies/output-contracts/utils/contract-format.util';
 
@@ -98,6 +101,8 @@ export class AllocationPanel {
   protected readonly preview = signal<AllocationPreviewDto | null>(null);
   protected readonly busy = signal(false);
   protected readonly dialogError = signal<FeatureError | null>(null);
+  /** Rows whose new allocation is below what the orchard already delivered (MSG-86), by row key. */
+  protected readonly belowDelivered = signal<ReadonlySet<string>>(new Set());
   protected readonly confirmBelowTarget = signal(false);
   protected readonly confirmAboveCommitment = signal(false);
   protected readonly reason = new FormControl('', {
@@ -162,7 +167,7 @@ export class AllocationPanel {
    * @returns {string} Unit label.
    */
   protected unitLabel(unitId: string | null | undefined): string {
-    return labelOf(this.context().lookups.units, unitId);
+    return shortLabelOf(this.context().lookups.units, unitId);
   }
 
   /**
@@ -192,6 +197,42 @@ export class AllocationPanel {
    * Loads commitment totals, commitments, current allocations and supply requests.
    * @returns {Promise<void>} Completion of all reads.
    */
+  /**
+   * Quantity the orchard has already delivered for a contract item: inspected lots by accepted
+   * quantity plus lots still awaiting inspection (cancelled lots are not counted).
+   * @param contractItemId - Contract item UUID.
+   * @param orchardId - Member orchard UUID.
+   * @returns {number} Delivered quantity read from the fulfillment progress.
+   */
+  protected deliveredQuantity(contractItemId: string, orchardId: string): number {
+    const c = this.contributions().find(
+      (x) => x.contractItemId === contractItemId && x.memberOrchardId === orchardId,
+    );
+    return c ? c.totalAccepted + c.pendingInspectionQuantity : 0;
+  }
+
+  /**
+   * Marks the rows below the delivered quantity when the backend rejects the plan with MSG-86.
+   * @param error - Error from preview or apply.
+   * @returns {boolean} Whether the error was the below-delivered rule.
+   */
+  private markBelowDelivered(error: unknown): boolean {
+    if (
+      extractProblemDetails(error)?.errorCode !==
+      API_ERROR_CODES.ContractAllocation_BelowDeliveredQuantity
+    )
+      return false;
+    const keys = this.rows()
+      .filter(
+        (r) =>
+          (parseDecimal(r.control.value) ?? 0) <
+          this.deliveredQuantity(r.contractItemId, r.memberOrchardId),
+      )
+      .map((r) => r.key);
+    this.belowDelivered.set(new Set(keys));
+    return true;
+  }
+
   protected async load(): Promise<void> {
     const ticket = ++this.sequence;
     const id = this.context().contractId;
@@ -252,9 +293,14 @@ export class AllocationPanel {
       nonNullable: true,
       validators: [Validators.required, decimalValidator({ scale: 4, allowZero: true })],
     });
-    control.valueChanges.subscribe(() => this.preview.set(null));
+    const key = `${supplyRequestItemId}:${memberOrchardId}`;
+    control.valueChanges.subscribe(() => {
+      this.preview.set(null);
+      if (this.belowDelivered().has(key))
+        this.belowDelivered.update((keys) => new Set([...keys].filter((k) => k !== key)));
+    });
     return {
-      key: `${supplyRequestItemId}:${memberOrchardId}`,
+      key,
       supplyRequestItemId,
       contractItemId,
       memberOrchardId,
@@ -308,6 +354,7 @@ export class AllocationPanel {
     this.loadFailed.set(false);
     this.error.set(null);
     this.notice.set(null);
+    this.belowDelivered.set(new Set());
     try {
       const preview = await this.service.previewAllocation({
         id: this.context().contractId,
@@ -320,7 +367,9 @@ export class AllocationPanel {
       this.dialogError.set(null);
       this.preview.set(preview);
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.error.set(featureError(error));
+      if (this.destroy.destroyed) return;
+      this.markBelowDelivered(error);
+      this.error.set(featureError(error));
     } finally {
       if (!this.destroy.destroyed) this.busy.set(false);
     }
@@ -357,7 +406,11 @@ export class AllocationPanel {
       this.changed.emit();
       await this.load();
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+      if (this.destroy.destroyed) return;
+      if (this.markBelowDelivered(error)) {
+        this.preview.set(null);
+        this.error.set(featureError(error));
+      } else this.dialogError.set(featureError(error));
     } finally {
       if (!this.destroy.destroyed) this.busy.set(false);
     }

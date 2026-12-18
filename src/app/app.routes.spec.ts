@@ -752,6 +752,9 @@ describe('AppRoutes', () => {
           expect(request.request.method).toBe('GET');
           request.flush(emptyLookupPage);
         }
+        const amendmentsReq = httpTesting.expectOne(apiUrl + '/amendments?pageNumber=1&pageSize=1');
+        expect(amendmentsReq.request.method).toBe('GET');
+        amendmentsReq.flush(emptyLookupPage);
       }
       await harness.fixture.whenStable();
     },

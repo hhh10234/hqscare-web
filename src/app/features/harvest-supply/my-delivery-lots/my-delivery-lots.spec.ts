@@ -70,7 +70,7 @@ describe('MyDeliveryLots PHI delivery', () => {
     orchardId: vi.fn().mockResolvedValue('orchard'),
     deliveryLots: vi.fn().mockResolvedValue([]),
     deliveryLot: vi.fn(),
-    publishedRequests: vi.fn().mockResolvedValue([]),
+    visibleRequests: vi.fn().mockResolvedValue([]),
     cropSeasons: vi.fn().mockResolvedValue([
       { id: 'season-1', zoneId: 'zone-1' },
       { id: 'season-2', zoneId: 'zone-2' },

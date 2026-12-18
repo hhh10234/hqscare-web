@@ -27,6 +27,27 @@
             'Some items do not have enough accepted quantity yet.' | translate
           }}</p-message>
         }
+        @if (hasShortItems() || hasPending()) {
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emphasis px-4 py-3"
+          >
+            <p class="m-0 text-sm">
+              {{
+                'If the remaining quantity cannot be delivered, you can close the contract short instead.'
+                  | translate
+              }}
+            </p>
+            <p-button
+              icon="pi pi-flag"
+              severity="warn"
+              [outlined]="true"
+              size="small"
+              [label]="'Close contract short' | translate"
+              [disabled]="saving() || uploading()"
+              (onClick)="closeShortRequested.emit()"
+            />
+          </div>
+        }
 
         <section class="flex flex-col gap-2" aria-labelledby="final-receipts-heading">
           <h3 id="final-receipts-heading" class="m-0 text-sm font-semibold">

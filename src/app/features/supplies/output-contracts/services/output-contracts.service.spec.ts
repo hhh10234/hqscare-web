@@ -179,8 +179,8 @@ describe('OutputContractsService lookups', () => {
     const result = await lookupsPromise;
 
     expect(result.units).toEqual([
-      { id: 'unit-1', label: 'Kilogram (KG)', active: true },
-      { id: 'unit-2', label: 'Thùng (BOX)', active: false },
+      { id: 'unit-1', label: 'Kilogram (KG)', active: true, shortLabel: 'KG' },
+      { id: 'unit-2', label: 'Thùng (BOX)', active: false, shortLabel: 'BOX' },
     ]);
     expect(result.fruitTypes).toEqual([
       { id: 'fruit-1', label: 'Sầu riêng', active: true },
