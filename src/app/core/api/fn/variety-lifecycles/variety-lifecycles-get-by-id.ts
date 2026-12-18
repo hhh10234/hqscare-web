@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { VarietyLifecycleDetailDto } from '../../models/variety-lifecycle-detail-dto';
+import { VarietyLifecycleDetailResponse } from '../../models/variety-lifecycle-detail-response';
 
 export interface VarietyLifecyclesGetById$Params {
   id: string;
   orchardId?: string;
 }
 
-export function varietyLifecyclesGetById(http: HttpClient, rootUrl: string, params: VarietyLifecyclesGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<VarietyLifecycleDetailDto>> {
+export function varietyLifecyclesGetById(http: HttpClient, rootUrl: string, params: VarietyLifecyclesGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<VarietyLifecycleDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, varietyLifecyclesGetById.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -26,7 +26,7 @@ export function varietyLifecyclesGetById(http: HttpClient, rootUrl: string, para
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<VarietyLifecycleDetailDto>;
+      return r as StrictHttpResponse<VarietyLifecycleDetailResponse>;
     })
   );
 }

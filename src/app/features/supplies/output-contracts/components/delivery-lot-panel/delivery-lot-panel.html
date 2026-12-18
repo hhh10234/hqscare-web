@@ -1,0 +1,402 @@
+<div class="flex flex-col gap-4 p-1 sm:p-2">
+  <div class="flex flex-wrap items-end justify-between gap-3">
+    <p class="m-0 max-w-2xl text-sm text-muted-color">
+      {{
+        'Lots delivered by member orchards wait here for quality inspection. Only accepted quantity counts toward the contract.'
+          | translate
+      }}
+    </p>
+    <app-filter
+      [fields]="filterFields"
+      [initialValues]="{ status: status() }"
+      [syncInitialValues]="true"
+      [showSort]="false"
+      [showApply]="false"
+      [showReset]="false"
+      (valuesChange)="onStatusFilterChange($event)"
+    />
+  </div>
+
+  @if (notice(); as key) {
+    <p-message severity="success" size="small">{{ key | translate }}</p-message>
+  }
+  @if (error(); as failure) {
+    <p-message severity="error" size="small"
+      >{{ failure.key | translate }}
+      @if (failure.traceId) {
+        {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+      }
+    </p-message>
+    @if (loadFailed()) {
+      <p-button
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        size="small"
+        [label]="'Retry' | translate"
+        [disabled]="loading()"
+        (onClick)="load()"
+      />
+    }
+  }
+
+  @if (!error() || lots().length) {
+    <app-table
+      [data]="lots()"
+      [columns]="[
+        { kind: 'custom', key: 'lot', name: ('Lot' | translate) },
+        { kind: 'custom', key: 'orchard', name: ('Orchard' | translate) },
+        { kind: 'custom', key: 'item', name: ('Product' | translate) },
+        {
+          kind: 'custom',
+          key: 'date',
+          name: ('Delivery date' | translate),
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'delivered',
+          name: ('Delivered' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'accepted',
+          name: ('Accepted' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        { kind: 'custom', key: 'status', name: ('Status' | translate) },
+        {
+          kind: 'custom',
+          key: 'actions',
+          name: ('Actions' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+      ]"
+      rowKey="id"
+      [expandedRowKey]="expanded()"
+      [rowDetailTemplate]="lotDetails"
+      [loading]="loading()"
+      [loadingMode]="lots().length ? 'overlay' : 'skeleton'"
+      [ariaLabel]="'Delivery lots & QC' | translate"
+      [emptyMessage]="
+        (status() ? 'No matching records.' : 'No delivery lots for this contract yet.') | translate
+      "
+    >
+      <ng-template appTableCell="lot" [appTableCellType]="lots()" let-lot>
+        <app-table-text class="font-mono font-semibold" size="code" [value]="lot.lotCode" />
+        <app-phi-assessment
+          [assessment]="lot.phiAssessment"
+          [legacyWarning]="lot.hasPhiWarning === true"
+          [legacyDetails]="lot.phiWarningDetails"
+          [compact]="true"
+        />
+        @if (lot.supplementaryRequestId) {
+          <span class="ml-2 text-xs text-muted-color">{{ 'Supplementary' | translate }}</span>
+        }
+      </ng-template>
+      <ng-template appTableCell="orchard" [appTableCellType]="lots()" let-lot>
+        <app-table-text size="name" [value]="orchardLabel(lot.memberOrchardId)" />
+      </ng-template>
+      <ng-template appTableCell="item" [appTableCellType]="lots()" let-lot>
+        <app-table-text size="name" [value]="itemLabel(lot.contractItemId)" />
+      </ng-template>
+      <ng-template appTableCell="date" [appTableCellType]="lots()" let-lot>
+        {{ lot.deliveryDate | date: 'dd/MM/yyyy' }}
+      </ng-template>
+      <ng-template appTableCell="delivered" [appTableCellType]="lots()" let-lot>
+        <span class="inline-flex items-center gap-1">
+          <span class="whitespace-nowrap">{{ lot.deliveredQuantity | number: '1.0-4' }}</span>
+          <app-table-text size="name" [value]="unitLabel(lot.contractItemId)" />
+        </span>
+      </ng-template>
+      <ng-template appTableCell="accepted" [appTableCellType]="lots()" let-lot>
+        {{ lot.acceptedQuantity === null ? '—' : (lot.acceptedQuantity | number: '1.0-4') }}
+      </ng-template>
+      <ng-template appTableCell="status" [appTableCellType]="lots()" let-lot>
+        <p-tag
+          [value]="statusLabel(lot.status) | translate"
+          [severity]="statusSeverity(lot.status)"
+          [rounded]="true"
+        />
+      </ng-template>
+      <ng-template appTableCell="actions" [appTableCellType]="lots()" let-lot>
+        @if (lot.status === 'Delivered') {
+          <p-button
+            variant="outlined"
+            icon="pi pi-check-square"
+            size="small"
+            [label]="'Inspect' | translate"
+            (onClick)="startInspection(lot)"
+          />
+        }
+        <p-button
+          [icon]="expanded() === lot.id ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
+          [pt]="{ root: { 'aria-expanded': expanded() === lot.id ? 'true' : 'false' } }"
+          severity="secondary"
+          variant="outlined"
+          size="small"
+          [label]="'QC result' | translate"
+          (onClick)="toggle(lot.id)"
+        />
+      </ng-template>
+      <ng-template #lotDetails>
+        @if (expandedLot(); as lot) {
+          @if (detailError(); as failure) {
+            <p-message severity="error" size="small">
+              {{ failure.key | translate }}
+              @if (failure.traceId) {
+                {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+              }
+            </p-message>
+          } @else if (!detail()) {
+            <p role="status">{{ 'Loading…' | translate }}</p>
+          }
+          @if (detail() ?? lot; as selected) {
+            <app-phi-assessment
+              [assessment]="selected.phiAssessment"
+              [legacyWarning]="selected.hasPhiWarning === true"
+              [legacyDetails]="selected.phiWarningDetails"
+            />
+            @if (selected.phiAssessment?.permitsAcceptance !== true) {
+              <a
+                [routerLink]="evidenceRoute.replace(':id', selected.cropSeasonId)"
+                [queryParams]="{ lotId: selected.id }"
+                class="text-primary hover:underline"
+                >{{ 'PHI evidence' | translate }}</a
+              >
+            }
+          }
+          <dl class="m-0 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <dt class="text-xs text-muted-color">{{ 'Rejected' | translate }}</dt>
+              <dd class="m-0">{{ lot.rejectedQuantity ?? 0 | number: '1.0-4' }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs text-muted-color">{{ 'Grade' | translate }}</dt>
+              <dd class="m-0">{{ lot.grade ?? '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs text-muted-color">{{ 'Inspected at' | translate }}</dt>
+              <dd class="m-0">{{ lot.inspectedAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
+            </div>
+            <div class="sm:col-span-2 lg:col-span-4">
+              <dt class="text-xs text-muted-color">{{ 'Quality result' | translate }}</dt>
+              <dd class="m-0 whitespace-pre-line">{{ lot.qualityResult ?? '—' }}</dd>
+            </div>
+            @if (lot.rejectionReason) {
+              <div class="sm:col-span-2 lg:col-span-4">
+                <dt class="text-xs text-muted-color">{{ 'Rejection reason' | translate }}</dt>
+                <dd class="m-0 whitespace-pre-line">{{ lot.rejectionReason }}</dd>
+              </div>
+            }
+            <div class="sm:col-span-2 lg:col-span-4">
+              <dt class="text-xs text-muted-color">
+                {{ 'Delivery information' | translate }}
+              </dt>
+              <dd class="m-0 whitespace-pre-line">{{ lot.deliveryInformation }}</dd>
+            </div>
+          </dl>
+        }
+      </ng-template>
+    </app-table>
+  }
+</div>
+
+<p-dialog
+  [header]="'Inspect delivery lot' | translate"
+  [visible]="!!inspecting()"
+  (visibleChange)="closeInspection($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="w-full max-w-2xl mx-4"
+>
+  @if (inspecting(); as lot) {
+    <form
+      [formGroup]="form"
+      (ngSubmit)="inspect()"
+      [attr.data-form-state]="formTick()"
+      class="app-dialog-form flex flex-col gap-4"
+      novalidate
+    >
+      <div class="app-dialog-body flex flex-col gap-4">
+        <app-phi-assessment
+          [assessment]="lot.phiAssessment"
+          [legacyWarning]="lot.hasPhiWarning === true"
+          [legacyDetails]="lot.phiWarningDetails"
+        />
+        @if (lot.phiAssessment?.permitsAcceptance !== true) {
+          <p-message severity="warn">{{
+            'Only full rejection can be recorded while PHI holds this lot.' | translate
+          }}</p-message>
+        }
+        <div class="rounded-lg bg-emphasis px-4 py-3 text-sm">
+          <p class="m-0">
+            <span class="font-mono font-semibold">{{ lot.lotCode }}</span> ·
+            {{ orchardLabel(lot.memberOrchardId) }}
+          </p>
+          <p class="m-0 text-muted-color">
+            <span
+              [textContent]="
+                'Delivered {{qty}} on {{date}}'
+                  | translate
+                    : {
+                        qty: (lot.deliveredQuantity | number: '1.0-4'),
+                        date: (lot.deliveryDate | date: 'dd/MM/yyyy'),
+                      }
+              "
+            ></span>
+          </p>
+          <p class="m-0 mt-2 whitespace-pre-line">{{ lot.deliveryInformation }}</p>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="flex flex-col gap-2">
+            <label for="qc-accepted">{{ 'Accepted quantity' | translate }} *</label>
+            <input
+              pInputText
+              id="qc-accepted"
+              formControlName="acceptedQuantity"
+              inputmode="decimal"
+              [placeholder]="'0'"
+              [invalid]="
+                (form.controls.acceptedQuantity.touched &&
+                  form.controls.acceptedQuantity.invalid) ||
+                ((form.controls.acceptedQuantity.touched ||
+                  form.controls.rejectedQuantity.touched) &&
+                  !balanced())
+              "
+              (blur)="balanceRejected()"
+            />
+            @if (form.controls.acceptedQuantity.touched && form.controls.acceptedQuantity.invalid) {
+              <p-message severity="error" variant="simple" size="small" role="alert">{{
+                'Enter a nonnegative quantity with at most four decimal places.' | translate
+              }}</p-message>
+            }
+          </div>
+          <div class="flex flex-col gap-2">
+            <label for="qc-rejected">{{ 'Rejected quantity' | translate }} *</label>
+            <input
+              pInputText
+              id="qc-rejected"
+              formControlName="rejectedQuantity"
+              inputmode="decimal"
+              [placeholder]="'0'"
+              [invalid]="
+                (form.controls.rejectedQuantity.touched &&
+                  form.controls.rejectedQuantity.invalid) ||
+                ((form.controls.acceptedQuantity.touched ||
+                  form.controls.rejectedQuantity.touched) &&
+                  !balanced())
+              "
+            />
+            @if (form.controls.rejectedQuantity.touched && form.controls.rejectedQuantity.invalid) {
+              <p-message severity="error" variant="simple" size="small" role="alert">{{
+                'Enter a nonnegative quantity with at most four decimal places.' | translate
+              }}</p-message>
+            }
+          </div>
+        </div>
+        @if (
+          (form.controls.acceptedQuantity.touched || form.controls.rejectedQuantity.touched) &&
+          !form.controls.acceptedQuantity.invalid &&
+          !form.controls.rejectedQuantity.invalid &&
+          !balanced()
+        ) {
+          <p-message severity="error" variant="simple" size="small" role="alert">{{
+            'Accepted plus rejected must equal the delivered quantity exactly (at most four decimal places).'
+              | translate
+          }}</p-message>
+        }
+        <div class="flex flex-col gap-2">
+          <label for="qc-result">{{ 'Quality result' | translate }} *</label>
+          <textarea
+            pTextarea
+            id="qc-result"
+            formControlName="qualityResult"
+            rows="2"
+            [placeholder]="'Describe inspection result...' | translate"
+            [invalid]="form.controls.qualityResult.touched && form.controls.qualityResult.invalid"
+            maxlength="500"
+          ></textarea>
+          @if (form.controls.qualityResult.touched && form.controls.qualityResult.invalid) {
+            <p-message severity="error" variant="simple" size="small" role="alert">{{
+              'Describe the inspection result (at most 500 characters).' | translate
+            }}</p-message>
+          }
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="flex flex-col gap-2">
+            <label for="qc-grade">{{ 'Grade' | translate }}</label>
+            <input
+              pInputText
+              id="qc-grade"
+              formControlName="grade"
+              [placeholder]="'Optional' | translate"
+              maxlength="100"
+            />
+          </div>
+        </div>
+        <div class="flex flex-col gap-2">
+          <label for="qc-reason"
+            >{{ 'Rejection reason' | translate }}{{ needsReason() ? ' *' : '' }}</label
+          >
+          <textarea
+            pTextarea
+            id="qc-reason"
+            formControlName="rejectionReason"
+            rows="2"
+            [placeholder]="'Enter rejection reason...' | translate"
+            [invalid]="reasonInvalid()"
+            [attr.aria-required]="needsReason() ? true : null"
+            [attr.aria-invalid]="reasonInvalid() ? true : null"
+            [attr.aria-describedby]="reasonInvalid() ? 'qc-reason-error' : null"
+            maxlength="500"
+          ></textarea>
+          @if (reasonInvalid()) {
+            <p-message
+              id="qc-reason-error"
+              severity="error"
+              variant="simple"
+              size="small"
+              role="alert"
+              >{{
+                'Enter the rejection reason when part of the lot is rejected.' | translate
+              }}</p-message
+            >
+          }
+        </div>
+        <p-message severity="info" size="small">{{
+          'An inspection is final and cannot be changed afterwards.' | translate
+        }}</p-message>
+        @if (dialogError(); as failure) {
+          <p-message severity="error" size="small"
+            >{{ failure.key | translate }}
+            @if (failure.traceId) {
+              {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+            }
+          </p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="saving()"
+          (onClick)="closeInspection(false)"
+        />
+        <p-button
+          type="submit"
+          icon="pi pi-check"
+          [label]="'Record inspection' | translate"
+          [loading]="saving()"
+          [disabled]="!inspectionPermitted()"
+        />
+      </div>
+    </form>
+  }
+</p-dialog>

@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfVarietyLifecycleSummaryDto } from '../../models/paginated-list-of-variety-lifecycle-summary-dto';
+import { PaginatedListOfVarietyLifecycleSummaryResponse } from '../../models/paginated-list-of-variety-lifecycle-summary-response';
 import { ProtocolLifecycleStatus } from '../../models/protocol-lifecycle-status';
 
 export interface VarietyLifecyclesGetPaged$Params {
@@ -17,7 +17,7 @@ export interface VarietyLifecyclesGetPaged$Params {
   pageSize?: number;
 }
 
-export function varietyLifecyclesGetPaged(http: HttpClient, rootUrl: string, params?: VarietyLifecyclesGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfVarietyLifecycleSummaryDto>> {
+export function varietyLifecyclesGetPaged(http: HttpClient, rootUrl: string, params?: VarietyLifecyclesGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfVarietyLifecycleSummaryResponse>> {
   const rb = new RequestBuilder(rootUrl, varietyLifecyclesGetPaged.PATH, 'get');
   if (params) {
     rb.query('varietyId', params.varietyId, {});
@@ -31,7 +31,7 @@ export function varietyLifecyclesGetPaged(http: HttpClient, rootUrl: string, par
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfVarietyLifecycleSummaryDto>;
+      return r as StrictHttpResponse<PaginatedListOfVarietyLifecycleSummaryResponse>;
     })
   );
 }

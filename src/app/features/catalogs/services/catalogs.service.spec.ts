@@ -1,6 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import {
+  CropCatalogVarietyPageResponse,
+  PaginatedListOfCropCatalogFruitTypeResponse,
+} from '@api/models';
 import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
 import { CatalogsService } from './catalogs.service';
 describe('Catalog generated transport', () => {
@@ -15,6 +19,90 @@ describe('Catalog generated transport', () => {
   });
   afterEach(() => http.verify());
   const id = '11111111-1111-4111-8111-111111111111';
+  it('reads the numbered parent page, scoped filters and server variety counts', async () => {
+    const reply = {
+      items: [
+        { id, name: 'Mango', status: 'Active', varietyCount: 0, hasMatchingVarieties: false },
+      ],
+      metadata: {
+        pageNumber: 2,
+        pageSize: 12,
+        totalCount: 13,
+        totalPages: 2,
+        hasPreviousPage: true,
+        hasNextPage: false,
+      },
+    } satisfies PaginatedListOfCropCatalogFruitTypeResponse;
+    const result = service.cropCatalogGetFruitTypes({
+      PageNumber: 2,
+      PageSize: 12,
+      FruitTypeId: id,
+      SearchTerm: 'a & b',
+      Status: 'Active',
+      FilterScope: 'FruitType',
+    });
+    const response = http.expectOne((entry) => entry.url === '/api/crop-catalog/fruit-types');
+    const { request } = response;
+    expect(request.method).toBe('GET');
+    expect(request.context.get(FEATURE_FORM_ERRORS)).toBe(true);
+    expect(request.params.keys()).toEqual([
+      'PageNumber',
+      'PageSize',
+      'FruitTypeId',
+      'SearchTerm',
+      'Status',
+      'FilterScope',
+    ]);
+    expect(request.params.get('PageNumber')).toBe('2');
+    expect(request.params.get('PageSize')).toBe('12');
+    expect(request.params.get('FruitTypeId')).toBe(id);
+    expect(request.params.get('SearchTerm')).toBe('a & b');
+    expect(request.params.get('Status')).toBe('Active');
+    expect(request.params.get('FilterScope')).toBe('FruitType');
+    response.flush(reply);
+    await expect(result).resolves.toEqual(reply);
+  });
+
+  it('round-trips the returned group cursor and respects a null continuation', async () => {
+    const cursor = 'opaque+/=';
+    const filter = {
+      FruitTypeId: id,
+      PageSize: 20,
+      SearchTerm: 'Sweet & sour',
+      Status: 'Inactive',
+      FilterScope: 'Variety',
+    } as const;
+    const firstPage = {
+      items: [{ id, fruitTypeId: id, name: 'Sweet & sour', status: 'Inactive' }],
+      metadata: { pageSize: 20, hasNextPage: true, nextCursor: cursor },
+    } satisfies CropCatalogVarietyPageResponse;
+    const result = service.cropCatalogGetVarieties(filter);
+    const first = http.expectOne((entry) => entry.url === '/api/crop-catalog/varieties');
+    expect(first.request.method).toBe('GET');
+    expect(first.request.context.get(FEATURE_FORM_ERRORS)).toBe(true);
+    expect(first.request.params.has('Cursor')).toBe(false);
+    expect(first.request.params.has('PageNumber')).toBe(false);
+    first.flush(firstPage);
+    const { metadata } = await result;
+    expect(metadata.nextCursor).toBe(cursor);
+    const next = service.cropCatalogGetVarieties({
+      ...filter,
+      Cursor: metadata.nextCursor ?? undefined,
+    });
+    const second = http.expectOne((entry) => entry.url === '/api/crop-catalog/varieties');
+    expect(second.request.params.get('FruitTypeId')).toBe(id);
+    expect(second.request.params.get('PageSize')).toBe('20');
+    expect(second.request.params.get('Cursor')).toBe(cursor);
+    expect(second.request.params.get('SearchTerm')).toBe('Sweet & sour');
+    expect(second.request.params.get('Status')).toBe('Inactive');
+    expect(second.request.params.get('FilterScope')).toBe('Variety');
+    second.flush({ items: [], metadata: { pageSize: 20, hasNextPage: false, nextCursor: null } });
+    await expect(next).resolves.toEqual({
+      items: [],
+      metadata: { pageSize: 20, hasNextPage: false, nextCursor: null },
+    });
+  });
+
   it('fruitTypesGetPaged: uses the correct route, query and write contract', async () => {
     const result = service.fruitTypesGetPaged({
       PageNumber: 2,

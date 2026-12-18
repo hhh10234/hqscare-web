@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { RescheduleCareTaskRequestDto } from '../../models/reschedule-care-task-request-dto';
-import { RescheduleCareTaskResponseDto } from '../../models/reschedule-care-task-response-dto';
+import { RescheduleCareTaskRequest } from '../../models/reschedule-care-task-request';
+import { RescheduleCareTaskResponse } from '../../models/reschedule-care-task-response';
 
 export interface CareTasksReschedule$Params {
   id: string;
-      body: RescheduleCareTaskRequestDto
+      body: RescheduleCareTaskRequest
 }
 
-export function careTasksReschedule(http: HttpClient, rootUrl: string, params: CareTasksReschedule$Params, context?: HttpContext): Observable<StrictHttpResponse<RescheduleCareTaskResponseDto>> {
+export function careTasksReschedule(http: HttpClient, rootUrl: string, params: CareTasksReschedule$Params, context?: HttpContext): Observable<StrictHttpResponse<RescheduleCareTaskResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksReschedule.PATH, 'patch');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function careTasksReschedule(http: HttpClient, rootUrl: string, params: C
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<RescheduleCareTaskResponseDto>;
+      return r as StrictHttpResponse<RescheduleCareTaskResponse>;
     })
   );
 }

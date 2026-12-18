@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CropSeasonComparisonDto } from '../../models/crop-season-comparison-dto';
+import { CropSeasonComparisonResponse } from '../../models/crop-season-comparison-response';
 
 export interface CropSeasonsCompareCropSeasons$Params {
   zoneId: string;
   seasonIds?: Array<string>;
 }
 
-export function cropSeasonsCompareCropSeasons(http: HttpClient, rootUrl: string, params: CropSeasonsCompareCropSeasons$Params, context?: HttpContext): Observable<StrictHttpResponse<CropSeasonComparisonDto>> {
+export function cropSeasonsCompareCropSeasons(http: HttpClient, rootUrl: string, params: CropSeasonsCompareCropSeasons$Params, context?: HttpContext): Observable<StrictHttpResponse<CropSeasonComparisonResponse>> {
   const rb = new RequestBuilder(rootUrl, cropSeasonsCompareCropSeasons.PATH, 'get');
   if (params) {
     rb.path('zoneId', params.zoneId, {});
@@ -26,7 +26,7 @@ export function cropSeasonsCompareCropSeasons(http: HttpClient, rootUrl: string,
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CropSeasonComparisonDto>;
+      return r as StrictHttpResponse<CropSeasonComparisonResponse>;
     })
   );
 }

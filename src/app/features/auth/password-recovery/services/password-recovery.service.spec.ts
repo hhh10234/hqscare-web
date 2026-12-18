@@ -9,7 +9,7 @@ import { TestBed } from '@angular/core/testing';
 import { NavigationEnd, Router } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
 import { SessionState } from '@core/auth/models/auth.model';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { environment } from '@env/environment';
 import { Subject } from 'rxjs';
 import {
@@ -403,7 +403,7 @@ describe('PasswordRecoveryService', () => {
       // Consume first time
       const ticket = service.consumeSuccessNotice();
       expect(ticket).not.toBeNull();
-      expect(ticket?.targetRoute).toBe(ROUTES_REGISTRY.login.router);
+      expect(ticket?.targetRoute).toBe(ROUTE_LINKS.login.router);
       expect(ticket?.summaryKey).toBe('Password Reset Successful');
       expect(ticket?.detailKey).toContain('username');
 
@@ -439,6 +439,24 @@ describe('PasswordRecoveryService', () => {
   });
 
   describe('Lifecycle, Lease & Navigation Synchronization', () => {
+    it('leaves recovery for the overview when a session settles as authenticated', () => {
+      service.recoveryEmail.set('user@example.com');
+      authServiceMock.sessionState.set('authenticated');
+      TestBed.tick();
+
+      expect(service.recoveryEmail()).toBeNull();
+      expect(routerMock.navigate).toHaveBeenCalledExactlyOnceWith(['/overview']);
+    });
+
+    it('does not replace a navigation already underway when recovery loses its lease', () => {
+      routerMock.getCurrentNavigation.mockReturnValue({ id: 1 });
+      authServiceMock.sessionState.set('authenticated');
+      TestBed.tick();
+
+      expect(service.activePageLeaseId()).toBeNull();
+      expect(routerMock.navigate).not.toHaveBeenCalled();
+    });
+
     it('should mark in-flight operation as stale when page lease unregisters', async () => {
       const promise = service.requestPasswordReset('user@example.com', dummyLease);
 
@@ -461,7 +479,7 @@ describe('PasswordRecoveryService', () => {
       const granted = service.registerPageLease('reset-lease-1', 1, 'reset');
       expect(granted).toBe(false);
       expect(service.hasValidLease('reset-lease-1')).toBe(false);
-      expect(routerMock.navigate).toHaveBeenCalledWith([ROUTES_REGISTRY.forgotPassword.router]);
+      expect(routerMock.navigate).toHaveBeenCalledWith([ROUTE_LINKS.forgotPassword.router]);
     });
 
     it('should clear context when navigating away from recovery routes', () => {

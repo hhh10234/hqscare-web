@@ -1,0 +1,70 @@
+@let view = chartView();
+@let showChart = view.hasPlot && failedViewKey() !== view.key;
+
+@if (view.model.kind === 'priorityBar') {
+  @if (showChart) {
+    <span
+      #chartHost
+      data-priority-plot
+      class="block forced-colors:hidden"
+      aria-hidden="true"
+    ></span>
+  }
+} @else {
+  <figure class="chart-frame m-0 min-w-0">
+    <figcaption class="mb-3 min-w-0">
+      <h3 class="wrap-anywhere text-base font-semibold text-color">{{ view.model.title }}</h3>
+      @if (view.model.unit) {
+        <p class="wrap-anywhere mt-0.5 text-sm text-muted-color">{{ view.model.unit }}</p>
+      }
+    </figcaption>
+
+    <div class="grid min-w-0 gap-3" [class.donut-layout]="showChart && view.model.kind === 'donut'">
+      @if (showChart) {
+        <div #chartHost class="min-h-36 min-w-0 forced-colors:hidden" aria-hidden="true"></div>
+      }
+
+      @if (view.rows.length === 0) {
+        <p class="text-sm text-muted-color">{{ 'No records found.' | translate }}</p>
+      } @else {
+        <ul class="m-0 min-w-0 list-none divide-y divide-surface p-0 forced-colors:col-span-full">
+          @for (row of view.rows; track row.key) {
+            <li>
+              @if (view.model.interactive) {
+                <button
+                  type="button"
+                  class="flex min-h-11 w-full min-w-0 items-center gap-2 rounded-md px-1 py-2 text-start hover:bg-emphasis focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  (click)="pointSelected.emit(row.index)"
+                >
+                  <ng-container *ngTemplateOutlet="point; context: { $implicit: row }" />
+                </button>
+              } @else {
+                <div class="flex min-w-0 items-center gap-2 px-1 py-2">
+                  <ng-container *ngTemplateOutlet="point; context: { $implicit: row }" />
+                </div>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </div>
+
+    <ng-template #point let-row>
+      <span
+        class="size-2 shrink-0 rounded-full"
+        [style.background-color]="row.color"
+        aria-hidden="true"
+      ></span>
+      <span class="wrap-anywhere min-w-0 flex-1 text-sm text-color">{{ row.label }}</span>
+      @if (row.value !== null) {
+        <span
+          class="wrap-anywhere max-w-1/2 text-end text-sm font-semibold text-color tabular-nums"
+        >
+          {{ view.formatValue.format(row.value) }}{{ view.model.unit ? ' ' + view.model.unit : '' }}
+        </span>
+      } @else {
+        <span class="text-end text-sm text-muted-color">{{ 'Not available' | translate }}</span>
+      }
+    </ng-template>
+  </figure>
+}

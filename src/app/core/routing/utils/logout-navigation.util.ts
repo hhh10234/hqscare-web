@@ -1,6 +1,6 @@
 import type { SessionState } from '@core/auth/models/auth.model';
 import type { Router, RouterStateSnapshot } from '@angular/router';
-import { ROUTES_REGISTRY } from '../constants/routes.constants';
+import { ROUTE_LINKS } from '../constants/routes.constants';
 
 export const EXPLICIT_LOGOUT_NAVIGATION = Symbol('Explicit logout navigation');
 
@@ -19,7 +19,7 @@ export function isExplicitLogoutNavigation(
 ): boolean {
   return (
     sessionState === 'anonymous' &&
-    nextState?.url === ROUTES_REGISTRY.login.router &&
+    nextState?.url === ROUTE_LINKS.login.router &&
     router.currentNavigation()?.extras.info === EXPLICIT_LOGOUT_NAVIGATION
   );
 }

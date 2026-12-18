@@ -1,0 +1,546 @@
+<div class="app-paginated-page flex flex-col gap-5 w-full">
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <span class="text-xs uppercase text-muted-color font-semibold">
+        {{ 'YOUR ORCHARD' | translate }}
+      </span>
+      <h1 class="text-2xl font-bold m-0 text-color">
+        @if (service.orchardName(); as orchardName) {
+          {{ headerTitleKey | translate: { name: orchardName } }}
+        } @else {
+          {{ 'Harvests' | translate }}
+        }
+      </h1>
+      <p class="text-sm text-muted-color mt-1">
+        {{
+          'Record each harvest of a crop season; correct a wrong record with a reason.' | translate
+        }}
+      </p>
+    </div>
+  </header>
+
+  <!-- Toolbar Card (only when ready) -->
+  @if (service.orchardState() === 'ready') {
+    <div class="flex flex-col gap-3">
+      <app-filter [fields]="[]" [showSort]="false" [showApply]="false" [showReset]="false">
+        <div appFilterFields class="col-span-full flex min-w-0 flex-wrap items-end gap-4">
+          <!-- Crop season select -->
+          <div class="flex w-full min-w-0 max-w-lg flex-col gap-1.5">
+            <label for="harvest-record-season" class="text-sm font-semibold text-color">
+              {{ 'Crop season' | translate }}*
+            </label>
+            <p-select
+              inputId="harvest-record-season"
+              class="w-full"
+              panelStyleClass="w-full"
+              [overlayOptions]="{ styleClass: 'w-full' }"
+              [options]="service.seasons()"
+              optionLabel="label"
+              optionValue="id"
+              [filter]="true"
+              filterBy="label"
+              [loading]="service.seasonsLoading()"
+              [placeholder]="'Choose a crop season' | translate"
+              [showClear]="false"
+              [ngModel]="service.selectedSeasonId()"
+              (ngModelChange)="onSeasonChange($event)"
+              [ngModelOptions]="{ standalone: true }"
+            >
+              <ng-template #selectedItem let-option>
+                @if (isSeasonOption(option)) {
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="min-w-0 whitespace-normal wrap-anywhere">{{ option.label }}</span>
+                    <p-tag
+                      class="shrink-0"
+                      [severity]="seasonSeverity[option.status]"
+                      [value]="seasonLabels[option.status] | translate"
+                    />
+                  </div>
+                }
+              </ng-template>
+              <ng-template #item let-option>
+                @if (isSeasonOption(option)) {
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="min-w-0 whitespace-normal wrap-anywhere">{{ option.label }}</span>
+                    <p-tag
+                      class="shrink-0"
+                      [severity]="seasonSeverity[option.status]"
+                      [value]="seasonLabels[option.status] | translate"
+                    />
+                  </div>
+                }
+              </ng-template>
+            </p-select>
+
+            @if (service.selectedSeason(); as selectedSeason) {
+              <span class="text-xs text-muted-color">
+                {{
+                  startsLabelKey
+                    | translate
+                      : {
+                          date: formatDate(selectedSeason.startDate),
+                          count: service.totalCount(),
+                        }
+                }}
+              </span>
+            }
+          </div>
+        </div>
+        <p-button
+          appFilterActions
+          type="button"
+          [label]="'Record harvest' | translate"
+          icon="pi pi-plus"
+          [disabled]="!service.canRecord()"
+          (onClick)="openCreate()"
+        />
+      </app-filter>
+
+      <div class="flex flex-wrap items-end justify-end gap-4">
+        <!-- PHI evidence and record eligibility -->
+        <div class="flex flex-col items-end gap-1">
+          @if (phiEvidenceLink()) {
+            <p-button
+              type="button"
+              severity="secondary"
+              [outlined]="true"
+              icon="pi pi-shield"
+              [label]="'PHI evidence' | translate"
+              (onClick)="phiModalOpen.set(true)"
+            />
+          }
+          @if (service.recordBlockReason(); as blockReason) {
+            @if (blockReason !== 'noSeason') {
+              <span class="text-xs text-muted-color">
+                {{ blockReasonLabels[blockReason] | translate }}
+              </span>
+            }
+          }
+        </div>
+      </div>
+
+      <!-- Truncated note -->
+      @if (service.seasonsTruncated()) {
+        <p-message severity="info" size="small" class="w-full">
+          {{ 'Only the first 1,000 crop seasons are shown.' | translate }}
+        </p-message>
+      }
+    </div>
+  }
+
+  <!-- Page Banners (above the content card) -->
+  @if (service.notice(); as notice) {
+    <p-message
+      [severity]="noticeSeverity()"
+      [closable]="true"
+      (onClose)="service.clearNotice()"
+      class="w-full"
+    >
+      <div class="flex flex-col gap-1">
+        <span>{{ noticeMessage() | translate }}</span>
+        @if (notice.traceId) {
+          <span class="text-xs">
+            {{ traceIdKey | translate: { traceId: notice.traceId } }}
+          </span>
+        }
+      </div>
+    </p-message>
+  }
+
+  @if (service.selectedSeasonId() !== null && service.isSeasonClosed()) {
+    <p-message severity="info" class="w-full">
+      {{
+        'The crop season is closed. New harvests cannot be recorded; you can still correct recorded harvests, each with a reason.'
+          | translate
+      }}
+    </p-message>
+  }
+
+  @if (service.orchardState() === 'ready' && service.unitsError() !== null) {
+    <p-message severity="warn" class="w-full">
+      <div class="flex items-center gap-3">
+        <span>{{ "Couldn't load the unit list." | translate }}</span>
+        <p-button
+          type="button"
+          [text]="true"
+          size="small"
+          [label]="'Try again' | translate"
+          (onClick)="onRetryUnits()"
+        />
+      </div>
+    </p-message>
+  }
+
+  @if (service.recordBlockReason() === 'noUnits') {
+    <p-message severity="warn" class="w-full">
+      {{
+        'No active kg, quintal or tonne unit in the catalog. Contact the cooperative to add one.'
+          | translate
+      }}
+    </p-message>
+  }
+
+  <!-- Content / Grid Card -->
+  <section class="app-paginated-region min-w-0 flex flex-col gap-4">
+    @switch (viewState()) {
+      @case ('loading') {
+        <div class="flex flex-col gap-3 py-3">
+          @for (row of skeletonRows; track $index) {
+            <p-skeleton width="100%" height="1rem" />
+          }
+        </div>
+      }
+      @case ('noOrchard') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'No orchard assigned yet' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              'Your account is not assigned to an orchard. Contact the cooperative representative.'
+                | translate
+            }}
+          </p>
+        </div>
+      }
+      @case ('orchardNotFound') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'Orchard not found' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{ 'The orchard does not exist or you do not manage it.' | translate }}
+          </p>
+        </div>
+      }
+      @case ('orchardError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load your orchard" | translate }}
+          </div>
+          <p-button
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryContext()"
+          />
+        </div>
+      }
+      @case ('seasonsError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load the crop season list" | translate }}
+          </div>
+          @if (service.seasonsError()?.traceId; as traceId) {
+            <p class="text-xs text-muted-color m-0">
+              {{ traceIdKey | translate: { traceId: traceId } }}
+            </p>
+          }
+          <p-button
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetrySeasons()"
+          />
+        </div>
+      }
+      @case ('noSeasons') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-calendar text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'The orchard has no crop seasons yet.' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{ 'Create a crop season for a zone before recording harvests.' | translate }}
+          </p>
+        </div>
+      }
+      @case ('noSelection') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-calendar text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'Choose a crop season to view and record harvests.' | translate }}
+          </div>
+        </div>
+      }
+      @case ('seasonError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load the crop season" | translate }}
+          </div>
+          @if (service.seasonDetailError()?.traceId; as traceId) {
+            <p class="text-xs text-muted-color m-0">
+              {{ traceIdKey | translate: { traceId: traceId } }}
+            </p>
+          }
+          <p-button
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetrySeason()"
+          />
+        </div>
+      }
+      @case ('recordsError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load the harvest list" | translate }}
+          </div>
+          <p class="text-sm text-muted-color m-0">
+            {{ 'Check your connection and try again.' | translate }}
+          </p>
+          @if (service.recordsError()?.traceId; as traceId) {
+            <p class="text-xs text-muted-color m-0">
+              {{ traceIdKey | translate: { traceId: traceId } }}
+            </p>
+          }
+          <p-button
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryRecords()"
+          />
+        </div>
+      }
+      @default {
+        <div class="app-paginated-region flex flex-col gap-3">
+          <app-table
+            [columns]="columns()"
+            [data]="service.records()"
+            [rowOffset]="service.pageIndex() * service.pageSize()"
+            rowKey="id"
+            cellPlaceholder="—"
+            [ariaLabel]="'Harvests' | translate"
+            [loading]="service.recordsLoading()"
+            loadingMode="skeleton"
+            [emptyMessage]="'This crop season has no harvests yet' | translate"
+          >
+            <div appTableEmptyAction class="flex flex-col items-center gap-2 pt-2">
+              @if (viewState() === 'empty') {
+                <p class="m-0 text-sm text-muted-color">
+                  {{ 'Record the first harvest once it has been weighed.' | translate }}
+                </p>
+              }
+            </div>
+            <!-- Harvest date custom column template -->
+            <ng-template
+              appTableCell="harvestDate"
+              [appTableCellType]="service.records()"
+              let-row="row"
+            >
+              <span class="font-semibold">{{ formatDate(row.harvestDate) }}</span>
+              <app-phi-assessment
+                [assessment]="row.phiAssessment"
+                [legacyWarning]="row.hasPhiWarning === true"
+                [legacyDetails]="row.phiWarningDetails"
+                [compact]="true"
+              />
+              @if (phiEvidenceLink()) {
+                @if (
+                  row.hasPhiWarning ||
+                  (row.phiAssessment && row.phiAssessment.status !== 'Compliant')
+                ) {
+                  <button
+                    type="button"
+                    (click)="phiModalOpen.set(true)"
+                    class="inline-flex items-center gap-1 text-xs text-primary hover:underline mt-1 cursor-pointer bg-transparent border-0 p-0"
+                  >
+                    {{ 'PHI evidence' | translate }}
+                  </button>
+                }
+              }
+            </ng-template>
+
+            <!-- Entered quantity custom column template -->
+            <ng-template
+              appTableCell="enteredQuantity"
+              [appTableCellType]="service.records()"
+              let-row="row"
+            >
+              <span class="whitespace-nowrap"
+                >{{ formatQty(row.enteredQuantity) }}&ngsp;<app-table-text
+                  size="code"
+                  [value]="row.measurementUnitName"
+              /></span>
+            </ng-template>
+
+            <!-- Total (kg) custom column template -->
+            <ng-template
+              appTableCell="totalHarvestedQuantityKg"
+              [appTableCellType]="service.records()"
+              let-row="row"
+            >
+              <span class="font-semibold">{{ formatQty(row.totalHarvestedQuantityKg) }}</span>
+            </ng-template>
+
+            <!-- Graded (kg) custom column template -->
+            <ng-template
+              appTableCell="gradedQuantityKg"
+              [appTableCellType]="service.records()"
+              let-row="row"
+            >
+              <span>{{ formatQty(row.gradedQuantityKg) }}</span>
+            </ng-template>
+
+            <!-- Estimated discarded (kg) custom column template -->
+            <ng-template
+              appTableCell="estimatedDiscardedQuantityKg"
+              [appTableCellType]="service.records()"
+              let-row="row"
+            >
+              @if (row.estimatedDiscardedQuantityKg === null) {
+                <span class="text-muted-color">—</span>
+              } @else {
+                <span>{{ formatQty(row.estimatedDiscardedQuantityKg) }}</span>
+              }
+            </ng-template>
+
+            <!-- By grade custom column template -->
+            <ng-template
+              appTableCell="gradeQuantities"
+              [appTableCellType]="service.records()"
+              let-row="row"
+            >
+              @if (row.gradeQuantities.length === 0) {
+                <span class="text-sm text-muted-color">{{ 'Not graded' | translate }}</span>
+              } @else {
+                <div class="flex flex-col gap-1">
+                  @for (g of row.gradeQuantities; track g.harvestGradeId) {
+                    <div class="flex items-center gap-1.5">
+                      <span class="whitespace-nowrap"
+                        ><app-table-text size="name" [value]="g.gradeName" />:
+                        {{ formatQty(g.quantityKg) }} kg</span
+                      >
+                      @if (g.gradeStatus === 'Retired') {
+                        <p-tag severity="secondary" [value]="'Retired' | translate" />
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </ng-template>
+
+            <!-- Note custom column template -->
+            <ng-template
+              appTableCell="isCorrected"
+              [appTableCellType]="service.records()"
+              let-row="row"
+            >
+              @if (row.isCorrected) {
+                <p-tag
+                  severity="warn"
+                  [value]="'Corrected' | translate"
+                  [pTooltip]="latestReasonKey | translate: { reason: row.correctionReason ?? '' }"
+                />
+              }
+            </ng-template>
+
+            <!-- Actions custom column template -->
+            <ng-template
+              appTableCell="actions"
+              [appTableCellType]="service.records()"
+              let-row="row"
+            >
+              <div class="flex items-center justify-end">
+                <p-button
+                  type="button"
+                  variant="outlined"
+                  size="small"
+                  [label]="'PHI details' | translate"
+                  (onClick)="readAssessment(row)"
+                />
+                <p-button
+                  type="button"
+                  variant="outlined"
+                  size="small"
+                  icon="pi pi-pencil"
+                  [label]="'Correct' | translate"
+                  [ariaLabel]="correctDateKey | translate: { date: formatDate(row.harvestDate) }"
+                  (onClick)="openCorrect(row)"
+                />
+              </div>
+            </ng-template>
+          </app-table>
+
+          @if (assessmentLoading()) {
+            <p role="status">{{ 'Loading…' | translate }}</p>
+          } @else if (assessmentError(); as failure) {
+            <p-message severity="error">{{ failure | translate }}</p-message>
+          } @else if (assessmentRecord(); as harvest) {
+            <section class="border border-surface rounded-md p-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-lg m-0">
+                  {{ 'PHI details' | translate }} · {{ formatDate(harvest.harvestDate) }}
+                </h2>
+                <div class="flex flex-wrap items-center gap-2">
+                  @if (phiEvidenceLink()) {
+                    <p-button
+                      type="button"
+                      severity="secondary"
+                      [text]="true"
+                      size="small"
+                      [label]="'PHI evidence' | translate"
+                      (onClick)="phiModalOpen.set(true)"
+                    />
+                  }
+                  <p-button
+                    [text]="true"
+                    [label]="'Close' | translate"
+                    (onClick)="closeAssessment()"
+                  />
+                </div>
+              </div>
+              <app-phi-assessment
+                [assessment]="harvest.phiAssessment"
+                [legacyWarning]="harvest.hasPhiWarning === true"
+                [legacyDetails]="harvest.phiWarningDetails"
+              />
+            </section>
+          }
+          @if (service.records().length > 0) {
+            <app-pagination
+              class="app-pagination-footer"
+              [pageIndex]="service.pageIndex()"
+              [pageSize]="service.pageSize()"
+              [totalRecords]="service.totalCount()"
+              [listName]="'harvests' | translate"
+              (pageChange)="onPageChange($event)"
+            />
+          }
+        </div>
+      }
+    }
+  </section>
+
+  <app-harvest-record-dialog
+    class="contents"
+    [(visible)]="dialogVisible"
+    [record]="correctingRecord()"
+  />
+
+  <p-dialog
+    [visible]="phiModalOpen()"
+    (visibleChange)="phiModalOpen.set($event)"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [style]="{ width: '94vw', maxWidth: '68rem' }"
+    [header]="'PHI evidence' | translate"
+  >
+    @if (phiModalOpen() && service.selectedSeasonId(); as seasonId) {
+      <ng-container
+        appEmbeddedPhiEvidence
+        [embeddedModal]="true"
+        [seasonIdInput]="seasonId"
+        (closed)="phiModalOpen.set(false)"
+      />
+    }
+  </p-dialog>
+</div>

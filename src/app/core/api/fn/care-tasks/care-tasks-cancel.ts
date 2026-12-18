@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CancelCareTaskRequestDto } from '../../models/cancel-care-task-request-dto';
-import { CancelCareTaskResponseDto } from '../../models/cancel-care-task-response-dto';
+import { CancelCareTaskRequest } from '../../models/cancel-care-task-request';
+import { CancelCareTaskResponse } from '../../models/cancel-care-task-response';
 
 export interface CareTasksCancel$Params {
   id: string;
-      body: CancelCareTaskRequestDto
+      body: CancelCareTaskRequest
 }
 
-export function careTasksCancel(http: HttpClient, rootUrl: string, params: CareTasksCancel$Params, context?: HttpContext): Observable<StrictHttpResponse<CancelCareTaskResponseDto>> {
+export function careTasksCancel(http: HttpClient, rootUrl: string, params: CareTasksCancel$Params, context?: HttpContext): Observable<StrictHttpResponse<CancelCareTaskResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksCancel.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function careTasksCancel(http: HttpClient, rootUrl: string, params: CareT
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CancelCareTaskResponseDto>;
+      return r as StrictHttpResponse<CancelCareTaskResponse>;
     })
   );
 }

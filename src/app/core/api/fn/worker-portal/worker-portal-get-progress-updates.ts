@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfWorkerProgressUpdateItemDto } from '../../models/paginated-list-of-worker-progress-update-item-dto';
+import { PaginatedListOfWorkerProgressUpdateItemResponse } from '../../models/paginated-list-of-worker-progress-update-item-response';
 
 export interface WorkerPortalGetProgressUpdates$Params {
   id: string;
@@ -15,7 +15,7 @@ export interface WorkerPortalGetProgressUpdates$Params {
   pageSize?: number;
 }
 
-export function workerPortalGetProgressUpdates(http: HttpClient, rootUrl: string, params: WorkerPortalGetProgressUpdates$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfWorkerProgressUpdateItemDto>> {
+export function workerPortalGetProgressUpdates(http: HttpClient, rootUrl: string, params: WorkerPortalGetProgressUpdates$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfWorkerProgressUpdateItemResponse>> {
   const rb = new RequestBuilder(rootUrl, workerPortalGetProgressUpdates.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -28,7 +28,7 @@ export function workerPortalGetProgressUpdates(http: HttpClient, rootUrl: string
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfWorkerProgressUpdateItemDto>;
+      return r as StrictHttpResponse<PaginatedListOfWorkerProgressUpdateItemResponse>;
     })
   );
 }

@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CareTaskStatus } from '../../models/care-task-status';
-import { PaginatedListOfExecutedCareTaskDto } from '../../models/paginated-list-of-executed-care-task-dto';
+import { PaginatedListOfExecutedCareTaskResponse } from '../../models/paginated-list-of-executed-care-task-response';
 
 export interface CareTasksGetExecutedTasks$Params {
   orchardId: string;
@@ -20,7 +20,7 @@ export interface CareTasksGetExecutedTasks$Params {
   pageSize?: number;
 }
 
-export function careTasksGetExecutedTasks(http: HttpClient, rootUrl: string, params: CareTasksGetExecutedTasks$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfExecutedCareTaskDto>> {
+export function careTasksGetExecutedTasks(http: HttpClient, rootUrl: string, params: CareTasksGetExecutedTasks$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfExecutedCareTaskResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksGetExecutedTasks.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -37,7 +37,7 @@ export function careTasksGetExecutedTasks(http: HttpClient, rootUrl: string, par
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfExecutedCareTaskDto>;
+      return r as StrictHttpResponse<PaginatedListOfExecutedCareTaskResponse>;
     })
   );
 }

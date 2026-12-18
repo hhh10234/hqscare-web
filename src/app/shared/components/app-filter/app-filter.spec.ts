@@ -4,6 +4,7 @@ import {
   MissingTranslationHandler,
   MissingTranslationHandlerParams,
   provideTranslateService,
+  TranslateService,
 } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { AppFilterComponent } from './app-filter';
@@ -31,12 +32,30 @@ import {
       [initialValues]="initialValues()"
       [initialSort]="initialSort()"
       [sortFields]="sortFields()"
+      [showSort]="showSort()"
+      [showReset]="showReset()"
+      [showApply]="showApply()"
+      [syncInitialValues]="syncInitialValues()"
       [loading]="loading()"
       [disabled]="disabled()"
       (valuesChange)="onValuesChange($event)"
       (filterApply)="onFilterApply($event)"
       (filterReset)="onFilterReset($event)"
-    />
+    >
+      @if (showProjectedField()) {
+        <button appFilterFields type="button" (click)="pickerClicks.update(increment)">
+          Choose scope
+        </button>
+      }
+      @if (showProjectedSubmit()) {
+        <button appFilterFields type="submit">Search by scope</button>
+      }
+      @if (showProjectedAction()) {
+        <button appFilterActions type="button" (click)="createClicks.update(increment)">
+          Create item
+        </button>
+      }
+    </app-filter>
   `,
 })
 class TestHostComponent {
@@ -70,6 +89,22 @@ class TestHostComponent {
   readonly initialValues = signal<Record<string, unknown> | null | undefined>(null);
   readonly initialSort = signal<FilterSort | null | undefined>(null);
   readonly sortFields = signal<readonly FilterSortField[] | null>(null);
+  readonly showSort = signal(true);
+  readonly showReset = signal(true);
+  readonly showApply = signal(true);
+  readonly showProjectedField = signal(false);
+  readonly showProjectedSubmit = signal(false);
+  readonly showProjectedAction = signal(false);
+  readonly pickerClicks = signal(0);
+  readonly createClicks = signal(0);
+
+  /**
+   * Counts activations of the projected control.
+   * @param count - Previous activation count.
+   * @returns The updated count.
+   */
+  readonly increment = (count: number): number => count + 1;
+  readonly syncInitialValues = signal(false);
   readonly loading = signal<boolean>(false);
   readonly disabled = signal<boolean>(false);
 
@@ -170,8 +205,219 @@ describe('AppFilterComponent', () => {
       .forEach((el) => el.remove());
   });
 
+  it('displays invalid localized text and blocks applying it only when date validation is enabled', async () => {
+    const plainDate: FilterField = { type: 'date', key: 'plainDate', labelKey: 'Plain date' };
+    const strictDate: FilterField = {
+      type: 'date',
+      key: 'strictDate',
+      labelKey: 'Strict date',
+      invalidDateMessageKey: 'Enter a valid report date.',
+    };
+    host.fields.set([plainDate, strictDate]);
+    host.showReset.set(false);
+    host.syncInitialValues.set(true);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const plain = root.querySelector<HTMLInputElement>('input[id$="-plainDate"]');
+    const strict = root.querySelector<HTMLInputElement>('input[id$="-strictDate"]');
+    const submit = root.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!plain || !strict || !submit) throw new Error('Filter controls are missing');
+    expect(root.textContent).not.toContain('Reset');
+    plain.value = '31/11/2026';
+    plain.dispatchEvent(new Event('input', { bubbles: true }));
+    submit.click();
+    expect(host.filterApplyEvents.at(-1)?.values['plainDate']).toBeNull();
+    strict.value = '1/12/2026';
+    strict.dispatchEvent(new Event('input', { bubbles: true }));
+    strict.dispatchEvent(new Event('blur'));
+    submit.click();
+    await fixture.whenStable();
+    expect(strict.value).toBe('1/12/2026');
+    expect(host.filterApplyEvents).toHaveLength(1);
+    expect(root.textContent).toContain('Enter a valid report date.');
+    host.fields.set([plainDate, { ...strictDate, showClear: false }]);
+    await fixture.whenStable();
+    expect(strict.value).toBe('1/12/2026');
+    host.initialValues.set({ strictDate: '2026-12-02' });
+    await fixture.whenStable();
+    expect(strict.value).toBe('02/12/2026');
+    submit.click();
+    expect(host.filterApplyEvents.at(-1)?.values['strictDate']).toBe('2026-12-02');
+  });
+
+  it('places the projected action before Sort, Reset and Apply without submitting the form', async () => {
+    host.showProjectedAction.set(true);
+    await fixture.whenStable();
+
+    const form = filterDebugElement?.querySelector('form');
+    const row = form?.querySelector('.app-filter-action-row');
+    const buttons = [...(row?.querySelectorAll('button') ?? [])];
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual([
+      'Create item',
+      'Sort',
+      'Reset',
+      'Apply',
+    ]);
+    const [create, , , apply] = buttons;
+    expect(create?.type).toBe('button');
+    create?.click();
+    expect(host.createClicks()).toBe(1);
+    expect(host.filterApplyEvents).toHaveLength(0);
+
+    const keyword = form?.querySelector('input[type="text"]');
+    keyword?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    if (apply) form?.requestSubmit(apply);
+    expect(host.filterApplyEvents).toHaveLength(1);
+    expect(host.createClicks()).toBe(1);
+  });
+
+  it('keeps the projected action operable as the only action and collapses the empty row', async () => {
+    host.showSort.set(false);
+    host.showReset.set(false);
+    host.showApply.set(false);
+    host.showProjectedAction.set(true);
+    await fixture.whenStable();
+
+    const row = filterDebugElement?.querySelector('.app-filter-action-row');
+    const actions = row?.querySelector('.app-filter-actions');
+    const create = actions?.querySelector('button');
+    expect(row?.querySelectorAll('button')).toHaveLength(1);
+    expect(actions?.matches(':empty')).toBe(false);
+    create?.click();
+    expect(host.createClicks()).toBe(1);
+    expect(host.filterApplyEvents).toHaveLength(0);
+
+    host.showProjectedAction.set(false);
+    await fixture.whenStable();
+    expect(row?.querySelector('button')).toBeNull();
+    expect(actions?.matches(':empty')).toBe(true);
+    expect(row?.classList.contains('has-[>.app-filter-actions:empty]:hidden')).toBe(true);
+  });
+
+  it('keeps a projected picker active with no configured fields or built-in actions', async () => {
+    host.fields.set([]);
+    host.showSort.set(false);
+    host.showReset.set(false);
+    host.showApply.set(false);
+    host.showProjectedField.set(true);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const form = root.querySelector('app-filter form');
+    const picker = form?.querySelector<HTMLButtonElement>('button[appFilterFields]');
+    if (!form || !picker) throw new Error('Projected picker is missing');
+    expect(form.querySelector('button[type="submit"]')).toBeNull();
+    expect(picker.disabled).toBe(false);
+    picker.click();
+    expect(host.pickerClicks()).toBe(1);
+    const submit = new Event('submit', { bubbles: true, cancelable: true });
+    form.dispatchEvent(submit);
+    expect(submit.defaultPrevented).toBe(true);
+    expect(host.filterApplyEvents).toEqual([]);
+
+    host.showProjectedSubmit.set(true);
+    await fixture.whenStable();
+    const projectedSubmit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!projectedSubmit) throw new Error('Explicit projected submit button is missing');
+    projectedSubmit.click();
+    expect(host.filterApplyEvents).toEqual([{ values: {}, sort: null }]);
+  });
+
+  it('sets native maxlength and still rejects over-limit configured text on submit', async () => {
+    host.fields.set([{ type: 'text', key: 'limited', labelKey: 'Keyword', maxLength: 5 }]);
+    host.showProjectedField.set(true);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    const text = root.querySelector<HTMLInputElement>('input[id$="-limited"]');
+    const apply = root.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!text || !apply) throw new Error('Configured filter is missing');
+    expect(text.maxLength).toBe(5);
+    text.value = 'longer';
+    text.dispatchEvent(new Event('input', { bubbles: true }));
+    apply.click();
+    expect(host.filterApplyEvents).toHaveLength(0);
+    text.value = 'short';
+    text.dispatchEvent(new Event('input', { bubbles: true }));
+    apply.click();
+    expect(host.filterApplyEvents.at(-1)?.values['limited']).toBe('short');
+  });
+
+  it('searches literal Select labels without translating them and still translates keyed labels', async () => {
+    const translate = TestBed.inject(TranslateService);
+    translate.setTranslation('vi', {
+      Draft: 'Bản nháp',
+      'All varieties': 'Tất cả giống cây',
+    });
+    await firstValueFrom(translate.use('vi'));
+    host.fields.set([
+      {
+        type: 'select',
+        key: 'variety',
+        labelKey: 'Variety',
+        allLabelKey: 'All varieties',
+        searchable: true,
+        options: [
+          { label: 'Draft', labelKey: '', value: 'variety-id' },
+          { labelKey: 'Draft', value: 'status-id' },
+        ],
+      },
+    ]);
+    await fixture.whenStable();
+
+    const combo = filterDebugElement?.querySelector<HTMLElement>('[role="combobox"]');
+    if (!combo) throw new Error('Missing Select combobox');
+    expect(combo.textContent?.trim()).toBe('Tất cả giống cây');
+    combo.click();
+    await fixture.whenStable();
+
+    const list = document.getElementById(combo.getAttribute('aria-controls') ?? '');
+    const search = document.querySelector<HTMLInputElement>('.p-select-filter');
+    if (!list || !search) throw new Error('Missing searchable Select controls');
+    expect(
+      Array.from(list.querySelectorAll('[role="option"]'), (item) => item.textContent?.trim()),
+    ).toEqual(['Tất cả giống cây', 'Draft', 'Bản nháp']);
+
+    search.value = 'Draft';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    await fixture.whenStable();
+    const matchingOptions = list.querySelectorAll<HTMLElement>('[role="option"]');
+    expect(Array.from(matchingOptions, (item) => item.textContent?.trim())).toEqual(['Draft']);
+    expect(host.valuesChangeEvents).toHaveLength(0);
+    matchingOptions[0].click();
+    await fixture.whenStable();
+    expect(host.valuesChangeEvents).toHaveLength(1);
+    expect(host.valuesChangeEvents[0].values).toEqual({ variety: 'variety-id' });
+    expect(host.filterApplyEvents).toHaveLength(0);
+  });
+
+  it('keeps default Select search off and hides sorting only when configured', async () => {
+    const combo = filterDebugElement?.querySelector<HTMLElement>(
+      '[role="combobox"][id$="-status"]',
+    );
+    if (!combo) throw new Error('Missing default Select combobox');
+    combo.click();
+    await fixture.whenStable();
+    expect(document.querySelector('.p-select-filter')).toBeNull();
+
+    const sortButton = filterDebugElement?.querySelector<HTMLButtonElement>(
+      'button[aria-controls$="-sort-popover"]',
+    );
+    expect(sortButton).toBeTruthy();
+    host.showSort.set(false);
+    host.initialSort.set({ sortBy: 'status', sortType: 'ASC' });
+    await fixture.whenStable();
+    expect(filterDebugElement?.querySelector('button[aria-controls$="-sort-popover"]')).toBeNull();
+    expect(filterDebugElement?.querySelector('p-popover')).toBeNull();
+
+    const applyButton =
+      filterDebugElement?.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!applyButton) throw new Error('Missing Apply button');
+    applyButton.click();
+    await fixture.whenStable();
+    expect(host.filterApplyEvents.map(({ sort }) => sort)).toEqual([null]);
+  });
+
   describe('1. Render & Controls', () => {
-    it('renders all 7 configured field types and 3 action buttons (Sort, Reset, Apply)', () => {
+    it('renders all 7 configured field types and 3 action buttons (Sort, Reset, Apply)', async () => {
       expect(filterDebugElement).not.toBeNull();
       const textInput = filterDebugElement?.querySelector('input[type="text"]');
       const numberInput = filterDebugElement?.querySelector('p-inputnumber');
@@ -186,6 +432,25 @@ describe('AppFilterComponent', () => {
       expect(multiSelect).not.toBeNull();
       expect(datePickers?.length).toBe(2); // date and date-range
       expect(pButtons?.length).toBe(3); // sort, reset, apply
+
+      const date = filterDebugElement?.querySelector<HTMLInputElement>('input[id$="-createdDate"]');
+      const range = filterDebugElement?.querySelector<HTMLInputElement>(
+        'input[id$="-harvestRange"]',
+      );
+      expect(date?.placeholder).toBe('Select date');
+      expect(range?.placeholder).toBe('Select date range');
+
+      host.fields.update((fields) =>
+        fields.map((field) => {
+          if (field.type === 'date') return { ...field, placeholderKey: 'Select creation date' };
+          if (field.type === 'date-range')
+            return { ...field, placeholderKey: 'Select harvest period' };
+          return field;
+        }),
+      );
+      await fixture.whenStable();
+      expect(date?.placeholder).toBe('Select creation date');
+      expect(range?.placeholder).toBe('Select harvest period');
     });
 
     it('standardizes text field base by using PrimeNG default sizing without text-sm utility override', () => {

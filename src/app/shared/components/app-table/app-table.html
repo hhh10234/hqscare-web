@@ -1,54 +1,163 @@
-<div class="w-full overflow-x-auto">
-  <p-table
-    [value]="dataCopy()"
-    [rowTrackBy]="rowTrackBy"
-    [dataKey]="resolvedDataKey()"
-    [loading]="loading()"
-    [pt]="tablePt()"
-    styleClass="p-datatable-sm"
-  >
-    @if (caption(); as captionText) {
-      <ng-template #caption>
-        <div class="text-base font-semibold text-color mb-2">
-          {{ captionText }}
-        </div>
-      </ng-template>
+<p-table
+  [value]="dataCopy()"
+  [rowTrackBy]="rowTrackBy"
+  [dataKey]="resolvedDataKey()"
+  [loading]="loading()"
+  [showLoader]="loadingMode() === 'overlay'"
+  [pt]="tablePt()"
+  size="small"
+>
+  @if (caption(); as captionText) {
+    <ng-template #caption>
+      <div class="text-base font-semibold text-color mb-2">
+        {{ captionText }}
+      </div>
+    </ng-template>
+  }
+
+  <ng-template #header>
+    <tr class="[&>th]:py-[calc(0.375rem+4px)]">
+      <th scope="col" class="app-table-ordinal whitespace-nowrap text-center">
+        {{ 'No.' | translate }}
+      </th>
+      @for (col of validatedColumns(); track getColumnKey(col)) {
+        <th
+          scope="col"
+          class="whitespace-nowrap"
+          [class]="resolveHeaderClasses(col)"
+          [style.width]="col.width"
+        >
+          @if (headerTemplate(); as header) {
+            <ng-container *ngTemplateOutlet="header; context: { $implicit: getColumnKey(col) }" />
+          } @else {
+            {{ col.translateName ? (col.name | translate) : col.name }}
+          }
+        </th>
+      }
+    </tr>
+  </ng-template>
+
+  <ng-template #body let-rowData let-rowIndex="rowIndex">
+    @let label = sectionLabel()?.(rowData);
+    @if (label) {
+      <tr [class]="resolveRowClass(rowData)">
+        <td [attr.colspan]="columnCount()" class="text-xs font-semibold uppercase tracking-wider">
+          {{ label | translate }}
+        </td>
+      </tr>
+    } @else if (rowInteractive()) {
+      <tr
+        tabindex="0"
+        class="cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+        [class]="resolveRowClass(rowData)"
+        (click)="onRowClick($event, rowData)"
+        (keydown)="onRowKeydown($event, rowData)"
+      >
+        <ng-container *ngTemplateOutlet="bodyCells; context: { row: rowData, index: rowIndex }" />
+      </tr>
+    } @else {
+      <tr [class]="resolveRowClass(rowData)">
+        <ng-container *ngTemplateOutlet="bodyCells; context: { row: rowData, index: rowIndex }" />
+      </tr>
     }
-
-    <ng-template #header>
-      <tr>
-        @for (col of validatedColumns(); track getColumnKey(col)) {
-          <th scope="col" [class]="resolveHeaderClasses(col)" [style.width]="col.width">
-            {{ col.name }}
-          </th>
-        }
-      </tr>
-    </ng-template>
-
-    <ng-template #body let-rowData let-rowIndex="rowIndex">
-      <tr>
-        @for (col of validatedColumns(); track getColumnKey(col)) {
-          <td [class]="resolveBodyClasses(col)" [style.width]="col.width">
-            @if (getCustomTemplate(col); as customTmpl) {
-              <ng-container
-                *ngTemplateOutlet="customTmpl; context: createCellContext(rowData, col, rowIndex)"
-              ></ng-container>
-            } @else {
-              {{ formatCell(rowData, col) }}
-            }
-          </td>
-        }
-      </tr>
-    </ng-template>
-
-    <ng-template #emptymessage>
-      @if (!loading()) {
-        <tr>
-          <td [attr.colspan]="validatedColumns().length" class="text-center py-6 text-muted-color">
-            {{ emptyMessage() }}
+    @if (animatedRowDetailTemplate(); as detailTemplate) {
+      @if (!label) {
+        @let expanded = isRowExpanded(rowData);
+        <tr [attr.aria-hidden]="expanded ? null : true">
+          <td [attr.colspan]="columnCount()" class="app-table-animated-detail">
+            <ng-container
+              *ngTemplateOutlet="detailTemplate; context: { $implicit: rowData, expanded }"
+            />
           </td>
         </tr>
       }
-    </ng-template>
-  </p-table>
-</div>
+    } @else if (rowDetailTemplate(); as detailTemplate) {
+      @if (!label && isRowExpanded(rowData)) {
+        <tr class="bg-emphasis">
+          <td [attr.colspan]="columnCount()" class="px-4 py-3">
+            <ng-container
+              *ngTemplateOutlet="detailTemplate; context: { $implicit: rowData, row: rowData }"
+            />
+          </td>
+        </tr>
+      }
+    }
+  </ng-template>
+
+  <ng-template #bodyCells let-row="row" let-rowIndex="index">
+    <td class="app-table-ordinal text-center tabular-nums">
+      {{ displayedRowOffset() + (dataRowNumbers()?.[rowIndex] ?? rowIndex + 1) }}
+    </td>
+    @for (col of validatedColumns(); track getColumnKey(col)) {
+      <ng-template #cellContent>
+        @if (getCustomTemplate(col); as customTmpl) {
+          <ng-container
+            *ngTemplateOutlet="customTmpl; context: createCellContext(row, col, rowIndex)"
+          />
+        } @else {
+          <app-table-text
+            [value]="formatCell(row, col)"
+            [size]="
+              col.kind === 'data' && (col.type === undefined || col.type === 'text')
+                ? col.textSize
+                : undefined
+            "
+          />
+        }
+      </ng-template>
+      @if (col.rowHeader) {
+        <th
+          scope="row"
+          class="border-b border-[color:var(--p-datatable-body-cell-border-color)] p-[var(--p-datatable-body-cell-sm-padding)] font-normal"
+          [class]="resolveBodyClasses(col)"
+          [style.width]="col.width"
+          [attr.data-app-table-ignore-row]="col.excludeFromRowActivation ? '' : null"
+        >
+          <ng-container *ngTemplateOutlet="cellContent" />
+        </th>
+      } @else {
+        <td
+          [class]="resolveBodyClasses(col)"
+          [style.width]="col.width"
+          [attr.data-app-table-ignore-row]="col.excludeFromRowActivation ? '' : null"
+        >
+          <ng-container *ngTemplateOutlet="cellContent" />
+        </td>
+      }
+    }
+  </ng-template>
+
+  <ng-template #loadingbody>
+    @if (showingSkeleton()) {
+      @for (row of skeletonRows; track row) {
+        <tr aria-hidden="true">
+          <td class="app-table-ordinal">
+            <p-skeleton class="block mx-auto w-6" height="1rem" />
+          </td>
+          @for (col of validatedColumns(); track getColumnKey(col)) {
+            <td [class]="resolveBodyClasses(col)" [style.width]="col.width">
+              <p-skeleton height="1rem" />
+            </td>
+          }
+        </tr>
+      }
+    }
+  </ng-template>
+
+  <ng-template #emptymessage>
+    @if (!loading()) {
+      <tr>
+        <td
+          [attr.colspan]="columnCount()"
+          class="px-0 py-6 text-muted-color"
+          [class]="emptyCellClass()"
+        >
+          <div class="sticky inset-s-0 w-full max-w-[100cqi] px-3 text-center wrap-anywhere">
+            {{ emptyMessage() }}
+            <ng-content select="[appTableEmptyAction]" />
+          </div>
+        </td>
+      </tr>
+    }
+  </ng-template>
+</p-table>

@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { ProtocolExceptionReviewResponseDto } from '../../models/protocol-exception-review-response-dto';
+import { ProtocolExceptionReviewResponse } from '../../models/protocol-exception-review-response';
 import { ReviewProtocolExceptionRequest } from '../../models/review-protocol-exception-request';
 
 export interface VarietyLifecyclesReviewException$Params {
@@ -15,7 +15,7 @@ export interface VarietyLifecyclesReviewException$Params {
       body: ReviewProtocolExceptionRequest
 }
 
-export function varietyLifecyclesReviewException(http: HttpClient, rootUrl: string, params: VarietyLifecyclesReviewException$Params, context?: HttpContext): Observable<StrictHttpResponse<ProtocolExceptionReviewResponseDto>> {
+export function varietyLifecyclesReviewException(http: HttpClient, rootUrl: string, params: VarietyLifecyclesReviewException$Params, context?: HttpContext): Observable<StrictHttpResponse<ProtocolExceptionReviewResponse>> {
   const rb = new RequestBuilder(rootUrl, varietyLifecyclesReviewException.PATH, 'post');
   if (params) {
     rb.path('adjustmentId', params.adjustmentId, {});
@@ -27,7 +27,7 @@ export function varietyLifecyclesReviewException(http: HttpClient, rootUrl: stri
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<ProtocolExceptionReviewResponseDto>;
+      return r as StrictHttpResponse<ProtocolExceptionReviewResponse>;
     })
   );
 }

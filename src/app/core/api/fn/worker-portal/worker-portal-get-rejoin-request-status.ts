@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { WorkerRejoinStatusResponseDto } from '../../models/worker-rejoin-status-response-dto';
+import { WorkerRejoinStatusResponse } from '../../models/worker-rejoin-status-response';
 
 export interface WorkerPortalGetRejoinRequestStatus$Params {
   id: string;
   requestId: string;
 }
 
-export function workerPortalGetRejoinRequestStatus(http: HttpClient, rootUrl: string, params: WorkerPortalGetRejoinRequestStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerRejoinStatusResponseDto>> {
+export function workerPortalGetRejoinRequestStatus(http: HttpClient, rootUrl: string, params: WorkerPortalGetRejoinRequestStatus$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerRejoinStatusResponse>> {
   const rb = new RequestBuilder(rootUrl, workerPortalGetRejoinRequestStatus.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -26,7 +26,7 @@ export function workerPortalGetRejoinRequestStatus(http: HttpClient, rootUrl: st
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerRejoinStatusResponseDto>;
+      return r as StrictHttpResponse<WorkerRejoinStatusResponse>;
     })
   );
 }

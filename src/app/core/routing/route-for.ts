@@ -17,8 +17,8 @@ export function routeFor(item: RouterItemModel, options: RouteForOptions): Route
     throw new Error('Route must explicitly have protected as boolean.');
   }
 
-  if (item.path === undefined) {
-    throw new Error('Route is missing path.');
+  if (item.path === undefined || item.path.includes('/')) {
+    throw new Error('Route is missing path or path is not a single segment.');
   }
 
   if (!item.title) {
@@ -37,16 +37,20 @@ export function routeFor(item: RouterItemModel, options: RouteForOptions): Route
     throw new Error('Public route must not have role specified.');
   }
 
-  if (item.child && Object.keys(item.child).length > 0) {
+  if (!options.index && item.child && Object.keys(item.child).length > 0) {
     throw new Error('Nested child routes are not supported.');
   }
 
   const route: Route = {
-    path: item.path,
+    path: options.index ? '' : item.path,
     title: item.title,
     loadComponent: options.loadComponent,
     data: item.role ? { routeItem: item, roles: item.role } : { routeItem: item },
   };
+
+  if (options.index) {
+    route.pathMatch = 'full';
+  }
 
   if (item.protected) {
     route.canActivate = [authGuard];

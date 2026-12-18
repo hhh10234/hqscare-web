@@ -1,0 +1,299 @@
+<div class="flex flex-col gap-5 p-1 sm:p-2">
+  <p class="m-0 max-w-2xl text-sm text-muted-color">
+    {{
+      'When accepted quantity is still below the target, ask specific orchards to deliver the shortfall. A supplementary request never raises the contract target.'
+        | translate
+    }}
+  </p>
+
+  @if (notice(); as key) {
+    <p-message severity="success" size="small">{{ key | translate }}</p-message>
+  }
+  @if (error(); as failure) {
+    <p-message severity="error" size="small"
+      >{{ failure.key | translate }}
+      @if (failure.traceId) {
+        {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+      }
+    </p-message>
+    <p-button
+      type="button"
+      severity="secondary"
+      [outlined]="true"
+      size="small"
+      [label]="'Retry' | translate"
+      [disabled]="loading()"
+      (onClick)="load()"
+    />
+  }
+
+  <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+    @for (item of items(); track item.id) {
+      <div class="flex flex-col gap-3 rounded-lg border border-surface p-4">
+        <div>
+          <p class="m-0 font-medium">{{ item.label }}</p>
+          <p class="m-0 text-sm text-muted-color">
+            {{ 'Accepted' | translate }} {{ item.accepted | number: '1.0-4' }} /
+            {{ item.required | number: '1.0-4' }} {{ item.unit }}
+          </p>
+        </div>
+        @if (item.remaining > 0) {
+          <div class="flex items-center justify-between gap-2">
+            <p-tag
+              [value]="'Short by {{qty}}' | translate: { qty: (item.remaining | number: '1.0-4') }"
+              severity="warn"
+              [rounded]="true"
+            />
+            @if (context().open) {
+              <p-button
+                icon="pi pi-plus"
+                size="small"
+                [label]="'Request supply' | translate"
+                (onClick)="open(item.id)"
+              />
+            }
+          </div>
+        } @else {
+          <p-tag [value]="'Target reached' | translate" severity="success" [rounded]="true" />
+        }
+      </div>
+    }
+  </div>
+
+  <section aria-labelledby="supplementary-list-heading">
+    <h3 id="supplementary-list-heading" class="mb-3 font-semibold">
+      {{ 'Issued supplementary requests' | translate }}
+    </h3>
+    @if (!error() || requests().length) {
+      <app-table
+        [data]="requests()"
+        [columns]="[
+          { kind: 'custom', key: 'orchard', name: ('Orchard' | translate) },
+          { kind: 'custom', key: 'item', name: ('Product' | translate) },
+          {
+            kind: 'custom',
+            key: 'quantity',
+            name: ('Additional quantity' | translate),
+            align: 'end',
+            bodyClass: 'whitespace-nowrap',
+          },
+          {
+            kind: 'custom',
+            key: 'date',
+            name: ('Requested on' | translate),
+            bodyClass: 'whitespace-nowrap',
+          },
+          {
+            kind: 'custom',
+            key: 'deadline',
+            name: ('Deliver by' | translate),
+            bodyClass: 'whitespace-nowrap',
+          },
+          { kind: 'custom', key: 'status', name: ('Status' | translate) },
+        ]"
+        rowKey="id"
+        [loading]="loading()"
+        [loadingMode]="requests().length ? 'overlay' : 'skeleton'"
+        [ariaLabel]="'Supplementary requests' | translate"
+        [emptyMessage]="'No supplementary requests yet.' | translate"
+      >
+        <ng-template appTableCell="orchard" [appTableCellType]="requests()" let-r>
+          <app-table-text
+            class="font-medium"
+            size="name"
+            [value]="orchardLabel(r.memberOrchardId)"
+          />
+        </ng-template>
+        <ng-template appTableCell="item" [appTableCellType]="requests()" let-r>
+          <app-table-text size="name" [value]="itemLabel(r.contractItemId)" />
+        </ng-template>
+        <ng-template appTableCell="quantity" [appTableCellType]="requests()" let-r>
+          {{ r.additionalQuantity | number: '1.0-4' }}
+        </ng-template>
+        <ng-template appTableCell="date" [appTableCellType]="requests()" let-r>
+          {{ r.requestDate | date: 'dd/MM/yyyy' }}
+        </ng-template>
+        <ng-template appTableCell="deadline" [appTableCellType]="requests()" let-r>
+          {{ r.deliveryDeadline | date: 'dd/MM/yyyy' }}
+        </ng-template>
+        <ng-template appTableCell="status" [appTableCellType]="requests()" let-r>
+          <p-tag [value]="'Open request' | translate" severity="info" [rounded]="true" />
+        </ng-template>
+      </app-table>
+    }
+  </section>
+</div>
+
+<p-dialog
+  [header]="'Request supplementary delivery' | translate"
+  [visible]="!!target()"
+  (visibleChange)="close($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="w-full max-w-2xl mx-4"
+>
+  @if (target(); as itemId) {
+    <form
+      [formGroup]="form"
+      (ngSubmit)="save()"
+      [attr.data-form-state]="formTick()"
+      class="app-dialog-form flex flex-col gap-4"
+      novalidate
+    >
+      <div class="app-dialog-body flex flex-col gap-4">
+        <p class="m-0 font-medium">{{ itemLabel(itemId) }}</p>
+        <ol class="m-0 flex list-none flex-col gap-3 p-0" formArrayName="recipients">
+          @for (row of form.controls.recipients.controls; track row; let i = $index) {
+            <li class="grid items-start gap-3 sm:grid-cols-[1fr_10rem_auto]" [formGroupName]="i">
+              <div class="flex flex-col gap-2">
+                <label [for]="'sup-orchard-' + i">{{ 'Orchard' | translate }} *</label>
+                <p-select
+                  [inputId]="'sup-orchard-' + i"
+                  formControlName="memberOrchardId"
+                  [options]="orchardOptions()"
+                  optionLabel="label"
+                  optionValue="id"
+                  [filter]="true"
+                  appendTo="body"
+                  [placeholder]="'Choose an orchard' | translate"
+                  [showClear]="true"
+                  [invalid]="
+                    row.controls.memberOrchardId.touched && row.controls.memberOrchardId.invalid
+                  "
+                  class="w-full"
+                />
+                @if (row.controls.memberOrchardId.touched && row.controls.memberOrchardId.invalid) {
+                  <p-message severity="error" variant="simple" size="small" role="alert">{{
+                    'Choose an orchard.' | translate
+                  }}</p-message>
+                }
+              </div>
+              <div class="flex flex-col gap-2">
+                <label [for]="'sup-qty-' + i">{{ 'Additional quantity' | translate }} *</label>
+                <input
+                  pInputText
+                  [id]="'sup-qty-' + i"
+                  formControlName="additionalQuantity"
+                  inputmode="decimal"
+                  [placeholder]="'0'"
+                  [invalid]="
+                    row.controls.additionalQuantity.touched &&
+                    row.controls.additionalQuantity.invalid
+                  "
+                />
+                @if (
+                  row.controls.additionalQuantity.touched && row.controls.additionalQuantity.invalid
+                ) {
+                  <p-message severity="error" variant="simple" size="small" role="alert">{{
+                    'Enter a positive quantity with at most four decimal places.' | translate
+                  }}</p-message>
+                }
+              </div>
+              <div class="sm:pt-7">
+                <p-button
+                  icon="pi pi-trash"
+                  severity="danger"
+                  [text]="true"
+                  [ariaLabel]="'Remove recipient' | translate"
+                  [disabled]="form.controls.recipients.length === 1"
+                  (onClick)="removeRecipient(i)"
+                />
+              </div>
+            </li>
+          }
+        </ol>
+        @if (hasDuplicateRecipient()) {
+          <p-message severity="error" variant="simple" size="small" role="alert">{{
+            'Choose each orchard only once.' | translate
+          }}</p-message>
+        }
+        <div>
+          <p-button
+            icon="pi pi-plus"
+            severity="secondary"
+            [text]="true"
+            [label]="'Add recipient' | translate"
+            (onClick)="addRecipient()"
+          />
+        </div>
+        <div class="flex flex-col gap-2">
+          <label for="sup-deadline">{{ 'Deliver by' | translate }} *</label>
+          <p-datepicker
+            inputId="sup-deadline"
+            formControlName="deliveryDeadline"
+            dateFormat="dd/mm/yy"
+            [minDate]="today"
+            [placeholder]="'Select delivery deadline' | translate"
+            [showClear]="true"
+            [showIcon]="true"
+            [invalid]="
+              form.controls.deliveryDeadline.touched && form.controls.deliveryDeadline.invalid
+            "
+            appendTo="body"
+            class="w-full"
+          />
+          @if (form.controls.deliveryDeadline.touched && form.controls.deliveryDeadline.invalid) {
+            <p-message severity="error" variant="simple" size="small" role="alert">{{
+              'Choose a delivery deadline from today onward.' | translate
+            }}</p-message>
+          }
+        </div>
+        <div class="flex flex-col gap-2">
+          <label for="sup-info">{{ 'Response information' | translate }} *</label>
+          <textarea
+            pTextarea
+            id="sup-info"
+            formControlName="responseInformation"
+            rows="2"
+            maxlength="500"
+            [placeholder]="'For example the collection point and contact person' | translate"
+            [invalid]="
+              form.controls.responseInformation.touched && form.controls.responseInformation.invalid
+            "
+          ></textarea>
+          @if (
+            form.controls.responseInformation.touched && form.controls.responseInformation.invalid
+          ) {
+            <p-message severity="error" variant="simple" size="small">{{
+              'Enter how orchards should respond (at most 500 characters).' | translate
+            }}</p-message>
+          }
+        </div>
+        <div class="flex flex-col gap-2">
+          <label for="sup-notes">{{ 'Notes' | translate }}</label>
+          <input
+            pInputText
+            id="sup-notes"
+            formControlName="notes"
+            [placeholder]="'Enter notes...' | translate"
+            maxlength="500"
+          />
+        </div>
+        @if (dialogError(); as failure) {
+          <p-message severity="error" size="small"
+            >{{ failure.key | translate }}
+            @if (failure.traceId) {
+              {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+            }
+          </p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="saving()"
+          (onClick)="close(false)"
+        />
+        <p-button
+          type="submit"
+          icon="pi pi-plus"
+          [label]="'Send request' | translate"
+          [loading]="saving()"
+        />
+      </div>
+    </form>
+  }
+</p-dialog>

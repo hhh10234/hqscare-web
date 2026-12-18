@@ -1,0 +1,210 @@
+@if (sessionValid()) {
+  <section
+    class="app-paginated-page flex min-w-0 flex-col gap-6"
+    aria-labelledby="campaign-heading"
+  >
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <div class="flex min-w-0 gap-4">
+        <span
+          class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-highlight text-primary"
+          aria-hidden="true"
+          ><i class="pi pi-shopping-bag text-xl"></i
+        ></span>
+        <div>
+          <p class="mb-1 text-sm font-medium text-muted-color">
+            {{ 'Input coordination' | translate }}
+          </p>
+          <h1 id="campaign-heading" class="text-2xl font-semibold tracking-tight">
+            {{ 'Input purchase rounds' | translate }}
+          </h1>
+          <p class="mt-2 max-w-2xl leading-relaxed text-muted-color">
+            {{ 'Plan shared purchases and register your orchard needs in one place.' | translate }}
+          </p>
+        </div>
+      </div>
+    </header>
+    <app-filter
+      [fields]="filterFields"
+      [initialValues]="filterInitialValues()"
+      [syncInitialValues]="true"
+      [showSort]="false"
+      applyLabelKey="Search"
+      (filterApply)="filter($event)"
+      (filterReset)="reset()"
+    >
+      @if (isCooperative) {
+        <p-button
+          appFilterActions
+          type="button"
+          icon="pi pi-plus"
+          [label]="'Create purchase round' | translate"
+          (onClick)="openCreateModal()"
+        />
+      }
+    </app-filter>
+    <div class="app-paginated-region gap-4" aria-live="polite">
+      @if (invalidQuery()) {
+        <p-message severity="warn">{{
+          'The page filters are invalid. Reset them to continue.' | translate
+        }}</p-message
+        ><p-button [label]="'Reset' | translate" (onClick)="reset()" />
+      } @else if (failure(); as error) {
+        <p-message severity="error"
+          >{{ error.key | translate }}
+          @if (error.traceId) {
+            {{ 'Trace ID: {{traceId}}' | translate: {traceId: error.traceId} }}
+          }</p-message
+        ><p-button [label]="'Retry' | translate" (onClick)="load()" />
+      } @else {
+        <app-table
+          [data]="rows()"
+          [columns]="[
+            { kind: 'custom', key: 'code', name: ('Round code' | translate) },
+            { kind: 'custom', key: 'name', name: ('Round name' | translate), rowHeader: true },
+            { kind: 'custom', key: 'mode', name: ('Round type' | translate) },
+            {
+              kind: 'custom',
+              key: 'status',
+              name: ('Status' | translate),
+              bodyClass: 'whitespace-nowrap',
+            },
+            {
+              kind: 'custom',
+              key: 'registrationStart',
+              name: ('Registration start date' | translate),
+              bodyClass: 'whitespace-nowrap',
+            },
+            {
+              kind: 'custom',
+              key: 'deadline',
+              name: ('Registration deadline' | translate),
+              bodyClass: 'whitespace-nowrap',
+            },
+            {
+              kind: 'custom',
+              key: 'delivery',
+              name: ('Expected delivery date' | translate),
+              bodyClass: 'whitespace-nowrap',
+            },
+            {
+              kind: 'custom',
+              key: 'actions',
+              name: ('Actions' | translate),
+              bodyClass: 'whitespace-nowrap',
+            },
+          ]"
+          rowKey="id"
+          [rowOffset]="
+            ((metadata()?.pageNumber ?? query().pageNumber) - 1) *
+            (metadata()?.pageSize ?? query().pageSize)
+          "
+          [loading]="loading()"
+          loadingMode="skeleton"
+          [ariaLabel]="'Input purchase rounds' | translate"
+          [emptyMessage]="
+            (query().searchTerm || query().status || query().mode
+              ? 'No matching records.'
+              : 'No purchase rounds found'
+            ) | translate
+          "
+        >
+          <ng-template appTableCell="code" [appTableCellType]="rows()" let-row>
+            <app-table-text class="font-mono" size="code" [value]="row.campaignCode" />
+          </ng-template>
+          <ng-template appTableCell="name" [appTableCellType]="rows()" let-row>
+            <app-table-text class="font-medium" size="name" [value]="row.campaignName" />
+          </ng-template>
+          <ng-template appTableCell="mode" [appTableCellType]="rows()" let-row>
+            {{ modes[row.mode] | translate }}
+          </ng-template>
+          <ng-template appTableCell="status" [appTableCellType]="rows()" let-row>
+            <p-tag [value]="statuses[row.effectiveStatus] | translate" />
+          </ng-template>
+          <ng-template appTableCell="registrationStart" [appTableCellType]="rows()" let-row>
+            @if (row.registrationStartDate; as day) {
+              {{ day + 'T00:00:00+07:00' | date: 'dd/MM/yyyy' : '+0700' : language.currentLang() }}
+            } @else {
+              {{ 'No information available.' | translate }}
+            }
+          </ng-template>
+          <ng-template appTableCell="deadline" [appTableCellType]="rows()" let-row>
+            {{
+              row.registrationDeadline + 'T00:00:00+07:00'
+                | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+            }}
+          </ng-template>
+          <ng-template appTableCell="delivery" [appTableCellType]="rows()" let-row>
+            @if (row.expectedDeliveryDate; as day) {
+              {{ day + 'T00:00:00+07:00' | date: 'dd/MM/yyyy' : '+0700' : language.currentLang() }}
+            } @else {
+              {{ 'No information available.' | translate }}
+            }
+          </ng-template>
+          <ng-template appTableCell="actions" [appTableCellType]="rows()" let-row>
+            @if (detailUrl(row.id); as href) {
+              <a
+                pButton
+                severity="secondary"
+                outlined
+                [routerLink]="href"
+                [queryParams]="{ returnTo: registry.inputCampaigns.router }"
+                [queryParamsHandling]="'merge'"
+                >{{ 'View details' | translate }}</a
+              >
+            }
+          </ng-template>
+          <p appTableEmptyAction class="m-0 mt-2">
+            {{ 'Try another filter or return later for new purchase rounds.' | translate }}
+          </p>
+        </app-table>
+      }
+      @if (metadata(); as page) {
+        <app-pagination
+          class="app-pagination-footer"
+          [listName]="'Purchase rounds' | translate"
+          [totalRecords]="page.totalCount"
+          [pageSize]="query().pageSize"
+          [pageIndex]="query().pageNumber - 1"
+          (pageChange)="paginate($event)"
+        />
+      }
+    </div>
+
+    @if (isCooperative) {
+      <p-dialog
+        [visible]="createModalOpen()"
+        [modal]="true"
+        [draggable]="false"
+        [resizable]="false"
+        [closable]="false"
+        [closeOnEscape]="false"
+        [style]="{ width: '94vw', maxWidth: '64rem' }"
+        [pt]="{ header: { class: 'pb-0' } }"
+      >
+        <ng-template #header let-titleId="ariaLabelledBy">
+          <div class="flex w-full items-center justify-between gap-2">
+            <span [id]="titleId" class="font-semibold text-lg">{{
+              'Create purchase round' | translate
+            }}</span>
+            <p-button
+              type="button"
+              icon="pi pi-times"
+              severity="secondary"
+              [text]="true"
+              [rounded]="true"
+              [ariaLabel]="'Close' | translate"
+              (onClick)="requestCloseCreateModal()"
+            />
+          </div>
+        </ng-template>
+        @if (createModalOpen()) {
+          <app-campaign-create
+            [embeddedModal]="true"
+            (completed)="onCampaignCreated()"
+            (cancelled)="requestCloseCreateModal()"
+          />
+        }
+      </p-dialog>
+    }
+  </section>
+}

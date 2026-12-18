@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfPlantingRowDto } from '../../models/paginated-list-of-planting-row-dto';
+import { PaginatedListOfPlantingRowResponse } from '../../models/paginated-list-of-planting-row-response';
 
 export interface PlantingRowsGetRows$Params {
   orchardId: string;
@@ -16,7 +16,7 @@ export interface PlantingRowsGetRows$Params {
   pageSize?: number;
 }
 
-export function plantingRowsGetRows(http: HttpClient, rootUrl: string, params: PlantingRowsGetRows$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfPlantingRowDto>> {
+export function plantingRowsGetRows(http: HttpClient, rootUrl: string, params: PlantingRowsGetRows$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfPlantingRowResponse>> {
   const rb = new RequestBuilder(rootUrl, plantingRowsGetRows.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -30,7 +30,7 @@ export function plantingRowsGetRows(http: HttpClient, rootUrl: string, params: P
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfPlantingRowDto>;
+      return r as StrictHttpResponse<PaginatedListOfPlantingRowResponse>;
     })
   );
 }

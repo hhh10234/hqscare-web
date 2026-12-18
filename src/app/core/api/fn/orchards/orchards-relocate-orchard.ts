@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { RelocateOrchardRequest } from '../../models/relocate-orchard-request';
-import { RelocateOrchardResponseDto } from '../../models/relocate-orchard-response-dto';
+import { RelocateOrchardResponse } from '../../models/relocate-orchard-response';
 
 export interface OrchardsRelocateOrchard$Params {
   orchardId: string;
       body: RelocateOrchardRequest
 }
 
-export function orchardsRelocateOrchard(http: HttpClient, rootUrl: string, params: OrchardsRelocateOrchard$Params, context?: HttpContext): Observable<StrictHttpResponse<RelocateOrchardResponseDto>> {
+export function orchardsRelocateOrchard(http: HttpClient, rootUrl: string, params: OrchardsRelocateOrchard$Params, context?: HttpContext): Observable<StrictHttpResponse<RelocateOrchardResponse>> {
   const rb = new RequestBuilder(rootUrl, orchardsRelocateOrchard.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -27,7 +27,7 @@ export function orchardsRelocateOrchard(http: HttpClient, rootUrl: string, param
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<RelocateOrchardResponseDto>;
+      return r as StrictHttpResponse<RelocateOrchardResponse>;
     })
   );
 }

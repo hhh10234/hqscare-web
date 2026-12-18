@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { ZoneMapListDto } from '../../models/zone-map-list-dto';
+import { ZoneMapListResponse } from '../../models/zone-map-list-response';
 
 export interface OrchardsGetAllZones$Params {
   orchardId: string;
 }
 
-export function orchardsGetAllZones(http: HttpClient, rootUrl: string, params: OrchardsGetAllZones$Params, context?: HttpContext): Observable<StrictHttpResponse<ZoneMapListDto>> {
+export function orchardsGetAllZones(http: HttpClient, rootUrl: string, params: OrchardsGetAllZones$Params, context?: HttpContext): Observable<StrictHttpResponse<ZoneMapListResponse>> {
   const rb = new RequestBuilder(rootUrl, orchardsGetAllZones.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -24,7 +24,7 @@ export function orchardsGetAllZones(http: HttpClient, rootUrl: string, params: O
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<ZoneMapListDto>;
+      return r as StrictHttpResponse<ZoneMapListResponse>;
     })
   );
 }

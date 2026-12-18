@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CareTaskActionResponseDto } from '../../models/care-task-action-response-dto';
-import { RequestCareTaskReworkRequestDto } from '../../models/request-care-task-rework-request-dto';
+import { CareTaskActionResponse } from '../../models/care-task-action-response';
+import { RequestCareTaskReworkRequest } from '../../models/request-care-task-rework-request';
 
 export interface CareTasksRework$Params {
   id: string;
-      body: RequestCareTaskReworkRequestDto
+      body: RequestCareTaskReworkRequest
 }
 
-export function careTasksRework(http: HttpClient, rootUrl: string, params: CareTasksRework$Params, context?: HttpContext): Observable<StrictHttpResponse<CareTaskActionResponseDto>> {
+export function careTasksRework(http: HttpClient, rootUrl: string, params: CareTasksRework$Params, context?: HttpContext): Observable<StrictHttpResponse<CareTaskActionResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksRework.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function careTasksRework(http: HttpClient, rootUrl: string, params: CareT
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CareTaskActionResponseDto>;
+      return r as StrictHttpResponse<CareTaskActionResponse>;
     })
   );
 }

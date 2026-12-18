@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CreateFruitTypeCommand } from '../../models/create-fruit-type-command';
-import { CreateFruitTypeResponseDto } from '../../models/create-fruit-type-response-dto';
+import { CreateFruitTypeRequest } from '../../models/create-fruit-type-request';
+import { CreateFruitTypeResponse } from '../../models/create-fruit-type-response';
 
 export interface FruitTypesCreate$Params {
-      body: CreateFruitTypeCommand
+      body: CreateFruitTypeRequest
 }
 
-export function fruitTypesCreate(http: HttpClient, rootUrl: string, params: FruitTypesCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateFruitTypeResponseDto>> {
+export function fruitTypesCreate(http: HttpClient, rootUrl: string, params: FruitTypesCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateFruitTypeResponse>> {
   const rb = new RequestBuilder(rootUrl, fruitTypesCreate.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');
@@ -25,7 +25,7 @@ export function fruitTypesCreate(http: HttpClient, rootUrl: string, params: Frui
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CreateFruitTypeResponseDto>;
+      return r as StrictHttpResponse<CreateFruitTypeResponse>;
     })
   );
 }

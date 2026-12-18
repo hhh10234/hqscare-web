@@ -7,10 +7,10 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { RequestPasswordResetCommand } from '../../models/request-password-reset-command';
+import { RequestPasswordResetRequest } from '../../models/request-password-reset-request';
 
 export interface AuthRequestPasswordReset$Params {
-      body: RequestPasswordResetCommand
+      body: RequestPasswordResetRequest
 }
 
 export function authRequestPasswordReset(http: HttpClient, rootUrl: string, params: AuthRequestPasswordReset$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

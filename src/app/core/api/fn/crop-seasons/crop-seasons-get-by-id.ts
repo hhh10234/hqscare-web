@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CropSeasonDetailDto } from '../../models/crop-season-detail-dto';
+import { CropSeasonDetailResponse } from '../../models/crop-season-detail-response';
 
 export interface CropSeasonsGetById$Params {
   id: string;
 }
 
-export function cropSeasonsGetById(http: HttpClient, rootUrl: string, params: CropSeasonsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<CropSeasonDetailDto>> {
+export function cropSeasonsGetById(http: HttpClient, rootUrl: string, params: CropSeasonsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<CropSeasonDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, cropSeasonsGetById.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function cropSeasonsGetById(http: HttpClient, rootUrl: string, params: Cr
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CropSeasonDetailDto>;
+      return r as StrictHttpResponse<CropSeasonDetailResponse>;
     })
   );
 }

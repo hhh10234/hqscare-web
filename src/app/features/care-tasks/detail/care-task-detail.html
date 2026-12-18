@@ -1,0 +1,893 @@
+<div class="flex flex-col gap-5 w-full max-w-5xl">
+  <!-- Breadcrumb -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div class="flex flex-col gap-1">
+      <a
+        [routerLink]="registry.orchardCareTasks.router"
+        class="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline no-underline"
+      >
+        <i class="pi pi-arrow-left text-xs" aria-hidden="true"></i>
+        <span>{{ 'Back to care task schedule' | translate }}</span>
+      </a>
+      <h1 class="text-2xl font-bold m-0 text-color">
+        {{ 'Care Task Details' | translate }}
+      </h1>
+    </div>
+  </header>
+
+  @switch (viewState()) {
+    @case ('loading') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+      >
+        <p-skeleton width="35%" height="1.75rem" />
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <p-skeleton width="100%" height="2.5rem" />
+          <p-skeleton width="100%" height="2.5rem" />
+          <p-skeleton width="100%" height="2.5rem" />
+          <p-skeleton width="100%" height="2.5rem" />
+        </div>
+        <p-skeleton width="100%" height="5rem" />
+      </section>
+    }
+
+    @case ('invalidId') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-exclamation-triangle text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ 'Invalid care task link' | translate }}
+        </div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'The requested care task identifier is not valid.' | translate }}
+        </p>
+        <a pButton severity="secondary" [routerLink]="registry.orchardCareTasks.router">
+          {{ 'Back to care task schedule' | translate }}
+        </a>
+      </section>
+    }
+
+    @case ('orchardNotFound') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ 'Orchard not found' | translate }}
+        </div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'The orchard does not exist or you do not manage it.' | translate }}
+        </p>
+      </section>
+    }
+
+    @case ('notFound') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-search text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ 'Care task not found' | translate }}
+        </div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'This care task does not exist or no longer belongs to your orchard.' | translate }}
+        </p>
+        <a pButton severity="secondary" [routerLink]="registry.orchardCareTasks.router">
+          {{ 'Back to care task schedule' | translate }}
+        </a>
+      </section>
+    }
+
+    @case ('error') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ "Couldn't load the care task" | translate }}
+        </div>
+        @if (detailError(); as err) {
+          <p class="text-sm text-muted-color max-w-lg m-0">{{ err.messageKey | translate }}</p>
+          @if (err.traceId; as traceId) {
+            <p class="text-xs text-muted-color m-0">
+              {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+            </p>
+          }
+        }
+        <p-button
+          type="button"
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetry()"
+        />
+      </section>
+    }
+
+    @case ('ready') {
+      @if (detail(); as task) {
+        @let statusInfo = statusDisplayOf(task.status);
+        @let typeInfo = typeDisplayOf(task.taskType);
+
+        <!-- Action Banners -->
+        @if (actionBannerSuccessKey(); as successKey) {
+          <p-message severity="success" size="small">
+            {{ successKey | translate }}
+          </p-message>
+        }
+
+        @if (actionBannerErrorKey(); as errKey) {
+          <p-message severity="error" size="small">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex flex-col gap-0.5">
+                <span>{{ errKey | translate }}</span>
+                @if (actionBannerTraceId(); as traceId) {
+                  <span class="text-xs opacity-80">
+                    {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+                  </span>
+                }
+              </div>
+              @if (concurrencyConflictSource() !== null) {
+                <p-button
+                  type="button"
+                  [label]="'Reload latest' | translate"
+                  icon="pi pi-refresh"
+                  severity="secondary"
+                  size="small"
+                  (onClick)="reloadLatestAfterConflict()"
+                />
+              }
+            </div>
+          </p-message>
+        }
+
+        @if (hasResourceShortage()) {
+          <p-message severity="warn" size="small">
+            {{
+              'Inventory shortage warning: available stock cannot cover all planned resource quantities.'
+                | translate
+            }}
+          </p-message>
+        }
+
+        <ng-template #executionPanel>
+          <app-care-task-execution-panel
+            [detail]="task"
+            (taskMutated)="onChildPanelMutated($event)"
+            (reloadRequested)="onChildPanelReloadRequested()"
+          />
+        </ng-template>
+
+        @if (task.status !== 'PendingScheduling' && task.executionMethod === 'Worker') {
+          <app-care-task-worker-invitation-panel
+            [detail]="task"
+            (taskMutated)="onChildPanelMutated($event)"
+            (reloadRequested)="onChildPanelReloadRequested()"
+          />
+          <ng-container [ngTemplateOutlet]="executionPanel" />
+        }
+
+        <!-- Overview & Lifecycle Actions Card -->
+        <section
+          class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-5"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <p-tag [severity]="typeInfo.severity" [value]="typeInfo.labelKey | translate" />
+              <p-tag [severity]="statusInfo.severity" [value]="statusInfo.labelKey | translate" />
+              @if (task.isOverdue) {
+                <p-tag severity="danger" [value]="'Overdue' | translate" />
+              }
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              @if (canEditDetails() && activeInlineMode() !== 'details') {
+                <p-button
+                  type="button"
+                  icon="pi pi-pencil"
+                  [label]="'Edit details' | translate"
+                  severity="secondary"
+                  [outlined]="true"
+                  [disabled]="service.saving()"
+                  (onClick)="openEditDetails()"
+                />
+              }
+              @if (canUpdateNotes() && activeInlineMode() !== 'notes') {
+                <p-button
+                  type="button"
+                  icon="pi pi-file-edit"
+                  [label]="'Edit notes' | translate"
+                  severity="secondary"
+                  [outlined]="true"
+                  [disabled]="service.saving()"
+                  (onClick)="openEditNotes()"
+                />
+              }
+              @if (canReschedule()) {
+                <p-button
+                  type="button"
+                  icon="pi pi-calendar"
+                  [label]="'Reschedule' | translate"
+                  severity="secondary"
+                  [outlined]="true"
+                  [disabled]="service.saving()"
+                  (onClick)="openRescheduleDialog()"
+                />
+              }
+              @if (canCancel()) {
+                <p-button
+                  type="button"
+                  icon="pi pi-times"
+                  [label]="'Cancel task' | translate"
+                  severity="danger"
+                  [outlined]="true"
+                  [disabled]="service.saving()"
+                  (onClick)="openCancelDialog()"
+                />
+              }
+            </div>
+          </div>
+
+          @if (task.status === 'InProgress' || task.status === 'Completed') {
+            <p-message severity="info" size="small">
+              {{
+                'Task details and execution date are locked once work has started. Notes remain editable until the task is verified or cancelled.'
+                  | translate
+              }}
+            </p-message>
+          } @else if (task.status === 'Verified' || task.status === 'Cancelled') {
+            <p-message severity="secondary" size="small">
+              {{ 'This care task is finalized and can no longer be modified.' | translate }}
+            </p-message>
+          }
+
+          <!-- Metadata Grid -->
+          <dl class="grid grid-cols-1 gap-4 m-0 md:grid-cols-2 lg:grid-cols-3">
+            @if (task.expectedDate) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'Expected date' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">{{ formatDate(task.expectedDate) }}</dd>
+              </div>
+            }
+            @if (task.dueWindowEnd) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'Due date' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">{{ formatDate(task.dueWindowEnd) }}</dd>
+              </div>
+            }
+            <div>
+              <dt class="text-xs font-medium uppercase text-muted-color">
+                {{ 'Execution date' | translate }}
+              </dt>
+              <dd class="m-0 mt-1 text-sm font-semibold text-color">
+                {{ formatDate(task.executionDate) }}
+              </dd>
+            </div>
+
+            <div>
+              <dt class="text-xs font-medium uppercase text-muted-color">
+                {{ 'Execution method' | translate }}
+              </dt>
+              <dd class="m-0 mt-1 text-sm text-color">
+                @if (task.executionMethod; as method) {
+                  {{ methodLabelOf(method) | translate }}
+                } @else {
+                  —
+                }
+              </dd>
+            </div>
+
+            <div>
+              <dt class="text-xs font-medium uppercase text-muted-color">
+                {{ 'Target scope' | translate }}
+              </dt>
+              <dd class="m-0 mt-1 text-sm text-color">
+                @if (task.targetScope; as scope) {
+                  {{ targetScopeLabelOf(scope) | translate }}
+                } @else {
+                  —
+                }
+              </dd>
+            </div>
+
+            @if (cropSeasonDisplayName(); as seasonName) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'Crop season' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">{{ seasonName }}</dd>
+              </div>
+            }
+
+            @if (cropSeasonStageDisplayName(); as stageName) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'Crop season stage' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">{{ stageName }}</dd>
+              </div>
+            }
+
+            @if (expectedCareDisplayName(); as expectedName) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'Expected care' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">{{ expectedName }}</dd>
+              </div>
+            }
+
+            @if (targetZoneDisplayName(); as zoneName) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'Zone' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">{{ zoneName }}</dd>
+              </div>
+            }
+
+            @if (task.targetRowId) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'Row' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">{{ task.targetRowId }}</dd>
+              </div>
+            }
+
+            @if (task.targetPlantId) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'Single plant' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">{{ task.targetPlantId }}</dd>
+              </div>
+            }
+
+            @if (task.specificPlantIds.length > 0) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'Specific plants' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">
+                  {{ task.specificPlantIds.length }}
+                </dd>
+              </div>
+            }
+
+            @if (task.chosenTreatment) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'Chosen treatment' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">{{ task.chosenTreatment }}</dd>
+              </div>
+            }
+
+            @if (task.cycleIntervalDays !== null && task.cycleIntervalDays !== undefined) {
+              <div>
+                <dt class="text-xs font-medium uppercase text-muted-color">
+                  {{ 'Cycle interval' | translate }}
+                </dt>
+                <dd class="m-0 mt-1 text-sm text-color">
+                  {{ '{{days}} days' | translate: { days: task.cycleIntervalDays } }}
+                </dd>
+              </div>
+            }
+          </dl>
+
+          <div class="grid grid-cols-1 gap-4 border-t border-surface pt-4 md:grid-cols-2">
+            <div>
+              <h2 class="m-0 text-sm font-semibold text-color">
+                {{ 'Work instructions' | translate }}
+              </h2>
+              <p class="m-0 mt-1 text-sm text-color whitespace-pre-line">
+                {{ task.workInstructions || ('No work instructions recorded.' | translate) }}
+              </p>
+            </div>
+            <div>
+              <h2 class="m-0 text-sm font-semibold text-color">
+                {{ 'Notes' | translate }}
+              </h2>
+              <p class="m-0 mt-1 text-sm text-color whitespace-pre-line">
+                {{ task.notes || ('No notes recorded.' | translate) }}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        @if (canSchedule()) {
+          <app-care-task-schedule-panel
+            [detail]="task"
+            (scheduled)="onScheduled($event)"
+            (refreshed)="onScheduleRefreshed($event)"
+            (unavailable)="onScheduleUnavailable()"
+          />
+        }
+
+        <!-- Inline Edit Details Card -->
+        @if (activeInlineMode() === 'details') {
+          <section
+            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-primary p-5 flex flex-col gap-4"
+          >
+            <h2 class="m-0 text-lg font-semibold text-color">
+              {{ 'Edit details' | translate }}
+            </h2>
+
+            @if (detailsErrorKey(); as errKey) {
+              <p-message severity="error" size="small">
+                <div class="flex flex-col gap-1">
+                  <span>{{ errKey | translate }}</span>
+                  @for (extraErr of detailsUnmappedErrors(); track $index) {
+                    <span class="text-xs">{{ extraErr | translate }}</span>
+                  }
+                  @if (detailsTraceId(); as traceId) {
+                    <span class="text-xs opacity-80">
+                      {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+                    </span>
+                  }
+                </div>
+              </p-message>
+            }
+
+            <form
+              [formGroup]="detailsForm"
+              (ngSubmit)="submitUpdateDetails()"
+              class="flex flex-col gap-4"
+            >
+              <div class="flex flex-col gap-1">
+                <span id="care-task-detail-method-label" class="text-sm font-medium text-color">
+                  {{ 'Execution method' | translate }}
+                  <span class="text-red-500" aria-hidden="true">*</span>
+                </span>
+                <p-selectbutton
+                  ariaLabelledBy="care-task-detail-method-label"
+                  formControlName="executionMethod"
+                  [options]="executionMethodOptions()"
+                  optionLabel="label"
+                  optionValue="value"
+                  [allowEmpty]="false"
+                />
+                @if (getDetailsFieldError('executionMethod'); as methodErr) {
+                  <p-message severity="error" variant="simple" size="small">
+                    {{ methodErr | translate }}
+                  </p-message>
+                }
+              </div>
+
+              <div class="flex flex-col gap-1">
+                <app-form-label for="care-task-detail-instructions">
+                  {{ 'Work instructions' | translate }}
+                </app-form-label>
+                <textarea
+                  pTextarea
+                  id="care-task-detail-instructions"
+                  formControlName="workInstructions"
+                  [rows]="3"
+                  [maxlength]="limits.workInstructionsMaxLength"
+                  [placeholder]="'Enter work instructions...' | translate"
+                  class="w-full"
+                ></textarea>
+                @if (getDetailsFieldError('workInstructions'); as instErr) {
+                  <p-message severity="error" variant="simple" size="small">
+                    {{ instErr | translate }}
+                  </p-message>
+                }
+              </div>
+
+              <div class="flex flex-col gap-1">
+                <app-form-label for="care-task-detail-notes">
+                  {{ 'Notes' | translate }}
+                </app-form-label>
+                <textarea
+                  pTextarea
+                  id="care-task-detail-notes"
+                  formControlName="notes"
+                  [rows]="2"
+                  [maxlength]="limits.notesMaxLength"
+                  [placeholder]="'Enter notes...' | translate"
+                  class="w-full"
+                ></textarea>
+                @if (getDetailsFieldError('notes'); as notesErr) {
+                  <p-message severity="error" variant="simple" size="small">
+                    {{ notesErr | translate }}
+                  </p-message>
+                }
+              </div>
+
+              <app-care-task-planned-resources-editor
+                [resourcesArray]="detailsResourcesArray"
+                [inventoryLookup]="mergedInventoryLookup()"
+                [reservedQuantityByItem]="reservedQuantityByItem()"
+                [serverErrors]="detailsServerResourceErrors()"
+                [submitted]="detailsSubmitted()"
+                [disabled]="service.saving()"
+                (retryInventory)="onRetryInventory()"
+                (changed)="onDetailsResourcesChanged()"
+              />
+
+              <div class="flex flex-wrap items-center justify-end gap-2">
+                <p-button
+                  type="button"
+                  [label]="'Cancel' | translate"
+                  severity="secondary"
+                  [outlined]="true"
+                  [disabled]="service.saving()"
+                  (onClick)="cancelEditDetails()"
+                />
+                <p-button
+                  type="submit"
+                  icon="pi pi-check"
+                  [label]="'Save details' | translate"
+                  [loading]="service.saving()"
+                  [disabled]="service.saving()"
+                />
+              </div>
+            </form>
+          </section>
+        }
+
+        <!-- Inline Edit Notes Card -->
+        @if (activeInlineMode() === 'notes') {
+          <section
+            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-primary p-5 flex flex-col gap-4"
+          >
+            <h2 class="m-0 text-lg font-semibold text-color">
+              {{ 'Edit notes' | translate }}
+            </h2>
+
+            @if (notesErrorKey(); as errKey) {
+              <p-message severity="error" size="small">
+                <div class="flex flex-col gap-1">
+                  <span>{{ errKey | translate }}</span>
+                  @if (notesTraceId(); as traceId) {
+                    <span class="text-xs opacity-80">
+                      {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+                    </span>
+                  }
+                </div>
+              </p-message>
+            }
+
+            <form
+              [formGroup]="notesForm"
+              (ngSubmit)="submitUpdateNotes()"
+              class="flex flex-col gap-4"
+            >
+              <div class="flex flex-col gap-1">
+                <app-form-label for="care-task-notes-only">
+                  {{ 'Notes' | translate }}
+                </app-form-label>
+                <textarea
+                  pTextarea
+                  id="care-task-notes-only"
+                  formControlName="notes"
+                  [rows]="3"
+                  [maxlength]="limits.notesMaxLength"
+                  [placeholder]="'Enter notes...' | translate"
+                  class="w-full"
+                ></textarea>
+                @if (getNotesFieldError(); as notesErr) {
+                  <p-message severity="error" variant="simple" size="small">
+                    {{ notesErr | translate }}
+                  </p-message>
+                }
+              </div>
+
+              <div class="flex flex-wrap items-center justify-end gap-2">
+                <p-button
+                  type="button"
+                  [label]="'Cancel' | translate"
+                  severity="secondary"
+                  [outlined]="true"
+                  [disabled]="service.saving()"
+                  (onClick)="cancelEditNotes()"
+                />
+                <p-button
+                  type="submit"
+                  icon="pi pi-check"
+                  [label]="'Save notes' | translate"
+                  [loading]="service.saving()"
+                  [disabled]="service.saving()"
+                />
+              </div>
+            </form>
+          </section>
+        }
+
+        <!-- Planned & Reserved Resources List -->
+        <section
+          class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-3"
+        >
+          <h2 class="m-0 text-lg font-semibold text-color">
+            {{ 'Planned resources' | translate }}
+          </h2>
+
+          <app-table
+            [data]="task.resources"
+            rowKey="inventoryItemId"
+            [columns]="[
+              {
+                kind: 'data',
+                field: 'inventoryItemName',
+                textSize: 'name',
+                name: ('Inventory item' | translate),
+                bodyClass: 'font-medium',
+              },
+              {
+                kind: 'custom',
+                key: 'plannedQuantity',
+                name: ('Planned quantity' | translate),
+                align: 'end',
+                bodyClass: 'whitespace-nowrap',
+              },
+              {
+                kind: 'custom',
+                key: 'reservedQuantity',
+                name: ('Reserved quantity' | translate),
+                align: 'end',
+                bodyClass: 'whitespace-nowrap',
+              },
+              {
+                kind: 'custom',
+                key: 'shortageQuantity',
+                name: ('Shortage quantity' | translate),
+                align: 'end',
+                bodyClass: 'whitespace-nowrap',
+              },
+            ]"
+            [ariaLabel]="'Planned resources' | translate"
+            [emptyMessage]="'No planned resources assigned to this task.' | translate"
+          >
+            <ng-template appTableCell="plannedQuantity" [appTableCellType]="task.resources" let-res>
+              <span class="whitespace-nowrap"
+                >{{ res.plannedQuantity }}&ngsp;<app-table-text size="code" [value]="res.unitName"
+              /></span>
+            </ng-template>
+            <ng-template
+              appTableCell="reservedQuantity"
+              [appTableCellType]="task.resources"
+              let-res
+            >
+              <span class="whitespace-nowrap"
+                >{{ res.reservedQuantity }}&ngsp;<app-table-text size="code" [value]="res.unitName"
+              /></span>
+            </ng-template>
+            <ng-template
+              appTableCell="shortageQuantity"
+              [appTableCellType]="task.resources"
+              let-res
+            >
+              @if (res.isShortage) {
+                <p-tag severity="warn"
+                  ><span class="whitespace-nowrap"
+                    >{{ res.shortageQuantity }}&ngsp;<app-table-text
+                      size="code"
+                      [value]="res.unitName" /></span
+                ></p-tag>
+              } @else {
+                <span class="text-muted-color">—</span>
+              }
+            </ng-template>
+          </app-table>
+        </section>
+
+        @if (task.status !== 'PendingScheduling') {
+          @if (task.executionMethod !== 'Worker') {
+            <ng-container [ngTemplateOutlet]="executionPanel" />
+          }
+
+          <!-- UC-058: Completion Report, Private Photos, Rework & Verification -->
+          <app-care-task-verification-panel
+            [detail]="task"
+            (taskMutated)="onChildPanelMutated($event)"
+            (reloadRequested)="onChildPanelReloadRequested()"
+          />
+        }
+      }
+    }
+  }
+
+  <!-- Reschedule Dialog -->
+  <p-dialog
+    [visible]="rescheduleDialogVisible()"
+    (visibleChange)="onRescheduleVisibleChange($event)"
+    [modal]="true"
+    [draggable]="false"
+    [closable]="!service.saving()"
+    [header]="'Reschedule care task' | translate"
+    class="w-full max-w-md"
+  >
+    <form
+      [formGroup]="rescheduleForm"
+      (ngSubmit)="submitReschedule()"
+      class="app-dialog-form flex flex-col gap-4"
+    >
+      <div class="app-dialog-body flex flex-col gap-4 pt-1">
+        @if (rescheduleErrorKey(); as errKey) {
+          <p-message severity="error" size="small">
+            <div class="flex flex-col gap-1">
+              <span>{{ errKey | translate }}</span>
+              @if (rescheduleTraceId(); as traceId) {
+                <span class="text-xs opacity-80">
+                  {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+                </span>
+              }
+            </div>
+          </p-message>
+        }
+
+        <div class="flex flex-col gap-1">
+          <app-form-label for="care-task-reschedule-date" [required]="true">
+            {{ 'New execution date' | translate }}
+          </app-form-label>
+          <p-datepicker
+            inputId="care-task-reschedule-date"
+            formControlName="newExecutionDate"
+            dateFormat="dd/mm/yy"
+            [minDate]="minRescheduleDate()"
+            [maxDate]="dateBounds.max"
+            [showClear]="true"
+            [showIcon]="true"
+            appendTo="body"
+            [placeholder]="'Select new execution date' | translate"
+            class="w-full"
+            inputStyleClass="w-full"
+          />
+          @if (getRescheduleFieldError('newExecutionDate'); as dateErr) {
+            <p-message severity="error" variant="simple" size="small">
+              {{ dateErr | translate }}
+            </p-message>
+          }
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <app-form-label for="care-task-reschedule-reason">
+            {{ 'Reason' | translate }}
+          </app-form-label>
+          <textarea
+            pTextarea
+            id="care-task-reschedule-reason"
+            formControlName="reason"
+            [rows]="3"
+            [maxlength]="limits.rescheduleReasonMaxLength"
+            [placeholder]="'Optional reason for rescheduling' | translate"
+            class="w-full"
+          ></textarea>
+          @if (getRescheduleFieldError('reason'); as reasonErr) {
+            <p-message severity="error" variant="simple" size="small">
+              {{ reasonErr | translate }}
+            </p-message>
+          }
+        </div>
+      </div>
+
+      <div class="app-dialog-footer flex flex-wrap items-center justify-end gap-2">
+        <p-button
+          type="button"
+          [label]="'Cancel' | translate"
+          severity="secondary"
+          [outlined]="true"
+          [disabled]="service.saving()"
+          (onClick)="onRescheduleVisibleChange(false)"
+        />
+        <p-button
+          type="submit"
+          icon="pi pi-calendar"
+          [label]="'Confirm reschedule' | translate"
+          [loading]="service.saving()"
+          [disabled]="service.saving()"
+        />
+      </div>
+    </form>
+  </p-dialog>
+
+  <!-- Cancel Task Dialog -->
+  <p-dialog
+    [visible]="cancelDialogVisible()"
+    (visibleChange)="onCancelVisibleChange($event)"
+    [modal]="true"
+    [draggable]="false"
+    [closable]="!service.saving()"
+    [header]="'Cancel care task' | translate"
+    class="w-full max-w-md"
+  >
+    <form
+      [formGroup]="cancelForm"
+      (ngSubmit)="submitCancel()"
+      class="app-dialog-form flex flex-col gap-4"
+    >
+      <div class="app-dialog-body flex flex-col gap-4 pt-1">
+        @if (cancelErrorKey(); as errKey) {
+          <p-message severity="error" size="small">
+            <div class="flex flex-col gap-1">
+              <span>{{ errKey | translate }}</span>
+              @if (cancelTraceId(); as traceId) {
+                <span class="text-xs opacity-80">
+                  {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+                </span>
+              }
+            </div>
+          </p-message>
+        }
+
+        <div class="flex flex-col gap-1">
+          <app-form-label for="care-task-cancel-reason" [required]="true">
+            {{ 'Cancellation reason' | translate }}
+          </app-form-label>
+          <textarea
+            pTextarea
+            id="care-task-cancel-reason"
+            formControlName="cancellationReason"
+            [rows]="3"
+            [maxlength]="limits.cancellationReasonMaxLength"
+            [placeholder]="'Explain why this care task is cancelled' | translate"
+            class="w-full"
+          ></textarea>
+          @if (getCancelReasonError(); as cancelErr) {
+            <p-message severity="error" variant="simple" size="small">
+              {{ cancelErr | translate }}
+            </p-message>
+          }
+        </div>
+      </div>
+
+      <div class="app-dialog-footer flex flex-wrap items-center justify-end gap-2">
+        <p-button
+          type="button"
+          [label]="'Keep task' | translate"
+          severity="secondary"
+          [outlined]="true"
+          [disabled]="service.saving()"
+          (onClick)="onCancelVisibleChange(false)"
+        />
+        <p-button
+          type="submit"
+          icon="pi pi-times"
+          [label]="'Confirm cancellation' | translate"
+          severity="danger"
+          [loading]="service.saving()"
+          [disabled]="service.saving()"
+        />
+      </div>
+    </form>
+  </p-dialog>
+
+  <!-- Discard Unsaved Changes Confirmation Dialog -->
+  <p-dialog
+    [visible]="discardVisible()"
+    [modal]="true"
+    [draggable]="false"
+    [header]="'Discard unsaved changes?' | translate"
+    (visibleChange)="onDiscardVisibleChange($event)"
+    class="w-full max-w-md"
+  >
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body">
+        <p class="m-0 text-color">
+          {{ 'You have unsaved changes on this care task. Leaving will discard them.' | translate }}
+        </p>
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-3">
+        <p-button
+          type="button"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Stay on page' | translate"
+          (onClick)="resolveDiscard(false)"
+        />
+        <p-button
+          type="button"
+          severity="danger"
+          [label]="'Discard and leave' | translate"
+          (onClick)="resolveDiscard(true)"
+        />
+      </div>
+    </div>
+  </p-dialog>
+</div>

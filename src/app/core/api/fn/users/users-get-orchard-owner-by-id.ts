@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { OrchardOwnerDto } from '../../models/orchard-owner-dto';
+import { OrchardOwnerResponse } from '../../models/orchard-owner-response';
 
 export interface UsersGetOrchardOwnerById$Params {
   id: string;
 }
 
-export function usersGetOrchardOwnerById(http: HttpClient, rootUrl: string, params: UsersGetOrchardOwnerById$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardOwnerDto>> {
+export function usersGetOrchardOwnerById(http: HttpClient, rootUrl: string, params: UsersGetOrchardOwnerById$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardOwnerResponse>> {
   const rb = new RequestBuilder(rootUrl, usersGetOrchardOwnerById.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function usersGetOrchardOwnerById(http: HttpClient, rootUrl: string, para
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OrchardOwnerDto>;
+      return r as StrictHttpResponse<OrchardOwnerResponse>;
     })
   );
 }

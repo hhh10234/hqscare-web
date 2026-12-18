@@ -22,24 +22,24 @@ import { workerPortalGetTaskDetail } from '@api/fn/worker-portal/worker-portal-g
 import { workerPortalJoinTask } from '@api/fn/worker-portal/worker-portal-join-task';
 import { workerPortalRedeemRejoinRequest } from '@api/fn/worker-portal/worker-portal-redeem-rejoin-request';
 import { workerPortalUploadPhoto } from '@api/fn/worker-portal/worker-portal-upload-photo';
-import { CompleteWorkerTaskRequestDto } from '@api/models/complete-worker-task-request-dto';
-import { CreateWorkerProgressUpdateRequestDto } from '@api/models/create-worker-progress-update-request-dto';
-import { PaginatedListOfWorkerProgressUpdateItemDto } from '@api/models/paginated-list-of-worker-progress-update-item-dto';
-import { PaginatedListOfWorkerResourceItemDto } from '@api/models/paginated-list-of-worker-resource-item-dto';
-import { PaginatedListOfWorkerTargetPlantItemDto } from '@api/models/paginated-list-of-worker-target-plant-item-dto';
-import { WorkerAttachmentDto } from '@api/models/worker-attachment-dto';
-import { WorkerBootstrapResponseDto } from '@api/models/worker-bootstrap-response-dto';
-import { WorkerCompleteTaskResponseDto } from '@api/models/worker-complete-task-response-dto';
-import { WorkerCurrentCompletionDto } from '@api/models/worker-current-completion-dto';
-import { WorkerJoinSessionDto } from '@api/models/worker-join-session-dto';
-import { WorkerPortalPaginatedListOfWorkerCompletionHistoryItemDto } from '@api/models/worker-portal-paginated-list-of-worker-completion-history-item-dto';
-import { WorkerPortalPaginatedListOfWorkerCompletionPhotoItemDto } from '@api/models/worker-portal-paginated-list-of-worker-completion-photo-item-dto';
-import { WorkerPortalPaginatedListOfWorkerCompletionTextChunkDto } from '@api/models/worker-portal-paginated-list-of-worker-completion-text-chunk-dto';
+import { CompleteWorkerTaskRequest as CompleteWorkerTaskRequestDto } from '@api/models/complete-worker-task-request';
+import { CreateWorkerProgressUpdateRequest as CreateWorkerProgressUpdateRequestDto } from '@api/models/create-worker-progress-update-request';
+import { PaginatedListOfWorkerProgressUpdateItemResponse as PaginatedListOfWorkerProgressUpdateItemDto } from '@api/models/paginated-list-of-worker-progress-update-item-response';
+import { PaginatedListOfWorkerResourceItemResponse as PaginatedListOfWorkerResourceItemDto } from '@api/models/paginated-list-of-worker-resource-item-response';
+import { PaginatedListOfWorkerTargetPlantItemResponse as PaginatedListOfWorkerTargetPlantItemDto } from '@api/models/paginated-list-of-worker-target-plant-item-response';
+import { WorkerAttachmentResponse as WorkerAttachmentDto } from '@api/models/worker-attachment-response';
+import { WorkerBootstrapResponse as WorkerBootstrapResponseDto } from '@api/models/worker-bootstrap-response';
+import { WorkerCompleteTaskResponse as WorkerCompleteTaskResponseDto } from '@api/models/worker-complete-task-response';
+import { WorkerCurrentCompletionResponse as WorkerCurrentCompletionDto } from '@api/models/worker-current-completion-response';
+import { WorkerJoinSessionResponse as WorkerJoinSessionDto } from '@api/models/worker-join-session-response';
+import { WorkerPortalPaginatedListOfWorkerCompletionHistoryItemResponse as WorkerPortalPaginatedListOfWorkerCompletionHistoryItemDto } from '@api/models/worker-portal-paginated-list-of-worker-completion-history-item-response';
+import { WorkerPortalPaginatedListOfWorkerCompletionPhotoItemResponse as WorkerPortalPaginatedListOfWorkerCompletionPhotoItemDto } from '@api/models/worker-portal-paginated-list-of-worker-completion-photo-item-response';
+import { WorkerPortalPaginatedListOfWorkerCompletionTextChunkResponse as WorkerPortalPaginatedListOfWorkerCompletionTextChunkDto } from '@api/models/worker-portal-paginated-list-of-worker-completion-text-chunk-response';
 import { WorkerPortalPaginationMetadata } from '@api/models/worker-portal-pagination-metadata';
-import { WorkerProgressUpdateResponseDto } from '@api/models/worker-progress-update-response-dto';
-import { WorkerRecoveryReceiptDto } from '@api/models/worker-recovery-receipt-dto';
-import { WorkerRejoinStatusResponseDto } from '@api/models/worker-rejoin-status-response-dto';
-import { WorkerTaskDetailDto } from '@api/models/worker-task-detail-dto';
+import { WorkerProgressUpdateResponse as WorkerProgressUpdateResponseDto } from '@api/models/worker-progress-update-response';
+import { WorkerRecoveryReceiptResponse as WorkerRecoveryReceiptDto } from '@api/models/worker-recovery-receipt-response';
+import { WorkerRejoinStatusResponse as WorkerRejoinStatusResponseDto } from '@api/models/worker-rejoin-status-response';
+import { WorkerTaskDetailResponse as WorkerTaskDetailDto } from '@api/models/worker-task-detail-response';
 import {
   WORKER_PORTAL_BEARER_TOKEN,
   WORKER_PORTAL_REQUIRED_SCHEME,

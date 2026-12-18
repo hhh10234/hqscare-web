@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { WorkerJoinSessionDto } from '../../models/worker-join-session-dto';
+import { WorkerJoinSessionResponse } from '../../models/worker-join-session-response';
 
 export interface WorkerPortalRedeemRejoinRequest$Params {
   id: string;
   requestId: string;
 }
 
-export function workerPortalRedeemRejoinRequest(http: HttpClient, rootUrl: string, params: WorkerPortalRedeemRejoinRequest$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerJoinSessionDto>> {
+export function workerPortalRedeemRejoinRequest(http: HttpClient, rootUrl: string, params: WorkerPortalRedeemRejoinRequest$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerJoinSessionResponse>> {
   const rb = new RequestBuilder(rootUrl, workerPortalRedeemRejoinRequest.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -26,7 +26,7 @@ export function workerPortalRedeemRejoinRequest(http: HttpClient, rootUrl: strin
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerJoinSessionDto>;
+      return r as StrictHttpResponse<WorkerJoinSessionResponse>;
     })
   );
 }

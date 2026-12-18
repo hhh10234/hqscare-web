@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CreateZoneRequest } from '../../models/create-zone-request';
-import { ZoneDto } from '../../models/zone-dto';
+import { ZoneResponse } from '../../models/zone-response';
 
 export interface OrchardsCreateZone$Params {
   orchardId: string;
       body: CreateZoneRequest
 }
 
-export function orchardsCreateZone(http: HttpClient, rootUrl: string, params: OrchardsCreateZone$Params, context?: HttpContext): Observable<StrictHttpResponse<ZoneDto>> {
+export function orchardsCreateZone(http: HttpClient, rootUrl: string, params: OrchardsCreateZone$Params, context?: HttpContext): Observable<StrictHttpResponse<ZoneResponse>> {
   const rb = new RequestBuilder(rootUrl, orchardsCreateZone.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -27,7 +27,7 @@ export function orchardsCreateZone(http: HttpClient, rootUrl: string, params: Or
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<ZoneDto>;
+      return r as StrictHttpResponse<ZoneResponse>;
     })
   );
 }

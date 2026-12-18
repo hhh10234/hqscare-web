@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { VarietyLifecycleDetailDto } from '../../models/variety-lifecycle-detail-dto';
+import { VarietyLifecycleDetailResponse } from '../../models/variety-lifecycle-detail-response';
 
 export interface VarietyLifecyclesGetCurrentByVariety$Params {
   varietyId?: string;
   orchardId?: string;
 }
 
-export function varietyLifecyclesGetCurrentByVariety(http: HttpClient, rootUrl: string, params?: VarietyLifecyclesGetCurrentByVariety$Params, context?: HttpContext): Observable<StrictHttpResponse<VarietyLifecycleDetailDto>> {
+export function varietyLifecyclesGetCurrentByVariety(http: HttpClient, rootUrl: string, params?: VarietyLifecyclesGetCurrentByVariety$Params, context?: HttpContext): Observable<StrictHttpResponse<VarietyLifecycleDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, varietyLifecyclesGetCurrentByVariety.PATH, 'get');
   if (params) {
     rb.query('varietyId', params.varietyId, {});
@@ -26,7 +26,7 @@ export function varietyLifecyclesGetCurrentByVariety(http: HttpClient, rootUrl: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<VarietyLifecycleDetailDto>;
+      return r as StrictHttpResponse<VarietyLifecycleDetailResponse>;
     })
   );
 }

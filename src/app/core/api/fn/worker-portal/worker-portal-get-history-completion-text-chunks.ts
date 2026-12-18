@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { WorkerPortalPaginatedListOfWorkerCompletionTextChunkDto } from '../../models/worker-portal-paginated-list-of-worker-completion-text-chunk-dto';
+import { WorkerPortalPaginatedListOfWorkerCompletionTextChunkResponse } from '../../models/worker-portal-paginated-list-of-worker-completion-text-chunk-response';
 
 export interface WorkerPortalGetHistoryCompletionTextChunks$Params {
   id: string;
@@ -18,7 +18,7 @@ export interface WorkerPortalGetHistoryCompletionTextChunks$Params {
   pageSize?: number;
 }
 
-export function workerPortalGetHistoryCompletionTextChunks(http: HttpClient, rootUrl: string, params: WorkerPortalGetHistoryCompletionTextChunks$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerPortalPaginatedListOfWorkerCompletionTextChunkDto>> {
+export function workerPortalGetHistoryCompletionTextChunks(http: HttpClient, rootUrl: string, params: WorkerPortalGetHistoryCompletionTextChunks$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerPortalPaginatedListOfWorkerCompletionTextChunkResponse>> {
   const rb = new RequestBuilder(rootUrl, workerPortalGetHistoryCompletionTextChunks.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -34,7 +34,7 @@ export function workerPortalGetHistoryCompletionTextChunks(http: HttpClient, roo
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerPortalPaginatedListOfWorkerCompletionTextChunkDto>;
+      return r as StrictHttpResponse<WorkerPortalPaginatedListOfWorkerCompletionTextChunkResponse>;
     })
   );
 }

@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { JoinWorkerTaskRequestDto } from '../../models/join-worker-task-request-dto';
-import { WorkerRecoveryReceiptDto } from '../../models/worker-recovery-receipt-dto';
+import { JoinWorkerTaskRequest } from '../../models/join-worker-task-request';
+import { WorkerRecoveryReceiptResponse } from '../../models/worker-recovery-receipt-response';
 
 export interface WorkerPortalCreateRejoinRequest$Params {
   id: string;
-      body: JoinWorkerTaskRequestDto
+      body: JoinWorkerTaskRequest
 }
 
-export function workerPortalCreateRejoinRequest(http: HttpClient, rootUrl: string, params: WorkerPortalCreateRejoinRequest$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerRecoveryReceiptDto>> {
+export function workerPortalCreateRejoinRequest(http: HttpClient, rootUrl: string, params: WorkerPortalCreateRejoinRequest$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerRecoveryReceiptResponse>> {
   const rb = new RequestBuilder(rootUrl, workerPortalCreateRejoinRequest.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function workerPortalCreateRejoinRequest(http: HttpClient, rootUrl: strin
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerRecoveryReceiptDto>;
+      return r as StrictHttpResponse<WorkerRecoveryReceiptResponse>;
     })
   );
 }

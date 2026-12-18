@@ -16,7 +16,7 @@ import {
   PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY,
 } from '@core/http/constants/http-error.constants';
 import { LanguageService } from '@core/i18n/language.service';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS, ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { RouterChildModel } from '@core/routing/models/router-item.model';
 import { ThemeService } from '@core/theme/theme.service';
 import { TranslateService } from '@ngx-translate/core';
@@ -99,7 +99,7 @@ export class AppLayout {
           this.authService.sessionState() === 'authenticated' &&
           (this.authService.mustChangePassword?.() ?? false) &&
           Boolean(currentPath) &&
-          currentPath !== ROUTES_REGISTRY.profile.router
+          currentPath !== ROUTE_LINKS.profile.router
         ) {
           const summary =
             this.translateService.instant(PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY) ||
@@ -108,7 +108,7 @@ export class AppLayout {
             this.translateService.instant(PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY) ||
             PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY;
           this.messageService?.add({ severity: 'warn', summary, detail });
-          void this.router.navigate([ROUTES_REGISTRY.profile.router]);
+          void this.router.navigate([ROUTE_LINKS.profile.router]);
         }
       });
 

@@ -7,11 +7,11 @@ import { Api } from '@api/api';
 import { authLogin } from '@api/fn/auth/auth-login';
 import { authLogout } from '@api/fn/auth/auth-logout';
 import { authRefreshToken } from '@api/fn/auth/auth-refresh-token';
-import { AuthResponseDto } from '@api/models/auth-response-dto';
-import { LoginCommand } from '@api/models/login-command';
+import { AuthResponse as AuthResponseDto } from '@api/models/auth-response';
+import { LoginRequest as LoginCommand } from '@api/models/login-request';
 import { extractProblemDetails, parseRetryAfterHeader } from '@core/http/utils/http-error.util';
 import { LanguageService } from '@core/i18n/language.service';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { EXPLICIT_LOGOUT_NAVIGATION } from '@core/routing/utils/logout-navigation.util';
 import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
@@ -1667,7 +1667,7 @@ export class AuthService implements OnDestroy {
    * @param explicitLogout - True when triggered by an explicit local `logout()` without a target epoch.
    */
   private navigateToLoginUnlessWorkerPortal(explicitLogout = false): void {
-    const workerPath = ROUTES_REGISTRY.workerPortal.router;
+    const workerPath = ROUTE_LINKS.workerPortal.router;
     const routerUrl = typeof this.router.url === 'string' ? this.router.url : '';
     const routerPath = routerUrl.split(/[?#]/)[0];
     const browserPath = typeof window !== 'undefined' ? window.location.pathname : '';
@@ -1680,11 +1680,11 @@ export class AuthService implements OnDestroy {
       return;
     }
     if (explicitLogout) {
-      void this.router.navigate([ROUTES_REGISTRY.login.router], {
+      void this.router.navigate([ROUTE_LINKS.login.router], {
         info: EXPLICIT_LOGOUT_NAVIGATION,
       });
       return;
     }
-    void this.router.navigate([ROUTES_REGISTRY.login.router]);
+    void this.router.navigate([ROUTE_LINKS.login.router]);
   }
 }

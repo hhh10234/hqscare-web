@@ -1,0 +1,198 @@
+<p-dialog
+  [visible]="visible()"
+  (visibleChange)="onVisibleChange($event)"
+  (onShow)="onDialogShown()"
+  (onHide)="onDialogHidden()"
+  [modal]="true"
+  [draggable]="false"
+  [closable]="!submitting()"
+  appendTo="body"
+  [style]="{ width: '95vw', maxWidth: '52rem' }"
+  [header]="'Relocate Orchard Boundary & Layout' | translate"
+  data-testid="orchard-relocate-dialog"
+>
+  @if (visible()) {
+    <div class="app-dialog-shell text-sm">
+      <div class="app-dialog-body flex flex-col gap-3 pt-1">
+        <p-message severity="info" size="small" class="w-full">
+          {{
+            'Click any destination on the map or enter target center coordinates. The boundary and all zones, planting rows, and plant positions will shift together, and a pre-relocation backup version will be saved automatically.'
+              | translate
+          }}
+        </p-message>
+
+        <!-- Interactive Preview Map -->
+        <app-map-viewport-chrome
+          heightClass="h-72 sm:h-80"
+          [isSatelliteAvailable]="isSatelliteActive()"
+          [isTilesEnabled]="isTilesEnabled()"
+          [attribution]="satelliteAttribution()"
+          zoomInTestId="relocate-zoom-in-btn"
+          zoomOutTestId="relocate-zoom-out-btn"
+          fitTestId="relocate-fit-btn"
+          (zoomIn)="zoomIn()"
+          (zoomOut)="zoomOut()"
+          (fitExtent)="fitExtent()"
+          (toggleTiles)="toggleTiles()"
+        >
+          <div
+            map-canvas
+            #relocateMapViewport
+            class="w-full h-full cursor-crosshair"
+            data-testid="relocate-map-viewport"
+          ></div>
+
+          <ng-container map-legend>
+            <span class="inline-flex items-center gap-1.5 text-muted-color">
+              <span
+                class="w-3.5 h-2.5 rounded-xs border-2 border-dashed border-[#94a3b8] bg-[#94a3b8]/10 shrink-0"
+              ></span>
+              {{ 'Current Boundary' | translate }}
+            </span>
+            <span class="inline-flex items-center gap-1.5 font-medium">
+              <span
+                class="w-3.5 h-2.5 rounded-xs border-2 border-[#10b981] bg-[#10b981]/12 shrink-0"
+              ></span>
+              {{ 'New Position Preview' | translate }}
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span
+                class="w-3 h-3 rounded-full bg-[#d946ef]/25 border border-[#d946ef] flex items-center justify-center shrink-0"
+              >
+                <span class="w-1.5 h-1.5 rounded-full bg-[#d946ef]"></span>
+              </span>
+              {{ 'Target Center' | translate }}
+            </span>
+          </ng-container>
+        </app-map-viewport-chrome>
+
+        <!-- Coordinate Inputs & Shift Summary -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+          <div class="flex flex-col gap-1 min-w-0">
+            <label for="relocate-target-lat" class="text-xs font-semibold text-color">
+              {{ 'Target Latitude' | translate }} (-90..90)
+            </label>
+            <p-inputnumber
+              inputId="relocate-target-lat"
+              name="relocateTargetLat"
+              [ngModel]="targetLat()"
+              (ngModelChange)="onLatitudeChange($event)"
+              [min]="-90"
+              [max]="90"
+              [minFractionDigits]="0"
+              [maxFractionDigits]="6"
+              [useGrouping]="false"
+              [fluid]="true"
+              [placeholder]="'e.g. 10.762622' | translate"
+              [disabled]="submitting()"
+              class="w-full"
+              data-testid="relocate-lat-input"
+            />
+            @if (fieldErrors()['latitude']; as latErr) {
+              <p-message severity="error" variant="simple" size="small">
+                {{ latErr | translate }}
+              </p-message>
+            }
+          </div>
+
+          <div class="flex flex-col gap-1 min-w-0">
+            <label for="relocate-target-lon" class="text-xs font-semibold text-color">
+              {{ 'Target Longitude' | translate }} (-180..180)
+            </label>
+            <p-inputnumber
+              inputId="relocate-target-lon"
+              name="relocateTargetLon"
+              [ngModel]="targetLon()"
+              (ngModelChange)="onLongitudeChange($event)"
+              [min]="-180"
+              [max]="180"
+              [minFractionDigits]="0"
+              [maxFractionDigits]="6"
+              [useGrouping]="false"
+              [fluid]="true"
+              [placeholder]="'e.g. 106.660172' | translate"
+              [disabled]="submitting()"
+              class="w-full"
+              data-testid="relocate-lon-input"
+            />
+            @if (fieldErrors()['longitude']; as lonErr) {
+              <p-message severity="error" variant="simple" size="small">
+                {{ lonErr | translate }}
+              </p-message>
+            }
+          </div>
+
+          <div class="flex flex-col gap-1 min-w-0">
+            <span class="text-xs font-semibold text-color">{{ 'Shift Distance' | translate }}</span>
+            <div
+              class="flex items-center justify-between gap-2 px-2.5 py-2 rounded border border-surface bg-surface-50 dark:bg-surface-800 text-xs"
+            >
+              <span class="font-semibold text-color" data-testid="relocate-shift-distance">
+                {{ shiftDistanceMeters() | number: '1.0-1' }} m
+              </span>
+              <button
+                pButton
+                type="button"
+                [text]="true"
+                size="small"
+                icon="pi pi-undo"
+                [disabled]="submitting() || !sourceCenter()"
+                (click)="resetToCurrentCenter()"
+                [pTooltip]="'Reset to current center' | translate"
+                tooltipPosition="top"
+                appendTo="body"
+                [attr.aria-label]="'Reset to current center' | translate"
+                data-testid="relocate-reset-btn"
+              ></button>
+            </div>
+          </div>
+        </div>
+
+        @if (errorKey(); as err) {
+          <p-message
+            severity="error"
+            size="small"
+            role="alert"
+            class="w-full"
+            data-testid="relocate-error-banner"
+          >
+            <div class="flex flex-col gap-1">
+              <span>{{ err | translate }}</span>
+              @if (traceId(); as tid) {
+                <span class="text-xs text-muted-color">
+                  {{ formatTraceSuffix(tid) }}
+                </span>
+              }
+            </div>
+          </p-message>
+        }
+      </div>
+
+      <div class="app-dialog-footer flex items-center justify-end gap-2">
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [attr.aria-label]="'Cancel' | translate"
+          [disabled]="submitting()"
+          (click)="onVisibleChange(false)"
+          data-testid="relocate-cancel-btn"
+        ></button>
+        <button
+          pButton
+          type="button"
+          severity="primary"
+          icon="pi pi-compass"
+          [label]="'Confirm Relocation' | translate"
+          [attr.aria-label]="'Confirm Relocation' | translate"
+          [loading]="submitting()"
+          [disabled]="submitting() || !isTargetValid()"
+          (click)="submit()"
+          data-testid="relocate-confirm-btn"
+        ></button>
+      </div>
+    </div>
+  }
+</p-dialog>

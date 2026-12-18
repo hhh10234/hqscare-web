@@ -3,9 +3,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ApiConfiguration } from '@api/api-configuration';
-import { GeoJsonPolygonDto } from '@api/models/geo-json-polygon-dto';
-import { MapZoneDto } from '@api/models/map-zone-dto';
-import { OrchardMapDto } from '@api/models/orchard-map-dto';
+import { GeoJsonPolygon as GeoJsonPolygonDto } from '@api/models/geo-json-polygon';
+import { MapZoneResponse as MapZoneDto } from '@api/models/map-zone-response';
+import { OrchardMapResponse as OrchardMapDto } from '@api/models/orchard-map-response';
 import { AuthService } from '@core/auth/auth.service';
 import { MapConfigService } from '@core/config/map-config.service';
 import { ZoneMapSnapshotLoaderService } from './zone-map-snapshot-loader.service';

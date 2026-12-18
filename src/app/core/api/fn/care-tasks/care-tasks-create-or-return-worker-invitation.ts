@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { WorkerInvitationActionRequest } from '../../models/worker-invitation-action-request';
-import { WorkerInvitationResponseDto } from '../../models/worker-invitation-response-dto';
+import { WorkerInvitationResponse } from '../../models/worker-invitation-response';
 
 export interface CareTasksCreateOrReturnWorkerInvitation$Params {
   id: string;
       body: WorkerInvitationActionRequest
 }
 
-export function careTasksCreateOrReturnWorkerInvitation(http: HttpClient, rootUrl: string, params: CareTasksCreateOrReturnWorkerInvitation$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerInvitationResponseDto>> {
+export function careTasksCreateOrReturnWorkerInvitation(http: HttpClient, rootUrl: string, params: CareTasksCreateOrReturnWorkerInvitation$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerInvitationResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksCreateOrReturnWorkerInvitation.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function careTasksCreateOrReturnWorkerInvitation(http: HttpClient, rootUr
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerInvitationResponseDto>;
+      return r as StrictHttpResponse<WorkerInvitationResponse>;
     })
   );
 }

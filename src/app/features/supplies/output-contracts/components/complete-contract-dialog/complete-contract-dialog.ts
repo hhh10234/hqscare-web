@@ -1,0 +1,267 @@
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  model,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import {
+  AbstractControl,
+  FormControl,
+  FormRecord,
+  ReactiveFormsModule,
+  ValidationErrors,
+  ValidatorFn,
+  Validators,
+} from '@angular/forms';
+import { TranslatePipe } from '@ngx-translate/core';
+import {
+  OutputContractDetailResponse as OutputContractDetailDto,
+  StagedContractUploadReceipt,
+} from '@api/models';
+import { FeatureError, featureError } from '@core/http/utils/form-error.util';
+import { formatLocalDate } from '@shared/utils/calendar-date.util';
+import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
+import { Button } from 'primeng/button';
+import { DatePicker } from 'primeng/datepicker';
+import { Dialog } from 'primeng/dialog';
+import { InputText } from 'primeng/inputtext';
+import { Message } from 'primeng/message';
+import { CONTRACT_DOCUMENT_MAX_BYTES } from '../contract-create';
+import { OutputContractsService } from '@app/features/supplies/output-contracts/services/output-contracts.service';
+import { formatFileSize } from '@app/features/supplies/output-contracts/utils/file-download.util';
+
+/** One contract item as shown in the completion form. */
+export interface CompletionLine {
+  readonly contractItemId: string;
+  readonly label: string;
+  readonly unit: string;
+  readonly required: number;
+  readonly accepted: number;
+  readonly pending: number;
+}
+
+/**
+ * Rejects a quantity above the accepted quantity of its item.
+ * @param max - Accepted quantity.
+ * @returns {ValidatorFn} Validator returning `exceedsAccepted`.
+ */
+function atMost(max: number): ValidatorFn {
+  return (control: AbstractControl): ValidationErrors | null => {
+    const value = parseDecimal(control.value);
+    return value !== null && value > max ? { exceedsAccepted: true } : null;
+  };
+}
+
+@Component({
+  selector: 'app-complete-contract-dialog',
+  imports: [
+    TranslatePipe,
+    ReactiveFormsModule,
+    DecimalPipe,
+    Button,
+    DatePicker,
+    Dialog,
+    InputText,
+    Message,
+  ],
+  templateUrl: './complete-contract-dialog.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class CompleteContractDialog {
+  private readonly service = inject(OutputContractsService);
+  private readonly destroy = inject(DestroyRef);
+  readonly contractId = input.required<string>();
+  readonly rowVersion = input.required<string>();
+  readonly lines = input.required<readonly CompletionLine[]>();
+  readonly visible = model(false);
+  readonly completed = output<OutputContractDetailDto>();
+
+  protected readonly today = new Date(new Date().setHours(0, 0, 0, 0));
+  protected readonly uploads = signal<StagedContractUploadReceipt[]>([]);
+  protected readonly primaryId = signal<string | null>(null);
+  protected readonly uploading = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly uploadError = signal<string | null>(null);
+  protected readonly error = signal<FeatureError | null>(null);
+  protected readonly size = formatFileSize;
+  protected readonly quantities = new FormRecord<FormControl<string>>({});
+  protected readonly handoverDate = new FormControl<Date | null>(this.today, {
+    validators: [Validators.required],
+  });
+  protected readonly hasPending = computed(() => this.lines().some((line) => line.pending > 0));
+  protected readonly hasShortItems = computed(() =>
+    this.lines().some((line) => line.accepted < line.required),
+  );
+
+  constructor() {
+    effect(() => {
+      if (!this.visible()) return;
+      const lines = this.lines();
+      untracked(() => this.reset(lines));
+    });
+  }
+
+  /**
+   * Builds a validated non-nullable quantity control initialized with the accepted amount.
+   * @param accepted - Accepted contract item quantity upper bound.
+   * @returns {FormControl<string>} Configured quantity form control.
+   */
+  private buildQuantityControl(accepted: number): FormControl<string> {
+    return new FormControl(String(accepted), {
+      nonNullable: true,
+      validators: [
+        Validators.required,
+        decimalValidator({ scale: 4, allowZero: true }),
+        atMost(accepted),
+      ],
+    });
+  }
+
+  /**
+   * Prefills the form each time the dialog opens: buyer quantity defaults to the accepted quantity.
+   * @param lines - Contract items with accepted totals.
+   * @returns {void}
+   */
+  private reset(lines: readonly CompletionLine[]): void {
+    const validIds = new Set(lines.map((line) => line.contractItemId));
+    for (const key of Object.keys(this.quantities.controls)) {
+      if (!validIds.has(key)) this.quantities.removeControl(key);
+    }
+    for (const line of lines) {
+      const existing = this.quantities.controls[line.contractItemId];
+      if (existing) {
+        existing.setValidators([
+          Validators.required,
+          decimalValidator({ scale: 4, allowZero: true }),
+          atMost(line.accepted),
+        ]);
+        existing.reset(String(line.accepted));
+        existing.updateValueAndValidity({ emitEvent: false });
+      } else {
+        this.quantities.addControl(line.contractItemId, this.buildQuantityControl(line.accepted));
+      }
+    }
+    this.handoverDate.setValue(this.today);
+    this.uploads.set([]);
+    this.primaryId.set(null);
+    this.uploadError.set(null);
+    this.error.set(null);
+  }
+
+  /**
+   * Returns the quantity control of a contract item, lazily registering it if present in `lines()`.
+   * @param contractItemId - Contract item UUID.
+   * @returns {FormControl<string>} Quantity control.
+   */
+  protected quantity(contractItemId: string): FormControl<string> {
+    const existing = this.quantities.controls[contractItemId];
+    if (existing) return existing;
+    const line = this.lines().find((item) => item.contractItemId === contractItemId);
+    if (!line) throw new Error('Unknown contract item.');
+    const created = this.buildQuantityControl(line.accepted);
+    this.quantities.addControl(contractItemId, created);
+    return created;
+  }
+
+  /**
+   * Stages the selected receipts one by one; the first one becomes primary by default.
+   * @param event - Change event of the file input.
+   * @returns {Promise<void>} Completion of all uploads.
+   */
+  protected async upload(event: Event): Promise<void> {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.files) return;
+    const files = Array.from(input.files);
+    input.value = '';
+    this.uploadError.set(null);
+    this.uploading.set(true);
+    try {
+      for (const file of files) {
+        if (file.size === 0 || file.size > CONTRACT_DOCUMENT_MAX_BYTES) {
+          this.uploadError.set('Each document must be between 1 byte and 10 MB.');
+          continue;
+        }
+        try {
+          const receipt = await this.service.uploadFinalReceipt(file, this.contractId());
+          if (this.destroy.destroyed) return;
+          this.uploads.update((list) => [...list, receipt]);
+          if (!this.primaryId()) this.primaryId.set(receipt.id);
+        } catch (error: unknown) {
+          this.uploadError.set(featureError(error)?.key ?? 'The document could not be uploaded.');
+        }
+      }
+    } finally {
+      if (!this.destroy.destroyed) this.uploading.set(false);
+    }
+  }
+
+  /**
+   * Drops a staged receipt; the server expires unclaimed uploads.
+   * @param id - Staging receipt ID.
+   * @returns {void}
+   */
+  protected removeUpload(id: string): void {
+    this.uploads.update((list) => list.filter((upload) => upload.id !== id));
+    if (this.primaryId() === id) this.primaryId.set(this.uploads()[0]?.id ?? null);
+  }
+
+  /**
+   * Closes the dialog unless a request is running.
+   * @param visible - Requested visibility.
+   * @returns {void}
+   */
+  protected close(visible: boolean): void {
+    if (!visible && !this.saving() && !this.uploading()) this.visible.set(false);
+  }
+
+  /**
+   * Validates and completes the contract with one final handover.
+   * @returns {Promise<void>} Completion of the request.
+   */
+  protected async submit(): Promise<void> {
+    if (this.saving() || this.uploading()) return;
+    this.quantities.markAllAsTouched();
+    this.handoverDate.markAsTouched();
+    const uploads = this.uploads();
+    if (!uploads.length) {
+      this.uploadError.set('Attach at least one final delivery receipt.');
+      return;
+    }
+    if (this.quantities.invalid || this.handoverDate.invalid) return;
+    this.saving.set(true);
+    this.error.set(null);
+    try {
+      const detail = await this.service.completeContract({
+        id: this.contractId(),
+        body: {
+          rowVersion: this.rowVersion(),
+          handoverDate: formatLocalDate(this.handoverDate.value),
+          buyerDeliveries: this.lines().map((line) => ({
+            contractItemId: line.contractItemId,
+            quantity: parseDecimal(this.quantity(line.contractItemId).value),
+          })),
+          finalUploadIds: uploads.map((upload) => upload.id),
+          primaryFinalUploadId: this.primaryId() ?? uploads[0]?.id ?? null,
+          uploadRowVersions: Object.fromEntries(
+            uploads.map((upload) => [upload.id, upload.rowVersion]),
+          ),
+        },
+      });
+      if (this.destroy.destroyed) return;
+      this.completed.emit(detail);
+      this.visible.set(false);
+    } catch (error: unknown) {
+      if (!this.destroy.destroyed) this.error.set(featureError(error));
+    } finally {
+      if (!this.destroy.destroyed) this.saving.set(false);
+    }
+  }
+}

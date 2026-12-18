@@ -7,11 +7,20 @@ export interface FilterOption<T extends string | number = string | number> {
   readonly disabled?: boolean;
 }
 
+/** A Select option whose label is display data, such as a name from the API. */
+export interface FilterLiteralOption<T extends string | number = string | number> {
+  readonly label: string;
+  readonly labelKey: '';
+  readonly value: T;
+  readonly disabled?: boolean;
+}
+
 /**
  * Base properties shared across all filter field configurations.
  */
 export interface BaseFilterField<TValue> {
   readonly key: string;
+  readonly inputId?: string;
   readonly labelKey: string;
   readonly placeholderKey?: string;
   readonly disabled?: boolean;
@@ -32,14 +41,18 @@ export interface FilterNumberField extends BaseFilterField<number | null> {
   readonly step?: number;
   readonly integerOnly?: boolean;
   readonly useGrouping?: boolean;
+  readonly nativeInput?: boolean;
 }
 
 export interface FilterSelectField<
   T extends string | number = string | number,
 > extends BaseFilterField<T | null> {
   readonly type: 'select';
-  readonly options: readonly FilterOption<T>[];
+  readonly options: readonly (FilterOption<T> | FilterLiteralOption<T>)[];
   readonly showClear?: boolean;
+  readonly searchable?: boolean;
+  readonly loading?: boolean;
+  readonly allLabelKey?: string;
 }
 
 export interface FilterMultiSelectField<
@@ -53,6 +66,8 @@ export interface FilterMultiSelectField<
 
 export interface FilterDateField extends BaseFilterField<string | null> {
   readonly type: 'date';
+  readonly invalidDateMessageKey?: string;
+  readonly externalErrorId?: string;
   readonly minDate?: string;
   readonly maxDate?: string;
   readonly showClear?: boolean;

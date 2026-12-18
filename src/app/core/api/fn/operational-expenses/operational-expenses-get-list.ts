@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { ExpenseCategory } from '../../models/expense-category';
-import { PaginatedListOfOperationalExpenseDto } from '../../models/paginated-list-of-operational-expense-dto';
+import { PaginatedListOfOperationalExpenseResponse } from '../../models/paginated-list-of-operational-expense-response';
 
 export interface OperationalExpensesGetList$Params {
   orchardId: string;
@@ -19,7 +19,7 @@ export interface OperationalExpensesGetList$Params {
   pageSize?: number;
 }
 
-export function operationalExpensesGetList(http: HttpClient, rootUrl: string, params: OperationalExpensesGetList$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfOperationalExpenseDto>> {
+export function operationalExpensesGetList(http: HttpClient, rootUrl: string, params: OperationalExpensesGetList$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfOperationalExpenseResponse>> {
   const rb = new RequestBuilder(rootUrl, operationalExpensesGetList.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -35,7 +35,7 @@ export function operationalExpensesGetList(http: HttpClient, rootUrl: string, pa
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfOperationalExpenseDto>;
+      return r as StrictHttpResponse<PaginatedListOfOperationalExpenseResponse>;
     })
   );
 }

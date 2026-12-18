@@ -1,16 +1,16 @@
-import { WorkerAttachmentDto } from '@api/models/worker-attachment-dto';
-import { WorkerBootstrapResponseDto } from '@api/models/worker-bootstrap-response-dto';
-import { WorkerCompleteTaskResponseDto } from '@api/models/worker-complete-task-response-dto';
-import { WorkerCompletionHistoryItemDto } from '@api/models/worker-completion-history-item-dto';
-import { WorkerCompletionPhotoItemDto } from '@api/models/worker-completion-photo-item-dto';
-import { WorkerCompletionTextChunkDto } from '@api/models/worker-completion-text-chunk-dto';
-import { WorkerCompletionTextDescriptorDto } from '@api/models/worker-completion-text-descriptor-dto';
-import { WorkerCurrentCompletionDto } from '@api/models/worker-current-completion-dto';
-import { WorkerJoinSessionDto } from '@api/models/worker-join-session-dto';
-import { WorkerProgressUpdateResponseDto } from '@api/models/worker-progress-update-response-dto';
-import { WorkerRecoveryReceiptDto } from '@api/models/worker-recovery-receipt-dto';
-import { WorkerRejoinStatusResponseDto } from '@api/models/worker-rejoin-status-response-dto';
-import { WorkerTaskDetailDto } from '@api/models/worker-task-detail-dto';
+import { WorkerAttachmentResponse as WorkerAttachmentDto } from '@api/models/worker-attachment-response';
+import { WorkerBootstrapResponse as WorkerBootstrapResponseDto } from '@api/models/worker-bootstrap-response';
+import { WorkerCompleteTaskResponse as WorkerCompleteTaskResponseDto } from '@api/models/worker-complete-task-response';
+import { WorkerCompletionHistoryItemResponse as WorkerCompletionHistoryItemDto } from '@api/models/worker-completion-history-item-response';
+import { WorkerCompletionPhotoItemResponse as WorkerCompletionPhotoItemDto } from '@api/models/worker-completion-photo-item-response';
+import { WorkerCompletionTextChunkResponse as WorkerCompletionTextChunkDto } from '@api/models/worker-completion-text-chunk-response';
+import { WorkerCompletionTextDescriptorResponse as WorkerCompletionTextDescriptorDto } from '@api/models/worker-completion-text-descriptor-response';
+import { WorkerCurrentCompletionResponse as WorkerCurrentCompletionDto } from '@api/models/worker-current-completion-response';
+import { WorkerJoinSessionResponse as WorkerJoinSessionDto } from '@api/models/worker-join-session-response';
+import { WorkerProgressUpdateResponse as WorkerProgressUpdateResponseDto } from '@api/models/worker-progress-update-response';
+import { WorkerRecoveryReceiptResponse as WorkerRecoveryReceiptDto } from '@api/models/worker-recovery-receipt-response';
+import { WorkerRejoinStatusResponse as WorkerRejoinStatusResponseDto } from '@api/models/worker-rejoin-status-response';
+import { WorkerTaskDetailResponse as WorkerTaskDetailDto } from '@api/models/worker-task-detail-response';
 import {
   WORKER_PORTAL_ALLOWED_PHOTO_MIME_TYPES,
   WORKER_PORTAL_UUID_REGEX,

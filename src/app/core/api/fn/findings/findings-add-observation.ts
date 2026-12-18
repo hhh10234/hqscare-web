@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { AddFindingObservationRequest } from '../../models/add-finding-observation-request';
-import { FindingObservationDto } from '../../models/finding-observation-dto';
+import { FindingObservationResponse } from '../../models/finding-observation-response';
 
 export interface FindingsAddObservation$Params {
   orchardId: string;
@@ -16,7 +16,7 @@ export interface FindingsAddObservation$Params {
       body: AddFindingObservationRequest
 }
 
-export function findingsAddObservation(http: HttpClient, rootUrl: string, params: FindingsAddObservation$Params, context?: HttpContext): Observable<StrictHttpResponse<FindingObservationDto>> {
+export function findingsAddObservation(http: HttpClient, rootUrl: string, params: FindingsAddObservation$Params, context?: HttpContext): Observable<StrictHttpResponse<FindingObservationResponse>> {
   const rb = new RequestBuilder(rootUrl, findingsAddObservation.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -29,7 +29,7 @@ export function findingsAddObservation(http: HttpClient, rootUrl: string, params
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<FindingObservationDto>;
+      return r as StrictHttpResponse<FindingObservationResponse>;
     })
   );
 }

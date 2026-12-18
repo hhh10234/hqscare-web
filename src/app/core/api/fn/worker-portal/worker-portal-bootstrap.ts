@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { BootstrapWorkerPortalRequestDto } from '../../models/bootstrap-worker-portal-request-dto';
-import { WorkerBootstrapResponseDto } from '../../models/worker-bootstrap-response-dto';
+import { BootstrapWorkerPortalRequest } from '../../models/bootstrap-worker-portal-request';
+import { WorkerBootstrapResponse } from '../../models/worker-bootstrap-response';
 
 export interface WorkerPortalBootstrap$Params {
-      body: BootstrapWorkerPortalRequestDto
+      body: BootstrapWorkerPortalRequest
 }
 
-export function workerPortalBootstrap(http: HttpClient, rootUrl: string, params: WorkerPortalBootstrap$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerBootstrapResponseDto>> {
+export function workerPortalBootstrap(http: HttpClient, rootUrl: string, params: WorkerPortalBootstrap$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerBootstrapResponse>> {
   const rb = new RequestBuilder(rootUrl, workerPortalBootstrap.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');
@@ -25,7 +25,7 @@ export function workerPortalBootstrap(http: HttpClient, rootUrl: string, params:
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerBootstrapResponseDto>;
+      return r as StrictHttpResponse<WorkerBootstrapResponse>;
     })
   );
 }

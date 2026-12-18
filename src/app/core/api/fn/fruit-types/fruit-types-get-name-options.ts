@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { MasterDataStatus } from '../../models/master-data-status';
-import { PaginatedListOfFruitTypeNameOptionDto } from '../../models/paginated-list-of-fruit-type-name-option-dto';
+import { PaginatedListOfFruitTypeNameOptionResponse } from '../../models/paginated-list-of-fruit-type-name-option-response';
 
 export interface FruitTypesGetNameOptions$Params {
   PageNumber?: number;
@@ -17,7 +17,7 @@ export interface FruitTypesGetNameOptions$Params {
   Status?: MasterDataStatus;
 }
 
-export function fruitTypesGetNameOptions(http: HttpClient, rootUrl: string, params?: FruitTypesGetNameOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfFruitTypeNameOptionDto>> {
+export function fruitTypesGetNameOptions(http: HttpClient, rootUrl: string, params?: FruitTypesGetNameOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfFruitTypeNameOptionResponse>> {
   const rb = new RequestBuilder(rootUrl, fruitTypesGetNameOptions.PATH, 'get');
   if (params) {
     rb.query('PageNumber', params.PageNumber, {});
@@ -31,7 +31,7 @@ export function fruitTypesGetNameOptions(http: HttpClient, rootUrl: string, para
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfFruitTypeNameOptionDto>;
+      return r as StrictHttpResponse<PaginatedListOfFruitTypeNameOptionResponse>;
     })
   );
 }

@@ -10,7 +10,7 @@ import { RequestBuilder } from '../../request-builder';
 import { InventoryItemSortField } from '../../models/inventory-item-sort-field';
 import { InventoryItemStatus } from '../../models/inventory-item-status';
 import { InventoryItemType } from '../../models/inventory-item-type';
-import { PaginatedListOfInventoryItemDto } from '../../models/paginated-list-of-inventory-item-dto';
+import { PaginatedListOfInventoryItemResponse } from '../../models/paginated-list-of-inventory-item-response';
 import { SortDirection } from '../../models/sort-direction';
 
 export interface InventoryItemsGetItems$Params {
@@ -24,7 +24,7 @@ export interface InventoryItemsGetItems$Params {
   sortDirection?: SortDirection;
 }
 
-export function inventoryItemsGetItems(http: HttpClient, rootUrl: string, params: InventoryItemsGetItems$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInventoryItemDto>> {
+export function inventoryItemsGetItems(http: HttpClient, rootUrl: string, params: InventoryItemsGetItems$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInventoryItemResponse>> {
   const rb = new RequestBuilder(rootUrl, inventoryItemsGetItems.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -42,7 +42,7 @@ export function inventoryItemsGetItems(http: HttpClient, rootUrl: string, params
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfInventoryItemDto>;
+      return r as StrictHttpResponse<PaginatedListOfInventoryItemResponse>;
     })
   );
 }

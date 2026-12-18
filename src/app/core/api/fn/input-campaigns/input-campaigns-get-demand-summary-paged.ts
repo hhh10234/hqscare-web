@@ -7,37 +7,22 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { HandoverStatus } from '../../models/handover-status';
-import { InputCampaignMode } from '../../models/input-campaign-mode';
-import { InputCampaignStatus } from '../../models/input-campaign-status';
-import { PaginatedListOfCampaignItemBalanceDto } from '../../models/paginated-list-of-campaign-item-balance-dto';
+import { PaginatedListOfCampaignItemBalanceResponse } from '../../models/paginated-list-of-campaign-item-balance-response';
 
 export interface InputCampaignsGetDemandSummaryPaged$Params {
   campaignId: string;
-  PageNumber?: number;
-  PageSize?: number;
-  SearchTerm?: string;
-  Status?: InputCampaignStatus;
-  Mode?: InputCampaignMode;
-  CampaignItemId?: string;
-  TargetOrchardId?: string;
-  CampaignId?: string;
-  HandoverStatus?: HandoverStatus;
+  pageNumber?: number;
+  pageSize?: number;
+  campaignItemId?: string;
 }
 
-export function inputCampaignsGetDemandSummaryPaged(http: HttpClient, rootUrl: string, params: InputCampaignsGetDemandSummaryPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfCampaignItemBalanceDto>> {
+export function inputCampaignsGetDemandSummaryPaged(http: HttpClient, rootUrl: string, params: InputCampaignsGetDemandSummaryPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfCampaignItemBalanceResponse>> {
   const rb = new RequestBuilder(rootUrl, inputCampaignsGetDemandSummaryPaged.PATH, 'get');
   if (params) {
     rb.path('campaignId', params.campaignId, {});
-    rb.query('PageNumber', params.PageNumber, {});
-    rb.query('PageSize', params.PageSize, {});
-    rb.query('SearchTerm', params.SearchTerm, {});
-    rb.query('Status', params.Status, {});
-    rb.query('Mode', params.Mode, {});
-    rb.query('CampaignItemId', params.CampaignItemId, {});
-    rb.query('TargetOrchardId', params.TargetOrchardId, {});
-    rb.query('CampaignId', params.CampaignId, {});
-    rb.query('HandoverStatus', params.HandoverStatus, {});
+    rb.query('pageNumber', params.pageNumber, {});
+    rb.query('pageSize', params.pageSize, {});
+    rb.query('campaignItemId', params.campaignItemId, {});
   }
 
   return http.request(
@@ -45,7 +30,7 @@ export function inputCampaignsGetDemandSummaryPaged(http: HttpClient, rootUrl: s
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfCampaignItemBalanceDto>;
+      return r as StrictHttpResponse<PaginatedListOfCampaignItemBalanceResponse>;
     })
   );
 }

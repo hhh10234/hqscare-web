@@ -1,0 +1,402 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpContext } from '@angular/common/http';
+import { Api } from '@api/api';
+import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
+import {
+  AllocationBatchResultResponse as AllocationBatchResultDto,
+  AllocationPreviewResponse as AllocationPreviewDto,
+  ContractCommitmentSummaryResponse as ContractCommitmentSummaryDto,
+  DeliveryLotDetailResponse as DeliveryLotDetailDto,
+  FulfillmentSummaryResponse as FulfillmentSummaryDto,
+  InspectedDeliveryLotResponse as InspectedDeliveryLotDto,
+  OutputContractDetailResponse as OutputContractDetailDto,
+  PaginatedListOfAttachmentMetadataResponse as PaginatedListOfAttachmentMetadataDto,
+  PaginatedListOfContractFulfillmentContributionResponse as PaginatedListOfContractFulfillmentContributionDto,
+  PaginatedListOfCooperativeIndicatorItemResponse as PaginatedListOfCooperativeIndicatorItemDto,
+  PaginatedListOfDeliveryLotDetailResponse as PaginatedListOfDeliveryLotDetailDto,
+  PaginatedListOfOrchardCommitmentDetailResponse as PaginatedListOfOrchardCommitmentDetailDto,
+  PaginatedListOfSupplementaryRequestDetailResponse as PaginatedListOfSupplementaryRequestDetailDto,
+  PaginatedListOfSupplyRequestDetailResponse as PaginatedListOfSupplyRequestDetailDto,
+  StagedContractUploadReceipt,
+  SupplementaryBatchResultResponse as SupplementaryBatchResultDto,
+  SupplyRequestMutationResponse as SupplyRequestMutationDto,
+} from '@api/models';
+import {
+  dashboardsGetCooperativeCoordinationIndicator,
+  DashboardsGetCooperativeCoordinationIndicator$Params,
+} from '@api/fn/dashboards/dashboards-get-cooperative-coordination-indicator';
+import {
+  outputContractsCreate,
+  OutputContractsCreate$Params,
+} from '@api/fn/output-contracts/output-contracts-create';
+import {
+  outputContractsGetById,
+  OutputContractsGetById$Params,
+} from '@api/fn/output-contracts/output-contracts-get-by-id';
+import {
+  outputContractsComplete,
+  OutputContractsComplete$Params,
+} from '@api/fn/output-contracts/output-contracts-complete';
+import {
+  outputContractsGetAttachments,
+  OutputContractsGetAttachments$Params,
+} from '@api/fn/output-contracts/output-contracts-get-attachments';
+import {
+  outputContractsGetAttachmentContent,
+  OutputContractsGetAttachmentContent$Params,
+} from '@api/fn/output-contracts/output-contracts-get-attachment-content';
+import { contractDocumentUploadsUpload } from '@api/fn/contract-document-uploads/contract-document-uploads-upload';
+import {
+  supplyRequestsGetPaged,
+  SupplyRequestsGetPaged$Params,
+} from '@api/fn/supply-requests/supply-requests-get-paged';
+import {
+  supplyRequestsCreate,
+  SupplyRequestsCreate$Params,
+} from '@api/fn/supply-requests/supply-requests-create';
+import {
+  supplyRequestsUpdate,
+  SupplyRequestsUpdate$Params,
+} from '@api/fn/supply-requests/supply-requests-update';
+import {
+  supplyRequestsPublish,
+  SupplyRequestsPublish$Params,
+} from '@api/fn/supply-requests/supply-requests-publish';
+import {
+  contractCommitmentsGetPaged,
+  ContractCommitmentsGetPaged$Params,
+} from '@api/fn/contract-commitments/contract-commitments-get-paged';
+import {
+  contractCommitmentsGetSummary,
+  ContractCommitmentsGetSummary$Params,
+} from '@api/fn/contract-commitments/contract-commitments-get-summary';
+import {
+  allocationsPreview,
+  AllocationsPreview$Params,
+} from '@api/fn/allocations/allocations-preview';
+import { allocationsApply, AllocationsApply$Params } from '@api/fn/allocations/allocations-apply';
+import {
+  deliveryLotsGetPaged,
+  DeliveryLotsGetPaged$Params,
+} from '@api/fn/delivery-lots/delivery-lots-get-paged';
+import {
+  deliveryLotsGetById,
+  DeliveryLotsGetById$Params,
+} from '@api/fn/delivery-lots/delivery-lots-get-by-id';
+import {
+  deliveryLotsInspect,
+  DeliveryLotsInspect$Params,
+} from '@api/fn/delivery-lots/delivery-lots-inspect';
+import {
+  supplementaryRequestsCreate,
+  SupplementaryRequestsCreate$Params,
+} from '@api/fn/supplementary-requests/supplementary-requests-create';
+import {
+  supplementaryRequestsGetPaged,
+  SupplementaryRequestsGetPaged$Params,
+} from '@api/fn/supplementary-requests/supplementary-requests-get-paged';
+import {
+  fulfillmentGetSummary,
+  FulfillmentGetSummary$Params,
+} from '@api/fn/fulfillment/fulfillment-get-summary';
+import {
+  fulfillmentGetContributions,
+  FulfillmentGetContributions$Params,
+} from '@api/fn/fulfillment/fulfillment-get-contributions';
+import { unitsGetPaged } from '@api/fn/units/units-get-paged';
+import { fruitTypesGetPaged } from '@api/fn/fruit-types/fruit-types-get-paged';
+import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
+import { memberOrchardsGetPaged } from '@api/fn/member-orchards/member-orchards-get-paged';
+import { ContractLookups, LookupOption } from '../models/contract-lookups.model';
+import { collectPages, LOOKUP_PAGE_SIZE } from '../utils/contract-format.util';
+
+/** Dashboard indicator that pages every output contract (no dedicated list endpoint exists yet). */
+export const OUTPUT_CONTRACTS_INDICATOR = 'OutputContracts';
+
+/**
+ * Feature gateway for the cooperative side of output contract fulfillment (UC-023 to UC-032).
+ */
+@Injectable({ providedIn: 'root' })
+export class OutputContractsService {
+  private readonly api = inject(Api);
+
+  /**
+   * Creates a context that lets the feature render validation errors itself.
+   * @returns {HttpContext} Context flagged for feature-level form errors.
+   */
+  private context(): HttpContext {
+    return new HttpContext().set(FEATURE_FORM_ERRORS, true);
+  }
+
+  /**
+   * Reads one page of output contracts through the cooperative dashboard indicator.
+   * @param params - Page number and size; the indicator is fixed by this method.
+   * @returns {Promise<PaginatedListOfCooperativeIndicatorItemDto>} Contract rows and pagination metadata.
+   */
+  listContracts(
+    params: Omit<DashboardsGetCooperativeCoordinationIndicator$Params, 'indicator'>,
+  ): Promise<PaginatedListOfCooperativeIndicatorItemDto> {
+    return this.api.invoke(
+      dashboardsGetCooperativeCoordinationIndicator,
+      { ...params, indicator: OUTPUT_CONTRACTS_INDICATOR },
+      this.context(),
+    );
+  }
+
+  /**
+   * Creates an output contract with its items and claimed commercial documents (UC-023).
+   * @param params - Create command.
+   * @returns {Promise<OutputContractDetailDto>} The created contract.
+   */
+  createContract(params: OutputContractsCreate$Params): Promise<OutputContractDetailDto> {
+    return this.api.invoke(outputContractsCreate, params, this.context());
+  }
+
+  /**
+   * Reads one output contract with commercial terms and items.
+   * @param params - Contract ID.
+   * @returns {Promise<OutputContractDetailDto>} Contract detail.
+   */
+  getContract(params: OutputContractsGetById$Params): Promise<OutputContractDetailDto> {
+    return this.api.invoke(outputContractsGetById, params, this.context());
+  }
+
+  /**
+   * Stages one final delivery receipt for an open contract before completing it (UC-031).
+   * @param file - Selected PDF, image, DOCX or XLSX file.
+   * @param contractId - Contract the receipt belongs to.
+   * @returns {Promise<StagedContractUploadReceipt>} Staging receipt with ID and row version.
+   */
+  uploadFinalReceipt(file: Blob, contractId: string): Promise<StagedContractUploadReceipt> {
+    return this.api.invoke(
+      contractDocumentUploadsUpload,
+      { body: { file, purpose: 'FinalDeliveryReceipt', targetContractId: contractId } },
+      this.context(),
+    );
+  }
+
+  /**
+   * Completes an open contract with its final handover (UC-031).
+   * @param params - Contract ID and completion body.
+   * @returns {Promise<OutputContractDetailDto>} The completed contract.
+   */
+  completeContract(params: OutputContractsComplete$Params): Promise<OutputContractDetailDto> {
+    return this.api.invoke(outputContractsComplete, params, this.context());
+  }
+
+  /**
+   * Reads one page of the contract's commercial documents and final delivery receipt.
+   * @param params - Contract ID and paging.
+   * @returns {Promise<PaginatedListOfAttachmentMetadataDto>} Attachment metadata without storage locations.
+   */
+  listAttachments(
+    params: OutputContractsGetAttachments$Params,
+  ): Promise<PaginatedListOfAttachmentMetadataDto> {
+    return this.api.invoke(outputContractsGetAttachments, params, this.context());
+  }
+
+  /**
+   * Downloads the bytes of one contract attachment through the authenticated API.
+   * @param params - Contract and attachment IDs.
+   * @returns {Promise<Blob>} File content.
+   */
+  downloadAttachment(params: OutputContractsGetAttachmentContent$Params): Promise<Blob> {
+    return this.api.invoke(outputContractsGetAttachmentContent, params, this.context());
+  }
+
+  /**
+   * Stages one commercial contract document before the contract is created.
+   * @param file - Selected PDF, image, DOCX or XLSX file.
+   * @returns {Promise<StagedContractUploadReceipt>} Staging receipt with ID and row version.
+   */
+  uploadCommercialDocument(file: Blob): Promise<StagedContractUploadReceipt> {
+    return this.api.invoke(
+      contractDocumentUploadsUpload,
+      { body: { file, purpose: 'Commercial' } },
+      this.context(),
+    );
+  }
+
+  /**
+   * Reads one page of supply requests (all contracts; the caller filters by contract).
+   * @param params - Optional status and paging.
+   * @returns {Promise<PaginatedListOfSupplyRequestDetailDto>} Supply requests.
+   */
+  listSupplyRequests(
+    params: SupplyRequestsGetPaged$Params,
+  ): Promise<PaginatedListOfSupplyRequestDetailDto> {
+    return this.api.invoke(supplyRequestsGetPaged, params, this.context());
+  }
+
+  /**
+   * Creates a draft supply request for a contract (UC-024).
+   * @param params - Contract ID and request body.
+   * @returns {Promise<SupplyRequestMutationDto>} Created draft.
+   */
+  createSupplyRequest(params: SupplyRequestsCreate$Params): Promise<SupplyRequestMutationDto> {
+    return this.api.invoke(supplyRequestsCreate, params, this.context());
+  }
+
+  /**
+   * Replaces the notes and items of a draft supply request (UC-024).
+   * @param params - Supply request ID and update body with row version.
+   * @returns {Promise<SupplyRequestMutationDto>} Updated draft.
+   */
+  updateSupplyRequest(params: SupplyRequestsUpdate$Params): Promise<SupplyRequestMutationDto> {
+    return this.api.invoke(supplyRequestsUpdate, params, this.context());
+  }
+
+  /**
+   * Publishes a draft supply request to member orchards (UC-024).
+   * @param params - Supply request ID and row version.
+   * @returns {Promise<SupplyRequestMutationDto>} Published request.
+   */
+  publishSupplyRequest(params: SupplyRequestsPublish$Params): Promise<SupplyRequestMutationDto> {
+    return this.api.invoke(supplyRequestsPublish, params, this.context());
+  }
+
+  /**
+   * Reads per-item commitment totals, shortage and surplus for a contract (UC-025).
+   * @param params - Contract ID and optional item filter.
+   * @returns {Promise<ContractCommitmentSummaryDto>} Commitment summary.
+   */
+  commitmentSummary(
+    params: ContractCommitmentsGetSummary$Params,
+  ): Promise<ContractCommitmentSummaryDto> {
+    return this.api.invoke(contractCommitmentsGetSummary, params, this.context());
+  }
+
+  /**
+   * Reads one page of orchard commitments for a contract.
+   * @param params - Contract ID, optional filters and paging.
+   * @returns {Promise<PaginatedListOfOrchardCommitmentDetailDto>} Commitments.
+   */
+  listCommitments(
+    params: ContractCommitmentsGetPaged$Params,
+  ): Promise<PaginatedListOfOrchardCommitmentDetailDto> {
+    return this.api.invoke(contractCommitmentsGetPaged, params, this.context());
+  }
+
+  /**
+   * Previews an allocation plan and returns warnings plus the snapshot token to apply (UC-026).
+   * @param params - Contract ID and desired allocation pairs.
+   * @returns {Promise<AllocationPreviewDto>} Preview with warnings.
+   */
+  previewAllocation(params: AllocationsPreview$Params): Promise<AllocationPreviewDto> {
+    return this.api.invoke(allocationsPreview, params, this.context());
+  }
+
+  /**
+   * Applies a previewed allocation plan with explicit warning confirmations (UC-026).
+   * @param params - Contract ID and apply body.
+   * @returns {Promise<AllocationBatchResultDto>} Applied pairs and changed count.
+   */
+  applyAllocation(params: AllocationsApply$Params): Promise<AllocationBatchResultDto> {
+    return this.api.invoke(allocationsApply, params, this.context());
+  }
+
+  /**
+   * Reads one page of delivery lots.
+   * @param params - Optional status, item and orchard filters with paging.
+   * @returns {Promise<PaginatedListOfDeliveryLotDetailDto>} Delivery lots.
+   */
+  listDeliveryLots(
+    params: DeliveryLotsGetPaged$Params,
+  ): Promise<PaginatedListOfDeliveryLotDetailDto> {
+    return this.api.invoke(deliveryLotsGetPaged, params, this.context());
+  }
+
+  /**
+   * Reads one delivery lot with its current row version.
+   * @param params - Delivery lot ID.
+   * @returns {Promise<DeliveryLotDetailDto>} Delivery lot detail.
+   */
+  getDeliveryLot(params: DeliveryLotsGetById$Params): Promise<DeliveryLotDetailDto> {
+    return this.api.invoke(deliveryLotsGetById, params, this.context());
+  }
+
+  /**
+   * Records the quality inspection of a delivered lot (UC-028).
+   * @param params - Delivery lot ID and inspection body.
+   * @returns {Promise<InspectedDeliveryLotDto>} Inspected lot summary.
+   */
+  inspectDeliveryLot(params: DeliveryLotsInspect$Params): Promise<InspectedDeliveryLotDto> {
+    return this.api.invoke(deliveryLotsInspect, params, this.context());
+  }
+
+  /**
+   * Issues supplementary delivery requests to orchards for a short contract item (UC-029).
+   * @param params - Contract ID, item ID and recipients.
+   * @returns {Promise<SupplementaryBatchResultDto>} Created requests.
+   */
+  createSupplementaryRequests(
+    params: SupplementaryRequestsCreate$Params,
+  ): Promise<SupplementaryBatchResultDto> {
+    return this.api.invoke(supplementaryRequestsCreate, params, this.context());
+  }
+
+  /**
+   * Reads one page of supplementary requests visible to the cooperative.
+   * @param params - Paging.
+   * @returns {Promise<PaginatedListOfSupplementaryRequestDetailDto>} Supplementary requests.
+   */
+  listSupplementaryRequests(
+    params: SupplementaryRequestsGetPaged$Params,
+  ): Promise<PaginatedListOfSupplementaryRequestDetailDto> {
+    return this.api.invoke(supplementaryRequestsGetPaged, params, this.context());
+  }
+
+  /**
+   * Reads the per-item fulfillment summary of a contract (UC-030).
+   * @param params - Contract ID and optional item filter.
+   * @returns {Promise<FulfillmentSummaryDto>} Fulfillment summary.
+   */
+  fulfillmentSummary(params: FulfillmentGetSummary$Params): Promise<FulfillmentSummaryDto> {
+    return this.api.invoke(fulfillmentGetSummary, params, this.context());
+  }
+
+  /**
+   * Reads one page of per-orchard fulfillment contributions (UC-032).
+   * @param params - Contract ID, optional filters and paging.
+   * @returns {Promise<PaginatedListOfContractFulfillmentContributionDto>} Contributions.
+   */
+  fulfillmentContributions(
+    params: FulfillmentGetContributions$Params,
+  ): Promise<PaginatedListOfContractFulfillmentContributionDto> {
+    return this.api.invoke(fulfillmentGetContributions, params, this.context());
+  }
+
+  /**
+   * Loads the catalogs and member orchards used to label contract rows.
+   * @returns {Promise<ContractLookups>} Lookup options keyed by ID.
+   */
+  async lookups(): Promise<ContractLookups> {
+    const context = this.context();
+    const [units, fruitTypes, varieties, orchards] = await Promise.all([
+      collectPages((PageNumber) =>
+        this.api.invoke(unitsGetPaged, { PageNumber, PageSize: LOOKUP_PAGE_SIZE }, context),
+      ),
+      collectPages((PageNumber) =>
+        this.api.invoke(fruitTypesGetPaged, { PageNumber, PageSize: LOOKUP_PAGE_SIZE }, context),
+      ),
+      collectPages((PageNumber) =>
+        this.api.invoke(varietiesGetPaged, { PageNumber, PageSize: LOOKUP_PAGE_SIZE }, context),
+      ),
+      collectPages((PageNumber) =>
+        this.api.invoke(
+          memberOrchardsGetPaged,
+          { PageNumber, PageSize: LOOKUP_PAGE_SIZE },
+          context,
+        ),
+      ),
+    ]);
+    const option = (id: string, label: string, active: boolean, parentId?: string): LookupOption =>
+      parentId === undefined ? { id, label, active } : { id, label, active, parentId };
+    return {
+      units: units.map((u) => option(u.id, `${u.name} (${u.code})`, u.status === 'Active')),
+      fruitTypes: fruitTypes.map((f) => option(f.id, f.name, f.status === 'Active')),
+      varieties: varieties.map((v) => option(v.id, v.name, v.status === 'Active', v.fruitTypeId)),
+      orchards: orchards.map((o) => option(o.id, o.orchardName, o.status === 'Active')),
+    };
+  }
+}

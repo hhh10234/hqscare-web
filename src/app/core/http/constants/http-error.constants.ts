@@ -25,6 +25,9 @@ export const CARE_TASK_UNCATALOGED_PHOTO_ERROR_CODES = {
   UploadInProgress: 'CareTask.PhotoAttachment.UploadInProgress',
 } as const;
 
+const REQUIRED_FIELD_MESSAGE = 'This field is required.';
+const STATUS_ALREADY_CHANGED_MESSAGE = 'The status has already changed. Reload the record.';
+
 /**
  * Partial mapping from backend error codes to standard English text translation keys.
  */
@@ -36,6 +39,14 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'PHI cannot be shortened by a care plan adjustment.',
   [API_ERROR_CODES.CarePlanAdjustment_PhiEvidenceInsufficient]:
     'PHI evidence is insufficient for this care plan adjustment.',
+  [API_ERROR_CODES.CareTask_VerificationDateOutOfRange]:
+    'The verification date would put the next occurrence outside the supported calendar.',
+  [API_ERROR_CODES.CareTask_NextOccurrenceDateOutOfRange]:
+    'The saved recurrence places the next occurrence or its due window outside the supported calendar.',
+  [API_ERROR_CODES.CropSeason_CarePlanDateOutOfRange]:
+    'The proposed care plan or review would produce a date outside the supported calendar.',
+  [API_ERROR_CODES.CropSeason_CarePlanOccurrenceDateOutOfRange]:
+    'The saved care plan occurrence prevents this adjustment because the resulting date is outside the supported calendar.',
   [API_ERROR_CODES.ProtocolCompliance_PeriodEnd_BeforeStart]:
     'Report end date must be on or after the start date.',
   [API_ERROR_CODES.PhiEvidence_ApplicationAlreadyRecorded]:
@@ -53,6 +64,10 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   // FE-02 output contract fulfillment (UC-023 to UC-032).
   [API_ERROR_CODES.OutputContract_CodeAlreadyExists]: 'This contract code is already in use.',
   [API_ERROR_CODES.OutputContract_NotFound]: 'The output contract was not found.',
+  [API_ERROR_CODES.OutputContract_ContractNotOpen]:
+    'This contract was closed short or cancelled and cannot be changed.',
+  [API_ERROR_CODES.OutputContract_ContractHasDeliveryLots]:
+    'This contract already has delivery lots and cannot be cancelled.',
   [API_ERROR_CODES.OutputContract_ContractAlreadyCompleted]:
     'This contract is already completed and can no longer change.',
   [API_ERROR_CODES.OutputContract_ExpiryDatePrecedesSigning]:
@@ -66,6 +81,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.OutputContract_Items_InvalidValue]: 'A contract item has an invalid value.',
   [API_ERROR_CODES.OutputContract_UploadRowVersions_InvalidValue]:
     'An attached document changed or expired. Attach it again.',
+  [API_ERROR_CODES.ContractItem_InUse]:
+    'This contract item is already used in a supply or supplementary request and cannot be changed this way.',
   [API_ERROR_CODES.ContractItem_NotFound]: 'The contract item was not found.',
   [API_ERROR_CODES.OutputContract_ContractCompletionConditionsNotMet]:
     'The contract cannot be completed yet: every item needs enough accepted quantity and no lot may await inspection.',
@@ -87,6 +104,7 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.Attachment_UploadNotFound]: 'An attached document is no longer available.',
   [API_ERROR_CODES.Attachment_UploadConflict]:
     'An attached document changed or was already used. Attach it again.',
+  [API_ERROR_CODES.OrchardSupplyRequest_AlreadyClosed]: 'This supply request is already closed.',
   [API_ERROR_CODES.OrchardSupplyRequest_NotFound]: 'The supply request was not found.',
   [API_ERROR_CODES.OrchardSupplyRequest_InvalidStatusTransition]:
     'Only draft supply requests can be edited or published.',
@@ -96,6 +114,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Choose both deadlines; the response deadline cannot be after the delivery deadline.',
   [API_ERROR_CODES.SupplyRequestItem_ResponseDeadline_ExceedsDelivery]:
     'Choose both deadlines; the response deadline cannot be after the delivery deadline.',
+  [API_ERROR_CODES.SupplyRequestItem_HasActiveCommitments]:
+    'This item has active commitments. You can only increase the quantity or extend the response deadline.',
   [API_ERROR_CODES.SupplyRequestItem_NotFound]: 'The supply request item was not found.',
   [API_ERROR_CODES.OutputCommitment_AlreadyCommitted]:
     'Your orchard already committed to this item. Revise the existing commitment instead.',
@@ -133,6 +153,10 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.DeliveryLot_ContextResolutionFailed]:
     'The supply item, crop season or zone could not be found.',
   [API_ERROR_CODES.DeliveryLot_NotFound]: 'The delivery lot was not found.',
+  [API_ERROR_CODES.DeliveryLot_NotEditable]:
+    'Only delivery lots awaiting inspection can be edited or cancelled.',
+  [API_ERROR_CODES.DeliveryLot_NotInspected]:
+    'Only inspected delivery lots can have their inspection results corrected.',
   [API_ERROR_CODES.DeliveryLot_InvalidStatusForInspection]:
     'This lot was already inspected; inspection results cannot change.',
   [API_ERROR_CODES.DeliveryLot_MassConservationViolation]:
@@ -151,6 +175,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'Choose an orchard and a positive quantity with at most four decimal places.',
   [API_ERROR_CODES.SupplementaryRequest_ResponseInformationRequired]:
     'Enter how orchards should respond (at most 500 characters).',
+  [API_ERROR_CODES.SupplementaryRequest_AlreadyClosed]:
+    'This supplementary request is already closed.',
   [API_ERROR_CODES.SupplementaryRequest_NotFound]: 'The supplementary request was not found.',
   [API_ERROR_CODES.CampaignItem_AllocationExceedsPurchasedQuantity]:
     'Total allocations cannot exceed the purchased quantity, including unchanged rows.',
@@ -173,11 +199,11 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.InputCampaign_UnitPrice_OutOfRange]:
     'Enter a nonnegative VND price with at most two decimal places.',
   [API_ERROR_CODES.InputCampaign_SupplierReference_TooLong]: 'This value is too long.',
-  [API_ERROR_CODES.InputCampaign_PurchasedQuantity_Required]: 'This field is required.',
-  [API_ERROR_CODES.InputDemand_AllocatedQuantity_Required]: 'This field is required.',
-  [API_ERROR_CODES.InputCampaign_UnitPrice_Required]: 'This field is required.',
-  [API_ERROR_CODES.InputCampaign_SupplierReference_Required]: 'This field is required.',
-  [API_ERROR_CODES.InputCampaign_ExpectedDeliveryDate_Required]: 'This field is required.',
+  [API_ERROR_CODES.InputCampaign_PurchasedQuantity_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.InputDemand_AllocatedQuantity_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.InputCampaign_UnitPrice_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.InputCampaign_SupplierReference_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.InputCampaign_ExpectedDeliveryDate_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.User_Identifier_Required]: 'Username or email is required.',
   [API_ERROR_CODES.User_Identifier_TooShort]: 'Username or email is too short.',
   [API_ERROR_CODES.User_Identifier_TooLong]: 'Username or email is too long.',
@@ -185,20 +211,20 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.User_EmailChangeCooldown]:
     'Please wait before requesting another verification code.',
   [API_ERROR_CODES.User_InvalidEmailChangeCode]: 'The verification code is invalid or has expired.',
-  [API_ERROR_CODES.User_Code_Required]: 'This field is required.',
+  [API_ERROR_CODES.User_Code_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.User_Code_InvalidFormat]: 'Enter the 6-digit code.',
-  [API_ERROR_CODES.User_PhoneNumber_Required]: 'This field is required.',
+  [API_ERROR_CODES.User_PhoneNumber_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.User_PhoneNumberAlreadyExists]: 'This phone number is already in use.',
   [API_ERROR_CODES.User_OrchardId_Required]: 'Select an orchard.',
-  [API_ERROR_CODES.User_CurrentPassword_Required]: 'This field is required.',
+  [API_ERROR_CODES.User_CurrentPassword_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.User_InvalidCurrentPassword]: 'The current password is incorrect.',
-  [API_ERROR_CODES.User_Reason_Required]: 'This field is required.',
+  [API_ERROR_CODES.User_Reason_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.User_Reason_TooLong]: 'This value is too long.',
   [API_ERROR_CODES.User_RowVersion_Required]: 'Reload the record before saving again.',
   [API_ERROR_CODES.User_IdentityVerified_Required]:
     "Confirm that you have verified the owner's identity.",
   [API_ERROR_CODES.User_NotFound]: 'Requested resource not found.',
-  [API_ERROR_CODES.User_StatusAlreadySet]: 'The status has already changed. Reload the record.',
+  [API_ERROR_CODES.User_StatusAlreadySet]: STATUS_ALREADY_CHANGED_MESSAGE,
   [API_ERROR_CODES.User_AccountNotLocked]: 'This account is not locked. Reload the record.',
   [API_ERROR_CODES.User_AccountInactive]: 'Activate this account before continuing.',
   [API_ERROR_CODES.User_CannotModifyNonOrchardOwner]:
@@ -265,73 +291,71 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.Common_SearchTerm_TooLong]: 'This value is too long.',
   [API_ERROR_CODES.MemberOrchard_Status_InvalidValue]:
     'Invalid list filters. Reset the filters and try again.',
-  [API_ERROR_CODES.FruitType_AlreadyActive]: 'The status has already changed. Reload the record.',
-  [API_ERROR_CODES.FruitType_AlreadyInactive]: 'The status has already changed. Reload the record.',
-  [API_ERROR_CODES.FruitType_Code_Required]: 'This field is required.',
+  [API_ERROR_CODES.FruitType_AlreadyActive]: STATUS_ALREADY_CHANGED_MESSAGE,
+  [API_ERROR_CODES.FruitType_AlreadyInactive]: STATUS_ALREADY_CHANGED_MESSAGE,
+  [API_ERROR_CODES.FruitType_Code_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.FruitType_Code_TooLong]: 'This value is too long.',
   [API_ERROR_CODES.FruitType_CodeAlreadyExists]: 'This code is already in use.',
   [API_ERROR_CODES.FruitType_Description_TooLong]: 'This value is too long.',
-  [API_ERROR_CODES.FruitType_Id_Required]: 'This field is required.',
-  [API_ERROR_CODES.FruitType_IsActive_Required]: 'This field is required.',
-  [API_ERROR_CODES.FruitType_Name_Required]: 'This field is required.',
+  [API_ERROR_CODES.FruitType_Id_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.FruitType_IsActive_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.FruitType_Name_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.FruitType_Name_TooLong]: 'This value is too long.',
   [API_ERROR_CODES.FruitType_NameAlreadyExists]: 'This name is already in use.',
   [API_ERROR_CODES.FruitType_NotFound]: 'Requested resource not found.',
   [API_ERROR_CODES.FruitType_RowVersion_InvalidFormat]: 'Reload the record before saving again.',
-  [API_ERROR_CODES.FruitType_RowVersion_Required]: 'This field is required.',
-  [API_ERROR_CODES.MemberOrchard_Address_Required]: 'This field is required.',
+  [API_ERROR_CODES.FruitType_RowVersion_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.MemberOrchard_Address_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.MemberOrchard_Address_TooLong]: 'This value is too long.',
-  [API_ERROR_CODES.MemberOrchard_AlreadyActive]:
-    'The status has already changed. Reload the record.',
-  [API_ERROR_CODES.MemberOrchard_AlreadyInactive]:
-    'The status has already changed. Reload the record.',
+  [API_ERROR_CODES.MemberOrchard_AlreadyActive]: STATUS_ALREADY_CHANGED_MESSAGE,
+  [API_ERROR_CODES.MemberOrchard_AlreadyInactive]: STATUS_ALREADY_CHANGED_MESSAGE,
   [API_ERROR_CODES.MemberOrchard_ApproximateArea_OutOfRange]:
     'Enter a non-negative area with at most four decimal places and no loss of precision.',
   [API_ERROR_CODES.MemberOrchard_CodeAlreadyExists]: 'This code is already in use.',
   [API_ERROR_CODES.MemberOrchard_ContactInformation_TooLong]: 'This value is too long.',
-  [API_ERROR_CODES.MemberOrchard_Id_Required]: 'This field is required.',
-  [API_ERROR_CODES.MemberOrchard_IsActive_Required]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_Id_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.MemberOrchard_IsActive_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.MemberOrchard_NameAlreadyExists]: 'This name is already in use.',
   [API_ERROR_CODES.MemberOrchard_NotFound]: 'Requested resource not found.',
-  [API_ERROR_CODES.MemberOrchard_OrchardCode_Required]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_OrchardCode_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.MemberOrchard_OrchardCode_TooLong]: 'This value is too long.',
-  [API_ERROR_CODES.MemberOrchard_OrchardName_Required]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_OrchardName_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.MemberOrchard_OrchardName_TooLong]: 'This value is too long.',
-  [API_ERROR_CODES.MemberOrchard_Reason_Required]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_Reason_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.MemberOrchard_Reason_TooLong]: 'This value is too long.',
-  [API_ERROR_CODES.MemberOrchard_ReasonRequired]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_ReasonRequired]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.MemberOrchard_RowVersion_InvalidFormat]:
     'Reload the record before saving again.',
-  [API_ERROR_CODES.MemberOrchard_RowVersion_Required]: 'This field is required.',
-  [API_ERROR_CODES.Unit_AlreadyActive]: 'The status has already changed. Reload the record.',
-  [API_ERROR_CODES.Unit_AlreadyInactive]: 'The status has already changed. Reload the record.',
-  [API_ERROR_CODES.Unit_Code_Required]: 'This field is required.',
+  [API_ERROR_CODES.MemberOrchard_RowVersion_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.Unit_AlreadyActive]: STATUS_ALREADY_CHANGED_MESSAGE,
+  [API_ERROR_CODES.Unit_AlreadyInactive]: STATUS_ALREADY_CHANGED_MESSAGE,
+  [API_ERROR_CODES.Unit_Code_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.Unit_Code_TooLong]: 'This value is too long.',
   [API_ERROR_CODES.Unit_CodeAlreadyExists]: 'This code is already in use.',
   [API_ERROR_CODES.Unit_Description_TooLong]: 'This value is too long.',
-  [API_ERROR_CODES.Unit_Id_Required]: 'This field is required.',
-  [API_ERROR_CODES.Unit_IsActive_Required]: 'This field is required.',
-  [API_ERROR_CODES.Unit_Name_Required]: 'This field is required.',
+  [API_ERROR_CODES.Unit_Id_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.Unit_IsActive_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.Unit_Name_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.Unit_Name_TooLong]: 'This value is too long.',
   [API_ERROR_CODES.Unit_NameAlreadyExists]: 'This name is already in use.',
   [API_ERROR_CODES.Unit_NotFound]: 'Requested resource not found.',
   [API_ERROR_CODES.Unit_RowVersion_InvalidFormat]: 'Reload the record before saving again.',
-  [API_ERROR_CODES.Unit_RowVersion_Required]: 'This field is required.',
-  [API_ERROR_CODES.Variety_AlreadyActive]: 'The status has already changed. Reload the record.',
-  [API_ERROR_CODES.Variety_AlreadyInactive]: 'The status has already changed. Reload the record.',
-  [API_ERROR_CODES.Variety_Code_Required]: 'This field is required.',
+  [API_ERROR_CODES.Unit_RowVersion_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.Variety_AlreadyActive]: STATUS_ALREADY_CHANGED_MESSAGE,
+  [API_ERROR_CODES.Variety_AlreadyInactive]: STATUS_ALREADY_CHANGED_MESSAGE,
+  [API_ERROR_CODES.Variety_Code_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.Variety_Code_TooLong]: 'This value is too long.',
   [API_ERROR_CODES.Variety_CodeAlreadyExists]: 'This code is already in use.',
   [API_ERROR_CODES.Variety_Description_TooLong]: 'This value is too long.',
-  [API_ERROR_CODES.Variety_FruitTypeId_Required]: 'This field is required.',
-  [API_ERROR_CODES.Variety_Id_Required]: 'This field is required.',
-  [API_ERROR_CODES.Variety_IsActive_Required]: 'This field is required.',
-  [API_ERROR_CODES.Variety_Name_Required]: 'This field is required.',
+  [API_ERROR_CODES.Variety_FruitTypeId_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.Variety_Id_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.Variety_IsActive_Required]: REQUIRED_FIELD_MESSAGE,
+  [API_ERROR_CODES.Variety_Name_Required]: REQUIRED_FIELD_MESSAGE,
   [API_ERROR_CODES.Variety_Name_TooLong]: 'This value is too long.',
   [API_ERROR_CODES.Variety_NameAlreadyExists]: 'This name is already in use.',
   [API_ERROR_CODES.Variety_NotFound]: 'Requested resource not found.',
   [API_ERROR_CODES.Variety_RowVersion_InvalidFormat]: 'Reload the record before saving again.',
-  [API_ERROR_CODES.Variety_RowVersion_Required]: 'This field is required.',
+  [API_ERROR_CODES.Variety_RowVersion_Required]: REQUIRED_FIELD_MESSAGE,
   'Auth.Unauthorized': 'Unauthorized request.',
   'Auth.Forbidden': 'You do not have permission to perform this action.',
   'Auth.RefreshTokenReused': 'Refresh token was reused.',
@@ -734,6 +758,10 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'The adjustment is outside the range the system can store. Check the physical quantity.',
   [API_ERROR_CODES.InventoryItem_AlreadyActive]: 'The item is already active.',
   [API_ERROR_CODES.InventoryItem_AlreadyRetired]: 'The item is already retired.',
+  [API_ERROR_CODES.InventoryItem_ConversionFactorLocked]:
+    'The default conversion factor cannot change after the first stock receipt.',
+  [API_ERROR_CODES.InventoryItem_DuplicateName]:
+    'Another active inventory item in this orchard already has this name.',
   [API_ERROR_CODES.InventoryItem_InputProductInactive]:
     'The shared product was just retired. Choose another product.',
   [API_ERROR_CODES.InventoryItem_InsufficientSourcePool]:
@@ -752,6 +780,8 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.InventoryItem_ItemRetired]:
     'This item is retired and cannot be edited. Reactivate it first.',
   [API_ERROR_CODES.InventoryItem_NotFound]: 'The item no longer exists.',
+  [API_ERROR_CODES.InventoryItem_PackageUnitInactive]:
+    'The selected purchase package unit is inactive. Choose another unit.',
   [API_ERROR_CODES.InventoryItem_ProductAlreadyMapped]:
     'This shared product is already linked to another item of this orchard (including retired items). Choose another product or remove the link.',
   [API_ERROR_CODES.InventoryItem_ReceiptValueOutOfRange]:

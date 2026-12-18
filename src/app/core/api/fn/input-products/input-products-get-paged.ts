@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { MasterDataStatus } from '../../models/master-data-status';
-import { PaginatedListOfInputProductDto } from '../../models/paginated-list-of-input-product-dto';
+import { PaginatedListOfInputProductResponse } from '../../models/paginated-list-of-input-product-response';
 
 export interface InputProductsGetPaged$Params {
   PageNumber?: number;
@@ -18,7 +18,7 @@ export interface InputProductsGetPaged$Params {
   Status?: MasterDataStatus;
 }
 
-export function inputProductsGetPaged(http: HttpClient, rootUrl: string, params?: InputProductsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInputProductDto>> {
+export function inputProductsGetPaged(http: HttpClient, rootUrl: string, params?: InputProductsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInputProductResponse>> {
   const rb = new RequestBuilder(rootUrl, inputProductsGetPaged.PATH, 'get');
   if (params) {
     rb.query('PageNumber', params.PageNumber, {});
@@ -33,7 +33,7 @@ export function inputProductsGetPaged(http: HttpClient, rootUrl: string, params?
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfInputProductDto>;
+      return r as StrictHttpResponse<PaginatedListOfInputProductResponse>;
     })
   );
 }

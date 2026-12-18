@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { WorkerTaskDetailDto } from '../../models/worker-task-detail-dto';
+import { WorkerTaskDetailResponse } from '../../models/worker-task-detail-response';
 
 export interface WorkerPortalGetTaskDetail$Params {
   id: string;
 }
 
-export function workerPortalGetTaskDetail(http: HttpClient, rootUrl: string, params: WorkerPortalGetTaskDetail$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerTaskDetailDto>> {
+export function workerPortalGetTaskDetail(http: HttpClient, rootUrl: string, params: WorkerPortalGetTaskDetail$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerTaskDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, workerPortalGetTaskDetail.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function workerPortalGetTaskDetail(http: HttpClient, rootUrl: string, par
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerTaskDetailDto>;
+      return r as StrictHttpResponse<WorkerTaskDetailResponse>;
     })
   );
 }

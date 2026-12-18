@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfOutputCommitmentDetailDto } from '../../models/paginated-list-of-output-commitment-detail-dto';
+import { PaginatedListOfOutputCommitmentDetailResponse } from '../../models/paginated-list-of-output-commitment-detail-response';
 
 export interface CommitmentsGetPaged$Params {
   orchardId: string;
@@ -16,7 +16,7 @@ export interface CommitmentsGetPaged$Params {
   pageSize?: number;
 }
 
-export function commitmentsGetPaged(http: HttpClient, rootUrl: string, params: CommitmentsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfOutputCommitmentDetailDto>> {
+export function commitmentsGetPaged(http: HttpClient, rootUrl: string, params: CommitmentsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfOutputCommitmentDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, commitmentsGetPaged.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -30,7 +30,7 @@ export function commitmentsGetPaged(http: HttpClient, rootUrl: string, params: C
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfOutputCommitmentDetailDto>;
+      return r as StrictHttpResponse<PaginatedListOfOutputCommitmentDetailResponse>;
     })
   );
 }

@@ -1,6 +1,7 @@
+import { injectWorkerPageNavigation } from '../utils/worker-page-query.util';
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { WorkerCompletionHistoryItemDto } from '@api/models/worker-completion-history-item-dto';
+import { WorkerCompletionHistoryItemResponse as WorkerCompletionHistoryItemDto } from '@api/models/worker-completion-history-item-response';
 import { TranslatePipe } from '@ngx-translate/core';
 import { AppPaginationComponent } from '@shared/components/app-pagination/app-pagination';
 import { PageChangeEvent } from '@shared/components/app-pagination/models/pagination.model';
@@ -22,22 +23,11 @@ import { WorkerPortalFacadeService } from '../services/worker-portal-facade.serv
   templateUrl: './worker-history-panel.html',
 })
 export class WorkerHistoryPanel {
+  private readonly navigatePage = injectWorkerPageNavigation();
   protected readonly facade = inject(WorkerPortalFacadeService);
   protected readonly defaultPageSize = WORKER_PORTAL_DEFAULT_PAGE_SIZE;
   protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly attemptTitleKey = 'Submission #{{ordinal}}';
-
-  /**
-   * Reloads the current completion report and history list from page 1.
-   *
-   * @returns {Promise<void>}
-   */
-  protected async onRefresh(): Promise<void> {
-    await Promise.all([
-      this.facade.loadCurrentCompletion(),
-      this.facade.loadCompletionHistoryPage(1),
-    ]);
-  }
 
   /**
    * Handles pagination change on current completion protected photos.
@@ -46,7 +36,9 @@ export class WorkerHistoryPanel {
    * @returns {Promise<void>}
    */
   protected async onCurrentPhotoPageChange(event: PageChangeEvent): Promise<void> {
-    await this.facade.loadCurrentCompletionPhotosPage(event.pageIndex + 1);
+    if (!this.navigatePage('CurrentPhoto', event)) {
+      await this.facade.loadCurrentCompletionPhotosPage(event.pageIndex + 1);
+    }
   }
 
   /**
@@ -56,7 +48,9 @@ export class WorkerHistoryPanel {
    * @returns {Promise<void>}
    */
   protected async onHistoryPageChange(event: PageChangeEvent): Promise<void> {
-    await this.facade.loadCompletionHistoryPage(event.pageIndex + 1);
+    if (!this.navigatePage('History', event)) {
+      await this.facade.loadCompletionHistoryPage(event.pageIndex + 1);
+    }
   }
 
   /**

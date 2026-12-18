@@ -7,8 +7,8 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { OrchardMapDto } from '../../models/orchard-map-dto';
 import { OrchardMapLayer } from '../../models/orchard-map-layer';
+import { OrchardMapResponse } from '../../models/orchard-map-response';
 
 export interface OrchardMapGetMap$Params {
   Layers?: Array<OrchardMapLayer>;
@@ -18,7 +18,7 @@ export interface OrchardMapGetMap$Params {
   MaxLatitude?: number;
 }
 
-export function orchardMapGetMap(http: HttpClient, rootUrl: string, params?: OrchardMapGetMap$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardMapDto>> {
+export function orchardMapGetMap(http: HttpClient, rootUrl: string, params?: OrchardMapGetMap$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardMapResponse>> {
   const rb = new RequestBuilder(rootUrl, orchardMapGetMap.PATH, 'get');
   if (params) {
     rb.query('Layers', params.Layers, {});
@@ -33,7 +33,7 @@ export function orchardMapGetMap(http: HttpClient, rootUrl: string, params?: Orc
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OrchardMapDto>;
+      return r as StrictHttpResponse<OrchardMapResponse>;
     })
   );
 }

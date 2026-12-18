@@ -16,7 +16,7 @@ import {
 import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { authGuard } from './auth.guard';
-import { ROUTES_REGISTRY } from './constants/routes.constants';
+import { ROUTE_LINKS } from './constants/routes.constants';
 import { sanitizeReturnUrl, validateReturnUrl } from './utils/return-url.util';
 
 describe('authGuard', () => {
@@ -220,25 +220,23 @@ describe('authGuard', () => {
     }
 
     it.each([
-      [ROUTES_REGISTRY.orchards, ['CooperativeRepresentative']],
-      [ROUTES_REGISTRY.orchardRegister, ['CooperativeRepresentative']],
-      [ROUTES_REGISTRY.orchardDetail, ['CooperativeRepresentative']],
-      [ROUTES_REGISTRY.fruitTypes, ['CooperativeRepresentative', 'OrchardOwner']],
-      [ROUTES_REGISTRY.varieties, ['CooperativeRepresentative', 'OrchardOwner']],
-      [ROUTES_REGISTRY.units, ['CooperativeRepresentative', 'OrchardOwner']],
-      [ROUTES_REGISTRY.inputProducts, ['CooperativeRepresentative', 'OrchardOwner']],
-      [ROUTES_REGISTRY.inputCampaigns, ['CooperativeRepresentative', 'OrchardOwner']],
-      [ROUTES_REGISTRY.inputCampaignDetail, ['CooperativeRepresentative', 'OrchardOwner']],
-      [ROUTES_REGISTRY.inputCampaignCreate, ['CooperativeRepresentative']],
-      [ROUTES_REGISTRY.inputCampaignCoordination, ['CooperativeRepresentative']],
-      [ROUTES_REGISTRY.inputCampaignPurchase, ['CooperativeRepresentative']],
-      [ROUTES_REGISTRY.inputCampaignAllocations, ['CooperativeRepresentative']],
-      [ROUTES_REGISTRY.orchardMap, ['OrchardOwner']],
-      [ROUTES_REGISTRY.orchardInventoryItems, ['OrchardOwner']],
-      [ROUTES_REGISTRY.orchardLaborCosts, ['OrchardOwner']],
-      [ROUTES_REGISTRY.orchardOperationalExpenses, ['OrchardOwner']],
-      [ROUTES_REGISTRY.orchardCostSummary, ['OrchardOwner']],
-      [ROUTES_REGISTRY.orchardMaterialConsumption, ['OrchardOwner']],
+      [ROUTE_LINKS.orchards, ['CooperativeRepresentative']],
+      [ROUTE_LINKS.orchardDetail, ['CooperativeRepresentative']],
+      [ROUTE_LINKS.crops, ['CooperativeRepresentative', 'OrchardOwner']],
+      [ROUTE_LINKS.units, ['CooperativeRepresentative', 'OrchardOwner']],
+      [ROUTE_LINKS.inputProducts, ['CooperativeRepresentative', 'OrchardOwner']],
+      [ROUTE_LINKS.ownerInputProducts, ['CooperativeRepresentative', 'OrchardOwner']],
+      [ROUTE_LINKS.inputCampaigns, ['CooperativeRepresentative', 'OrchardOwner']],
+      [ROUTE_LINKS.inputCampaignDetail, ['CooperativeRepresentative', 'OrchardOwner']],
+      [ROUTE_LINKS.inputCampaignCoordination, ['CooperativeRepresentative']],
+      [ROUTE_LINKS.inputCampaignPurchase, ['CooperativeRepresentative']],
+      [ROUTE_LINKS.inputCampaignAllocations, ['CooperativeRepresentative']],
+      [ROUTE_LINKS.orchardMap, ['OrchardOwner']],
+      [ROUTE_LINKS.orchardInventoryItems, ['OrchardOwner']],
+      [ROUTE_LINKS.orchardLaborCosts, ['OrchardOwner']],
+      [ROUTE_LINKS.orchardOperationalExpenses, ['OrchardOwner']],
+      [ROUTE_LINKS.orchardCostSummary, ['OrchardOwner']],
+      [ROUTE_LINKS.orchardMaterialConsumption, ['OrchardOwner']],
     ])('enforces the production screen role matrix, case %#', async (item, permittedRoles) => {
       const target = item.router.replace(':id', '11111111-1111-4111-8111-111111111111');
       for (const role of [
@@ -363,18 +361,18 @@ describe('authGuard', () => {
       }
     });
 
-    it('redirects authenticated temporary-password user from /orchard/map to /profile with warning toast', async () => {
+    it('redirects authenticated temporary-password user from /orchard-management/orchard-map to /profile with warning toast', async () => {
       authServiceMock.sessionState.set('authenticated');
       authServiceMock.mustChangePassword.set(true);
 
       const route = createRouteSnapshot({ roles: ['OrchardOwner'] });
-      const state = createStateSnapshot('/orchard/map?mode=boundary');
+      const state = createStateSnapshot('/orchard-management/orchard-map?mode=boundary');
 
       const result = await TestBed.runInInjectionContext(() => authGuard(route, state));
 
       expect(result).toBeInstanceOf(UrlTree);
       if (result instanceof UrlTree) {
-        expect(result.toString()).toBe(ROUTES_REGISTRY.profile.router);
+        expect(result.toString()).toBe(ROUTE_LINKS.profile.router);
       }
       expect(messageServiceMock.add).toHaveBeenCalledWith({
         severity: 'warn',
@@ -388,7 +386,7 @@ describe('authGuard', () => {
       authServiceMock.mustChangePassword.set(true);
 
       const route = createRouteSnapshot();
-      const state = createStateSnapshot(`${ROUTES_REGISTRY.profile.router}?tab=security`);
+      const state = createStateSnapshot(`${ROUTE_LINKS.profile.router}?tab=security`);
 
       const result = await TestBed.runInInjectionContext(() => authGuard(route, state));
 

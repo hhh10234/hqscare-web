@@ -1,0 +1,5 @@
+// Only the opt-in detail cell needs to collapse to zero inside PrimeNG's padded table body.
+.app-table-animated-detail {
+  padding: 0;
+  border-width: 0;
+}

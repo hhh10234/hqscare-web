@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { DeletePlantPositionResponseDto } from '../../models/delete-plant-position-response-dto';
+import { DeletePlantPositionResponse } from '../../models/delete-plant-position-response';
 
 export interface PlantPositionsDeletePosition$Params {
   orchardId: string;
@@ -17,7 +17,7 @@ export interface PlantPositionsDeletePosition$Params {
   rowVersion?: string;
 }
 
-export function plantPositionsDeletePosition(http: HttpClient, rootUrl: string, params: PlantPositionsDeletePosition$Params, context?: HttpContext): Observable<StrictHttpResponse<DeletePlantPositionResponseDto>> {
+export function plantPositionsDeletePosition(http: HttpClient, rootUrl: string, params: PlantPositionsDeletePosition$Params, context?: HttpContext): Observable<StrictHttpResponse<DeletePlantPositionResponse>> {
   const rb = new RequestBuilder(rootUrl, plantPositionsDeletePosition.PATH, 'delete');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -32,7 +32,7 @@ export function plantPositionsDeletePosition(http: HttpClient, rootUrl: string, 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<DeletePlantPositionResponseDto>;
+      return r as StrictHttpResponse<DeletePlantPositionResponse>;
     })
   );
 }

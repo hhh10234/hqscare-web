@@ -7,16 +7,16 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CommitmentMutationDto } from '../../models/commitment-mutation-dto';
-import { WithdrawCommitmentBody } from '../../models/withdraw-commitment-body';
+import { CommitmentMutationResponse } from '../../models/commitment-mutation-response';
+import { WithdrawCommitmentRequest } from '../../models/withdraw-commitment-request';
 
 export interface CommitmentsWithdraw$Params {
   orchardId: string;
   id: string;
-      body: WithdrawCommitmentBody
+      body: WithdrawCommitmentRequest
 }
 
-export function commitmentsWithdraw(http: HttpClient, rootUrl: string, params: CommitmentsWithdraw$Params, context?: HttpContext): Observable<StrictHttpResponse<CommitmentMutationDto>> {
+export function commitmentsWithdraw(http: HttpClient, rootUrl: string, params: CommitmentsWithdraw$Params, context?: HttpContext): Observable<StrictHttpResponse<CommitmentMutationResponse>> {
   const rb = new RequestBuilder(rootUrl, commitmentsWithdraw.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -29,7 +29,7 @@ export function commitmentsWithdraw(http: HttpClient, rootUrl: string, params: C
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CommitmentMutationDto>;
+      return r as StrictHttpResponse<CommitmentMutationResponse>;
     })
   );
 }

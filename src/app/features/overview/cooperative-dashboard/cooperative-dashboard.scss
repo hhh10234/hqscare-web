@@ -1,0 +1,18 @@
+@use '../owner-dashboard/overview-layout';
+
+.overview-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.3rem;
+  margin-block-end: 0.8rem;
+}
+
+.overview-field label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.overview-link {
+  color: var(--p-primary-color);
+  text-decoration: underline;
+}

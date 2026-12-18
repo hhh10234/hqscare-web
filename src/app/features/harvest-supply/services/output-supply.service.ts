@@ -1,0 +1,257 @@
+import { Injectable, inject } from '@angular/core';
+import { harvestRecordsGetList } from '@api/fn/harvest-records/harvest-records-get-list';
+import { deliveryLotsGetById } from '@api/fn/delivery-lots/delivery-lots-get-by-id';
+import { HttpContext } from '@angular/common/http';
+import { Api } from '@api/api';
+import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
+import {
+  CommitmentBatchResultResponse as CommitmentBatchResultDto,
+  CommitmentMutationResponse as CommitmentMutationDto,
+  CreateDeliveryLotRequest as CreateDeliveryLotBody,
+  CreatedDeliveryLotResponse as CreatedDeliveryLotDto,
+  CropSeasonSummaryResponse as CropSeasonSummaryDto,
+  DeliveryLotDetailResponse as DeliveryLotDetailDto,
+  HarvestRecordResponse as HarvestRecordDto,
+  OrchardSupplyContributionResponse as OrchardSupplyContributionDto,
+  OutputCommitmentDetailResponse as OutputCommitmentDetailDto,
+  ReviseCommitmentRequest as ReviseCommitmentBody,
+  SubmitCommitmentItem,
+  SupplementaryRequestDetailResponse as SupplementaryRequestDetailDto,
+  SupplyRequestDetailResponse as SupplyRequestDetailDto,
+  UnitResponse as UnitDto,
+} from '@api/models';
+import { accountGetMyProfile } from '@api/fn/account/account-get-my-profile';
+import { supplyRequestsGetPaged } from '@api/fn/supply-requests/supply-requests-get-paged';
+import { commitmentsGetPaged } from '@api/fn/commitments/commitments-get-paged';
+import { commitmentsSubmit } from '@api/fn/commitments/commitments-submit';
+import { commitmentsRevise } from '@api/fn/commitments/commitments-revise';
+import { commitmentsWithdraw } from '@api/fn/commitments/commitments-withdraw';
+import { deliveryLotsGetPaged } from '@api/fn/delivery-lots/delivery-lots-get-paged';
+import { deliveryLotsCreate } from '@api/fn/delivery-lots/delivery-lots-create';
+import { supplementaryRequestsGetPaged } from '@api/fn/supplementary-requests/supplementary-requests-get-paged';
+import { orchardSupplyContributionsGetPaged } from '@api/fn/orchard-supply-contributions/orchard-supply-contributions-get-paged';
+import { cropSeasonsGetPaged } from '@api/fn/crop-seasons/crop-seasons-get-paged';
+import { unitsGetPaged } from '@api/fn/units/units-get-paged';
+import { collectPages, LOOKUP_PAGE_SIZE } from '../utils/supply-format.util';
+
+/** Raised when the signed-in owner has no member orchard linked to the account. */
+export class NoOrchardError extends Error {
+  constructor() {
+    super('The signed-in account has no linked orchard');
+  }
+}
+
+/**
+ * Feature gateway for the orchard owner side of output contract fulfillment
+ * (UC-025, UC-027, UC-032). Every call is scoped to the owner's own orchard.
+ */
+@Injectable({ providedIn: 'root' })
+export class OutputSupplyService {
+  private readonly api = inject(Api);
+
+  /**
+   * Creates a context that lets the feature render validation errors itself.
+   * @returns {HttpContext} Context flagged for feature-level form errors.
+   */
+  private context(): HttpContext {
+    return new HttpContext().set(FEATURE_FORM_ERRORS, true);
+  }
+
+  /**
+   * Resolves the orchard linked to the signed-in owner from the profile endpoint.
+   * @returns {Promise<string>} Orchard UUID.
+   */
+  async orchardId(): Promise<string> {
+    const profile = await this.api.invoke(accountGetMyProfile, undefined, this.context());
+    if (!profile.orchardId) throw new NoOrchardError();
+    return profile.orchardId;
+  }
+
+  /**
+   * Reads every published supply request visible to member orchards.
+   * @returns {Promise<SupplyRequestDetailDto[]>} Published supply requests.
+   */
+  publishedRequests(): Promise<SupplyRequestDetailDto[]> {
+    return collectPages((pageNumber) =>
+      this.api.invoke(
+        supplyRequestsGetPaged,
+        { status: 'Published', pageNumber, pageSize: LOOKUP_PAGE_SIZE },
+        this.context(),
+      ),
+    );
+  }
+
+  /**
+   * Reads every commitment of the owner's orchard, including withdrawn ones.
+   * @param orchardId - Owner orchard UUID.
+   * @returns {Promise<OutputCommitmentDetailDto[]>} Commitments.
+   */
+  commitments(orchardId: string): Promise<OutputCommitmentDetailDto[]> {
+    return collectPages((pageNumber) =>
+      this.api.invoke(
+        commitmentsGetPaged,
+        { orchardId, pageNumber, pageSize: LOOKUP_PAGE_SIZE },
+        this.context(),
+      ),
+    );
+  }
+
+  /**
+   * Submits new commitments for one or more supply request items (UC-025).
+   * @param orchardId - Owner orchard UUID.
+   * @param items - Items with committed quantity and notes.
+   * @returns {Promise<CommitmentBatchResultDto>} Created commitments.
+   */
+  submitCommitments(
+    orchardId: string,
+    items: SubmitCommitmentItem[],
+  ): Promise<CommitmentBatchResultDto> {
+    return this.api.invoke(commitmentsSubmit, { orchardId, body: { items } }, this.context());
+  }
+
+  /**
+   * Revises a commitment before the response deadline (UC-025).
+   * @param orchardId - Owner orchard UUID.
+   * @param id - Commitment UUID.
+   * @param body - New quantity, notes, reason and row version.
+   * @returns {Promise<CommitmentMutationDto>} Revised commitment.
+   */
+  reviseCommitment(
+    orchardId: string,
+    id: string,
+    body: ReviseCommitmentBody,
+  ): Promise<CommitmentMutationDto> {
+    return this.api.invoke(commitmentsRevise, { orchardId, id, body }, this.context());
+  }
+
+  /**
+   * Withdraws a commitment before the response deadline (UC-025).
+   * @param orchardId - Owner orchard UUID.
+   * @param id - Commitment UUID.
+   * @param reason - Optional reason.
+   * @param rowVersion - Current row version.
+   * @returns {Promise<CommitmentMutationDto>} Withdrawn commitment.
+   */
+  withdrawCommitment(
+    orchardId: string,
+    id: string,
+    reason: string | null,
+    rowVersion: string,
+  ): Promise<CommitmentMutationDto> {
+    return this.api.invoke(
+      commitmentsWithdraw,
+      { orchardId, id, body: { reason, rowVersion } },
+      this.context(),
+    );
+  }
+
+  /**
+   * Reads every delivery lot of the owner's orchard.
+   * @param orchardId - Owner orchard UUID.
+   * @returns {Promise<DeliveryLotDetailDto[]>} Delivery lots.
+   */
+  deliveryLots(orchardId: string): Promise<DeliveryLotDetailDto[]> {
+    return collectPages((pageNumber) =>
+      this.api.invoke(
+        deliveryLotsGetPaged,
+        { orchardId, pageNumber, pageSize: LOOKUP_PAGE_SIZE },
+        this.context(),
+      ),
+    );
+  }
+
+  /**
+   * Reads the delivery lot and current PHI assessment.
+   * @param id - Lot identifier.
+   * @returns {Promise<DeliveryLotDetailDto>} Current lot detail.
+   */
+  deliveryLot(id: string): Promise<DeliveryLotDetailDto> {
+    return this.api.invoke(deliveryLotsGetById, { id }, this.context());
+  }
+
+  /**
+   * Reads all candidate harvests for the selected crop season and zone.
+   * @param cropSeasonId - Crop season identifier.
+   * @param zoneId - Selected zone.
+   * @returns {Promise<HarvestRecordDto[]>} Harvest records within the selected origin.
+   */
+  async harvests(cropSeasonId: string, zoneId: string): Promise<HarvestRecordDto[]> {
+    const records = await collectPages((pageNumber) =>
+      this.api.invoke(
+        harvestRecordsGetList,
+        { cropSeasonId, pageNumber, pageSize: LOOKUP_PAGE_SIZE },
+        this.context(),
+      ),
+    );
+    return records.filter(
+      (record) => record.cropSeasonId === cropSeasonId && record.zoneId === zoneId,
+    );
+  }
+
+  /**
+   * Records a lot delivered to the cooperative collection point (UC-027).
+   * @param orchardId - Owner orchard UUID.
+   * @param body - Lot details with origin season and zone.
+   * @returns {Promise<CreatedDeliveryLotDto>} Created lot.
+   */
+  createDeliveryLot(
+    orchardId: string,
+    body: CreateDeliveryLotBody,
+  ): Promise<CreatedDeliveryLotDto> {
+    return this.api.invoke(deliveryLotsCreate, { orchardId, body }, this.context());
+  }
+
+  /**
+   * Reads every supplementary request addressed to the owner's orchard.
+   * @returns {Promise<SupplementaryRequestDetailDto[]>} Supplementary requests.
+   */
+  supplementaryRequests(): Promise<SupplementaryRequestDetailDto[]> {
+    return collectPages((pageNumber) =>
+      this.api.invoke(
+        supplementaryRequestsGetPaged,
+        { pageNumber, pageSize: LOOKUP_PAGE_SIZE },
+        this.context(),
+      ),
+    );
+  }
+
+  /**
+   * Reads the owner's per-item supply contribution totals (UC-032).
+   * @param orchardId - Owner orchard UUID.
+   * @returns {Promise<OrchardSupplyContributionDto[]>} Contributions.
+   */
+  contributions(orchardId: string): Promise<OrchardSupplyContributionDto[]> {
+    return collectPages((pageNumber) =>
+      this.api.invoke(
+        orchardSupplyContributionsGetPaged,
+        { orchardId, pageNumber, pageSize: LOOKUP_PAGE_SIZE },
+        this.context(),
+      ),
+    );
+  }
+
+  /**
+   * Reads the crop seasons of the owner's orchard, used as lot origin.
+   * @param orchardId - Owner orchard UUID.
+   * @returns {Promise<CropSeasonSummaryDto[]>} Crop seasons with their zones.
+   */
+  cropSeasons(orchardId: string): Promise<CropSeasonSummaryDto[]> {
+    return collectPages((pageNumber) =>
+      this.api.invoke(
+        cropSeasonsGetPaged,
+        { memberOrchardId: orchardId, pageNumber, pageSize: LOOKUP_PAGE_SIZE },
+        this.context(),
+      ),
+    );
+  }
+
+  /**
+   * Reads the unit catalog used to label quantities.
+   * @returns {Promise<UnitDto[]>} Units.
+   */
+  units(): Promise<UnitDto[]> {
+    return collectPages((PageNumber) =>
+      this.api.invoke(unitsGetPaged, { PageNumber, PageSize: LOOKUP_PAGE_SIZE }, this.context()),
+    );
+  }
+}

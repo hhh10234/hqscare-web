@@ -57,8 +57,10 @@
             name="note"
             rows="3"
             pTextarea
+            class="min-h-24 max-w-full"
             [autoResize]="true"
             [fluid]="true"
+            [placeholder]="'Enter progress note...' | translate"
             [invalid]="activeNoteError() !== null"
             [disabled]="facade.progressSubmitting() || facade.progressCommitUnknown() !== null"
             [ngModel]="noteValue()"
@@ -128,7 +130,7 @@
               />
               <span class="text-xs text-muted-color">{{ item.updatedAt | date }}</span>
             </div>
-            <p class="whitespace-pre-line text-sm">{{ item.note }}</p>
+            <p class="wrap-anywhere whitespace-pre-line text-sm">{{ item.note }}</p>
           </li>
         }
       </ul>

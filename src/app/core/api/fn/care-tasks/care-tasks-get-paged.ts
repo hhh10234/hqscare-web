@@ -9,7 +9,7 @@ import { RequestBuilder } from '../../request-builder';
 
 import { CareTaskStatus } from '../../models/care-task-status';
 import { CareTaskType } from '../../models/care-task-type';
-import { PaginatedListOfCareTaskSummaryDto } from '../../models/paginated-list-of-care-task-summary-dto';
+import { PaginatedListOfCareTaskSummaryResponse } from '../../models/paginated-list-of-care-task-summary-response';
 
 export interface CareTasksGetPaged$Params {
   memberOrchardId: string;
@@ -24,7 +24,7 @@ export interface CareTasksGetPaged$Params {
   isOverdueOnly?: boolean;
 }
 
-export function careTasksGetPaged(http: HttpClient, rootUrl: string, params: CareTasksGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfCareTaskSummaryDto>> {
+export function careTasksGetPaged(http: HttpClient, rootUrl: string, params: CareTasksGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfCareTaskSummaryResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksGetPaged.PATH, 'get');
   if (params) {
     rb.query('memberOrchardId', params.memberOrchardId, {});
@@ -44,7 +44,7 @@ export function careTasksGetPaged(http: HttpClient, rootUrl: string, params: Car
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfCareTaskSummaryDto>;
+      return r as StrictHttpResponse<PaginatedListOfCareTaskSummaryResponse>;
     })
   );
 }

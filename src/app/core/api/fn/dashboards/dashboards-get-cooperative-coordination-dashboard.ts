@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CooperativeCoordinationDashboardDto } from '../../models/cooperative-coordination-dashboard-dto';
+import { CooperativeCoordinationDashboardResponse } from '../../models/cooperative-coordination-dashboard-response';
 
 export interface DashboardsGetCooperativeCoordinationDashboard$Params {
   boundedLimit?: number;
 }
 
-export function dashboardsGetCooperativeCoordinationDashboard(http: HttpClient, rootUrl: string, params?: DashboardsGetCooperativeCoordinationDashboard$Params, context?: HttpContext): Observable<StrictHttpResponse<CooperativeCoordinationDashboardDto>> {
+export function dashboardsGetCooperativeCoordinationDashboard(http: HttpClient, rootUrl: string, params?: DashboardsGetCooperativeCoordinationDashboard$Params, context?: HttpContext): Observable<StrictHttpResponse<CooperativeCoordinationDashboardResponse>> {
   const rb = new RequestBuilder(rootUrl, dashboardsGetCooperativeCoordinationDashboard.PATH, 'get');
   if (params) {
     rb.query('boundedLimit', params.boundedLimit, {});
@@ -24,7 +24,7 @@ export function dashboardsGetCooperativeCoordinationDashboard(http: HttpClient, 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CooperativeCoordinationDashboardDto>;
+      return r as StrictHttpResponse<CooperativeCoordinationDashboardResponse>;
     })
   );
 }

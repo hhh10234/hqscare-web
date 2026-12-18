@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { BoundaryDto } from '../../models/boundary-dto';
+import { BoundaryResponse } from '../../models/boundary-response';
 import { ConfigureBoundaryRequest } from '../../models/configure-boundary-request';
 
 export interface OrchardsConfigureBoundary$Params {
@@ -15,7 +15,7 @@ export interface OrchardsConfigureBoundary$Params {
       body: ConfigureBoundaryRequest
 }
 
-export function orchardsConfigureBoundary(http: HttpClient, rootUrl: string, params: OrchardsConfigureBoundary$Params, context?: HttpContext): Observable<StrictHttpResponse<BoundaryDto>> {
+export function orchardsConfigureBoundary(http: HttpClient, rootUrl: string, params: OrchardsConfigureBoundary$Params, context?: HttpContext): Observable<StrictHttpResponse<BoundaryResponse>> {
   const rb = new RequestBuilder(rootUrl, orchardsConfigureBoundary.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -27,7 +27,7 @@ export function orchardsConfigureBoundary(http: HttpClient, rootUrl: string, par
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<BoundaryDto>;
+      return r as StrictHttpResponse<BoundaryResponse>;
     })
   );
 }

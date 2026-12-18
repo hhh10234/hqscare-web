@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import {
   MissingTranslationHandler,
@@ -20,7 +20,7 @@ describe('NotFound', () => {
     '404 - Page Not Found': '404 - Không tìm thấy trang',
     'The requested page does not exist or has been moved.':
       'Đường dẫn bạn yêu cầu không tồn tại hoặc đã được di chuyển.',
-    'Back to Home': 'Về trang chủ',
+    'Back to Overview': 'Về Tổng quan',
   };
 
   beforeEach(async () => {
@@ -71,7 +71,7 @@ describe('NotFound', () => {
     );
   });
 
-  it('should have a navigation link targeting ROUTES_REGISTRY.home.router with single tab stop', async () => {
+  it('should have a navigation link targeting ROUTE_LINKS.overview.router with single tab stop', async () => {
     const fixture = TestBed.createComponent(NotFound);
     fixture.detectChanges();
 
@@ -82,7 +82,7 @@ describe('NotFound', () => {
     const compiled: HTMLElement = fixture.nativeElement;
     const link: HTMLAnchorElement | null = compiled.querySelector('a#back-home-button');
     expect(link).toBeTruthy();
-    expect(link?.getAttribute('href')).toBe(ROUTES_REGISTRY.home.router);
+    expect(link?.getAttribute('href')).toBe(ROUTE_LINKS.overview.router);
     expect(link?.tabIndex).toBe(0);
 
     // Assert only 1 tab stop in sequential focus order and it is the link

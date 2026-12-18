@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CommitmentBatchResultDto } from '../../models/commitment-batch-result-dto';
-import { SubmitCommitmentsBody } from '../../models/submit-commitments-body';
+import { CommitmentBatchResultResponse } from '../../models/commitment-batch-result-response';
+import { SubmitCommitmentsRequest } from '../../models/submit-commitments-request';
 
 export interface CommitmentsSubmit$Params {
   orchardId: string;
-      body: SubmitCommitmentsBody
+      body: SubmitCommitmentsRequest
 }
 
-export function commitmentsSubmit(http: HttpClient, rootUrl: string, params: CommitmentsSubmit$Params, context?: HttpContext): Observable<StrictHttpResponse<CommitmentBatchResultDto>> {
+export function commitmentsSubmit(http: HttpClient, rootUrl: string, params: CommitmentsSubmit$Params, context?: HttpContext): Observable<StrictHttpResponse<CommitmentBatchResultResponse>> {
   const rb = new RequestBuilder(rootUrl, commitmentsSubmit.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -27,7 +27,7 @@ export function commitmentsSubmit(http: HttpClient, rootUrl: string, params: Com
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CommitmentBatchResultDto>;
+      return r as StrictHttpResponse<CommitmentBatchResultResponse>;
     })
   );
 }

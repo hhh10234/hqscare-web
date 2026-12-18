@@ -7,7 +7,13 @@ import {
   OnInit,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, NavigationSkipped, Router } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, NavigationSkipped, Router } from '@angular/router';
+import { readListPageIndex, readSingleListParam } from '@core/routing/utils/list-route-query';
+import {
+  WORKER_PORTAL_DEFAULT_PAGE_SIZE,
+  WORKER_PORTAL_PAGING_MAX_OFFSET,
+} from './constants/worker-portal.constants';
+import { WORKER_LIST_REGIONS } from './utils/worker-page-query.util';
 import { TranslatePipe } from '@ngx-translate/core';
 import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
@@ -42,6 +48,7 @@ export class WorkerPortalShell implements OnInit {
   protected readonly facade = inject(WorkerPortalFacadeService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router, { optional: true });
+  private readonly route = inject(ActivatedRoute, { optional: true });
   private lastHandledHash = '';
 
   protected readonly traceIdKey = 'Trace ID: {{traceId}}';
@@ -95,6 +102,26 @@ export class WorkerPortalShell implements OnInit {
   ngOnInit(): void {
     this.lastHandledHash = typeof window !== 'undefined' ? window.location.hash : '';
     void this.facade.initializeFromWindow();
+    if (this.router && this.route?.queryParamMap && this.route !== this.router.routerState.root) {
+      const route = this.route;
+      route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+        const size = WORKER_PORTAL_DEFAULT_PAGE_SIZE;
+        const fragment = new URLSearchParams(route.snapshot.fragment ?? '');
+        const canRead =
+          !fragment.has('token') && !params.has('token') && !params.has('invitationToken');
+        for (const region of WORKER_LIST_REGIONS) {
+          const urlSize = readSingleListParam(params, region + 'PageSize');
+          const pageIndex = readListPageIndex(
+            readSingleListParam(params, region + 'PageNumber'),
+            size,
+          );
+          const validSize = urlSize === null || urlSize === String(size);
+          const page =
+            validSize && pageIndex * size <= WORKER_PORTAL_PAGING_MAX_OFFSET ? pageIndex + 1 : 1;
+          this.facade.restoreWorkspacePage(region, page, canRead);
+        }
+      });
+    }
 
     if (typeof window !== 'undefined') {
       const onHashChange = (): void => {

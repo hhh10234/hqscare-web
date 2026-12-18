@@ -1,32 +1,51 @@
-import { registerLocaleData } from '@angular/common';
+import { Location, registerLocaleData } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import localeVi from '@angular/common/locales/vi';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Route, Router, Routes, withRouterConfig } from '@angular/router';
+import {
+  NavigationEnd,
+  provideRouter,
+  Route,
+  Router,
+  Routes,
+  withRouterConfig,
+} from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import {
+  CooperativeCoordinationDashboardResponse,
+  PaginatedListOfCropCatalogFruitTypeResponse,
+  OrchardOperationalDashboardResponse,
+  PaginatedListOfUnitResponse,
+} from '@api/models';
 import { AuthService } from '@core/auth/auth.service';
 import { SessionState } from '@core/auth/models/auth.model';
 import { LanguageService } from '@core/i18n/language.service';
 import { authGuard } from '@core/routing/auth.guard';
+import { dirtyNavigationGuard } from '@core/routing/dirty-navigation.guard';
 import { guestGuard } from '@core/routing/guest.guard';
-import { RouterItemModel } from '@core/routing/models/router-item.model';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { RouterChildModel, RouterItemModel } from '@core/routing/models/router-item.model';
+import { ROUTE_LINKS, ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { requiresChildSegment } from '@core/routing/route-prefix';
+import { guardOverviewAlias, redirectToOverview } from '@core/routing/overview-redirect';
 import { ThemeService } from '@core/theme/theme.service';
+import { CATALOGS_ROUTES } from '@features/catalogs/catalogs.routes';
 import { AUTH_ROUTES } from '@features/auth/auth.routes';
-import { ORCHARD_ROUTES } from '@features/orchard/orchard.routes';
+import { LEGACY_SIDEBAR_ROUTES } from '@core/routing/legacy-sidebar.routes';
 import { WORKER_PORTAL_ROUTES } from '@features/worker-portal/worker-portal.routes';
 import { WorkerPortalShell } from '@features/worker-portal/worker-portal-shell';
 import { Login } from '@features/auth/login/login';
 import { Forbidden } from '@features/forbidden/forbidden';
 import { NotFound } from '@features/not-found/not-found';
-import { OrchardMapWorkspaceComponent } from '@features/orchard/workspace/orchard-map-workspace';
+import { OrchardMapWorkspaceComponent } from '@features/orchard-management/orchard-map/orchard-map-workspace';
 import { provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { MessageService } from 'primeng/api';
 import { providePrimeNG } from 'primeng/config';
+import { filter, firstValueFrom } from 'rxjs';
 
+import { APP_SIDEBAR_ROUTES } from './app-sidebar.routes';
 import { routes } from './app.routes';
 import { AppLayout } from './layout/app-layout';
 
@@ -43,22 +62,136 @@ interface FlattenedLeafRoute {
 }
 
 interface TechnicalRoute {
-  type: 'shell-layout' | 'lazy-delegate' | 'wildcard' | 'redirect';
+  type: 'shell-layout' | 'lazy-delegate' | 'wildcard' | 'redirect' | 'registry-branch';
   path: string | undefined;
   canonicalUrl?: string;
   route: Route;
 }
 
+const SIDEBAR_ALIAS_CASES = [
+  ['orchard/boundary', 'orchard-management/orchard-map', 'boundary'],
+  ['orchard/zones', 'orchard-management/orchard-map', 'zones'],
+  ['orchard/rows', 'orchard-management/orchard-map', 'rows'],
+  ['orchard/map', 'orchard-management/orchard-map'],
+  ['orchard/plants', 'orchard-management/plants'],
+  ['orchard/plants/register', 'orchard-management/plants/register'],
+  ['orchard/plants/positions/:positionId', 'orchard-management/plants/positions/:positionId'],
+  ['orchard/plants/:id', 'orchard-management/plants/:id'],
+  ['orchard/inspections', 'orchard-management/inspections'],
+  ['orchard/inspections/:id', 'orchard-management/inspections/:id'],
+  ['orchard/findings', 'orchard-management/findings'],
+  ['orchard/findings/:id', 'orchard-management/findings/:id'],
+  ['orchard/inventory-items', 'supplies/inventory-items'],
+  ['orchard/labor-costs', 'cost-management/labor-costs'],
+  ['orchard/operational-expenses', 'cost-management/operational-expenses'],
+  ['orchard/cost-summary', 'cost-management/cost-summary'],
+  ['orchard/material-consumption', 'supplies/material-consumption'],
+  ['orchard/harvest-grades', 'harvest-supply/harvest-grades'],
+  ['orchard/harvests', 'harvest-supply/harvests'],
+  ['orchard/season-results', 'monitoring/season-results'],
+  ['orchard/variety-lifecycles', 'catalogs/variety-lifecycles'],
+  ['orchard/crop-seasons', 'crop-seasons'],
+  ['orchard/care-tasks', 'care-tasks'],
+  ['reports/protocol-compliance', 'vietgap-governance/protocol-compliance'],
+  ['variety-lifecycles/exceptions', 'vietgap-governance/exceptions'],
+  ['member-orchards', 'member-management/member-orchards'],
+  ['orchard-owners', 'member-management/orchard-owners'],
+  ['input-products', 'catalogs/input-products'],
+  ['input-campaigns', 'supplies/input-campaigns'],
+  ['output-contracts', 'supplies/output-contracts'],
+  ['supply-requests', 'harvest-supply/supply-requests'],
+  ['my-delivery-lots', 'harvest-supply/my-delivery-lots'],
+  ['my-supply-contributions', 'harvest-supply/my-supply-contributions'],
+  ['orchard/variety-lifecycles/:id', 'catalogs/variety-lifecycles/:id'],
+  ['orchard/crop-seasons/:id', 'crop-seasons/:id'],
+  ['orchard/crop-seasons/:id/phi-evidence', 'crop-seasons/:id/phi-evidence'],
+  ['orchard/care-tasks/:id', 'care-tasks/:id'],
+  ['variety-lifecycles', 'vietgap-governance/variety-lifecycles'],
+  ['variety-lifecycles/create', 'vietgap-governance/variety-lifecycles'],
+  ['variety-lifecycles/:id', 'vietgap-governance/variety-lifecycles/:id'],
+  [
+    'reports/protocol-compliance/orchards/:orchardId',
+    'vietgap-governance/protocol-compliance/orchards/:orchardId',
+  ],
+  ['member-orchards/:id', 'member-management/member-orchards/:id'],
+  ['orchard-owners/:id', 'member-management/orchard-owners/:id'],
+  ['input-campaigns/:id', 'supplies/input-campaigns/:id'],
+  ['input-campaigns/:id/coordination', 'supplies/input-campaigns/:id/coordination'],
+  ['input-campaigns/:id/purchase', 'supplies/input-campaigns/:id/purchase'],
+  ['input-campaigns/:id/allocations', 'supplies/input-campaigns/:id/allocations'],
+  ['output-contracts/:id', 'supplies/output-contracts/:id'],
+] as const;
+
 const ALLOWED_REDIRECT_PATHS = new Set([
   '',
+  'home',
   'auth',
   'login',
-  'orchard/boundary',
-  'orchard/zones',
-  'orchard/rows',
+  'catalogs/fruit-types',
+  'catalogs/varieties',
+  ...SIDEBAR_ALIAS_CASES.map(([source]) => source),
 ]);
 const ALLOWED_REDIRECT_KEYS = new Set(['path', 'pathMatch', 'redirectTo']);
 const ALLOWED_SHELL_KEYS = new Set(['path', 'loadComponent', 'children']);
+
+const RETIRED_FORM_ROUTES = [
+  {
+    path: '/member-orchards/register',
+    key: 'orchardRegister',
+    host: 'orchards',
+    detail: 'orchardDetail',
+    role: 'CooperativeRepresentative',
+  },
+  {
+    path: '/orchard-owners/create',
+    key: 'orchardOwnerCreate',
+    host: 'orchardOwners',
+    detail: 'orchardOwnerDetail',
+    role: 'CooperativeRepresentative',
+  },
+  {
+    path: '/input-campaigns/create',
+    key: 'inputCampaignCreate',
+    host: 'inputCampaigns',
+    detail: 'inputCampaignDetail',
+    role: 'CooperativeRepresentative',
+  },
+  {
+    path: '/output-contracts/create',
+    key: 'outputContractCreate',
+    host: 'outputContracts',
+    detail: 'outputContractDetail',
+    role: 'CooperativeRepresentative',
+  },
+  {
+    path: '/orchard/crop-seasons/create',
+    key: 'orchardCropSeasonCreate',
+    host: 'orchardCropSeasons',
+    detail: 'orchardCropSeasonDetail',
+    role: 'OrchardOwner',
+  },
+  {
+    path: '/orchard/care-tasks/create',
+    key: 'orchardCareTaskCreate',
+    host: 'orchardCareTasks',
+    detail: 'orchardCareTaskDetail',
+    role: 'OrchardOwner',
+  },
+  {
+    path: '/orchard-management/inspections/create',
+    key: 'orchardInspectionCreate',
+    host: 'orchardInspections',
+    detail: 'orchardInspectionDetail',
+    role: 'OrchardOwner',
+  },
+  {
+    path: '/orchard-management/findings/create',
+    key: 'orchardFindingCreate',
+    host: 'orchardFindings',
+    detail: 'orchardFindingDetail',
+    role: 'OrchardOwner',
+  },
+] as const;
 
 interface ResolvedRouteTree {
   leaves: FlattenedLeafRoute[];
@@ -81,6 +214,27 @@ function isRoutes(value: unknown): value is Routes {
   return Array.isArray(value);
 }
 
+/**
+ * Indexes the registry branches by their path within the router configuration.
+ * @param tree - Registry to traverse.
+ * @param parent - Path of the parent branch.
+ * @returns {Map<string, RouterItemModel>} Expected componentless routes.
+ */
+function registryBranches(tree: RouterChildModel, parent = ''): Map<string, RouterItemModel> {
+  const branches = new Map<string, RouterItemModel>();
+  for (const item of Object.values(tree)) {
+    if (!item.child) continue;
+    const pathname = parent ? parent + '/' + item.path : (item.path ?? '');
+    branches.set(pathname, item);
+    for (const [path, child] of registryBranches(item.child, pathname)) {
+      branches.set(path, child);
+    }
+  }
+  return branches;
+}
+
+const EXPECTED_BRANCHES = registryBranches(ROUTES_REGISTRY);
+const BRANCHES_WITH_RETIRED_FORM = new Set(['supplies/input-campaigns/:id', 'crop-seasons/:id']);
 async function resolveRouteTree(
   routeList: Routes,
   parentSegments: string[] = [],
@@ -92,6 +246,8 @@ async function resolveRouteTree(
   const technicalRoutes: TechnicalRoute[] = [];
 
   for (const r of routeList) {
+    const segs = r.path ? [...parentSegments, r.path] : parentSegments;
+    const fullPath = segs.join('/');
     if (r.path === '**') {
       if (
         r.children ||
@@ -106,6 +262,33 @@ async function resolveRouteTree(
         throw new Error('Wildcard route carries unauthorized metadata, children, or handlers');
       }
       technicalRoutes.push({ type: 'wildcard', path: r.path, route: r });
+      continue;
+    }
+
+    if (r.children && r.path && !r.component && !r.loadComponent) {
+      const item = EXPECTED_BRANCHES.get(fullPath);
+      if (!item || Object.keys(r).some((key) => !['path', 'children', 'canMatch'].includes(key))) {
+        throw new Error('Unauthorized route with children: ' + fullPath);
+      }
+      if (!item.title && fullPath !== 'auth') {
+        if (r.canMatch?.length !== 1 || r.canMatch[0] !== requiresChildSegment) {
+          throw new Error('Missing child segment guard: ' + fullPath);
+        }
+      } else if (BRANCHES_WITH_RETIRED_FORM.has(fullPath)) {
+        if (r.canMatch?.length !== 1) throw new Error('Missing retired form guard: ' + fullPath);
+      } else if (r.canMatch !== undefined) {
+        throw new Error('Unauthorized branch guard: ' + fullPath);
+      }
+      technicalRoutes.push({ type: 'registry-branch', path: fullPath, route: r });
+      const sub = await resolveRouteTree(
+        r.children,
+        segs,
+        seenRedirectPaths,
+        structuralDepth + 1,
+        sharedState,
+      );
+      leaves.push(...sub.leaves);
+      technicalRoutes.push(...sub.technicalRoutes);
       continue;
     }
 
@@ -155,7 +338,6 @@ async function resolveRouteTree(
 
       sharedState.shellCount++;
       technicalRoutes.push({ type: 'shell-layout', path: r.path, route: r });
-      const segs = r.path ? [...parentSegments, r.path] : parentSegments;
       const sub = await resolveRouteTree(
         r.children,
         segs,
@@ -199,7 +381,6 @@ async function resolveRouteTree(
           }
         }
       }
-      const segs = r.path ? [...parentSegments, r.path] : parentSegments;
       const sub = await resolveRouteTree(
         childRoutes,
         segs,
@@ -213,41 +394,34 @@ async function resolveRouteTree(
     }
 
     if (r.redirectTo !== undefined) {
-      if (parentSegments.length > 0) {
+      const isAuthAlias =
+        (fullPath === 'login' && structuralDepth === 1 && routeList === AUTH_ROUTES) ||
+        (fullPath === 'auth' && structuralDepth === 2 && routeList === AUTH_ROUTES[0].children);
+      const isSidebarAlias = structuralDepth === 1 && routeList === LEGACY_SIDEBAR_ROUTES;
+      const isCatalogAlias =
+        structuralDepth === 3 &&
+        fullPath.startsWith('catalogs/') &&
+        routeList === APP_SIDEBAR_ROUTES.find(({ path }) => path === 'catalogs')?.children;
+
+      if (
+        (parentSegments.length > 0 || structuralDepth > 0) &&
+        !isAuthAlias &&
+        !isSidebarAlias &&
+        !isCatalogAlias
+      ) {
+        throw new Error('Unauthorized nested redirect route: path=' + JSON.stringify(fullPath));
+      }
+      if (r.path === undefined || !ALLOWED_REDIRECT_PATHS.has(fullPath)) {
         throw new Error(
-          `Unauthorized nested redirect route: path='${r.path}' must only be declared at top-level, found parentSegments='${parentSegments.join('/')}'`,
+          "Unauthorized redirect route: path='" +
+            fullPath +
+            "' is not in ALLOWED_REDIRECT_PATHS whitelist",
         );
       }
-      const isRootAuthAlias =
-        structuralDepth === 1 &&
-        routeList === AUTH_ROUTES &&
-        (r === AUTH_ROUTES[0] || r === AUTH_ROUTES[4]);
-
-      const isOrchardRedirect =
-        structuralDepth === 2 &&
-        routeList === ORCHARD_ROUTES &&
-        ((r.path === 'orchard/boundary' &&
-          r.redirectTo === `${ROUTES_REGISTRY.orchardMap.router}?mode=boundary`) ||
-          (r.path === 'orchard/zones' &&
-            r.redirectTo === `${ROUTES_REGISTRY.orchardMap.router}?mode=zones`) ||
-          (r.path === 'orchard/rows' &&
-            r.redirectTo === `${ROUTES_REGISTRY.orchardMap.router}?mode=rows`));
-
-      if (structuralDepth > 0 && !isRootAuthAlias && !isOrchardRedirect) {
-        throw new Error(
-          `Unauthorized nested redirect route: path='${r.path}' must only be declared at top-level, found structuralDepth=${structuralDepth}`,
-        );
+      if (seenRedirectPaths.has(fullPath)) {
+        throw new Error("Duplicate redirect route: path='" + fullPath + "' appears more than once");
       }
-      if (r.path === undefined || !ALLOWED_REDIRECT_PATHS.has(r.path)) {
-        throw new Error(
-          `Unauthorized redirect route: path='${r.path}' is not in ALLOWED_REDIRECT_PATHS whitelist`,
-        );
-      }
-      if (seenRedirectPaths.has(r.path)) {
-        throw new Error(`Duplicate redirect route: path='${r.path}' appears more than once`);
-      }
-      seenRedirectPaths.add(r.path);
-
+      seenRedirectPaths.add(fullPath);
       if (r.pathMatch !== 'full') {
         throw new Error(`Redirect route '${r.path}' must specify pathMatch: 'full'`);
       }
@@ -262,25 +436,18 @@ async function resolveRouteTree(
       }
       technicalRoutes.push({
         type: 'redirect',
-        path: r.path,
-        canonicalUrl: r.path ? '/' + r.path : '/',
+        path: fullPath,
+        canonicalUrl: '/' + fullPath,
         route: r,
       });
       continue;
-    }
-
-    if (r.children) {
-      throw new Error(
-        `Unauthorized route with children: only AppLayout shell is allowed to have children, found path='${r.path}'`,
-      );
     }
 
     if (r.loadComponent) {
       if (r.children || r.loadChildren || r.component || r.redirectTo) {
         throw new Error('Leaf route carries unauthorized children, component, or redirectTo');
       }
-      const fullSegments = r.path ? [...parentSegments, r.path] : parentSegments;
-      const canonicalUrl = '/' + fullSegments.filter(Boolean).join('/');
+      const canonicalUrl = '/' + fullPath;
       leaves.push({
         path: r.path,
         canonicalUrl,
@@ -456,9 +623,360 @@ describe('AppRoutes', () => {
     }
   });
 
-  it('should recursively resolve route tree and wire every item in ROUTES_REGISTRY exactly once with matching metadata, canonical URL, and identity', async () => {
-    const registryItems: RouterItemModel[] = Object.values(ROUTES_REGISTRY);
+  it('has no retired form key, leaf, redirect or alias and protects every modal host', async () => {
     const { leaves, technicalRoutes } = await resolveRouteTree(routes);
+    const configuredUrls = [
+      ...leaves.map((leaf) => leaf.canonicalUrl),
+      ...technicalRoutes
+        .filter(({ type }) => type === 'redirect')
+        .map((route) => route.canonicalUrl),
+    ];
+    for (const { path, key, host } of RETIRED_FORM_ROUTES) {
+      expect(ROUTE_LINKS).not.toHaveProperty(key);
+      expect(configuredUrls).not.toContain(path);
+      const hostRoute = leaves.find((leaf) => leaf.data?.['routeItem'] === ROUTE_LINKS[host]);
+      expect(hostRoute?.route.canDeactivate).toContain(dirtyNavigationGuard);
+    }
+    const inspectionDetail = leaves.find(
+      (leaf) => leaf.data?.['routeItem'] === ROUTE_LINKS.orchardInspectionDetail,
+    );
+    expect(inspectionDetail?.route.canDeactivate).toContain(dirtyNavigationGuard);
+    expect(
+      leaves
+        .filter(
+          (leaf) =>
+            leaf.route.canMatch?.length ||
+            technicalRoutes.some(
+              (tech) =>
+                tech.type === 'registry-branch' &&
+                '/' + tech.path === leaf.canonicalUrl &&
+                tech.route.canMatch?.length,
+            ),
+        )
+        .map((leaf) => leaf.canonicalUrl)
+        .sort(),
+    ).toEqual(
+      [
+        ...RETIRED_FORM_ROUTES.map(({ detail }) => ROUTE_LINKS[detail].router),
+        ROUTE_LINKS.cooperativeVarietyLifecycleDetail.router,
+      ].sort(),
+    );
+  });
+
+  it.each(RETIRED_FORM_ROUTES)(
+    'sends retired form $path to /404 for both roles and anonymous, including deep links',
+    async ({ path: retiredPath, role }) => {
+      const harness = await RouterTestingHarness.create();
+      const router = TestBed.inject(Router);
+      const otherRole = role === 'OrchardOwner' ? 'CooperativeRepresentative' : 'OrchardOwner';
+      for (const currentRole of [null, role, otherRole]) {
+        authServiceMock.sessionState.set(currentRole ? 'authenticated' : 'anonymous');
+        authServiceMock.role.set(currentRole);
+        for (const url of [retiredPath, retiredPath + '?page=2#draft']) {
+          expect(await harness.navigateByUrl(url, NotFound)).toBeInstanceOf(NotFound);
+          expect(router.url).toBe('/404');
+          await harness.fixture.whenStable();
+          httpTesting.expectNone((request) => request.url.includes('/api/'));
+        }
+      }
+    },
+  );
+
+  it.each(RETIRED_FORM_ROUTES)(
+    'retains authentication and role checks for $path sibling routes',
+    async ({ host, detail }) => {
+      const harness = await RouterTestingHarness.create();
+      const router = TestBed.inject(Router);
+      const urls = [
+        ROUTE_LINKS[host].router,
+        ROUTE_LINKS[detail].router.replace(':id', '11111111-1111-4111-8111-111111111111'),
+      ];
+      for (const url of urls) {
+        authServiceMock.sessionState.set('anonymous');
+        authServiceMock.role.set(null);
+        expect(await harness.navigateByUrl(url, Login)).toBeInstanceOf(Login);
+        expect(router.parseUrl(router.url).queryParamMap.get('returnUrl')).toBe(url);
+        authServiceMock.sessionState.set('authenticated');
+        authServiceMock.role.set('Admin');
+        expect(await harness.navigateByUrl(url, Forbidden)).toBeInstanceOf(Forbidden);
+        expect(router.url).toBe('/403');
+        httpTesting.expectNone((request) => request.url.includes('/api/'));
+      }
+    },
+  );
+
+  it.each([
+    [ROUTE_LINKS.orchardDetail.router, 'app-orchard-detail', '/api/member-orchards'],
+    [ROUTE_LINKS.orchardOwnerDetail.router, 'app-owner-detail', '/api/orchard-owners'],
+    [ROUTE_LINKS.inputCampaignDetail.router, 'app-campaign-detail', '/api/input-campaigns'],
+    [ROUTE_LINKS.outputContractDetail.router, 'app-contract-detail', '/api/output-contracts'],
+  ])(
+    'requests the selected record at %s for the cooperative role',
+    async (pattern, detailSelector, endpoint) => {
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.role.set('CooperativeRepresentative');
+      const detailId = '11111111-1111-4111-8111-111111111111';
+      const url = pattern.replace(':id', detailId);
+      const harness = await RouterTestingHarness.create();
+
+      await harness.navigateByUrl(url, AppLayout);
+      expect(TestBed.inject(Router).url).toBe(url);
+      expect(harness.routeNativeElement?.querySelector(detailSelector)).toBeTruthy();
+      const apiUrl = endpoint + '/' + detailId;
+      const detailRequests = httpTesting.match(
+        (request) => request.url === apiUrl || request.url === apiUrl + '/fulfillment/summary',
+      );
+      expect(detailRequests.map(({ request }) => request.url).sort()).toEqual(
+        pattern === ROUTE_LINKS.outputContractDetail.router
+          ? [apiUrl, apiUrl + '/fulfillment/summary']
+          : [apiUrl],
+      );
+      for (const request of detailRequests) {
+        expect(request.request.method).toBe('GET');
+        request.flush({}, { status: 404, statusText: 'Not Found' });
+      }
+      if (pattern === ROUTE_LINKS.outputContractDetail.router) {
+        const emptyLookupPage = {
+          items: [],
+          metadata: {
+            pageNumber: 1,
+            pageSize: 100,
+            totalCount: 0,
+            totalPages: 0,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          },
+        } satisfies PaginatedListOfUnitResponse;
+        for (const lookup of ['units', 'fruit-types', 'varieties', 'member-orchards']) {
+          const request = httpTesting.expectOne('/api/' + lookup + '?PageNumber=1&PageSize=100');
+          expect(request.request.method).toBe('GET');
+          request.flush(emptyLookupPage);
+        }
+      }
+      await harness.fixture.whenStable();
+    },
+  );
+
+  it.each([
+    ['OrchardOwner', '/catalogs/crops', {}, null],
+    ['CooperativeRepresentative', '/catalogs/crops', {}, null],
+    ['OrchardOwner', '/catalogs/fruit-types', {}, null],
+    ['CooperativeRepresentative', '/catalogs/fruit-types', {}, null],
+    ['OrchardOwner', '/catalogs/varieties', {}, null],
+    ['CooperativeRepresentative', '/catalogs/varieties', {}, null],
+    [
+      'CooperativeRepresentative',
+      '/catalogs/fruit-types?SearchTerm=%20Mango%20&Status=Active&PageNumber=2&PageSize=25#types',
+      {
+        SearchTerm: 'Mango',
+        Status: 'Active',
+        FilterScope: 'FruitType',
+        PageNumber: '2',
+        PageSize: '25',
+      },
+      'types',
+    ],
+    [
+      'OrchardOwner',
+      '/catalogs/varieties?SearchTerm=Sweet&Status=Inactive&FruitTypeId=11111111-1111-4111-8111-111111111111&PageNumber=8&PageSize=50&Cursor=ignored#varieties',
+      {
+        SearchTerm: 'Sweet',
+        Status: 'Inactive',
+        FilterScope: 'Variety',
+        FruitTypeId: '11111111-1111-4111-8111-111111111111',
+      },
+      'varieties',
+    ],
+    [
+      'CooperativeRepresentative',
+      '/catalogs/varieties?FruitTypeId=invalid&SearchTerm=one&SearchTerm=two&FilterScope=bad',
+      {},
+      null,
+    ],
+  ])('loads the guarded crop catalog for %s from %s', async (role, source, query, fragment) => {
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set(role);
+    const harness = await RouterTestingHarness.create();
+    const router = TestBed.inject(Router);
+
+    await harness.navigateByUrl(source, AppLayout);
+    const target = router.parseUrl(router.url);
+    expect(router.url.split(/[?#]/)[0]).toBe('/catalogs/crops');
+    expect(target.queryParams).toEqual(query);
+    expect(target.fragment).toBe(fragment);
+    expect(harness.routeNativeElement?.querySelector('app-crops')).toBeTruthy();
+
+    const request = httpTesting.expectOne((entry) => entry.url === '/api/crop-catalog/fruit-types');
+    const pageNumber = Number(target.queryParamMap.get('PageNumber') ?? '1');
+    const pageSize = Number(target.queryParamMap.get('PageSize') ?? '12');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.params.get('PageNumber')).toBe(String(pageNumber));
+    expect(request.request.params.get('PageSize')).toBe(String(pageSize));
+    for (const key of ['SearchTerm', 'Status', 'FilterScope', 'FruitTypeId']) {
+      expect(request.request.params.get(key)).toBe(target.queryParamMap.get(key));
+    }
+    expect(request.request.params.has('Cursor')).toBe(false);
+    request.flush({
+      items: [],
+      metadata: {
+        pageNumber,
+        pageSize,
+        totalCount: 54,
+        totalPages: Math.ceil(54 / pageSize),
+        hasPreviousPage: pageNumber > 1,
+        hasNextPage: true,
+      },
+    } satisfies PaginatedListOfCropCatalogFruitTypeResponse);
+    await harness.fixture.whenStable();
+    httpTesting.expectNone((entry) => entry.url === '/api/crop-catalog/varieties');
+  });
+
+  it('applies the canonical catalog guard to both aliases and preserves 404 on unknown catalog URLs', async () => {
+    const harness = await RouterTestingHarness.create();
+    const router = TestBed.inject(Router);
+    const links = ['/catalogs/crops', '/catalogs/fruit-types', '/catalogs/varieties'];
+    for (const link of links) {
+      authServiceMock.sessionState.set('anonymous');
+      authServiceMock.role.set(null);
+      await harness.navigateByUrl(link + '?Status=Active&unknown=bad#catalog', Login);
+      const returnUrl = router.parseUrl(router.url).queryParamMap.get('returnUrl');
+      expect(returnUrl).toContain('/catalogs/crops?Status=Active');
+      expect(returnUrl).toContain('#catalog');
+      if (link !== links[0]) expect(returnUrl).not.toContain('unknown');
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.role.set('Admin');
+      await harness.navigateByUrl(link, Forbidden);
+      expect(router.url).toBe('/403');
+    }
+    for (const unknown of [
+      '/catalogs',
+      '/catalogs/varieties/unknown',
+      '/catalogs/crops/unknown',
+      '/orchard-management',
+    ]) {
+      await harness.navigateByUrl(unknown, NotFound);
+      expect(router.url).toBe('/404');
+    }
+    httpTesting.expectNone((entry) => entry.url.startsWith('/api/crop-catalog/'));
+  });
+
+  it('preserves IDs, repeated query values and fragments through every sidebar alias', async () => {
+    const harness = await RouterTestingHarness.create();
+    const router = TestBed.inject(Router);
+    const id = '11111111-1111-4111-8111-111111111111';
+    authServiceMock.sessionState.set('anonymous');
+    authServiceMock.role.set(null);
+    for (const [source, target, mode] of SIDEBAR_ALIAS_CASES) {
+      const legacy = '/' + source.replace(/:\w+/, id) + '?filter=first&filter=second#section';
+      await harness.navigateByUrl(legacy, Login);
+      const returnUrl = router.parseUrl(router.url).queryParamMap.get('returnUrl');
+      if (!returnUrl) throw new Error('Missing return URL for ' + legacy);
+      const destination = router.parseUrl(returnUrl);
+      expect(returnUrl.split('?')[0], source).toBe('/' + target.replace(/:\w+/, id));
+      expect(destination.queryParamMap.getAll('filter'), source).toEqual(['first', 'second']);
+      expect(destination.queryParamMap.get('mode'), source).toBe(mode ?? null);
+      expect(destination.fragment, source).toBe('section');
+      httpTesting.expectNone((request) => request.url.includes('/api/'));
+    }
+  });
+
+  it('keeps prefix-only and unsupported URLs out of page routing', async () => {
+    const harness = await RouterTestingHarness.create();
+    const router = TestBed.inject(Router);
+    for (const url of [
+      '/supplies',
+      '/member-management',
+      '/cost-management',
+      '/harvest-supply',
+      '/monitoring',
+      '/vietgap-governance',
+      '/reports',
+      '/orchard',
+      '/vietgap-governance/variety-lifecycles/create',
+      '/vietgap-governance/variety-lifecycles/exceptions',
+      '/input-campaigns/example/unknown',
+    ]) {
+      await harness.navigateByUrl(url, NotFound);
+      expect(router.url, url).toBe('/404');
+    }
+  });
+
+  it.each(['/catalogs/fruit-types', '/catalogs/varieties'])(
+    'waits for bootstrap before denying the anonymous catalog alias %s',
+    async (source) => {
+      const harness = await RouterTestingHarness.create();
+      const router = TestBed.inject(Router);
+      let settleBootstrap: () => void = () => undefined;
+      let markBootstrapCalled: () => void = () => undefined;
+      const bootstrapCalled = new Promise<void>((resolve) => {
+        markBootstrapCalled = resolve;
+      });
+      const pendingBootstrap = new Promise<void>((resolve) => {
+        settleBootstrap = resolve;
+      });
+      authServiceMock.sessionState.set('checking');
+      authServiceMock.bootstrap.mockImplementation(() => {
+        markBootstrapCalled();
+        return pendingBootstrap;
+      });
+      let settled = false;
+      const navigation = router.navigateByUrl(source + '#catalog').then(() => {
+        settled = true;
+      });
+
+      await bootstrapCalled;
+      expect(settled).toBe(false);
+      expect(harness.routeNativeElement?.querySelector('app-crops')).toBeFalsy();
+      httpTesting.expectNone((entry) => entry.url.startsWith('/api/crop-catalog/'));
+
+      authServiceMock.sessionState.set('anonymous');
+      settleBootstrap();
+      await navigation;
+      expect(settled).toBe(true);
+      const target = router.parseUrl(router.url);
+      expect(router.url.split('?')[0]).toBe('/auth/login');
+      expect(target.queryParamMap.get('returnUrl')).toBe('/catalogs/crops#catalog');
+      httpTesting.expectNone((entry) => entry.url.startsWith('/api/crop-catalog/'));
+    },
+  );
+
+  it.each(['catalogs/fruit-types', 'catalogs/varieties'])(
+    'rejects nested, prefixed, duplicate and metadata-bearing copies of %s',
+    async (path) => {
+      const nestedAlias = CATALOGS_ROUTES.find((route) => path === 'catalogs/' + route.path);
+      if (!nestedAlias) throw new Error('Missing catalog alias: ' + path);
+      const alias = { ...nestedAlias, path };
+      expect(Object.keys(alias).sort()).toEqual(['path', 'pathMatch', 'redirectTo']);
+      expect(alias.pathMatch).toBe('full');
+      expect(alias.redirectTo).toBeTypeOf('function');
+
+      await expect(resolveRouteTree([{ ...alias }], [], new Set(), 1)).rejects.toThrow(
+        /Unauthorized nested redirect route/,
+      );
+      await expect(resolveRouteTree([{ ...alias }], ['prefix'])).rejects.toThrow(
+        /Unauthorized nested redirect route/,
+      );
+      await expect(resolveRouteTree([{ ...alias }, { ...alias }])).rejects.toThrow(
+        /Duplicate redirect route/,
+      );
+      await expect(resolveRouteTree([{ ...alias, pathMatch: 'prefix' }])).rejects.toThrow(
+        /must specify pathMatch: 'full'/,
+      );
+      await expect(resolveRouteTree([{ ...alias, canMatch: [() => true] }])).rejects.toThrow(
+        /carries unauthorized properties or executable metadata: canMatch/,
+      );
+    },
+  );
+
+  it('should recursively resolve route tree and wire every registry page exactly once with matching metadata, canonical URL, and identity', async () => {
+    const registryItems: RouterItemModel[] = Object.values(ROUTE_LINKS);
+    const { leaves, technicalRoutes } = await resolveRouteTree(routes);
+    expect(
+      technicalRoutes
+        .filter(({ type }) => type === 'registry-branch')
+        .map(({ path }) => path)
+        .sort(),
+    ).toEqual([...EXPECTED_BRANCHES.keys()].sort());
 
     // 1. Coverage 1-1: Exact count of leaves must match registry
     expect(leaves).toHaveLength(registryItems.length);
@@ -471,12 +989,12 @@ describe('AppRoutes', () => {
       const leaf = matchedLeaves[0];
       // Canonical URL matched
       expect(leaf.canonicalUrl).toBe(item.router);
-      if (item === ROUTES_REGISTRY.home) {
-        expect(leaf.canonicalUrl).toBe('/home');
+      if (item === ROUTE_LINKS.overview) {
+        expect(leaf.canonicalUrl).toBe('/overview');
       }
-      if (item === ROUTES_REGISTRY.inputProducts) {
+      if (item === ROUTE_LINKS.inputProducts || item === ROUTE_LINKS.ownerInputProducts) {
         const { InputProductList } =
-          await import('@features/input-products/list/input-product-list');
+          await import('@features/catalogs/input-products/input-product-list');
         const load = leaf.route.loadComponent;
         if (!load) throw new Error('Missing shared product catalog loader');
         expect(await TestBed.runInInjectionContext(() => load())).toBe(InputProductList);
@@ -485,10 +1003,21 @@ describe('AppRoutes', () => {
       expect(leaf.data?.['routeItem']).toBe(item);
       // Title concordance
       expect(leaf.title).toBe(item.title);
+      const hasChild = item.child !== undefined;
+      expect(leaf.path).toBe(hasChild ? '' : item.path);
+      if (hasChild) expect(leaf.route.pathMatch).toBe('full');
 
       // Guard concordance
       if (item.protected) {
-        expect(leaf.canActivate).toContain(authGuard);
+        const isOverviewAlias =
+          item === ROUTE_LINKS.monitoringOwner || item === ROUTE_LINKS.monitoringCooperative;
+        if (isOverviewAlias) {
+          expect(leaf.canActivate).toEqual([guardOverviewAlias]);
+          expect(leaf.route.pathMatch).toBe('full');
+          expect(item.displayInNav).toBe(false);
+        } else {
+          expect(leaf.canActivate).toContain(authGuard);
+        }
         if (item.role !== undefined) {
           expect(leaf.data?.['roles']).toEqual(item.role);
         }
@@ -539,7 +1068,7 @@ describe('AppRoutes', () => {
         expect(tech.route.loadChildren).toBeDefined();
       } else if (tech.type === 'wildcard') {
         expect(tech.route.path).toBe('**');
-        expect(tech.route.redirectTo).toBe(ROUTES_REGISTRY.notFound.router);
+        expect(tech.route.redirectTo).toBe(ROUTE_LINKS.notFound.router);
       } else if (tech.type === 'redirect') {
         expect(tech.canonicalUrl).toBe(tech.path ? '/' + tech.path : '/');
         expect(tech.route.pathMatch).toBe('full');
@@ -548,6 +1077,12 @@ describe('AppRoutes', () => {
         expect(
           typeof tech.route.redirectTo === 'string' || typeof tech.route.redirectTo === 'function',
         ).toBe(true);
+        if (tech.path === '' || tech.path === 'home') {
+          expect(tech.route.redirectTo).toBe(redirectToOverview);
+        }
+        if (tech.path?.startsWith('catalogs/')) {
+          expect(tech.route.redirectTo).toBeTypeOf('function');
+        }
       }
     }
   });
@@ -793,7 +1328,7 @@ describe('AppRoutes', () => {
       },
     ];
     await expect(resolveRouteTree(nestedRedirectRoute, ['nested'])).rejects.toThrow(
-      /Unauthorized nested redirect route: path='login' must only be declared at top-level/,
+      /Unauthorized nested redirect route: path="nested\/login"/,
     );
 
     // 7b. Redirect route at nested empty-path location (structuralDepth > 0)
@@ -829,7 +1364,7 @@ describe('AppRoutes', () => {
       },
     ];
     await expect(resolveRouteTree(arbitraryDelegateWithClonedAlias)).rejects.toThrow(
-      /Unauthorized nested redirect route: path='auth' must only be declared at top-level, found structuralDepth=1/,
+      /Unauthorized nested redirect route: path="auth"/,
     );
 
     // 7d. Nested AUTH_ROUTES delegate under non-root empty delegate rejected (structuralDepth > 1)
@@ -846,7 +1381,7 @@ describe('AppRoutes', () => {
       },
     ];
     await expect(resolveRouteTree(nestedAuthDelegateRoute)).rejects.toThrow(
-      /Unauthorized nested redirect route: path='auth' must only be declared at top-level, found structuralDepth=2/,
+      /Unauthorized nested redirect route: path="auth"/,
     );
 
     // 7e. URL-prefixed AUTH_ROUTES delegate rejected (parentSegments not empty)
@@ -857,7 +1392,7 @@ describe('AppRoutes', () => {
       },
     ];
     await expect(resolveRouteTree(urlPrefixedAuthDelegateRoute)).rejects.toThrow(
-      /Unauthorized nested redirect route: path='auth' must only be declared at top-level, found parentSegments='auth-prefix'/,
+      /Unauthorized route with children: auth-prefix\/auth/,
     );
 
     // 8. Redirect route carrying providers or executable metadata
@@ -904,7 +1439,7 @@ describe('AppRoutes', () => {
     );
   });
 
-  it('should redirect root URL / to /auth/login and render Login component', async () => {
+  it('should send an anonymous visitor at the root to Login with the overview as returnUrl', async () => {
     const harness = await RouterTestingHarness.create();
     const component = await harness.navigateByUrl('/', Login);
 
@@ -915,12 +1450,14 @@ describe('AppRoutes', () => {
 
     expect(component).toBeInstanceOf(Login);
     const router = TestBed.inject(Router);
-    expect(router.url).toBe('/auth/login');
+    expect(router.url).toBe('/auth/login?returnUrl=%2Foverview');
   });
 
-  it('should navigate to Landing via loadChildren on /home inside AppLayout', async () => {
+  it.each(['/', '/home'])('opens the overview from %s inside AppLayout', async (entry) => {
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('Admin');
     const harness = await RouterTestingHarness.create();
-    const component = await harness.navigateByUrl('/home');
+    const component = await harness.navigateByUrl(`${entry}?ref=summary&ref=cards#top`);
 
     const reqs = httpTesting.match('/i18n/vi.json');
     for (const r of reqs) {
@@ -928,10 +1465,46 @@ describe('AppRoutes', () => {
     }
 
     expect(component).toBeInstanceOf(AppLayout);
-    const landingEl = harness.routeNativeElement?.querySelector('app-landing');
-    expect(landingEl).toBeTruthy();
+    expect(harness.routeNativeElement?.querySelector('app-overview')).toBeTruthy();
+    expect(harness.routeNativeElement?.querySelector('app-owner-dashboard')).toBeNull();
+    expect(harness.routeNativeElement?.querySelector('app-cooperative-dashboard')).toBeNull();
+    httpTesting.expectNone((request) => request.url.includes('/api/dashboards/'));
     const router = TestBed.inject(Router);
-    expect(router.url).toBe('/home');
+    expect(router.url).toBe('/overview?ref=summary&ref=cards#top');
+  });
+
+  it('preserves the landing alias query and fragment through the anonymous login redirect', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/home?ref=first&ref=second#top', Login);
+    const router = TestBed.inject(Router);
+    expect(router.parseUrl(router.url).queryParams['returnUrl']).toBe(
+      '/overview?ref=first&ref=second#top',
+    );
+    httpTesting.expectNone((request) => request.url.includes('/api/dashboards/'));
+  });
+
+  it('keeps the canonical overview in router history after opening a legacy URL', async () => {
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('Admin');
+    const harness = await RouterTestingHarness.create();
+    const router = TestBed.inject(Router);
+    const location = TestBed.inject(Location);
+    router.setUpLocationChangeListener();
+
+    const canonical = '/overview?ref=previous#section';
+    await harness.navigateByUrl('/home?ref=previous#section', AppLayout);
+    expect(router.url).toBe(canonical);
+    await harness.navigateByUrl('/404', NotFound);
+
+    const navigationEnd = router.events.pipe(filter((event) => event instanceof NavigationEnd));
+    const back = firstValueFrom(navigationEnd);
+    location.back();
+    expect((await back).urlAfterRedirects).toBe(canonical);
+    expect(location.path(true)).toBe(canonical);
+
+    const forward = firstValueFrom(navigationEnd);
+    location.forward();
+    expect((await forward).urlAfterRedirects).toBe('/404');
   });
 
   it('should fall through to NotFound when navigating to /demo', async () => {
@@ -947,6 +1520,15 @@ describe('AppRoutes', () => {
     const router = TestBed.inject(Router);
     expect(router.url).toBe('/404');
   });
+
+  it.each(['/home/extra', '/monitoring/owner/extra', '/monitoring/cooperative/extra'])(
+    'leaves an invalid legacy subpath at 404 (%s)',
+    async (entry) => {
+      const harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl(entry, NotFound);
+      expect(TestBed.inject(Router).url).toBe('/404');
+    },
+  );
 
   it('should lazy load Login component when navigating to /auth/login', async () => {
     const harness = await RouterTestingHarness.create();
@@ -1093,7 +1675,65 @@ describe('AppRoutes', () => {
     const link: HTMLAnchorElement | null =
       harness.routeNativeElement?.querySelector('a#back-home-button') ?? null;
     expect(link).toBeTruthy();
-    expect(link?.getAttribute('href')).toBe(ROUTES_REGISTRY.home.router);
+    expect(link?.getAttribute('href')).toBe(ROUTE_LINKS.overview.router);
+  });
+
+  it.each([
+    ['/orchard/map?mode=zones#map', '/orchard-management/orchard-map?mode=zones#map'],
+    [
+      '/orchard/plants/register?zoneId=11111111-1111-4111-8111-111111111111#pick',
+      '/orchard-management/plants/register?zoneId=11111111-1111-4111-8111-111111111111#pick',
+    ],
+    [
+      '/orchard/plants/positions/11111111-1111-4111-8111-111111111111#history',
+      '/orchard-management/plants/positions/11111111-1111-4111-8111-111111111111#history',
+    ],
+    [
+      '/orchard/plants/11111111-1111-4111-8111-111111111111?tab=history#plant',
+      '/orchard-management/plants/11111111-1111-4111-8111-111111111111?tab=history#plant',
+    ],
+    [
+      '/orchard/inspections/11111111-1111-4111-8111-111111111111?view=photos&view=notes#record',
+      '/orchard-management/inspections/11111111-1111-4111-8111-111111111111?view=photos&view=notes#record',
+    ],
+    ['/orchard/findings?PageNumber=2#results', '/orchard-management/findings?PageNumber=2#results'],
+  ])(
+    'preserves parameters in legacy orchard link %s under the canonical guard',
+    async (legacyUrl, target) => {
+      const harness = await RouterTestingHarness.create();
+      const router = TestBed.inject(Router);
+      authServiceMock.sessionState.set('anonymous');
+      authServiceMock.role.set(null);
+      await harness.navigateByUrl(legacyUrl, Login);
+      expect(router.parseUrl(router.url).queryParamMap.get('returnUrl')).toBe(target);
+      authServiceMock.sessionState.set('authenticated');
+      authServiceMock.role.set('CooperativeRepresentative');
+      await harness.navigateByUrl(legacyUrl, Forbidden);
+      expect(router.url).toBe('/403');
+      httpTesting.expectNone((entry) => entry.url.startsWith('/api/'));
+    },
+  );
+
+  it('retains the guarded variety deep link and lazy-loads its own page', async () => {
+    const target =
+      '/catalogs/crops/11111111-1111-4111-8111-111111111111/varieties?PageNumber=2#catalog';
+    const harness = await RouterTestingHarness.create();
+    const router = TestBed.inject(Router);
+    authServiceMock.sessionState.set('anonymous');
+    authServiceMock.role.set(null);
+    await harness.navigateByUrl(target, Login);
+    expect(router.parseUrl(router.url).queryParamMap.get('returnUrl')).toBe(target);
+    authServiceMock.sessionState.set('authenticated');
+    authServiceMock.role.set('Admin');
+    await harness.navigateByUrl(target, Forbidden);
+    expect(router.url).toBe('/403');
+    httpTesting.expectNone((entry) => entry.url.startsWith('/api/crop-catalog/'));
+    const { leaves } = await resolveRouteTree(routes);
+    const leaf = leaves.find((entry) => entry.data?.['routeItem'] === ROUTE_LINKS.cropVarieties);
+    const loader = leaf?.route.loadComponent;
+    if (!loader) throw new Error('Missing variety page loader');
+    const { CropVarieties } = await import('@features/catalogs/crops/varieties/crop-varieties');
+    expect(await TestBed.runInInjectionContext(() => loader())).toBe(CropVarieties);
   });
 
   it('should redirect anonymous user navigating to orchard boundary to /auth/login with canonical returnUrl', async () => {
@@ -1110,7 +1750,9 @@ describe('AppRoutes', () => {
 
     expect(component).toBeInstanceOf(Login);
     const router = TestBed.inject(Router);
-    expect(router.url).toBe('/auth/login?returnUrl=%2Forchard%2Fmap%3Fmode%3Dboundary');
+    expect(router.url).toBe(
+      '/auth/login?returnUrl=%2Forchard-management%2Forchard-map%3Fmode%3Dboundary',
+    );
   });
 
   it('should redirect unauthorized role navigating to orchard boundary to /403', async () => {
@@ -1130,7 +1772,7 @@ describe('AppRoutes', () => {
     expect(router.url).toBe('/403');
   });
 
-  it('should permit OrchardOwner navigating to legacy orchard boundary redirecting to /orchard/map?mode=boundary', async () => {
+  it('should permit OrchardOwner navigating to legacy orchard boundary redirecting to /orchard-management/orchard-map?mode=boundary', async () => {
     authServiceMock.sessionState.set('authenticated');
     authServiceMock.role.set('OrchardOwner');
 
@@ -1160,10 +1802,10 @@ describe('AppRoutes', () => {
     expect(component).toBeInstanceOf(AppLayout);
     expect(OrchardMapWorkspaceComponent).toBeDefined();
     const router = TestBed.inject(Router);
-    expect(router.url).toBe('/orchard/map?mode=boundary');
+    expect(router.url).toBe('/orchard-management/orchard-map?mode=boundary');
   });
 
-  it('should permit OrchardOwner navigating to legacy orchard zones redirecting to /orchard/map?mode=zones', async () => {
+  it('should permit OrchardOwner navigating to legacy orchard zones redirecting to /orchard-management/orchard-map?mode=zones', async () => {
     authServiceMock.sessionState.set('authenticated');
     authServiceMock.role.set('OrchardOwner');
 
@@ -1192,10 +1834,10 @@ describe('AppRoutes', () => {
 
     expect(component).toBeInstanceOf(AppLayout);
     const router = TestBed.inject(Router);
-    expect(router.url).toBe('/orchard/map?mode=zones');
+    expect(router.url).toBe('/orchard-management/orchard-map?mode=zones');
   });
 
-  it('should permit OrchardOwner navigating to legacy orchard rows redirecting to /orchard/map?mode=rows', async () => {
+  it('should permit OrchardOwner navigating to legacy orchard rows redirecting to /orchard-management/orchard-map?mode=rows', async () => {
     authServiceMock.sessionState.set('authenticated');
     authServiceMock.role.set('OrchardOwner');
 
@@ -1224,15 +1866,15 @@ describe('AppRoutes', () => {
 
     expect(component).toBeInstanceOf(AppLayout);
     const router = TestBed.inject(Router);
-    expect(router.url).toBe('/orchard/map?mode=rows');
+    expect(router.url).toBe('/orchard-management/orchard-map?mode=rows');
   });
 
-  it('should permit OrchardOwner navigating directly to canonical /orchard/map with default mode=boundary', async () => {
+  it('should permit OrchardOwner navigating directly to canonical /orchard-management/orchard-map with default mode=boundary', async () => {
     authServiceMock.sessionState.set('authenticated');
     authServiceMock.role.set('OrchardOwner');
 
     const harness = await RouterTestingHarness.create();
-    const component = await harness.navigateByUrl('/orchard/map');
+    const component = await harness.navigateByUrl('/orchard-management/orchard-map');
 
     const reqs = httpTesting.match('/i18n/vi.json');
     for (const r of reqs) {
@@ -1256,7 +1898,7 @@ describe('AppRoutes', () => {
 
     expect(component).toBeInstanceOf(AppLayout);
     const router = TestBed.inject(Router);
-    expect(router.url).toBe('/orchard/map?mode=boundary');
+    expect(router.url).toBe('/orchard-management/orchard-map?mode=boundary');
   });
 
   it('should redirect anonymous user navigating to /variety-lifecycles/create to /auth/login and Admin to /403', async () => {
@@ -1269,11 +1911,13 @@ describe('AppRoutes', () => {
       r.flush(mockTranslations);
     }
     expect(loginCmp).toBeInstanceOf(Login);
-    expect(TestBed.inject(Router).url).toBe('/auth/login?returnUrl=%2Fvariety-lifecycles%2Fcreate');
+    expect(TestBed.inject(Router).url).toBe(
+      '/auth/login?returnUrl=%2Fvietgap-governance%2Fvariety-lifecycles',
+    );
 
     authServiceMock.sessionState.set('authenticated');
     authServiceMock.role.set('Admin');
-    const forbiddenCmp = await harness.navigateByUrl('/orchard/variety-lifecycles', Forbidden);
+    const forbiddenCmp = await harness.navigateByUrl('/variety-lifecycles/create', Forbidden);
     for (const r of httpTesting.match('/i18n/vi.json')) {
       r.flush(mockTranslations);
     }
@@ -1287,7 +1931,7 @@ describe('AppRoutes', () => {
     authServiceMock.role.set('OrchardOwner');
 
     const harness = await RouterTestingHarness.create();
-    const layoutComp = await harness.navigateByUrl('/orchard/variety-lifecycles');
+    const layoutComp = await harness.navigateByUrl('/catalogs/variety-lifecycles');
 
     for (const r of httpTesting.match('/i18n/vi.json')) {
       r.flush(mockTranslations);
@@ -1339,12 +1983,12 @@ describe('AppRoutes', () => {
     }
 
     expect(layoutComp).toBeInstanceOf(AppLayout);
-    expect(TestBed.inject(Router).url).toBe('/orchard/variety-lifecycles');
+    expect(TestBed.inject(Router).url).toBe('/catalogs/variety-lifecycles');
 
     await harness.navigateByUrl('/variety-lifecycles/create', Forbidden);
     expect(TestBed.inject(Router).url).toBe('/403');
 
-    await harness.navigateByUrl(`/orchard/variety-lifecycles/${detailId}`);
+    await harness.navigateByUrl(`/catalogs/variety-lifecycles/${detailId}`);
     await harness.fixture.whenStable();
     const detailRequests = httpTesting.match(
       (req) => req.url === `/api/variety-lifecycles/${detailId}`,
@@ -1376,7 +2020,7 @@ describe('AppRoutes', () => {
       ]);
     }
     await harness.fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe(`/orchard/variety-lifecycles/${detailId}`);
+    expect(TestBed.inject(Router).url).toBe(`/catalogs/variety-lifecycles/${detailId}`);
   }, 30_000);
 
   it('should permit OrchardOwner navigating to monitoring owner inside AppLayout', async () => {
@@ -1391,48 +2035,85 @@ describe('AppRoutes', () => {
       r.flush(mockTranslations);
     }
 
-    const dashReqs = httpTesting.match((r) => r.url.includes('/api/dashboards/'));
-    for (const r of dashReqs) {
-      r.flush({});
-    }
+    const emptySection = { items: [], totalCount: 0 };
+    const dashboard: OrchardOperationalDashboardResponse = {
+      orchardId: '11111111-1111-4111-8111-111111111111',
+      orchardName: 'Test orchard',
+      asOfDate: '2026-12-14',
+      activeStages: [],
+      currentSeasons: emptySection,
+      dueCare: emptySection,
+      inventoryShortages: emptySection,
+      overdueCare: emptySection,
+      overdueWork: emptySection,
+      pendingVerification: emptySection,
+      todayWork: emptySection,
+      unresolvedFindings: emptySection,
+      upcomingWork: emptySection,
+      financialKpis: {
+        estimatedMargin: null,
+        estimatedOperationalCost: null,
+        hasUnknownCost: false,
+        hasUnrecordedLaborCost: false,
+        orchardToolPurchaseSpending: null,
+        totalDirectExpenses: 0,
+        totalRecordedLaborCost: 0,
+        totalRecordedRevenue: 0,
+        totalVerifiedConsumableCost: 0,
+        unrecordedLaborTasksCount: 0,
+      },
+    };
+    httpTesting
+      .expectOne((r) => r.url.endsWith('/api/dashboards/orchard-operational'))
+      .flush(dashboard);
+    httpTesting.expectNone((r) => r.url.startsWith('/api/dashboards/cooperative-coordination'));
 
     expect(component).toBeInstanceOf(AppLayout);
     const router = TestBed.inject(Router);
-    expect(router.url).toBe('/monitoring/owner');
+    expect(router.url).toBe('/overview');
+    expect(harness.routeNativeElement?.querySelector('app-owner-dashboard')).toBeTruthy();
+    expect(harness.routeNativeElement?.querySelector('app-cooperative-dashboard')).toBeNull();
   }, 30_000);
 
-  it('should redirect anonymous user navigating to /orchard/crop-seasons/create to /auth/login and Admin to /403', async () => {
-    authServiceMock.sessionState.set('anonymous');
-    authServiceMock.role.set(null);
-
-    const harness = await RouterTestingHarness.create();
-    const loginCmp = await harness.navigateByUrl('/orchard/crop-seasons/create', Login);
-    for (const r of httpTesting.match('/i18n/vi.json')) {
-      r.flush(mockTranslations);
-    }
-    expect(loginCmp).toBeInstanceOf(Login);
-    expect(TestBed.inject(Router).url).toBe(
-      '/auth/login?returnUrl=%2Forchard%2Fcrop-seasons%2Fcreate',
-    );
-
+  it('requests only cooperative dashboard data when the representative opens the overview', async () => {
     authServiceMock.sessionState.set('authenticated');
-    authServiceMock.role.set('Admin');
-    const forbiddenCmp = await harness.navigateByUrl('/orchard/crop-seasons', Forbidden);
-    for (const r of httpTesting.match('/i18n/vi.json')) {
-      r.flush(mockTranslations);
-    }
-    expect(forbiddenCmp).toBeInstanceOf(Forbidden);
-    expect(TestBed.inject(Router).url).toBe('/403');
-  });
+    authServiceMock.role.set('CooperativeRepresentative');
+    const harness = await RouterTestingHarness.create();
+    const component = await harness.navigateByUrl('/overview', AppLayout);
+    const emptySection = { items: [], totalCount: 0 };
+    const dashboard: CooperativeCoordinationDashboardResponse = {
+      asOfDate: '2026-12-14',
+      activeCampaigns: emptySection,
+      openSupplementaryRequests: emptySection,
+      outputContracts: emptySection,
+      publishedSummaries: emptySection,
+      unpublishedOrchards: emptySection,
+      inputDemandSummary: {
+        itemDemands: [],
+        totalCampaignsCount: 0,
+        totalItemsCount: 0,
+        totalParticipatingOrchardsCount: 0,
+      },
+    };
+    httpTesting
+      .expectOne((r) => r.url.endsWith('/api/dashboards/cooperative-coordination'))
+      .flush(dashboard);
+    httpTesting.expectNone((r) => r.url.includes('/api/dashboards/orchard-operational'));
 
-  it('should permit OrchardOwner navigating to /orchard/crop-seasons, /create, and /:id inside AppLayout', async () => {
+    expect(component).toBeInstanceOf(AppLayout);
+    expect(harness.routeNativeElement?.querySelector('app-cooperative-dashboard')).toBeTruthy();
+    expect(harness.routeNativeElement?.querySelector('app-owner-dashboard')).toBeNull();
+    expect(TestBed.inject(Router).url).toBe('/overview');
+  }, 30_000);
+
+  it('should permit OrchardOwner navigating to /crop-seasons and /:id inside AppLayout', async () => {
     const orchardId = '11111111-1111-4111-8111-111111111111';
     const detailId = '88888888-8888-4888-8888-888888888888';
     authServiceMock.sessionState.set('authenticated');
     authServiceMock.role.set('OrchardOwner');
 
     const harness = await RouterTestingHarness.create();
-    const layoutComp = await harness.navigateByUrl('/orchard/crop-seasons');
+    const layoutComp = await harness.navigateByUrl('/crop-seasons');
 
     for (const r of httpTesting.match('/i18n/vi.json')) {
       r.flush(mockTranslations);
@@ -1486,29 +2167,9 @@ describe('AppRoutes', () => {
     }
 
     expect(layoutComp).toBeInstanceOf(AppLayout);
-    expect(TestBed.inject(Router).url).toBe('/orchard/crop-seasons');
+    expect(TestBed.inject(Router).url).toBe('/crop-seasons');
 
-    await harness.navigateByUrl('/orchard/crop-seasons/create');
-    await harness.fixture.whenStable();
-    for (const r of httpTesting.match(`/api/orchards/${orchardId}/zones/all`)) {
-      r.flush({ items: [] });
-    }
-    for (const r of httpTesting.match((req) => req.url.startsWith('/api/varieties'))) {
-      r.flush({
-        items: [],
-        metadata: {
-          pageNumber: 1,
-          pageSize: 100,
-          totalCount: 0,
-          totalPages: 0,
-          hasPreviousPage: false,
-          hasNextPage: false,
-        },
-      });
-    }
-    expect(TestBed.inject(Router).url).toBe('/orchard/crop-seasons/create');
-
-    await harness.navigateByUrl(`/orchard/crop-seasons/${detailId}`);
+    await harness.navigateByUrl(`/crop-seasons/${detailId}`);
     await harness.fixture.whenStable();
     for (const r of httpTesting.match(`/api/crop-seasons/${detailId}`)) {
       r.flush({
@@ -1547,34 +2208,17 @@ describe('AppRoutes', () => {
       });
     }
     await harness.fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe(`/orchard/crop-seasons/${detailId}`);
+    expect(TestBed.inject(Router).url).toBe(`/crop-seasons/${detailId}`);
   }, 30_000);
 
-  it('should redirect anonymous user navigating to /orchard/care-tasks/create to /auth/login and Admin to /403', async () => {
-    authServiceMock.sessionState.set('anonymous');
-    authServiceMock.role.set(null);
-
-    const harness = await RouterTestingHarness.create();
-    const loginCmp = await harness.navigateByUrl('/orchard/care-tasks/create', Login);
-    expect(loginCmp).toBeInstanceOf(Login);
-    expect(TestBed.inject(Router).url).toContain('/auth/login');
-
-    authServiceMock.sessionState.set('authenticated');
-    authServiceMock.role.set('Admin');
-
-    const forbiddenCmp = await harness.navigateByUrl('/orchard/care-tasks/create', Forbidden);
-    expect(forbiddenCmp).toBeInstanceOf(Forbidden);
-    expect(TestBed.inject(Router).url).toBe('/403');
-  });
-
-  it('should allow OrchardOwner to navigate to /orchard/care-tasks, /create, and /:id inside AppLayout', async () => {
+  it('should allow OrchardOwner to navigate to /care-tasks and /:id inside AppLayout', async () => {
     const orchardId = '11111111-1111-4111-8111-111111111111';
     const detailId = '77777777-7777-4777-8777-777777777777';
     authServiceMock.sessionState.set('authenticated');
     authServiceMock.role.set('OrchardOwner');
 
     const harness = await RouterTestingHarness.create();
-    const layout = await harness.navigateByUrl('/orchard/care-tasks', AppLayout);
+    const layout = await harness.navigateByUrl('/care-tasks', AppLayout);
     expect(layout).toBeInstanceOf(AppLayout);
 
     const mapReq = httpTesting.expectOne({
@@ -1604,29 +2248,9 @@ describe('AppRoutes', () => {
       });
     }
     await harness.fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe('/orchard/care-tasks');
+    expect(TestBed.inject(Router).url).toBe('/care-tasks');
 
-    await harness.navigateByUrl('/orchard/care-tasks/create');
-    await harness.fixture.whenStable();
-    for (const r of httpTesting.match((req) => req.url.endsWith('/api/crop-seasons'))) {
-      r.flush({
-        items: [],
-        metadata: { totalCount: 0, pageNumber: 1, pageSize: 100, totalPages: 0 },
-      });
-    }
-    for (const r of httpTesting.match((req) => req.url.includes('/zones'))) {
-      r.flush([]);
-    }
-    for (const r of httpTesting.match((req) => req.url.includes('/inventory-items'))) {
-      r.flush({
-        items: [],
-        metadata: { totalCount: 0, pageNumber: 1, pageSize: 100, totalPages: 0 },
-      });
-    }
-    await harness.fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe('/orchard/care-tasks/create');
-
-    await harness.navigateByUrl(`/orchard/care-tasks/${detailId}`);
+    await harness.navigateByUrl(`/care-tasks/${detailId}`);
     await harness.fixture.whenStable();
     for (const r of httpTesting.match(`/api/care-tasks/${detailId}`)) {
       r.flush({
@@ -1713,10 +2337,10 @@ describe('AppRoutes', () => {
       });
     }
     await harness.fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe(`/orchard/care-tasks/${detailId}`);
+    expect(TestBed.inject(Router).url).toBe(`/care-tasks/${detailId}`);
   }, 30_000);
 
-  it('should enforce role guards and lazy-load orchard plants routes (/orchard/plants, register, positions/:positionId, :id)', async () => {
+  it('should enforce role guards and lazy-load orchard plants routes (/orchard-management/plants, register, positions/:positionId, :id)', async () => {
     const positionId = '77777777-7777-4777-8777-777777777771';
     const plantId = '77777777-7777-4777-8777-777777777772';
 
@@ -1724,16 +2348,19 @@ describe('AppRoutes', () => {
     authServiceMock.role.set(null);
     const harness = await RouterTestingHarness.create();
 
-    const loginCmp = await harness.navigateByUrl('/orchard/plants', Login);
+    const loginCmp = await harness.navigateByUrl('/orchard-management/plants', Login);
     for (const r of httpTesting.match('/i18n/vi.json')) {
       r.flush(mockTranslations);
     }
     expect(loginCmp).toBeInstanceOf(Login);
-    expect(TestBed.inject(Router).url).toBe('/auth/login?returnUrl=%2Forchard%2Fplants');
+    expect(TestBed.inject(Router).url).toBe('/auth/login?returnUrl=%2Forchard-management%2Fplants');
 
     authServiceMock.sessionState.set('authenticated');
     authServiceMock.role.set('Admin');
-    const forbiddenCmp = await harness.navigateByUrl('/orchard/plants/register', Forbidden);
+    const forbiddenCmp = await harness.navigateByUrl(
+      '/orchard-management/plants/register',
+      Forbidden,
+    );
     for (const r of httpTesting.match('/i18n/vi.json')) {
       r.flush(mockTranslations);
     }
@@ -1741,7 +2368,7 @@ describe('AppRoutes', () => {
     expect(TestBed.inject(Router).url).toBe('/403');
 
     authServiceMock.role.set('OrchardOwner');
-    const wsCmp = await harness.navigateByUrl('/orchard/plants');
+    const wsCmp = await harness.navigateByUrl('/orchard-management/plants');
     for (const r of httpTesting.match('/i18n/vi.json')) {
       r.flush(mockTranslations);
     }
@@ -1753,9 +2380,9 @@ describe('AppRoutes', () => {
     }
     expect(wsCmp).toBeInstanceOf(AppLayout);
     expect(harness.routeNativeElement?.querySelector('app-plant-workspace')).toBeTruthy();
-    expect(TestBed.inject(Router).url).toBe('/orchard/plants');
+    expect(TestBed.inject(Router).url).toBe('/orchard-management/plants');
 
-    const regCmp = await harness.navigateByUrl('/orchard/plants/register');
+    const regCmp = await harness.navigateByUrl('/orchard-management/plants/register');
     for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
       r.flush(
         { errorCode: 'MemberOrchard.NotFoundForOwner' },
@@ -1765,9 +2392,11 @@ describe('AppRoutes', () => {
     await harness.fixture.whenStable();
     expect(regCmp).toBeInstanceOf(AppLayout);
     expect(harness.routeNativeElement?.querySelector('app-orchard-map-workspace')).toBeTruthy();
-    expect(TestBed.inject(Router).url).toBe('/orchard/map?mode=positions');
+    expect(TestBed.inject(Router).url).toBe('/orchard-management/orchard-map?mode=positions');
 
-    const posCmp = await harness.navigateByUrl(`/orchard/plants/positions/${positionId}`);
+    const posCmp = await harness.navigateByUrl(
+      `/orchard-management/plants/positions/${positionId}`,
+    );
     for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
       r.flush(
         { errorCode: 'MemberOrchard.NotFoundForOwner' },
@@ -1777,9 +2406,9 @@ describe('AppRoutes', () => {
     await harness.fixture.whenStable();
     expect(posCmp).toBeInstanceOf(AppLayout);
     expect(harness.routeNativeElement?.querySelector('app-orchard-map-workspace')).toBeTruthy();
-    expect(TestBed.inject(Router).url).toBe('/orchard/map?mode=positions');
+    expect(TestBed.inject(Router).url).toBe('/orchard-management/orchard-map?mode=positions');
 
-    const detailCmp = await harness.navigateByUrl(`/orchard/plants/${plantId}`);
+    const detailCmp = await harness.navigateByUrl(`/orchard-management/plants/${plantId}`);
     for (const r of httpTesting.match('/api/orchardmap?Layers=Boundary')) {
       r.flush(
         { errorCode: 'MemberOrchard.NotFoundForOwner' },
@@ -1788,7 +2417,7 @@ describe('AppRoutes', () => {
     }
     expect(detailCmp).toBeInstanceOf(AppLayout);
     expect(harness.routeNativeElement?.querySelector('app-plant-detail')).toBeTruthy();
-    expect(TestBed.inject(Router).url).toBe(`/orchard/plants/${plantId}`);
+    expect(TestBed.inject(Router).url).toBe(`/orchard-management/plants/${plantId}`);
 
     for (const req of httpTesting.match(() => true)) {
       if (!req.cancelled) {
@@ -1797,7 +2426,7 @@ describe('AppRoutes', () => {
     }
   }, 30_000);
 
-  it('should enforce role guards and lazy-load orchard inspections routes (/orchard/inspections, create, :id)', async () => {
+  it('should enforce role guards and lazy-load orchard inspections routes (/orchard-management/inspections and :id)', async () => {
     const inspectionId = '88888888-8888-4888-8888-888888888881';
 
     try {
@@ -1805,16 +2434,21 @@ describe('AppRoutes', () => {
       authServiceMock.role.set(null);
       const harness = await RouterTestingHarness.create();
 
-      const loginCmp = await harness.navigateByUrl('/orchard/inspections', Login);
+      const loginCmp = await harness.navigateByUrl('/orchard-management/inspections', Login);
       for (const r of httpTesting.match('/i18n/vi.json')) {
         r.flush(mockTranslations);
       }
       expect(loginCmp).toBeInstanceOf(Login);
-      expect(TestBed.inject(Router).url).toBe('/auth/login?returnUrl=%2Forchard%2Finspections');
+      expect(TestBed.inject(Router).url).toBe(
+        '/auth/login?returnUrl=%2Forchard-management%2Finspections',
+      );
 
       authServiceMock.sessionState.set('authenticated');
       authServiceMock.role.set('Admin');
-      const forbiddenCmp = await harness.navigateByUrl('/orchard/inspections/create', Forbidden);
+      const forbiddenCmp = await harness.navigateByUrl(
+        '/orchard-management/inspections',
+        Forbidden,
+      );
       for (const r of httpTesting.match('/i18n/vi.json')) {
         r.flush(mockTranslations);
       }
@@ -1822,23 +2456,20 @@ describe('AppRoutes', () => {
       expect(TestBed.inject(Router).url).toBe('/403');
 
       authServiceMock.role.set('OrchardOwner');
-      const inspListCmp = await harness.navigateByUrl('/orchard/inspections');
+      const inspListCmp = await harness.navigateByUrl('/orchard-management/inspections');
       for (const r of httpTesting.match('/i18n/vi.json')) {
         r.flush(mockTranslations);
       }
       expect(inspListCmp).toBeInstanceOf(AppLayout);
       expect(harness.routeNativeElement?.querySelector('app-inspection-list')).toBeTruthy();
-      expect(TestBed.inject(Router).url).toBe('/orchard/inspections');
+      expect(TestBed.inject(Router).url).toBe('/orchard-management/inspections');
 
-      const inspCreateCmp = await harness.navigateByUrl('/orchard/inspections/create');
-      expect(inspCreateCmp).toBeInstanceOf(AppLayout);
-      expect(harness.routeNativeElement?.querySelector('app-inspection-create')).toBeTruthy();
-      expect(TestBed.inject(Router).url).toBe('/orchard/inspections/create');
-
-      const inspDetailCmp = await harness.navigateByUrl(`/orchard/inspections/${inspectionId}`);
+      const inspDetailCmp = await harness.navigateByUrl(
+        `/orchard-management/inspections/${inspectionId}`,
+      );
       expect(inspDetailCmp).toBeInstanceOf(AppLayout);
       expect(harness.routeNativeElement?.querySelector('app-inspection-detail')).toBeTruthy();
-      expect(TestBed.inject(Router).url).toBe(`/orchard/inspections/${inspectionId}`);
+      expect(TestBed.inject(Router).url).toBe(`/orchard-management/inspections/${inspectionId}`);
     } finally {
       for (const req of httpTesting.match(() => true)) {
         if (!req.cancelled) {
@@ -1848,7 +2479,7 @@ describe('AppRoutes', () => {
     }
   }, 30_000);
 
-  it('should enforce role guards and lazy-load orchard findings routes (/orchard/findings, create, :id)', async () => {
+  it('should enforce role guards and lazy-load orchard findings routes (/orchard-management/findings and :id)', async () => {
     const findingId = '88888888-8888-4888-8888-888888888882';
 
     try {
@@ -1856,16 +2487,18 @@ describe('AppRoutes', () => {
       authServiceMock.role.set(null);
       const harness = await RouterTestingHarness.create();
 
-      const loginCmp = await harness.navigateByUrl('/orchard/findings', Login);
+      const loginCmp = await harness.navigateByUrl('/orchard-management/findings', Login);
       for (const r of httpTesting.match('/i18n/vi.json')) {
         r.flush(mockTranslations);
       }
       expect(loginCmp).toBeInstanceOf(Login);
-      expect(TestBed.inject(Router).url).toBe('/auth/login?returnUrl=%2Forchard%2Ffindings');
+      expect(TestBed.inject(Router).url).toBe(
+        '/auth/login?returnUrl=%2Forchard-management%2Ffindings',
+      );
 
       authServiceMock.sessionState.set('authenticated');
       authServiceMock.role.set('Admin');
-      const forbiddenCmp = await harness.navigateByUrl('/orchard/findings/create', Forbidden);
+      const forbiddenCmp = await harness.navigateByUrl('/orchard-management/findings', Forbidden);
       for (const r of httpTesting.match('/i18n/vi.json')) {
         r.flush(mockTranslations);
       }
@@ -1873,23 +2506,20 @@ describe('AppRoutes', () => {
       expect(TestBed.inject(Router).url).toBe('/403');
 
       authServiceMock.role.set('OrchardOwner');
-      const findListCmp = await harness.navigateByUrl('/orchard/findings');
+      const findListCmp = await harness.navigateByUrl('/orchard-management/findings');
       for (const r of httpTesting.match('/i18n/vi.json')) {
         r.flush(mockTranslations);
       }
       expect(findListCmp).toBeInstanceOf(AppLayout);
       expect(harness.routeNativeElement?.querySelector('app-finding-list')).toBeTruthy();
-      expect(TestBed.inject(Router).url).toBe('/orchard/findings');
+      expect(TestBed.inject(Router).url).toBe('/orchard-management/findings');
 
-      const findCreateCmp = await harness.navigateByUrl('/orchard/findings/create');
-      expect(findCreateCmp).toBeInstanceOf(AppLayout);
-      expect(harness.routeNativeElement?.querySelector('app-finding-create')).toBeTruthy();
-      expect(TestBed.inject(Router).url).toBe('/orchard/findings/create');
-
-      const findDetailCmp = await harness.navigateByUrl(`/orchard/findings/${findingId}`);
+      const findDetailCmp = await harness.navigateByUrl(
+        `/orchard-management/findings/${findingId}`,
+      );
       expect(findDetailCmp).toBeInstanceOf(AppLayout);
       expect(harness.routeNativeElement?.querySelector('app-finding-detail')).toBeTruthy();
-      expect(TestBed.inject(Router).url).toBe(`/orchard/findings/${findingId}`);
+      expect(TestBed.inject(Router).url).toBe(`/orchard-management/findings/${findingId}`);
     } finally {
       for (const req of httpTesting.match(() => true)) {
         if (!req.cancelled) {

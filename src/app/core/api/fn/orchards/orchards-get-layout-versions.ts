@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfOrchardLayoutVersionSummaryDto } from '../../models/paginated-list-of-orchard-layout-version-summary-dto';
+import { PaginatedListOfOrchardLayoutVersionSummaryResponse } from '../../models/paginated-list-of-orchard-layout-version-summary-response';
 
 export interface OrchardsGetLayoutVersions$Params {
   orchardId: string;
@@ -17,7 +17,7 @@ export interface OrchardsGetLayoutVersions$Params {
   sourceType?: string;
 }
 
-export function orchardsGetLayoutVersions(http: HttpClient, rootUrl: string, params: OrchardsGetLayoutVersions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfOrchardLayoutVersionSummaryDto>> {
+export function orchardsGetLayoutVersions(http: HttpClient, rootUrl: string, params: OrchardsGetLayoutVersions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfOrchardLayoutVersionSummaryResponse>> {
   const rb = new RequestBuilder(rootUrl, orchardsGetLayoutVersions.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -32,7 +32,7 @@ export function orchardsGetLayoutVersions(http: HttpClient, rootUrl: string, par
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfOrchardLayoutVersionSummaryDto>;
+      return r as StrictHttpResponse<PaginatedListOfOrchardLayoutVersionSummaryResponse>;
     })
   );
 }

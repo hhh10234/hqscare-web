@@ -7,10 +7,10 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { ChangePasswordCommand } from '../../models/change-password-command';
+import { ChangePasswordRequest } from '../../models/change-password-request';
 
 export interface AccountChangePassword$Params {
-      body: ChangePasswordCommand
+      body: ChangePasswordRequest
 }
 
 export function accountChangePassword(http: HttpClient, rootUrl: string, params: AccountChangePassword$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

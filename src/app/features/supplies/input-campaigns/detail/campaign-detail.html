@@ -1,0 +1,501 @@
+@if (sessionValid()) {
+  <section
+    class="app-paginated-page flex min-w-0 flex-col gap-6"
+    aria-labelledby="round-detail-title"
+  >
+    <a
+      pButton
+      severity="secondary"
+      [text]="true"
+      class="self-start"
+      [routerLink]="registry.inputCampaigns.router"
+      [queryParams]="backQuery"
+      ><i class="pi pi-arrow-left" aria-hidden="true"></i
+      >{{ 'Back to purchase rounds' | translate }}</a
+    >
+    @if (failure(); as error) {
+      <p-message severity="error"
+        >{{ error.key | translate }}
+        @if (error.traceId) {
+          {{ 'Trace ID: {{traceId}}' | translate: {traceId: error.traceId} }}
+        }
+      </p-message>
+    }
+    @if (loading()) {
+      <p aria-live="polite">{{ 'Loading current state…' | translate }}</p>
+    }
+    @if (state() === 'saved-awaiting-refresh') {
+      <p-message severity="success">{{
+        'Publication succeeded. Reload the latest details before continuing.' | translate
+      }}</p-message>
+      <p-button
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        size="small"
+        [label]="'Reload saved state' | translate"
+        [disabled]="loading()"
+        (onClick)="load()"
+      />
+    } @else if (loadFailed() && state() !== 'saving') {
+      <p-button
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        size="small"
+        [label]="'Retry' | translate"
+        [disabled]="loading()"
+        (onClick)="load()"
+      />
+    }
+    @if (state() === 'synchronized') {
+      <p-message severity="success">{{
+        'The purchase round is up to date.' | translate
+      }}</p-message>
+    }
+    @if (campaign(); as round) {
+      <header class="flex flex-wrap items-start justify-between gap-4">
+        <div class="flex min-w-0 gap-4">
+          <span
+            class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-highlight text-primary"
+            aria-hidden="true"
+            ><i class="pi pi-shopping-bag text-xl"></i
+          ></span>
+          <div class="min-w-0">
+            <p class="mb-2 text-sm font-medium text-primary">{{ modes[round.mode] | translate }}</p>
+            <h1 id="round-detail-title" class="break-words text-2xl font-semibold tracking-tight">
+              {{ round.campaignName }}
+            </h1>
+            <p class="mt-2 break-all font-mono">
+              {{ 'Round code' | translate }}: {{ round.campaignCode }}
+            </p>
+            <p class="mt-2 text-muted-color">
+              {{ 'Registration deadline' | translate }}:
+              {{
+                round.registrationDeadline + 'T00:00:00+07:00'
+                  | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+              }}
+            </p>
+          </div>
+        </div>
+        <p-tag [value]="statuses[round.effectiveStatus] | translate" />
+        @if (isCooperative && coordinationUrl(); as url) {
+          <a pButton [routerLink]="url" [queryParams]="backQuery"
+            ><i class="pi pi-sliders-h" aria-hidden="true"></i
+            ><span>{{ 'Cooperative coordination' | translate }}</span></a
+          >
+        }
+      </header>
+      @if (registrationPending()) {
+        <p-message severity="info"
+          >{{ 'Registration has not started. Opens on {{date}}.' | translate: { date:
+          ((round.registrationStartDate + 'T00:00:00+07:00') | date: 'dd/MM/yyyy' : '+0700' :
+          language.currentLang()) } }}</p-message
+        >
+      }
+      @if (isCooperative && round.effectiveStatus === 'Purchased') {
+        <app-coordination-documents
+          class="app-paginated-region"
+          targetType="InputCampaign"
+          [targetId]="round.id"
+          [owner]="ownsDocuments"
+        />
+      }
+      <ol
+        class="grid gap-3 rounded-xl border border-surface bg-surface-0 p-4 sm:grid-cols-4 dark:bg-surface-900"
+        [attr.aria-label]="'Round progress' | translate"
+      >
+        @for (
+          step of ['Draft', 'Open', 'RegistrationClosed', 'Purchased'];
+          track step;
+          let index = $index
+        ) {
+          <li
+            class="flex items-center gap-3 rounded-lg p-2"
+            [class.bg-highlight]="round.effectiveStatus === step"
+            [attr.aria-current]="round.effectiveStatus === step ? 'step' : null"
+          >
+            <span
+              class="flex size-7 shrink-0 items-center justify-center rounded-full border border-surface text-sm"
+              >{{ index + 1 }}</span
+            ><span class="text-sm">{{
+              (step === 'Draft'
+                ? statuses.Draft
+                : step === 'Open'
+                  ? statuses.Open
+                  : step === 'RegistrationClosed'
+                    ? statuses.RegistrationClosed
+                    : statuses.Purchased
+              ) | translate
+            }}</span>
+          </li>
+        }
+      </ol>
+      <div class="grid gap-5 lg:grid-cols-3">
+        <article
+          class="rounded-xl border border-surface bg-surface-0 p-5 lg:col-span-2 dark:bg-surface-900"
+        >
+          <h2 class="mb-4 font-semibold">{{ 'Round information' | translate }}</h2>
+          <dl class="grid gap-4 sm:grid-cols-2">
+            <div>
+              <dt class="text-sm text-muted-color">{{ 'Registration start date' | translate }}</dt>
+              <dd class="mt-1">
+                @if (round.registrationStartDate; as day) {
+                  {{
+                    day + 'T00:00:00+07:00' | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+                  }}
+                } @else {
+                  {{ 'No information available.' | translate }}
+                }
+              </dd>
+            </div>
+            <div>
+              <dt class="text-sm text-muted-color">{{ 'Expected delivery date' | translate }}</dt>
+              <dd class="mt-1">
+                @if (round.expectedDeliveryDate; as day) {
+                  {{
+                    day + 'T00:00:00+07:00' | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+                  }}
+                } @else {
+                  {{ 'No information available.' | translate }}
+                }
+              </dd>
+            </div>
+            <div>
+              <dt class="text-sm text-muted-color">{{ 'Supplier arrangement' | translate }}</dt>
+              <dd class="mt-1 whitespace-pre-wrap">{{ round.supplierArrangement }}</dd>
+            </div>
+            <div>
+              <dt class="text-sm text-muted-color">{{ 'Delivery window note' | translate }}</dt>
+              <dd class="mt-1 whitespace-pre-wrap">
+                {{ round.deliveryWindowNote ?? ('Not provided' | translate) }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-sm text-muted-color">{{ 'Notes' | translate }}</dt>
+              <dd class="mt-1 whitespace-pre-wrap">
+                {{ round.notes ?? ('Not provided' | translate) }}
+              </dd>
+            </div>
+          </dl>
+        </article>
+        <aside class="rounded-xl border border-surface bg-highlight p-5">
+          <i class="pi pi-info-circle text-primary" aria-hidden="true"></i>
+          <h2 class="my-3 font-semibold">{{ 'Estimated prices only' | translate }}</h2>
+          <p class="text-sm leading-relaxed">
+            {{
+              'Prices are estimates in VND. Final purchase, allocation and stock processing belong to later steps.'
+                | translate
+            }}
+          </p>
+          @if (isCooperative && round.storedStatus === 'Draft') {
+            <p class="my-4 text-sm">
+              {{
+                'Publication requires materials and a deadline after the server business date.'
+                  | translate
+              }}
+            </p>
+            <p-button
+              [label]="'Review publication' | translate"
+              [disabled]="!canPublish() || loading()"
+              (onClick)="preparePublish()"
+            />
+          }
+        </aside>
+      </div>
+      @if (state() === 'conflict' || state() === 'outcome-unknown') {
+        <p-message severity="warn">{{
+          (state() === 'conflict'
+            ? 'The server state changed. Your draft and original version have been kept. Compare before sending again.'
+            : 'The result is unknown. Check the latest state before deciding whether to publish again.'
+          ) | translate
+        }}</p-message
+        ><p-button
+          class="self-start"
+          [label]="'Compare latest state' | translate"
+          [disabled]="loading()"
+          (onClick)="comparePublish()"
+        />
+      }
+      @if (latestPublish(); as latest) {
+        <div class="rounded-xl border border-primary p-5">
+          <h2 class="font-semibold">{{ 'Latest server round' | translate }}</h2>
+          <p>
+            {{ statuses[latest.effectiveStatus] | translate }} ·
+            {{
+              latest.registrationDeadline + 'T00:00:00+07:00'
+                | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+            }}
+          </p>
+          <p-button
+            class="mt-3"
+            [label]="'Use this state and review again' | translate"
+            (onClick)="acceptPublish()"
+          />
+        </div>
+      }
+      <article
+        class="app-paginated-region rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
+      >
+        <div class="border-b border-surface p-5">
+          <h2 class="font-semibold">{{ 'Materials in this round' | translate }}</h2>
+        </div>
+        <div class="app-paginated-region p-5">
+          @if (itemsFailure(); as error) {
+            <p-message severity="error">{{ error.key | translate }}</p-message
+            ><p-button [label]="'Retry' | translate" (onClick)="loadItems()" />
+          } @else {
+            <app-table
+              [data]="items()"
+              [columns]="[
+                {
+                  kind: 'custom',
+                  key: 'product',
+                  name: ('Input product' | translate),
+                  rowHeader: true,
+                },
+                { kind: 'custom', key: 'unit', name: ('Unit' | translate) },
+                {
+                  kind: 'custom',
+                  key: 'price',
+                  name: ('Estimated unit price (VND)' | translate),
+                  align: 'end',
+                  bodyClass: 'whitespace-nowrap',
+                },
+                {
+                  kind: 'custom',
+                  key: 'quantity',
+                  name: ('Offered quantity' | translate),
+                  align: 'end',
+                  bodyClass: 'whitespace-nowrap',
+                },
+                ...demandColumns('My demand' | translate),
+              ]"
+              rowKey="id"
+              [rowOffset]="
+                ((itemMetadata()?.pageNumber ?? itemPage()) - 1) *
+                (itemMetadata()?.pageSize ?? itemSize())
+              "
+              [loading]="itemsLoading()"
+              loadingMode="skeleton"
+              [ariaLabel]="'Materials in this round' | translate"
+              [emptyMessage]="'This round has no materials on this page.' | translate"
+            >
+              <ng-template appTableCell="product" [appTableCellType]="items()" let-item>
+                <app-table-text class="font-medium" size="name" [value]="item.productName" />
+              </ng-template>
+              <ng-template appTableCell="unit" [appTableCellType]="items()" let-item>
+                <span class="inline-flex items-center gap-1">
+                  <app-table-text size="name" [value]="item.unitName" />
+                  <app-table-text size="code" value="({{ item.unitCode }})" />
+                </span>
+              </ng-template>
+              <ng-template appTableCell="price" [appTableCellType]="items()" let-item>
+                {{ item.estimatedUnitPrice | number: '1.0-2' : language.currentLang() }}
+              </ng-template>
+              <ng-template appTableCell="quantity" [appTableCellType]="items()" let-item>
+                @if (item.offeredQuantity !== null) {
+                  {{ item.offeredQuantity | number: '1.0-4' : language.currentLang() }}
+                } @else {
+                  {{ 'Not applicable' | translate }}
+                }
+              </ng-template>
+              <ng-template appTableCell="demand" [appTableCellType]="items()" let-item>
+                @if (isOwner) {
+                  <p-button
+                    severity="secondary"
+                    [outlined]="true"
+                    [label]="'Manage my demand' | translate"
+                    [disabled]="!canDemand()"
+                    (onClick)="editDemand(item)"
+                  />
+                }
+              </ng-template>
+            </app-table>
+          }
+          @if (itemMetadata(); as page) {
+            <app-pagination
+              class="app-pagination-footer"
+              [listName]="'Purchase rounds' | translate"
+              [totalRecords]="page.totalCount"
+              [pageSize]="itemSize()"
+              [pageIndex]="itemPage() - 1"
+              (pageChange)="paginate($event, 'items')"
+            />
+          }
+        </div>
+      </article>
+      @if (isOwner) {
+        <article class="rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900">
+          <h2 class="mb-3 font-semibold">{{ 'Your orchard' | translate }}</h2>
+          @if (ownerLoading()) {
+            <p>{{ 'Loading orchard…' | translate }}</p>
+          } @else if (noOrchard()) {
+            <p-message severity="info">{{
+              'No orchard is linked to your account. Contact your cooperative to register it.'
+                | translate
+            }}</p-message>
+          } @else if (ownerFailure(); as error) {
+            <p-message severity="error">{{ error.key | translate }}</p-message
+            ><p-button [label]="'Retry' | translate" (onClick)="loadOwner()" />
+          } @else if (orchard(); as owner) {
+            <p class="font-medium">{{ owner.orchardName }}</p>
+            @if (owner.status !== 'Active') {
+              <p-message severity="warn">{{
+                'Your orchard is inactive. Demand registration is unavailable.' | translate
+              }}</p-message>
+            }
+          }
+        </article>
+        <article
+          class="app-paginated-region rounded-xl border border-surface bg-surface-0 p-5 dark:bg-surface-900"
+        >
+          <h2 class="mb-4 font-semibold">{{ 'My registered demands' | translate }}</h2>
+          @if (mineLoading()) {
+            <p>{{ 'Loading my demands…' | translate }}</p>
+          } @else if (mineFailure(); as error) {
+            <p-message severity="error">{{ error.key | translate }}</p-message
+            ><p-button [label]="'Retry' | translate" (onClick)="loadMine()" />
+          } @else if (orchard()) {
+            @if (!mine().length) {
+              <p class="py-5 text-muted-color">
+                {{
+                  'No active demands on this page. Use a material above to check its current demand.'
+                    | translate
+                }}
+              </p>
+            } @else {
+              <ul class="divide-y divide-surface">
+                @for (demand of mine(); track demand.id) {
+                  <li class="flex flex-wrap justify-between gap-3 py-3">
+                    <div class="min-w-0">
+                      @if (itemById().get(demand.campaignItemId); as material) {
+                        <p class="break-words font-semibold">{{ material.productName }}</p>
+                      } @else {
+                        <p class="break-all text-sm text-muted-color">
+                          {{ 'Campaign item ID' | translate }}: {{ demand.campaignItemId }}
+                        </p>
+                      }
+                      <p class="mt-1 text-sm text-muted-color">
+                        {{ demand.orchardName }}
+                      </p>
+                    </div>
+                    <dl class="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <dt class="text-sm text-muted-color">
+                          {{ 'Requested quantity' | translate }}
+                        </dt>
+                        <dd class="mt-1 font-semibold">
+                          {{ demand.requestedQuantity | number: '1.0-4' : language.currentLang() }}
+                          {{ itemById().get(demand.campaignItemId)?.unitName }}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt class="text-sm text-muted-color">
+                          {{ 'Allocated quantity' | translate }}
+                        </dt>
+                        <dd class="mt-1 font-semibold">
+                          @if (demand.allocatedQuantity !== null) {
+                            {{
+                              demand.allocatedQuantity | number: '1.0-4' : language.currentLang()
+                            }}
+                            {{ itemById().get(demand.campaignItemId)?.unitName }}
+                          } @else {
+                            <span class="font-normal text-muted-color">{{
+                              'Not allocated' | translate
+                            }}</span>
+                          }
+                        </dd>
+                      </div>
+                    </dl>
+                  </li>
+                }
+              </ul>
+            }
+          }
+          @if (mineMetadata(); as page) {
+            <app-pagination
+              class="app-pagination-footer"
+              [listName]="'Purchase rounds' | translate"
+              [totalRecords]="page.totalCount"
+              [pageSize]="mineSize()"
+              [pageIndex]="minePage() - 1"
+              (pageChange)="paginate($event, 'mine')"
+            />
+          }
+        </article>
+      }
+    }
+    @if (publishSnapshot(); as snapshot) {
+      <p-dialog
+        [visible]="state() === 'idle' || state() === 'saving'"
+        [modal]="true"
+        [header]="'Confirm publication' | translate"
+        [closable]="state() !== 'saving'"
+        [closeOnEscape]="state() !== 'saving'"
+        (visibleChange)="closePublishReview()"
+        ><div class="app-dialog-shell max-w-lg">
+          <div class="app-dialog-body">
+            <p class="mb-4 mt-0">
+              {{
+                'Publishing opens this round for member registration. Review the deadline and materials before continuing.'
+                  | translate
+              }}
+            </p>
+            <p class="font-semibold">{{ snapshot.campaignName }}</p>
+            <p class="m-0">
+              {{ 'Registration deadline' | translate }}:
+              {{
+                snapshot.registrationDeadline + 'T00:00:00+07:00'
+                  | date: 'dd/MM/yyyy' : '+0700' : language.currentLang()
+              }}
+            </p>
+          </div>
+          <div class="app-dialog-footer flex justify-end gap-3">
+            <p-button
+              severity="secondary"
+              [label]="'Cancel' | translate"
+              (onClick)="publishSnapshot.set(null)"
+            /><p-button
+              [label]="'Publish round' | translate"
+              [disabled]="state() === 'saving'"
+              (onClick)="publish()"
+            />
+          </div></div
+      ></p-dialog>
+    }
+    @if (selectedItem(); as item) {
+      <app-campaign-demand-editor
+        [campaignId]="id()"
+        [item]="item"
+        [owner]="ownsEditor"
+        (closed)="selectedItem.set(null)"
+        (saved)="loadMine()"
+        (registered)="notifyDemandRegistered()"
+      />
+    }
+    <p-dialog
+      [visible]="discardVisible()"
+      [modal]="true"
+      [header]="'Discard unsaved changes?' | translate"
+      (visibleChange)="discard(false)"
+      ><div class="app-dialog-shell">
+        <div class="app-dialog-body">
+          <p class="m-0">
+            {{ 'Your draft is stored only on this page. Leaving will discard it.' | translate }}
+          </p>
+        </div>
+        <div class="app-dialog-footer flex justify-end gap-3">
+          <p-button
+            severity="secondary"
+            [label]="'Stay on page' | translate"
+            (onClick)="discard(false)"
+          /><p-button
+            severity="danger"
+            [label]="'Discard and leave' | translate"
+            (onClick)="discard(true)"
+          />
+        </div></div
+    ></p-dialog>
+  </section>
+}

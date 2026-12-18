@@ -7,10 +7,10 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { ConfirmEmailVerificationCommand } from '../../models/confirm-email-verification-command';
+import { ConfirmEmailVerificationRequest } from '../../models/confirm-email-verification-request';
 
 export interface AccountConfirmEmailVerification$Params {
-      body: ConfirmEmailVerificationCommand
+      body: ConfirmEmailVerificationRequest
 }
 
 export function accountConfirmEmailVerification(http: HttpClient, rootUrl: string, params: AccountConfirmEmailVerification$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

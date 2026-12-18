@@ -1,0 +1,440 @@
+<div class="app-paginated-page flex flex-col gap-5 w-full">
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <span class="text-xs uppercase text-muted-color font-semibold">
+        {{ 'YOUR ORCHARD' | translate }}
+      </span>
+      <h1 class="text-2xl font-bold m-0 text-color">
+        @if (service.orchardName(); as orchardName) {
+          {{ 'Operational cost summary — {{name}}' | translate: { name: orchardName } }}
+        } @else {
+          {{ 'Operational cost summary' | translate }}
+        }
+      </h1>
+      <p class="text-sm text-muted-color mt-1">
+        {{
+          'Consumable material, labor and direct costs by task, zone or crop season. Tool purchases are shown separately.'
+            | translate
+        }}
+      </p>
+    </div>
+  </header>
+
+  @if (service.orchardState() === 'ready') {
+    <!-- Scope + filter -->
+    <div class="flex flex-col gap-3">
+      <app-filter
+        [fields]="filterFields()"
+        [initialValues]="filterInitialValues()"
+        [loading]="service.loading()"
+        (filterApply)="onFilterApply($event)"
+        (filterReset)="onFilterReset()"
+      >
+        <div appFilterFields class="flex min-w-0 flex-col gap-1 sm:col-span-2">
+          <span id="cost-scope-label" class="text-sm font-medium text-color">
+            {{ 'View by' | translate }}
+          </span>
+          <p-selectbutton
+            [formControl]="scopeControl"
+            [options]="scopeOptions"
+            optionValue="value"
+            optionLabel="labelKey"
+            [allowEmpty]="false"
+            ariaLabelledBy="cost-scope-label"
+            (onChange)="onScopeChange($event.value)"
+          >
+            <ng-template #item let-option>
+              {{ option.labelKey | translate }}
+            </ng-template>
+          </p-selectbutton>
+        </div>
+      </app-filter>
+      @if (service.filterError(); as filterError) {
+        <p-message severity="error" size="small">{{ filterError | translate }}</p-message>
+      }
+      @if (service.targetError(); as targetError) {
+        <p-message severity="warn" size="small">{{ targetError | translate }}</p-message>
+      }
+    </div>
+
+    <p-message severity="info" size="small">
+      {{ 'Material costs are counted only after a task is verified.' | translate }}
+    </p-message>
+  }
+
+  @switch (viewState()) {
+    @case ('loading') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-3"
+      >
+        @for (row of skeletonRows; track $index) {
+          <p-skeleton width="100%" height="1rem" />
+        }
+      </section>
+    }
+    @case ('noOrchard') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface flex flex-col items-center justify-center p-8 text-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ 'No orchard assigned yet' | translate }}
+        </div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{
+            'Your account is not assigned to an orchard. Contact the cooperative representative.'
+              | translate
+          }}
+        </p>
+      </section>
+    }
+    @case ('orchardNotFound') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface flex flex-col items-center justify-center p-8 text-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">{{ 'Orchard not found' | translate }}</div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'The orchard does not exist or you do not manage it.' | translate }}
+        </p>
+      </section>
+    }
+    @case ('orchardError') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface flex flex-col items-center justify-center p-8 text-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ "Couldn't load your orchard" | translate }}
+        </div>
+        <p-button
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetryContext()"
+        />
+      </section>
+    }
+    @case ('loadError') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface flex flex-col items-center justify-center p-8 text-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ "Couldn't load the cost summary" | translate }}
+        </div>
+        <p class="text-sm text-muted-color m-0">
+          {{ 'Check your connection and try again.' | translate }}
+        </p>
+        @if (service.loadError()?.traceId; as traceId) {
+          <p class="text-xs text-muted-color m-0">
+            {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+          </p>
+        }
+        <p-button
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetryLoad()"
+        />
+      </section>
+    }
+    @default {
+      @let report = service.report();
+      @if (report && report.hasCostData) {
+        @if (summaryFlags().length > 0) {
+          <p-message severity="warn" size="small">
+            <ul class="m-0 pl-4">
+              @for (flag of summaryFlags(); track flag.flag) {
+                <li>{{ flag.labelKey | translate: flag.params }}</li>
+              }
+            </ul>
+          </p-message>
+        }
+
+        <!-- Allocated / unallocated -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          @for (card of cards(); track card.id) {
+            <section
+              class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-2"
+              [attr.data-card]="card.id"
+            >
+              <h2 class="text-base font-bold m-0 text-color">{{ card.titleKey | translate }}</h2>
+              <p class="text-xs text-muted-color m-0">{{ card.subtitleKey | translate }}</p>
+              <div class="flex justify-between gap-3 text-sm">
+                <span class="text-muted-color">{{ 'Consumable materials' | translate }}</span>
+                <span class="font-medium text-color">
+                  {{
+                    amountPattern
+                      | translate
+                        : { amount: (card.breakdown.consumableCost | number: '1.0-2' : 'vi') }
+                  }}
+                </span>
+              </div>
+              <div class="flex justify-between gap-3 text-sm">
+                <span class="text-muted-color">{{ 'Labor' | translate }}</span>
+                <span class="font-medium text-color">
+                  {{
+                    amountPattern
+                      | translate: { amount: (card.breakdown.laborCost | number: '1.0-2' : 'vi') }
+                  }}
+                </span>
+              </div>
+              <div class="flex justify-between gap-3 text-sm">
+                <span class="text-muted-color">{{ 'Direct expenses' | translate }}</span>
+                <span class="font-medium text-color">
+                  {{
+                    amountPattern
+                      | translate
+                        : { amount: (card.breakdown.directExpenses | number: '1.0-2' : 'vi') }
+                  }}
+                </span>
+              </div>
+              <div class="border-t border-surface pt-2 flex justify-between items-center gap-3">
+                <span class="text-sm font-semibold text-color">
+                  {{ 'Estimated operational cost' | translate }}
+                </span>
+                @if (card.estimate.value !== null) {
+                  <span class="text-xl font-bold text-color" data-estimate>
+                    {{
+                      amountPattern
+                        | translate: { amount: (card.estimate.value | number: '1.0-2' : 'vi') }
+                    }}
+                  </span>
+                } @else {
+                  <span class="text-xl font-bold text-muted-color" data-estimate>—</span>
+                }
+              </div>
+              @if (card.estimate.reasonKey; as reasonKey) {
+                <p-message severity="warn" variant="simple" size="small">
+                  {{ reasonKey | translate }}
+                </p-message>
+              }
+              <div class="flex flex-wrap gap-2">
+                <p-tag
+                  severity="secondary"
+                  [value]="'{{count}} tasks' | translate: { count: card.breakdown.taskCount }"
+                />
+                @if (card.breakdown.unrecordedLaborTaskCount > 0) {
+                  <p-tag
+                    severity="warn"
+                    [value]="
+                      '{{count}} without labor cost'
+                        | translate: { count: card.breakdown.unrecordedLaborTaskCount }
+                    "
+                  />
+                }
+              </div>
+            </section>
+          }
+        </div>
+
+        <!-- Category + tool purchases -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <section
+            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-2"
+            data-card="category"
+          >
+            <h2 class="text-base font-bold m-0 text-color">
+              {{ 'Direct expenses by category' | translate }}
+            </h2>
+            @for (item of report.directExpensesByCategory; track item.category) {
+              <div class="flex justify-between gap-3 text-sm">
+                <span class="text-muted-color">{{
+                  categoryLabels[item.category] | translate
+                }}</span>
+                <span class="font-medium text-color">
+                  {{
+                    amountPattern | translate: { amount: (item.amount | number: '1.0-2' : 'vi') }
+                  }}
+                </span>
+              </div>
+            }
+          </section>
+          @if (toolView(); as tool) {
+            <section
+              class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-2"
+              data-card="tool"
+            >
+              <h2 class="text-base font-bold m-0 text-color">{{ 'Tool purchases' | translate }}</h2>
+              <p class="text-xs text-muted-color m-0">
+                {{ 'Not included in the estimated operational cost' | translate }}
+              </p>
+              <div class="flex justify-between items-center gap-3">
+                <span class="text-sm font-semibold text-color">
+                  {{ 'Total purchases' | translate }}
+                </span>
+                @if (tool.unknown || tool.amount === null) {
+                  <span class="text-xl font-bold text-muted-color" data-tool-amount>
+                    {{ 'Not determined' | translate }}
+                  </span>
+                } @else {
+                  <span class="text-xl font-bold text-color" data-tool-amount>
+                    {{
+                      amountPattern | translate: { amount: (tool.amount | number: '1.0-2' : 'vi') }
+                    }}
+                  </span>
+                }
+              </div>
+              @if (tool.unknown) {
+                <div>
+                  <p-tag severity="warn" [value]="'Some purchases have no amount' | translate" />
+                </div>
+              }
+              <p class="text-sm text-muted-color m-0">
+                {{ '{{count}} purchases in the period' | translate: { count: tool.count } }}
+              </p>
+            </section>
+          }
+        </div>
+      }
+      @if (service.loading() || report) {
+        @let reportRows = report && report.hasCostData ? report.rows.items : [];
+        <!-- Rows -->
+        <div class="app-paginated-region min-w-0 flex flex-col gap-3">
+          <app-table
+            [columns]="columns()"
+            [data]="reportRows"
+            [rowOffset]="
+              report ? (report.rows.metadata.pageNumber - 1) * report.rows.metadata.pageSize : 0
+            "
+            rowKey="targetId"
+            [loading]="service.loading()"
+            [loadingMode]="reportRows.length > 0 ? 'overlay' : 'skeleton'"
+            [emptyMessage]="
+              (report?.hasCostData ? 'No matching records found.' : 'No costs in this period')
+                | translate
+            "
+            cellPlaceholder="—"
+            [ariaLabel]="'Operational cost summary' | translate"
+          >
+            <div appTableEmptyAction class="flex flex-col items-center gap-2 pt-2">
+              @if (!report?.hasCostData) {
+                <p class="m-0 text-sm text-muted-color">
+                  {{ 'Try another date range or view.' | translate }}
+                </p>
+              }
+            </div>
+            <ng-template appTableCell="executionDate" [appTableCellType]="reportRows" let-row="row">
+              @if (row.executionDate) {
+                {{ dateOf(row.executionDate) }}
+              } @else {
+                <span class="text-muted-color">—</span>
+              }
+            </ng-template>
+            <ng-template appTableCell="taskType" [appTableCellType]="reportRows" let-row="row">
+              @if (row.taskType) {
+                <p-tag
+                  [severity]="taskTypeSeverity[row.taskType]"
+                  [value]="taskTypeLabels[row.taskType] | translate"
+                />
+              } @else {
+                <span class="text-muted-color">—</span>
+              }
+            </ng-template>
+            <ng-template appTableCell="taskStatus" [appTableCellType]="reportRows" let-row="row">
+              @if (row.taskStatus) {
+                <p-tag
+                  [severity]="taskStatusSeverity[row.taskStatus]"
+                  [value]="taskStatusLabels[row.taskStatus] | translate"
+                />
+              } @else {
+                <span class="text-muted-color">—</span>
+              }
+            </ng-template>
+            <ng-template appTableCell="zone" [appTableCellType]="reportRows" let-row="row">
+              <span class="font-semibold text-color"
+                ><app-table-text size="name" value="{{ zoneOf(row) }}"
+              /></span>
+            </ng-template>
+            <ng-template appTableCell="cropSeason" [appTableCellType]="reportRows" let-row="row">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-semibold text-color"
+                  ><app-table-text size="name" value="{{ row.cropSeasonName ?? '—' }}"
+                /></span>
+                @if (service.filter().scope === 'CropSeason') {
+                  @if (seasonTagOf(row.cropSeasonStatus); as tag) {
+                    <p-tag [severity]="tag.severity" [value]="tag.labelKey | translate" />
+                  }
+                }
+              </div>
+            </ng-template>
+            <ng-template appTableCell="period" [appTableCellType]="reportRows" let-row="row">
+              {{ periodOf(row) }}
+            </ng-template>
+            <ng-template appTableCell="taskCount" [appTableCellType]="reportRows" let-row="row">
+              {{ row.taskCount }}
+            </ng-template>
+            <ng-template
+              appTableCell="consumableCost"
+              [appTableCellType]="reportRows"
+              let-row="row"
+            >
+              {{
+                amountPattern | translate: { amount: (row.consumableCost | number: '1.0-2' : 'vi') }
+              }}
+            </ng-template>
+            <ng-template appTableCell="laborCost" [appTableCellType]="reportRows" let-row="row">
+              {{ amountPattern | translate: { amount: (row.laborCost | number: '1.0-2' : 'vi') } }}
+            </ng-template>
+            <ng-template
+              appTableCell="directExpenses"
+              [appTableCellType]="reportRows"
+              let-row="row"
+            >
+              {{
+                amountPattern | translate: { amount: (row.directExpenses | number: '1.0-2' : 'vi') }
+              }}
+            </ng-template>
+            <ng-template appTableCell="estimate" [appTableCellType]="reportRows" let-row="row">
+              @let estimate = estimateOf(row);
+              @if (estimate.value !== null) {
+                <span class="font-semibold">
+                  {{
+                    amountPattern | translate: { amount: (estimate.value | number: '1.0-2' : 'vi') }
+                  }}
+                </span>
+              } @else {
+                <span
+                  class="text-muted-color"
+                  tabindex="0"
+                  [pTooltip]="estimate.reasonKey ?? '' | translate"
+                  tooltipPosition="top"
+                  appendTo="body"
+                  [attr.aria-label]="estimate.reasonKey ?? '' | translate"
+                  >—</span
+                >
+              }
+            </ng-template>
+            <ng-template appTableCell="flags" [appTableCellType]="reportRows" let-row="row">
+              <div class="flex flex-col items-start gap-1">
+                @for (flag of flagsOf(row); track flag.flag) {
+                  <p-tag
+                    severity="warn"
+                    tabindex="0"
+                    [value]="flag.labelKey | translate: flag.params"
+                    [pTooltip]="flag.tooltipKey | translate"
+                    tooltipPosition="top"
+                    appendTo="body"
+                  />
+                }
+              </div>
+            </ng-template>
+          </app-table>
+
+          @if (reportRows.length > 0) {
+            <app-pagination
+              class="app-pagination-footer"
+              [pageIndex]="service.pageIndex()"
+              [pageSize]="service.pageSize()"
+              [totalRecords]="report ? report.rows.metadata.totalCount : 0"
+              [listName]="'cost rows' | translate"
+              (pageChange)="onPageChange($event)"
+            />
+          }
+        </div>
+      }
+    }
+  }
+</div>

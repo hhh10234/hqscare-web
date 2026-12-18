@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { AllocationPreviewBody } from '../../models/allocation-preview-body';
-import { AllocationPreviewDto } from '../../models/allocation-preview-dto';
+import { AllocationPreviewRequest } from '../../models/allocation-preview-request';
+import { AllocationPreviewResponse } from '../../models/allocation-preview-response';
 
 export interface AllocationsPreview$Params {
   id: string;
-      body: AllocationPreviewBody
+      body: AllocationPreviewRequest
 }
 
-export function allocationsPreview(http: HttpClient, rootUrl: string, params: AllocationsPreview$Params, context?: HttpContext): Observable<StrictHttpResponse<AllocationPreviewDto>> {
+export function allocationsPreview(http: HttpClient, rootUrl: string, params: AllocationsPreview$Params, context?: HttpContext): Observable<StrictHttpResponse<AllocationPreviewResponse>> {
   const rb = new RequestBuilder(rootUrl, allocationsPreview.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function allocationsPreview(http: HttpClient, rootUrl: string, params: Al
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<AllocationPreviewDto>;
+      return r as StrictHttpResponse<AllocationPreviewResponse>;
     })
   );
 }

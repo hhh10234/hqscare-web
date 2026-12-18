@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfHarvestRecordDto } from '../../models/paginated-list-of-harvest-record-dto';
+import { PaginatedListOfHarvestRecordResponse } from '../../models/paginated-list-of-harvest-record-response';
 
 export interface HarvestRecordsGetList$Params {
   cropSeasonId: string;
@@ -15,7 +15,7 @@ export interface HarvestRecordsGetList$Params {
   pageSize?: number;
 }
 
-export function harvestRecordsGetList(http: HttpClient, rootUrl: string, params: HarvestRecordsGetList$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfHarvestRecordDto>> {
+export function harvestRecordsGetList(http: HttpClient, rootUrl: string, params: HarvestRecordsGetList$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfHarvestRecordResponse>> {
   const rb = new RequestBuilder(rootUrl, harvestRecordsGetList.PATH, 'get');
   if (params) {
     rb.path('cropSeasonId', params.cropSeasonId, {});
@@ -28,7 +28,7 @@ export function harvestRecordsGetList(http: HttpClient, rootUrl: string, params:
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfHarvestRecordDto>;
+      return r as StrictHttpResponse<PaginatedListOfHarvestRecordResponse>;
     })
   );
 }
