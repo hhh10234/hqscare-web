@@ -42,6 +42,8 @@ export interface SupplyItemOption {
   readonly unitCode?: string;
   /** Price the cooperative pays members per unit, when set. */
   readonly memberPurchasePrice?: number | null;
+  /** Version of the item terms the owner is looking at, sent back when committing. */
+  readonly termsVersion?: number;
 }
 
 /**

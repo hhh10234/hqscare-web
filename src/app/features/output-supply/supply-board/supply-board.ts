@@ -10,6 +10,8 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import { OutputCommitmentDetailDto, SupplyRequestDetailDto } from '@api/models';
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
+import { extractProblemDetails } from '@core/http/utils/http-error.util';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
@@ -25,7 +27,7 @@ import { isOnOrBefore, productLabel, SupplyItemOption } from '../utils/supply-fo
 export type CommitmentAction =
   | { readonly kind: 'submit'; readonly item: SupplyItemOption }
   | {
-      readonly kind: 'revise' | 'withdraw';
+      readonly kind: 'revise' | 'withdraw' | 'reconfirm';
       readonly item: SupplyItemOption;
       readonly commitment: OutputCommitmentDetailDto;
     };
@@ -116,6 +118,7 @@ export class SupplyBoard {
       label: request.requestCode,
       unitCode: item.unitCode,
       memberPurchasePrice: item.memberPurchasePrice,
+      termsVersion: item.termsVersion,
     };
   }
 
@@ -204,6 +207,7 @@ export class SupplyBoard {
             supplyRequestItemId: action.item.id,
             quantity: parseDecimal(quantity.value),
             notes: notes.value.trim() || null,
+            termsVersion: action.item.termsVersion,
           },
         ]);
         this.notice.set('Commitment submitted.');
@@ -213,8 +217,17 @@ export class SupplyBoard {
           notes: notes.value.trim() || null,
           reason: reason.value.trim() || null,
           rowVersion: action.commitment.rowVersion,
+          termsVersion: action.item.termsVersion,
         });
         this.notice.set('Commitment revised.');
+      } else if (action.kind === 'reconfirm') {
+        const next = parseDecimal(quantity.value);
+        await this.service.reconfirmCommitment(orchardId, action.commitment.id, {
+          termsVersion: action.item.termsVersion ?? action.commitment.currentTermsVersion,
+          quantity: next === action.commitment.committedQuantity ? null : next,
+          rowVersion: action.commitment.rowVersion,
+        });
+        this.notice.set('New terms confirmed.');
       } else {
         await this.service.withdrawCommitment(
           orchardId,
@@ -228,9 +241,31 @@ export class SupplyBoard {
       this.action.set(null);
       await this.load();
     } catch (error: unknown) {
+      if (this.destroy.destroyed) return;
+      if (extractProblemDetails(error)?.errorCode === API_ERROR_CODES.OutputCommitment_TermsChanged)
+        await this.reloadOpenItem(action);
       if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
+    }
+  }
+
+  /**
+   * Reloads the board and points the open dialog at the item's current terms.
+   * @param action - Dialog action whose terms changed on the server.
+   * @returns {Promise<void>} Completion of the reload.
+   */
+  private async reloadOpenItem(action: CommitmentAction): Promise<void> {
+    await this.load();
+    for (const request of this.requests()) {
+      const index = request.items.findIndex((item) => item.id === action.item.id);
+      const item = index >= 0 ? this.option(request, index) : null;
+      if (!item) continue;
+      const commitment =
+        action.kind === 'submit' ? undefined : this.activeCommitments().get(item.id);
+      if (action.kind === 'submit') this.action.set({ kind: 'submit', item });
+      else this.action.set({ ...action, item, commitment: commitment ?? action.commitment });
+      return;
     }
   }
 }

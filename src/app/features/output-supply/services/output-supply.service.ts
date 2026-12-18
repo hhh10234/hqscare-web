@@ -16,6 +16,7 @@ import {
   HarvestRecordDto,
   OrchardSupplyContributionDto,
   OutputCommitmentDetailDto,
+  ReconfirmCommitmentBody,
   ReviseCommitmentBody,
   SubmitCommitmentItem,
   SupplementaryRequestDetailDto,
@@ -29,6 +30,7 @@ import { commitmentsGetPaged } from '@api/fn/commitments/commitments-get-paged';
 import { commitmentsSubmit } from '@api/fn/commitments/commitments-submit';
 import { commitmentsRevise } from '@api/fn/commitments/commitments-revise';
 import { commitmentsWithdraw } from '@api/fn/commitments/commitments-withdraw';
+import { commitmentsReconfirm } from '@api/fn/commitments/commitments-reconfirm';
 import { deliveryLotsGetPaged } from '@api/fn/delivery-lots/delivery-lots-get-paged';
 import { deliveryLotsCreate } from '@api/fn/delivery-lots/delivery-lots-create';
 import { deliveryLotsUpdate } from '@api/fn/delivery-lots/delivery-lots-update';
@@ -131,6 +133,21 @@ export class OutputSupplyService {
     body: ReviseCommitmentBody,
   ): Promise<CommitmentMutationDto> {
     return this.api.invoke(commitmentsRevise, { orchardId, id, body }, this.context());
+  }
+
+  /**
+   * Accepts the current terms of an item for a commitment awaiting reconfirmation (UC-090).
+   * @param orchardId - Owner orchard UUID.
+   * @param id - Commitment UUID.
+   * @param body - Terms version seen, optional new quantity and row version.
+   * @returns {Promise<CommitmentMutationDto>} Reconfirmed commitment.
+   */
+  reconfirmCommitment(
+    orchardId: string,
+    id: string,
+    body: ReconfirmCommitmentBody,
+  ): Promise<CommitmentMutationDto> {
+    return this.api.invoke(commitmentsReconfirm, { orchardId, id, body }, this.context());
   }
 
   /**
