@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { OutputContractItemDto, SupplyRequestDetailDto } from '@api/models';
 import {
+  needsSupplyRequestUpdate,
+  termsChangedItemIds,
   allocationWarningLabel,
   collectPages,
   contractItemLabel,
@@ -118,5 +121,44 @@ describe('contract-format.util', () => {
     expect(allocationWarningLabel('ContractAllocation.BelowTarget')).toContain('below');
     expect(allocationWarningLabel('ContractAllocation.AboveCommitment')).toContain('more');
     expect(allocationWarningLabel('X')).toBe('The allocation plan has a warning.');
+  });
+});
+
+describe('supply request reminder after a contract amendment', () => {
+  const item: OutputContractItemDto = {
+    id: 'i1',
+    fruitTypeId: 'f',
+    varietyId: null,
+    unitId: 'u',
+    grade: null,
+    qualityCriteria: 'Grade A',
+    requiredQuantity: 100,
+    agreedUnitPrice: 50000,
+    deliveryDeadline: '2099-12-31',
+    quantityDeliveredToBuyer: 0,
+  };
+  const other: OutputContractItemDto = { ...item, id: 'i2' };
+
+  it('lists items whose criteria, grade or required quantity changed', () => {
+    const after = [
+      { ...item, qualityCriteria: 'Grade A+' },
+      { ...other, agreedUnitPrice: 1, deliveryDeadline: '2099-12-30' },
+    ];
+    expect([...termsChangedItemIds([item, other], after)]).toEqual(['i1']);
+    expect([...termsChangedItemIds([item], [{ ...item, grade: 'L1' }])]).toEqual(['i1']);
+    expect([...termsChangedItemIds([item], [{ ...item, requiredQuantity: 90 }])]).toEqual(['i1']);
+    expect(termsChangedItemIds([item], [{ ...item, qualityCriteria: ' Grade A ' }]).size).toBe(0);
+  });
+
+  it('reminds only when a published or closed request of this contract carries a changed item', () => {
+    const request = (status: SupplyRequestDetailDto['status'], contractItemId: string, outputContractId = 'c') =>
+      ({ id: 'r', outputContractId, status, items: [{ contractItemId }] }) as SupplyRequestDetailDto;
+    const changed = new Set(['i1']);
+    expect(needsSupplyRequestUpdate(changed, 'c', [request('Published', 'i1')])).toBe(true);
+    expect(needsSupplyRequestUpdate(changed, 'c', [request('Closed', 'i1')])).toBe(true);
+    expect(needsSupplyRequestUpdate(changed, 'c', [request('Draft', 'i1')])).toBe(false);
+    expect(needsSupplyRequestUpdate(changed, 'c', [request('Published', 'i2')])).toBe(false);
+    expect(needsSupplyRequestUpdate(changed, 'c', [request('Published', 'i1', 'x')])).toBe(false);
+    expect(needsSupplyRequestUpdate(new Set(), 'c', [request('Published', 'i1')])).toBe(false);
   });
 });

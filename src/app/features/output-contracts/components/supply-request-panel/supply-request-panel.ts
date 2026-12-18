@@ -451,6 +451,22 @@ export class SupplyRequestPanel {
   }
 
   /**
+   * Whether the edited row raises the item's terms version, so committed orchards must reconfirm:
+   * the quality criteria changed or the member purchase price went down.
+   * @param index - Row index in the change form.
+   * @returns {boolean} True when the change asks committed orchards to reconfirm.
+   */
+  protected bumpsTerms(index: number): boolean {
+    const item = this.changing()?.items[index];
+    const row = this.changeForm.controls.items.at(index);
+    if (!item || !row) return false;
+    const value = row.getRawValue();
+    if (value.qualityCriteria.trim() !== item.qualityCriteria.trim()) return true;
+    const price = parseDecimal(value.memberPurchasePrice);
+    return item.memberPurchasePrice !== null && price !== null && price < item.memberPurchasePrice;
+  }
+
+  /**
    * Range a published response deadline may move to: never earlier than today or the current
    * deadline (it can only be extended) and never later than the item's delivery deadline.
    * @param item - Published item.

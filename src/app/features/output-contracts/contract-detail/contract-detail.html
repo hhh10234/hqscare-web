@@ -171,6 +171,24 @@
     }
   }
 
+  @if (supplyRequestReminder()) {
+    <p-message severity="warn" size="small">
+      <span class="flex flex-wrap items-center gap-3">
+        {{
+          'The contract terms just changed. Review and update the supply requests to match.'
+            | translate
+        }}
+        <p-button
+          size="small"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Open supply requests' | translate"
+          (onClick)="openSupplyRequests()"
+        />
+      </span>
+    </p-message>
+  }
+
   @if (context(); as ctx) {
     <p-tabs [value]="tab()" (valueChange)="selectTab($event)" [scrollable]="true">
       <p-tablist>
@@ -268,7 +286,7 @@
         [contract]="c"
         [lookups]="lookups()"
         [accepted]="acceptedByItem()"
-        (amended)="onCompleted($event)"
+        (amended)="onAmended($event)"
       />
     }
   }

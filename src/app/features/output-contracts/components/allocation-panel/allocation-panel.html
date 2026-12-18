@@ -61,6 +61,17 @@
               }
             </span>
           </div>
+          @if (card.row.awaitingReconfirmationQuantity > 0) {
+            <p class="m-0 mt-1 text-xs text-muted-color">
+              <span
+                [textContent]="
+                  'Awaiting reconfirmation: {{qty}}'
+                    | translate
+                      : { qty: (card.row.awaitingReconfirmationQuantity | number: '1.0-4') }
+                "
+              ></span>
+            </p>
+          }
           <p-progressbar
             class="mt-2 block"
             [value]="card.percent"
@@ -95,6 +106,14 @@
                 >
                   <span class="min-w-0">
                     <span class="font-medium">{{ orchardLabel(c.memberOrchardId) }}</span>
+                    @if (c.needsReconfirmation) {
+                      <p-tag
+                        class="ml-2"
+                        severity="warn"
+                        [rounded]="true"
+                        [value]="'Awaiting reconfirmation' | translate"
+                      />
+                    }
                     @if (c.notes) {
                       <span class="block truncate text-xs text-muted-color" [title]="c.notes">{{
                         c.notes
@@ -144,6 +163,14 @@
                 <td class="px-4 py-2">{{ itemLabel(row.contractItemId) }}</td>
                 <td class="px-4 py-2 text-right">
                   {{ row.committed === null ? '—' : (row.committed | number: '1.0-4') }}
+                  @if (row.needsReconfirmation) {
+                    <p-tag
+                      class="ml-2"
+                      severity="warn"
+                      [rounded]="true"
+                      [value]="'Awaiting reconfirmation' | translate"
+                    />
+                  }
                 </td>
                 <td class="px-4 py-2 text-right">
                   {{ currentAllocation(row.contractItemId, row.memberOrchardId) | number: '1.0-4' }}

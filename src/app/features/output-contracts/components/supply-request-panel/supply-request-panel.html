@@ -391,7 +391,7 @@
   @if (changing(); as target) {
     <form [formGroup]="changeForm" (ngSubmit)="saveChange()" class="flex flex-col gap-4" novalidate>
       <p-message severity="info" size="small">{{
-        'Once an orchard has committed to an item, you can only extend its response deadline or raise its quantity.'
+        'Changing the quality criteria or lowering the member price asks orchards that committed to reconfirm. Raising the price, changing the quantity or extending the deadline does not.'
           | translate
       }}</p-message>
       <ol class="m-0 flex list-none flex-col gap-3 p-0" formArrayName="items">
@@ -479,6 +479,17 @@
                   maxlength="1000"
                 ></textarea>
               </div>
+              @if (bumpsTerms(i)) {
+                <p-message
+                  class="md:col-span-2 lg:col-span-4"
+                  severity="warn"
+                  size="small"
+                  >{{
+                    'Orchards that committed to this item will have to reconfirm the new terms.'
+                      | translate
+                  }}</p-message
+                >
+              }
             </li>
           }
         }

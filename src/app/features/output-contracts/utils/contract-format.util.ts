@@ -1,5 +1,5 @@
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
-import { OutputContractItemDto, PaginationMetadata } from '@api/models';
+import { OutputContractItemDto, PaginationMetadata, SupplyRequestDetailDto } from '@api/models';
 import { ContractLookups, LookupOption } from '../models/contract-lookups.model';
 
 /** Page size used when reading whole lookup lists (backend maximum is 100). */
@@ -203,4 +203,49 @@ export function allocationWarningLabel(code: string): string {
   if (code === 'ContractAllocation.TermsNotReconfirmed')
     return 'The orchard has not confirmed the new terms.';
   return 'The allocation plan has a warning.';
+}
+
+/**
+ * Contract items whose terms an amendment changed in a way supply requests may need to follow.
+ * @param before - Items before the amendment.
+ * @param after - Items returned by the amendment.
+ * @returns {Set<string>} Ids of items with new quality criteria, grade or required quantity.
+ */
+export function termsChangedItemIds(
+  before: readonly OutputContractItemDto[],
+  after: readonly OutputContractItemDto[],
+): Set<string> {
+  const changed = new Set<string>();
+  for (const next of after) {
+    const prev = before.find((item) => item.id === next.id);
+    if (!prev) continue;
+    if (
+      prev.qualityCriteria.trim() !== next.qualityCriteria.trim() ||
+      (prev.grade ?? '').trim() !== (next.grade ?? '').trim() ||
+      prev.requiredQuantity !== next.requiredQuantity
+    )
+      changed.add(next.id);
+  }
+  return changed;
+}
+
+/**
+ * Whether a published or closed supply request of the contract carries one of the changed items,
+ * so the cooperative should review it after amending the contract.
+ * @param changed - Ids of changed contract items.
+ * @param contractId - Amended contract UUID.
+ * @param requests - Supply requests visible to the cooperative.
+ * @returns {boolean} True when a reminder is due.
+ */
+export function needsSupplyRequestUpdate(
+  changed: ReadonlySet<string>,
+  contractId: string,
+  requests: readonly SupplyRequestDetailDto[],
+): boolean {
+  return requests.some(
+    (request) =>
+      request.outputContractId === contractId &&
+      (request.status === 'Published' || request.status === 'Closed') &&
+      request.items.some((item) => changed.has(item.contractItemId)),
+  );
 }

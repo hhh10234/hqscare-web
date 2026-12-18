@@ -154,4 +154,33 @@ describe('AllocationPanel', () => {
     expect(card?.percent).toBe(25);
     expect(card?.entries.map((c) => c.memberOrchardId)).toEqual([orchardA, orchardB]);
   });
+
+  it('flags orchards whose commitment awaits reconfirmation in the plan and the summary', async () => {
+    service['listCommitments']?.mockResolvedValue(
+      page([{ ...commitment(orchardA), needsReconfirmation: true }, commitment(orchardB)]),
+    );
+    service['commitmentSummary']?.mockResolvedValue({
+      items: [
+        {
+          contractItemId: itemId,
+          totalCommitted: 100,
+          requiredQuantity: 400,
+          unitId: 'unit',
+          isProvisional: false,
+          shortage: 300,
+          surplus: 0,
+          awaitingReconfirmationQuantity: 50,
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(AllocationPanelHarness);
+    fixture.componentRef.setInput('context', context);
+    fixture.detectChanges();
+    const panel = fixture.componentInstance.testing;
+    await vi.waitFor(() => expect(panel.rows()).toHaveLength(2));
+    expect(panel.rows().map((r) => r.needsReconfirmation)).toEqual([true, false]);
+    const [card] = panel.commitmentCards();
+    expect(card?.row.awaitingReconfirmationQuantity).toBe(50);
+    expect(card?.entries.map((c) => c.needsReconfirmation)).toEqual([true, false]);
+  });
 });
