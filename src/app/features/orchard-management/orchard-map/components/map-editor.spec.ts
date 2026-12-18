@@ -273,8 +273,10 @@ describe('MapEditorComponent', () => {
 
   let viCatalog: Record<string, string> = {};
   let originalBodyStyle = '';
+  let originalResizeObserver: typeof globalThis.ResizeObserver;
 
   beforeAll(async () => {
+    originalResizeObserver = globalThis.ResizeObserver;
     globalThis.ResizeObserver = MockResizeObserver;
     cachedTile256Blob = await createSquareTilePngBlob(256);
     cachedTile512Blob = await createSquareTilePngBlob(512);
@@ -293,6 +295,10 @@ describe('MapEditorComponent', () => {
     } finally {
       clearTimeout(timer);
     }
+  });
+
+  afterAll(() => {
+    globalThis.ResizeObserver = originalResizeObserver;
   });
 
   beforeEach(async () => {
