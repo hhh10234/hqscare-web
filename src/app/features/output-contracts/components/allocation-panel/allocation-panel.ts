@@ -26,11 +26,13 @@ import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { extractProblemDetails } from '@core/http/utils/http-error.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
+import { Tooltip } from 'primeng/tooltip';
 import { Checkbox } from 'primeng/checkbox';
 import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
+import { ProgressBar } from 'primeng/progressbar';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
 import { ContractContext } from '@app/features/output-contracts/models/contract-context.model';
@@ -40,6 +42,7 @@ import {
   collectPages,
   contractItemLabel,
   labelOf,
+  progressPercent,
   shortLabelOf,
   LOOKUP_PAGE_SIZE,
 } from '@app/features/output-contracts/utils/contract-format.util';
@@ -62,6 +65,7 @@ export type AllocationSection = 'commitments' | 'plan';
 @Component({
   selector: 'app-allocation-panel',
   imports: [
+    Tooltip,
     TranslatePipe,
     FormsModule,
     ReactiveFormsModule,
@@ -72,6 +76,7 @@ export type AllocationSection = 'commitments' | 'plan';
     Dialog,
     InputText,
     Message,
+    ProgressBar,
     Select,
     Tag,
     Textarea,
@@ -91,6 +96,15 @@ export class AllocationPanel {
   protected readonly summary = signal<ContractCommitmentItemSummaryDto[]>([]);
   protected readonly commitments = signal<OrchardCommitmentDetailDto[]>([]);
   protected readonly contributions = signal<ContractFulfillmentContributionDto[]>([]);
+  /** One card per contract item: commitment totals with that item's orchard commitments. */
+  protected readonly commitmentCards = computed(() => {
+    const commitments = this.commitments();
+    return this.summary().map((row) => ({
+      row,
+      percent: progressPercent(row.totalCommitted, row.requiredQuantity),
+      entries: commitments.filter((c) => c.contractItemId === row.contractItemId),
+    }));
+  });
   protected readonly supplyRequests = signal<SupplyRequestDetailDto[]>([]);
   protected readonly rows = signal<AllocationRow[]>([]);
   protected readonly loading = signal(false);

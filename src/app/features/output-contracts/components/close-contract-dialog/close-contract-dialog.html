@@ -70,6 +70,10 @@
                     : 'Enter a non-negative quantity with at most four decimal places.'
                   ) | translate
                 }}</p-message>
+              } @else if (aboveContract(quantity(line.contractItemId).value, line.required)) {
+                <p-message severity="warn" variant="simple" size="small">{{
+                  'Above the contract quantity. Check that the buyer takes the surplus.' | translate
+                }}</p-message>
               }
             </div>
           </div>

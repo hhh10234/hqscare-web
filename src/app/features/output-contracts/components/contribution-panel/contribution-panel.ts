@@ -16,6 +16,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { ContractFulfillmentContributionDto } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { Button } from 'primeng/button';
+import { Tooltip } from 'primeng/tooltip';
 import { Message } from 'primeng/message';
 import { ProgressBar } from 'primeng/progressbar';
 import { Select } from 'primeng/select';
@@ -32,6 +33,7 @@ import {
 @Component({
   selector: 'app-contribution-panel',
   imports: [
+    Tooltip,
     TranslatePipe,
     FormsModule,
     DatePipe,

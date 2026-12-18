@@ -118,10 +118,10 @@ describe('CompleteContractDialog', () => {
     return fixture.componentInstance.testing;
   }
 
-  it('prefills each buyer quantity with the accepted quantity', () => {
+  it('prefills each buyer quantity with the accepted quantity capped at the contract quantity', () => {
     const dialog = open();
     expect(dialog.quantity(firstId).value).toBe('100');
-    expect(dialog.quantity(secondId).value).toBe('60');
+    expect(dialog.quantity(secondId).value).toBe('50');
   });
 
   it('does not submit without a final delivery receipt', async () => {
@@ -217,8 +217,17 @@ describe('CompleteContractDialog', () => {
     expect(secondInput).toBeInstanceOf(HTMLInputElement);
     if (firstInput instanceof HTMLInputElement && secondInput instanceof HTMLInputElement) {
       expect(firstInput.value).toBe('100');
-      expect(secondInput.value).toBe('60');
+      expect(secondInput.value).toBe('50');
     }
+    expect(hostEl.textContent).not.toContain('Above the contract quantity');
+
+    if (!(secondInput instanceof HTMLInputElement)) throw new Error('Expected input');
+    secondInput.value = '60';
+    secondInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(hostEl.textContent).toContain(
+      'Above the contract quantity. Check that the buyer takes the surplus.',
+    );
   });
 
   it('still throws Unknown contract item when requesting a contractItemId absent from lines', () => {

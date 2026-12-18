@@ -17,6 +17,7 @@ import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
+import { Tooltip } from 'primeng/tooltip';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
@@ -43,6 +44,7 @@ type RecipientForm = FormGroup<{
 @Component({
   selector: 'app-supplementary-panel',
   imports: [
+    Tooltip,
     TranslatePipe,
     ReactiveFormsModule,
     DatePipe,

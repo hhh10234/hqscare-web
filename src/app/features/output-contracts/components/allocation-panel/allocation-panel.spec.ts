@@ -15,6 +15,7 @@ import { AllocationPanel } from './allocation-panel';
 class AllocationPanelHarness extends AllocationPanel {
   readonly testing = {
     rows: this.rows,
+    commitmentCards: this.commitmentCards,
     error: this.error,
     belowDelivered: this.belowDelivered,
     deliveredQuantity: this.deliveredQuantity.bind(this),
@@ -126,5 +127,29 @@ describe('AllocationPanel', () => {
     expect([...panel.belowDelivered()]).toEqual([rowA?.key]);
     rowA?.control.setValue('40');
     expect(panel.belowDelivered().size).toBe(0);
+  });
+  it('groups orchard commitments under their contract item with the committed progress', async () => {
+    service['commitmentSummary']?.mockResolvedValue({
+      items: [
+        {
+          contractItemId: itemId,
+          totalCommitted: 100,
+          requiredQuantity: 400,
+          unitId: 'unit',
+          isProvisional: true,
+          shortage: 300,
+          surplus: 0,
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(AllocationPanelHarness);
+    fixture.componentRef.setInput('context', context);
+    fixture.componentRef.setInput('section', 'commitments');
+    fixture.detectChanges();
+    const panel = fixture.componentInstance.testing;
+    await vi.waitFor(() => expect(panel.commitmentCards()).toHaveLength(1));
+    const [card] = panel.commitmentCards();
+    expect(card?.percent).toBe(25);
+    expect(card?.entries.map((c) => c.memberOrchardId)).toEqual([orchardA, orchardB]);
   });
 });

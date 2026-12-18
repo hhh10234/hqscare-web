@@ -14,6 +14,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 import { AttachmentMetadataDto } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { Button } from 'primeng/button';
+import { Tooltip } from 'primeng/tooltip';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
 import { ContractContext } from '@app/features/output-contracts/models/contract-context.model';
@@ -30,7 +31,7 @@ import {
 
 @Component({
   selector: 'app-attachment-panel',
-  imports: [TranslatePipe, DatePipe, Button, Message, Tag],
+  imports: [TranslatePipe, DatePipe, Button, Message, Tag, Tooltip],
   templateUrl: './attachment-panel.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

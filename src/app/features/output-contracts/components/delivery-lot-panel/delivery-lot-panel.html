@@ -1,13 +1,25 @@
 <div class="flex flex-col gap-4 p-1 sm:p-2">
   <div class="flex flex-wrap items-end justify-between gap-3">
-    <p class="m-0 max-w-2xl text-sm text-muted-color">
-      {{
-        (queue()
-          ? 'Lots delivered by member orchards wait here for quality inspection. Only accepted quantity counts toward the contract.'
-          : 'Every delivery lot of the contract with its inspection result. Lots awaiting inspection are handled in the Inspection tab.'
-        ) | translate
-      }}
-    </p>
+    <h2 class="m-0 flex items-center gap-2 text-base font-semibold">
+      {{ (queue() ? 'Awaiting inspection' : 'Delivery lots') | translate }}
+      <i
+        class="pi pi-info-circle text-sm font-normal text-muted-color"
+        tabindex="0"
+        [pTooltip]="
+          (queue()
+            ? 'Lots delivered by member orchards wait here for quality inspection. Only accepted quantity counts toward the contract.'
+            : 'Every delivery lot of the contract with its inspection result. Lots awaiting inspection are handled in the Inspection tab.'
+          ) | translate
+        "
+        tooltipPosition="top"
+        [attr.aria-label]="
+          (queue()
+            ? 'Lots delivered by member orchards wait here for quality inspection. Only accepted quantity counts toward the contract.'
+            : 'Every delivery lot of the contract with its inspection result. Lots awaiting inspection are handled in the Inspection tab.'
+          ) | translate
+        "
+      ></i>
+    </h2>
     <div class="flex items-end gap-2">
       @if (!queue()) {
         <div class="flex flex-col gap-1">
@@ -49,28 +61,14 @@
     </p-message>
   }
 
-  <div class="overflow-x-auto rounded-lg border border-surface">
-    <table class="w-full min-w-[56rem] text-sm">
-      <thead>
-        <tr class="text-left text-xs text-muted-color">
-          <th class="px-4 py-2 font-medium">{{ 'Lot' | translate }}</th>
-          <th class="px-4 py-2 font-medium">{{ 'Orchard' | translate }}</th>
-          <th class="px-4 py-2 font-medium">{{ 'Product' | translate }}</th>
-          <th class="px-4 py-2 font-medium">{{ 'Delivery date' | translate }}</th>
-          <th class="px-4 py-2 text-right font-medium">{{ 'Delivered' | translate }}</th>
-          <th class="px-4 py-2 text-right font-medium">{{ 'Accepted' | translate }}</th>
-          <th class="px-4 py-2 font-medium">{{ 'Status' | translate }}</th>
-          <th
-            class="sticky right-0 border-l border-surface bg-surface-0 px-4 py-2 text-right font-medium dark:bg-surface-900"
-          >
-            {{ 'Actions' | translate }}
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (lot of lots(); track lot.id) {
-          <tr class="border-t border-surface">
-            <td class="px-4 py-2">
+  @if (queue()) {
+    <ul class="m-0 flex list-none flex-col gap-3 p-0">
+      @for (lot of lots(); track lot.id) {
+        <li
+          class="flex flex-col gap-3 rounded-lg border border-surface p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
               <span class="font-mono font-semibold">{{ lot.lotCode }}</span>
               <app-phi-assessment
                 [assessment]="lot.phiAssessment"
@@ -79,141 +77,214 @@
                 [compact]="true"
               />
               @if (lot.supplementaryRequestId) {
-                <span class="ml-2 text-xs text-muted-color">{{ 'Supplementary' | translate }}</span>
-              }
-              @if (lot.deliveryTripReference) {
-                <span class="block text-xs text-muted-color">
-                  {{ 'Trip' | translate }}: {{ lot.deliveryTripReference }}
-                </span>
-              }
-            </td>
-            <td class="px-4 py-2">{{ orchardLabel(lot.memberOrchardId) }}</td>
-            <td class="px-4 py-2">{{ itemLabel(lot.contractItemId) }}</td>
-            <td class="px-4 py-2">{{ lot.deliveryDate | date: 'dd/MM/yyyy' }}</td>
-            <td class="px-4 py-2 text-right">
-              {{ lot.deliveredQuantity | number: '1.0-4' }} {{ unitLabel(lot.contractItemId) }}
-            </td>
-            <td class="px-4 py-2 text-right">
-              {{ lot.acceptedQuantity === null ? '—' : (lot.acceptedQuantity | number: '1.0-4') }}
-            </td>
-            <td class="px-4 py-2">
-              <p-tag
-                [value]="statusLabel(lot.status) | translate"
-                [severity]="statusSeverity(lot.status)"
-                [rounded]="true"
-              />
-            </td>
-            <td
-              class="sticky right-0 whitespace-nowrap border-l border-surface bg-surface-0 px-4 py-2 text-right dark:bg-surface-900"
-            >
-              @if (lot.status === 'Delivered') {
-                <p-button
-                  icon="pi pi-check-square"
-                  size="small"
-                  [label]="'Inspect' | translate"
-                  (onClick)="startInspection(lot)"
+                <p-tag
+                  [value]="'Supplementary' | translate"
+                  severity="secondary"
+                  [rounded]="true"
                 />
-              } @else if (lot.status === 'Inspected' && context().open) {
+              }
+            </div>
+            <p class="m-0 mt-1 text-sm text-muted-color">
+              {{ orchardLabel(lot.memberOrchardId) }} · {{ itemLabel(lot.contractItemId) }} ·
+              <span class="font-medium text-color"
+                >{{ lot.deliveredQuantity | number: '1.0-4' }}
+                {{ unitLabel(lot.contractItemId) }}</span
+              >
+              · {{ lot.deliveryDate | date: 'dd/MM/yyyy' }}
+            </p>
+            @if (lot.deliveryTripReference) {
+              <p class="m-0 mt-1 text-xs text-muted-color">
+                {{ 'Trip' | translate }}: {{ lot.deliveryTripReference }}
+              </p>
+            }
+          </div>
+          <p-button
+            icon="pi pi-check-square"
+            class="shrink-0"
+            [label]="'Inspect' | translate"
+            (onClick)="startInspection(lot)"
+          />
+        </li>
+      } @empty {
+        <li
+          class="rounded-lg border border-dashed border-surface px-4 py-8 text-center text-sm text-muted-color"
+        >
+          {{ (loading() ? 'Loading…' : 'No lot is awaiting inspection.') | translate }}
+        </li>
+      }
+    </ul>
+  } @else {
+    <div class="overflow-x-auto rounded-lg border border-surface">
+      <table class="w-full min-w-[44rem] text-sm">
+        <thead>
+          <tr class="text-left text-xs text-muted-color">
+            <th class="px-4 py-2 font-medium">{{ 'Lot' | translate }}</th>
+            <th class="px-4 py-2 font-medium">{{ 'Product and orchard' | translate }}</th>
+            <th class="px-4 py-2 font-medium">{{ 'Delivery date' | translate }}</th>
+            <th class="px-4 py-2 text-right font-medium">{{ 'Delivered' | translate }}</th>
+            <th class="px-4 py-2 text-right font-medium">{{ 'Accepted' | translate }}</th>
+            <th
+              class="sticky right-0 border-l border-surface bg-surface-0 px-4 py-2 text-right font-medium dark:bg-surface-900"
+            >
+              {{ 'Actions' | translate }}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (lot of lots(); track lot.id) {
+            <tr class="border-t border-surface">
+              <td class="px-4 py-2">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="whitespace-nowrap font-mono font-semibold">{{ lot.lotCode }}</span>
+                  <p-tag
+                    [value]="statusLabel(lot.status) | translate"
+                    [severity]="statusSeverity(lot.status)"
+                    [rounded]="true"
+                  />
+                </div>
+                <app-phi-assessment
+                  [assessment]="lot.phiAssessment"
+                  [legacyWarning]="lot.hasPhiWarning === true"
+                  [legacyDetails]="lot.phiWarningDetails"
+                  [compact]="true"
+                />
+                @if (lot.supplementaryRequestId) {
+                  <span class="ml-2 text-xs text-muted-color">{{
+                    'Supplementary' | translate
+                  }}</span>
+                }
+                @if (lot.deliveryTripReference) {
+                  <span class="block text-xs text-muted-color">
+                    {{ 'Trip' | translate }}: {{ lot.deliveryTripReference }}
+                  </span>
+                }
+              </td>
+              <td class="px-4 py-2">
+                <span class="block">{{ itemLabel(lot.contractItemId) }}</span>
+                <span class="block text-xs text-muted-color">{{
+                  orchardLabel(lot.memberOrchardId)
+                }}</span>
+              </td>
+              <td class="whitespace-nowrap px-4 py-2">
+                {{ lot.deliveryDate | date: 'dd/MM/yyyy' }}
+              </td>
+              <td class="whitespace-nowrap px-4 py-2 text-right">
+                {{ lot.deliveredQuantity | number: '1.0-4' }} {{ unitLabel(lot.contractItemId) }}
+              </td>
+              <td class="px-4 py-2 text-right">
+                {{ lot.acceptedQuantity === null ? '—' : (lot.acceptedQuantity | number: '1.0-4') }}
+              </td>
+              <td
+                class="sticky right-0 whitespace-nowrap border-l border-surface bg-surface-0 px-4 py-2 text-right dark:bg-surface-900"
+              >
+                @if (lot.status === 'Delivered') {
+                  <p-button
+                    icon="pi pi-check-square"
+                    size="small"
+                    [label]="'Inspect' | translate"
+                    (onClick)="startInspection(lot)"
+                  />
+                } @else if (lot.status === 'Inspected' && context().open) {
+                  <p-button
+                    icon="pi pi-pencil"
+                    severity="secondary"
+                    [text]="true"
+                    size="small"
+                    [pTooltip]="'Correct result' | translate"
+                    tooltipPosition="top"
+                    [ariaLabel]="'Correct result' | translate"
+                    (onClick)="startCorrection(lot)"
+                  />
+                }
                 <p-button
-                  icon="pi pi-pencil"
+                  [icon]="expanded() === lot.id ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
                   severity="secondary"
                   [text]="true"
                   size="small"
-                  [label]="'Correct result' | translate"
-                  (onClick)="startCorrection(lot)"
+                  [pTooltip]="'QC result' | translate"
+                  tooltipPosition="top"
+                  [ariaLabel]="'QC result' | translate"
+                  (onClick)="toggle(lot.id)"
                 />
-              }
-              <p-button
-                [icon]="expanded() === lot.id ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
-                severity="secondary"
-                [text]="true"
-                size="small"
-                [label]="'QC result' | translate"
-                (onClick)="toggle(lot.id)"
-              />
-            </td>
-          </tr>
-          @if (expanded() === lot.id) {
-            <tr class="bg-emphasis">
-              <td colspan="8" class="px-4 py-3">
-                @if (detail() ?? lot; as selected) {
-                  <app-phi-assessment
-                    [assessment]="selected.phiAssessment"
-                    [legacyWarning]="selected.hasPhiWarning === true"
-                    [legacyDetails]="selected.phiWarningDetails"
-                  />
-                  @if (selected.phiAssessment?.permitsAcceptance !== true) {
-                    <a
-                      [routerLink]="evidenceRoute.replace(':id', selected.cropSeasonId)"
-                      [queryParams]="{ lotId: selected.id }"
-                      class="text-primary hover:underline"
-                      >{{ 'PHI evidence' | translate }}</a
-                    >
-                  }
-                }
-                <dl class="m-0 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-                  @if (lot.status === 'Cancelled') {
-                    <div>
-                      <dt class="text-xs text-muted-color">{{ 'Cancelled at' | translate }}</dt>
-                      <dd class="m-0">{{ lot.cancelledAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
-                    </div>
-                    <div class="sm:col-span-2 lg:col-span-3">
-                      <dt class="text-xs text-muted-color">{{ 'Reason' | translate }}</dt>
-                      <dd class="m-0 whitespace-pre-line">{{ lot.cancellationReason ?? '—' }}</dd>
-                    </div>
-                  } @else {
-                    <div>
-                      <dt class="text-xs text-muted-color">{{ 'Rejected' | translate }}</dt>
-                      <dd class="m-0">{{ lot.rejectedQuantity ?? 0 | number: '1.0-4' }}</dd>
-                    </div>
-                    <div>
-                      <dt class="text-xs text-muted-color">{{ 'Grade' | translate }}</dt>
-                      <dd class="m-0">{{ lot.grade ?? '—' }}</dd>
-                    </div>
-                    <div>
-                      <dt class="text-xs text-muted-color">{{ 'Inspected at' | translate }}</dt>
-                      <dd class="m-0">{{ lot.inspectedAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
-                    </div>
-                    <div class="sm:col-span-2 lg:col-span-4">
-                      <dt class="text-xs text-muted-color">{{ 'Quality result' | translate }}</dt>
-                      <dd class="m-0 whitespace-pre-line">{{ lot.qualityResult ?? '—' }}</dd>
-                    </div>
-                    @if (lot.rejectionReason) {
-                      <div class="sm:col-span-2 lg:col-span-4">
-                        <dt class="text-xs text-muted-color">
-                          {{ 'Rejection reason' | translate }}
-                        </dt>
-                        <dd class="m-0 whitespace-pre-line">{{ lot.rejectionReason }}</dd>
-                      </div>
+              </td>
+            </tr>
+            @if (expanded() === lot.id) {
+              <tr class="bg-emphasis">
+                <td colspan="6" class="px-4 py-3">
+                  @if (detail() ?? lot; as selected) {
+                    <app-phi-assessment
+                      [assessment]="selected.phiAssessment"
+                      [legacyWarning]="selected.hasPhiWarning === true"
+                      [legacyDetails]="selected.phiWarningDetails"
+                    />
+                    @if (selected.phiAssessment?.permitsAcceptance !== true) {
+                      <a
+                        [routerLink]="evidenceRoute.replace(':id', selected.cropSeasonId)"
+                        [queryParams]="{ lotId: selected.id }"
+                        class="text-primary hover:underline"
+                        >{{ 'PHI evidence' | translate }}</a
+                      >
                     }
                   }
-                  <div class="sm:col-span-2 lg:col-span-4">
-                    <dt class="text-xs text-muted-color">
-                      {{ 'Delivery information' | translate }}
-                    </dt>
-                    <dd class="m-0 whitespace-pre-line">{{ lot.deliveryInformation }}</dd>
-                  </div>
-                </dl>
+                  <dl class="m-0 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                    @if (lot.status === 'Cancelled') {
+                      <div>
+                        <dt class="text-xs text-muted-color">{{ 'Cancelled at' | translate }}</dt>
+                        <dd class="m-0">{{ lot.cancelledAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
+                      </div>
+                      <div class="sm:col-span-2 lg:col-span-3">
+                        <dt class="text-xs text-muted-color">{{ 'Reason' | translate }}</dt>
+                        <dd class="m-0 whitespace-pre-line">{{ lot.cancellationReason ?? '—' }}</dd>
+                      </div>
+                    } @else {
+                      <div>
+                        <dt class="text-xs text-muted-color">{{ 'Rejected' | translate }}</dt>
+                        <dd class="m-0">{{ lot.rejectedQuantity ?? 0 | number: '1.0-4' }}</dd>
+                      </div>
+                      <div>
+                        <dt class="text-xs text-muted-color">{{ 'Grade' | translate }}</dt>
+                        <dd class="m-0">{{ lot.grade ?? '—' }}</dd>
+                      </div>
+                      <div>
+                        <dt class="text-xs text-muted-color">{{ 'Inspected at' | translate }}</dt>
+                        <dd class="m-0">{{ lot.inspectedAt | date: 'dd/MM/yyyy HH:mm' }}</dd>
+                      </div>
+                      <div class="sm:col-span-2 lg:col-span-4">
+                        <dt class="text-xs text-muted-color">{{ 'Quality result' | translate }}</dt>
+                        <dd class="m-0 whitespace-pre-line">{{ lot.qualityResult ?? '—' }}</dd>
+                      </div>
+                      @if (lot.rejectionReason) {
+                        <div class="sm:col-span-2 lg:col-span-4">
+                          <dt class="text-xs text-muted-color">
+                            {{ 'Rejection reason' | translate }}
+                          </dt>
+                          <dd class="m-0 whitespace-pre-line">{{ lot.rejectionReason }}</dd>
+                        </div>
+                      }
+                    }
+                    <div class="sm:col-span-2 lg:col-span-4">
+                      <dt class="text-xs text-muted-color">
+                        {{ 'Delivery information' | translate }}
+                      </dt>
+                      <dd class="m-0 whitespace-pre-line">{{ lot.deliveryInformation }}</dd>
+                    </div>
+                  </dl>
+                </td>
+              </tr>
+            }
+          } @empty {
+            <tr>
+              <td colspan="6" class="px-4 py-8 text-center text-muted-color">
+                {{
+                  (loading() ? 'Loading…' : 'No delivery lots for this contract yet.') | translate
+                }}
               </td>
             </tr>
           }
-        } @empty {
-          <tr>
-            <td colspan="8" class="px-4 py-8 text-center text-muted-color">
-              {{
-                (loading()
-                  ? 'Loading…'
-                  : queue()
-                    ? 'No lot is awaiting inspection.'
-                    : 'No delivery lots for this contract yet.'
-                ) | translate
-              }}
-            </td>
-          </tr>
-        }
-      </tbody>
-    </table>
-  </div>
+        </tbody>
+      </table>
+    </div>
+  }
 </div>
 
 <p-dialog

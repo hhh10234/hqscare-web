@@ -29,6 +29,7 @@ import { DeliveryLotDetailDto, DeliveryLotStatus } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
+import { Tooltip } from 'primeng/tooltip';
 import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
@@ -60,6 +61,7 @@ export interface LotRow extends DeliveryLotDetailDto {
 @Component({
   selector: 'app-delivery-lot-panel',
   imports: [
+    Tooltip,
     TranslatePipe,
     PhiAssessment,
     RouterLink,

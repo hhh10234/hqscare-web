@@ -222,6 +222,7 @@
   [modal]="true"
   [closable]="!saving()"
   [closeOnEscape]="false"
+  [focusOnShow]="!editing()"
   styleClass="w-full max-w-2xl mx-4"
 >
   <form [formGroup]="form" (ngSubmit)="save()" class="flex flex-col gap-4" novalidate>

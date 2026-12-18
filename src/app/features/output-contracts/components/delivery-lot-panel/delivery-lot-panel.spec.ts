@@ -159,6 +159,18 @@ describe('DeliveryLotPanel', () => {
     await vi.waitFor(() => expect(panel.lots().map((l) => l.lotCode)).toEqual(['LOT-01']));
   });
 
+  it('loads only lots awaiting inspection in the inspection queue', async () => {
+    const fixture = TestBed.createComponent(DeliveryLotPanelHarness);
+    fixture.componentRef.setInput('context', context);
+    fixture.componentRef.setInput('queue', true);
+    fixture.detectChanges();
+    await vi.waitFor(() =>
+      expect(service.listDeliveryLots).toHaveBeenCalledWith(
+        expect.objectContaining({ itemId: context.items[0]?.id, status: 'Delivered' }),
+      ),
+    );
+  });
+
   it('does not submit when accepted plus rejected differs from the delivered quantity', async () => {
     const panel = await create();
     await panel.startInspection(lot);

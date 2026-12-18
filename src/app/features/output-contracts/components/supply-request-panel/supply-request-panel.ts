@@ -23,6 +23,7 @@ import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
+import { Tooltip } from 'primeng/tooltip';
 import { DatePicker } from 'primeng/datepicker';
 import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
@@ -108,6 +109,7 @@ function deadlineInRange(bounds: DeadlineBounds): ValidatorFn {
 @Component({
   selector: 'app-supply-request-panel',
   imports: [
+    Tooltip,
     TranslatePipe,
     ReactiveFormsModule,
     DatePipe,

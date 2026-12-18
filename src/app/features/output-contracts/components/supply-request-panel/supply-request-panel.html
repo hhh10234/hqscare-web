@@ -1,11 +1,21 @@
 <div class="flex flex-col gap-4 p-1 sm:p-2">
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <p class="m-0 max-w-2xl text-sm text-muted-color">
-      {{
-        'Draft a supply request from the contract items, then publish it so every member orchard can commit volumes. Orchards see the member purchase price only, never the contract price or the buyer.'
-          | translate
-      }}
-    </p>
+    <h2 class="m-0 flex items-center gap-2 text-base font-semibold">
+      {{ 'Supply requests' | translate }}
+      <i
+        class="pi pi-info-circle text-sm font-normal text-muted-color"
+        tabindex="0"
+        [pTooltip]="
+          'Draft a supply request from the contract items, then publish it so every member orchard can commit volumes. Orchards see the member purchase price only, never the contract price or the buyer.'
+            | translate
+        "
+        tooltipPosition="top"
+        [attr.aria-label]="
+          'Draft a supply request from the contract items, then publish it so every member orchard can commit volumes. Orchards see the member purchase price only, never the contract price or the buyer.'
+            | translate
+        "
+      ></i>
+    </h2>
     <div class="flex gap-2">
       <p-button
         icon="pi pi-refresh"

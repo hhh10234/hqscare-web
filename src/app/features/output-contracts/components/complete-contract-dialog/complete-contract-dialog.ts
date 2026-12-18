@@ -46,6 +46,27 @@ export interface CompletionLine {
 }
 
 /**
+ * Default quantity handed to the buyer: the accepted quantity, capped at the contract quantity
+ * because surplus is kept by the cooperative unless the user enters it on purpose.
+ * @param line - Contract item with required and accepted totals.
+ * @returns {number} Prefilled buyer quantity.
+ */
+export function defaultBuyerQuantity(line: Pick<CompletionLine, 'accepted' | 'required'>): number {
+  return Math.min(line.accepted, line.required);
+}
+
+/**
+ * Tells whether an entered buyer quantity is above the contract quantity of its item.
+ * @param value - Raw input value.
+ * @param required - Contract quantity of the item.
+ * @returns {boolean} True when the parsed value exceeds the contract quantity.
+ */
+export function aboveContractQuantity(value: string, required: number): boolean {
+  const parsed = parseDecimal(value);
+  return parsed !== null && parsed > required;
+}
+
+/**
  * Rejects a quantity above the accepted quantity of its item.
  * @param max - Accepted quantity.
  * @returns {ValidatorFn} Validator returning `exceedsAccepted`.
@@ -109,12 +130,13 @@ export class CompleteContractDialog {
   }
 
   /**
-   * Builds a validated non-nullable quantity control initialized with the accepted amount.
-   * @param accepted - Accepted contract item quantity upper bound.
+   * Builds a validated non-nullable quantity control prefilled with the default buyer quantity.
+   * @param line - Contract item with required and accepted totals.
    * @returns {FormControl<string>} Configured quantity form control.
    */
-  private buildQuantityControl(accepted: number): FormControl<string> {
-    return new FormControl(String(accepted), {
+  private buildQuantityControl(line: CompletionLine): FormControl<string> {
+    const accepted = line.accepted;
+    return new FormControl(String(defaultBuyerQuantity(line)), {
       nonNullable: true,
       validators: [
         Validators.required,
@@ -125,7 +147,7 @@ export class CompleteContractDialog {
   }
 
   /**
-   * Prefills the form each time the dialog opens: buyer quantity defaults to the accepted quantity.
+   * Prefills the form each time the dialog opens: buyer quantity defaults to the accepted quantity capped at the contract quantity.
    * @param lines - Contract items with accepted totals.
    * @returns {void}
    */
@@ -142,10 +164,10 @@ export class CompleteContractDialog {
           decimalValidator({ scale: 4, allowZero: true }),
           atMost(line.accepted),
         ]);
-        existing.reset(String(line.accepted));
+        existing.reset(String(defaultBuyerQuantity(line)));
         existing.updateValueAndValidity({ emitEvent: false });
       } else {
-        this.quantities.addControl(line.contractItemId, this.buildQuantityControl(line.accepted));
+        this.quantities.addControl(line.contractItemId, this.buildQuantityControl(line));
       }
     }
     this.handoverDate.setValue(this.today);
@@ -154,6 +176,8 @@ export class CompleteContractDialog {
     this.uploadError.set(null);
     this.error.set(null);
   }
+
+  protected readonly aboveContract = aboveContractQuantity;
 
   /**
    * Returns the quantity control of a contract item, lazily registering it if present in `lines()`.
@@ -165,7 +189,7 @@ export class CompleteContractDialog {
     if (existing) return existing;
     const line = this.lines().find((item) => item.contractItemId === contractItemId);
     if (!line) throw new Error('Unknown contract item.');
-    const created = this.buildQuantityControl(line.accepted);
+    const created = this.buildQuantityControl(line);
     this.quantities.addControl(contractItemId, created);
     return created;
   }

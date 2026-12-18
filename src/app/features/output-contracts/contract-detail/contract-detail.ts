@@ -7,9 +7,14 @@ import {
   signal,
 } from '@angular/core';
 import { DecimalPipe, DatePipe } from '@angular/common';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { MenuItem } from 'primeng/api';
+import { Menu } from 'primeng/menu';
+import { SelectButton } from 'primeng/selectbutton';
+import { Tab, TabList, Tabs } from 'primeng/tabs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { TranslatePipe } from '@ngx-translate/core';
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { FulfillmentSummaryDto, OutputContractDetailDto } from '@api/models';
 import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { isRecordId } from '@core/routing/utils/route-url.util';
@@ -48,66 +53,29 @@ import { AmendmentHistoryPanel } from '../components/amendment-history-panel/ame
 
 /** Tabs of the contract workspace, in display order. */
 export type ContractTab =
-  | 'overview'
-  | 'supply'
-  | 'commitments'
-  | 'allocation'
-  | 'lots'
-  | 'inspection'
-  | 'supplementary'
-  | 'contributions'
-  | 'attachments'
-  | 'history';
+  'supply' | 'commitments' | 'allocation' | 'lots' | 'inspection' | 'supplementary' | 'records';
 
-/** One entry of the workspace tab list. */
+/** Reference records grouped under the records tab. */
+export type ContractRecord = 'contributions' | 'attachments' | 'history';
+
+/** One entry of the workspace tab bar. */
 interface WorkspaceTab {
   readonly value: ContractTab;
-  /** Translation key of the label. */
+  /** Translation key of the short label. */
   readonly label: string;
-  /** Step number of the fulfillment flow, or null for reference tabs. */
+  /** Step number of the fulfillment flow, or null for the records tab. */
   readonly step: number | null;
-  /** Icon class of a reference tab. */
-  readonly icon: string;
-  /** Whether a separator precedes the tab (start of the reference group). */
-  readonly groupStart: boolean;
 }
 
-/** Workspace tabs: the overview, the fulfillment steps in order, then reference records. */
+/** Workspace tabs: the fulfillment steps in order, then the reference records. */
 const WORKSPACE_TABS: readonly WorkspaceTab[] = [
-  {
-    value: 'overview',
-    label: 'Contract overview',
-    step: null,
-    icon: 'pi pi-home',
-    groupStart: false,
-  },
-  { value: 'supply', label: 'Supply requests', step: 1, icon: '', groupStart: false },
-  { value: 'commitments', label: 'Orchard commitments', step: 2, icon: '', groupStart: false },
-  { value: 'allocation', label: 'Allocation plan', step: 3, icon: '', groupStart: false },
-  { value: 'lots', label: 'Delivery lots', step: 4, icon: '', groupStart: false },
-  { value: 'inspection', label: 'Quality inspection', step: 5, icon: '', groupStart: false },
-  { value: 'supplementary', label: 'Supplementary requests', step: 6, icon: '', groupStart: false },
-  {
-    value: 'contributions',
-    label: 'Orchard contributions',
-    step: null,
-    icon: 'pi pi-chart-bar',
-    groupStart: true,
-  },
-  {
-    value: 'attachments',
-    label: 'Attachments',
-    step: null,
-    icon: 'pi pi-paperclip',
-    groupStart: false,
-  },
-  {
-    value: 'history',
-    label: 'Amendment history',
-    step: null,
-    icon: 'pi pi-history',
-    groupStart: false,
-  },
+  { value: 'supply', label: 'Requests', step: 1 },
+  { value: 'commitments', label: 'Commitments', step: 2 },
+  { value: 'allocation', label: 'Allocation', step: 3 },
+  { value: 'lots', label: 'Lots', step: 4 },
+  { value: 'inspection', label: 'Inspection', step: 5 },
+  { value: 'supplementary', label: 'Supplementary', step: 6 },
+  { value: 'records', label: 'Records', step: null },
 ];
 
 @Component({
@@ -120,6 +88,12 @@ const WORKSPACE_TABS: readonly WorkspaceTab[] = [
     Button,
     Message,
     ProgressBar,
+    FormsModule,
+    Menu,
+    SelectButton,
+    Tabs,
+    TabList,
+    Tab,
     Tag,
     Tooltip,
     SupplyRequestPanel,
@@ -138,6 +112,7 @@ const WORKSPACE_TABS: readonly WorkspaceTab[] = [
 })
 export class ContractDetail {
   private readonly route = inject(ActivatedRoute);
+  private readonly translate = inject(TranslateService);
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
   private sequence = 0;
@@ -148,17 +123,60 @@ export class ContractDetail {
   protected readonly lookups = signal<ContractLookups>(EMPTY_LOOKUPS);
   protected readonly loading = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
-  protected readonly tab = signal<ContractTab>('overview');
+  protected readonly tab = signal<ContractTab>('supply');
+  protected readonly record = signal<ContractRecord>('contributions');
   protected readonly completing = signal(false);
   protected readonly closing = signal(false);
   protected readonly closeMode = signal<CloseContractMode>('closeShort');
   protected readonly amending = signal(false);
   /** Number of amendments; the history tab only appears once the contract has been amended. */
   protected readonly amendmentCount = signal(0);
-  /** Tabs shown in the workspace; the history tab only once the contract has been amended. */
-  protected readonly tabs = computed(() =>
-    WORKSPACE_TABS.filter((t) => t.value !== 'history' || this.amendmentCount() > 0),
-  );
+  protected readonly tabs = WORKSPACE_TABS;
+  /** Emits once translations are loaded and on language changes, so translated labels recompute. */
+  private readonly translations = toSignal(this.translate.stream('Records'));
+  /** Records shown under the records tab; amendment history only once the contract was amended. */
+  protected readonly recordOptions = computed(() => {
+    this.translations();
+    const options: { value: ContractRecord; key: string }[] = [
+      { value: 'contributions', key: 'Contributions' },
+      { value: 'attachments', key: 'Attachments' },
+    ];
+    if (this.amendmentCount() > 0) options.push({ value: 'history', key: 'Amendment history' });
+    return options.map((o) => ({ value: o.value, label: String(this.translate.instant(o.key)) }));
+  });
+  /** Less frequent contract actions, kept in the overflow menu. */
+  protected readonly moreActions = computed<MenuItem[]>(() => {
+    this.translations();
+    const t = (key: string): string => String(this.translate.instant(key));
+    const items: MenuItem[] = [];
+    if (this.contract()?.status === 'Open' && this.context()) {
+      items.push(
+        {
+          label: t('Close contract short'),
+          icon: 'pi pi-flag',
+          disabled: this.loading() || !this.progressRows().length,
+          command: () => this.openClose('closeShort'),
+        },
+        {
+          label: t('Cancel contract'),
+          icon: 'pi pi-ban',
+          disabled: this.loading() || this.hasDeliveries(),
+          title: this.hasDeliveries()
+            ? t('A contract with delivery lots can only be closed short.')
+            : '',
+          command: () => this.openClose('cancel'),
+        },
+        { separator: true },
+      );
+    }
+    items.push({
+      label: t('Refresh'),
+      icon: 'pi pi-refresh',
+      disabled: this.loading(),
+      command: () => void this.load(),
+    });
+    return items;
+  });
   protected readonly statusLabel = contractStatusLabel;
   protected readonly statusSeverity = contractStatusSeverity;
   protected readonly percent = progressPercent;
@@ -311,36 +329,12 @@ export class ContractDetail {
   }
 
   /**
-   * Switches the workspace tab.
-   * @param value - Tab to show.
+   * Switches the workspace tab from the PrimeNG tab value.
+   * @param value - Selected tab value.
    * @returns {void}
    */
-  protected selectTab(value: ContractTab): void {
-    this.tab.set(value);
-  }
-
-  /**
-   * Moves between tabs with the arrow, Home and End keys (WAI-ARIA tabs pattern).
-   * @param event - Key event on a tab.
-   * @returns {void}
-   */
-  protected onTabKey(event: KeyboardEvent): void {
-    const tabs = this.tabs();
-    const index = tabs.findIndex((t) => t.value === this.tab());
-    const moves: Record<string, number> = {
-      ArrowDown: index + 1,
-      ArrowRight: index + 1,
-      ArrowUp: index - 1,
-      ArrowLeft: index - 1,
-      Home: 0,
-      End: tabs.length - 1,
-    };
-    const target = moves[event.key];
-    if (target === undefined) return;
-    event.preventDefault();
-    const next = tabs[(target + tabs.length) % tabs.length];
-    if (!next) return;
-    this.tab.set(next.value);
-    document.getElementById(`contract-tab-${next.value}`)?.focus();
+  protected selectTab(value: string | number | undefined): void {
+    const next = WORKSPACE_TABS.find((t) => t.value === value);
+    if (next) this.tab.set(next.value);
   }
 }

@@ -1,11 +1,21 @@
 <div class="flex flex-col gap-4 p-1 sm:p-2">
   <div class="flex flex-wrap items-end justify-between gap-3">
-    <p class="m-0 max-w-2xl text-sm text-muted-color">
-      {{
-        'How much each orchard committed, was allocated, delivered and had accepted, per contract item.'
-          | translate
-      }}
-    </p>
+    <h2 class="m-0 flex items-center gap-2 text-base font-semibold">
+      {{ 'Orchard contributions' | translate }}
+      <i
+        class="pi pi-info-circle text-sm font-normal text-muted-color"
+        tabindex="0"
+        [pTooltip]="
+          'How much each orchard committed, was allocated, delivered and had accepted, per contract item.'
+            | translate
+        "
+        tooltipPosition="top"
+        [attr.aria-label]="
+          'How much each orchard committed, was allocated, delivered and had accepted, per contract item.'
+            | translate
+        "
+      ></i>
+    </h2>
     <div class="flex items-end gap-2">
       <div class="flex flex-col gap-1">
         <label for="contrib-item" class="text-xs text-muted-color">{{

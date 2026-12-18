@@ -1,11 +1,21 @@
 <div class="flex flex-col gap-5 p-1 sm:p-2">
   <div class="flex flex-wrap items-center justify-between gap-3">
-    <p class="m-0 max-w-2xl text-sm text-muted-color">
-      {{
-        'When accepted quantity is still below the target, ask specific orchards to deliver the shortfall. A supplementary request never raises the contract target.'
-          | translate
-      }}
-    </p>
+    <h2 class="m-0 flex items-center gap-2 text-base font-semibold">
+      {{ 'Supplementary requests' | translate }}
+      <i
+        class="pi pi-info-circle text-sm font-normal text-muted-color"
+        tabindex="0"
+        [pTooltip]="
+          'When accepted quantity is still below the target, ask specific orchards to deliver the shortfall. A supplementary request never raises the contract target.'
+            | translate
+        "
+        tooltipPosition="top"
+        [attr.aria-label]="
+          'When accepted quantity is still below the target, ask specific orchards to deliver the shortfall. A supplementary request never raises the contract target.'
+            | translate
+        "
+      ></i>
+    </h2>
     <p-button
       icon="pi pi-refresh"
       severity="secondary"
