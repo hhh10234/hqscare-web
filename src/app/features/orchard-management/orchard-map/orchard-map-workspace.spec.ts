@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { describe, it, expect, beforeEach, afterEach, beforeAll, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from 'vitest';
 import { page } from 'vitest/browser';
 import { Component, signal } from '@angular/core';
 
@@ -119,6 +119,10 @@ describe('OrchardMapWorkspaceComponent', () => {
     } finally {
       clearTimeout(timer);
     }
+  });
+
+  afterAll(() => {
+    vi.unstubAllGlobals();
   });
 
   // Mock Context & Auth signals

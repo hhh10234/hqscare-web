@@ -17,6 +17,7 @@ describe('PlantingRowLineController', () => {
   let controller: PlantingRowLineController;
   let map: Map;
   let targetDiv: HTMLDivElement;
+  let originalResizeObserver: typeof globalThis.ResizeObserver;
 
   class MockResizeObserver {
     observe(): void {
@@ -31,7 +32,12 @@ describe('PlantingRowLineController', () => {
   }
 
   beforeAll(() => {
+    originalResizeObserver = globalThis.ResizeObserver;
     globalThis.ResizeObserver = MockResizeObserver;
+  });
+
+  afterAll(() => {
+    globalThis.ResizeObserver = originalResizeObserver;
   });
 
   beforeEach(() => {
