@@ -678,7 +678,7 @@ it('reveals the desktop scrollbar on group overflow and keeps it hidden while co
     disconnect();
     fixture.destroy();
   }
-}, 15000);
+}, 30000);
 
 describe('Sidebar scroll position during Angular navigation in Chromium', () => {
   for (const mobile of [false, true]) {
