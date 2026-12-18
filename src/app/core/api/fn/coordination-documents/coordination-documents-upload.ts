@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CoordinationDocumentDto } from '../../models/coordination-document-dto';
+import { CoordinationDocumentResponse } from '../../models/coordination-document-response';
 import { UploadCoordinationDocumentRequest } from '../../models/upload-coordination-document-request';
 
 export interface CoordinationDocumentsUpload$Params {
@@ -16,7 +16,7 @@ export interface CoordinationDocumentsUpload$Params {
       body: UploadCoordinationDocumentRequest
 }
 
-export function coordinationDocumentsUpload(http: HttpClient, rootUrl: string, params: CoordinationDocumentsUpload$Params, context?: HttpContext): Observable<StrictHttpResponse<CoordinationDocumentDto>> {
+export function coordinationDocumentsUpload(http: HttpClient, rootUrl: string, params: CoordinationDocumentsUpload$Params, context?: HttpContext): Observable<StrictHttpResponse<CoordinationDocumentResponse>> {
   const rb = new RequestBuilder(rootUrl, coordinationDocumentsUpload.PATH, 'post');
   if (params) {
     rb.path('targetType', params.targetType, {});
@@ -29,7 +29,7 @@ export function coordinationDocumentsUpload(http: HttpClient, rootUrl: string, p
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CoordinationDocumentDto>;
+      return r as StrictHttpResponse<CoordinationDocumentResponse>;
     })
   );
 }

@@ -113,7 +113,7 @@ export class ZoneMapPicker {
   /** Deterministic `data-testid` applied to the map trigger button. */
   readonly triggerTestId = input<string>('zone-map-picker-trigger');
   /** Target route navigated to when user clicks `Orchard Map Workspace` from empty state. */
-  readonly orchardMapRoute = input<string>('/orchard/map');
+  readonly orchardMapRoute = input.required<string>();
 
   /** Emits chosen zone UUID (or `null` when cleared) and closes the modal. */
   readonly zoneSelected = output<string | null>();

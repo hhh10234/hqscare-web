@@ -1,0 +1,328 @@
+<div class="flex flex-col gap-3 w-full max-w-7xl mx-auto p-2 h-full min-h-0">
+  <!-- Loading Context State -->
+  @if (contextService.isLoading()) {
+    <div class="flex flex-col items-center justify-center p-8 gap-3 min-h-[300px] text-muted-color">
+      <i class="pi pi-spin pi-spinner text-3xl"></i>
+      <span class="text-sm">{{ 'Loading...' | translate }}</span>
+    </div>
+  }
+
+  <!-- No Orchard Assigned State (Owner has no member orchard assigned yet) -->
+  @if (contextService.isNoOrchard()) {
+    <p-message
+      data-testid="context-no-orchard"
+      severity="warn"
+      size="small"
+      role="alert"
+      class="w-full shrink-0"
+    >
+      <div class="flex items-center gap-2">
+        <i class="pi pi-exclamation-triangle text-xl"></i>
+        <div>
+          <div class="font-semibold">{{ 'No Orchard Assigned' | translate }}</div>
+          <div class="text-sm">
+            {{
+              'You do not have an assigned orchard. Please contact your system administrator to be assigned an orchard.'
+                | translate
+            }}
+          </div>
+        </div>
+      </div>
+    </p-message>
+  }
+
+  <!-- Context Load Error State -->
+  @if (contextService.isError()) {
+    <p-message
+      data-testid="context-error"
+      severity="error"
+      size="small"
+      role="alert"
+      class="w-full shrink-0"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+        <div>
+          <span class="font-semibold">{{ 'Failed to load orchard context' | translate }}: </span>
+          <span>
+            {{
+              (contextService.errorMessage() | translate) ||
+                ('An error occurred while loading orchard details.' | translate)
+            }}
+          </span>
+          @if (contextService.traceId()) {
+            <span class="ml-2 text-xs opacity-80" data-testid="context-error-trace">
+              ({{ 'Trace ID' | translate }}: {{ contextService.traceId() }})
+            </span>
+          }
+        </div>
+        <button
+          pButton
+          type="button"
+          severity="danger"
+          size="small"
+          icon="pi pi-refresh"
+          [label]="'Retry' | translate"
+          [attr.aria-label]="'Retry' | translate"
+          (click)="retryContextAndBoundary()"
+        ></button>
+      </div>
+    </p-message>
+  }
+
+  @if (contextService.isReady()) {
+    <!-- Page Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div>
+        <h1 class="text-2xl font-bold m-0 text-color">
+          {{ 'Orchard Boundary' | translate }}
+        </h1>
+        <p class="text-sm text-muted-color mt-1">
+          {{ 'Orchard Identifier' | translate }}:
+          <span class="font-mono">{{ orchardId() }}</span>
+        </p>
+      </div>
+    </header>
+
+    <!-- Unconfigured Boundary Notice -->
+    @if (!isLoading() && !loadError() && !isConfigured()) {
+      <p-message severity="info" size="small" class="w-full shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="font-semibold">{{ 'No Boundary Configured' | translate }}:</span>
+          <span>
+            {{
+              'In drawing mode, click or tap the map to place at least three vertices, then select the first vertex again to close the boundary.'
+                | translate
+            }}
+          </span>
+        </div>
+      </p-message>
+    }
+
+    <!-- Load Error Notice -->
+    @if (loadError()) {
+      <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          <div>
+            <span class="font-semibold">{{ 'Failed to load boundary' | translate }}: </span>
+            <span>
+              {{
+                'An error occurred while loading boundary data. Please click Reload.' | translate
+              }}
+            </span>
+          </div>
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            size="small"
+            icon="pi pi-refresh"
+            [label]="'Reload' | translate"
+            [attr.aria-label]="'Reload' | translate"
+            (click)="reloadBoundary()"
+          ></button>
+        </div>
+      </p-message>
+    }
+
+    <!-- Intermediate 2-Vertex Diagnostic Banner -->
+    @if (isUnderMinVertices()) {
+      <p-message severity="warn" size="small" class="w-full shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="font-semibold">{{ 'Notice' | translate }}:</span>
+          <span>
+            {{
+              'At least 3 distinct vertices are required to form a valid polygon (Save is disabled).'
+                | translate
+            }}
+          </span>
+        </div>
+      </p-message>
+    }
+
+    <!-- Safe-Save Banner: UNKNOWN_OUTCOME_LOCKED (Status 0 / Timeout / 5xx) -->
+    @if (saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
+      <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          <div>
+            <span class="font-semibold">{{ 'Server Connection Lost' | translate }}: </span>
+            <span>
+              {{
+                (saveError() | translate) ||
+                  ('Cannot determine save outcome on server. Save is locked to preserve your local draft.'
+                    | translate)
+              }}
+            </span>
+          </div>
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            size="small"
+            icon="pi pi-refresh"
+            [label]="'Retry Connection' | translate"
+            [attr.aria-label]="'Retry Connection' | translate"
+            (click)="reloadBoundary()"
+          ></button>
+        </div>
+      </p-message>
+    }
+
+    <!-- Safe-Save Banner: CONFLICT_409 (Concurrency Conflict) -->
+    @if (saveState() === 'CONFLICT_409') {
+      <p-message severity="warn" size="small" role="alert" class="w-full shrink-0">
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          <div>
+            <span class="font-semibold">{{ 'Data Version Conflict' | translate }}: </span>
+            <span>
+              {{
+                (saveError() | translate) ||
+                  ('The orchard boundary was updated by another session. Please reload to review the latest state.'
+                    | translate)
+              }}
+            </span>
+          </div>
+          <button
+            pButton
+            type="button"
+            severity="warn"
+            size="small"
+            icon="pi pi-download"
+            [label]="'Reload Latest Data' | translate"
+            [attr.aria-label]="'Reload Latest Data' | translate"
+            (click)="reloadBoundary()"
+          ></button>
+        </div>
+      </p-message>
+    }
+
+    <!-- Boundary map and details -->
+    <main class="w-full flex-1 min-h-0 flex flex-col">
+      <app-map-editor
+        class="w-full flex-1 min-h-0 flex flex-col"
+        [coordinates]="draftCoordinates()"
+        [showsTotalVertexCount]="true"
+        [isConfigured]="isConfigured()"
+        [entityType]="'boundary'"
+        [(mode)]="mapMode"
+        [(isPanelOpen)]="isPanelOpen"
+        [contextEpoch]="contextEpoch()"
+        [isDataReady]="isDataReady()"
+        [initialFitCoordinates]="canonicalCoordinates()"
+        [readOnly]="isSaveLocked() || loadError()"
+        [title]="'Boundary Map Editor' | translate"
+        (coordinatesChange)="onCoordinatesChange($event)"
+        (validationChange)="onValidationChange($event)"
+      >
+        <!-- Projected Header: Boundary Summary Metrics -->
+        <div editor-header class="p-3 border-b border-surface bg-surface-50 dark:bg-surface-900">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-sm text-color">
+              {{ 'Boundary Metrics' | translate }}
+            </span>
+            @if (isConfigured()) {
+              <p-tag severity="success" size="small" [value]="'Configured' | translate"></p-tag>
+            } @else {
+              <p-tag severity="warn" size="small" [value]="'Not Configured' | translate"></p-tag>
+            }
+          </div>
+          <div class="grid grid-cols-2 gap-2 mt-2 text-xs">
+            <div class="bg-surface-0 dark:bg-surface-900 p-2 rounded border border-surface">
+              <span class="text-muted-color block">{{ 'Total Vertices' | translate }}</span>
+              <span class="font-semibold text-sm text-color mt-0.5 block">{{ vertexCount() }}</span>
+            </div>
+            <div class="bg-surface-0 dark:bg-surface-900 p-2 rounded border border-surface">
+              <span class="text-muted-color block">{{ 'Holes' | translate }}</span>
+              <span class="font-semibold text-sm text-color mt-0.5 block">{{ holeCount() }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Projected Footer: Save and Discard Action Buttons (Pinned) -->
+        <div
+          editor-footer
+          class="flex items-center justify-end gap-2 p-3 border-t border-surface bg-surface-0 dark:bg-surface-900"
+        >
+          @if (isDirty()) {
+            <button
+              pButton
+              type="button"
+              severity="secondary"
+              icon="pi pi-undo"
+              class="min-h-14"
+              [label]="'Discard Changes' | translate"
+              [disabled]="isSaveLocked()"
+              (click)="revertChanges()"
+              [attr.aria-label]="'Discard Changes' | translate"
+            ></button>
+          }
+
+          <button
+            pButton
+            type="button"
+            severity="primary"
+            [icon]="isConfigured() ? 'pi pi-check' : 'pi pi-plus'"
+            class="min-h-14"
+            [label]="'Save Boundary' | translate"
+            [loading]="saveState() === 'SAVING_LOCKED'"
+            [disabled]="!isDirty() || !isValid() || isSaveLocked()"
+            (click)="saveBoundary()"
+            [attr.aria-label]="'Save Boundary' | translate"
+          ></button>
+        </div>
+      </app-map-editor>
+    </main>
+
+    <!-- Local Confirmation Dialog for Discard Changes -->
+    <p-confirmdialog />
+
+    <!-- Reconcile Server State Dialog (Handles API Loading & Lock Feedback) -->
+    <p-confirmdialog
+      key="reconcile"
+      [visible]="isReconcileConfirmOpen()"
+      [modal]="true"
+      [closable]="!isReconciling()"
+      [closeOnEscape]="!isReconciling()"
+      styleClass="w-full max-w-lg"
+      [header]="'Confirm Reconcile' | translate"
+      (onHide)="closeReconcileConfirm()"
+    >
+      <ng-template #message>
+        <div class="py-2">
+          <p class="text-sm text-color m-0">
+            {{
+              'Saving outcome was unknown due to connection interruption. Discard local draft and fetch latest server state?'
+                | translate
+            }}
+          </p>
+        </div>
+      </ng-template>
+
+      <ng-template #footer>
+        <div class="flex items-center justify-end gap-2 mt-3">
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            class="min-h-14"
+            [disabled]="isReconciling()"
+            [label]="'Cancel' | translate"
+            [attr.aria-label]="'Cancel' | translate"
+            (click)="closeReconcileConfirm()"
+          ></button>
+
+          <button
+            pButton
+            type="button"
+            severity="primary"
+            class="min-h-14"
+            [label]="'Reconcile & Fetch' | translate"
+            [attr.aria-label]="'Reconcile & Fetch' | translate"
+            [loading]="isReconciling()"
+            [disabled]="isReconciling()"
+            (click)="executeReconcile()"
+          ></button>
+        </div>
+      </ng-template>
+    </p-confirmdialog>
+  }
+</div>

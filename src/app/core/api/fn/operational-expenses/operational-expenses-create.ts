@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CreateOperationalExpenseRequest } from '../../models/create-operational-expense-request';
-import { CreateOperationalExpenseResponseDto } from '../../models/create-operational-expense-response-dto';
+import { CreateOperationalExpenseResponse } from '../../models/create-operational-expense-response';
 
 export interface OperationalExpensesCreate$Params {
   orchardId: string;
       body: CreateOperationalExpenseRequest
 }
 
-export function operationalExpensesCreate(http: HttpClient, rootUrl: string, params: OperationalExpensesCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateOperationalExpenseResponseDto>> {
+export function operationalExpensesCreate(http: HttpClient, rootUrl: string, params: OperationalExpensesCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateOperationalExpenseResponse>> {
   const rb = new RequestBuilder(rootUrl, operationalExpensesCreate.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -27,7 +27,7 @@ export function operationalExpensesCreate(http: HttpClient, rootUrl: string, par
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CreateOperationalExpenseResponseDto>;
+      return r as StrictHttpResponse<CreateOperationalExpenseResponse>;
     })
   );
 }

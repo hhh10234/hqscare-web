@@ -10,13 +10,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
-import { UserProfileDto } from '@api/models';
+import { UserProfileResponse as UserProfileDto } from '@api/models';
 import { AuthService } from '@core/auth/auth.service';
 import { getRoleDisplayKey } from '@core/auth/utils/role-label.util';
 import { passwordRuleStatus } from '@core/auth/utils/password-policy.util';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { ProfileService } from '@core/profile/profile.service';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { trimmedField } from '@shared/utils/trimmed-field.util';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
 import { Button } from 'primeng/button';
@@ -101,6 +101,9 @@ export class Profile {
   constructor() {
     for (const form of [this.personal, this.password, this.email])
       form.events.pipe(takeUntilDestroyed()).subscribe(() => this.formTick.update((n) => n + 1));
+    this.verificationCode.events
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.formTick.update((n) => n + 1));
     this.personal.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       if (!this.personalError()?.conflict) this.personalError.set(null);
       this.personalNotice.set('');
@@ -254,7 +257,7 @@ export class Profile {
    */
   protected async signInAgain(): Promise<void> {
     await this.auth.logout();
-    await this.router.navigateByUrl(ROUTES_REGISTRY.login.router);
+    await this.router.navigateByUrl(ROUTE_LINKS.login.router);
   }
 
   /**
@@ -276,12 +279,21 @@ export class Profile {
     }
   }
   /**
+   * Resolves any visible client-side error for the current-email verification code input.
+   * @returns {string | null} Error translation key when touched/dirty and invalid.
+   */
+  protected verificationCodeError(): string | null {
+    return profileFieldError(this.verificationCode, 'code');
+  }
+
+  /**
    * Confirms the current mailbox and refreshes the verified status and version.
    * @returns {Promise<void>} Completion of verification and reload.
    */
   protected async confirmVerification(): Promise<void> {
     const current = this.profile();
     this.verificationCode.markAsTouched();
+    this.formTick.update((n) => n + 1);
     if (!current || this.verifying() || this.verificationCode.invalid || this.mustChangePassword())
       return;
     this.verifying.set(true);

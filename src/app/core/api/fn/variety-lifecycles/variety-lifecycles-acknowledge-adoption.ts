@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { ProtocolAdoptionDto } from '../../models/protocol-adoption-dto';
+import { ProtocolAdoptionResponse } from '../../models/protocol-adoption-response';
 
 export interface VarietyLifecyclesAcknowledgeAdoption$Params {
   id: string;
   memberOrchardId?: string;
 }
 
-export function varietyLifecyclesAcknowledgeAdoption(http: HttpClient, rootUrl: string, params: VarietyLifecyclesAcknowledgeAdoption$Params, context?: HttpContext): Observable<StrictHttpResponse<ProtocolAdoptionDto>> {
+export function varietyLifecyclesAcknowledgeAdoption(http: HttpClient, rootUrl: string, params: VarietyLifecyclesAcknowledgeAdoption$Params, context?: HttpContext): Observable<StrictHttpResponse<ProtocolAdoptionResponse>> {
   const rb = new RequestBuilder(rootUrl, varietyLifecyclesAcknowledgeAdoption.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -26,7 +26,7 @@ export function varietyLifecyclesAcknowledgeAdoption(http: HttpClient, rootUrl: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<ProtocolAdoptionDto>;
+      return r as StrictHttpResponse<ProtocolAdoptionResponse>;
     })
   );
 }

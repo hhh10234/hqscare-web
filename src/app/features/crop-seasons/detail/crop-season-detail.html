@@ -1,0 +1,722 @@
+<div class="mx-auto flex max-w-6xl flex-col gap-5 w-full">
+  <a
+    pButton
+    severity="secondary"
+    [text]="true"
+    class="self-start"
+    [routerLink]="registry.orchardCropSeasons.router"
+  >
+    <i class="pi pi-arrow-left" aria-hidden="true"></i>
+    {{ 'Back to crop seasons' | translate }}
+  </a>
+
+  @switch (viewState()) {
+    @case ('loading') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-3"
+      >
+        @for (row of skeletonRows; track $index) {
+          <p-skeleton width="100%" height="1.25rem" />
+        }
+      </section>
+    }
+
+    @case ('invalidId') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-exclamation-circle text-4xl text-muted-color" aria-hidden="true"></i>
+        <h1 class="text-xl font-bold text-color m-0">
+          {{ 'Invalid crop season ID' | translate }}
+        </h1>
+        <p class="text-sm text-muted-color m-0">
+          {{ 'Enter a valid record ID.' | translate }}
+        </p>
+        <a pButton [routerLink]="registry.orchardCropSeasons.router">
+          {{ 'Back to crop seasons' | translate }}
+        </a>
+      </section>
+    }
+
+    @case ('orchardNotFound') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <h1 class="text-xl font-bold text-color m-0">
+          {{ 'Orchard not found' | translate }}
+        </h1>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'The orchard does not exist or you do not manage it.' | translate }}
+        </p>
+      </section>
+    }
+
+    @case ('notFound') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-calendar text-4xl text-muted-color" aria-hidden="true"></i>
+        <h1 class="text-xl font-bold text-color m-0">
+          {{ 'Crop season was not found.' | translate }}
+        </h1>
+        @if (loadFailure()?.traceId; as tid) {
+          <p class="text-xs text-muted-color m-0">
+            {{ traceIdKey | translate: { traceId: tid } }}
+          </p>
+        }
+        <a pButton [routerLink]="registry.orchardCropSeasons.router">
+          {{ 'Back to crop seasons' | translate }}
+        </a>
+      </section>
+    }
+
+    @case ('error') {
+      <section
+        class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <h1 class="text-xl font-bold text-color m-0">
+          {{ "Couldn't load crop season details" | translate }}
+        </h1>
+        <p class="text-sm text-muted-color m-0">
+          {{ loadFailure()?.messageKey ?? 'Check your connection and try again.' | translate }}
+        </p>
+        @if (loadFailure()?.traceId; as tid) {
+          <p class="text-xs text-muted-color m-0">
+            {{ traceIdKey | translate: { traceId: tid } }}
+          </p>
+        }
+        <p-button
+          type="button"
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetryLoad()"
+        />
+      </section>
+    }
+
+    @case ('ready') {
+      @if (detail(); as current) {
+        <!-- Header & Metadata -->
+        <header
+          class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-4"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div class="flex flex-col gap-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs uppercase text-muted-color font-semibold">
+                  {{ current.zoneName || ('YOUR ORCHARD' | translate) }}
+                </span>
+                @let seasonTag = seasonStatusTag(current.status);
+                <p-tag [severity]="seasonTag.severity" [value]="seasonTag.labelKey | translate" />
+                @if (current.hasCarePlan) {
+                  <p-tag severity="info" [value]="'Care plan applied' | translate" />
+                } @else {
+                  <p-tag severity="warn" [value]="'Pending care plan' | translate" />
+                }
+              </div>
+
+              <h1 class="text-2xl font-bold text-color m-0">
+                {{ current.seasonName ?? ('Crop Season Details' | translate) }}
+              </h1>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              @if (current.id) {
+                <p-button
+                  type="button"
+                  severity="secondary"
+                  [outlined]="true"
+                  [label]="'PHI evidence' | translate"
+                  (onClick)="phiModalOpen.set(true)"
+                />
+              }
+              <a
+                pButton
+                severity="secondary"
+                [outlined]="true"
+                [routerLink]="registry.orchardCareTasks.router"
+                [queryParams]="timelineQueryParams()"
+              >
+                <i class="pi pi-calendar" aria-hidden="true"></i>
+                {{ 'Care schedule timeline' | translate }}
+              </a>
+              @if (canReviewActiveStage()) {
+                <p-button
+                  type="button"
+                  icon="pi pi-check-square"
+                  [label]="'Review active stage' | translate"
+                  (onClick)="openStageReviewDialog()"
+                />
+              }
+            </div>
+          </div>
+
+          <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 border-t border-surface pt-4">
+            <div class="flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{ 'Variety' | translate }}</span>
+              <span class="font-medium text-color">{{ current.varietyName ?? '—' }}</span>
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{ 'Growth stage' | translate }}</span>
+              <span class="font-medium text-color">
+                {{ current.currentLifecycleStageName ?? '—' }}
+              </span>
+              @if (current.baselineLifecycleVersion !== undefined) {
+                <span class="text-xs text-muted-color">
+                  {{ 'Applied lifecycle version' | translate }}: v{{
+                    current.baselineLifecycleVersion
+                  }}
+                </span>
+              }
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{ 'Start date' | translate }}</span>
+              <span class="font-medium text-color">
+                {{ formatCalendarDate(current.startDate) }}
+              </span>
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{ 'End date' | translate }}</span>
+              <span class="font-medium text-color">
+                {{ formatCalendarDate(current.endDate) }}
+              </span>
+            </div>
+          </div>
+        </header>
+
+        <!-- Care Plan Applied Warnings -->
+        @if (applyWarnings().length > 0) {
+          <p-message severity="warn" size="small" class="w-full">
+            <div class="flex flex-col gap-1">
+              <span class="font-semibold">
+                {{ 'Care plan applied with notices:' | translate }}
+              </span>
+              <ul class="m-0 pl-4">
+                @for (warning of applyWarnings(); track $index) {
+                  <li>{{ warning }}</li>
+                }
+              </ul>
+            </div>
+          </p-message>
+        }
+
+        @if (pendingCareTaskIdsAfterWrite().length > 0) {
+          <p-message severity="info" size="small">
+            <div class="flex flex-wrap items-center gap-2">
+              <span>{{ 'Care tasks awaiting scheduling' | translate }}</span>
+              @for (taskId of pendingCareTaskIdsAfterWrite(); track taskId) {
+                <a pButton [text]="true" [routerLink]="[registry.orchardCareTasks.router, taskId]">
+                  {{ 'Open care task {{id}}' | translate: { id: taskId.slice(0, 8) } }}
+                </a>
+              }
+            </div>
+          </p-message>
+        }
+
+        <!-- Branch 1: Care Plan Applied (Read-Only Seasonal Stages & Expected Cares) -->
+        @if (current.hasCarePlan) {
+          <section
+            class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-4"
+          >
+            <div>
+              <h2 class="text-lg font-semibold text-color m-0">
+                {{ 'Seasonal stages & expected care schedule' | translate }}
+              </h2>
+              <p class="text-xs text-muted-color m-0 mt-1">
+                {{
+                  'Review stage statuses, review targets, and scheduled care actions.' | translate
+                }}
+              </p>
+            </div>
+
+            @if (sortedStages().length === 0) {
+              <p class="text-sm text-muted-color m-0">
+                {{ 'No seasonal stages recorded for this crop season.' | translate }}
+              </p>
+            } @else {
+              <div class="flex flex-col gap-4">
+                @for (stage of sortedStages(); track stage.stageId ?? $index) {
+                  @let stageKey = stage.stageId ?? 'stage-' + $index;
+                  @let stageExpanded = isStageExpanded(stageKey);
+                  <article class="rounded-lg border border-surface p-4 flex flex-col gap-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-semibold text-color">
+                          @if (stage.stageOrder !== undefined) {
+                            {{ stage.stageOrder }}.
+                          }
+                          {{ stage.stageName ?? '—' }}
+                        </span>
+                        @let stTag = stageStatusTag(stage.status);
+                        <p-tag [severity]="stTag.severity" [value]="stTag.labelKey | translate" />
+                      </div>
+
+                      <div class="flex flex-wrap items-center gap-4 text-xs text-muted-color">
+                        <span>
+                          {{ 'Start date' | translate }}:
+                          <strong class="text-color">{{
+                            formatCalendarDate(stage.startDate)
+                          }}</strong>
+                        </span>
+                        <span>
+                          {{ 'Expected review date' | translate }}:
+                          <strong class="text-color">{{
+                            formatCalendarDate(stage.expectedReviewDate)
+                          }}</strong>
+                        </span>
+                      </div>
+                    </div>
+
+                    @if ((stage.expectedCares ?? []).length === 0) {
+                      <p class="text-xs text-muted-color m-0">
+                        {{ 'No expected care actions in this stage.' | translate }}
+                      </p>
+                    } @else {
+                      <div class="flex flex-col gap-2 border-t border-surface pt-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-xs font-semibold uppercase text-muted-color">
+                              {{ 'Expected care actions' | translate }}
+                            </span>
+                            <p-tag
+                              severity="secondary"
+                              [value]="
+                                '{{count}} care actions'
+                                  | translate: { count: (stage.expectedCares ?? []).length }
+                              "
+                            />
+                          </div>
+                          <p-button
+                            type="button"
+                            size="small"
+                            severity="secondary"
+                            [text]="true"
+                            [icon]="stageExpanded ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
+                            [label]="'Toggle stage care schedule' | translate"
+                            [attr.aria-expanded]="stageExpanded"
+                            (onClick)="toggleStageExpanded(stageKey)"
+                          />
+                        </div>
+                        <ul
+                          class="list-none m-0 p-0 flex flex-col gap-2"
+                          [class.hidden]="!stageExpanded"
+                        >
+                          @for (
+                            care of stage.expectedCares ?? [];
+                            track care.expectedCareId ?? care.careActionId ?? $index
+                          ) {
+                            <li
+                              class="flex flex-wrap items-center justify-between gap-2 rounded border border-surface px-3 py-2 text-sm"
+                            >
+                              <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-medium text-color">{{
+                                  (actionLabelKey(care.careType) | translate) ??
+                                    (care.careType?.trim() || '—')
+                                }}</span>
+                                <p-tag
+                                  severity="secondary"
+                                  [value]="(recurrenceLabel(care.recurrence) | translate) ?? '—'"
+                                />
+                                @if (care.enforcementLevel) {
+                                  <p-tag
+                                    [severity]="
+                                      care.enforcementLevel === 'Mandatory' ? 'warn' : 'secondary'
+                                    "
+                                    [value]="care.enforcementLevel | translate"
+                                  />
+                                }
+                                @if (care.complianceStatus) {
+                                  <p-tag
+                                    [severity]="
+                                      care.complianceStatus === 'ExceptionPending' ? 'warn' : 'info'
+                                    "
+                                    [value]="care.complianceStatus | translate"
+                                  />
+                                }
+                                @if (care.pendingCareTaskId) {
+                                  <p-tag
+                                    severity="warn"
+                                    [value]="'Awaiting scheduling' | translate"
+                                  />
+                                }
+                                @if (care.dueWindowStart || care.dueWindowEnd) {
+                                  <small
+                                    >{{ 'Due window' | translate }}
+                                    {{ formatCalendarDate(care.dueWindowStart) }} –
+                                    {{ formatCalendarDate(care.dueWindowEnd) }}</small
+                                  >
+                                }
+                                @if (care.assignedOwnerUserId) {
+                                  <small
+                                    >{{ 'Assigned owner' | translate }}
+                                    {{
+                                      assignedOwnerName(care.assignedOwnerUserId, ownerProfile()) ??
+                                        ('Owner name unavailable' | translate)
+                                    }}</small
+                                  >
+                                }
+                              </div>
+                              <span class="text-xs text-muted-color">
+                                {{ 'Expected date' | translate }}:
+                                <strong class="text-color">{{
+                                  formatCalendarDate(care.expectedDate)
+                                }}</strong>
+                              </span>
+                              @if (care.pendingCareTaskId; as taskId) {
+                                <a
+                                  pButton
+                                  severity="secondary"
+                                  [outlined]="true"
+                                  [routerLink]="[registry.orchardCareTasks.router, taskId]"
+                                >
+                                  {{ 'Open care task' | translate }}
+                                </a>
+                              }
+                            </li>
+                          }
+                        </ul>
+                      </div>
+                    }
+                  </article>
+                }
+              </div>
+            }
+          </section>
+
+          <!-- UC-049: Seasonal Care Plan Overview & Adjustments -->
+          <app-crop-season-care-plan
+            [season]="current"
+            [refreshTrigger]="carePlanRefreshTick()"
+            (carePlanUpdated)="onCarePlanMutated()"
+          />
+
+          @if (activeStage(); as active) {
+            <app-crop-season-stage-review-dialog
+              [visible]="stageReviewDialogVisible()"
+              [season]="current"
+              [activeStage]="active"
+              [carePlanRowVersion]="carePlanRowVersion()"
+              (closed)="closeStageReviewDialog()"
+              (reviewCompleted)="onStageReviewCompleted($event)"
+              (reloadRequested)="onStageReviewReloadRequested()"
+            />
+          }
+        } @else if (canApplyCarePlan()) {
+          <!-- Branch 2: Apply Seasonal Care Plan (hasCarePlan === false && status === 'Active') -->
+          <section
+            class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-4"
+          >
+            <div>
+              <h2 class="text-lg font-semibold text-color m-0">
+                {{ 'Apply seasonal care plan' | translate }}
+              </h2>
+              <p class="text-xs text-muted-color m-0 mt-1">
+                {{
+                  'Applying the plan creates tasks awaiting scheduling for mandatory work. Choose the execution date when you schedule each task.'
+                    | translate
+                }}
+              </p>
+            </div>
+
+            @if (applyFailure(); as err) {
+              <p-message severity="error" size="small" class="w-full">
+                <div class="flex flex-col gap-2 w-full">
+                  @for (line of applyBannerErrors(); track $index) {
+                    <span>{{ line | translate }}</span>
+                  }
+                  @if (err.traceId) {
+                    <span class="text-xs">
+                      {{ traceIdKey | translate: { traceId: err.traceId } }}
+                    </span>
+                  }
+                  @if (err.kind === 'conflict' && !conflictDismissed()) {
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                      <p-button
+                        type="button"
+                        severity="danger"
+                        icon="pi pi-refresh"
+                        [label]="'Reload latest crop season' | translate"
+                        (onClick)="reloadAfterConflict()"
+                      />
+                      <p-button
+                        type="button"
+                        severity="secondary"
+                        [outlined]="true"
+                        [label]="'Keep draft' | translate"
+                        (onClick)="keepDraftAfterConflict()"
+                      />
+                    </div>
+                  }
+                </div>
+              </p-message>
+            }
+
+            @if (baselineLoading()) {
+              <div class="flex flex-col gap-2 py-2">
+                <p-skeleton width="100%" height="1.25rem" />
+                <p-skeleton width="100%" height="1.25rem" />
+              </div>
+            } @else if (baselineLoadError(); as baseErr) {
+              <p-message severity="error" size="small" class="w-full">
+                <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+                  <div class="flex flex-col gap-1">
+                    <span>{{ baseErr.messageKey | translate }}</span>
+                    @if (baseErr.traceId) {
+                      <span class="text-xs">
+                        {{ traceIdKey | translate: { traceId: baseErr.traceId } }}
+                      </span>
+                    }
+                  </div>
+                  <p-button
+                    type="button"
+                    severity="secondary"
+                    [outlined]="true"
+                    icon="pi pi-refresh"
+                    [label]="'Try again' | translate"
+                    (onClick)="onRetryBaselineLifecycle()"
+                  />
+                </div>
+              </p-message>
+            } @else if (baselinePromptError(); as promptErr) {
+              <p-message severity="error" size="small" class="w-full">
+                {{ promptErr | translate }}
+              </p-message>
+            } @else if (carePlanPrompts(); as prompts) {
+              <form
+                [formGroup]="carePlanForm"
+                (ngSubmit)="submitApplyCarePlan()"
+                novalidate
+                class="flex flex-col gap-5"
+              >
+                <!-- Required Expected Dates for One-Time Care Actions -->
+                <div class="flex flex-col gap-3" formGroupName="oneTimeDates">
+                  <h3 class="text-base font-semibold text-color m-0">
+                    {{
+                      'Expected dates for one-time care actions (initial seasonal stage)'
+                        | translate
+                    }}
+                  </h3>
+
+                  @if (prompts.oneTimeActions.length === 0) {
+                    <p class="text-sm text-muted-color m-0">
+                      {{
+                        'No one-time care actions are configured in the initial seasonal stage.'
+                          | translate
+                      }}
+                    </p>
+                  } @else {
+                    <div class="grid gap-4 md:grid-cols-2">
+                      @for (action of prompts.oneTimeActions; track action.id) {
+                        @let inputId = 'onetime-' + action.id;
+                        @let errorId = 'onetime-' + action.id + '-error';
+                        <div class="flex flex-col gap-1 rounded-lg border border-surface p-3">
+                          <app-form-label [for]="inputId" [required]="true">
+                            {{ (actionLabelKey(action.careType) | translate) ?? action.careType }} —
+                            {{ action.milestone }}
+                          </app-form-label>
+                          @if (action.instructions) {
+                            <small class="text-xs text-muted-color mb-1">
+                              {{ action.instructions }}
+                            </small>
+                          }
+                          <p-datepicker
+                            [inputId]="inputId"
+                            [formControlName]="action.id"
+                            dateFormat="dd/mm/yy"
+                            [minDate]="seasonMinDate()"
+                            [maxDate]="seasonMaxDate()"
+                            [placeholder]="'Select expected care date' | translate"
+                            [showClear]="true"
+                            [showIcon]="true"
+                            [fluid]="true"
+                            [invalid]="hasOneTimeError(action.id)"
+                            [pt]="{
+                              pcInputText: {
+                                root: {
+                                  'aria-invalid': hasOneTimeError(action.id) ? 'true' : null,
+                                  'aria-describedby': describedByWhenActive(
+                                    hasOneTimeError(action.id),
+                                    errorId
+                                  ),
+                                },
+                              },
+                            }"
+                            (onSelect)="clearOneTimeError(action.id)"
+                            (onInput)="clearOneTimeError(action.id)"
+                            (onClearClick)="clearOneTimeError(action.id)"
+                          />
+                          @if (getOneTimeError(action.id); as oneErr) {
+                            <p-message
+                              [id]="errorId"
+                              severity="error"
+                              variant="simple"
+                              size="small"
+                              class="mt-1 inline-block"
+                            >
+                              {{ oneErr | translate }}
+                            </p-message>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+
+                <!-- Optional Expected Review Dates -->
+                <div class="flex flex-col gap-3" formGroupName="expectedReviewDates">
+                  <div>
+                    <h3 class="text-base font-semibold text-color m-0">
+                      {{ 'Expected stage review dates' | translate }}
+                    </h3>
+                    <p class="text-xs text-muted-color m-0 mt-1">
+                      {{
+                        'Omitted review dates automatically default on the server based on season dates.'
+                          | translate
+                      }}
+                    </p>
+                  </div>
+
+                  <div class="grid gap-4 md:grid-cols-2">
+                    @for (stage of prompts.seasonalStages; track stage.id) {
+                      @let revInputId = 'review-' + stage.id;
+                      @let revErrorId = 'review-' + stage.id + '-error';
+                      <div class="flex flex-col gap-1 rounded-lg border border-surface p-3">
+                        <app-form-label [for]="revInputId">
+                          {{ stage.label }}
+                        </app-form-label>
+                        <p-datepicker
+                          [inputId]="revInputId"
+                          [formControlName]="stage.id"
+                          dateFormat="dd/mm/yy"
+                          [minDate]="seasonMinDate()"
+                          [maxDate]="seasonMaxDate()"
+                          [placeholder]="'Select review date' | translate"
+                          [showIcon]="true"
+                          [showClear]="true"
+                          [fluid]="true"
+                          [invalid]="hasExpectedReviewError(stage.id)"
+                          [pt]="{
+                            pcInputText: {
+                              root: {
+                                'aria-invalid': hasExpectedReviewError(stage.id) ? 'true' : null,
+                                'aria-describedby': describedByWhenActive(
+                                  hasExpectedReviewError(stage.id),
+                                  revErrorId
+                                ),
+                              },
+                            },
+                          }"
+                          (onSelect)="clearExpectedReviewError(stage.id)"
+                          (onInput)="clearExpectedReviewError(stage.id)"
+                          (onClearClick)="clearExpectedReviewError(stage.id)"
+                        />
+                        @if (getExpectedReviewError(stage.id); as revErr) {
+                          <p-message
+                            [id]="revErrorId"
+                            severity="error"
+                            variant="simple"
+                            size="small"
+                            class="mt-1 inline-block"
+                          >
+                            {{ revErr | translate }}
+                          </p-message>
+                        }
+                      </div>
+                    }
+                  </div>
+                </div>
+
+                <div class="flex justify-end">
+                  <p-button
+                    type="submit"
+                    icon="pi pi-check"
+                    [label]="'Apply seasonal care plan' | translate"
+                    [loading]="applyingCarePlan()"
+                    [disabled]="applyingCarePlan()"
+                  />
+                </div>
+              </form>
+            }
+          </section>
+        } @else {
+          <!-- Branch 3: Closed without Care Plan (Read-only notice) -->
+          <p-message severity="info" size="small" class="w-full">
+            {{
+              'This crop season is closed and does not have an applied seasonal care plan.'
+                | translate
+            }}
+          </p-message>
+        }
+
+        <!-- UC-087: Season Production Summary -->
+        <app-crop-season-production-summary
+          [state]="summaryState()"
+          [summary]="productionSummary()"
+          [preview]="productionPreview()"
+          [error]="summaryError()"
+          [previewLoading]="previewLoading()"
+          [publishing]="publishingSummary()"
+          [publishConfirmVisible]="publishConfirmVisible()"
+          (retryLoad)="onRetryProductionSummary()"
+          (previewRequested)="onPreviewProductionSummary()"
+          (openPublishConfirm)="onOpenPublishConfirm()"
+          (confirmPublish)="onConfirmPublish()"
+          (cancelPublish)="onCancelPublish()"
+        />
+      }
+    }
+  }
+
+  <p-dialog
+    [visible]="discardVisible()"
+    [modal]="true"
+    [header]="'Discard unsaved changes?' | translate"
+    (visibleChange)="resolveDiscard(false)"
+  >
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body">
+        <p class="m-0 text-color">
+          {{ 'You have unsaved care plan schedule inputs. Leaving will discard them.' | translate }}
+        </p>
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-3">
+        <p-button
+          type="button"
+          severity="secondary"
+          [label]="'Stay on page' | translate"
+          (onClick)="resolveDiscard(false)"
+        />
+        <p-button
+          type="button"
+          severity="danger"
+          [label]="'Discard and leave' | translate"
+          (onClick)="resolveDiscard(true)"
+        />
+      </div>
+    </div>
+  </p-dialog>
+
+  <p-dialog
+    [visible]="phiModalOpen()"
+    (visibleChange)="phiModalOpen.set($event)"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [style]="{ width: '94vw', maxWidth: '68rem' }"
+    [header]="'PHI evidence' | translate"
+  >
+    @if (phiModalOpen() && detail()?.id; as seasonId) {
+      <app-phi-evidence
+        [embeddedModal]="true"
+        [seasonIdInput]="seasonId"
+        (closed)="phiModalOpen.set(false)"
+      />
+    }
+  </p-dialog>
+</div>

@@ -1,0 +1,428 @@
+<div class="flex flex-col gap-3.5 p-3.5 text-base">
+  <!-- Status Indicator -->
+  @if (statusBadge(); as badge) {
+    <div class="flex items-center justify-between gap-2">
+      <span class="font-medium text-muted-color">
+        {{ 'Status' | translate }}
+      </span>
+      <p-tag
+        [severity]="badge.severity"
+        [value]="badge.labelKey | translate"
+        class="!text-[13.5px] [&_.p-tag-label]:!text-[13.5px] !px-2.5 !py-0.5"
+        data-testid="zone-status-tag"
+      ></p-tag>
+    </div>
+  } @else {
+    <div class="flex items-center justify-between gap-2">
+      <span class="font-medium text-muted-color">
+        {{ 'Zones' | translate }}
+      </span>
+      <span class="text-muted-color">{{ allZones().length }} {{ 'Zones' | translate }}</span>
+    </div>
+  }
+
+  <!-- Business / Validation Error Banner -->
+  @if (
+    resolvedSaveErrorKey() &&
+    saveState() !== 'CONFLICT_409' &&
+    saveState() !== 'UNKNOWN_OUTCOME_LOCKED'
+  ) {
+    <p-message severity="error" role="alert" class="w-full shrink-0">
+      <div class="flex flex-col gap-1 w-full" data-testid="zone-generic-error-banner">
+        <span class="font-semibold">{{ 'Operation Failed' | translate }}</span>
+        <span>{{ resolvedSaveErrorKey() | translate }}</span>
+      </div>
+    </p-message>
+  }
+
+  <!-- Concurrency Conflict 409 Notice -->
+  @if (saveState() === 'CONFLICT_409') {
+    <p-message severity="warn" role="alert" class="w-full shrink-0">
+      <div class="flex flex-col gap-2 w-full">
+        <span class="font-semibold">{{ 'Data Version Conflict' | translate }}</span>
+        <span>{{
+          (resolvedSaveErrorKey() | translate) ||
+            ('The zone was updated by another session. Please reload to review the latest state.'
+              | translate)
+        }}</span>
+        <button
+          pButton
+          type="button"
+          severity="warn"
+          icon="pi pi-download"
+          (click)="onReload()"
+          class="flex items-center justify-center gap-1.5"
+        >
+          <span>{{ 'Reload Latest Data' | translate }}</span>
+        </button>
+      </div>
+    </p-message>
+  }
+
+  <!-- Unknown Outcome Locked Notice -->
+  @if (saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
+    <p-message severity="error" role="alert" class="w-full shrink-0">
+      <div class="flex flex-col gap-2 w-full">
+        <span class="font-semibold">{{ 'Server Connection Lost' | translate }}</span>
+        <span>{{
+          (saveError() | translate) ||
+            ('Cannot determine save outcome on server. Save is locked to preserve your local draft.'
+              | translate)
+        }}</span>
+        @if (createObservation(); as observation) {
+          @for (item of observation.candidates; track item.id) {
+            <button
+              pButton
+              type="button"
+              [disabled]="isRecoveryPending()"
+              (click)="observeCandidate.emit(item.id)"
+            >
+              {{ item.name || ('Not available' | translate) }}
+            </button>
+          } @empty {
+            @if (!observation.error) {
+              <span>{{
+                'No records returned. The save result is still unknown.' | translate
+              }}</span>
+            }
+          }
+          @if (observation.detail; as detail) {
+            <span
+              >{{ 'Observed Server Zone' | translate }}:
+              {{ detail.zoneName || ('Not available' | translate) }}</span
+            >
+            @if (detail.rowVersion) {
+              <span class="text-sm text-muted-color">Version: {{ detail.rowVersion }}</span>
+            }
+          }
+          @if (observation.error) {
+            <span>{{ observation.error | translate }}</span>
+            @if (observation.traceId) {
+              <span class="text-sm text-muted-color">Trace ID: {{ observation.traceId }}</span>
+            }
+          }
+        }
+        <button
+          pButton
+          type="button"
+          severity="danger"
+          icon="pi pi-refresh"
+          [disabled]="isRecoveryPending()"
+          (click)="onReload()"
+          class="flex items-center justify-center gap-1.5"
+        >
+          <span>{{ 'Retry Connection' | translate }}</span>
+        </button>
+      </div>
+    </p-message>
+  }
+
+  <!-- Edit / Create Form View -->
+  @if (isEditing()) {
+    <div class="flex flex-col gap-3">
+      <!-- Zone Name Input -->
+      <div class="flex flex-col gap-1">
+        <label for="zone-name-input" class="font-semibold text-color">
+          {{ 'Zone Name' | translate }} <span class="text-red-500">*</span>
+        </label>
+        <input
+          id="zone-name-input"
+          name="zoneName"
+          pInputText
+          type="text"
+          class="w-full"
+          [placeholder]="'Enter zone name' | translate"
+          [ngModel]="draftZoneName()"
+          (ngModelChange)="onNameChange($event)"
+          (blur)="onNameBlur()"
+          [invalid]="!!zoneNameErrorKey()"
+          [disabled]="isSaving() || isSaveLocked()"
+          data-testid="zone-name-input"
+        />
+        @if (zoneNameErrorKey(); as zoneNameErr) {
+          <p-message
+            severity="error"
+            variant="simple"
+            size="small"
+            role="alert"
+            data-testid="zone-name-error"
+          >
+            {{ zoneNameErr | translate }}
+          </p-message>
+        }
+      </div>
+
+      <!-- Geometry Validation Feedback -->
+      @if (validation() && !validation()?.isValid) {
+        <div
+          class="p-2.5 rounded bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400"
+          data-testid="zone-validation-error"
+        >
+          @for (err of validation()?.errors; track err) {
+            <div>{{ err | formatGeometryError }}</div>
+          }
+        </div>
+      }
+
+      <!-- Vertex Metrics -->
+      <div class="grid grid-cols-2 gap-2.5 text-sm mt-1">
+        <div class="bg-surface-50 dark:bg-surface-800 p-3 rounded border border-surface">
+          <span class="text-muted-color block">{{ 'Total Vertices' | translate }}</span>
+          <span
+            class="text-lg font-semibold text-color mt-0.5 block"
+            data-testid="zone-vertex-count"
+            >{{ vertexCount() }}</span
+          >
+        </div>
+        <div class="bg-surface-50 dark:bg-surface-800 p-3 rounded border border-surface">
+          <span class="text-muted-color block">{{ 'Holes' | translate }}</span>
+          <span class="text-lg font-semibold text-color mt-0.5 block">{{ holeCount() }}</span>
+        </div>
+      </div>
+    </div>
+  } @else if (selectedZone(); as zone) {
+    <!-- Selected Zone Read-only Detail View -->
+    <div class="flex flex-col gap-2.5">
+      <div
+        class="bg-surface-50 dark:bg-surface-800 p-3.5 rounded border border-surface flex flex-col gap-2.5"
+      >
+        <div class="flex items-center justify-between gap-2 min-w-0">
+          <span class="text-muted-color shrink-0">{{ 'Zone Name' | translate }}:</span>
+          <span
+            class="text-lg font-semibold text-color truncate"
+            data-testid="zone-detail-name"
+            [pTooltip]="zone.zoneName"
+            tooltipPosition="top"
+            appendTo="body"
+            >{{ zone.zoneName }}</span
+          >
+        </div>
+
+        <!-- Planting Rows Status Section -->
+        <div class="mt-1 pt-2.5 border-t border-surface flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <span class="text-muted-color">{{ 'Planting Rows' | translate }}:</span>
+            @if (isRowsLoading()) {
+              <span class="text-sm text-muted-color flex items-center gap-1">
+                <i class="pi pi-spin pi-spinner text-sm"></i>
+                {{ 'Loading planting rows...' | translate }}
+              </span>
+            } @else if (rowsError()) {
+              <span class="text-sm text-red-500 font-medium">{{ rowsError() | translate }}</span>
+            } @else {
+              <p-tag
+                severity="info"
+                [value]="totalRowsCount() + ' ' + ('rows' | translate)"
+                class="!text-[13.5px] [&_.p-tag-label]:!text-[13.5px] !px-2.5 !py-0.5"
+              ></p-tag>
+            }
+          </div>
+          @if (rowsError()) {
+            <div
+              class="flex items-center justify-between gap-2 p-2.5 rounded bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-sm"
+            >
+              <span class="text-red-700 dark:text-red-400">{{
+                'Failed to load planting rows.' | translate
+              }}</span>
+              <button
+                pButton
+                type="button"
+                severity="danger"
+                [text]="true"
+                icon="pi pi-refresh"
+                (click)="onRetryRows()"
+                class="flex items-center justify-center gap-1"
+                data-testid="zone-retry-rows-btn"
+              >
+                <span>{{ 'Retry' | translate }}</span>
+              </button>
+            </div>
+          }
+        </div>
+      </div>
+
+      @if (!isRowsLoading() && !rowsError() && zoneRows().length > 0) {
+        <section class="flex flex-col gap-2" data-testid="zone-rows-section">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-sm font-semibold text-color">
+              {{ 'Planting Rows' | translate }} ({{ zoneRows().length }})
+            </span>
+            <button
+              pButton
+              type="button"
+              severity="danger"
+              [outlined]="true"
+              size="small"
+              icon="pi pi-trash"
+              [label]="'Delete All Rows' | translate"
+              [attr.aria-label]="'Delete All Rows' | translate"
+              [loading]="isBulkDeletingRows()"
+              [disabled]="
+                hasActivePlantsInZone() ||
+                isSaveLocked() ||
+                isDeleting() ||
+                isAdmissionLocked() ||
+                isBulkDeletingRows()
+              "
+              [pTooltip]="
+                hasActivePlantsInZone()
+                  ? ('Cannot delete all planting rows while active plants exist in this zone.'
+                    | translate)
+                  : ('Delete all planting rows and empty positions in this zone' | translate)
+              "
+              tooltipPosition="top"
+              appendTo="body"
+              (click)="onDeleteAllRows()"
+              data-testid="zone-delete-all-rows-btn"
+            ></button>
+          </div>
+
+          <ul class="list-none m-0 p-0 flex flex-col gap-2" data-testid="zone-rows-list">
+            @for (row of zoneRows(); track row.id) {
+              <li>
+                <button
+                  type="button"
+                  class="w-full rounded border border-surface bg-surface-0 dark:bg-surface-900 hover:bg-surface-50 dark:hover:bg-surface-800 px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+                  [disabled]="
+                    isSaveLocked() || isDeleting() || isAdmissionLocked() || isBulkDeletingRows()
+                  "
+                  (click)="onSelectRow(row.id)"
+                  [attr.data-testid]="'zone-row-item-' + row.id"
+                >
+                  <span class="text-sm font-semibold text-color truncate">{{ row.rowName }}</span>
+                  <span class="flex items-center gap-2 shrink-0">
+                    <p-tag
+                      [severity]="row.plantedCount > 0 ? 'success' : 'secondary'"
+                      [value]="row.positionCount + ' ' + ('positions' | translate)"
+                      class="!text-[13px] [&_.p-tag-label]:!text-[13px] !px-2 !py-0.5"
+                    />
+                    <i class="pi pi-chevron-right text-xs text-muted-color" aria-hidden="true"></i>
+                  </span>
+                </button>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    </div>
+  } @else {
+    <!-- Empty / No Zone Selected Notice -->
+    <div class="flex flex-col items-center justify-center p-6 text-center gap-2 text-muted-color">
+      <i class="pi pi-map text-2xl opacity-60"></i>
+      <p class="m-0 leading-relaxed">
+        {{ 'Select a zone on the map or click Create Zone to define a new zone.' | translate }}
+      </p>
+    </div>
+  }
+
+  <!-- Footer Action Controls Template -->
+  <ng-template #actionsTemplate>
+    @if (isEditing()) {
+      <button
+        pButton
+        type="button"
+        severity="secondary"
+        icon="pi pi-times"
+        [label]="'Cancel' | translate"
+        [attr.aria-label]="'Cancel' | translate"
+        [disabled]="isSaving()"
+        (click)="onCancel()"
+        class="!px-3 !text-base shrink-0 whitespace-nowrap"
+        data-testid="zone-cancel-btn"
+      ></button>
+      <button
+        pButton
+        type="button"
+        severity="primary"
+        [icon]="isCreateMode() ? 'pi pi-plus' : 'pi pi-check'"
+        [label]="'Save Zone' | translate"
+        [attr.aria-label]="'Save Zone' | translate"
+        [loading]="isSaving()"
+        [disabled]="!canSave() || isSaving() || isSaveLocked()"
+        (click)="onSave()"
+        class="!px-3 !text-base shrink-0 whitespace-nowrap"
+        data-testid="zone-save-btn"
+      ></button>
+    } @else if (selectedZone(); as zone) {
+      @if (hasNoRows()) {
+        <button
+          pButton
+          type="button"
+          severity="success"
+          icon="pi pi-plus"
+          [label]="'Create Row' | translate"
+          [attr.aria-label]="'Create Row' | translate"
+          [disabled]="isSaveLocked() || isAdmissionLocked()"
+          (click)="onCreateRow()"
+          class="!px-3 !text-base shrink-0 whitespace-nowrap"
+          data-testid="zone-create-row-btn"
+        ></button>
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          icon="pi pi-th-large"
+          [outlined]="true"
+          [label]="'Auto Layout' | translate"
+          [attr.aria-label]="'Auto Layout' | translate"
+          [disabled]="isSaveLocked() || isAdmissionLocked()"
+          (click)="onAutoLayout()"
+          class="!px-3 !text-base shrink-0 whitespace-nowrap"
+          data-testid="zone-auto-layout-btn"
+        ></button>
+      } @else if (totalRowsCount() > 0) {
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          icon="pi pi-plus"
+          [label]="'Add Row' | translate"
+          [attr.aria-label]="'Add Row' | translate"
+          [disabled]="isSaveLocked() || isAdmissionLocked()"
+          (click)="onCreateRow()"
+          class="!px-3 !text-base shrink-0 whitespace-nowrap"
+          data-testid="zone-add-row-btn"
+        ></button>
+      }
+      <button
+        pButton
+        type="button"
+        severity="danger"
+        [text]="true"
+        icon="pi pi-trash"
+        [label]="'Delete Zone' | translate"
+        [attr.aria-label]="'Delete Zone' | translate"
+        [disabled]="isSaveLocked() || isDeleting() || isAdmissionLocked()"
+        [loading]="isDeleting()"
+        (click)="onDelete()"
+        class="!px-3 !text-base shrink-0 whitespace-nowrap"
+        data-testid="zone-delete-btn"
+      ></button>
+      <button
+        pButton
+        type="button"
+        severity="primary"
+        icon="pi pi-pencil"
+        [label]="'Edit Zone' | translate"
+        [attr.aria-label]="'Edit Zone' | translate"
+        [disabled]="isSaveLocked() || isAdmissionLocked()"
+        (click)="onStartEdit()"
+        class="!px-3 !text-base shrink-0 whitespace-nowrap"
+        data-testid="zone-edit-btn"
+      ></button>
+    } @else {
+      <button
+        pButton
+        type="button"
+        severity="primary"
+        icon="pi pi-plus"
+        [label]="'Create Zone' | translate"
+        [attr.aria-label]="'Create Zone' | translate"
+        [disabled]="isSaveLocked() || isAdmissionLocked()"
+        (click)="onStartCreate()"
+        class="!px-3 !text-base shrink-0 whitespace-nowrap"
+        data-testid="zone-start-create-btn"
+      ></button>
+    }
+  </ng-template>
+</div>

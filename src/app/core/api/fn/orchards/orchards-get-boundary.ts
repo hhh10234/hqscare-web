@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { BoundaryDto } from '../../models/boundary-dto';
+import { BoundaryResponse } from '../../models/boundary-response';
 
 export interface OrchardsGetBoundary$Params {
   orchardId: string;
 }
 
-export function orchardsGetBoundary(http: HttpClient, rootUrl: string, params: OrchardsGetBoundary$Params, context?: HttpContext): Observable<StrictHttpResponse<BoundaryDto>> {
+export function orchardsGetBoundary(http: HttpClient, rootUrl: string, params: OrchardsGetBoundary$Params, context?: HttpContext): Observable<StrictHttpResponse<BoundaryResponse>> {
   const rb = new RequestBuilder(rootUrl, orchardsGetBoundary.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -24,7 +24,7 @@ export function orchardsGetBoundary(http: HttpClient, rootUrl: string, params: O
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<BoundaryDto>;
+      return r as StrictHttpResponse<BoundaryResponse>;
     })
   );
 }

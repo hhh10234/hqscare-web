@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { FruitTypeDto } from '../../models/fruit-type-dto';
+import { FruitTypeResponse } from '../../models/fruit-type-response';
 
 export interface FruitTypesGetById$Params {
   id: string;
 }
 
-export function fruitTypesGetById(http: HttpClient, rootUrl: string, params: FruitTypesGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<FruitTypeDto>> {
+export function fruitTypesGetById(http: HttpClient, rootUrl: string, params: FruitTypesGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<FruitTypeResponse>> {
   const rb = new RequestBuilder(rootUrl, fruitTypesGetById.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function fruitTypesGetById(http: HttpClient, rootUrl: string, params: Fru
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<FruitTypeDto>;
+      return r as StrictHttpResponse<FruitTypeResponse>;
     })
   );
 }

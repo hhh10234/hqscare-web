@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { passwordPolicyValidator } from '@core/auth/utils/password-policy.util';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
+import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
 import { Button } from 'primeng/button';
 import { Password } from 'primeng/password';
 import { Message } from 'primeng/message';
@@ -12,7 +14,15 @@ import { AccessResetService } from '../services/access-reset.service';
 
 @Component({
   selector: 'app-reset-access',
-  imports: [ReactiveFormsModule, RouterLink, TranslatePipe, Button, Password, Message],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    TranslatePipe,
+    AppFormLabelComponent,
+    Button,
+    Password,
+    Message,
+  ],
   templateUrl: './reset-access.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -24,7 +34,8 @@ export class ResetAccess {
   protected readonly saving = signal(false);
   protected readonly success = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
-  protected readonly loginUrl = ROUTES_REGISTRY.login.router;
+  protected readonly formTick = signal(0);
+  protected readonly loginUrl = ROUTE_LINKS.login.router;
   protected readonly form = new FormGroup({
     newPassword: new FormControl('', { nonNullable: true, validators: passwordPolicyValidator }),
     confirmPassword: new FormControl('', { nonNullable: true, validators: Validators.required }),
@@ -43,6 +54,30 @@ export class ResetAccess {
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
+    this.form.events.pipe(takeUntilDestroyed()).subscribe(() => this.formTick.update((n) => n + 1));
+  }
+
+  /**
+   * Resolves visible client-side validation error key for the new password control.
+   * @returns {string | null} Error translation key when invalid and touched/dirty.
+   */
+  protected newPasswordError(): string | null {
+    const control = this.form.controls.newPassword;
+    if (!control.invalid || !(control.touched || control.dirty)) return null;
+    if (!control.value) return 'New password is required.';
+    return 'The password does not meet the policy.';
+  }
+
+  /**
+   * Resolves visible client-side validation error key for the confirmation control.
+   * @returns {string | null} Error translation key when missing or mismatched.
+   */
+  protected confirmPasswordError(): string | null {
+    const confirm = this.form.controls.confirmPassword;
+    if (!(confirm.touched || confirm.dirty)) return null;
+    if (confirm.hasError('required')) return 'Please confirm your new password.';
+    if (confirm.value !== this.form.controls.newPassword.value) return 'Passwords do not match.';
+    return null;
   }
 
   /**
@@ -52,6 +87,7 @@ export class ResetAccess {
   protected async submit(): Promise<void> {
     if (!this.validLink() || this.saving() || this.success()) return;
     this.form.markAllAsTouched();
+    this.formTick.update((n) => n + 1);
     if (this.form.invalid) return;
     const value = this.form.getRawValue();
     if (value.newPassword !== value.confirmPassword) {

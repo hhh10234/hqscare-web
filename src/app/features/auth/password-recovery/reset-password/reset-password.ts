@@ -22,7 +22,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { ConfirmPasswordResetCommand } from '@api/models/confirm-password-reset-command';
+import { ConfirmPasswordResetRequest as ConfirmPasswordResetCommand } from '@api/models/confirm-password-reset-request';
 import type { ProblemDetails } from '@api/models/problem-details';
 import { AuthService } from '@core/auth/auth.service';
 import { SITE_IDENTITY } from '@core/constants/site-identity.constants';
@@ -35,7 +35,7 @@ import {
 } from '@core/http/utils/http-error.util';
 import { LanguageService } from '@core/i18n/language.service';
 import { isDictionaryObject, isNonEmptyDictionary } from '@core/i18n/utils/dictionary.util';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
 import { AppInputTextComponent } from '@shared/components/app-input-text/app-input-text';
@@ -134,8 +134,8 @@ export class ResetPassword implements OnInit {
   private readonly injector = inject(Injector);
 
   protected readonly siteIdentity = SITE_IDENTITY;
-  protected readonly forgotPasswordRoute = ROUTES_REGISTRY.forgotPassword.router;
-  protected readonly loginRoute = ROUTES_REGISTRY.login.router;
+  protected readonly forgotPasswordRoute = ROUTE_LINKS.forgotPassword.router;
+  protected readonly loginRoute = ROUTE_LINKS.login.router;
 
   private lastObservedEpoch = this.authService.currentEpoch;
   private readonly pageLeaseId = signal<string | null>(null);
@@ -508,7 +508,7 @@ export class ResetPassword implements OnInit {
           this.passwordRecoveryService.recoveryEmail() === null
         ) {
           this.pageLeaseId.set(null);
-          void this.router.navigate([ROUTES_REGISTRY.forgotPassword.router]);
+          void this.router.navigate([ROUTE_LINKS.forgotPassword.router]);
           return;
         }
 
@@ -586,7 +586,7 @@ export class ResetPassword implements OnInit {
   ngOnInit(): void {
     const recoveryEmail = this.passwordRecoveryService.recoveryEmail();
     if (!recoveryEmail) {
-      void this.router.navigate([ROUTES_REGISTRY.forgotPassword.router]);
+      void this.router.navigate([ROUTE_LINKS.forgotPassword.router]);
       return;
     }
 
@@ -718,7 +718,7 @@ export class ResetPassword implements OnInit {
 
     const currentEmail = this.email();
     if (!currentEmail) {
-      void this.router.navigate([ROUTES_REGISTRY.forgotPassword.router]);
+      void this.router.navigate([ROUTE_LINKS.forgotPassword.router]);
       return;
     }
 
@@ -784,7 +784,7 @@ export class ResetPassword implements OnInit {
 
       if (result.status === 'success') {
         this.isConfirmSuccess = true;
-        await this.router.navigate([ROUTES_REGISTRY.login.router]);
+        await this.router.navigate([ROUTE_LINKS.login.router]);
         return;
       }
 

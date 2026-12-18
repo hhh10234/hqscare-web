@@ -7,10 +7,10 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { RequestRecoveryEmailChangeCommand } from '../../models/request-recovery-email-change-command';
+import { RequestRecoveryEmailChangeRequest } from '../../models/request-recovery-email-change-request';
 
 export interface AccountRequestRecoveryEmailChange$Params {
-      body: RequestRecoveryEmailChangeCommand
+      body: RequestRecoveryEmailChangeRequest
 }
 
 export function accountRequestRecoveryEmailChange(http: HttpClient, rootUrl: string, params: AccountRequestRecoveryEmailChange$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

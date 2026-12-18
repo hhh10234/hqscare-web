@@ -1,0 +1,427 @@
+<p-dialog
+  [(visible)]="visible"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  styleClass="w-full max-w-2xl"
+  appendTo="body"
+  [header]="
+    isCorrect()
+      ? (correctHeaderKey | translate: { date: formattedBaseHarvestDate() })
+      : (headerKey | translate: { season: service.selectedSeason()?.seasonName ?? '' })
+  "
+>
+  @if (record(); as harvest) {
+    <app-phi-assessment
+      [assessment]="harvest.phiAssessment"
+      [legacyWarning]="harvest.hasPhiWarning === true"
+      [legacyDetails]="harvest.phiWarningDetails"
+    />
+  }
+  <div class="flex flex-col gap-4 py-2">
+    <!-- 1. Banner for error summary -->
+    <div
+      #errorSummary
+      id="errorSummary"
+      role="alert"
+      tabindex="-1"
+      [class.hidden]="formErrors().length === 0"
+    >
+      @if (formErrors().length > 0) {
+        <p-message severity="error" class="w-full">
+          <div class="flex flex-col gap-1">
+            @for (err of formErrors(); track $index) {
+              <span>{{ err | translate }}</span>
+            }
+            @if (traceId(); as tid) {
+              <span class="text-xs">{{ traceIdKey | translate: { traceId: tid } }}</span>
+            }
+          </div>
+        </p-message>
+      }
+    </div>
+
+    <!-- Concurrency conflict message and current figures -->
+    @if (conflict()) {
+      <p-message severity="warn" class="w-full">
+        {{ concurrencyConflictKey | translate }}
+      </p-message>
+      @if (baseRecord(); as base) {
+        <div class="rounded-lg bg-surface-50 dark:bg-surface-800 p-3 text-sm">
+          {{ currentFiguresKey | translate: conflictFiguresParams() }}
+        </div>
+      }
+    }
+
+    <!-- 2. Context line -->
+    <div class="text-sm">
+      <span class="text-muted-color">{{ 'Crop season' | translate }}:</span>
+      <span class="font-semibold ml-1">{{ service.selectedSeason()?.label }}</span>
+    </div>
+
+    <!-- 3. Harvest date -->
+    @if (isCorrect()) {
+      <p-message severity="secondary" class="w-full">
+        {{ readOnlyDateKey | translate: { date: formattedBaseHarvestDate() } }}
+      </p-message>
+    } @else {
+      <div class="flex flex-col gap-1">
+        <app-form-label for="harvest-record-date" [required]="true">
+          {{ 'Harvest date' | translate }}
+        </app-form-label>
+        <p-datepicker
+          inputId="harvest-record-date"
+          dateFormat="dd/mm/yy"
+          [placeholder]="'Select harvest date' | translate"
+          [showClear]="true"
+          [showIcon]="true"
+          [showOnFocus]="false"
+          [fluid]="true"
+          appendTo="body"
+          [minDate]="minDate() ?? undefined"
+          [maxDate]="maxDate() ?? undefined"
+          [ngModel]="dateValue()"
+          (ngModelChange)="onDateChange($event)"
+          [ngModelOptions]="{ standalone: true }"
+          [invalid]="hasError('harvestDate')"
+        />
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('harvestDate')) {
+            <p-message severity="error" size="small" variant="simple" id="harvestDate-error">
+              {{ fieldError('harvestDate') | translate }}
+            </p-message>
+          } @else {
+            <small class="text-xs text-muted-color">
+              {{ seasonStartNoteKey | translate: { start: formattedSeasonStart() } }}
+            </small>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- 4. Two columns: Unit and Total quantity -->
+    <div class="grid grid-cols-2 gap-4">
+      <!-- Unit -->
+      <div class="flex flex-col gap-1">
+        <app-form-label for="harvest-record-unit" [required]="true">
+          {{ 'Unit' | translate }}
+        </app-form-label>
+        <p-select
+          inputId="harvest-record-unit"
+          [options]="units()"
+          optionLabel="label"
+          optionValue="id"
+          [placeholder]="'Choose a unit' | translate"
+          [showClear]="true"
+          [fluid]="true"
+          appendTo="body"
+          [ngModel]="value().measurementUnitId"
+          (ngModelChange)="patch('measurementUnitId', $event)"
+          [ngModelOptions]="{ standalone: true }"
+          [invalid]="hasError('measurementUnitId')"
+        >
+          <ng-template #selectedItem let-selectedOption>
+            @if (isUnitOption(selectedOption)) {
+              <span>{{ selectedOption.label }}</span>
+              @if (selectedOption.isInactive) {
+                <span> {{ '(no longer in use)' | translate }}</span>
+              }
+            }
+          </ng-template>
+          <ng-template #item let-option>
+            @if (isUnitOption(option)) {
+              <div class="flex items-center">
+                <span>{{ option.label }}</span>
+                @if (option.isInactive) {
+                  <span> {{ '(no longer in use)' | translate }}</span>
+                }
+              </div>
+            }
+          </ng-template>
+        </p-select>
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('measurementUnitId')) {
+            <p-message severity="error" size="small" variant="simple" id="measurementUnitId-error">
+              {{ fieldError('measurementUnitId') | translate }}
+            </p-message>
+          }
+        </div>
+      </div>
+
+      <!-- Total harvested quantity -->
+      <div class="flex flex-col gap-1">
+        <app-form-label for="harvest-record-total" [required]="true">
+          {{ 'Total harvested quantity' | translate }}
+        </app-form-label>
+        <p-inputnumber
+          inputId="harvest-record-total"
+          [maxFractionDigits]="4"
+          [min]="0"
+          [useGrouping]="true"
+          [locale]="numberLocale()"
+          [fluid]="true"
+          [placeholder]="'Enter harvested quantity' | translate"
+          [ngModel]="value().enteredQuantity"
+          (ngModelChange)="patchNumber('enteredQuantity', $event)"
+          [ngModelOptions]="{ standalone: true }"
+          [invalid]="hasError('enteredQuantity')"
+        />
+        <div class="flex items-center justify-between gap-2 mt-1">
+          @if (hasError('enteredQuantity')) {
+            <p-message severity="error" size="small" variant="simple" id="enteredQuantity-error">
+              {{ fieldError('enteredQuantity') | translate }}
+            </p-message>
+          } @else if (showKgConversion()) {
+            <small class="text-xs text-muted-color">
+              {{ kgNoteKey | translate: { kg: formattedTotalKg() } }}
+            </small>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. Quantity by grade (kg) -->
+    <div class="rounded-lg border border-surface p-4 flex flex-col gap-3">
+      <div class="flex flex-col">
+        <span class="font-semibold">{{ 'Quantity by grade (kg)' | translate }}</span>
+        <span class="text-xs text-muted-color">
+          {{ 'One box per active grade of the variety. Leave blank if none.' | translate }}
+        </span>
+      </div>
+
+      @for (msg of serverGradesErrors(); track $index) {
+        <p-message severity="error" size="small">
+          {{ msg | translate }}
+        </p-message>
+      }
+      @if (service.gradesLoading()) {
+        <p-skeleton height="2.5rem" class="w-full" />
+        <p-skeleton height="2.5rem" class="w-full" />
+        <p-skeleton height="2.5rem" class="w-full" />
+      } @else if (service.gradesError() !== null) {
+        <p-message severity="warn" class="w-full">
+          <div class="flex items-center justify-between gap-3 w-full">
+            <span>{{ "Couldn't load the grade list" | translate }}</span>
+            <p-button
+              [label]="'Try again' | translate"
+              [text]="true"
+              size="small"
+              (onClick)="service.loadGrades()"
+            />
+          </div>
+        </p-message>
+      } @else if (lines().length === 0) {
+        <p-message severity="secondary" class="w-full">
+          <div class="flex flex-col gap-1">
+            <span>
+              {{
+                'This variety has no harvest grades yet. You can still record the total; set up grades on the Harvest grades page.'
+                  | translate
+              }}
+            </span>
+            <div>
+              <a [routerLink]="harvestGradesRoute" class="text-primary hover:underline font-medium">
+                {{ 'Open Harvest grades' | translate }}
+              </a>
+            </div>
+          </div>
+        </p-message>
+      } @else {
+        @for (line of lines(); track line.harvestGradeId) {
+          <div class="flex flex-col gap-1">
+            <div class="grid grid-cols-[16rem_1fr] items-center gap-3">
+              <label
+                [for]="'harvest-grade-qty-' + line.harvestGradeId"
+                class="flex items-center gap-2 text-sm font-medium"
+              >
+                <span>{{ line.gradeName }}</span>
+                @if (line.isRetired) {
+                  <p-tag severity="secondary" [value]="'Retired' | translate" />
+                }
+              </label>
+              <p-inputnumber
+                [inputId]="'harvest-grade-qty-' + line.harvestGradeId"
+                suffix=" kg"
+                [maxFractionDigits]="4"
+                [min]="0"
+                [locale]="numberLocale()"
+                [fluid]="true"
+                [placeholder]="'Leave blank if none' | translate"
+                [ngModel]="value().gradeQuantities[line.harvestGradeId] ?? null"
+                (ngModelChange)="patchGrade(line.harvestGradeId, $event)"
+                [ngModelOptions]="{ standalone: true }"
+                [invalid]="lineError(line.harvestGradeId) !== null"
+              />
+            </div>
+            @if (lineError(line.harvestGradeId); as lErr) {
+              <p-message severity="error" size="small" variant="simple">
+                {{ lErr | translate }}
+              </p-message>
+            }
+          </div>
+        }
+      }
+    </div>
+
+    <!-- 6. Estimated discarded / unqualified (kg) -->
+    <div class="flex flex-col gap-1">
+      <app-form-label for="harvest-record-discarded">
+        {{ 'Estimated discarded / unqualified (kg)' | translate }}
+      </app-form-label>
+      <p-inputnumber
+        inputId="harvest-record-discarded"
+        suffix=" kg"
+        [maxFractionDigits]="4"
+        [min]="0"
+        [locale]="numberLocale()"
+        [fluid]="true"
+        [placeholder]="'0'"
+        [ngModel]="value().estimatedDiscardedQuantityKg"
+        (ngModelChange)="patchNumber('estimatedDiscardedQuantityKg', $event)"
+        [ngModelOptions]="{ standalone: true }"
+        [invalid]="hasError('estimatedDiscardedQuantityKg')"
+      />
+      <div class="flex items-center justify-between gap-2 mt-1">
+        @if (hasError('estimatedDiscardedQuantityKg')) {
+          <p-message
+            severity="error"
+            size="small"
+            variant="simple"
+            id="estimatedDiscardedQuantityKg-error"
+          >
+            {{ fieldError('estimatedDiscardedQuantityKg') | translate }}
+          </p-message>
+        } @else {
+          <small class="text-xs text-muted-color">
+            {{ 'Optional — enter an estimate if you have one.' | translate }}
+          </small>
+        }
+      </div>
+    </div>
+
+    <!-- 7. Production summary box -->
+    <div class="flex flex-col gap-2">
+      <div class="rounded-lg bg-surface-50 dark:bg-surface-800 p-3 flex flex-wrap gap-6">
+        <div class="flex flex-col gap-1">
+          <span class="text-xs font-semibold text-muted-color uppercase">
+            {{ 'Total converted' | translate }}
+          </span>
+          <span class="font-bold">
+            @if (balance().totalKg !== null) {
+              {{ valueKgKey | translate: { value: totalConvertedFormatted() } }}
+            } @else {
+              —
+            }
+          </span>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <span class="text-xs font-semibold text-muted-color uppercase">
+            {{ 'Graded + discarded' | translate }}
+          </span>
+          <span class="font-bold">
+            {{ valueKgKey | translate: { value: allocatedFormatted() } }}
+          </span>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <span class="text-xs font-semibold text-muted-color uppercase">
+            @if (balance().exceeds) {
+              {{ 'Over by' | translate }}
+            } @else {
+              {{ 'Not graded' | translate }}
+            }
+          </span>
+          <span class="font-bold">
+            @if (balance().exceeds) {
+              {{ valueKgKey | translate: { value: overByFormatted() } }}
+            } @else if (balance().remainingKg !== null) {
+              {{ valueKgKey | translate: { value: remainingFormatted() } }}
+            } @else {
+              —
+            }
+          </span>
+        </div>
+      </div>
+
+      @if (balance().exceeds) {
+        <p-message severity="error" size="small">
+          {{ balanceExceededKey | translate: balanceExceededParams() }}
+        </p-message>
+      }
+      @for (msg of serverBalanceErrors(); track $index) {
+        <p-message severity="error" size="small">
+          {{ msg | translate }}
+        </p-message>
+      }
+
+      @if (baseRecord()?.isCorrected) {
+        <span class="text-xs text-muted-color">
+          {{ latestReasonKey | translate: { reason: baseRecord()?.correctionReason ?? '' } }}
+        </span>
+      }
+    </div>
+
+    <!-- Reason for correction (correct mode only) -->
+    @if (isCorrect()) {
+      <div class="flex flex-col gap-1">
+        <app-form-label for="harvest-record-reason" [required]="true">
+          {{ 'Reason for correction' | translate }}
+        </app-form-label>
+        <textarea
+          pTextarea
+          id="harvest-record-reason"
+          rows="3"
+          [fluid]="true"
+          [placeholder]="'Why are you correcting this harvest?' | translate"
+          [ngModel]="value().correctionReason"
+          (ngModelChange)="patchReason($event)"
+          [ngModelOptions]="{ standalone: true }"
+          [invalid]="hasError('correctionReason')"
+        ></textarea>
+        <div class="flex items-center justify-between gap-2 mt-1">
+          <div>
+            @if (hasError('correctionReason')) {
+              <p-message severity="error" size="small" variant="simple" id="correctionReason-error">
+                {{ fieldError('correctionReason') | translate }}
+              </p-message>
+            }
+          </div>
+          <span class="text-xs text-muted-color ml-auto">
+            {{ reasonLength() }}/{{ reasonMax }}
+          </span>
+        </div>
+      </div>
+    }
+  </div>
+
+  <!-- 8. Footer -->
+  <ng-template #footer>
+    <div class="flex items-center justify-between w-full">
+      <div>
+        @if (unchanged()) {
+          <span class="text-xs text-muted-color">
+            {{ 'Change at least one figure to save a correction.' | translate }}
+          </span>
+        }
+      </div>
+      <div class="flex items-center gap-2">
+        <p-button
+          type="button"
+          [label]="'Cancel' | translate"
+          severity="secondary"
+          [outlined]="true"
+          (onClick)="cancel()"
+        />
+        <p-button
+          type="button"
+          [label]="(isCorrect() ? 'Save correction' : 'Record harvest') | translate"
+          [icon]="!isCorrect() ? 'pi pi-plus' : 'pi pi-check'"
+          [disabled]="!canSave()"
+          [loading]="service.saving()"
+          (onClick)="submit()"
+        />
+      </div>
+    </div>
+  </ng-template>
+</p-dialog>

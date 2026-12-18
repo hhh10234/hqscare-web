@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { MasterDataStatus } from '../../models/master-data-status';
-import { PaginatedListOfUnitNameOptionDto } from '../../models/paginated-list-of-unit-name-option-dto';
+import { PaginatedListOfUnitNameOptionResponse } from '../../models/paginated-list-of-unit-name-option-response';
 
 export interface UnitsGetNameOptions$Params {
   PageNumber?: number;
@@ -17,7 +17,7 @@ export interface UnitsGetNameOptions$Params {
   Status?: MasterDataStatus;
 }
 
-export function unitsGetNameOptions(http: HttpClient, rootUrl: string, params?: UnitsGetNameOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfUnitNameOptionDto>> {
+export function unitsGetNameOptions(http: HttpClient, rootUrl: string, params?: UnitsGetNameOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfUnitNameOptionResponse>> {
   const rb = new RequestBuilder(rootUrl, unitsGetNameOptions.PATH, 'get');
   if (params) {
     rb.query('PageNumber', params.PageNumber, {});
@@ -31,7 +31,7 @@ export function unitsGetNameOptions(http: HttpClient, rootUrl: string, params?: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfUnitNameOptionDto>;
+      return r as StrictHttpResponse<PaginatedListOfUnitNameOptionResponse>;
     })
   );
 }

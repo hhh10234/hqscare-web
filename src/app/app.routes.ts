@@ -1,13 +1,19 @@
 import { Routes } from '@angular/router';
 import { routeFor } from '@core/routing/route-for';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
+import { redirectToOverview } from '@core/routing/overview-redirect';
 
 export const routes: Routes = [
-  // 0. Technical redirect root "/" -> /auth/login
+  // Redirect the root and the retired landing URL to the authenticated entry point.
   {
     path: '',
     pathMatch: 'full',
-    redirectTo: ROUTES_REGISTRY.login.router,
+    redirectTo: redirectToOverview,
+  },
+  {
+    path: 'home',
+    pathMatch: 'full',
+    redirectTo: redirectToOverview,
   },
 
   // 1. Nhánh Shell Layout (chứa các trang có AppLayout, không ngụ ý yêu cầu auth)
@@ -17,70 +23,12 @@ export const routes: Routes = [
     children: [
       {
         path: '',
-        loadChildren: () =>
-          import('@features/input-coordination/input-coordination.routes').then(
-            (m) => m.INPUT_COORDINATION_ROUTES,
-          ),
+        loadChildren: () => import('./app-sidebar.routes').then((m) => m.APP_SIDEBAR_ROUTES),
       },
       {
         path: '',
         loadChildren: () =>
-          import('@features/output-contracts/output-contracts.routes').then(
-            (m) => m.OUTPUT_CONTRACTS_ROUTES,
-          ),
-      },
-      {
-        path: '',
-        loadChildren: () =>
-          import('@features/output-supply/output-supply.routes').then(
-            (m) => m.OUTPUT_SUPPLY_ROUTES,
-          ),
-      },
-      {
-        path: '',
-        loadChildren: () =>
-          import('@features/member-orchards/member-orchards.routes').then(
-            (m) => m.MEMBER_ORCHARDS_ROUTES,
-          ),
-      },
-      {
-        path: '',
-        loadChildren: () =>
-          import('@features/orchard-owners/orchard-owners.routes').then(
-            (m) => m.ORCHARD_OWNERS_ROUTES,
-          ),
-      },
-      {
-        path: '',
-        loadChildren: () =>
-          import('@features/profile/profile.routes').then((m) => m.PROFILE_ROUTES),
-      },
-      {
-        path: '',
-        loadChildren: () =>
-          import('@features/catalogs/catalogs.routes').then((m) => m.CATALOGS_ROUTES),
-      },
-      {
-        path: '',
-        loadChildren: () =>
-          import('@features/landing/landing.routes').then((m) => m.LANDING_ROUTES),
-      },
-      {
-        path: '',
-        loadChildren: () =>
-          import('@features/orchard/orchard.routes').then((m) => m.ORCHARD_ROUTES),
-      },
-      {
-        path: '',
-        loadChildren: () =>
-          import('@features/input-products/input-products.routes').then(
-            (m) => m.INPUT_PRODUCTS_ROUTES,
-          ),
-      },
-      {
-        path: '',
-        loadChildren: () =>
-          import('@features/monitoring/monitoring.routes').then((m) => m.MONITORING_ROUTES),
+          import('./member-orchards.composition').then((m) => m.MEMBER_ORCHARDS_APP_ROUTES),
       },
     ],
   },
@@ -97,16 +45,22 @@ export const routes: Routes = [
   },
 
   // 3. Nhánh Standalone Pages (không có AppLayout, nạp lazy qua loadComponent)
-  routeFor(ROUTES_REGISTRY.forbidden, {
+  routeFor(ROUTE_LINKS.forbidden, {
     loadComponent: () => import('@features/forbidden/forbidden').then((m) => m.Forbidden),
   }),
-  routeFor(ROUTES_REGISTRY.notFound, {
+  routeFor(ROUTE_LINKS.notFound, {
     loadComponent: () => import('@features/not-found/not-found').then((m) => m.NotFound),
   }),
+
+  {
+    path: '',
+    loadChildren: () =>
+      import('./core/routing/legacy-sidebar.routes').then((m) => m.LEGACY_SIDEBAR_ROUTES),
+  },
 
   // 4. Wildcard redirection
   {
     path: '**',
-    redirectTo: ROUTES_REGISTRY.notFound.router,
+    redirectTo: ROUTE_LINKS.notFound.router,
   },
 ];

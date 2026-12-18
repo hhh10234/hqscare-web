@@ -443,6 +443,59 @@ describe('WorkerPortalFacadeService', () => {
     expect(facade.selectedHistoryDetail()?.reworkReasonText).toBeNull();
   });
 
+  it('defers browser-return reads during write recovery and retries only the requested history page', async () => {
+    const now = Date.now();
+    session.setWorkerTaskPrincipal(
+      {
+        scheme: 'WorkerTask',
+        accessToken: 'task-fixture',
+        expiresAtMs: now + 28_800_000,
+        taskId,
+        workerId: 'w-1',
+        participantId: 'p-1',
+      },
+      now,
+    );
+
+    facade.progressConflictKey.set('Review the progress conflict.');
+    await facade.readTaskOnReturn(true);
+    expect(apiMock['getTaskDetail']).not.toHaveBeenCalled();
+    expect(apiMock['getCompletionHistory']).not.toHaveBeenCalled();
+    expect(facade.progressConflictKey()).toBe('Review the progress conflict.');
+
+    facade.progressConflictKey.set(null);
+    facade.completeSubmitting.set(true);
+    await facade.readTaskOnReturn(false);
+    expect(apiMock['getTaskDetail']).not.toHaveBeenCalled();
+    facade.completeSubmitting.set(false);
+
+    facade.historyRowVersion.set('history-1');
+    apiMock['getCompletionHistory'].mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 503,
+        error: { traceId: 'history-read-failure' },
+      }),
+    );
+    await facade.loadCompletionHistoryPage(2);
+    expect(facade.historyError()?.traceId).toBe('history-read-failure');
+    await facade.retryHistoryRead();
+    expect(apiMock['getCompletionHistory']).toHaveBeenCalledTimes(2);
+    expect(apiMock['getCompletionHistory']).toHaveBeenLastCalledWith(
+      taskId,
+      2,
+      expect.any(Number),
+      'history-1',
+    );
+    expect(apiMock['getCurrentCompletion']).not.toHaveBeenCalled();
+    expect(facade.historyError()).toBeNull();
+
+    const returnRead = facade.readTaskOnReturn(false);
+    await Promise.all([returnRead, facade.readTaskOnReturn(false)]);
+    expect(apiMock['getTaskDetail']).toHaveBeenCalledExactlyOnceWith(taskId);
+    expect(apiMock['createProgressUpdate']).not.toHaveBeenCalled();
+    expect(apiMock['completeTask']).not.toHaveBeenCalled();
+  });
+
   it('drops stale async task responses when session resets mid-flight (FE-WP-014)', async () => {
     const now = 1_700_000_000_000;
     vi.setSystemTime(now);

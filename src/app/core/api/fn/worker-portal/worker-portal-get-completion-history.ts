@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { WorkerPortalPaginatedListOfWorkerCompletionHistoryItemDto } from '../../models/worker-portal-paginated-list-of-worker-completion-history-item-dto';
+import { WorkerPortalPaginatedListOfWorkerCompletionHistoryItemResponse } from '../../models/worker-portal-paginated-list-of-worker-completion-history-item-response';
 
 export interface WorkerPortalGetCompletionHistory$Params {
   id: string;
@@ -16,7 +16,7 @@ export interface WorkerPortalGetCompletionHistory$Params {
   historyRowVersion?: string;
 }
 
-export function workerPortalGetCompletionHistory(http: HttpClient, rootUrl: string, params: WorkerPortalGetCompletionHistory$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerPortalPaginatedListOfWorkerCompletionHistoryItemDto>> {
+export function workerPortalGetCompletionHistory(http: HttpClient, rootUrl: string, params: WorkerPortalGetCompletionHistory$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerPortalPaginatedListOfWorkerCompletionHistoryItemResponse>> {
   const rb = new RequestBuilder(rootUrl, workerPortalGetCompletionHistory.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -30,7 +30,7 @@ export function workerPortalGetCompletionHistory(http: HttpClient, rootUrl: stri
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerPortalPaginatedListOfWorkerCompletionHistoryItemDto>;
+      return r as StrictHttpResponse<WorkerPortalPaginatedListOfWorkerCompletionHistoryItemResponse>;
     })
   );
 }

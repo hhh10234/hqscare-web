@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CostSummaryScope } from '../../models/cost-summary-scope';
-import { OperationalCostSummaryDto } from '../../models/operational-cost-summary-dto';
+import { OperationalCostSummaryResponse } from '../../models/operational-cost-summary-response';
 
 export interface OperationalCostSummaryGet$Params {
   orchardId: string;
@@ -20,7 +20,7 @@ export interface OperationalCostSummaryGet$Params {
   pageSize?: number;
 }
 
-export function operationalCostSummaryGet(http: HttpClient, rootUrl: string, params: OperationalCostSummaryGet$Params, context?: HttpContext): Observable<StrictHttpResponse<OperationalCostSummaryDto>> {
+export function operationalCostSummaryGet(http: HttpClient, rootUrl: string, params: OperationalCostSummaryGet$Params, context?: HttpContext): Observable<StrictHttpResponse<OperationalCostSummaryResponse>> {
   const rb = new RequestBuilder(rootUrl, operationalCostSummaryGet.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -37,7 +37,7 @@ export function operationalCostSummaryGet(http: HttpClient, rootUrl: string, par
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OperationalCostSummaryDto>;
+      return r as StrictHttpResponse<OperationalCostSummaryResponse>;
     })
   );
 }

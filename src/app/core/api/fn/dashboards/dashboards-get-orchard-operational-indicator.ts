@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfOrchardIndicatorItemDto } from '../../models/paginated-list-of-orchard-indicator-item-dto';
+import { PaginatedListOfOrchardIndicatorItemResponse } from '../../models/paginated-list-of-orchard-indicator-item-response';
 
 export interface DashboardsGetOrchardOperationalIndicator$Params {
   indicator: string;
@@ -15,7 +15,7 @@ export interface DashboardsGetOrchardOperationalIndicator$Params {
   pageSize?: number;
 }
 
-export function dashboardsGetOrchardOperationalIndicator(http: HttpClient, rootUrl: string, params: DashboardsGetOrchardOperationalIndicator$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfOrchardIndicatorItemDto>> {
+export function dashboardsGetOrchardOperationalIndicator(http: HttpClient, rootUrl: string, params: DashboardsGetOrchardOperationalIndicator$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfOrchardIndicatorItemResponse>> {
   const rb = new RequestBuilder(rootUrl, dashboardsGetOrchardOperationalIndicator.PATH, 'get');
   if (params) {
     rb.path('indicator', params.indicator, {});
@@ -28,7 +28,7 @@ export function dashboardsGetOrchardOperationalIndicator(http: HttpClient, rootU
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfOrchardIndicatorItemDto>;
+      return r as StrictHttpResponse<PaginatedListOfOrchardIndicatorItemResponse>;
     })
   );
 }

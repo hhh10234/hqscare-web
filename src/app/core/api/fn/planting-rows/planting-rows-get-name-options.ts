@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfPlantingRowNameOptionDto } from '../../models/paginated-list-of-planting-row-name-option-dto';
+import { PaginatedListOfPlantingRowNameOptionResponse } from '../../models/paginated-list-of-planting-row-name-option-response';
 
 export interface PlantingRowsGetNameOptions$Params {
   orchardId: string;
@@ -17,7 +17,7 @@ export interface PlantingRowsGetNameOptions$Params {
   pageSize?: number;
 }
 
-export function plantingRowsGetNameOptions(http: HttpClient, rootUrl: string, params: PlantingRowsGetNameOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfPlantingRowNameOptionDto>> {
+export function plantingRowsGetNameOptions(http: HttpClient, rootUrl: string, params: PlantingRowsGetNameOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfPlantingRowNameOptionResponse>> {
   const rb = new RequestBuilder(rootUrl, plantingRowsGetNameOptions.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -32,7 +32,7 @@ export function plantingRowsGetNameOptions(http: HttpClient, rootUrl: string, pa
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfPlantingRowNameOptionDto>;
+      return r as StrictHttpResponse<PaginatedListOfPlantingRowNameOptionResponse>;
     })
   );
 }

@@ -7,16 +7,16 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CommitmentMutationDto } from '../../models/commitment-mutation-dto';
-import { ReviseCommitmentBody } from '../../models/revise-commitment-body';
+import { CommitmentMutationResponse } from '../../models/commitment-mutation-response';
+import { ReviseCommitmentRequest } from '../../models/revise-commitment-request';
 
 export interface CommitmentsRevise$Params {
   orchardId: string;
   id: string;
-      body: ReviseCommitmentBody
+      body: ReviseCommitmentRequest
 }
 
-export function commitmentsRevise(http: HttpClient, rootUrl: string, params: CommitmentsRevise$Params, context?: HttpContext): Observable<StrictHttpResponse<CommitmentMutationDto>> {
+export function commitmentsRevise(http: HttpClient, rootUrl: string, params: CommitmentsRevise$Params, context?: HttpContext): Observable<StrictHttpResponse<CommitmentMutationResponse>> {
   const rb = new RequestBuilder(rootUrl, commitmentsRevise.PATH, 'put');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -29,7 +29,7 @@ export function commitmentsRevise(http: HttpClient, rootUrl: string, params: Com
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CommitmentMutationDto>;
+      return r as StrictHttpResponse<CommitmentMutationResponse>;
     })
   );
 }

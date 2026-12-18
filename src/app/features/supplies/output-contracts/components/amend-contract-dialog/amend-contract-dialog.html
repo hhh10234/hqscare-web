@@ -1,0 +1,365 @@
+<p-dialog
+  [header]="'Amend contract' | translate"
+  [visible]="visible()"
+  (visibleChange)="close($event)"
+  [modal]="true"
+  [closable]="!saving() && !uploading()"
+  [closeOnEscape]="!saving() && !uploading()"
+  styleClass="w-full max-w-5xl mx-4"
+>
+  <form
+    [formGroup]="form"
+    (ngSubmit)="save()"
+    class="app-dialog-form flex flex-col gap-5"
+    novalidate
+  >
+    <div class="app-dialog-body flex flex-col gap-5">
+      <p-message severity="info" size="small">{{
+        'Orchards supplying a changed item are notified. Items already used by a supply request keep their fruit type, variety and unit and cannot be removed.'
+          | translate
+      }}</p-message>
+
+      <section class="grid gap-4 md:grid-cols-3" aria-labelledby="amend-terms-heading">
+        <h3 id="amend-terms-heading" class="m-0 font-semibold md:col-span-3">
+          {{ 'Commercial terms' | translate }}
+        </h3>
+        <div class="flex flex-col gap-2">
+          <label for="amend-buyer">{{ 'Buyer' | translate }} *</label>
+          <input
+            pInputText
+            id="amend-buyer"
+            formControlName="buyerName"
+            [placeholder]="'Enter buyer name' | translate"
+            maxlength="200"
+          />
+          @if (form.controls.buyerName.touched && form.controls.buyerName.invalid) {
+            <p-message severity="error" variant="simple" size="small">{{
+              'Enter the buyer name (at most 200 characters).' | translate
+            }}</p-message>
+          }
+        </div>
+        <div class="flex flex-col gap-2">
+          <label for="amend-signing">{{ 'Signing date' | translate }} *</label>
+          <p-datepicker
+            inputId="amend-signing"
+            formControlName="signingDate"
+            dateFormat="dd/mm/yy"
+            [placeholder]="'Select signing date' | translate"
+            [showClear]="true"
+            [showIcon]="true"
+            appendTo="body"
+            class="w-full"
+          />
+        </div>
+        <div class="flex flex-col gap-2">
+          <label for="amend-expiry">{{ 'Expiry date' | translate }} *</label>
+          <p-datepicker
+            inputId="amend-expiry"
+            formControlName="expiryDate"
+            dateFormat="dd/mm/yy"
+            [placeholder]="'Select expiry date' | translate"
+            [showClear]="true"
+            [showIcon]="true"
+            [minDate]="form.controls.signingDate.value"
+            appendTo="body"
+            class="w-full"
+          />
+          @if (form.controls.expiryDate.touched && form.hasError('expiryBeforeSigning')) {
+            <p-message severity="error" variant="simple" size="small">{{
+              'The expiry date cannot be before the signing date.' | translate
+            }}</p-message>
+          }
+        </div>
+        <div class="flex flex-col gap-2 md:col-span-3">
+          <label for="amend-notes">{{ 'Notes' | translate }}</label>
+          <textarea
+            pTextarea
+            id="amend-notes"
+            formControlName="notes"
+            [placeholder]="'Enter notes...' | translate"
+            rows="2"
+            maxlength="1000"
+          ></textarea>
+        </div>
+      </section>
+
+      <section class="flex flex-col gap-3" aria-labelledby="amend-items-heading">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h3 id="amend-items-heading" class="m-0 font-semibold">
+            {{ 'Contract items' | translate }}
+          </h3>
+          <p-button
+            icon="pi pi-plus"
+            severity="secondary"
+            [outlined]="true"
+            size="small"
+            [label]="'Add item row' | translate"
+            (onClick)="addItem()"
+          />
+        </div>
+        <ol class="m-0 flex list-none flex-col gap-3 p-0" formArrayName="items">
+          @for (item of form.controls.items.controls; track item; let i = $index) {
+            <li
+              class="grid gap-3 rounded-lg border border-surface p-4 md:grid-cols-2 xl:grid-cols-4"
+              [formGroupName]="i"
+            >
+              <div class="flex items-center justify-between md:col-span-2 xl:col-span-4">
+                <span class="text-sm font-semibold text-muted-color">
+                  <span [textContent]="'Item {{index}}' | translate: { index: i + 1 }"></span>
+                  @if (locked(item)) {
+                    <span class="ml-2 font-normal">
+                      <i class="pi pi-lock text-xs" aria-hidden="true"></i>
+                      {{ 'Used by a supply request' | translate }}
+                    </span>
+                  } @else if (!item.controls.id.value) {
+                    <span class="ml-2 font-normal">{{ 'New item' | translate }}</span>
+                  }
+                </span>
+                @if (!locked(item)) {
+                  <p-button
+                    icon="pi pi-trash"
+                    severity="danger"
+                    [text]="true"
+                    size="small"
+                    [ariaLabel]="'Remove item' | translate"
+                    [disabled]="form.controls.items.length === 1"
+                    (onClick)="removeItem(i)"
+                  />
+                }
+              </div>
+              <div class="flex flex-col gap-2">
+                <label [for]="'amend-fruit-' + i">{{ 'Fruit type' | translate }} *</label>
+                <p-select
+                  [inputId]="'amend-fruit-' + i"
+                  formControlName="fruitTypeId"
+                  [options]="fruitTypesFor(item)"
+                  optionLabel="label"
+                  optionValue="id"
+                  [filter]="true"
+                  appendTo="body"
+                  [placeholder]="'Choose a fruit type' | translate"
+                  class="w-full"
+                />
+              </div>
+              <div class="flex flex-col gap-2">
+                <label [for]="'amend-variety-' + i">{{ 'Variety' | translate }}</label>
+                <p-select
+                  [inputId]="'amend-variety-' + i"
+                  formControlName="varietyId"
+                  [options]="varietiesFor(item)"
+                  optionLabel="label"
+                  optionValue="id"
+                  [showClear]="true"
+                  appendTo="body"
+                  [placeholder]="'Any variety' | translate"
+                  class="w-full"
+                />
+              </div>
+              <div class="flex flex-col gap-2">
+                <label [for]="'amend-unit-' + i">{{ 'Unit' | translate }} *</label>
+                <p-select
+                  [inputId]="'amend-unit-' + i"
+                  formControlName="unitId"
+                  [options]="unitsFor(item)"
+                  optionLabel="label"
+                  optionValue="id"
+                  appendTo="body"
+                  [placeholder]="'Choose a unit' | translate"
+                  class="w-full"
+                />
+              </div>
+              <div class="flex flex-col gap-2">
+                <label [for]="'amend-grade-' + i">{{ 'Grade' | translate }}</label>
+                <input
+                  pInputText
+                  [id]="'amend-grade-' + i"
+                  formControlName="grade"
+                  [placeholder]="'Optional' | translate"
+                  maxlength="100"
+                />
+              </div>
+              <div class="flex flex-col gap-2">
+                <label [for]="'amend-qty-' + i">{{ 'Required quantity' | translate }} *</label>
+                <input
+                  pInputText
+                  [id]="'amend-qty-' + i"
+                  formControlName="requiredQuantity"
+                  [placeholder]="'0'"
+                  inputmode="decimal"
+                />
+                @if (item.controls.requiredQuantity.touched) {
+                  @if (item.controls.requiredQuantity.hasError('belowAccepted')) {
+                    <p-message severity="error" variant="simple" size="small"
+                      ><span
+                        [textContent]="
+                          'Cannot be lower than the {{qty}} already accepted.'
+                            | translate
+                              : { qty: (acceptedOf(item.controls.id.value) | number: '1.0-4') }
+                        "
+                      ></span
+                    ></p-message>
+                  } @else if (item.controls.requiredQuantity.invalid) {
+                    <p-message severity="error" variant="simple" size="small">{{
+                      'Enter a positive quantity with at most four decimal places.' | translate
+                    }}</p-message>
+                  }
+                }
+              </div>
+              <div class="flex flex-col gap-2">
+                <label [for]="'amend-price-' + i"
+                  >{{ 'Agreed unit price (VND)' | translate }} *</label
+                >
+                <input
+                  pInputText
+                  [id]="'amend-price-' + i"
+                  formControlName="agreedUnitPrice"
+                  [placeholder]="'0'"
+                  inputmode="decimal"
+                />
+                @if (
+                  item.controls.agreedUnitPrice.touched && item.controls.agreedUnitPrice.invalid
+                ) {
+                  <p-message severity="error" variant="simple" size="small">{{
+                    'Enter a nonnegative VND price with at most two decimal places.' | translate
+                  }}</p-message>
+                }
+              </div>
+              <div class="flex flex-col gap-2">
+                <label [for]="'amend-deadline-' + i">{{ 'Delivery deadline' | translate }} *</label>
+                <p-datepicker
+                  [inputId]="'amend-deadline-' + i"
+                  formControlName="deliveryDeadline"
+                  dateFormat="dd/mm/yy"
+                  [minDate]="item.controls.id.value ? null : today"
+                  [placeholder]="'Select delivery deadline' | translate"
+                  [showClear]="true"
+                  [showIcon]="true"
+                  appendTo="body"
+                  class="w-full"
+                />
+              </div>
+              <div class="flex flex-col gap-2 md:col-span-2 xl:col-span-4">
+                <label [for]="'amend-criteria-' + i">{{ 'Quality criteria' | translate }} *</label>
+                <textarea
+                  pTextarea
+                  [id]="'amend-criteria-' + i"
+                  formControlName="qualityCriteria"
+                  [placeholder]="'Enter quality criteria...' | translate"
+                  rows="1"
+                  maxlength="1000"
+                ></textarea>
+              </div>
+              @if (
+                (item.controls.fruitTypeId.touched &&
+                  (item.controls.fruitTypeId.invalid || item.controls.unitId.invalid)) ||
+                (item.controls.deliveryDeadline.touched &&
+                  item.controls.deliveryDeadline.invalid) ||
+                (item.controls.qualityCriteria.touched && item.controls.qualityCriteria.invalid)
+              ) {
+                <p-message
+                  class="md:col-span-2 xl:col-span-4"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  >{{ 'Complete every contract item row.' | translate }}</p-message
+                >
+              }
+            </li>
+          }
+        </ol>
+      </section>
+
+      <section class="grid gap-4 md:grid-cols-2" aria-labelledby="amend-reason-heading">
+        <h3 id="amend-reason-heading" class="m-0 font-semibold md:col-span-2">
+          {{ 'Reason and appendix' | translate }}
+        </h3>
+        <div class="flex flex-col gap-2">
+          <label for="amend-reason">{{ 'Reason for the change' | translate }} *</label>
+          <textarea
+            pTextarea
+            id="amend-reason"
+            formControlName="reason"
+            [placeholder]="'Enter reason...' | translate"
+            rows="3"
+            maxlength="500"
+          ></textarea>
+          @if (form.controls.reason.touched && form.controls.reason.invalid) {
+            <p-message severity="error" variant="simple" size="small">{{
+              'Enter a reason of at most 500 characters.' | translate
+            }}</p-message>
+          }
+        </div>
+        <div class="flex flex-col gap-2">
+          <span>{{ 'Contract appendix (optional)' | translate }}</span>
+          @if (appendix(); as doc) {
+            <div
+              class="flex items-center justify-between gap-2 rounded-lg border border-surface px-3 py-2 text-sm"
+            >
+              <span class="min-w-0 truncate">
+                <i class="pi pi-file mr-2" aria-hidden="true"></i>{{ doc.originalFileName }}
+                <span class="text-muted-color">· {{ size(doc.fileSize) }}</span>
+              </span>
+              <p-button
+                icon="pi pi-times"
+                severity="secondary"
+                [text]="true"
+                size="small"
+                [ariaLabel]="'Remove document' | translate"
+                (onClick)="appendix.set(null)"
+              />
+            </div>
+          } @else {
+            <label
+              class="p-button p-button-outlined p-button-secondary w-fit cursor-pointer"
+              [class.p-disabled]="uploading()"
+              for="amend-appendix-input"
+              ><i class="pi pi-upload mr-2" aria-hidden="true"></i
+              >{{ (uploading() ? 'Uploading…' : 'Attach appendix') | translate }}</label
+            >
+            <input
+              id="amend-appendix-input"
+              class="sr-only"
+              type="file"
+              [accept]="accept"
+              [disabled]="uploading()"
+              (change)="upload($event)"
+            />
+          }
+          <small class="text-muted-color">{{
+            'PDF, JPEG, PNG, DOCX or XLSX, up to 10 MB each. Optional.' | translate
+          }}</small>
+          @if (uploadError(); as key) {
+            <p-message severity="error" variant="simple" size="small">{{
+              key | translate
+            }}</p-message>
+          }
+        </div>
+      </section>
+
+      @if (error(); as failure) {
+        <p-message severity="error" size="small"
+          >{{ failure.key | translate }}
+          @if (failure.traceId) {
+            {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+          }
+        </p-message>
+      }
+    </div>
+    <div class="app-dialog-footer flex justify-end gap-2">
+      <p-button
+        severity="secondary"
+        [outlined]="true"
+        [label]="'Cancel' | translate"
+        [disabled]="saving() || uploading()"
+        (onClick)="close(false)"
+      />
+      <p-button
+        type="submit"
+        icon="pi pi-check"
+        [label]="'Save amendment' | translate"
+        [loading]="saving()"
+        [disabled]="uploading()"
+      />
+    </div>
+  </form>
+</p-dialog>

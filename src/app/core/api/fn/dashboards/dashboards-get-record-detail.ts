@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { SafeRecordDetailDto } from '../../models/safe-record-detail-dto';
+import { SafeRecordDetailResponse } from '../../models/safe-record-detail-response';
 
 export interface DashboardsGetRecordDetail$Params {
   recordType: string;
   recordId: string;
 }
 
-export function dashboardsGetRecordDetail(http: HttpClient, rootUrl: string, params: DashboardsGetRecordDetail$Params, context?: HttpContext): Observable<StrictHttpResponse<SafeRecordDetailDto>> {
+export function dashboardsGetRecordDetail(http: HttpClient, rootUrl: string, params: DashboardsGetRecordDetail$Params, context?: HttpContext): Observable<StrictHttpResponse<SafeRecordDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, dashboardsGetRecordDetail.PATH, 'get');
   if (params) {
     rb.path('recordType', params.recordType, {});
@@ -26,7 +26,7 @@ export function dashboardsGetRecordDetail(http: HttpClient, rootUrl: string, par
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<SafeRecordDetailDto>;
+      return r as StrictHttpResponse<SafeRecordDetailResponse>;
     })
   );
 }

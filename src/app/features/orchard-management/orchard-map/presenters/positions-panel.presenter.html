@@ -1,0 +1,1353 @@
+@let coord = coordinator();
+@let view = coord.subView();
+
+<div class="flex flex-col gap-3.5 p-3.5 text-base">
+  <!-- Real-time Status Indicator -->
+  @if (statusBadge(); as badge) {
+    <div class="flex items-center justify-between gap-2" data-testid="positions-status-row">
+      <span class="font-medium text-muted-color">
+        {{ 'Status' | translate }}
+      </span>
+      <p-tag
+        [severity]="badge.severity"
+        [value]="badge.labelKey | translate"
+        class="!text-[13.5px] [&_.p-tag-label]:!text-[13.5px] !px-2.5 !py-0.5"
+        data-testid="positions-status-tag"
+      ></p-tag>
+    </div>
+  }
+
+  <!-- Empty Selection Fallback (Direct navigation to ?mode=positions without an active sub-workflow) -->
+  @if (view === 'list') {
+    <div
+      class="flex flex-col items-center justify-center p-6 text-center gap-2 text-muted-color"
+      data-testid="positions-empty-selection"
+    >
+      <i class="pi pi-map-marker text-2xl opacity-60" aria-hidden="true"></i>
+      <p class="m-0 leading-relaxed">
+        {{ 'Click a plant position marker on the map to view its details.' | translate }}
+      </p>
+    </div>
+  }
+
+  <!-- Read-only Scope Summary (Configure / Relocate / Register sub-views) -->
+  @if (
+    (view === 'configure' || view === 'correctCoordinates' || view === 'register') &&
+    (activeZoneName() ||
+      activeRowName() ||
+      (view === 'correctCoordinates' && editingPositionCode() !== null))
+  ) {
+    <div
+      class="rounded border border-surface bg-surface-50 dark:bg-surface-800 p-3 flex flex-col gap-1.5 text-sm"
+      data-testid="positions-scope-summary"
+    >
+      @if (view === 'correctCoordinates' && editingPositionCode() !== null) {
+        <div class="flex items-center justify-between gap-2 min-w-0">
+          <span class="text-muted-color shrink-0">{{ 'Position' | translate }}:</span>
+          <span class="font-semibold text-color">#{{ editingPositionCode() }}</span>
+        </div>
+      }
+      @if (activeZoneName(); as zName) {
+        <div class="flex items-center justify-between gap-2 min-w-0">
+          <span class="text-muted-color shrink-0">{{ 'Zone' | translate }}:</span>
+          <span class="font-semibold text-color truncate">{{ zName }}</span>
+        </div>
+      }
+      @if (activeRowName(); as rName) {
+        <div class="flex items-center justify-between gap-2 min-w-0">
+          <span class="text-muted-color shrink-0">{{ 'Planting Row' | translate }}:</span>
+          <span class="font-semibold text-color truncate">{{ rName }}</span>
+        </div>
+      }
+    </div>
+  }
+
+  <!-- SubView: Configure Positions (UC-036) -->
+  @if (view === 'configure') {
+    <div class="flex flex-col gap-3">
+      <div class="flex flex-col gap-1">
+        <span id="positions-configure-mode-label" class="font-semibold text-color">
+          {{ 'Configuration Mode' | translate }}
+        </span>
+        <p-selectbutton
+          name="positionsConfigureMode"
+          ariaLabelledBy="positions-configure-mode-label"
+          [options]="configureModeOptions()"
+          [ngModel]="coord.configureMode()"
+          (ngModelChange)="onConfigureModeChange($event)"
+          optionLabel="label"
+          optionValue="value"
+          optionDisabled="disabled"
+          [allowEmpty]="false"
+          [disabled]="coord.isSaving()"
+          data-testid="positions-configure-mode-select"
+        />
+        @if (coord.isGenerateDisabled()) {
+          <span class="text-sm text-muted-color">
+            {{ 'Cannot regenerate positions for a row that already has plants.' | translate }}
+          </span>
+        }
+        @if (coord.isAppendDisabled()) {
+          <span class="text-sm text-muted-color">
+            {{ 'Appending positions requires existing positions on the planting row.' | translate }}
+          </span>
+        }
+      </div>
+
+      <div class="flex flex-col gap-1">
+        <label for="positions-configure-count" class="font-semibold text-color">
+          {{ 'Position Count' | translate }} (1–{{ maxBatchPositions() }})
+        </label>
+        <p-inputnumber
+          inputId="positions-configure-count"
+          name="positionsConfigureCount"
+          [ngModel]="coord.configureCount()"
+          (ngModelChange)="onConfigureCountChange($event)"
+          [min]="1"
+          [max]="maxBatchPositions()"
+          [useGrouping]="false"
+          [showButtons]="true"
+          [placeholder]="'Enter position count' | translate"
+          [disabled]="coord.isSaving() || coord.isPreviewLoading()"
+          class="w-full"
+          data-testid="positions-configure-count-input"
+        />
+        @if (coord.configureFieldErrors()['count']; as countErr) {
+          <p-message severity="error" variant="simple">
+            {{ countErr | translate }}
+          </p-message>
+        }
+      </div>
+
+      @if (coord.configureError(); as cErr) {
+        <p-message severity="error" role="alert" class="w-full">
+          <div class="flex flex-col gap-1">
+            <span>{{ cErr | translate }}</span>
+            @for (uErr of coord.configureUnmappedErrors(); track $index) {
+              <span class="text-sm">{{ uErr | translate }}</span>
+            }
+            @if (coord.configureTraceId(); as tid) {
+              <span class="text-sm text-muted-color">
+                {{ 'Trace ID: {{traceId}}' | translate: { traceId: tid } }}
+              </span>
+            }
+          </div>
+        </p-message>
+      }
+
+      @if (coord.previewResponse(); as preview) {
+        <div
+          class="rounded border border-surface bg-surface-50 dark:bg-surface-800 p-3 flex flex-col gap-1.5 text-sm"
+          data-testid="positions-preview-summary"
+        >
+          <span class="font-semibold text-color">{{ 'Preview Ready' | translate }}</span>
+          <span
+            class="text-muted-color"
+            [textContent]="
+              'Mode: {{mode}} · Requested: {{count}} · Resulting markers: {{total}}'
+                | translate
+                  : {
+                      mode:
+                        (preview.mode === 'Append' ? 'Append Positions' : 'Generate New')
+                        | translate,
+                      count: preview.count,
+                      total: preview.positions.length,
+                    }
+            "
+          ></span>
+          @if (preview.surplusCount > 0) {
+            <span
+              class="text-muted-color"
+              [textContent]="
+                'Surplus existing positions: {{count}}' | translate: { count: preview.surplusCount }
+              "
+            ></span>
+          }
+          @if (preview.cannotReduceDueToHistory) {
+            <p-message severity="warn" class="w-full">
+              {{
+                'Reducing the number of positions on a planting row is not supported.' | translate
+              }}
+            </p-message>
+          }
+          @if (preview.cannotRegenerateDueToPlants) {
+            <p-message severity="warn" class="w-full">
+              {{ 'Cannot regenerate positions for a row that already has plants.' | translate }}
+            </p-message>
+          }
+        </div>
+      }
+    </div>
+  }
+
+  <!-- SubView: Correct Position Coordinates (UC-036) -->
+  @if (view === 'correctCoordinates') {
+    <p-message severity="info" class="w-full">
+      {{
+        'Drag the magenta marker along the row, click any point on the row, or slide the distance control below.'
+          | translate
+      }}
+    </p-message>
+
+    @if (rowProjection(); as proj) {
+      <div
+        class="flex flex-col gap-2.5 p-3 rounded border border-surface bg-surface-50 dark:bg-surface-800 text-sm"
+        data-testid="positions-along-row-card"
+      >
+        <div class="flex items-center gap-2">
+          <p-checkbox
+            [binary]="true"
+            inputId="position-snap-to-row"
+            name="positionsSnapToRow"
+            [ngModel]="coord.snapToRow()"
+            (ngModelChange)="onSnapToRowChange($event)"
+            [disabled]="coord.isSaving()"
+            data-testid="positions-snap-to-row-toggle"
+          />
+          <label for="position-snap-to-row" class="font-medium text-color cursor-pointer">
+            {{ 'Snap to planting row line' | translate }}
+          </label>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="position-along-row-slider" class="font-semibold text-color">
+              {{ 'Distance along row' | translate }}
+            </label>
+            <span class="font-mono text-muted-color">
+              {{ proj.distanceAlongMeters | number: '1.1-2' }} /
+              {{ proj.totalLengthMeters | number: '1.1-2' }} m
+            </span>
+          </div>
+          <input
+            id="position-along-row-slider"
+            name="positionsAlongRowSlider"
+            type="range"
+            class="w-full accent-primary cursor-pointer"
+            [min]="0"
+            [max]="proj.totalLengthMeters"
+            step="0.05"
+            [value]="proj.distanceAlongMeters"
+            [disabled]="coord.isSaving() || proj.totalLengthMeters <= 0"
+            (input)="onAlongRowSliderEvent($event)"
+            data-testid="positions-along-row-slider"
+          />
+          <label for="position-along-row-input" class="sr-only">
+            {{ 'Distance along row' | translate }}
+          </label>
+          <p-inputnumber
+            inputId="position-along-row-input"
+            name="positionsAlongRowMeters"
+            [ngModel]="proj.distanceAlongMeters"
+            (ngModelChange)="onAlongRowDistanceInput($event)"
+            [min]="0"
+            [max]="proj.totalLengthMeters"
+            [minFractionDigits]="0"
+            [maxFractionDigits]="2"
+            [useGrouping]="false"
+            suffix=" m"
+            [placeholder]="'Enter distance along row (m)' | translate"
+            [disabled]="coord.isSaving() || proj.totalLengthMeters <= 0"
+            class="w-full"
+            data-testid="positions-along-row-input"
+          />
+        </div>
+
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-muted-color" data-testid="positions-coord-offset-text">
+            {{ 'Offset from row' | translate }}: {{ proj.offsetMeters | number: '1.2-2' }} m
+          </span>
+          @if (proj.offsetMeters > 0.05) {
+            <button
+              pButton
+              type="button"
+              [text]="true"
+              icon="pi pi-compass"
+              [disabled]="coord.isSaving()"
+              (click)="onSnapOntoRowNow()"
+              data-testid="positions-snap-now-btn"
+            >
+              <span>{{ 'Snap onto row' | translate }}</span>
+            </button>
+          }
+        </div>
+
+        @if (proj.offsetMeters > 2.0) {
+          <p-message severity="warn" class="w-full" data-testid="positions-coord-far-warning">
+            {{ 'This position is more than 2.0m from the planting row line.' | translate }}
+          </p-message>
+        }
+      </div>
+    }
+
+    @let lonFieldErr = coord.coordFieldErrors()['longitude'];
+    @let latFieldErr = coord.coordFieldErrors()['latitude'];
+    @if (coord.coordError() || lonFieldErr || latFieldErr) {
+      <p-message severity="error" role="alert" class="w-full">
+        <div class="flex flex-col gap-1">
+          @if (coord.coordError(); as err) {
+            <span>{{ err | translate }}</span>
+          }
+          @if (lonFieldErr) {
+            <span class="text-sm">{{ lonFieldErr | translate }}</span>
+          }
+          @if (latFieldErr) {
+            <span class="text-sm">{{ latFieldErr | translate }}</span>
+          }
+          @for (uErr of coord.coordUnmappedErrors(); track $index) {
+            <span class="text-sm">{{ uErr | translate }}</span>
+          }
+          @if (coord.coordTraceId(); as tid) {
+            <span class="text-sm text-muted-color">
+              {{ 'Trace ID: {{traceId}}' | translate: { traceId: tid } }}
+            </span>
+          }
+        </div>
+      </p-message>
+    }
+  }
+
+  <!-- SubView: Register Plants (UC-037) -->
+  @if (view === 'register') {
+    @if (coord.registrationResult(); as result) {
+      <p-message severity="success" class="w-full">
+        <div class="flex flex-col gap-1.5" data-testid="positions-register-result">
+          <span class="font-semibold">
+            {{ 'Registered {{count}} plant(s).' | translate: { count: result.registeredCount } }}
+          </span>
+          @if (result.skippedOccupiedCount > 0) {
+            <span
+              class="text-sm"
+              [textContent]="
+                'Skipped {{count}} occupied position(s).'
+                  | translate: { count: result.skippedOccupiedCount }
+              "
+            ></span>
+          }
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            icon="pi pi-plus"
+            (click)="coord.startAnotherRegistration()"
+            data-testid="positions-register-another-btn"
+          >
+            <span>{{ 'Register another batch' | translate }}</span>
+          </button>
+        </div>
+      </p-message>
+    } @else {
+      <form [formGroup]="coord.registerForm" class="flex flex-col gap-3">
+        <!-- Registration Mode -->
+        <div class="flex flex-col gap-1">
+          <span id="positions-register-mode-label" class="font-semibold text-color">
+            {{ 'Registration Mode' | translate }}
+          </span>
+          <p-selectbutton
+            name="positionsRegisterMode"
+            ariaLabelledBy="positions-register-mode-label"
+            [options]="registerModeOptions()"
+            [ngModel]="coord.registerModeSignal()"
+            [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="onRegisterModeSelect($event)"
+            optionLabel="label"
+            optionValue="value"
+            [allowEmpty]="false"
+            [disabled]="coord.isSaving()"
+            data-testid="positions-register-mode-select"
+          />
+          @if (coord.getRegisterFieldErrorKey('mode'); as modeErr) {
+            <p-message severity="error" variant="simple">
+              {{ modeErr | translate }}
+            </p-message>
+          }
+        </div>
+
+        @let positionError = coord.getRegisterFieldErrorKey('positionIds');
+        <!-- Selected Positions (Synced with Map Clicks) -->
+        <div
+          id="positions-register-selection-fields"
+          class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+          [attr.inert]="coord.registerModeSignal() === 'SelectedPositions' ? null : ''"
+        >
+          <div class="-mx-1 min-h-0 overflow-hidden px-1">
+            <div
+              role="group"
+              aria-labelledby="positions-register-target-label"
+              [attr.aria-invalid]="positionError ? 'true' : null"
+              [attr.aria-describedby]="positionError ? 'positions-register-selection-error' : null"
+              class="flex flex-col gap-2 rounded border border-surface p-2.5 bg-surface-50 dark:bg-surface-800"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span id="positions-register-target-label" class="font-semibold text-color">
+                  {{ 'Target Positions' | translate }} ({{
+                    coord.registerSelectedPositionIds().length
+                  }})
+                </span>
+                <div class="flex items-center gap-1">
+                  <button
+                    pButton
+                    type="button"
+                    [text]="true"
+                    (click)="coord.selectAllEmptyPositionsForRegister()"
+                    [disabled]="coord.isSaving() || emptyCount() === 0"
+                  >
+                    <span>{{ 'Select all empty' | translate }}</span>
+                  </button>
+                  <button
+                    pButton
+                    type="button"
+                    [text]="true"
+                    (click)="coord.clearSelectedPositionsForRegister()"
+                    [disabled]="
+                      coord.isSaving() || coord.registerSelectedPositionIds().length === 0
+                    "
+                  >
+                    <span>{{ 'Clear selection' | translate }}</span>
+                  </button>
+                </div>
+              </div>
+              <span class="text-sm text-muted-color">
+                {{ 'Click empty markers on the map or select positions below.' | translate }}
+              </span>
+
+              <div class="flex flex-col gap-1.5 max-h-52 overflow-y-auto">
+                @for (pos of coord.positions(); track pos.id) {
+                  <div class="flex items-center justify-between gap-2 text-sm py-0.5">
+                    <span class="flex items-center gap-2">
+                      <p-checkbox
+                        [inputId]="'register-pos-cb-' + pos.id"
+                        [name]="'registerPos_' + pos.id"
+                        [binary]="true"
+                        [ngModel]="isPositionChecked(pos.id)"
+                        [ngModelOptions]="{ standalone: true }"
+                        (ngModelChange)="coord.setRegisterPositionSelected(pos.id, $event)"
+                        [disabled]="coord.isSaving()"
+                        [attr.data-testid]="'register-pos-checkbox-' + pos.id"
+                      />
+                      <label
+                        [for]="'register-pos-cb-' + pos.id"
+                        class="font-medium text-color cursor-pointer"
+                      >
+                        #{{ pos.positionCode }}
+                      </label>
+                    </span>
+                    @if (pos.hasPlant) {
+                      <p-tag
+                        severity="warn"
+                        [value]="'Occupied' | translate"
+                        class="!text-[13px] [&_.p-tag-label]:!text-[13px] !px-2 !py-0.5"
+                      />
+                    } @else {
+                      <p-tag
+                        severity="info"
+                        [value]="'Empty' | translate"
+                        class="!text-[13px] [&_.p-tag-label]:!text-[13px] !px-2 !py-0.5"
+                      />
+                    }
+                  </div>
+                }
+              </div>
+              @if (positionError) {
+                <p-message
+                  id="positions-register-selection-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                >
+                  {{ positionError | translate }}
+                </p-message>
+              }
+            </div>
+          </div>
+        </div>
+
+        <!-- Variety -->
+        <div class="flex flex-col gap-1">
+          <span
+            id="positions-reg-variety-label"
+            class="inline-flex items-center font-semibold text-color"
+          >
+            {{ 'Variety' | translate }}
+            <span
+              aria-hidden="true"
+              class="text-[var(--app-danger-text)] select-none ml-1 forced-colors:text-[CanvasText]"
+              >*</span
+            >
+          </span>
+          <p-select
+            inputId="positions-reg-variety"
+            name="positionsRegVarietyId"
+            ariaLabelledBy="positions-reg-variety-label"
+            formControlName="varietyId"
+            [options]="varietyOptions()"
+            optionLabel="label"
+            optionValue="id"
+            [filter]="true"
+            filterBy="label"
+            [pt]="registerVarietySelectPt"
+            [placeholder]="'Select variety' | translate"
+            [showClear]="true"
+            [loading]="coord.varietiesState().loading"
+            appendTo="body"
+            [panelStyle]="{ maxWidth: 'min(388px, 92vw)' }"
+            class="w-full"
+            data-testid="positions-register-variety-select"
+          >
+            <ng-template #item let-opt>
+              <span
+                class="block max-w-[336px] truncate"
+                [title]="opt.label"
+                [textContent]="opt.label"
+              ></span>
+            </ng-template>
+          </p-select>
+          @if (coord.varietiesState().failed) {
+            <button
+              pButton
+              type="button"
+              [text]="true"
+              icon="pi pi-refresh"
+              (click)="coord.retryVarieties()"
+            >
+              <span>{{ 'Retry loading varieties' | translate }}</span>
+            </button>
+          }
+          @if (coord.getRegisterFieldErrorKey('varietyId'); as varErr) {
+            <p-message severity="error" variant="simple">
+              {{ varErr | translate }}
+            </p-message>
+          }
+        </div>
+
+        <!-- Planting Date -->
+        <div class="flex flex-col gap-1">
+          <label
+            for="positions-reg-planting-date"
+            class="inline-flex items-center font-semibold text-color"
+          >
+            {{ 'Planting date' | translate }}
+            <span
+              aria-hidden="true"
+              class="text-[var(--app-danger-text)] select-none ml-1 forced-colors:text-[CanvasText]"
+              >*</span
+            >
+          </label>
+          <p-datepicker
+            inputId="positions-reg-planting-date"
+            formControlName="plantingDate"
+            [minDate]="dateBounds().min"
+            [maxDate]="maxTodayDate()"
+            dateFormat="dd/mm/yy"
+            [placeholder]="'Select planting date' | translate"
+            [showClear]="true"
+            [showIcon]="true"
+            appendTo="body"
+            class="w-full"
+            data-testid="positions-register-planting-date"
+          />
+          @if (coord.getRegisterFieldErrorKey('plantingDate'); as pdErr) {
+            <p-message severity="error" variant="simple">
+              {{ pdErr | translate }}
+            </p-message>
+          }
+        </div>
+
+        <!-- Initial Status -->
+        <div class="flex flex-col gap-1">
+          <span
+            id="positions-reg-initial-status-label"
+            class="inline-flex items-center font-semibold text-color"
+          >
+            {{ 'Initial status' | translate }}
+            <span
+              aria-hidden="true"
+              class="text-[var(--app-danger-text)] select-none ml-1 forced-colors:text-[CanvasText]"
+              >*</span
+            >
+          </span>
+          <p-select
+            #registerStatusSelect
+            inputId="positions-reg-initial-status"
+            name="positionsRegInitialStatus"
+            ariaLabelledBy="positions-reg-initial-status-label"
+            [options]="initialStatusOptions()"
+            [ngModel]="coord.registerInitialStatusSignal()"
+            [ngModelOptions]="{ standalone: true }"
+            (ngModelChange)="onRegisterStatusSelect($event)"
+            optionLabel="label"
+            optionValue="value"
+            [placeholder]="'Initial status' | translate"
+            appendTo="body"
+            class="w-full"
+            data-testid="positions-register-initial-status"
+          />
+        </div>
+
+        <div
+          id="positions-register-status-fields"
+          class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+          [attr.inert]="coord.registerInitialStatusSignal() !== 'Active' ? null : ''"
+        >
+          <div class="-mx-1 min-h-0 overflow-hidden px-1 flex flex-col gap-3">
+            <div class="flex flex-col gap-1">
+              @let effectiveError = coord.getRegisterFieldErrorKey('statusEffectiveDate');
+              <label
+                for="positions-reg-effective-date"
+                class="inline-flex items-center font-semibold text-color"
+              >
+                {{ 'Status effective date' | translate }}
+                <span
+                  aria-hidden="true"
+                  class="text-[var(--app-danger-text)] select-none ml-1 forced-colors:text-[CanvasText]"
+                  >*</span
+                >
+              </label>
+              <p-datepicker
+                #registerEffectiveDate
+                inputId="positions-reg-effective-date"
+                formControlName="statusEffectiveDate"
+                [invalid]="!!effectiveError"
+                [pt]="{
+                  pcInputText: {
+                    root: {
+                      'aria-invalid': effectiveError ? 'true' : null,
+                      'aria-describedby': effectiveError
+                        ? 'positions-reg-effective-date-error'
+                        : null,
+                    },
+                  },
+                }"
+                [minDate]="dateBounds().min"
+                [maxDate]="maxTodayDate()"
+                dateFormat="dd/mm/yy"
+                [placeholder]="'Select status effective date' | translate"
+                [showClear]="true"
+                [showIcon]="true"
+                appendTo="body"
+                class="w-full"
+                data-testid="positions-register-effective-date"
+              />
+              @if (effectiveError) {
+                <p-message
+                  id="positions-reg-effective-date-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                >
+                  {{ effectiveError | translate }}
+                </p-message>
+              }
+            </div>
+
+            <div class="flex flex-col gap-1">
+              @let reasonError = coord.getRegisterFieldErrorKey('statusReason');
+              <label
+                for="positions-reg-status-reason"
+                class="inline-flex items-center font-semibold text-color"
+              >
+                {{ 'Status reason' | translate }}
+                <span
+                  aria-hidden="true"
+                  class="text-[var(--app-danger-text)] select-none ml-1 forced-colors:text-[CanvasText]"
+                  >*</span
+                >
+              </label>
+              <textarea
+                id="positions-reg-status-reason"
+                pTextarea
+                formControlName="statusReason"
+                [invalid]="!!reasonError"
+                [attr.aria-invalid]="reasonError ? 'true' : null"
+                [attr.aria-describedby]="reasonError ? 'positions-reg-status-reason-error' : null"
+                rows="2"
+                [placeholder]="'Enter status reason...' | translate"
+                class="w-full"
+                data-testid="positions-register-status-reason"
+              ></textarea>
+              @if (reasonError) {
+                <p-message
+                  id="positions-reg-status-reason-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                >
+                  {{ reasonError | translate }}
+                </p-message>
+              }
+            </div>
+          </div>
+        </div>
+
+        <!-- Notes -->
+        <div class="flex flex-col gap-1">
+          <label for="positions-reg-notes" class="font-semibold text-color">
+            {{ 'Notes' | translate }}
+          </label>
+          <textarea
+            id="positions-reg-notes"
+            pTextarea
+            formControlName="notes"
+            rows="2"
+            [placeholder]="'Enter notes...' | translate"
+            class="w-full"
+            data-testid="positions-register-notes"
+          ></textarea>
+          @if (coord.getRegisterFieldErrorKey('notes'); as notesErr) {
+            <p-message severity="error" variant="simple">
+              {{ notesErr | translate }}
+            </p-message>
+          }
+        </div>
+
+        <!-- 409 Replacement Required Helper -->
+        @if (coord.requiresReplacementPositionIds().length > 0) {
+          <p-message severity="warn" class="w-full">
+            <div class="flex flex-col gap-1.5" data-testid="positions-requires-replacement-banner">
+              <span>{{ coord.registerErrorKey() ?? '' | translate }}</span>
+              @for (repId of coord.requiresReplacementPositionIds(); track repId) {
+                <button
+                  pButton
+                  type="button"
+                  severity="warn"
+                  icon="pi pi-history"
+                  (click)="onOpenHistory(repId)"
+                >
+                  <span>
+                    {{ 'Open history for' | translate }} {{ coord.displayPositionLabel(repId) }}
+                  </span>
+                </button>
+              }
+            </div>
+          </p-message>
+        } @else if (coord.registerErrorKey(); as regErr) {
+          <p-message severity="error" role="alert" class="w-full">
+            <div class="flex flex-col gap-1">
+              <span>{{ regErr | translate }}</span>
+              @for (uErr of coord.registerUnmappedErrors(); track $index) {
+                <span class="text-sm">{{ uErr | translate }}</span>
+              }
+              @if (coord.registerTraceId(); as tid) {
+                <span class="text-sm text-muted-color">
+                  {{ 'Trace ID: {{traceId}}' | translate: { traceId: tid } }}
+                </span>
+              }
+            </div>
+          </p-message>
+        }
+      </form>
+    }
+  }
+
+  <!-- SubView: History & Plant Replacement (UC-043 / UC-040) -->
+  @if (view === 'history') {
+    @if (coord.historyInvalidId()) {
+      <p-message severity="error" class="w-full" data-testid="positions-invalid-id">
+        {{ 'Invalid plant position ID' | translate }}
+      </p-message>
+    } @else if (coord.historyLoading() && !coord.history()) {
+      <div class="flex flex-col gap-2">
+        @for (item of skeletonRows(); track $index) {
+          <p-skeleton width="100%" height="2rem" />
+        }
+      </div>
+    } @else if (coord.historyNotFound()) {
+      <p-message severity="warn" class="w-full">
+        {{ 'The requested plant position does not exist or you do not manage it.' | translate }}
+      </p-message>
+    } @else if (coord.historyError(); as hErr) {
+      <p-message severity="error" role="alert" class="w-full">
+        <div class="flex flex-col gap-2">
+          <span>{{ hErr.messageKey | translate }}</span>
+          @if (hErr.traceId; as tid) {
+            <span class="text-sm text-muted-color">
+              {{ 'Trace ID: {{traceId}}' | translate: { traceId: tid } }}
+            </span>
+          }
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            icon="pi pi-refresh"
+            (click)="coord.retryHistory()"
+          >
+            <span>{{ 'Try again' | translate }}</span>
+          </button>
+        </div>
+      </p-message>
+    } @else if (coord.history(); as current) {
+      @let branch = coord.replaceBranch();
+
+      <div
+        class="rounded border border-surface bg-surface-50 dark:bg-surface-800 p-3 flex flex-col gap-2 text-sm"
+        data-testid="positions-history-location-card"
+      >
+        <div class="flex items-center justify-between gap-2 min-w-0">
+          <span class="text-muted-color shrink-0">{{ 'Position' | translate }}:</span>
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-lg font-semibold text-color" data-testid="positions-history-code">
+              #{{ current.location.positionCode }}
+            </span>
+            @if (current.isPositionDeleted) {
+              <p-tag
+                severity="danger"
+                [value]="'Deleted Position' | translate"
+                class="!text-[13px] [&_.p-tag-label]:!text-[13px] !px-2 !py-0.5"
+                data-testid="positions-history-deleted-tag"
+              />
+            }
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-2 min-w-0">
+          <span class="text-muted-color shrink-0">{{ 'Zone' | translate }}:</span>
+          <span class="font-semibold text-color truncate" data-testid="positions-history-zone-name">
+            {{ current.location.zoneName }}
+          </span>
+        </div>
+        <div class="flex items-center justify-between gap-2 min-w-0">
+          <span class="text-muted-color shrink-0">{{ 'Planting Row' | translate }}:</span>
+          <span class="font-semibold text-color truncate" data-testid="positions-history-row-name">
+            {{ current.location.rowName }}
+          </span>
+        </div>
+      </div>
+
+      @if (current.isPositionDeleted) {
+        <p-message severity="warn" class="w-full" data-testid="positions-history-deleted-banner">
+          {{
+            'This position has been deleted from the current orchard map. Historical plant records remain read-only for traceability.'
+              | translate
+          }}
+        </p-message>
+      }
+
+      @if (branch.kind === 'emptyPosition') {
+        <p-message severity="info" class="w-full">
+          {{
+            'This position has never had a plant. Register a new plant instead of replacing.'
+              | translate
+          }}
+        </p-message>
+      } @else if (coord.activeDetailLoading()) {
+        <p-skeleton width="100%" height="2.25rem" />
+      } @else if (coord.activeDetailErrorKey(); as adErr) {
+        <p-message severity="error" class="w-full">
+          <div class="flex flex-col gap-2">
+            <span>{{ adErr | translate }}</span>
+            <button
+              pButton
+              type="button"
+              severity="secondary"
+              icon="pi pi-refresh"
+              (click)="coord.retryActivePlantDetail()"
+            >
+              <span>{{ 'Try again' | translate }}</span>
+            </button>
+          </div>
+        </p-message>
+      }
+
+      @if (coord.replaceExpanded()) {
+        <form
+          [formGroup]="coord.replaceForm"
+          class="rounded border border-surface bg-surface-0 dark:bg-surface-900 p-3 flex flex-col gap-3"
+          data-testid="positions-replace-form"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span
+              class="font-semibold text-color"
+              [textContent]="
+                'Replace plant at #{{code}}' | translate: { code: current.location.positionCode }
+              "
+            ></span>
+            <button
+              pButton
+              type="button"
+              icon="pi pi-times"
+              severity="secondary"
+              [text]="true"
+              size="small"
+              class="min-w-8 min-h-8 !p-0 flex items-center justify-center"
+              [disabled]="coord.isSaving()"
+              (click)="onCloseReplaceForm()"
+              [attr.aria-label]="'Close replace form' | translate"
+              [pTooltip]="'Close replace form' | translate"
+              tooltipPosition="top"
+              appendTo="body"
+              data-testid="positions-close-replace-btn"
+            ></button>
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <span
+              id="positions-replace-variety-label"
+              class="inline-flex items-center font-semibold text-color"
+            >
+              {{ 'Variety' | translate }}
+              <span
+                aria-hidden="true"
+                class="text-[var(--app-danger-text)] select-none ml-1 forced-colors:text-[CanvasText]"
+                >*</span
+              >
+            </span>
+            <p-select
+              inputId="positions-replace-variety"
+              name="positionsReplaceVarietyId"
+              ariaLabelledBy="positions-replace-variety-label"
+              formControlName="varietyId"
+              [options]="varietyOptions()"
+              optionLabel="label"
+              optionValue="id"
+              [filter]="true"
+              filterBy="label"
+              [pt]="replaceVarietySelectPt"
+              [placeholder]="'Select variety' | translate"
+              [showClear]="true"
+              [loading]="coord.varietiesState().loading"
+              appendTo="body"
+              [panelStyle]="{ maxWidth: 'min(388px, 92vw)' }"
+              class="w-full"
+              data-testid="positions-replace-variety-select"
+            >
+              <ng-template #item let-opt>
+                <span
+                  class="block max-w-[336px] truncate"
+                  [title]="opt.label"
+                  [textContent]="opt.label"
+                ></span>
+              </ng-template>
+            </p-select>
+            @if (coord.getReplaceFieldErrorKey('varietyId'); as rvErr) {
+              <p-message severity="error" variant="simple">
+                {{ rvErr | translate }}
+              </p-message>
+            }
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <label
+              for="positions-replace-date"
+              class="inline-flex items-center font-semibold text-color"
+            >
+              {{ 'Planting date' | translate }}
+              <span
+                aria-hidden="true"
+                class="text-[var(--app-danger-text)] select-none ml-1 forced-colors:text-[CanvasText]"
+                >*</span
+              >
+            </label>
+            <p-datepicker
+              inputId="positions-replace-date"
+              formControlName="plantingDate"
+              [minDate]="coord.minReplaceDate()"
+              [maxDate]="maxTodayDate()"
+              dateFormat="dd/mm/yy"
+              [placeholder]="'Select planting date' | translate"
+              [showClear]="true"
+              [showIcon]="true"
+              appendTo="body"
+              class="w-full"
+              data-testid="positions-replace-date"
+            />
+            @if (coord.getReplaceFieldErrorKey('plantingDate'); as rdErr) {
+              <p-message severity="error" variant="simple">
+                {{ rdErr | translate }}
+              </p-message>
+            }
+          </div>
+
+          <div class="flex flex-col gap-1">
+            <label
+              for="positions-replace-reason"
+              class="inline-flex items-center font-semibold text-color"
+            >
+              {{ 'Replacement Reason' | translate }}
+              @if (branch.kind === 'activePlant') {
+                <span
+                  aria-hidden="true"
+                  class="text-[var(--app-danger-text)] select-none ml-1 forced-colors:text-[CanvasText]"
+                  >*</span
+                >
+              }
+            </label>
+            <textarea
+              id="positions-replace-reason"
+              pTextarea
+              formControlName="reason"
+              rows="2"
+              [placeholder]="'Enter reason...' | translate"
+              class="w-full"
+              data-testid="positions-replace-reason"
+            ></textarea>
+            @if (coord.getReplaceFieldErrorKey('reason'); as rrErr) {
+              <p-message severity="error" variant="simple">
+                {{ rrErr | translate }}
+              </p-message>
+            }
+          </div>
+
+          @if (coord.replaceErrorKey(); as repErr) {
+            <p-message severity="error" role="alert" class="w-full">
+              <div class="flex flex-col gap-1">
+                <span>{{ repErr | translate }}</span>
+                @for (uErr of coord.replaceUnmappedErrors(); track $index) {
+                  <span class="text-sm">{{ uErr | translate }}</span>
+                }
+                @if (coord.replaceTraceId(); as tid) {
+                  <span class="text-sm text-muted-color">
+                    {{ 'Trace ID: {{traceId}}' | translate: { traceId: tid } }}
+                  </span>
+                }
+              </div>
+            </p-message>
+          }
+        </form>
+      }
+
+      @if (current.plants.length > 0) {
+        <div class="flex flex-col gap-2">
+          <span class="text-sm font-semibold text-color">
+            {{ 'Plant History' | translate }} ({{ current.plantCount }})
+          </span>
+          <ul
+            class="list-none m-0 p-0 flex flex-col gap-2"
+            data-testid="positions-history-timeline"
+          >
+            @for (item of current.plants; track item.plantId) {
+              @let badge = lifecycleDisplay(item.lifecycleStatus);
+              <li
+                class="rounded border border-surface bg-surface-0 dark:bg-surface-900 p-3 flex flex-col gap-1.5 text-sm"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-semibold text-color">{{ item.varietyName }}</span>
+                  <p-tag
+                    [severity]="badge.severity"
+                    [value]="badge.labelKey | translate"
+                    class="!text-[13px] [&_.p-tag-label]:!text-[13px] !px-2 !py-0.5"
+                  />
+                </div>
+                <div class="flex flex-col gap-1 text-muted-color">
+                  <div class="flex items-center justify-between gap-2">
+                    <span>{{ 'Planting date' | translate }}:</span>
+                    <span class="text-color font-medium">{{ formatDate(item.plantingDate) }}</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span>{{ 'Status effective date' | translate }}:</span>
+                    <span class="text-color font-medium">
+                      {{ formatDate(item.statusEffectiveDate) }}
+                    </span>
+                  </div>
+                </div>
+                @if (item.statusReason) {
+                  <span class="text-color">{{ item.statusReason }}</span>
+                }
+                <div class="flex justify-end">
+                  <a
+                    pButton
+                    [text]="true"
+                    icon="pi pi-eye"
+                    [routerLink]="[plantsRoute, item.plantId]"
+                    [attr.data-testid]="'history-plant-detail-link-' + item.plantId"
+                  >
+                    <span>{{ 'View details' | translate }}</span>
+                  </a>
+                </div>
+              </li>
+            }
+          </ul>
+        </div>
+      }
+    }
+  }
+
+  <!-- 409 OccupiedPositionsConfirmationRequired Dialog -->
+  <p-dialog
+    [visible]="coord.occupiedDialogVisible()"
+    (visibleChange)="onOccupiedDialogVisibleChange($event)"
+    [modal]="true"
+    [draggable]="false"
+    [closable]="!coord.isSaving()"
+    appendTo="body"
+    [style]="{ width: '92vw', maxWidth: '32rem' }"
+    [header]="'Some selected positions already have plants' | translate"
+    class="w-full max-w-lg"
+  >
+    @if (coord.occupiedConfirmation(); as conf) {
+      <div class="app-dialog-shell">
+        <div class="app-dialog-body flex flex-col gap-4 pt-1">
+          <p-message severity="warn" size="small">
+            <span
+              [textContent]="
+                '{{occupied}} selected positions already have active plants and will be skipped. {{remaining}} empty positions will be registered.'
+                  | translate
+                    : {
+                        occupied: conf.occupiedCount,
+                        remaining: conf.remainingEmptyCount,
+                      }
+              "
+            ></span>
+          </p-message>
+        </div>
+
+        <div class="app-dialog-footer flex flex-wrap justify-end gap-2">
+          <p-button
+            type="button"
+            [label]="'Cancel' | translate"
+            severity="secondary"
+            [outlined]="true"
+            [disabled]="coord.isSaving()"
+            (onClick)="coord.cancelSkipOccupied()"
+          />
+          <p-button
+            type="button"
+            icon="pi pi-plus"
+            [label]="
+              'Register {{count}} empty positions' | translate: { count: conf.remainingEmptyCount }
+            "
+            severity="warn"
+            [loading]="coord.isSaving()"
+            [disabled]="coord.isSaving() || !conf.confirmationSnapshotToken"
+            (onClick)="coord.confirmSkipOccupied()"
+          />
+        </div>
+      </div>
+    }
+  </p-dialog>
+
+  <!-- Delete Individual Plant Position Confirmation Dialog -->
+  <p-dialog
+    [visible]="coord.deletePositionDialogVisible()"
+    (visibleChange)="onDeletePositionDialogVisibleChange($event)"
+    [modal]="true"
+    [draggable]="false"
+    [closable]="!coord.isSaving()"
+    appendTo="body"
+    [style]="{ width: '92vw', maxWidth: '30rem' }"
+    [header]="'Delete Plant Position' | translate"
+    data-testid="positions-delete-dialog"
+  >
+    @if (coord.deletePositionDialogVisible() && coord.pendingDeletePosition(); as targetPos) {
+      <div class="app-dialog-shell text-sm">
+        <div class="app-dialog-body flex flex-col gap-3 pt-1">
+          <p class="m-0 text-color leading-normal">
+            {{
+              'Confirm removing plant position from the current planting row. If the position never had a plant, it will be permanently deleted; if it has ended plant history, it will be archived off the map while preserving history.'
+                | translate
+            }}
+          </p>
+          <div
+            class="rounded border border-surface bg-surface-50 dark:bg-surface-800 p-2.5 text-xs flex items-center justify-between"
+          >
+            <span class="text-muted-color">{{ 'Position' | translate }}:</span>
+            <span class="font-semibold text-color">#{{ targetPos.positionCode }}</span>
+          </div>
+          @if (coord.deletePositionError(); as dErr) {
+            <p-message severity="error" size="small" role="alert" class="w-full">
+              {{ dErr | translate }}
+            </p-message>
+          }
+        </div>
+        <div class="app-dialog-footer flex items-center justify-end gap-2">
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Cancel' | translate"
+            [attr.aria-label]="'Cancel' | translate"
+            [disabled]="coord.isSaving()"
+            (click)="coord.cancelDeletePosition()"
+            data-testid="positions-delete-cancel-btn"
+          ></button>
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            [label]="'Delete Position' | translate"
+            [attr.aria-label]="'Delete Position' | translate"
+            [loading]="coord.isSaving()"
+            [disabled]="coord.isSaving()"
+            (click)="onConfirmDeletePosition()"
+            data-testid="positions-delete-confirm-btn"
+          ></button>
+        </div>
+      </div>
+    }
+  </p-dialog>
+
+  <!-- Projected Footer Actions Template (`[editor-footer]`) -->
+  <ng-template #actionsTemplate>
+    @let actionCoord = coordinator();
+    @let activeSubView = actionCoord.subView();
+    @let isActivelyOperating =
+      activeSubView === 'configure' ||
+      activeSubView === 'correctCoordinates' ||
+      (activeSubView === 'register' && !actionCoord.registrationResult()) ||
+      (activeSubView === 'history' && actionCoord.replaceExpanded());
+
+    @if (isActivelyOperating) {
+      <button
+        pButton
+        type="button"
+        severity="secondary"
+        icon="pi pi-times"
+        [label]="'Cancel' | translate"
+        [attr.aria-label]="'Cancel' | translate"
+        [disabled]="actionCoord.isSaving()"
+        (click)="onCancel()"
+        class="!px-3 !text-base shrink-0 whitespace-nowrap"
+        data-testid="positions-cancel-btn"
+      ></button>
+    }
+
+    @if (activeSubView === 'configure') {
+      <button
+        pButton
+        type="button"
+        severity="secondary"
+        icon="pi pi-eye"
+        [label]="'Preview Layout' | translate"
+        [attr.aria-label]="'Preview Layout' | translate"
+        [loading]="actionCoord.isPreviewLoading()"
+        [disabled]="!actionCoord.canRunPreview() || isAdmissionLocked()"
+        (click)="actionCoord.runPreview()"
+        class="min-w-[10.5rem] justify-center !px-3 !text-base shrink-0 whitespace-nowrap"
+        data-testid="positions-preview-btn"
+      ></button>
+      <button
+        pButton
+        type="button"
+        severity="primary"
+        icon="pi pi-check"
+        [label]="'Confirm Configuration' | translate"
+        [attr.aria-label]="'Confirm Configuration' | translate"
+        [loading]="actionCoord.isSaving()"
+        [disabled]="!actionCoord.canConfirmConfigure() || isAdmissionLocked()"
+        (click)="onConfirmConfigure()"
+        class="!px-3 !text-base shrink-0 whitespace-nowrap"
+        data-testid="positions-confirm-configure-btn"
+      ></button>
+    } @else if (activeSubView === 'correctCoordinates') {
+      <button
+        pButton
+        type="button"
+        severity="primary"
+        icon="pi pi-check"
+        [label]="'Save Position' | translate"
+        [attr.aria-label]="'Save Position' | translate"
+        [loading]="actionCoord.isSaving()"
+        [disabled]="actionCoord.isSaving() || isAdmissionLocked()"
+        (click)="onSaveCoordinates()"
+        class="!px-3 !text-base shrink-0 whitespace-nowrap"
+        data-testid="positions-save-coords-btn"
+      ></button>
+    } @else if (activeSubView === 'register' && !actionCoord.registrationResult()) {
+      <button
+        pButton
+        type="button"
+        severity="primary"
+        icon="pi pi-plus"
+        [label]="'Register Plants' | translate"
+        [attr.aria-label]="'Register Plants' | translate"
+        [loading]="actionCoord.isSaving()"
+        [disabled]="actionCoord.isSaving() || isAdmissionLocked()"
+        (click)="onSubmitRegister()"
+        class="!px-3 !text-base shrink-0 whitespace-nowrap"
+        data-testid="positions-submit-register-btn"
+      ></button>
+    } @else if (activeSubView === 'register' && actionCoord.registrationResult()) {
+      <button
+        pButton
+        type="button"
+        severity="secondary"
+        icon="pi pi-arrow-left"
+        [label]="'Back to Planting Row' | translate"
+        [attr.aria-label]="'Back to Planting Row' | translate"
+        [disabled]="actionCoord.isSaving()"
+        (click)="onReturnToRow()"
+        class="!px-3 !text-base shrink-0 whitespace-nowrap"
+        data-testid="positions-return-to-row-btn"
+      ></button>
+    } @else if (activeSubView === 'history') {
+      @if (actionCoord.replaceExpanded()) {
+        <button
+          pButton
+          type="button"
+          severity="primary"
+          icon="pi pi-check"
+          [label]="'Replace plant' | translate"
+          [attr.aria-label]="'Replace plant' | translate"
+          [loading]="actionCoord.isSaving()"
+          [disabled]="actionCoord.isSaving() || isAdmissionLocked()"
+          (click)="actionCoord.submitReplace()"
+          class="!px-3 !text-base shrink-0 whitespace-nowrap"
+          data-testid="positions-submit-replace-btn"
+        ></button>
+      } @else if (actionCoord.history() && !actionCoord.isHistoryPositionDeleted()) {
+        @if (selectedHistoryListPosition(); as listPos) {
+          @if (!listPos.hasPlant) {
+            <button
+              pButton
+              type="button"
+              severity="danger"
+              [text]="true"
+              icon="pi pi-trash"
+              [label]="'Delete Position' | translate"
+              [attr.aria-label]="'Delete Position' | translate"
+              [disabled]="
+                !listPos.rowVersion ||
+                actionCoord.isSaving() ||
+                actionCoord.isLoading() ||
+                isAdmissionLocked()
+              "
+              (click)="onRequestDeleteSelectedPosition()"
+              class="!px-2.5 !text-base shrink-0 whitespace-nowrap"
+              data-testid="positions-history-delete-btn"
+            ></button>
+          }
+        }
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          icon="pi pi-arrows-alt"
+          [label]="'Relocate Position' | translate"
+          [attr.aria-label]="'Relocate Position' | translate"
+          [disabled]="actionCoord.isSaving() || actionCoord.isLoading() || isAdmissionLocked()"
+          (click)="onStartCorrectCoordinatesForSelectedPosition()"
+          class="!px-3 !text-base shrink-0 whitespace-nowrap"
+          data-testid="positions-history-move-btn"
+        ></button>
+        @if (actionCoord.replaceBranch().kind === 'emptyPosition') {
+          <button
+            pButton
+            type="button"
+            severity="primary"
+            icon="pi pi-plus"
+            [label]="'Register Plants' | translate"
+            [attr.aria-label]="'Register Plants' | translate"
+            [disabled]="actionCoord.isSaving() || isAdmissionLocked()"
+            (click)="onOpenRegisterForSelectedPosition()"
+            class="!px-3 !text-base shrink-0 whitespace-nowrap"
+            data-testid="positions-register-single-btn"
+          ></button>
+        } @else {
+          <button
+            pButton
+            type="button"
+            severity="primary"
+            icon="pi pi-refresh"
+            [label]="'Replace plant' | translate"
+            [attr.aria-label]="'Replace plant' | translate"
+            [disabled]="
+              actionCoord.isSaving() || isAdmissionLocked() || actionCoord.activeDetailLoading()
+            "
+            (click)="actionCoord.openReplaceForm()"
+            class="!px-3 !text-base shrink-0 whitespace-nowrap"
+            data-testid="positions-open-replace-btn"
+          ></button>
+        }
+      }
+    }
+  </ng-template>
+</div>

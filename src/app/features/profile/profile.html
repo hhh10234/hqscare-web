@@ -65,14 +65,32 @@
           (onClick)="requestVerification()"
         />
         @if (verificationRequested()) {
-          <label for="current-email-code">{{ 'Verification code' | translate }}</label>
-          <input
-            pInputText
-            id="current-email-code"
-            [formControl]="verificationCode"
-            inputmode="numeric"
-            maxlength="6"
-          />
+          <div class="flex flex-col gap-1.5" [attr.data-form-state]="formTick()">
+            <app-form-label for="current-email-code" required>{{
+              'Verification code' | translate
+            }}</app-form-label>
+            <input
+              pInputText
+              id="current-email-code"
+              [formControl]="verificationCode"
+              [placeholder]="'Enter 6-digit code' | translate"
+              inputmode="numeric"
+              maxlength="6"
+              [invalid]="!!verificationCodeError()"
+              [attr.aria-invalid]="!!verificationCodeError()"
+              [attr.aria-describedby]="verificationCodeError() ? 'current-email-code-error' : null"
+            />
+            @if (verificationCodeError(); as codeMsg) {
+              <p-message
+                id="current-email-code-error"
+                severity="error"
+                variant="simple"
+                size="small"
+                role="alert"
+                >{{ codeMsg | translate }}</p-message
+              >
+            }
+          </div>
           <p-button
             [label]="'Confirm email verification' | translate"
             [disabled]="verifying()"
@@ -202,6 +220,7 @@
                 pInputText
                 id="profile-full-name"
                 formControlName="fullName"
+                [placeholder]="'Enter full name' | translate"
                 maxlength="100"
                 autocomplete="name"
                 [readonly]="savingPersonal()"
@@ -231,6 +250,7 @@
                 type="tel"
                 inputmode="tel"
                 formControlName="phoneNumber"
+                [placeholder]="'Enter phone number' | translate"
                 maxlength="20"
                 autocomplete="tel"
                 [readonly]="savingPersonal()"
@@ -334,6 +354,7 @@
               <p-password
                 inputId="profile-current-password"
                 formControlName="currentPassword"
+                [placeholder]="'Enter current password' | translate"
                 [feedback]="false"
                 [toggleMask]="true"
                 [fluid]="true"
@@ -353,6 +374,7 @@
               <p-password
                 inputId="profile-new-password"
                 formControlName="newPassword"
+                [placeholder]="'Enter new password' | translate"
                 [feedback]="false"
                 [toggleMask]="true"
                 [fluid]="true"
@@ -392,6 +414,7 @@
               <p-password
                 inputId="profile-confirm-password"
                 formControlName="confirmPassword"
+                [placeholder]="'Confirm new password' | translate"
                 [feedback]="false"
                 [toggleMask]="true"
                 [fluid]="true"
@@ -480,6 +503,7 @@
                   id="profile-new-email"
                   type="email"
                   formControlName="email"
+                  [placeholder]="'Enter your email address' | translate"
                   maxlength="256"
                   autocomplete="email"
                   [readonly]="savingEmail() || (emailStep() === 'confirm' && !externalEmailCode())"
@@ -504,6 +528,7 @@
                     pInputText
                     id="profile-email-code"
                     formControlName="code"
+                    [placeholder]="'Enter 6-digit code' | translate"
                     inputmode="numeric"
                     maxlength="6"
                     autocomplete="one-time-code"

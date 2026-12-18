@@ -7,37 +7,24 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { HandoverStatus } from '../../models/handover-status';
-import { InputCampaignMode } from '../../models/input-campaign-mode';
-import { InputCampaignStatus } from '../../models/input-campaign-status';
-import { PaginatedListOfInputDemandDto } from '../../models/paginated-list-of-input-demand-dto';
+import { PaginatedListOfInputDemandResponse } from '../../models/paginated-list-of-input-demand-response';
 
 export interface InputDemandsGetPaged$Params {
   campaignId: string;
-  PageNumber?: number;
-  PageSize?: number;
-  SearchTerm?: string;
-  Status?: InputCampaignStatus;
-  Mode?: InputCampaignMode;
-  CampaignItemId?: string;
-  TargetOrchardId?: string;
-  CampaignId?: string;
-  HandoverStatus?: HandoverStatus;
+  pageNumber?: number;
+  pageSize?: number;
+  campaignItemId?: string;
+  targetOrchardId?: string;
 }
 
-export function inputDemandsGetPaged(http: HttpClient, rootUrl: string, params: InputDemandsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInputDemandDto>> {
+export function inputDemandsGetPaged(http: HttpClient, rootUrl: string, params: InputDemandsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInputDemandResponse>> {
   const rb = new RequestBuilder(rootUrl, inputDemandsGetPaged.PATH, 'get');
   if (params) {
     rb.path('campaignId', params.campaignId, {});
-    rb.query('PageNumber', params.PageNumber, {});
-    rb.query('PageSize', params.PageSize, {});
-    rb.query('SearchTerm', params.SearchTerm, {});
-    rb.query('Status', params.Status, {});
-    rb.query('Mode', params.Mode, {});
-    rb.query('CampaignItemId', params.CampaignItemId, {});
-    rb.query('TargetOrchardId', params.TargetOrchardId, {});
-    rb.query('CampaignId', params.CampaignId, {});
-    rb.query('HandoverStatus', params.HandoverStatus, {});
+    rb.query('pageNumber', params.pageNumber, {});
+    rb.query('pageSize', params.pageSize, {});
+    rb.query('campaignItemId', params.campaignItemId, {});
+    rb.query('targetOrchardId', params.targetOrchardId, {});
   }
 
   return http.request(
@@ -45,7 +32,7 @@ export function inputDemandsGetPaged(http: HttpClient, rootUrl: string, params: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfInputDemandDto>;
+      return r as StrictHttpResponse<PaginatedListOfInputDemandResponse>;
     })
   );
 }

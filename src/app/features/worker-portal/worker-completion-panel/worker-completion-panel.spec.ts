@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { WorkerTaskDetailDto } from '@api/models/worker-task-detail-dto';
+import { WorkerTaskDetailResponse as WorkerTaskDetailDto } from '@api/models/worker-task-detail-response';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
 import { describe, expect, it, vi } from 'vitest';

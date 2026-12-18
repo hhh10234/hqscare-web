@@ -25,7 +25,12 @@
               type="text"
               [id]="getFieldId(field)"
               [formControlName]="field.key"
-              [placeholder]="field.placeholderKey ? (field.placeholderKey | translate) : ''"
+              [attr.maxlength]="field.maxLength ?? null"
+              [placeholder]="
+                field.placeholderKey
+                  ? (field.placeholderKey | translate)
+                  : (field.labelKey | translate)
+              "
               [attr.aria-invalid]="isFieldInvalid(field)"
               [attr.aria-describedby]="isFieldInvalid(field) ? getErrorId(field) : null"
               class="w-full"
@@ -33,20 +38,41 @@
           }
 
           @case ('number') {
-            <p-inputnumber
-              [inputId]="getFieldId(field)"
-              [formControlName]="field.key"
-              [min]="field.min"
-              [max]="field.max"
-              [step]="field.step ?? 1"
-              [useGrouping]="field.useGrouping ?? true"
-              [showClear]="true"
-              [attr.aria-invalid]="isFieldInvalid(field)"
-              [attr.aria-describedby]="isFieldInvalid(field) ? getErrorId(field) : null"
-              [pt]="getInputNumberPt(field)"
-              styleClass="w-full"
-              class="w-full"
-            />
+            @if (field.nativeInput) {
+              <input
+                pInputText
+                type="number"
+                [id]="getFieldId(field)"
+                [formControlName]="field.key"
+                [placeholder]="field.placeholderKey | translate"
+                [min]="field.min ?? null"
+                [max]="field.max ?? null"
+                [step]="field.step ?? 1"
+                [attr.aria-invalid]="isFieldInvalid(field)"
+                [attr.aria-describedby]="isFieldInvalid(field) ? getErrorId(field) : null"
+                class="w-full"
+              />
+            } @else {
+              <p-inputnumber
+                [inputId]="getFieldId(field)"
+                [formControlName]="field.key"
+                [min]="field.min"
+                [max]="field.max"
+                [step]="field.step ?? 1"
+                [useGrouping]="field.useGrouping ?? true"
+                [placeholder]="
+                  field.placeholderKey
+                    ? (field.placeholderKey | translate)
+                    : (field.labelKey | translate)
+                "
+                [showClear]="true"
+                [attr.aria-invalid]="isFieldInvalid(field)"
+                [attr.aria-describedby]="isFieldInvalid(field) ? getErrorId(field) : null"
+                [pt]="getInputNumberPt(field)"
+                styleClass="w-full"
+                class="w-full"
+              />
+            }
           }
 
           @case ('select') {
@@ -56,10 +82,11 @@
               [options]="getSelectOptionsWithAll(field)"
               optionLabel="label"
               optionValue="value"
-              [showClear]="field.showClear ?? false"
-              [placeholder]="
-                field.placeholderKey ? (field.placeholderKey | translate) : ('All' | translate)
-              "
+              [filter]="field.searchable ?? false"
+              filterBy="label"
+              [loading]="field.loading ?? false"
+              [showClear]="field.showClear ?? true"
+              [placeholder]="field.placeholderKey ?? field.allLabelKey ?? 'All' | translate"
               [appendTo]="'body'"
               [attr.aria-invalid]="isFieldInvalid(field)"
               [attr.aria-describedby]="isFieldInvalid(field) ? getErrorId(field) : null"
@@ -78,14 +105,17 @@
               [options]="getTranslatedOptions(field.options)"
               optionLabel="label"
               optionValue="value"
-              [showClear]="field.showClear ?? false"
+              [showClear]="field.showClear ?? true"
               [maxSelectedLabels]="field.maxSelectedLabels ?? 2"
-              [placeholder]="field.placeholderKey ? (field.placeholderKey | translate) : ''"
+              [placeholder]="
+                field.placeholderKey ? (field.placeholderKey | translate) : ('All' | translate)
+              "
               [appendTo]="'body'"
               [attr.aria-invalid]="isFieldInvalid(field)"
               [attr.aria-describedby]="isFieldInvalid(field) ? getErrorId(field) : null"
               [ariaLabelledBy]="getFieldLabelId(field)"
               [pt]="getMultiSelectPt(field)"
+              (onClear)="form.get(field.key)?.setValue([])"
               (keydown.enter)="$event.stopPropagation()"
               styleClass="w-full"
               class="w-full"
@@ -101,7 +131,13 @@
               [maxDate]="getMaxDate(field)"
               [showClear]="field.showClear ?? true"
               [showIcon]="true"
-              [placeholder]="'dd/mm/yyyy' | translate"
+              [showOnFocus]="!field.invalidDateMessageKey"
+              [keepInvalid]="!!field.invalidDateMessageKey"
+              [invalid]="
+                !!field.invalidDateMessageKey && (isFieldInvalid(field) || !!field.externalErrorId)
+              "
+              (input)="updateDateInput(field, $event)"
+              [placeholder]="field.placeholderKey ?? 'Select date' | translate"
               [appendTo]="'body'"
               [attr.aria-invalid]="isFieldInvalid(field)"
               [attr.aria-describedby]="isFieldInvalid(field) ? getErrorId(field) : null"
@@ -122,7 +158,7 @@
               [maxDate]="getMaxDate(field)"
               [showClear]="field.showClear ?? true"
               [showIcon]="true"
-              [placeholder]="'Start date - End date' | translate"
+              [placeholder]="field.placeholderKey ?? 'Select date range' | translate"
               [appendTo]="'body'"
               [attr.aria-invalid]="isFieldInvalid(field)"
               [attr.aria-describedby]="isFieldInvalid(field) ? getErrorId(field) : null"
@@ -140,7 +176,7 @@
               [options]="getBooleanOptions(field)"
               optionLabel="label"
               optionValue="value"
-              [showClear]="field.showClear ?? false"
+              [showClear]="field.showClear ?? true"
               [placeholder]="'All' | translate"
               [appendTo]="'body'"
               [attr.aria-invalid]="isFieldInvalid(field)"
@@ -188,6 +224,8 @@
               }
             } @else if (form.get(field.key)?.hasError('integerOnly')) {
               <span>{{ 'Value must be an integer.' | translate }}</span>
+            } @else if (field.type === 'date' && form.get(field.key)?.hasError('invalidDate')) {
+              <span>{{ field.invalidDateMessageKey | translate }}</span>
             } @else if (form.get(field.key)?.hasError('partialDateRange')) {
               <span>{{ 'Please select both start date and end date.' | translate }}</span>
             } @else if (form.get(field.key)?.hasError('dateRangeOrder')) {
@@ -211,114 +249,133 @@
         }
       </div>
     }
+    <ng-content select="[appFilterFields]" />
   </div>
 
-  <div class="flex flex-wrap items-center justify-end gap-3 mt-4 pt-3 border-t border-surface">
-    <p-button
-      #sortButton
-      [label]="'Sort' | translate"
-      severity="secondary"
-      [outlined]="true"
-      [disabled]="disabled() || loading() || fields().length === 0"
-      (onClick)="sortPopover.toggle($event)"
-      type="button"
-      icon="pi pi-sort-alt"
-      [pt]="getSortButtonPt(sortPopover.overlayVisible)"
-    />
-    <p-button
-      [label]="'Reset' | translate"
-      severity="secondary"
-      [outlined]="true"
-      [disabled]="disabled() || loading()"
-      (onClick)="onReset()"
-      type="button"
-      icon="pi pi-refresh"
-    />
-    <p-button
-      [label]="(loading() ? 'Filtering...' : 'Apply') | translate"
-      severity="primary"
-      [loading]="loading()"
-      [disabled]="disabled() || loading()"
-      type="submit"
-      icon="pi pi-search"
-    />
-  </div>
-
-  <p-popover
-    #sortPopover
-    [id]="getSortPopoverId()"
-    [dismissable]="true"
-    [appendTo]="'body'"
-    (onShow)="onSortPopoverShow()"
-    (onHide)="onSortPopoverHide()"
-    (keydown.enter)="$event.stopPropagation()"
+  <div
+    class="app-filter-action-row flex flex-wrap items-center justify-end gap-3 mt-4 pt-3 border-t border-surface"
+    [class]="
+      !showSort() && !showReset() && !showApply() ? 'has-[>.app-filter-actions:empty]:hidden' : ''
+    "
   >
-    <div class="p-3 flex flex-col gap-3 min-w-[240px]">
-      <div class="font-semibold text-sm text-color">
-        {{ 'Sort Options' | translate }}
-      </div>
-
-      <div class="flex flex-col gap-1">
-        <label
-          [id]="getSortFieldLabelId()"
-          [for]="getSortFieldId()"
-          class="text-xs font-medium text-color"
-        >
-          {{ 'Sort Field' | translate }}
-        </label>
-        <p-select
-          #sortFieldSelect
-          [inputId]="getSortFieldId()"
-          [formControl]="sortFieldControl"
-          [options]="getSortFieldOptions()"
-          optionLabel="label"
-          optionValue="value"
-          [placeholder]="'Select sort field' | translate"
-          [appendTo]="'body'"
-          [ariaLabelledBy]="getSortFieldLabelId()"
-          [autoOptionFocus]="true"
-          styleClass="w-full"
-          (onChange)="onSortFieldChange($event.value)"
-          (keydown.enter)="$event.stopPropagation()"
-        />
-      </div>
-
-      <div class="flex flex-col gap-1">
-        <label
-          [id]="getSortDirectionLabelId()"
-          [for]="getSortDirectionId()"
-          class="text-xs font-medium text-color"
-        >
-          {{ 'Sort Direction' | translate }}
-        </label>
-        <p-select
-          #sortDirectionSelect
-          [inputId]="getSortDirectionId()"
-          [formControl]="sortDirectionControl"
-          [options]="getSortDirectionOptions()"
-          optionLabel="label"
-          optionValue="value"
-          [appendTo]="'body'"
-          [ariaLabelledBy]="getSortDirectionLabelId()"
-          [autoOptionFocus]="true"
-          styleClass="w-full"
-          (onChange)="onSortDirectionChange($event.value)"
-          (keydown.enter)="$event.stopPropagation()"
-        />
-      </div>
-
-      <div class="flex justify-end pt-1">
-        <p-button
-          [label]="'Clear sort' | translate"
-          severity="secondary"
-          [text]="true"
-          size="small"
-          [disabled]="disabled() || loading() || draftSort() === null"
-          (onClick)="onClearSort()"
-          type="button"
-          icon="pi pi-times"
-        />
-      </div>
+    <div class="app-filter-actions mr-auto flex flex-wrap items-center gap-3 empty:hidden">
+      <ng-content select="[appFilterActions]" />
     </div>
-  </p-popover>
+    @if (showSort()) {
+      <p-button
+        #sortButton
+        [label]="'Sort' | translate"
+        severity="secondary"
+        [outlined]="true"
+        [disabled]="disabled() || loading() || fields().length === 0"
+        (onClick)="sortPopover?.toggle($event)"
+        type="button"
+        icon="pi pi-sort-alt"
+        [pt]="getSortButtonPt(sortPopover?.overlayVisible ?? false)"
+      />
+    }
+    @if (showReset()) {
+      <p-button
+        [label]="'Reset' | translate"
+        severity="secondary"
+        [outlined]="true"
+        [disabled]="disabled() || loading()"
+        (onClick)="onReset()"
+        type="button"
+        icon="pi pi-refresh"
+      />
+    }
+    @if (showApply()) {
+      <p-button
+        [label]="(loading() ? 'Filtering...' : applyLabelKey()) | translate"
+        severity="primary"
+        [loading]="loading()"
+        [disabled]="disabled() || loading()"
+        type="submit"
+        icon="pi pi-search"
+      />
+    }
+  </div>
+
+  @if (showSort()) {
+    <p-popover
+      #sortPopover
+      [id]="getSortPopoverId()"
+      [dismissable]="true"
+      [appendTo]="'body'"
+      (onShow)="onSortPopoverShow()"
+      (onHide)="onSortPopoverHide()"
+      (keydown.enter)="$event.stopPropagation()"
+    >
+      <div class="p-3 flex flex-col gap-3 min-w-[240px]">
+        <div class="font-semibold text-sm text-color">
+          {{ 'Sort Options' | translate }}
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <label
+            [id]="getSortFieldLabelId()"
+            [for]="getSortFieldId()"
+            class="text-xs font-medium text-color"
+          >
+            {{ 'Sort Field' | translate }}
+          </label>
+          <p-select
+            #sortFieldSelect
+            [inputId]="getSortFieldId()"
+            [formControl]="sortFieldControl"
+            [options]="getSortFieldOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [placeholder]="'Select sort field' | translate"
+            [showClear]="true"
+            [appendTo]="'body'"
+            [ariaLabelledBy]="getSortFieldLabelId()"
+            [autoOptionFocus]="true"
+            styleClass="w-full"
+            (onChange)="onSortFieldChange($event.value)"
+            (keydown.enter)="$event.stopPropagation()"
+          />
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <label
+            [id]="getSortDirectionLabelId()"
+            [for]="getSortDirectionId()"
+            class="text-xs font-medium text-color"
+          >
+            {{ 'Sort Direction' | translate }}
+          </label>
+          <p-select
+            #sortDirectionSelect
+            [inputId]="getSortDirectionId()"
+            [formControl]="sortDirectionControl"
+            [options]="getSortDirectionOptions()"
+            optionLabel="label"
+            optionValue="value"
+            [placeholder]="'Sort Direction' | translate"
+            [appendTo]="'body'"
+            [ariaLabelledBy]="getSortDirectionLabelId()"
+            [autoOptionFocus]="true"
+            styleClass="w-full"
+            (onChange)="onSortDirectionChange($event.value)"
+            (keydown.enter)="$event.stopPropagation()"
+          />
+        </div>
+
+        <div class="flex justify-end pt-1">
+          <p-button
+            [label]="'Clear sort' | translate"
+            severity="secondary"
+            [text]="true"
+            size="small"
+            [disabled]="disabled() || loading() || draftSort() === null"
+            (onClick)="onClearSort()"
+            type="button"
+            icon="pi pi-times"
+          />
+        </div>
+      </div>
+    </p-popover>
+  }
 </form>

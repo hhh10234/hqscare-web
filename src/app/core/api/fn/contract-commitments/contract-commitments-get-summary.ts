@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { ContractCommitmentSummaryDto } from '../../models/contract-commitment-summary-dto';
+import { ContractCommitmentSummaryResponse } from '../../models/contract-commitment-summary-response';
 
 export interface ContractCommitmentsGetSummary$Params {
   id: string;
   itemId?: string;
 }
 
-export function contractCommitmentsGetSummary(http: HttpClient, rootUrl: string, params: ContractCommitmentsGetSummary$Params, context?: HttpContext): Observable<StrictHttpResponse<ContractCommitmentSummaryDto>> {
+export function contractCommitmentsGetSummary(http: HttpClient, rootUrl: string, params: ContractCommitmentsGetSummary$Params, context?: HttpContext): Observable<StrictHttpResponse<ContractCommitmentSummaryResponse>> {
   const rb = new RequestBuilder(rootUrl, contractCommitmentsGetSummary.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -26,7 +26,7 @@ export function contractCommitmentsGetSummary(http: HttpClient, rootUrl: string,
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<ContractCommitmentSummaryDto>;
+      return r as StrictHttpResponse<ContractCommitmentSummaryResponse>;
     })
   );
 }

@@ -1,0 +1,31 @@
+@use 'overview-layout';
+
+.overview-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-block: 0.45rem 0.85rem;
+}
+
+.overview-stage {
+  @extend .overview-panel;
+
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-inline-size: auto;
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.65rem;
+  word-wrap: anywhere;
+}
+
+.overview-stage i {
+  color: var(--p-primary-color);
+}
+
+.overview-stage span {
+  @extend .overview-scope;
+
+  display: block;
+  font-size: 0.875rem;
+}

@@ -12,6 +12,7 @@ import {
   linkedSignal,
   output,
   signal,
+  untracked,
   ViewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -19,8 +20,8 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
 import { SITE_IDENTITY } from '@core/constants/site-identity.constants';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
-import { RouterChildModel } from '@core/routing/models/router-item.model';
+import { ROUTE_LINKS, ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { RouterChildModel, RouterItemModel } from '@core/routing/models/router-item.model';
 import { observeSidebarScrollbar } from '@core/theme/native-scrollbar-fade';
 import { TranslateService } from '@ngx-translate/core';
 import { Avatar } from 'primeng/avatar';
@@ -32,12 +33,13 @@ import { filter, fromEvent, merge } from 'rxjs';
 import { ProfileService } from '@core/profile/profile.service';
 import { getRoleDisplayKey } from '@core/auth/utils/role-label.util';
 
+import { OWNER_NAV_GROUPS, OWNER_QUICK_LINKS } from '../constants/owner-navigation.constants';
 import {
   analyzeActiveRoute,
   AppNavMenuItem,
   buildMenuItems,
   COOPERATIVE_CHILD_GROUP_MAP,
-  ORCHARD_CHILD_DESCRIPTORS,
+  usesOwnerNavigation,
 } from '../menu-builder';
 
 /**
@@ -220,38 +222,47 @@ export class Sidebar {
   protected readonly currentUrl = signal(this.router.url);
   public readonly expandedItemIds = signal<Set<string>>(new Set<string>());
 
+  private readonly ownerPageUrl = signal(this.router.url);
+  protected readonly hasOwnerNavigation = computed(() =>
+    usesOwnerNavigation(
+      this.routesRegistry(),
+      this.isAuthenticated(),
+      this.authService.currentRole(),
+    ),
+  );
+
   /**
-   * Tracks the currently active orchard UUID (null for ID-less owner routes).
+   * Finds the deepest primary outlet with its own registry route metadata.
+   * @returns {RouterItemModel | undefined} The metadata from the route reached after redirects.
    */
-  public readonly currentOrchardId = signal<string | null>(null);
+  private getActivatedRouteItem(): RouterItemModel | undefined {
+    let route = this.router.routerState.snapshot.root;
+    let routeItem: RouterItemModel | undefined;
+    while (route) {
+      routeItem = route.routeConfig?.data?.['routeItem'] ?? routeItem;
+      const next = route.children.find((child) => child.outlet === 'primary');
+      if (!next) break;
+      route = next;
+    }
+    return routeItem;
+  }
 
   private readonly routeAnalysis = computed(() => {
     this.currentUrl();
     return analyzeActiveRoute(
       this.routesRegistry(),
-      this.authService.sessionState() === 'authenticated',
+      this.isAuthenticated(),
       (path) => this.isRouteActive(path),
       this.authService.currentRole(),
+      this.hasOwnerNavigation() ? this.getActivatedRouteItem() : undefined,
     );
   });
 
-  public readonly currentActiveRouteId = computed<string | undefined>(() => {
-    return (
-      this.routeAnalysis().activeId ??
-      (this.authService.currentRole() === 'OrchardOwner'
-        ? ORCHARD_CHILD_DESCRIPTORS.find(([id]) =>
-            this.isRouteActive(ROUTES_REGISTRY[id].router),
-          )?.[0]
-        : undefined)
-    );
-  });
+  public readonly currentActiveRouteId = computed(() => this.routeAnalysis().activeId);
 
   public readonly ancestorRouteIds = computed<ReadonlySet<string>>(() => {
     const fromRegistry = this.routeAnalysis().ancestorIds;
     const active = this.currentActiveRouteId();
-    if (ORCHARD_CHILD_DESCRIPTORS.some(([id]) => id === active)) {
-      return new Set([...fromRegistry, 'orchardManagement']);
-    }
     if (
       active &&
       this.routesRegistry() === ROUTES_REGISTRY &&
@@ -384,16 +395,14 @@ export class Sidebar {
 
   /**
    * Builds the navigation model for the current session, language, route and expanded groups.
-   * @param scope - Navigation surface whose item IDs and callbacks are being built.
    * @returns Navigation items for that surface.
    */
-  private getMenuItems(scope: 'desktop' | 'mobile'): AppNavMenuItem[] {
+  private getMenuItems(): AppNavMenuItem[] {
     this.langChangeTrigger();
     const isAuth = this.authService.sessionState() === 'authenticated';
     const role = this.authService.currentRole();
     this.authService.sessionEpoch();
     this.currentUrl();
-    const orchardId = this.currentOrchardId();
 
     return buildMenuItems(
       this.routesRegistry(),
@@ -405,22 +414,49 @@ export class Sidebar {
       this.expandedItemIds(),
       (id) => this.toggleExpandItem(id),
       {
-        orchardId,
         userRole: role,
-        scope,
+        activeRouteItem: this.hasOwnerNavigation() ? this.getActivatedRouteItem() : undefined,
       },
     );
   }
 
-  /**
-   * Desktop navigation menu items, incorporating contextual orchard management items for OrchardOwner.
-   */
-  public readonly desktopMenuItems = computed<AppNavMenuItem[]>(() => this.getMenuItems('desktop'));
+  public readonly menuItems = computed(() => this.getMenuItems());
+
+  private readonly panelItems = computed(() => {
+    const items = this.menuItems();
+    return this.hasOwnerNavigation() ? items.filter((item) => item.items?.length) : items;
+  });
 
   /**
-   * Mobile navigation menu items, incorporating contextual orchard management items with automatic drawer closing.
+   * Finds the account destinations from the session-filtered owner menu for a surface.
+   * @returns {{ notifications: AppNavMenuItem | undefined; profile: AppNavMenuItem | undefined }} Destinations placed below the scrollport.
    */
-  public readonly mobileMenuItems = computed<AppNavMenuItem[]>(() => this.getMenuItems('mobile'));
+  private getOwnerFooter(): {
+    notifications: AppNavMenuItem | undefined;
+    profile: AppNavMenuItem | undefined;
+  } {
+    const items = this.hasOwnerNavigation() ? this.menuItems() : [];
+    return {
+      notifications: items.find(({ id }) => id === 'notifications'),
+      profile: items.find(({ id }) => id === 'profile'),
+    };
+  }
+
+  protected readonly ownerFooter = computed(() => this.getOwnerFooter());
+
+  protected readonly ownerQuickLinks = computed(() =>
+    this.hasOwnerNavigation()
+      ? this.menuItems().filter(({ id }) => OWNER_QUICK_LINKS.some((link) => link.id === id))
+      : [],
+  );
+
+  /**
+   * Provides the localized accessible name for the avatar and account link.
+   * @returns {string} Accessible profile link name.
+   */
+  protected ownerProfileLinkLabel(): string {
+    return this.instant('My profile');
+  }
 
   /**
    * Adapts navigation menu items for PrimeNG PanelMenu.
@@ -449,7 +485,6 @@ export class Sidebar {
       changed ||=
         existing !== previous[index] ||
         !existing ||
-        existing.label !== item.label ||
         existing.expanded !== expanded ||
         existing.items !== children;
 
@@ -470,7 +505,7 @@ export class Sidebar {
    * Desktop menu items specifically adapted for PrimeNG PanelMenu model binding.
    */
   public readonly panelDesktopMenuItems = linkedSignal<AppNavMenuItem[], AppNavMenuItem[]>({
-    source: this.desktopMenuItems,
+    source: this.panelItems,
     computation: (items, previous) => this.adaptItemsForPanelMenu(items, previous?.value),
   }).asReadonly();
 
@@ -478,21 +513,9 @@ export class Sidebar {
    * Mobile menu items specifically adapted for PrimeNG PanelMenu model binding.
    */
   public readonly panelMobileMenuItems = linkedSignal<AppNavMenuItem[], AppNavMenuItem[]>({
-    source: this.mobileMenuItems,
+    source: this.panelItems,
     computation: (items, previous) => this.adaptItemsForPanelMenu(items, previous?.value),
   }).asReadonly();
-
-  /**
-   * Primary menu items signal maintaining compatibility with consumers and unit tests.
-   */
-  public readonly menuItems = this.desktopMenuItems;
-
-  /**
-   * Computed accessor for the contextual orchard management group item, if visible.
-   */
-  public readonly contextualOrchardItems = computed<AppNavMenuItem | undefined>(() =>
-    this.desktopMenuItems().find((item) => item.id === 'orchardManagement'),
-  );
 
   /**
    * Tracks the clipped label of the hovered row so it can supply the tooltip content.
@@ -518,7 +541,13 @@ export class Sidebar {
     const isGroup = !!item?.items?.length;
     if (!isGroup) {
       event?.stopPropagation();
-      this.closeDrawerForNavigation();
+      if (
+        !this.hasOwnerNavigation() ||
+        !event ||
+        (event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey)
+      ) {
+        this.closeDrawerForNavigation();
+      }
     }
   }
 
@@ -539,7 +568,7 @@ export class Sidebar {
    * @returns Whether the link represents the current page.
    */
   protected isCurrentItem(item: AppNavMenuItem): boolean {
-    return !!item.targetRoute && item.id === this.currentActiveRouteId();
+    return !!(item.targetRoute || item.routerLink) && item.id === this.currentActiveRouteId();
   }
 
   /**
@@ -585,21 +614,36 @@ export class Sidebar {
 
   constructor() {
     effect(() => {
-      const ancestors = this.ancestorRouteIds();
-      if (ancestors.size > 0) {
-        this.expandedItemIds.update((currentSet) => {
-          for (const id of ancestors) {
-            if (!currentSet.has(id)) {
-              return new Set([...currentSet, ...ancestors]);
+      if (this.hasOwnerNavigation()) {
+        // A query or fragment update must not undo a manual collapse on the current page.
+        this.ownerPageUrl();
+        const ancestors = untracked(this.ancestorRouteIds);
+        const group = OWNER_NAV_GROUPS.find(({ id }) => ancestors.has(id));
+        if (group) {
+          this.expandedItemIds.update((current) =>
+            current.has(group.id) ? current : new Set([...current, group.id]),
+          );
+        }
+      } else {
+        const ancestors = this.ancestorRouteIds();
+        if (ancestors.size > 0) {
+          this.expandedItemIds.update((currentSet) => {
+            for (const id of ancestors) {
+              if (!currentSet.has(id)) {
+                return new Set([...currentSet, ...ancestors]);
+              }
             }
-          }
-          return currentSet;
-        });
+            return currentSet;
+          });
+        }
       }
     });
 
     this.router.events.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((e) => {
       if (e instanceof NavigationEnd) {
+        if (!this.router.isActive(this.ownerPageUrl(), EXACT_MATCH)) {
+          this.ownerPageUrl.set(this.router.url);
+        }
         this.currentUrl.set(this.router.url);
         this.closeDrawerForNavigation();
       }
@@ -638,6 +682,19 @@ export class Sidebar {
               target.closest('[data-route-id]')?.getAttribute('data-route-id') ||
               target.querySelector('[data-route-id]')?.getAttribute('data-route-id');
             if (routeId) {
+              if (this.hasOwnerNavigation() && OWNER_NAV_GROUPS.some(({ id }) => id === routeId)) {
+                event.preventDefault();
+                this.expandedItemIds.update((current) => {
+                  const next = new Set(current);
+                  if (event.key === 'ArrowRight') {
+                    next.add(routeId);
+                  } else {
+                    next.delete(routeId);
+                  }
+                  return next;
+                });
+                return;
+              }
               const li = target.closest('li.p-panelmenu-item');
               if (event.key === 'ArrowLeft') {
                 this.expandedItemIds.update((current) => {
@@ -724,14 +781,18 @@ export class Sidebar {
   }
 
   /**
-   * Evaluates whether a route path matches the currently active URL path exactly.
+   * Matches the active URL path or the crop catalog entry on the variety page.
    * Ignores query parameters, fragments, and matrix parameters.
    *
    * @param {string} routerPath - The router path to evaluate.
-   * @returns {boolean} True if the route path is exactly active.
+   * @returns {boolean} Whether the link represents the active page.
    */
   public isRouteActive(routerPath: string): boolean {
-    return this.router.isActive(routerPath, EXACT_MATCH);
+    return (
+      this.router.isActive(routerPath, EXACT_MATCH) ||
+      (routerPath === ROUTE_LINKS.crops.router &&
+        this.getActivatedRouteItem() === ROUTE_LINKS.cropVarieties)
+    );
   }
 
   /**

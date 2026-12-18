@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CreatePlantingRowByNameRequest } from '../../models/create-planting-row-by-name-request';
-import { PlantingRowNameOptionDto } from '../../models/planting-row-name-option-dto';
+import { PlantingRowNameOptionResponse } from '../../models/planting-row-name-option-response';
 
 export interface PlantingRowsCreateByName$Params {
   orchardId: string;
@@ -16,7 +16,7 @@ export interface PlantingRowsCreateByName$Params {
       body: CreatePlantingRowByNameRequest
 }
 
-export function plantingRowsCreateByName(http: HttpClient, rootUrl: string, params: PlantingRowsCreateByName$Params, context?: HttpContext): Observable<StrictHttpResponse<PlantingRowNameOptionDto>> {
+export function plantingRowsCreateByName(http: HttpClient, rootUrl: string, params: PlantingRowsCreateByName$Params, context?: HttpContext): Observable<StrictHttpResponse<PlantingRowNameOptionResponse>> {
   const rb = new RequestBuilder(rootUrl, plantingRowsCreateByName.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -29,7 +29,7 @@ export function plantingRowsCreateByName(http: HttpClient, rootUrl: string, para
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PlantingRowNameOptionDto>;
+      return r as StrictHttpResponse<PlantingRowNameOptionResponse>;
     })
   );
 }

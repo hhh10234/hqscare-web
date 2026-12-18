@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { OutputContractDetailDto } from '../../models/output-contract-detail-dto';
-import { UpdateOutputContractBody } from '../../models/update-output-contract-body';
+import { OutputContractDetailResponse } from '../../models/output-contract-detail-response';
+import { UpdateOutputContractRequest } from '../../models/update-output-contract-request';
 
 export interface OutputContractsUpdate$Params {
   id: string;
-      body: UpdateOutputContractBody
+      body: UpdateOutputContractRequest
 }
 
-export function outputContractsUpdate(http: HttpClient, rootUrl: string, params: OutputContractsUpdate$Params, context?: HttpContext): Observable<StrictHttpResponse<OutputContractDetailDto>> {
+export function outputContractsUpdate(http: HttpClient, rootUrl: string, params: OutputContractsUpdate$Params, context?: HttpContext): Observable<StrictHttpResponse<OutputContractDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, outputContractsUpdate.PATH, 'put');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function outputContractsUpdate(http: HttpClient, rootUrl: string, params:
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OutputContractDetailDto>;
+      return r as StrictHttpResponse<OutputContractDetailResponse>;
     })
   );
 }

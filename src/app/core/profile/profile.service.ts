@@ -3,7 +3,7 @@ import { computed, effect, inject, Injectable, OnDestroy, signal, untracked } fr
 import { Subscription } from 'rxjs';
 import { Api } from '@api/api';
 import { accountGetMyProfile } from '@api/fn/account/account-get-my-profile';
-import { UserProfileDto } from '@api/models/user-profile-dto';
+import { UserProfileResponse as UserProfileDto } from '@api/models/user-profile-response';
 import { AuthService } from '@core/auth/auth.service';
 
 /**

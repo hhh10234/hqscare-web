@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PlantDetailDto } from '../../models/plant-detail-dto';
+import { PlantDetailResponse } from '../../models/plant-detail-response';
 
 export interface PlantsGetById$Params {
   id: string;
 }
 
-export function plantsGetById(http: HttpClient, rootUrl: string, params: PlantsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<PlantDetailDto>> {
+export function plantsGetById(http: HttpClient, rootUrl: string, params: PlantsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<PlantDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, plantsGetById.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function plantsGetById(http: HttpClient, rootUrl: string, params: PlantsG
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PlantDetailDto>;
+      return r as StrictHttpResponse<PlantDetailResponse>;
     })
   );
 }

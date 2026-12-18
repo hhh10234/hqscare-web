@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { VarietyLifecycleVersionDto } from '../../models/variety-lifecycle-version-dto';
+import { VarietyLifecycleVersionResponse } from '../../models/variety-lifecycle-version-response';
 
 export interface VarietyLifecyclesGetVersions$Params {
   id: string;
 }
 
-export function varietyLifecyclesGetVersions(http: HttpClient, rootUrl: string, params: VarietyLifecyclesGetVersions$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<VarietyLifecycleVersionDto>>> {
+export function varietyLifecyclesGetVersions(http: HttpClient, rootUrl: string, params: VarietyLifecyclesGetVersions$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<VarietyLifecycleVersionResponse>>> {
   const rb = new RequestBuilder(rootUrl, varietyLifecyclesGetVersions.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function varietyLifecyclesGetVersions(http: HttpClient, rootUrl: string, 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<Array<VarietyLifecycleVersionDto>>;
+      return r as StrictHttpResponse<Array<VarietyLifecycleVersionResponse>>;
     })
   );
 }

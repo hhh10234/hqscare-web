@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import {
   MissingTranslationHandler,
@@ -20,7 +20,7 @@ describe('Forbidden', () => {
     '403 - Access Denied': '403 - Bị từ chối truy cập',
     'You do not have permission to access this page. Please contact administrator.':
       'Bạn không có quyền truy cập vào trang này. Vui lòng liên hệ quản trị viên.',
-    'Back to Home': 'Về trang chủ',
+    'Back to Overview': 'Về Tổng quan',
   };
 
   beforeEach(async () => {
@@ -71,7 +71,7 @@ describe('Forbidden', () => {
     );
   });
 
-  it('should have a navigation link targeting ROUTES_REGISTRY.home.router with single tab stop', async () => {
+  it('should have a navigation link targeting ROUTE_LINKS.overview.router with single tab stop', async () => {
     const fixture = TestBed.createComponent(Forbidden);
     fixture.detectChanges();
 
@@ -82,7 +82,7 @@ describe('Forbidden', () => {
     const compiled: HTMLElement = fixture.nativeElement;
     const link: HTMLAnchorElement | null = compiled.querySelector('a#back-home-button');
     expect(link).toBeTruthy();
-    expect(link?.getAttribute('href')).toBe(ROUTES_REGISTRY.home.router);
+    expect(link?.getAttribute('href')).toBe(ROUTE_LINKS.overview.router);
     expect(link?.tabIndex).toBe(0);
 
     const focusable = Array.from(

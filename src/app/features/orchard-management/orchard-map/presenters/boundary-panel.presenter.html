@@ -1,0 +1,296 @@
+<div class="flex flex-col gap-3.5 p-3.5 text-base">
+  <!-- Status Indicator -->
+  @let badge = statusBadge();
+  <div class="flex items-center justify-between gap-2">
+    <span class="font-medium text-muted-color">
+      {{ 'Status' | translate }}
+    </span>
+    <p-tag
+      [severity]="badge.severity"
+      [value]="badge.labelKey | translate"
+      class="!text-[13.5px] [&_.p-tag-label]:!text-[13.5px] !px-2.5 !py-0.5"
+      data-testid="boundary-status-tag"
+    ></p-tag>
+  </div>
+
+  <div class="grid grid-cols-2 gap-2.5 text-sm">
+    <div class="bg-surface-50 dark:bg-surface-800 p-3 rounded border border-surface">
+      <span class="text-muted-color block">{{ 'Total Vertices' | translate }}</span>
+      <span
+        class="text-lg font-semibold text-color mt-0.5 block"
+        data-testid="boundary-vertex-count"
+        >{{ vertexCount() }}</span
+      >
+    </div>
+    <div class="bg-surface-50 dark:bg-surface-800 p-3 rounded border border-surface">
+      <span class="text-muted-color block">{{ 'Holes' | translate }}</span>
+      <span
+        class="text-lg font-semibold text-color mt-0.5 block"
+        data-testid="boundary-hole-count"
+        >{{ holeCount() }}</span
+      >
+    </div>
+  </div>
+
+  <!-- Unconfigured Boundary Notice -->
+  @if (!isConfigured()) {
+    <p-message severity="info" class="w-full shrink-0">
+      <div class="flex flex-col gap-1">
+        <span class="font-semibold">{{ 'No Boundary Configured' | translate }}:</span>
+        <span>
+          {{
+            'In drawing mode, click or tap the map to place at least three vertices, then select the first vertex again to close the boundary.'
+              | translate
+          }}
+        </span>
+      </div>
+    </p-message>
+  }
+
+  <!-- Business / Validation Error Banner -->
+  @if (
+    resolvedSaveErrorKey() &&
+    saveState() !== 'CONFLICT_409' &&
+    saveState() !== 'UNKNOWN_OUTCOME_LOCKED'
+  ) {
+    <p-message severity="error" role="alert" class="w-full shrink-0">
+      <div class="flex flex-col gap-1 w-full" data-testid="boundary-generic-error-banner">
+        <span class="font-semibold">{{ 'Operation Failed' | translate }}</span>
+        <span>{{ resolvedSaveErrorKey() | translate }}</span>
+      </div>
+    </p-message>
+  }
+
+  <!-- Concurrency Conflict 409 Notice -->
+  @if (saveState() === 'CONFLICT_409') {
+    <p-message severity="warn" role="alert" class="w-full shrink-0">
+      <div class="flex flex-col gap-2 w-full">
+        <span class="font-semibold">{{ 'Data Version Conflict' | translate }}</span>
+        <span>{{
+          (resolvedSaveErrorKey() | translate) ||
+            ('The orchard boundary was updated by another session. Please reload to review the latest state.'
+              | translate)
+        }}</span>
+        <button
+          pButton
+          type="button"
+          severity="warn"
+          icon="pi pi-download"
+          (click)="onReload()"
+          class="flex items-center justify-center gap-1.5"
+        >
+          <span>{{ 'Reload Latest Data' | translate }}</span>
+        </button>
+      </div>
+    </p-message>
+  }
+
+  <!-- Unknown Outcome Locked Notice -->
+  @if (saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
+    <p-message severity="error" role="alert" class="w-full shrink-0">
+      <div class="flex flex-col gap-2 w-full">
+        <span class="font-semibold">{{ 'Server Connection Lost' | translate }}</span>
+        <span>{{
+          (saveError() | translate) ||
+            ('Cannot determine save outcome on server. Save is locked to preserve your local draft.'
+              | translate)
+        }}</span>
+        <button
+          pButton
+          type="button"
+          severity="danger"
+          icon="pi pi-refresh"
+          (click)="onReload()"
+          class="flex items-center justify-center gap-1.5"
+        >
+          <span>{{ 'Retry Connection' | translate }}</span>
+        </button>
+      </div>
+    </p-message>
+  }
+
+  <!-- Validation Error Display -->
+  @if (shouldShowValidationError()) {
+    <div
+      class="p-2.5 rounded bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400"
+      data-testid="boundary-validation-error"
+    >
+      @for (err of validation()?.errors; track err) {
+        <div>{{ err | formatGeometryError }}</div>
+      }
+    </div>
+  }
+
+  <!-- Field Errors Display -->
+  @for (entry of fieldErrors() | keyvalue; track entry.key) {
+    @for (err of entry.value; track err) {
+      <div class="text-sm text-red-500 font-medium" data-testid="boundary-field-error">
+        {{ err | translate }}
+      </div>
+    }
+  }
+
+  <!-- Child Zones Drill-Down List & Cascade Bulk Delete -->
+  @if (isConfigured() && !isEditing() && (zoneItems().length > 0 || hasNoZones())) {
+    <section class="flex flex-col gap-2" data-testid="boundary-zones-section">
+      <div class="flex items-center justify-between gap-2 flex-wrap">
+        <span class="text-sm font-semibold text-color">
+          {{ 'Zones' | translate }} ({{ zoneItems().length }})
+        </span>
+        @if (zoneItems().length > 0) {
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            [outlined]="true"
+            size="small"
+            icon="pi pi-trash"
+            [label]="'Delete All Zones' | translate"
+            [attr.aria-label]="'Delete All Zones' | translate"
+            [loading]="isBulkDeletingZones()"
+            [disabled]="
+              hasActivePlants() || isSaveLocked() || isAdmissionLocked() || isBulkDeletingZones()
+            "
+            [pTooltip]="
+              hasActivePlants()
+                ? ('Cannot delete all zones while active plants exist in the orchard.' | translate)
+                : ('Delete all zones and empty rows/positions inside' | translate)
+            "
+            tooltipPosition="top"
+            appendTo="body"
+            (click)="onDeleteAllZones()"
+            data-testid="boundary-delete-all-zones-btn"
+          ></button>
+        }
+      </div>
+
+      @if (zoneItems().length === 0) {
+        <p-message severity="info" class="w-full">
+          {{ 'No zones configured in this orchard yet.' | translate }}
+        </p-message>
+      } @else {
+        <ul class="list-none m-0 p-0 flex flex-col gap-2" data-testid="boundary-zones-list">
+          @for (zone of zoneItems(); track zone.id) {
+            <li>
+              <button
+                type="button"
+                class="w-full rounded border border-surface bg-surface-0 dark:bg-surface-900 hover:bg-surface-50 dark:hover:bg-surface-800 px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors"
+                [disabled]="isSaveLocked() || isAdmissionLocked() || isBulkDeletingZones()"
+                (click)="onSelectZone(zone.id)"
+                [attr.data-testid]="'boundary-zone-item-' + zone.id"
+              >
+                <span class="text-sm font-semibold text-color truncate">{{ zone.zoneName }}</span>
+                <span class="flex items-center gap-2 shrink-0">
+                  <p-tag
+                    severity="info"
+                    [value]="zone.rowCount + ' ' + ('rows' | translate)"
+                    class="!text-[13px] [&_.p-tag-label]:!text-[13px] !px-2 !py-0.5"
+                  />
+                  <i class="pi pi-chevron-right text-xs text-muted-color" aria-hidden="true"></i>
+                </span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+
+  <!-- Action Controls Template -->
+  <ng-template #actionsTemplate>
+    @if (!isEditing()) {
+      @if (!isConfigured()) {
+        <button
+          pButton
+          type="button"
+          severity="primary"
+          icon="pi pi-plus"
+          [label]="'Create Boundary' | translate"
+          [attr.aria-label]="'Create Boundary' | translate"
+          [disabled]="isSaveLocked() || isAdmissionLocked()"
+          (click)="onStartEdit()"
+          class="!px-3 !text-base shrink-0 whitespace-nowrap"
+          data-testid="boundary-create-boundary-btn"
+        ></button>
+      } @else {
+        @if (hasNoZones()) {
+          <button
+            pButton
+            type="button"
+            severity="success"
+            icon="pi pi-plus"
+            [label]="'Create Zone' | translate"
+            [attr.aria-label]="'Create Zone' | translate"
+            [disabled]="isSaveLocked() || isAdmissionLocked()"
+            (click)="onCreateZone()"
+            class="!px-3 !text-base shrink-0 whitespace-nowrap"
+            data-testid="boundary-create-zone-btn"
+          ></button>
+        } @else if (totalZonesCount() > 0) {
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            icon="pi pi-plus"
+            [label]="'Add Zone' | translate"
+            [attr.aria-label]="'Add Zone' | translate"
+            [disabled]="isSaveLocked() || isAdmissionLocked()"
+            (click)="onCreateZone()"
+            class="!px-3 !text-base shrink-0 whitespace-nowrap"
+            data-testid="boundary-add-zone-btn"
+          ></button>
+        }
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          icon="pi pi-compass"
+          [label]="'Relocate Orchard' | translate"
+          [attr.aria-label]="'Relocate Orchard' | translate"
+          [disabled]="isSaveLocked() || isAdmissionLocked()"
+          (click)="onRelocate()"
+          class="!px-3 !text-base shrink-0 whitespace-nowrap"
+          data-testid="boundary-relocate-btn"
+        ></button>
+        <button
+          pButton
+          type="button"
+          severity="primary"
+          icon="pi pi-pencil"
+          [label]="'Edit Boundary' | translate"
+          [attr.aria-label]="'Edit Boundary' | translate"
+          [disabled]="isSaveLocked() || isAdmissionLocked()"
+          (click)="onStartEdit()"
+          class="!px-3 !text-base shrink-0 whitespace-nowrap"
+          data-testid="boundary-start-edit-btn"
+        ></button>
+      }
+    } @else {
+      <button
+        pButton
+        type="button"
+        severity="secondary"
+        icon="pi pi-times"
+        [label]="'Cancel' | translate"
+        [attr.aria-label]="'Cancel' | translate"
+        [disabled]="isSaving()"
+        (click)="onCancel()"
+        class="!px-3 !text-base shrink-0 whitespace-nowrap"
+        data-testid="boundary-cancel-btn"
+      ></button>
+      <button
+        pButton
+        type="button"
+        severity="primary"
+        [icon]="isConfigured() ? 'pi pi-check' : 'pi pi-plus'"
+        [label]="'Save Boundary' | translate"
+        [attr.aria-label]="'Save Boundary' | translate"
+        [loading]="isSaving()"
+        [disabled]="!canSave() || isSaving() || isSaveLocked()"
+        (click)="onSave()"
+        class="!px-3 !text-base shrink-0 whitespace-nowrap"
+        data-testid="boundary-save-btn"
+      ></button>
+    }
+  </ng-template>
+</div>

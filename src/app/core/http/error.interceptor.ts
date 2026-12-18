@@ -18,7 +18,7 @@ import { SessionDiscardedError, WaiterTimeoutError } from '@core/auth/utils/auth
 import { TokenStorageService } from '@core/auth/token-storage.service';
 import { LanguageService } from '@core/i18n/language.service';
 import { SettlementState } from '@core/i18n/models/language.model';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { environment } from '@env/environment';
 import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
@@ -316,7 +316,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
             }
             messageService?.add({ severity: 'error', summary, detail });
           });
-          void router?.navigate([ROUTES_REGISTRY.login.router]);
+          void router?.navigate([ROUTE_LINKS.login.router]);
           return throwError(
             () =>
               new HandledHttpError({
@@ -336,7 +336,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
         if (isPasswordChangeRequiredProblem(problem, 403)) {
           if (!checkSessionEpochDiscard()) {
             tokenStorage.setMustChangePassword(true);
-            void router?.navigate([ROUTES_REGISTRY.profile.router]);
+            void router?.navigate([ROUTE_LINKS.profile.router]);
           }
           scheduleToast(() => {
             if (checkSessionEpochDiscard()) return;

@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfOrchardOwnerDto } from '../../models/paginated-list-of-orchard-owner-dto';
+import { PaginatedListOfOrchardOwnerResponse } from '../../models/paginated-list-of-orchard-owner-response';
 
 export interface UsersGetOrchardOwnersPaged$Params {
   PageNumber?: number;
@@ -15,7 +15,7 @@ export interface UsersGetOrchardOwnersPaged$Params {
   AvailableOnly?: boolean;
 }
 
-export function usersGetOrchardOwnersPaged(http: HttpClient, rootUrl: string, params?: UsersGetOrchardOwnersPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfOrchardOwnerDto>> {
+export function usersGetOrchardOwnersPaged(http: HttpClient, rootUrl: string, params?: UsersGetOrchardOwnersPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfOrchardOwnerResponse>> {
   const rb = new RequestBuilder(rootUrl, usersGetOrchardOwnersPaged.PATH, 'get');
   if (params) {
     rb.query('PageNumber', params.PageNumber, {});
@@ -28,7 +28,7 @@ export function usersGetOrchardOwnersPaged(http: HttpClient, rootUrl: string, pa
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfOrchardOwnerDto>;
+      return r as StrictHttpResponse<PaginatedListOfOrchardOwnerResponse>;
     })
   );
 }

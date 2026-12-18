@@ -1,0 +1,835 @@
+<div
+  class="workspace-container isolate flex flex-col w-full h-full min-h-full flex-1 box-border p-2 sm:p-4"
+>
+  <!-- Orchard Context Loading / Error Banners -->
+  @if (contextService.isLoading()) {
+    <div class="mb-4">
+      <p-message severity="info" size="small" class="w-full">
+        <span>{{ 'Loading orchard map context...' | translate }}</span>
+      </p-message>
+    </div>
+  } @else if (contextService.isError()) {
+    <div class="mb-4">
+      <p-message severity="error" size="small" class="w-full">
+        <div class="flex items-center justify-between gap-3 w-full">
+          <span>{{ 'Failed to load orchard map context.' | translate }}</span>
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            size="small"
+            icon="pi pi-refresh"
+            (click)="onRetryContext()"
+            class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+            data-testid="workspace-retry-context-btn"
+          >
+            <span>{{ 'Retry' | translate }}</span>
+          </button>
+        </div>
+      </p-message>
+    </div>
+  }
+
+  @if (contextService.isNoOrchard()) {
+    <div
+      class="workspace-no-orchard-state flex flex-col items-center justify-center p-8 text-center bg-surface-50 dark:bg-surface-900 border border-surface rounded-lg w-full flex-1"
+      data-testid="workspace-no-orchard-state"
+    >
+      <p-message severity="info" size="small" class="w-full max-w-xl">
+        <span>{{
+          'You have not been assigned an orchard yet. Please contact your Cooperative to register and assign an orchard.'
+            | translate
+        }}</span>
+      </p-message>
+    </div>
+  } @else {
+    <!-- Main Map and Side Panel Layout Section -->
+    <div
+      class="workspace-map-section flex flex-col w-full gap-4 flex-1 min-h-0 lg:flex-row lg:items-stretch lg:h-full"
+    >
+      <!-- Map Editor Viewport -->
+      <div
+        class="workspace-map-viewport relative flex flex-col flex-1 lg:min-h-[650px] lg:h-full min-w-0 w-full"
+        [class.min-h-[400px]]="!isLegendOpen()"
+        [class.md:min-h-[500px]]="!isLegendOpen()"
+        [class.h-full]="!isLegendOpen()"
+        [class.min-h-[520px]]="isLegendOpen()"
+        [class.h-auto]="isLegendOpen()"
+      >
+        @if (zoneCoordinator.allZonesError(); as errorMsg) {
+          <div
+            class="workspace-map-error-state absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-surface-50 dark:bg-surface-900 border border-surface rounded-lg"
+            data-testid="workspace-map-error-state"
+            role="alert"
+          >
+            <i class="pi pi-exclamation-circle text-4xl text-red-500 mb-3" aria-hidden="true"></i>
+            <h2
+              class="text-base font-semibold text-color m-0 mb-1"
+              data-testid="workspace-map-error-title"
+            >
+              {{ 'Failed to load zones' | translate }}
+            </h2>
+            <p class="text-sm text-muted-color m-0 mb-4 max-w-md">
+              {{ 'Failed to load zones' | translate }}
+            </p>
+            <button
+              pButton
+              type="button"
+              severity="danger"
+              size="small"
+              icon="pi pi-refresh"
+              (click)="onRetryLoadZones()"
+              [disabled]="zoneCoordinator.isLoadingAllZones()"
+              class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+              data-testid="workspace-map-error-retry-btn"
+            >
+              <span>{{ 'Retry Loading Zones' | translate }}</span>
+            </button>
+          </div>
+        } @else if (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete()) {
+          <div
+            class="workspace-map-loading-state absolute inset-0 z-10 flex flex-col items-center justify-center p-6 text-center bg-surface-50 dark:bg-surface-900 border border-surface rounded-lg"
+            data-testid="workspace-map-loading-state"
+            role="status"
+            aria-live="polite"
+          >
+            <i class="pi pi-spin pi-spinner text-4xl text-primary mb-3" aria-hidden="true"></i>
+            <span class="text-sm font-medium text-color" data-testid="workspace-map-loading-text">
+              {{ 'Loading...' | translate }}
+            </span>
+          </div>
+        }
+
+        <app-map-editor
+          class="flex flex-col flex-1 w-full min-w-0 lg:h-full"
+          [class.invisible]="
+            !!zoneCoordinator.allZonesError() ||
+            (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete())
+          "
+          [attr.inert]="
+            zoneCoordinator.allZonesError() ||
+            (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete())
+              ? ''
+              : null
+          "
+          [attr.aria-hidden]="
+            zoneCoordinator.allZonesError() ||
+            (zoneCoordinator.isLoadingAllZones() && !zoneCoordinator.isAllZonesComplete())
+              ? 'true'
+              : null
+          "
+          [entityType]="activeMapEntityType()"
+          [panelTitle]="activePanelTitleKey() ? (activePanelTitleKey() | translate) : ''"
+          [coordinates]="activePolygonCoordinates()"
+          [showsTotalVertexCount]="
+            activeTab() === 'boundary' || (activeTab() === 'zones' && zoneCoordinator.isEditing())
+          "
+          [backgroundCoordinates]="boundaryCoordinator.canonicalCoordinates()"
+          [backgroundZoneCoordinates]="
+            activeTab() === 'rows' || activeTab() === 'positions'
+              ? zoneCoordinator.canonicalCoordinates()
+              : null
+          "
+          [completeZones]="zoneCoordinator.allZones()"
+          [selectedZoneId]="activeSelectedZoneId()"
+          [pageRows]="rowItemModels()"
+          [selectedRowId]="activeSelectedRowIdForMap()"
+          [rowLineCoordinates]="activeRowLineCoordinates()"
+          [canonicalVertices]="activeRowCanonicalVertices()"
+          [farPositions]="rowCoordinator.farPositions()"
+          [rowMode]="activeRowMapMode()"
+          [canUndoRow]="rowCoordinator.canUndo()"
+          [selectedRowVertexIndex]="rowCoordinator.selectedVertexIndex()"
+          [positions]="mapPositionItems()"
+          [positionHoverSummaries]="positionHoverSummaries()"
+          [selectedPositionId]="positionCoordinator.selectedPositionId()"
+          [multiSelectedPositionIds]="positionCoordinator.mapMultiSelectedPositionIds()"
+          [previewPositions]="activePreviewPositionsForMap()"
+          [positionCoordinateDraft]="activePositionCoordinateDraft()"
+          [isEditingPositionCoordinates]="isPositionEditing()"
+          [activePositionRowGeometry]="activePositionRowGeometry()"
+          [snapPositionToRow]="positionCoordinator.snapToRow()"
+          [mode]="activeMapMode()"
+          (modeChange)="onMapModeChange($event)"
+          [readOnly]="!isCurrentModeEditing()"
+          [isConfigured]="isActiveEntityConfigured()"
+          [isDataReady]="isMapDataReady()"
+          [contextEpoch]="activeContextEpoch()"
+          [initialFitCoordinates]="activeFitCoordinates()"
+          [hasActiveDraft]="isCurrentDraftActive()"
+          [showBoundaryLayer]="effectiveShowBoundary()"
+          [showZonesLayer]="effectiveShowZones()"
+          [showRowsLayer]="effectiveShowRows()"
+          [showPositionsLayer]="effectiveShowPositions()"
+          [showLayerControlsDock]="true"
+          [isBoundaryToggleDisabled]="isBoundaryToggleDisabled()"
+          [isZoneToggleDisabled]="isZoneToggleDisabled()"
+          [isRowToggleDisabled]="isRowToggleDisabled()"
+          [isPositionToggleDisabled]="isPositionToggleDisabled()"
+          [boundaryDisabledTooltip]="boundaryDisabledTooltip()"
+          [zoneDisabledTooltip]="zoneDisabledTooltip()"
+          [rowDisabledTooltip]="rowDisabledTooltip()"
+          [positionDisabledTooltip]="positionDisabledTooltip()"
+          [boundaryLockDescriptionId]="boundaryLockDescriptionId()"
+          [zoneLockDescriptionId]="zoneLockDescriptionId()"
+          [rowLockDescriptionId]="rowLockDescriptionId()"
+          [positionLockDescriptionId]="positionLockDescriptionId()"
+          [(isLegendOpen)]="isLegendOpen"
+          [(isPanelOpen)]="isPanelOpen"
+          (boundaryLayerToggle)="onBoundaryToggle()"
+          (zonesLayerToggle)="onZonesToggle()"
+          (rowsLayerToggle)="onRowsToggle()"
+          (positionsLayerToggle)="onPositionsToggle()"
+          (coordinatesChange)="onMapCoordinatesChange($event)"
+          (validationChange)="onMapValidationChange($event)"
+          (boundarySelect)="onMapBoundarySelect()"
+          (zoneSelect)="onMapZoneSelect($event)"
+          (rowSelect)="onMapRowSelect($event)"
+          (positionSelect)="onMapPositionSelect($event)"
+          (positionCoordinateDraftChange)="onPositionCoordinateDraftChange($event)"
+          (rowDraftChange)="onMapRowDraftChange($event)"
+          (canonicalUpdate)="onMapCanonicalUpdate($event)"
+          (rowFinishDraw)="onFinishRowDraw()"
+          (rowUndo)="onUndoRow()"
+          (rowDeleteVertex)="onDeleteRowVertex($event)"
+          (rowVertexSelect)="onSelectRowVertex($event)"
+          (rowRedraw)="onRedrawRow()"
+        >
+          @if (!isCurrentModeEditing()) {
+            <div
+              map-viewport-tools
+              class="workspace-spatial-tools flex flex-row items-center gap-1 p-0.5 bg-surface-0/95 dark:bg-surface-900/95 rounded-lg border border-surface shadow-xs"
+              role="group"
+              [attr.aria-label]="'Orchard Spatial Explorer' | translate"
+            >
+              <button
+                pButton
+                type="button"
+                icon="pi pi-search"
+                severity="secondary"
+                size="small"
+                [text]="true"
+                class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+                (click)="openSpatialExplorer('search')"
+                [pTooltip]="'Search map objects' | translate"
+                tooltipPosition="bottom"
+                appendTo="body"
+                [title]="'Search map objects' | translate"
+                [attr.aria-label]="'Search map objects' | translate"
+                data-testid="workspace-open-search-btn"
+              ></button>
+              <button
+                pButton
+                type="button"
+                icon="pi pi-chart-pie"
+                severity="secondary"
+                size="small"
+                [text]="true"
+                class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+                (click)="openSpatialExplorer('summary')"
+                [pTooltip]="'Spatial summary' | translate"
+                tooltipPosition="bottom"
+                appendTo="body"
+                [title]="'Spatial summary' | translate"
+                [attr.aria-label]="'Spatial summary' | translate"
+                data-testid="workspace-open-summary-btn"
+              ></button>
+              <button
+                pButton
+                type="button"
+                icon="pi pi-history"
+                severity="secondary"
+                size="small"
+                [text]="true"
+                class="min-w-14 min-h-14 !p-0 flex items-center justify-center"
+                (click)="onOpenLayoutVersions()"
+                [pTooltip]="'Orchard layout versions' | translate"
+                tooltipPosition="bottom"
+                appendTo="body"
+                [title]="'Orchard layout versions' | translate"
+                [attr.aria-label]="'Orchard layout versions' | translate"
+                data-testid="workspace-open-versions-btn"
+              ></button>
+            </div>
+          }
+
+          <!-- 1. Dedicated Single-root Slot Wrapper cho editor-body -->
+          <div editor-body class="contents">
+            <!-- Boundary Presenter Projected into MapEditor Side Panel via editor-body wrapper -->
+            @if (activeTab() === 'boundary') {
+              <app-boundary-panel
+                [isConfigured]="boundaryCoordinator.isConfigured()"
+                [isEditing]="boundaryCoordinator.isEditing()"
+                [isDirty]="boundaryCoordinator.isDirty()"
+                [canSave]="boundaryCoordinator.canSave()"
+                [isSaving]="isBoundarySaving()"
+                [isSaveLocked]="boundaryCoordinator.isSaveLocked()"
+                [isAdmissionLocked]="isActionAdmissionLocked()"
+                [saveState]="boundaryCoordinator.saveState()"
+                [saveError]="boundaryCoordinator.saveError()"
+                [validation]="boundaryValidation()"
+                [fieldErrors]="boundaryCoordinator.fieldErrors()"
+                [vertexCount]="boundaryVertexCount()"
+                [holeCount]="boundaryHoleCount()"
+                [hasNoZones]="hasNoZones()"
+                [totalZonesCount]="totalZonesCount()"
+                [zoneItems]="boundaryZoneListItems()"
+                [hasActivePlants]="hasActivePlantsInOrchard()"
+                [isBulkDeletingZones]="isBulkDeletingZones()"
+                (createZone)="onCreateZoneFromBoundary()"
+                (startEdit)="onStartEditBoundary()"
+                (relocate)="onOpenRelocateOrchard()"
+                (save)="onSaveBoundary()"
+                (cancelEdit)="onCancelBoundary()"
+                (reload)="onReloadBoundary()"
+                (selectZone)="onMapZoneSelect($event)"
+                (deleteAllZones)="onRequestDeleteAllZones()"
+              />
+            }
+
+            <!-- Zone Presenter Projected into MapEditor Side Panel via editor-body wrapper -->
+            @if (activeTab() === 'zones') {
+              <app-zone-panel
+                [allZones]="zoneCoordinator.allZones()"
+                [selectedZone]="zoneCoordinator.selectedZone()"
+                [isEditing]="zoneCoordinator.isEditing()"
+                [isCreateMode]="zoneCoordinator.mode() === 'CREATE'"
+                [draftZoneName]="zoneCoordinator.draftZoneName()"
+                [isDirty]="zoneCoordinator.isDirty()"
+                [canSave]="zoneCoordinator.canSave()"
+                [isSaving]="isZoneSaving()"
+                [isSaveLocked]="zoneCoordinator.isSaveLocked()"
+                [isAdmissionLocked]="isActionAdmissionLocked()"
+                [saveState]="zoneCoordinator.saveState()"
+                [saveError]="zoneCoordinator.saveError()"
+                [createObservation]="zoneCoordinator.createObservation()"
+                [isRecoveryPending]="zoneCoordinator.isOperationPending()"
+                [fieldErrors]="zoneCoordinator.fieldErrors()"
+                [validation]="zoneValidation()"
+                [vertexCount]="zoneVertexCount()"
+                [holeCount]="zoneHoleCount()"
+                [isDeleting]="isZoneDeleting()"
+                [hasNoRows]="hasNoRows()"
+                [isRowsLoading]="isRowsLoadingForSelectedZone()"
+                [rowsError]="rowsErrorForSelectedZone()"
+                [totalRowsCount]="totalRowsCountForSelectedZone()"
+                [zoneRows]="selectedZoneRowListItems()"
+                [hasActivePlantsInZone]="hasActivePlantsInSelectedZone()"
+                [isBulkDeletingRows]="isBulkDeletingZoneRows()"
+                (zoneNameChange)="onZoneNameChange($event)"
+                (startCreate)="onStartCreateZone()"
+                (startEdit)="onStartEditZone()"
+                (save)="onSaveZone()"
+                (cancelEdit)="onCancelZone()"
+                (delete)="onDeleteZone()"
+                (reload)="onReloadZone()"
+                (observeCandidate)="zoneCoordinator.observeCreateCandidate($event)"
+                (createRow)="onCreateRowFromZone()"
+                (autoLayout)="onOpenZoneAutoLayout()"
+                (retryRows)="onRetryRowsFromZone()"
+                (selectRow)="onMapRowSelect($event)"
+                (deleteAllRows)="onRequestDeleteAllRowsInZone()"
+              />
+            }
+
+            <!-- Planting Row Presenter Projected into MapEditor Side Panel via editor-body wrapper -->
+            @if (activeTab() === 'rows') {
+              <app-row-panel
+                #rowPanel
+                [allZones]="zoneCoordinator.allZones()"
+                [selectedZoneId]="rowCoordinator.selectedZoneId()"
+                [isZonesLoading]="zoneCoordinator.isLoadingAllZones()"
+                [zonesError]="zoneCoordinator.allZonesError()"
+                [selectedRow]="rowCoordinator.selectedRowDetail()"
+                [isEditing]="rowCoordinator.isEditing()"
+                [isCreateMode]="rowCoordinator.mode() === 'CREATE'"
+                [isDirty]="rowCoordinator.isDirty()"
+                [draftRowName]="rowCoordinator.formRowName()"
+                [canonicalVertices]="activeRowCanonicalVertices()"
+                [selectedVertexIndex]="rowCoordinator.selectedVertexIndex()"
+                [lengthMeters]="activeRowLengthMeters()"
+                [canUndo]="rowCoordinator.canUndo()"
+                [canSave]="rowCoordinator.canSave()"
+                [isSaving]="isRowSaving()"
+                [isSaveLocked]="rowCoordinator.isSaveLocked()"
+                [isAdmissionLocked]="isActionAdmissionLocked()"
+                [saveState]="rowCoordinator.saveState()"
+                [saveError]="rowSaveError()"
+                [traceId]="rowTraceId()"
+                [unknownObservation]="rowUnknownObservation()"
+                [conflictObservation]="rowConflictObservation()"
+                [fieldErrors]="rowFieldErrors()"
+                [validation]="rowCoordinator.draftValidation() ?? latestMapValidation()"
+                [hasFarPositions]="rowCoordinator.hasFarPositions()"
+                [farPositions]="rowCoordinator.farPositions()"
+                [isDeleting]="isRowDeleting()"
+                [selectedZoneHasNoRows]="isRowZoneEmpty()"
+                [rowPositions]="selectedRowPositionListItems()"
+                [hasActivePlantsInRow]="hasActivePlantsInSelectedRow()"
+                [isBulkClearingPositions]="isBulkClearingRowPositions()"
+                [showEmptyPositionsHint]="isRowPositionsHintReady()"
+                (zoneChange)="onSelectRowZone($event ?? '')"
+                (retryZones)="onRetryLoadZones()"
+                (rowNameChange)="onRowNameChange($event)"
+                (startCreate)="onStartCreateRow()"
+                (startEdit)="onStartEditRow()"
+                (save)="onSaveRow()"
+                (cancelEdit)="onCancelRow()"
+                (delete)="onDeleteRow()"
+                (undo)="onUndoRow()"
+                (selectVertex)="onSelectRowVertex($event)"
+                (reload)="onReloadRow()"
+                (observeCandidate)="rowCoordinator.observeCreateCandidate($event)"
+                (acceptObservedState)="onAcceptObservedRowState($event)"
+                (discardObservedState)="onDiscardObservedRowState()"
+                (confirmConflictDraft)="onConfirmConflictDraftRow($event)"
+                (acceptConflictObservedState)="onAcceptConflictObservedStateRow($event)"
+                (finishDraw)="onFinishRowDraw()"
+                (deleteVertex)="onDeleteRowVertex($event)"
+                (configurePositions)="onConfigurePositionsFromRow()"
+                (autoLayout)="onOpenAutoLayoutFromRow()"
+                (selectPosition)="onMapPositionSelect($event)"
+                (clearAllPositions)="onRequestClearPositionsFromRow()"
+              />
+            }
+
+            <!-- Plant Positions & Registration Presenter Projected into MapEditor Side Panel -->
+            @if (activeTab() === 'positions') {
+              <app-positions-panel
+                #positionsPanel
+                [coordinator]="positionCoordinator"
+                [allZones]="zoneCoordinator.allZones()"
+                [availableRows]="positionZoneRows()"
+                [selectedZoneId]="positionCoordinator.selectedZoneId()"
+                [selectedRowId]="positionCoordinator.selectedRowId()"
+                [activeRowCoordinates]="activePositionRowGeometry()"
+                [activeRowVersion]="activePositionRowVersion()"
+                [isAdmissionLocked]="isActionAdmissionLocked()"
+                (openHistory)="positionCoordinator.openHistory($event)"
+                (startCorrectCoordinates)="onStartCorrectCoordinates($event)"
+                (openRegister)="positionCoordinator.openRegister($event)"
+                (closeReplaceForm)="onClosePositionReplaceForm()"
+                (cancelWorkflow)="onCancelPositions()"
+                (positionsMutated)="onPositionsMutated()"
+                (returnToRow)="onReturnToRowFromPositions()"
+              />
+            }
+          </div>
+
+          <!-- 2. Dedicated Single-root Slot Wrapper cho editor-footer -->
+          <div
+            editor-footer
+            class="w-full max-w-full box-border px-3 py-2.5 border-t border-surface bg-surface-0 dark:bg-surface-900 shrink-0 flex items-center justify-end flex-wrap gap-2"
+          >
+            @if (activeTab() === 'boundary' && boundaryPanel(); as bp) {
+              <ng-container *ngTemplateOutlet="bp.actionsTemplate()" />
+            }
+            @if (activeTab() === 'zones' && zonePanel(); as zp) {
+              <ng-container *ngTemplateOutlet="zp.actionsTemplate()" />
+            }
+            @if (activeTab() === 'rows' && rowPanel(); as rp) {
+              <ng-container *ngTemplateOutlet="rp.actionsTemplate()" />
+            }
+            @if (activeTab() === 'positions' && positionsPanel(); as pp) {
+              <ng-container *ngTemplateOutlet="pp.actionsTemplate()" />
+            }
+          </div>
+        </app-map-editor>
+      </div>
+    </div>
+  }
+
+  <!-- Serialized Discard Confirmation Modal Dialog -->
+  <p-dialog
+    header="{{ 'Discard Unsaved Changes' | translate }}"
+    [visible]="isDiscardDialogOpen()"
+    [modal]="true"
+    [closable]="false"
+    appendTo="body"
+    [style]="{ width: '92vw', maxWidth: '450px' }"
+    data-testid="workspace-discard-dialog"
+  >
+    <div class="flex items-center gap-3 p-2">
+      <i class="pi pi-exclamation-triangle text-2xl text-amber-500 shrink-0"></i>
+      <span class="text-sm text-color leading-normal">
+        {{ 'You have unsaved changes. Do you want to discard them?' | translate }}
+      </span>
+    </div>
+    <ng-template pTemplate="footer">
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          (click)="onCancelDiscard()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="workspace-discard-cancel-btn"
+        >
+          <span>{{ 'Cancel' | translate }}</span>
+        </button>
+        <button
+          pButton
+          type="button"
+          severity="danger"
+          (click)="onConfirmDiscard()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="workspace-discard-confirm-btn"
+        >
+          <span>{{ 'Agree' | translate }}</span>
+        </button>
+      </div>
+    </ng-template>
+  </p-dialog>
+
+  <!-- Serialized Delete Row Confirmation Modal Dialog -->
+  <p-dialog
+    header="{{ 'Delete Planting Row' | translate }}"
+    [visible]="isDeleteRowDialogOpen()"
+    [modal]="true"
+    [closable]="false"
+    appendTo="body"
+    [style]="{ width: '92vw', maxWidth: '450px' }"
+    data-testid="workspace-delete-row-dialog"
+  >
+    <div class="flex flex-col gap-3 p-2">
+      <div class="flex items-center gap-3">
+        <i class="pi pi-exclamation-triangle text-2xl text-red-500 shrink-0"></i>
+        <span class="text-sm text-color leading-normal">
+          {{
+            'Are you sure you want to delete this planting row? This action cannot be undone.'
+              | translate
+          }}
+        </span>
+      </div>
+      @if (pendingDeleteRow(); as row) {
+        <div
+          class="bg-surface-50 dark:bg-surface-800 p-2.5 rounded border border-surface text-xs flex flex-col gap-1.5"
+          data-testid="workspace-delete-row-details"
+        >
+          <div class="flex items-center justify-between">
+            <span class="text-muted-color">{{ 'Row Name' | translate }}:</span>
+            <span class="font-medium text-color" data-testid="workspace-delete-row-name">{{
+              row.rowName
+            }}</span>
+          </div>
+        </div>
+      }
+    </div>
+    <ng-template pTemplate="footer">
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          (click)="onCancelDeleteRow()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="workspace-delete-row-cancel-btn"
+        >
+          <span>{{ 'Cancel' | translate }}</span>
+        </button>
+        <button
+          pButton
+          type="button"
+          severity="danger"
+          (click)="onConfirmDeleteRow()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="workspace-delete-row-confirm-btn"
+        >
+          <span>{{ 'Delete' | translate }}</span>
+        </button>
+      </div>
+    </ng-template>
+  </p-dialog>
+
+  <!-- Cascade Confirmation Dialog: Delete All Zones in Orchard -->
+  <p-dialog
+    header="{{ 'Delete All Zones' | translate }}"
+    [visible]="isDeleteAllZonesDialogOpen()"
+    [modal]="true"
+    [closable]="false"
+    [draggable]="false"
+    appendTo="body"
+    [style]="{ width: '92vw', maxWidth: '460px' }"
+    data-testid="workspace-delete-all-zones-dialog"
+  >
+    @if (pendingDeleteAllZonesPreview(); as preview) {
+      <div class="flex flex-col gap-3 p-2">
+        <div class="flex items-start gap-3">
+          <i class="pi pi-exclamation-triangle text-2xl text-red-500 shrink-0 mt-0.5"></i>
+          <span
+            class="text-sm text-color leading-normal"
+            [textContent]="
+              'Confirm deleting all {{zones}} zone(s) in this orchard? {{rows}} planting row(s) and {{positions}} empty plant position(s) inside will also be permanently removed. This action cannot be undone.'
+                | translate
+                  : {
+                      zones: preview.zoneCount,
+                      rows: preview.rowCount,
+                      positions: preview.emptyPositionCount,
+                    }
+            "
+          ></span>
+        </div>
+        <div
+          class="bg-surface-50 dark:bg-surface-800 p-2.5 rounded border border-surface text-xs flex flex-col gap-1.5"
+        >
+          <div class="flex items-center justify-between">
+            <span class="text-muted-color">{{ 'Zones to delete' | translate }}:</span>
+            <span class="font-semibold text-color">{{ preview.zoneCount }}</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-muted-color">{{ 'Rows removed with cascade' | translate }}:</span>
+            <span class="font-semibold text-color">{{ preview.rowCount }}</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-muted-color">
+              {{ 'Empty positions removed with cascade' | translate }}:
+            </span>
+            <span class="font-semibold text-color">{{ preview.emptyPositionCount }}</span>
+          </div>
+        </div>
+        @if (deleteAllZonesError(); as err) {
+          <p-message severity="error" size="small" role="alert" class="w-full">
+            {{ err | translate }}
+          </p-message>
+        }
+      </div>
+    }
+    <ng-template pTemplate="footer">
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          [disabled]="isBulkDeletingZones()"
+          (click)="onCancelDeleteAllZones()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="workspace-delete-all-zones-cancel-btn"
+        >
+          <span>{{ 'Cancel' | translate }}</span>
+        </button>
+        <button
+          pButton
+          type="button"
+          severity="danger"
+          [label]="'Delete All Zones' | translate"
+          [attr.aria-label]="'Delete All Zones' | translate"
+          [loading]="isBulkDeletingZones()"
+          [disabled]="isBulkDeletingZones()"
+          (click)="onConfirmDeleteAllZones()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="workspace-delete-all-zones-confirm-btn"
+        ></button>
+      </div>
+    </ng-template>
+  </p-dialog>
+
+  <!-- Cascade Confirmation Dialog: Delete All Planting Rows in Zone -->
+  <p-dialog
+    header="{{ 'Delete All Planting Rows' | translate }}"
+    [visible]="isDeleteAllZoneRowsDialogOpen()"
+    [modal]="true"
+    [closable]="false"
+    [draggable]="false"
+    appendTo="body"
+    [style]="{ width: '92vw', maxWidth: '460px' }"
+    data-testid="workspace-delete-all-zone-rows-dialog"
+  >
+    @if (pendingDeleteAllZoneRowsPreview(); as preview) {
+      <div class="flex flex-col gap-3 p-2">
+        <div class="flex items-start gap-3">
+          <i class="pi pi-exclamation-triangle text-2xl text-red-500 shrink-0 mt-0.5"></i>
+          <span
+            class="text-sm text-color leading-normal"
+            [textContent]="
+              'Confirm deleting all {{rows}} planting row(s) in zone {{zoneName}}? {{positions}} empty plant position(s) on these rows will also be removed or archived automatically. This action cannot be undone.'
+                | translate
+                  : {
+                      rows: preview.rowCount,
+                      zoneName: preview.zoneName,
+                      positions: preview.emptyPositionCount,
+                    }
+            "
+          ></span>
+        </div>
+        <div
+          class="bg-surface-50 dark:bg-surface-800 p-2.5 rounded border border-surface text-xs flex flex-col gap-1.5"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-muted-color">{{ 'Zone Name' | translate }}:</span>
+            <span class="font-semibold text-color truncate">{{ preview.zoneName }}</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-muted-color">{{ 'Rows to delete' | translate }}:</span>
+            <span class="font-semibold text-color">{{ preview.rowCount }}</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-muted-color">
+              {{ 'Empty positions removed with cascade' | translate }}:
+            </span>
+            <span class="font-semibold text-color">{{ preview.emptyPositionCount }}</span>
+          </div>
+        </div>
+        @if (deleteAllZoneRowsError(); as err) {
+          <p-message severity="error" size="small" role="alert" class="w-full">
+            {{ err | translate }}
+          </p-message>
+        }
+      </div>
+    }
+    <ng-template pTemplate="footer">
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          [disabled]="isBulkDeletingZoneRows()"
+          (click)="onCancelDeleteAllRowsInZone()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="workspace-delete-all-zone-rows-cancel-btn"
+        >
+          <span>{{ 'Cancel' | translate }}</span>
+        </button>
+        <button
+          pButton
+          type="button"
+          severity="danger"
+          [label]="'Delete All Rows' | translate"
+          [attr.aria-label]="'Delete All Rows' | translate"
+          [loading]="isBulkDeletingZoneRows()"
+          [disabled]="isBulkDeletingZoneRows()"
+          (click)="onConfirmDeleteAllRowsInZone()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="workspace-delete-all-zone-rows-confirm-btn"
+        ></button>
+      </div>
+    </ng-template>
+  </p-dialog>
+
+  <!-- Confirmation Dialog: Clear All Plant Positions in Row (from Row Panel) -->
+  <p-dialog
+    header="{{ 'Clear Row Plant Positions' | translate }}"
+    [visible]="isClearRowPositionsDialogOpen()"
+    [modal]="true"
+    [closable]="false"
+    [draggable]="false"
+    appendTo="body"
+    [style]="{ width: '92vw', maxWidth: '460px' }"
+    data-testid="workspace-clear-row-positions-dialog"
+  >
+    @if (pendingClearRowPositionsPreview(); as preview) {
+      <div class="flex flex-col gap-3 p-2">
+        <div class="flex items-start gap-3">
+          <i class="pi pi-exclamation-triangle text-2xl text-red-500 shrink-0 mt-0.5"></i>
+          <span
+            class="text-sm text-color leading-normal"
+            [textContent]="
+              'Confirm clearing all {{positions}} empty plant position(s) on row {{rowName}}? Positions without plant history are permanently removed, and positions with ended history are preserved in archives.'
+                | translate
+                  : {
+                      positions: preview.positionCount,
+                      rowName: preview.rowName,
+                    }
+            "
+          ></span>
+        </div>
+        <div
+          class="bg-surface-50 dark:bg-surface-800 p-2.5 rounded border border-surface text-xs flex flex-col gap-1.5"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-muted-color">{{ 'Row Name' | translate }}:</span>
+            <span class="font-semibold text-color truncate">{{ preview.rowName }}</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-muted-color">{{ 'Positions to clear' | translate }}:</span>
+            <span class="font-semibold text-color">{{ preview.positionCount }}</span>
+          </div>
+        </div>
+        @if (clearRowPositionsError(); as err) {
+          <p-message severity="error" size="small" role="alert" class="w-full">
+            {{ err | translate }}
+          </p-message>
+        }
+      </div>
+    }
+    <ng-template pTemplate="footer">
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          [disabled]="isBulkClearingRowPositions()"
+          (click)="onCancelClearPositionsFromRow()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="workspace-clear-row-positions-cancel-btn"
+        >
+          <span>{{ 'Cancel' | translate }}</span>
+        </button>
+        <button
+          pButton
+          type="button"
+          severity="danger"
+          [label]="'Clear All Positions' | translate"
+          [attr.aria-label]="'Clear All Positions' | translate"
+          [loading]="isBulkClearingRowPositions()"
+          [disabled]="isBulkClearingRowPositions()"
+          (click)="onConfirmClearPositionsFromRow()"
+          class="min-h-[49px] min-w-[49px] px-3.5 flex items-center justify-center gap-1.5"
+          data-testid="workspace-clear-row-positions-confirm-btn"
+        ></button>
+      </div>
+    </ng-template>
+  </p-dialog>
+
+  <!-- 409 OpenTasksNotConfirmed Dialog (UC-040 Branch A) -->
+  <app-plant-open-tasks-dialog
+    [visible]="positionCoordinator.openTasksDialogVisible()"
+    [saving]="positionCoordinator.isSaving()"
+    [confirmation]="positionCoordinator.openTasksConfirmation()"
+    mode="replace"
+    (confirm)="positionCoordinator.submitReplace($event)"
+    (dismiss)="positionCoordinator.dismissOpenTasksDialog()"
+  />
+
+  @if (hasOpenedRelocateDialog()) {
+    <app-orchard-relocate-dialog
+      [(visible)]="isRelocateDialogOpen"
+      [boundaryCoordinates]="boundaryCoordinator.canonicalCoordinates()"
+      (relocated)="onOrchardRelocated($event)"
+    />
+  }
+
+  @if (hasOpenedAutoLayoutDialog()) {
+    <app-zone-auto-layout-dialog
+      [(visible)]="isAutoLayoutDialogOpen"
+      [orchardId]="contextService.orchardId()"
+      [targetZone]="autoLayoutTargetZone()"
+      [emptyZones]="emptyLiveZones()"
+      [initialMode]="autoLayoutDialogMode()"
+      [initialCopyIntent]="autoLayoutCopyIntent()"
+      (layoutApplied)="onZoneAutoLayoutApplied($event)"
+    />
+  }
+
+  @if (hasOpenedLayoutVersions()) {
+    <app-orchard-layout-versions
+      [(visible)]="isLayoutVersionsOpen"
+      [orchardId]="contextService.orchardId()"
+      [isOwner]="authService.currentRole() === 'OrchardOwner'"
+      [hasEmptyLiveZones]="emptyLiveZones().length > 0"
+      (copyZoneLayout)="onCopyZoneLayoutFromVersion($event)"
+      (viewLivePositionHistory)="onViewPositionHistoryFromVersion($event)"
+    />
+  }
+
+  @if (hasOpenedSpatialExplorer()) {
+    <app-orchard-spatial-explorer
+      [(visible)]="isSpatialExplorerOpen"
+      [(activeTab)]="spatialExplorerTab"
+      [orchardId]="contextService.orchardId()"
+      [zones]="zoneCoordinator.allZones()"
+      (focusBounds)="onSpatialExplorerFocusBounds($event)"
+      (locateTarget)="onSpatialExplorerTarget($event)"
+    />
+  }
+</div>
+<p-toast [breakpoints]="toastBreakpoints" [pt]="toastPt" [baseZIndex]="1100" />

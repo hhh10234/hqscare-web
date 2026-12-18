@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CropSeasonStatus } from '../../models/crop-season-status';
-import { ProtocolComplianceReportDto } from '../../models/protocol-compliance-report-dto';
+import { ProtocolComplianceReportResponse } from '../../models/protocol-compliance-report-response';
 
 export interface ReportsGetProtocolCompliance$Params {
   varietyId?: string;
@@ -19,7 +19,7 @@ export interface ReportsGetProtocolCompliance$Params {
   periodEnd?: string;
 }
 
-export function reportsGetProtocolCompliance(http: HttpClient, rootUrl: string, params?: ReportsGetProtocolCompliance$Params, context?: HttpContext): Observable<StrictHttpResponse<ProtocolComplianceReportDto>> {
+export function reportsGetProtocolCompliance(http: HttpClient, rootUrl: string, params?: ReportsGetProtocolCompliance$Params, context?: HttpContext): Observable<StrictHttpResponse<ProtocolComplianceReportResponse>> {
   const rb = new RequestBuilder(rootUrl, reportsGetProtocolCompliance.PATH, 'get');
   if (params) {
     rb.query('varietyId', params.varietyId, {});
@@ -35,7 +35,7 @@ export function reportsGetProtocolCompliance(http: HttpClient, rootUrl: string, 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<ProtocolComplianceReportDto>;
+      return r as StrictHttpResponse<ProtocolComplianceReportResponse>;
     })
   );
 }

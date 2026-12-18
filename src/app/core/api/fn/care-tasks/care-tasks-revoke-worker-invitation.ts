@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { RevokeWorkerInvitationResponseDto } from '../../models/revoke-worker-invitation-response-dto';
+import { RevokeWorkerInvitationResponse } from '../../models/revoke-worker-invitation-response';
 import { WorkerInvitationActionRequest } from '../../models/worker-invitation-action-request';
 
 export interface CareTasksRevokeWorkerInvitation$Params {
@@ -15,7 +15,7 @@ export interface CareTasksRevokeWorkerInvitation$Params {
       body: WorkerInvitationActionRequest
 }
 
-export function careTasksRevokeWorkerInvitation(http: HttpClient, rootUrl: string, params: CareTasksRevokeWorkerInvitation$Params, context?: HttpContext): Observable<StrictHttpResponse<RevokeWorkerInvitationResponseDto>> {
+export function careTasksRevokeWorkerInvitation(http: HttpClient, rootUrl: string, params: CareTasksRevokeWorkerInvitation$Params, context?: HttpContext): Observable<StrictHttpResponse<RevokeWorkerInvitationResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksRevokeWorkerInvitation.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function careTasksRevokeWorkerInvitation(http: HttpClient, rootUrl: strin
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<RevokeWorkerInvitationResponseDto>;
+      return r as StrictHttpResponse<RevokeWorkerInvitationResponse>;
     })
   );
 }

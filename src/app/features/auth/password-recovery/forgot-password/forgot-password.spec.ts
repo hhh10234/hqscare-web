@@ -12,7 +12,7 @@ import { refreshInterceptor } from '@core/http/refresh.interceptor';
 import { HandledHttpError, ValidationErrors } from '@core/http/utils/http-error.util';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { LanguageService } from '@core/i18n/language.service';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { environment } from '@env/environment';
 import {
   MissingTranslationHandler,
@@ -280,7 +280,7 @@ describe('ForgotPassword', () => {
         'valid.user@example.com',
         expect.any(String),
       );
-      expect(router.navigate).toHaveBeenCalledWith([ROUTES_REGISTRY.resetPassword.router]);
+      expect(router.navigate).toHaveBeenCalledWith([ROUTE_LINKS.resetPassword.router]);
     });
 
     it('should map server field validation errors to email FormControl with server marker (P1)', async () => {
@@ -477,7 +477,7 @@ describe('ForgotPassword', () => {
       const link = fixture.nativeElement.querySelector('#forgot-back-to-login-link');
       expect(link).toBeInstanceOf(HTMLAnchorElement);
       expect(link.getAttribute('href') ?? link.getAttribute('ng-reflect-router-link')).toBe(
-        ROUTES_REGISTRY.login.router,
+        ROUTE_LINKS.login.router,
       );
       expect(link.tabIndex).toBe(0);
     });

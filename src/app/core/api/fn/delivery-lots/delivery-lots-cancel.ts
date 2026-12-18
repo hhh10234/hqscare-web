@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CancelDeliveryLotBody } from '../../models/cancel-delivery-lot-body';
-import { DeliveryLotMutationDto } from '../../models/delivery-lot-mutation-dto';
+import { CancelDeliveryLotRequest } from '../../models/cancel-delivery-lot-request';
+import { DeliveryLotMutationResponse } from '../../models/delivery-lot-mutation-response';
 
 export interface DeliveryLotsCancel$Params {
   id: string;
-      body: CancelDeliveryLotBody
+      body: CancelDeliveryLotRequest
 }
 
-export function deliveryLotsCancel(http: HttpClient, rootUrl: string, params: DeliveryLotsCancel$Params, context?: HttpContext): Observable<StrictHttpResponse<DeliveryLotMutationDto>> {
+export function deliveryLotsCancel(http: HttpClient, rootUrl: string, params: DeliveryLotsCancel$Params, context?: HttpContext): Observable<StrictHttpResponse<DeliveryLotMutationResponse>> {
   const rb = new RequestBuilder(rootUrl, deliveryLotsCancel.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function deliveryLotsCancel(http: HttpClient, rootUrl: string, params: De
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<DeliveryLotMutationDto>;
+      return r as StrictHttpResponse<DeliveryLotMutationResponse>;
     })
   );
 }

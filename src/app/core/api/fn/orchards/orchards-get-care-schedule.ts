@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CareScheduleResponseDto } from '../../models/care-schedule-response-dto';
+import { CareScheduleResponse } from '../../models/care-schedule-response';
 
 export interface OrchardsGetCareSchedule$Params {
   orchardId: string;
@@ -23,7 +23,7 @@ export interface OrchardsGetCareSchedule$Params {
   pageSize?: number;
 }
 
-export function orchardsGetCareSchedule(http: HttpClient, rootUrl: string, params: OrchardsGetCareSchedule$Params, context?: HttpContext): Observable<StrictHttpResponse<CareScheduleResponseDto>> {
+export function orchardsGetCareSchedule(http: HttpClient, rootUrl: string, params: OrchardsGetCareSchedule$Params, context?: HttpContext): Observable<StrictHttpResponse<CareScheduleResponse>> {
   const rb = new RequestBuilder(rootUrl, orchardsGetCareSchedule.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -44,7 +44,7 @@ export function orchardsGetCareSchedule(http: HttpClient, rootUrl: string, param
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CareScheduleResponseDto>;
+      return r as StrictHttpResponse<CareScheduleResponse>;
     })
   );
 }

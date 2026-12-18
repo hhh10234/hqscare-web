@@ -1,0 +1,420 @@
+<div class="flex flex-col gap-5 w-full">
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <span class="text-xs uppercase text-muted-color font-semibold">
+        {{ 'YOUR ORCHARD' | translate }}
+      </span>
+      <h1 class="text-2xl font-bold m-0 text-color">
+        @if (service.orchardName(); as orchardName) {
+          {{ 'Harvest grades — {{name}}' | translate: { name: orchardName } }}
+        } @else {
+          {{ 'Harvest grades' | translate }}
+        }
+      </h1>
+      <p class="text-sm text-muted-color mt-1">
+        {{ 'Fruit quality grades used when recording harvests, per variety.' | translate }}
+      </p>
+    </div>
+  </header>
+
+  <!-- Toolbar Card (only when ready) -->
+  @if (service.orchardState() === 'ready') {
+    <div class="flex flex-col gap-3">
+      <app-filter [fields]="[]" [showSort]="false" [showApply]="false" [showReset]="false">
+        <div appFilterFields class="col-span-full flex min-w-0 flex-wrap items-end gap-4">
+          <!-- Variety select -->
+          <div class="flex w-full min-w-0 flex-col gap-1.5 sm:w-80">
+            <label for="harvest-grade-variety" class="text-sm font-semibold text-color">
+              {{ 'Variety' | translate }}*
+            </label>
+            <p-select
+              inputId="harvest-grade-variety"
+              class="w-full"
+              [options]="service.varieties()"
+              optionLabel="label"
+              optionValue="id"
+              [filter]="true"
+              filterBy="label"
+              [loading]="service.varietiesLoading()"
+              [placeholder]="'Choose a variety' | translate"
+              [showClear]="false"
+              [ngModel]="service.selectedVarietyId()"
+              (ngModelChange)="onVarietyChange($event)"
+              [ngModelOptions]="{ standalone: true }"
+            >
+              <ng-template #selectedItem let-option>
+                @if (option) {
+                  <div class="flex items-center gap-2">
+                    <span>{{ option.label }}</span>
+                    @if (option.isInactive) {
+                      <p-tag severity="secondary" [value]="'Discontinued variety' | translate" />
+                    }
+                  </div>
+                }
+              </ng-template>
+              <ng-template #item let-option>
+                <div class="flex items-center gap-2">
+                  <span>{{ option.label }}</span>
+                  @if (option.isInactive) {
+                    <p-tag severity="secondary" [value]="'Discontinued variety' | translate" />
+                  }
+                </div>
+              </ng-template>
+            </p-select>
+          </div>
+
+          <!-- Status filter selectbutton -->
+          <div class="flex flex-col gap-1.5">
+            <span id="harvest-grade-status-label" class="text-sm font-semibold text-color">
+              {{ 'Status' | translate }}
+            </span>
+            <p-selectbutton
+              [options]="statusOptions"
+              optionValue="value"
+              optionLabel="label"
+              [allowEmpty]="false"
+              ariaLabelledBy="harvest-grade-status-label"
+              [disabled]="service.selectedVarietyId() === null"
+              [ngModel]="service.statusFilter()"
+              (ngModelChange)="onStatusFilterChange($event)"
+              [ngModelOptions]="{ standalone: true }"
+            >
+              <ng-template #item let-option>
+                {{ option.label | translate }}
+              </ng-template>
+            </p-selectbutton>
+          </div>
+        </div>
+        <p-button
+          appFilterActions
+          type="button"
+          [label]="'Add grade' | translate"
+          icon="pi pi-plus"
+          [disabled]="!service.canCreate()"
+          (onClick)="openCreate()"
+        />
+      </app-filter>
+
+      <div class="flex flex-wrap items-end justify-end gap-4">
+        <!-- Grade counter -->
+        @if (service.selectedVarietyId() !== null && !service.gradesLoading()) {
+          <div class="flex flex-col items-end text-right">
+            <span class="font-semibold text-color">
+              {{ '{{count}}/50 grades' | translate: { count: service.grades().length } }}
+            </span>
+            <span class="text-xs text-muted-color">
+              {{ 'including retired grades' | translate }}
+            </span>
+          </div>
+        }
+      </div>
+
+      <!-- Truncated note -->
+      @if (service.varietiesTruncated()) {
+        <p-message severity="info" size="small" class="w-full">
+          {{ 'Only the first 1,000 varieties are shown.' | translate }}
+        </p-message>
+      }
+    </div>
+  }
+
+  <!-- Page Banners (above the content card) -->
+  @if (service.notice(); as notice) {
+    <p-message
+      [severity]="noticeSeverity()"
+      [closable]="true"
+      (onClose)="service.clearNotice()"
+      class="w-full"
+    >
+      <div class="flex flex-col gap-1">
+        <span>{{ noticeMessage() | translate }}</span>
+        @if (notice.traceId) {
+          <span class="text-xs">
+            {{ 'Trace ID: {{traceId}}' | translate: { traceId: notice.traceId } }}
+          </span>
+        }
+      </div>
+    </p-message>
+  }
+
+  @if (service.selectedVariety()?.isInactive) {
+    <p-message severity="warn" class="w-full">
+      {{
+        'This variety is discontinued. You can still edit, retire or delete its existing grades, but you cannot add new ones.'
+          | translate
+      }}
+    </p-message>
+  }
+
+  @if (
+    service.selectedVarietyId() !== null &&
+    !service.selectedVariety()?.isInactive &&
+    service.grades().length >= 50
+  ) {
+    <p-message severity="info" class="w-full">
+      {{ limitMessage | translate }}
+    </p-message>
+  }
+
+  <!-- Content / Grid Card -->
+  <section class="min-w-0 flex flex-col gap-4">
+    @switch (viewState()) {
+      @case ('loading') {
+        <div class="flex flex-col gap-3 py-3">
+          @for (row of skeletonRows; track $index) {
+            <p-skeleton width="100%" height="1rem" />
+          }
+        </div>
+      }
+      @case ('noOrchard') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'No orchard assigned yet' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              'Your account is not assigned to an orchard. Contact the cooperative representative.'
+                | translate
+            }}
+          </p>
+        </div>
+      }
+      @case ('orchardNotFound') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'Orchard not found' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{ 'The orchard does not exist or you do not manage it.' | translate }}
+          </p>
+        </div>
+      }
+      @case ('orchardError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load your orchard" | translate }}
+          </div>
+          <p-button
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryContext()"
+          />
+        </div>
+      }
+      @case ('varietiesError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load the variety list" | translate }}
+          </div>
+          @if (service.varietiesError()?.traceId; as traceId) {
+            <p class="text-xs text-muted-color m-0">
+              {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+            </p>
+          }
+          <p-button
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryVarieties()"
+          />
+        </div>
+      }
+      @case ('noVariety') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-tags text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'Choose a variety' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{ 'Choose a variety to view and configure its harvest grades.' | translate }}
+          </p>
+        </div>
+      }
+      @case ('gradesError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load the grade list" | translate }}
+          </div>
+          <p class="text-sm text-muted-color m-0">
+            {{ 'Check your connection and try again.' | translate }}
+          </p>
+          @if (service.gradesError()?.traceId; as traceId) {
+            <p class="text-xs text-muted-color m-0">
+              {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+            </p>
+          }
+          <p-button
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryGrades()"
+          />
+        </div>
+      }
+      @default {
+        <div class="flex flex-col gap-3">
+          <app-table
+            [columns]="columns()"
+            [data]="service.visibleGrades()"
+            rowKey="id"
+            cellPlaceholder="—"
+            [ariaLabel]="'Harvest grades' | translate"
+            [loading]="service.gradesLoading()"
+            loadingMode="skeleton"
+            [emptyMessage]="
+              (viewState() === 'emptyFiltered'
+                ? 'No grades with this status'
+                : 'This variety has no grades yet'
+              ) | translate
+            "
+          >
+            <div appTableEmptyAction class="pt-2 text-sm text-muted-color">
+              @if (viewState() === 'emptyFiltered') {
+                {{ 'Choose All to see every grade of the variety.' | translate }}
+              } @else {
+                {{ 'Add the first grade, for example “Grade 1”, “Grade 2”.' | translate }}
+              }
+            </div>
+            <!-- Grade order custom column template -->
+            <ng-template
+              appTableCell="gradeOrder"
+              [appTableCellType]="service.visibleGrades()"
+              let-row="row"
+            >
+              <span class="font-semibold">{{ row.gradeOrder }}</span>
+            </ng-template>
+
+            <!-- Grade name custom column template -->
+            <ng-template
+              appTableCell="gradeName"
+              [appTableCellType]="service.visibleGrades()"
+              let-row="row"
+            >
+              <span class="font-medium text-color"
+                ><app-table-text size="name" value="{{ row.gradeName }}"
+              /></span>
+            </ng-template>
+
+            <!-- Description custom column template -->
+            <ng-template
+              appTableCell="description"
+              [appTableCellType]="service.visibleGrades()"
+              let-row="row"
+            >
+              @if (row.description) {
+                <app-table-text size="note" [value]="row.description" />
+              } @else {
+                <span class="text-muted-color">—</span>
+              }
+            </ng-template>
+
+            <!-- Status custom column template -->
+            <ng-template
+              appTableCell="status"
+              [appTableCellType]="service.visibleGrades()"
+              let-row="row"
+            >
+              <p-tag
+                [severity]="statusSeverity[row.status]"
+                [value]="statusLabels[row.status] | translate"
+              />
+            </ng-template>
+
+            <!-- Usage custom column template -->
+            <ng-template
+              appTableCell="usage"
+              [appTableCellType]="service.visibleGrades()"
+              let-row="row"
+            >
+              @if (row.isUsed) {
+                <p-tag severity="info" [value]="'Used in harvests' | translate" />
+              } @else {
+                <span class="text-sm text-muted-color">{{ 'Not used yet' | translate }}</span>
+              }
+            </ng-template>
+
+            <!-- Actions custom column template -->
+            <ng-template
+              appTableCell="actions"
+              [appTableCellType]="service.visibleGrades()"
+              let-row="row"
+            >
+              @let actions = actionsOf(row);
+              <div class="flex items-center justify-end gap-1">
+                <p-button
+                  type="button"
+                  variant="outlined"
+                  size="small"
+                  icon="pi pi-pencil"
+                  [label]="'Edit' | translate"
+                  [ariaLabel]="'Edit grade {{name}}' | translate: { name: row.gradeName }"
+                  (onClick)="openEdit(row)"
+                />
+                @if (actions.canRetire) {
+                  <p-button
+                    type="button"
+                    variant="outlined"
+                    size="small"
+                    icon="pi pi-ban"
+                    [label]="'Retire' | translate"
+                    [ariaLabel]="'Retire grade {{name}}' | translate: { name: row.gradeName }"
+                    [disabled]="service.busyGradeId() === row.id"
+                    (onClick)="confirmRetire(row)"
+                  />
+                }
+                @if (actions.canDelete) {
+                  <p-button
+                    type="button"
+                    variant="outlined"
+                    size="small"
+                    icon="pi pi-trash"
+                    [label]="'Delete' | translate"
+                    severity="danger"
+                    [ariaLabel]="'Delete grade {{name}}' | translate: { name: row.gradeName }"
+                    [disabled]="service.busyGradeId() === row.id"
+                    (onClick)="confirmDelete(row)"
+                  />
+                }
+              </div>
+            </ng-template>
+          </app-table>
+
+          @if (viewState() === 'data' && !service.gradesLoading()) {
+            <p class="text-xs text-muted-color m-0">
+              {{
+                'Retired grades cannot be chosen for new harvests; existing records keep them.'
+                  | translate
+              }}
+            </p>
+          }
+        </div>
+      }
+    }
+  </section>
+
+  <app-harvest-grade-dialog
+    [(visible)]="dialogVisible"
+    [grade]="editingGrade()"
+    [grades]="service.grades()"
+    [varietyName]="selectedVarietyName()"
+  />
+
+  <!-- Confirm dialog -->
+  <p-confirmdialog>
+    <ng-template #message let-message>
+      <div class="flex items-center gap-3">
+        @if (message.icon) {
+          <i [class]="'p-confirmdialog-icon ' + message.icon" aria-hidden="true"></i>
+        }
+        <span class="p-confirmdialog-message">{{ message.message }}</span>
+      </div>
+    </ng-template>
+  </p-confirmdialog>
+</div>

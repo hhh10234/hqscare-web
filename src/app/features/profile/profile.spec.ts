@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, provideRouter } from '@angular/router';
-import { UserProfileDto } from '@api/models';
+import { UserProfileResponse as UserProfileDto } from '@api/models';
 import { AuthService } from '@core/auth/auth.service';
 import { ProfileService } from '@core/profile/profile.service';
 import { MyAccountService } from './services/my-account.service';

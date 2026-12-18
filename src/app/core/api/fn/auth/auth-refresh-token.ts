@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { AuthResponseDto } from '../../models/auth-response-dto';
-import { RefreshTokenCommand } from '../../models/refresh-token-command';
+import { AuthResponse } from '../../models/auth-response';
+import { RefreshTokenRequest } from '../../models/refresh-token-request';
 
 export interface AuthRefreshToken$Params {
-      body: RefreshTokenCommand
+      body: RefreshTokenRequest
 }
 
-export function authRefreshToken(http: HttpClient, rootUrl: string, params: AuthRefreshToken$Params, context?: HttpContext): Observable<StrictHttpResponse<AuthResponseDto>> {
+export function authRefreshToken(http: HttpClient, rootUrl: string, params: AuthRefreshToken$Params, context?: HttpContext): Observable<StrictHttpResponse<AuthResponse>> {
   const rb = new RequestBuilder(rootUrl, authRefreshToken.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');
@@ -25,7 +25,7 @@ export function authRefreshToken(http: HttpClient, rootUrl: string, params: Auth
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<AuthResponseDto>;
+      return r as StrictHttpResponse<AuthResponse>;
     })
   );
 }

@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { WorkerCompletionHistoryItemDto } from '@api/models/worker-completion-history-item-dto';
+import { WorkerCompletionHistoryItemResponse as WorkerCompletionHistoryItemDto } from '@api/models/worker-completion-history-item-response';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
 import { describe, expect, it, vi } from 'vitest';
@@ -75,6 +75,9 @@ describe('WorkerHistoryPanel', () => {
       loadingDetails: false,
     });
 
+    const currentCompletionError = signal<WorkerPortalParsedError | null>(null);
+    const historyError = signal<WorkerPortalParsedError | null>(null);
+
     await TestBed.configureTestingModule({
       imports: [WorkerHistoryPanel],
       providers: [
@@ -89,16 +92,17 @@ describe('WorkerHistoryPanel', () => {
           useValue: {
             currentCompletion: currentSig,
             currentCompletionLoading: signal(false),
-            currentCompletionError: signal<WorkerPortalParsedError | null>(null),
+            currentCompletionError,
+            canRetryWorkspaceRead: (error: WorkerPortalParsedError) => error.kind === 'unavailable',
             currentCompletionAbsent: signal(false),
             historyItems: signal([historyItem]),
             historyMeta: signal({ pageNumber: 1, pageSize: 12, totalCount: 1, totalPages: 1 }),
             historyLoading: signal(false),
-            historyError: signal<WorkerPortalParsedError | null>(null),
+            historyError,
             selectedHistoryDetail: signal<WorkerHistoryDetailView | null>(null),
-            loadCurrentCompletion: loadCurrentSpy,
+            retryCurrentCompletionRead: loadCurrentSpy,
             loadCurrentCompletionPhotosPage: vi.fn().mockResolvedValue(undefined),
-            loadCompletionHistoryPage: loadHistorySpy,
+            retryHistoryRead: loadHistorySpy,
             openHistoryDetail: openDetailSpy,
             closeHistoryDetail: closeDetailSpy,
           },
@@ -122,11 +126,41 @@ describe('WorkerHistoryPanel', () => {
     viewBtn?.click();
     expect(openDetailSpy).toHaveBeenCalledWith(historyItem, 1);
 
-    const refreshBtn = Array.from(root.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Refresh'),
+    const buttons = () => Array.from(root.querySelectorAll('button'));
+    expect(buttons().some((button) => /refresh|retry|pi-refresh/i.test(button.outerHTML))).toBe(
+      false,
     );
-    refreshBtn?.click();
+    currentCompletionError.set({
+      kind: 'unavailable',
+      messageKey: 'Could not load report.',
+      traceId: 'current-report-read',
+      retryAfterSeconds: null,
+      fieldErrors: {},
+      status: 503,
+    });
+    await fixture.whenStable();
+    expect(root.textContent).toContain('current-report-read');
+    buttons()
+      .find((button) => button.textContent?.trim() === 'Retry')
+      ?.click();
     expect(loadCurrentSpy).toHaveBeenCalledTimes(1);
-    expect(loadHistorySpy).toHaveBeenCalledWith(1);
+    expect(loadHistorySpy).not.toHaveBeenCalled();
+
+    currentCompletionError.set(null);
+    historyError.set({
+      kind: 'unavailable',
+      messageKey: 'Could not load history.',
+      traceId: 'history-list-read',
+      retryAfterSeconds: null,
+      fieldErrors: {},
+      status: 503,
+    });
+    await fixture.whenStable();
+    expect(root.textContent).toContain('history-list-read');
+    buttons()
+      .find((button) => button.textContent?.trim() === 'Retry')
+      ?.click();
+    expect(loadCurrentSpy).toHaveBeenCalledTimes(1);
+    expect(loadHistorySpy).toHaveBeenCalledTimes(1);
   });
 });

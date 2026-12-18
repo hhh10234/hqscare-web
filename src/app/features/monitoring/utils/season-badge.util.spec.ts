@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SeasonBadgeRegistry } from '../models/season-compare.model';
+import type { SeasonBadgeRegistry } from '@core/monitoring/models/season-compare.model';
 import { createSeasonBadgeRegistry, getSeasonBadge } from './season-badge.util';
 
 describe('season-badge', () => {

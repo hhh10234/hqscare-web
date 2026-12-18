@@ -1,0 +1,11 @@
+.chart-frame {
+  container-type: inline-size;
+}
+
+// The card width determines whether the chart and its values fit beside one another.
+@container (inline-size >= 25rem) {
+  .donut-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+  }
+}

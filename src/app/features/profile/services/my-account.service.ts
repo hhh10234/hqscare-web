@@ -4,7 +4,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpContext } from '@angular/common/http';
 import { Api } from '@api/api';
 import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
-import { UserProfileDto } from '@api/models';
+import { UserProfileResponse as UserProfileDto } from '@api/models';
 import { accountGetMyProfile } from '@api/fn/account/account-get-my-profile';
 import {
   accountUpdateProfile,

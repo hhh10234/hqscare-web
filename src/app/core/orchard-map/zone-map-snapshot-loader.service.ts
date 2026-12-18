@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Api } from '@api/api';
 import { orchardMapGetMap } from '@api/fn/orchard-map/orchard-map-get-map';
-import { OrchardMapDto } from '@api/models/orchard-map-dto';
+import { OrchardMapResponse as OrchardMapDto } from '@api/models/orchard-map-response';
 import { AuthService } from '@core/auth/auth.service';
 import { SessionDiscardedError } from '@core/auth/utils/auth-errors.util';
 import { MapConfigService } from '@core/config/map-config.service';

@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { RegisterPlantsRequest } from '../../models/register-plants-request';
-import { RegisterPlantsResponseDto } from '../../models/register-plants-response-dto';
+import { RegisterPlantsResponse } from '../../models/register-plants-response';
 
 export interface PlantsRegisterPlants$Params {
   orchardId: string;
       body: RegisterPlantsRequest
 }
 
-export function plantsRegisterPlants(http: HttpClient, rootUrl: string, params: PlantsRegisterPlants$Params, context?: HttpContext): Observable<StrictHttpResponse<RegisterPlantsResponseDto>> {
+export function plantsRegisterPlants(http: HttpClient, rootUrl: string, params: PlantsRegisterPlants$Params, context?: HttpContext): Observable<StrictHttpResponse<RegisterPlantsResponse>> {
   const rb = new RequestBuilder(rootUrl, plantsRegisterPlants.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -27,7 +27,7 @@ export function plantsRegisterPlants(http: HttpClient, rootUrl: string, params: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<RegisterPlantsResponseDto>;
+      return r as StrictHttpResponse<RegisterPlantsResponse>;
     })
   );
 }

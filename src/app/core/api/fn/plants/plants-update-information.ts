@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PlantInformationDto } from '../../models/plant-information-dto';
+import { PlantInformationResponse } from '../../models/plant-information-response';
 import { UpdatePlantInformationRequest } from '../../models/update-plant-information-request';
 
 export interface PlantsUpdateInformation$Params {
@@ -15,7 +15,7 @@ export interface PlantsUpdateInformation$Params {
       body: UpdatePlantInformationRequest
 }
 
-export function plantsUpdateInformation(http: HttpClient, rootUrl: string, params: PlantsUpdateInformation$Params, context?: HttpContext): Observable<StrictHttpResponse<PlantInformationDto>> {
+export function plantsUpdateInformation(http: HttpClient, rootUrl: string, params: PlantsUpdateInformation$Params, context?: HttpContext): Observable<StrictHttpResponse<PlantInformationResponse>> {
   const rb = new RequestBuilder(rootUrl, plantsUpdateInformation.PATH, 'put');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function plantsUpdateInformation(http: HttpClient, rootUrl: string, param
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PlantInformationDto>;
+      return r as StrictHttpResponse<PlantInformationResponse>;
     })
   );
 }

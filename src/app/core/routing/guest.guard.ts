@@ -1,15 +1,15 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router, UrlTree } from '@angular/router';
 import { AuthService } from '@core/auth/auth.service';
-import { ROUTES_REGISTRY } from './constants/routes.constants';
+import { ROUTE_LINKS } from './constants/routes.constants';
 import { sanitizeReturnUrl } from './utils/return-url.util';
 
 /**
  * Functional route guard ensuring that routes marked guest-only are accessible only to unauthenticated users.
- * Redirects already-authenticated users to their returnUrl or fallback home route ('/home').
+ * Redirects already-authenticated users to their returnUrl or the overview.
  *
  * @param route - The activated route snapshot being accessed.
- * @returns {Promise<boolean | UrlTree>} True if user is unauthenticated, or a UrlTree redirecting to home/returnUrl.
+ * @returns {Promise<boolean | UrlTree>} True if user is unauthenticated, or a UrlTree redirecting to the overview or returnUrl.
  */
 export const guestGuard: CanActivateFn = async (route): Promise<boolean | UrlTree> => {
   const authService = inject(AuthService);
@@ -26,11 +26,11 @@ export const guestGuard: CanActivateFn = async (route): Promise<boolean | UrlTre
       try {
         return router.parseUrl(safeUrl);
       } catch {
-        // Fall back to home route on parse error
+        // Fall back to the overview on parse error.
       }
     }
 
-    return router.createUrlTree([ROUTES_REGISTRY.home.router]);
+    return router.createUrlTree([ROUTE_LINKS.overview.router]);
   }
 
   return true;

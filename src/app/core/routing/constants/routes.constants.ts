@@ -1,438 +1,601 @@
-import { RouterChildModel, RouterItemModel } from '../models/router-item.model';
+import type { RouterChildModel } from '../models/router-item.model';
+
+type RouteRegistry<Tree extends RouterChildModel> = Tree & {
+  [Key in keyof Tree]: { router: string } & (Tree[Key] extends {
+    child: infer Children extends RouterChildModel;
+  }
+    ? { child: RouteRegistry<Children> }
+    : unknown);
+};
 
 /**
- * Defines a cooperative-only protocol page.
- * @param path - Absolute route segments without the leading slash.
- * @param title - English translation key for the page title.
- * @param displayInNav - Whether to expose the page in navigation.
- * @returns {Required<Pick<RouterItemModel, "path" | "router" | "title" | "displayInNav" | "icon" | "protected" | "role">>} Registry entry with cooperative role enforcement.
+ * Assigns absolute URLs to pages and prefixes using the registry path segments.
+ * @param tree - Registry branch to populate.
+ * @param parent - Absolute path to the parent, or an empty string at the root.
+ * @returns {void} Updates the branch and its children in place.
  */
-function cooperativeProtocolRoute(
-  path: string,
-  title: string,
-  displayInNav = false,
-): Required<
-  Pick<
-    RouterItemModel,
-    'path' | 'router' | 'title' | 'displayInNav' | 'icon' | 'protected' | 'role'
-  >
-> {
-  return {
-    path,
-    router: '/' + path,
-    title,
-    displayInNav,
-    icon: 'pi pi-sitemap',
-    protected: true,
-    role: ['CooperativeRepresentative'],
-  };
-}
-
-const INPUT_PRODUCT_CATALOG_ROLES = ['CooperativeRepresentative', 'OrchardOwner'];
-
-/**
- * Creates an OrchardOwner-protected route registry item under `/orchard/<subPath>`.
- *
- * @param {string} subPath - Sub-route path segment under `orchard/`.
- * @param {string} title - English i18n title key.
- * @returns {{ path: string; router: string; title: string; displayInNav: boolean; protected: boolean; role: string[] }} Declarative route item model.
- */
-function orchardRoute(
-  subPath: string,
-  title: string,
-): {
-  path: string;
-  router: string;
-  title: string;
-  displayInNav: boolean;
-  protected: boolean;
-  role: string[];
-} {
-  return {
-    path: `orchard/${subPath}`,
-    router: `/orchard/${subPath}`,
-    title,
-    displayInNav: false,
-    protected: true,
-    role: ['OrchardOwner'],
-  };
+function setRouteUrls<Tree extends RouterChildModel>(
+  tree: Tree,
+  parent: string,
+): asserts tree is RouteRegistry<Tree> {
+  for (const item of Object.values(tree)) {
+    const path = item.path ? parent + '/' + item.path : parent;
+    item.router = path || '/';
+    if (item.child) setRouteUrls(item.child, path);
+  }
 }
 
 /**
- * Single declarative registry source of truth for application routes, navigation items, and titles.
+ * Resolves the absolute route URLs once before the registry is exposed to callers.
+ * @param tree - Declarative registry with relative path segments.
+ * @returns {RouteRegistry<Tree>} The same registry with its absolute page URLs.
  */
-export const ROUTES_REGISTRY = {
-  home: {
-    path: 'home',
-    router: '/home',
-    title: 'Home',
-    displayInNav: true,
-    icon: 'pi pi-home',
-    protected: false,
-  },
-  orchards: {
-    path: 'member-orchards',
-    router: '/member-orchards',
-    title: 'Member orchards',
-    displayInNav: true,
-    icon: 'pi pi-map',
-    protected: true,
-    role: ['CooperativeRepresentative'],
-  },
-  orchardRegister: {
-    path: 'member-orchards/register',
-    router: '/member-orchards/register',
-    title: 'Register orchard',
-    displayInNav: false,
-    icon: 'pi pi-plus',
-    protected: true,
-    role: ['CooperativeRepresentative'],
-  },
-  orchardDetail: {
-    path: 'member-orchards/:id',
-    router: '/member-orchards/:id',
-    title: 'Orchard details',
-    displayInNav: false,
-    icon: 'pi pi-map-marker',
-    protected: true,
-    role: ['CooperativeRepresentative'],
-  },
-  orchardOwners: {
-    path: 'orchard-owners',
-    router: '/orchard-owners',
-    title: 'Orchard owner accounts',
-    displayInNav: true,
-    icon: 'pi pi-users',
-    protected: true,
-    role: ['CooperativeRepresentative'],
-  },
-  orchardOwnerCreate: {
-    path: 'orchard-owners/create',
-    router: '/orchard-owners/create',
-    title: 'Create orchard owner account',
-    displayInNav: false,
-    icon: 'pi pi-user-plus',
-    protected: true,
-    role: ['CooperativeRepresentative'],
-  },
-  orchardOwnerDetail: {
-    path: 'orchard-owners/:id',
-    router: '/orchard-owners/:id',
-    title: 'Orchard owner account',
-    displayInNav: false,
-    icon: 'pi pi-user',
-    protected: true,
-    role: ['CooperativeRepresentative'],
-  },
-  profile: {
-    path: 'profile',
-    router: '/profile',
-    title: 'My profile',
-    displayInNav: true,
-    icon: 'pi pi-id-card',
-    protected: true,
-    role: ['CooperativeRepresentative', 'OrchardOwner'],
-  },
-  fruitTypes: {
-    path: 'catalogs/fruit-types',
-    router: '/catalogs/fruit-types',
-    title: 'Fruit types',
-    displayInNav: true,
-    icon: 'pi pi-apple',
-    protected: true,
-    role: ['CooperativeRepresentative', 'OrchardOwner'],
-  },
-  varieties: {
-    path: 'catalogs/varieties',
-    router: '/catalogs/varieties',
-    title: 'Varieties',
-    displayInNav: true,
-    icon: 'pi pi-sparkles',
-    protected: true,
-    role: ['CooperativeRepresentative', 'OrchardOwner'],
-  },
-  units: {
-    path: 'catalogs/units',
-    router: '/catalogs/units',
-    title: 'Units',
-    displayInNav: true,
-    icon: 'pi pi-calculator',
-    protected: true,
-    role: ['CooperativeRepresentative', 'OrchardOwner'],
-  },
-  inputProducts: {
-    path: 'input-products',
-    router: '/input-products',
-    title: 'Input Product Catalog',
-    displayInNav: true,
-    icon: 'pi pi-box',
-    protected: true,
-    role: INPUT_PRODUCT_CATALOG_ROLES,
-  },
-  inputCampaigns: {
-    path: 'input-campaigns',
-    router: '/input-campaigns',
-    title: 'Input purchase rounds',
-    displayInNav: true,
-    icon: 'pi pi-shopping-bag',
-    protected: true,
-    role: ['CooperativeRepresentative', 'OrchardOwner'],
-  },
-  inputCampaignCreate: {
-    path: 'input-campaigns/create',
-    router: '/input-campaigns/create',
-    title: 'Create purchase round',
-    displayInNav: false,
-    protected: true,
-    role: ['CooperativeRepresentative'],
-  },
-  inputCampaignCoordination: {
-    path: 'input-campaigns/:id/coordination',
-    router: '/input-campaigns/:id/coordination',
-    title: 'Cooperative coordination',
-    protected: true,
-    displayInNav: false,
-    role: ['CooperativeRepresentative'],
-  },
-  inputCampaignPurchase: {
-    path: 'input-campaigns/:id/purchase',
-    router: '/input-campaigns/:id/purchase',
-    title: 'Confirm purchase',
-    protected: true,
-    displayInNav: false,
-    role: ['CooperativeRepresentative'],
-  },
-  inputCampaignAllocations: {
-    path: 'input-campaigns/:id/allocations',
-    router: '/input-campaigns/:id/allocations',
-    title: 'Manage allocations',
-    protected: true,
-    displayInNav: false,
-    role: ['CooperativeRepresentative'],
-  },
-  inputCampaignDetail: {
-    path: 'input-campaigns/:id',
-    router: '/input-campaigns/:id',
-    title: 'Purchase round details',
-    displayInNav: false,
-    protected: true,
-    role: ['CooperativeRepresentative', 'OrchardOwner'],
-  },
-  outputContracts: {
-    path: 'output-contracts',
-    router: '/output-contracts',
-    title: 'Output contracts',
-    displayInNav: true,
-    icon: 'pi pi-file-edit',
-    protected: true,
-    role: ['CooperativeRepresentative'],
-  },
-  outputContractCreate: {
-    path: 'output-contracts/create',
-    router: '/output-contracts/create',
-    title: 'Create output contract',
-    displayInNav: false,
-    icon: 'pi pi-plus',
-    protected: true,
-    role: ['CooperativeRepresentative'],
-  },
-  outputContractDetail: {
-    path: 'output-contracts/:id',
-    router: '/output-contracts/:id',
-    title: 'Output contract details',
-    displayInNav: false,
-    icon: 'pi pi-file',
-    protected: true,
-    role: ['CooperativeRepresentative'],
-  },
-  supplyBoard: {
-    path: 'supply-requests',
-    router: '/supply-requests',
-    title: 'Supply requests',
-    displayInNav: true,
-    icon: 'pi pi-megaphone',
-    protected: true,
-    role: ['OrchardOwner'],
-  },
-  myDeliveryLots: {
-    path: 'my-delivery-lots',
-    router: '/my-delivery-lots',
-    title: 'My delivery lots',
-    displayInNav: true,
-    icon: 'pi pi-truck',
-    protected: true,
-    role: ['OrchardOwner'],
-  },
-  mySupplyContributions: {
-    path: 'my-supply-contributions',
-    router: '/my-supply-contributions',
-    title: 'Supply progress',
-    displayInNav: true,
-    icon: 'pi pi-chart-bar',
-    protected: true,
-    role: ['OrchardOwner'],
-  },
-  login: {
-    path: 'auth/login',
-    router: '/auth/login',
-    title: 'Login',
-    displayInNav: false,
-    icon: 'pi pi-sign-in',
-    protected: false,
-    guestOnly: true,
-  },
-  forgotPassword: {
-    path: 'auth/forgot-password',
-    router: '/auth/forgot-password',
-    title: 'Forgot Password',
-    displayInNav: false,
-    icon: 'pi pi-key',
-    protected: false,
-    guestOnly: true,
-  },
-  resetPassword: {
-    path: 'auth/reset-password',
-    router: '/auth/reset-password',
-    title: 'Reset Password',
-    displayInNav: false,
-    icon: 'pi pi-refresh',
-    protected: false,
-    guestOnly: true,
-  },
-  resetAccess: {
-    path: 'auth/reset-access',
-    router: '/auth/reset-access',
-    title: 'Reset account access',
-    displayInNav: false,
-    protected: false,
-    guestOnly: false,
-  },
+function defineRouteTree<Tree extends RouterChildModel>(tree: Tree): RouteRegistry<Tree> {
+  setRouteUrls(tree, '');
+  return tree;
+}
+
+const protectedPage = { protected: true, displayInNav: false };
+const cooperativePage = { ...protectedPage, role: ['CooperativeRepresentative'] };
+const orchardOwnerPage = { ...protectedPage, role: ['OrchardOwner'] };
+const catalogPage = { ...protectedPage, role: ['CooperativeRepresentative', 'OrchardOwner'] };
+const bothRolesPage = { ...protectedPage, role: ['OrchardOwner', 'CooperativeRepresentative'] };
+
+const inputProductPage = {
+  path: 'input-products',
+  title: 'Input Product Catalog',
+  icon: 'pi pi-box',
+  ...catalogPage,
+  displayInNav: true,
+};
+
+/** Route metadata organized by URL segment. Branches without a page only declare their path. */
+export const ROUTES_REGISTRY = defineRouteTree({
   forbidden: {
     path: '403',
-    router: '/403',
     title: '403 - Forbidden',
     displayInNav: false,
     protected: false,
   },
+
   notFound: {
     path: '404',
-    router: '/404',
     title: '404 - Not Found',
     displayInNav: false,
     protected: false,
   },
-  orchardMap: orchardRoute('map', 'Orchard Map Workspace'),
-  orchardInventoryItems: orchardRoute('inventory-items', 'Orchard Inventory'),
-  orchardLaborCosts: orchardRoute('labor-costs', 'Labor Costs'),
-  orchardOperationalExpenses: orchardRoute('operational-expenses', 'Operational Expenses'),
-  orchardCostSummary: orchardRoute('cost-summary', 'Operational Cost Summary'),
-  orchardMaterialConsumption: orchardRoute('material-consumption', 'Material Consumption'),
-  orchardHarvestGrades: orchardRoute('harvest-grades', 'Harvest Grades'),
-  orchardHarvests: orchardRoute('harvests', 'Harvests'),
-  orchardSeasonResults: orchardRoute('season-results', 'Season Results'),
-  orchardVarietyLifecycles: orchardRoute('variety-lifecycles', 'Variety Lifecycles'),
-  cooperativeVarietyLifecycles: cooperativeProtocolRoute(
-    'variety-lifecycles',
-    'VietGAP protocols',
-    true,
-  ),
-  cooperativeProtocolExceptions: {
-    ...cooperativeProtocolRoute('variety-lifecycles/exceptions', 'Protocol exceptions', true),
-    icon: 'pi pi-exclamation-circle',
-  },
-  cooperativeProtocolCompliance: {
-    ...cooperativeProtocolRoute('reports/protocol-compliance', 'VietGAP compliance report', true),
-    icon: 'pi pi-verified',
-  },
-  orchardProtocolCompliance: cooperativeProtocolRoute(
-    'reports/protocol-compliance/orchards/:orchardId',
-    'Orchard VietGAP report',
-  ),
-  cooperativeVarietyLifecycleDetail: cooperativeProtocolRoute(
-    'variety-lifecycles/:id',
-    'Variety Lifecycle Details',
-  ),
-  orchardVarietyLifecycleCreate: cooperativeProtocolRoute(
-    'variety-lifecycles/create',
-    'Create Variety Lifecycle',
-  ),
-  orchardVarietyLifecycleDetail: orchardRoute(
-    'variety-lifecycles/:id',
-    'Variety Lifecycle Details',
-  ),
-  orchardCropSeasons: orchardRoute('crop-seasons', 'Crop Seasons'),
-  orchardCropSeasonCreate: orchardRoute('crop-seasons/create', 'Create Crop Season'),
-  orchardCropSeasonDetail: orchardRoute('crop-seasons/:id', 'Crop Season Details'),
-  cropSeasonPhiEvidence: {
-    ...orchardRoute('crop-seasons/:id/phi-evidence', 'PHI evidence'),
-    role: ['OrchardOwner', 'CooperativeRepresentative'],
-  },
-  orchardCareTasks: orchardRoute('care-tasks', 'Care Tasks'),
-  orchardCareTaskCreate: orchardRoute('care-tasks/create', 'Create Care Task'),
-  orchardCareTaskDetail: orchardRoute('care-tasks/:id', 'Care Task Details'),
-  orchardPlants: orchardRoute('plants', 'Orchard Plants'),
-  orchardPlantRegister: orchardRoute('plants/register', 'Register Plants'),
-  orchardPlantPositionHistory: orchardRoute(
-    'plants/positions/:positionId',
-    'Plant Position History',
-  ),
-  orchardPlantDetail: orchardRoute('plants/:id', 'Plant Details'),
-  orchardInspections: orchardRoute('inspections', 'Field Inspections'),
-  orchardInspectionCreate: orchardRoute('inspections/create', 'Record Inspection'),
-  orchardInspectionDetail: orchardRoute('inspections/:id', 'Inspection Details'),
-  orchardFindings: orchardRoute('findings', 'Abnormal Findings'),
-  orchardFindingCreate: orchardRoute('findings/create', 'Report Finding'),
-  orchardFindingDetail: orchardRoute('findings/:id', 'Finding Details'),
-  monitoringOwner: {
-    path: 'monitoring/owner',
-    router: '/monitoring/owner',
-    title: 'Owner Operational Monitoring',
-    displayInNav: false,
-    icon: 'pi pi-chart-line',
-    protected: true,
-    role: ['OrchardOwner'],
-  },
-  monitoringCooperative: {
-    path: 'monitoring/cooperative',
-    router: '/monitoring/cooperative',
-    title: 'Cooperative Coordination Monitoring',
+
+  overview: {
+    path: 'overview',
+    title: 'Overview',
     displayInNav: true,
     icon: 'pi pi-chart-bar',
     protected: true,
-    role: ['CooperativeRepresentative'],
   },
-  monitoringCompare: {
-    path: 'monitoring/compare',
-    router: '/monitoring/compare',
-    title: 'Season Compare',
-    displayInNav: false,
-    icon: 'pi pi-sliders-h',
-    protected: true,
-    role: ['OrchardOwner'],
+
+  careTasks: {
+    path: 'care-tasks',
+    title: 'Care Tasks',
+    ...orchardOwnerPage,
+    child: {
+      detail: {
+        path: ':id',
+        title: 'Care Task Details',
+        ...orchardOwnerPage,
+      },
+    },
   },
-  monitoringProductionSummary: {
-    path: 'monitoring/production-summary',
-    router: '/monitoring/production-summary',
-    title: 'Production Summary',
-    displayInNav: false,
-    icon: 'pi pi-file',
-    protected: true,
-    role: ['OrchardOwner', 'CooperativeRepresentative'],
+
+  cropSeasons: {
+    path: 'crop-seasons',
+    title: 'Crop Seasons',
+    ...orchardOwnerPage,
+    child: {
+      detail: {
+        path: ':id',
+        title: 'Crop Season Details',
+        ...orchardOwnerPage,
+        child: {
+          phiEvidence: {
+            path: 'phi-evidence',
+            title: 'PHI evidence',
+            ...bothRolesPage,
+          },
+        },
+      },
+    },
   },
+
+  profile: {
+    path: 'profile',
+    title: 'My profile',
+    icon: 'pi pi-id-card',
+    ...catalogPage,
+    displayInNav: true,
+  },
+
+  orchardManagement: {
+    path: 'orchard-management',
+    child: {
+      orchardMap: {
+        path: 'orchard-map',
+        title: 'Orchard Map Workspace',
+        ...orchardOwnerPage,
+      },
+      plants: {
+        path: 'plants',
+        title: 'Orchard Plants',
+        ...orchardOwnerPage,
+        child: {
+          register: {
+            path: 'register',
+            title: 'Register Plants',
+            ...orchardOwnerPage,
+          },
+          positions: {
+            path: 'positions',
+            child: {
+              history: {
+                path: ':positionId',
+                title: 'Plant Position History',
+                ...orchardOwnerPage,
+              },
+            },
+          },
+          detail: {
+            path: ':id',
+            title: 'Plant Details',
+            ...orchardOwnerPage,
+          },
+        },
+      },
+      inspections: {
+        path: 'inspections',
+        title: 'Field Inspections',
+        ...orchardOwnerPage,
+        child: {
+          detail: {
+            path: ':id',
+            title: 'Inspection Details',
+            ...orchardOwnerPage,
+          },
+        },
+      },
+      findings: {
+        path: 'findings',
+        title: 'Abnormal Findings',
+        ...orchardOwnerPage,
+        child: {
+          detail: {
+            path: ':id',
+            title: 'Finding Details',
+            ...orchardOwnerPage,
+          },
+        },
+      },
+    },
+  },
+
+  memberManagement: {
+    path: 'member-management',
+    child: {
+      orchards: {
+        path: 'member-orchards',
+        title: 'Member orchards',
+        icon: 'pi pi-map',
+        ...cooperativePage,
+        displayInNav: true,
+        child: {
+          detail: {
+            path: ':id',
+            title: 'Orchard details',
+            icon: 'pi pi-map-marker',
+            ...cooperativePage,
+          },
+        },
+      },
+
+      orchardOwners: {
+        path: 'orchard-owners',
+        title: 'Orchard owner accounts',
+        icon: 'pi pi-users',
+        ...cooperativePage,
+        displayInNav: true,
+        child: {
+          detail: {
+            path: ':id',
+            title: 'Orchard owner account',
+            icon: 'pi pi-user',
+            ...cooperativePage,
+          },
+        },
+      },
+    },
+  },
+  supplies: {
+    path: 'supplies',
+    child: {
+      inventoryItems: {
+        path: 'inventory-items',
+        title: 'Orchard Inventory',
+        ...orchardOwnerPage,
+      },
+
+      inputCampaigns: {
+        path: 'input-campaigns',
+        title: 'Input purchase rounds',
+        icon: 'pi pi-shopping-bag',
+        ...catalogPage,
+        displayInNav: true,
+        child: {
+          detail: {
+            path: ':id',
+            title: 'Purchase round details',
+            ...catalogPage,
+            child: {
+              coordination: {
+                path: 'coordination',
+                title: 'Cooperative coordination',
+                ...cooperativePage,
+              },
+              purchase: {
+                path: 'purchase',
+                title: 'Confirm purchase',
+                ...cooperativePage,
+              },
+              allocations: {
+                path: 'allocations',
+                title: 'Manage allocations',
+                ...cooperativePage,
+              },
+            },
+          },
+        },
+      },
+
+      materialConsumption: {
+        path: 'material-consumption',
+        title: 'Material Consumption',
+        ...orchardOwnerPage,
+      },
+
+      inputProducts: { ...inputProductPage },
+
+      outputContracts: {
+        path: 'output-contracts',
+        title: 'Output contracts',
+        icon: 'pi pi-file-edit',
+        ...cooperativePage,
+        displayInNav: true,
+        child: {
+          detail: {
+            path: ':id',
+            title: 'Output contract details',
+            icon: 'pi pi-file',
+            ...cooperativePage,
+          },
+        },
+      },
+    },
+  },
+  harvestSupply: {
+    path: 'harvest-supply',
+    child: {
+      harvests: {
+        path: 'harvests',
+        title: 'Harvests',
+        ...orchardOwnerPage,
+      },
+
+      harvestGrades: {
+        path: 'harvest-grades',
+        title: 'Harvest Grades',
+        ...orchardOwnerPage,
+      },
+
+      supplyBoard: {
+        path: 'supply-requests',
+        title: 'Supply requests',
+        icon: 'pi pi-megaphone',
+        ...orchardOwnerPage,
+        displayInNav: true,
+      },
+
+      myDeliveryLots: {
+        path: 'my-delivery-lots',
+        title: 'My delivery lots',
+        icon: 'pi pi-truck',
+        ...orchardOwnerPage,
+        displayInNav: true,
+      },
+
+      mySupplyContributions: {
+        path: 'my-supply-contributions',
+        title: 'Supply progress',
+        icon: 'pi pi-chart-bar',
+        ...orchardOwnerPage,
+        displayInNav: true,
+      },
+    },
+  },
+  costManagement: {
+    path: 'cost-management',
+    child: {
+      laborCosts: {
+        path: 'labor-costs',
+        title: 'Labor Costs',
+        ...orchardOwnerPage,
+      },
+
+      operationalExpenses: {
+        path: 'operational-expenses',
+        title: 'Operational Expenses',
+        ...orchardOwnerPage,
+      },
+
+      costSummary: {
+        path: 'cost-summary',
+        title: 'Operational Cost Summary',
+        ...orchardOwnerPage,
+      },
+    },
+  },
+  monitoring: {
+    path: 'monitoring',
+    child: {
+      owner: {
+        path: 'owner',
+        title: 'Owner Operational Monitoring',
+        icon: 'pi pi-chart-line',
+        ...orchardOwnerPage,
+      },
+      cooperative: {
+        path: 'cooperative',
+        title: 'Cooperative Coordination Monitoring',
+        icon: 'pi pi-chart-bar',
+        ...cooperativePage,
+      },
+      compare: {
+        path: 'compare',
+        title: 'Season Compare',
+        icon: 'pi pi-sliders-h',
+        ...orchardOwnerPage,
+      },
+      productionSummary: {
+        path: 'production-summary',
+        title: 'Production Summary',
+        icon: 'pi pi-file',
+        ...bothRolesPage,
+      },
+      seasonResults: {
+        path: 'season-results',
+        title: 'Season Results',
+        ...orchardOwnerPage,
+      },
+    },
+  },
+
+  catalogs: {
+    path: 'catalogs',
+    child: {
+      crops: {
+        path: 'crops',
+        title: 'Crop catalog',
+        icon: 'pi pi-apple',
+        ...catalogPage,
+        displayInNav: true,
+        child: {
+          fruitType: {
+            path: ':fruitTypeId',
+            child: {
+              varieties: {
+                path: 'varieties',
+                title: 'Varieties',
+                ...catalogPage,
+              },
+            },
+          },
+        },
+      },
+      units: {
+        path: 'units',
+        title: 'Units',
+        icon: 'pi pi-calculator',
+        ...catalogPage,
+        displayInNav: true,
+      },
+      varietyLifecycles: {
+        path: 'variety-lifecycles',
+        title: 'Variety Lifecycles',
+        ...orchardOwnerPage,
+        child: {
+          detail: {
+            path: ':id',
+            title: 'Variety Lifecycle Details',
+            ...orchardOwnerPage,
+          },
+        },
+      },
+
+      inputProducts: { ...inputProductPage },
+    },
+  },
+
+  vietgapGovernance: {
+    path: 'vietgap-governance',
+    child: {
+      varietyLifecycles: {
+        path: 'variety-lifecycles',
+        title: 'VietGAP protocols',
+        ...cooperativePage,
+        displayInNav: true,
+        icon: 'pi pi-sitemap',
+        child: {
+          detail: {
+            path: ':id',
+            title: 'Variety Lifecycle Details',
+            ...cooperativePage,
+            icon: 'pi pi-sitemap',
+          },
+        },
+      },
+
+      exceptions: {
+        path: 'exceptions',
+        title: 'Protocol exceptions',
+        ...cooperativePage,
+        displayInNav: true,
+        icon: 'pi pi-exclamation-circle',
+      },
+
+      protocolCompliance: {
+        path: 'protocol-compliance',
+        title: 'VietGAP compliance report',
+        ...cooperativePage,
+        displayInNav: true,
+        icon: 'pi pi-verified',
+        child: {
+          orchards: {
+            path: 'orchards',
+            child: {
+              detail: {
+                path: ':orchardId',
+                title: 'Orchard VietGAP report',
+                ...cooperativePage,
+                icon: 'pi pi-sitemap',
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+  auth: {
+    path: 'auth',
+    child: {
+      login: {
+        path: 'login',
+        title: 'Login',
+        displayInNav: false,
+        icon: 'pi pi-sign-in',
+        protected: false,
+        guestOnly: true,
+      },
+      forgotPassword: {
+        path: 'forgot-password',
+        title: 'Forgot Password',
+        displayInNav: false,
+        icon: 'pi pi-key',
+        protected: false,
+        guestOnly: true,
+      },
+      resetPassword: {
+        path: 'reset-password',
+        title: 'Reset Password',
+        displayInNav: false,
+        icon: 'pi pi-refresh',
+        protected: false,
+        guestOnly: true,
+      },
+      resetAccess: {
+        path: 'reset-access',
+        title: 'Reset account access',
+        displayInNav: false,
+        protected: false,
+        guestOnly: false,
+      },
+    },
+  },
+
   notifications: {
     path: 'notifications',
-    router: '/notifications',
     title: 'Notifications',
-    displayInNav: true,
     icon: 'pi pi-bell',
-    protected: true,
-    role: ['OrchardOwner', 'CooperativeRepresentative'],
+    ...bothRolesPage,
+    displayInNav: true,
   },
+
   workerPortal: {
     path: 'worker-portal',
-    router: '/worker-portal',
     title: 'Worker Portal',
     displayInNav: false,
     protected: false,
   },
+});
+
+const authPages = ROUTES_REGISTRY.auth.child;
+const catalogPages = ROUTES_REGISTRY.catalogs.child;
+const suppliesPages = ROUTES_REGISTRY.supplies.child;
+const inputCampaignPages = suppliesPages.inputCampaigns.child;
+const memberPages = ROUTES_REGISTRY.memberManagement.child;
+const harvestPages = ROUTES_REGISTRY.harvestSupply.child;
+const costPages = ROUTES_REGISTRY.costManagement.child;
+const orchardManagementPages = ROUTES_REGISTRY.orchardManagement.child;
+const governancePages = ROUTES_REGISTRY.vietgapGovernance.child;
+const monitoringPages = ROUTES_REGISTRY.monitoring.child;
+
+/** Named destinations for navigation. Each value is a reference to its registry node. */
+export const ROUTE_LINKS = {
+  overview: ROUTES_REGISTRY.overview,
+  orchards: memberPages.orchards,
+  orchardDetail: memberPages.orchards.child.detail,
+  orchardOwners: memberPages.orchardOwners,
+  orchardOwnerDetail: memberPages.orchardOwners.child.detail,
+  profile: ROUTES_REGISTRY.profile,
+  crops: catalogPages.crops,
+  units: catalogPages.units,
+  inputProducts: catalogPages.inputProducts,
+  ownerInputProducts: suppliesPages.inputProducts,
+  inputCampaigns: suppliesPages.inputCampaigns,
+  inputCampaignCoordination: inputCampaignPages.detail.child.coordination,
+  inputCampaignPurchase: inputCampaignPages.detail.child.purchase,
+  inputCampaignAllocations: inputCampaignPages.detail.child.allocations,
+  inputCampaignDetail: inputCampaignPages.detail,
+  outputContracts: suppliesPages.outputContracts,
+  outputContractDetail: suppliesPages.outputContracts.child.detail,
+  supplyBoard: harvestPages.supplyBoard,
+  myDeliveryLots: harvestPages.myDeliveryLots,
+  mySupplyContributions: harvestPages.mySupplyContributions,
+  login: authPages.login,
+  forgotPassword: authPages.forgotPassword,
+  resetPassword: authPages.resetPassword,
+  resetAccess: authPages.resetAccess,
+  forbidden: ROUTES_REGISTRY.forbidden,
+  notFound: ROUTES_REGISTRY.notFound,
+  orchardMap: orchardManagementPages.orchardMap,
+  orchardInventoryItems: suppliesPages.inventoryItems,
+  orchardLaborCosts: costPages.laborCosts,
+  orchardOperationalExpenses: costPages.operationalExpenses,
+  orchardCostSummary: costPages.costSummary,
+  orchardMaterialConsumption: suppliesPages.materialConsumption,
+  orchardHarvestGrades: harvestPages.harvestGrades,
+  orchardHarvests: harvestPages.harvests,
+  orchardSeasonResults: monitoringPages.seasonResults,
+  orchardVarietyLifecycles: catalogPages.varietyLifecycles,
+  cooperativeVarietyLifecycles: governancePages.varietyLifecycles,
+  cooperativeProtocolExceptions: governancePages.exceptions,
+  cooperativeProtocolCompliance: governancePages.protocolCompliance,
+  orchardProtocolCompliance: governancePages.protocolCompliance.child.orchards.child.detail,
+  cooperativeVarietyLifecycleDetail: governancePages.varietyLifecycles.child.detail,
+  orchardVarietyLifecycleDetail: catalogPages.varietyLifecycles.child.detail,
+  orchardCropSeasons: ROUTES_REGISTRY.cropSeasons,
+  orchardCropSeasonDetail: ROUTES_REGISTRY.cropSeasons.child.detail,
+  cropSeasonPhiEvidence: ROUTES_REGISTRY.cropSeasons.child.detail.child.phiEvidence,
+  orchardCareTasks: ROUTES_REGISTRY.careTasks,
+  orchardCareTaskDetail: ROUTES_REGISTRY.careTasks.child.detail,
+  orchardPlants: orchardManagementPages.plants,
+  orchardPlantRegister: orchardManagementPages.plants.child.register,
+  orchardPlantPositionHistory: orchardManagementPages.plants.child.positions.child.history,
+  orchardPlantDetail: orchardManagementPages.plants.child.detail,
+  orchardInspections: orchardManagementPages.inspections,
+  orchardInspectionDetail: orchardManagementPages.inspections.child.detail,
+  orchardFindings: orchardManagementPages.findings,
+  orchardFindingDetail: orchardManagementPages.findings.child.detail,
+  monitoringOwner: monitoringPages.owner,
+  monitoringCooperative: monitoringPages.cooperative,
+  monitoringCompare: monitoringPages.compare,
+  monitoringProductionSummary: monitoringPages.productionSummary,
+  notifications: ROUTES_REGISTRY.notifications,
+  workerPortal: ROUTES_REGISTRY.workerPortal,
+  cropVarieties: catalogPages.crops.child.fruitType.child.varieties,
 } satisfies RouterChildModel;

@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfCoordinationDocumentDto } from '../../models/paginated-list-of-coordination-document-dto';
+import { PaginatedListOfCoordinationDocumentResponse } from '../../models/paginated-list-of-coordination-document-response';
 
 export interface CoordinationDocumentsGetPaged$Params {
   targetType: string;
@@ -16,7 +16,7 @@ export interface CoordinationDocumentsGetPaged$Params {
   pageSize?: number;
 }
 
-export function coordinationDocumentsGetPaged(http: HttpClient, rootUrl: string, params: CoordinationDocumentsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfCoordinationDocumentDto>> {
+export function coordinationDocumentsGetPaged(http: HttpClient, rootUrl: string, params: CoordinationDocumentsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfCoordinationDocumentResponse>> {
   const rb = new RequestBuilder(rootUrl, coordinationDocumentsGetPaged.PATH, 'get');
   if (params) {
     rb.path('targetType', params.targetType, {});
@@ -30,7 +30,7 @@ export function coordinationDocumentsGetPaged(http: HttpClient, rootUrl: string,
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfCoordinationDocumentDto>;
+      return r as StrictHttpResponse<PaginatedListOfCoordinationDocumentResponse>;
     })
   );
 }

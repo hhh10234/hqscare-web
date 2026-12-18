@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { InputProductDto } from '../../models/input-product-dto';
+import { InputProductResponse } from '../../models/input-product-response';
 
 export interface InputProductsGetById$Params {
   id: string;
 }
 
-export function inputProductsGetById(http: HttpClient, rootUrl: string, params: InputProductsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<InputProductDto>> {
+export function inputProductsGetById(http: HttpClient, rootUrl: string, params: InputProductsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<InputProductResponse>> {
   const rb = new RequestBuilder(rootUrl, inputProductsGetById.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function inputProductsGetById(http: HttpClient, rootUrl: string, params: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<InputProductDto>;
+      return r as StrictHttpResponse<InputProductResponse>;
     })
   );
 }

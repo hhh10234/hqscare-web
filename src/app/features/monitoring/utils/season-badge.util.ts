@@ -1,4 +1,4 @@
-import type { SeasonBadgeRegistry } from '../models/season-compare.model';
+import type { SeasonBadgeRegistry } from '@core/monitoring/models/season-compare.model';
 
 /**
  * Creates or updates an immutable SeasonBadgeRegistry by registering unique cropSeasonIds.

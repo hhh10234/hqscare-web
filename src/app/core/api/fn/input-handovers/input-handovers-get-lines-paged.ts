@@ -7,37 +7,20 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { HandoverStatus } from '../../models/handover-status';
-import { InputCampaignMode } from '../../models/input-campaign-mode';
-import { InputCampaignStatus } from '../../models/input-campaign-status';
-import { PaginatedListOfInputHandoverLineDto } from '../../models/paginated-list-of-input-handover-line-dto';
+import { PaginatedListOfInputHandoverLineResponse } from '../../models/paginated-list-of-input-handover-line-response';
 
 export interface InputHandoversGetLinesPaged$Params {
   id: string;
-  PageNumber?: number;
-  PageSize?: number;
-  SearchTerm?: string;
-  Status?: InputCampaignStatus;
-  Mode?: InputCampaignMode;
-  CampaignItemId?: string;
-  TargetOrchardId?: string;
-  CampaignId?: string;
-  HandoverStatus?: HandoverStatus;
+  pageNumber?: number;
+  pageSize?: number;
 }
 
-export function inputHandoversGetLinesPaged(http: HttpClient, rootUrl: string, params: InputHandoversGetLinesPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInputHandoverLineDto>> {
+export function inputHandoversGetLinesPaged(http: HttpClient, rootUrl: string, params: InputHandoversGetLinesPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfInputHandoverLineResponse>> {
   const rb = new RequestBuilder(rootUrl, inputHandoversGetLinesPaged.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
-    rb.query('PageNumber', params.PageNumber, {});
-    rb.query('PageSize', params.PageSize, {});
-    rb.query('SearchTerm', params.SearchTerm, {});
-    rb.query('Status', params.Status, {});
-    rb.query('Mode', params.Mode, {});
-    rb.query('CampaignItemId', params.CampaignItemId, {});
-    rb.query('TargetOrchardId', params.TargetOrchardId, {});
-    rb.query('CampaignId', params.CampaignId, {});
-    rb.query('HandoverStatus', params.HandoverStatus, {});
+    rb.query('pageNumber', params.pageNumber, {});
+    rb.query('pageSize', params.pageSize, {});
   }
 
   return http.request(
@@ -45,7 +28,7 @@ export function inputHandoversGetLinesPaged(http: HttpClient, rootUrl: string, p
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfInputHandoverLineDto>;
+      return r as StrictHttpResponse<PaginatedListOfInputHandoverLineResponse>;
     })
   );
 }

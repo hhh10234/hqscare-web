@@ -15,7 +15,7 @@ import {
 } from '@core/http/utils/http-error.util';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { LanguageService } from '@core/i18n/language.service';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { MessageService } from 'primeng/api';
@@ -160,7 +160,7 @@ describe('Login', () => {
     expect(authServiceMock.login).not.toHaveBeenCalled();
   });
 
-  it('should call authService.login and navigate to /home when login succeeds without returnUrl', async () => {
+  it('should call authService.login and navigate to /overview when login succeeds without returnUrl', async () => {
     const fixture = await createAndInitComponent();
     const component = fixture.componentInstance;
     const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
@@ -176,14 +176,14 @@ describe('Login', () => {
       identifier: 'validuser',
       password: 'password123',
     });
-    expect(navigateSpy).toHaveBeenCalledWith('/home');
+    expect(navigateSpy).toHaveBeenCalledWith('/overview');
     expect(component['isSubmitting']()).toBe(false);
     expect(component['errorMessage']()).toBeNull();
   });
 
   it('should send a user with a temporary password to the profile page instead of returnUrl', async () => {
     const route = TestBed.inject(ActivatedRoute);
-    route.snapshot.queryParams = { returnUrl: '/member-orchards' };
+    route.snapshot.queryParams = { returnUrl: '/member-management/member-orchards' };
     const fixture = await createAndInitComponent();
     const component = fixture.componentInstance;
     const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
@@ -198,25 +198,31 @@ describe('Login', () => {
     expect(component['isSubmitting']()).toBe(false);
   });
 
-  it('should redirect to safe returnUrl including query parameters upon successful login', async () => {
-    const route = TestBed.inject(ActivatedRoute);
-    route.snapshot.queryParams = { returnUrl: '/account/profile?tab=security' };
+  it.each([
+    '/crop-seasons/11111111-1111-4111-8111-111111111111/phi-evidence?type=one&type=two#history',
+    '/orchard/crop-seasons/11111111-1111-4111-8111-111111111111/phi-evidence?type=one&type=two#history',
+  ])(
+    'should forward a safe returnUrl with repeated query values and fragment after login (%s)',
+    async (returnUrl) => {
+      const route = TestBed.inject(ActivatedRoute);
+      route.snapshot.queryParams = { returnUrl };
 
-    const fixture = await createAndInitComponent();
-    const component = fixture.componentInstance;
-    const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+      const fixture = await createAndInitComponent();
+      const component = fixture.componentInstance;
+      const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
-    authServiceMock.login.mockResolvedValue({ mustChangePassword: false });
+      authServiceMock.login.mockResolvedValue({ mustChangePassword: false });
 
-    component['loginForm'].controls.identifier.setValue('validuser');
-    component['loginForm'].controls.password.setValue('password123');
+      component['loginForm'].controls.identifier.setValue('validuser');
+      component['loginForm'].controls.password.setValue('password123');
 
-    await component['onSubmit']();
+      await component['onSubmit']();
 
-    expect(navigateSpy).toHaveBeenCalledWith('/account/profile?tab=security');
-  });
+      expect(navigateSpy).toHaveBeenCalledWith(returnUrl);
+    },
+  );
 
-  it('should sanitize returnUrl to /home when returnUrl is external or invalid', async () => {
+  it('should sanitize returnUrl to /overview when returnUrl is external or invalid', async () => {
     const route = TestBed.inject(ActivatedRoute);
     route.snapshot.queryParams = { returnUrl: '//evil.com' };
 
@@ -231,7 +237,7 @@ describe('Login', () => {
 
     await component['onSubmit']();
 
-    expect(navigateSpy).toHaveBeenCalledWith('/home');
+    expect(navigateSpy).toHaveBeenCalledWith('/overview');
   });
 
   it('should display error message on ProblemDetails User.InvalidCredentials', async () => {
@@ -796,7 +802,7 @@ describe('Login', () => {
       if (forgotLink instanceof HTMLAnchorElement) {
         expect(
           forgotLink.getAttribute('href') ?? forgotLink.getAttribute('ng-reflect-router-link'),
-        ).toBe(ROUTES_REGISTRY.forgotPassword.router);
+        ).toBe(ROUTE_LINKS.forgotPassword.router);
       }
     });
 
@@ -807,7 +813,7 @@ describe('Login', () => {
      */
     const getValidTicket = (): SuccessNoticeTicket => ({
       ticketId: 'test-ticket-1',
-      targetRoute: ROUTES_REGISTRY.login.router,
+      targetRoute: ROUTE_LINKS.login.router,
       createdAt: Date.now(),
       originEpoch: 1,
       summaryKey: 'Password Reset Successful',
@@ -817,7 +823,7 @@ describe('Login', () => {
 
     it('should consume ticket and display success toast once language dictionary settles on canonical login route', async () => {
       passwordRecoveryServiceMock.consumeSuccessNotice.mockReturnValueOnce(getValidTicket());
-      await router.navigateByUrl(ROUTES_REGISTRY.login.router);
+      await router.navigateByUrl(ROUTE_LINKS.login.router);
 
       const addSpy = vi.spyOn(messageService, 'add');
       await createAndInitComponent();
@@ -833,7 +839,7 @@ describe('Login', () => {
 
     it('should invalidate ticket and not display toast if session transitions from anonymous to checking', async () => {
       passwordRecoveryServiceMock.consumeSuccessNotice.mockReturnValueOnce(getValidTicket());
-      await router.navigateByUrl(ROUTES_REGISTRY.login.router);
+      await router.navigateByUrl(ROUTE_LINKS.login.router);
 
       TestBed.inject(LanguageService).init();
       const fixture = TestBed.createComponent(Login);
@@ -860,7 +866,7 @@ describe('Login', () => {
         createdAt: Date.now() - 6000,
       };
       passwordRecoveryServiceMock.consumeSuccessNotice.mockReturnValueOnce(expiredTicket);
-      await router.navigateByUrl(ROUTES_REGISTRY.login.router);
+      await router.navigateByUrl(ROUTE_LINKS.login.router);
 
       const addSpy = vi.spyOn(messageService, 'add');
       await createAndInitComponent();
@@ -871,7 +877,7 @@ describe('Login', () => {
     it('should not display toast if currentEpoch does not match ticket originEpoch', async () => {
       authServiceMock.currentEpoch = 2;
       passwordRecoveryServiceMock.consumeSuccessNotice.mockReturnValueOnce(getValidTicket());
-      await router.navigateByUrl(ROUTES_REGISTRY.login.router);
+      await router.navigateByUrl(ROUTE_LINKS.login.router);
 
       const addSpy = vi.spyOn(messageService, 'add');
       await createAndInitComponent();

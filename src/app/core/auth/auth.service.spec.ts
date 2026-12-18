@@ -9,7 +9,7 @@ import { Router } from '@angular/router';
 import { Api } from '@api/api';
 import { authLogout } from '@api/fn/auth/auth-logout';
 import { authRefreshToken } from '@api/fn/auth/auth-refresh-token';
-import { AuthResponseDto } from '@api/models/auth-response-dto';
+import { AuthResponse as AuthResponseDto } from '@api/models/auth-response';
 import { AuthService } from './auth.service';
 import {
   IS_LOGOUT_REQUEST,

@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfPhiEvidenceItemDto } from '../../models/paginated-list-of-phi-evidence-item-dto';
+import { PaginatedListOfPhiEvidenceItemResponse } from '../../models/paginated-list-of-phi-evidence-item-response';
 
 export interface PhiEvidenceGetList$Params {
   cropSeasonId: string;
@@ -15,7 +15,7 @@ export interface PhiEvidenceGetList$Params {
   pageSize?: number;
 }
 
-export function phiEvidenceGetList(http: HttpClient, rootUrl: string, params: PhiEvidenceGetList$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfPhiEvidenceItemDto>> {
+export function phiEvidenceGetList(http: HttpClient, rootUrl: string, params: PhiEvidenceGetList$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfPhiEvidenceItemResponse>> {
   const rb = new RequestBuilder(rootUrl, phiEvidenceGetList.PATH, 'get');
   if (params) {
     rb.path('cropSeasonId', params.cropSeasonId, {});
@@ -28,7 +28,7 @@ export function phiEvidenceGetList(http: HttpClient, rootUrl: string, params: Ph
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfPhiEvidenceItemDto>;
+      return r as StrictHttpResponse<PaginatedListOfPhiEvidenceItemResponse>;
     })
   );
 }

@@ -3,6 +3,7 @@ const FADE_MS = 240;
 const VISIBLE_ATTRIBUTE = 'data-app-scrollbar-visible';
 const SIDEBAR_OVERFLOW_EVENT = 'app-sidebar-overflow';
 const NATIVE_OVERFLOW = /^(auto|scroll|overlay)$/;
+const TABLE_SCROLLPORT_SELECTOR = 'app-table .app-table-viewport';
 
 interface ScrollbarState {
   timer?: number;
@@ -165,6 +166,7 @@ export function connectNativeScrollbarFade(documentRef: Document): () => void {
   const reducedMotion = windowRef.matchMedia('(prefers-reduced-motion: reduce)');
   const listeners = new AbortController();
   const states = new Map<Element, ScrollbarState>();
+  const tableGutterClamps = new WeakMap<Element, { left: number; top: number }>();
   let hovered: Element | null = null;
   let pressed: Element | null = null;
 
@@ -180,14 +182,45 @@ export function connectNativeScrollbarFade(documentRef: Document): () => void {
   }
 
   /**
-   * Returns one scrollbar to its transparent paint before clearing its state.
+   * Hides the scrollbar and captures any offset clamped by removing a table gutter.
    * @param element - Scrollport whose idle phase is complete.
    * @param state - State associated with this scrollport.
    */
   function hide(element: Element, state: ScrollbarState): void {
+    const table =
+      element instanceof HTMLElement &&
+      element.isConnected &&
+      element.matches(TABLE_SCROLLPORT_SELECTOR) &&
+      !forcedColors.matches
+        ? element
+        : null;
+    const beforeLeft = table?.scrollLeft;
+    const beforeTop = table?.scrollTop;
+
     states.delete(element);
     element.removeAttribute(VISIBLE_ATTRIBUTE);
     clearPending(state);
+
+    if (table) {
+      const { scrollLeft, scrollTop } = table;
+      if (scrollLeft !== beforeLeft || scrollTop !== beforeTop) {
+        tableGutterClamps.set(table, { left: scrollLeft, top: scrollTop });
+      }
+    }
+  }
+
+  /**
+   * Consumes a pending table clamp without suppressing a scroll to a different position.
+   * @param element - Scrollport delivering the scroll event.
+   * @returns {boolean} Whether this event matches the position clamped during hide.
+   */
+  function consumeTableGutterClamp(element: HTMLElement): boolean {
+    const clamp = tableGutterClamps.get(element);
+    if (!clamp) {
+      return false;
+    }
+    tableGutterClamps.delete(element);
+    return element.scrollLeft === clamp.left && element.scrollTop === clamp.top;
   }
 
   /**
@@ -199,6 +232,7 @@ export function connectNativeScrollbarFade(documentRef: Document): () => void {
       return;
     }
 
+    tableGutterClamps.delete(element);
     let state = states.get(element);
     if (state) {
       clearPending(state);
@@ -319,7 +353,8 @@ export function connectNativeScrollbarFade(documentRef: Document): () => void {
         show(viewport);
       } else if (
         event.target instanceof Element &&
-        (!(event.target instanceof HTMLElement) || shouldShowSidebarScrollbar(event.target))
+        (!(event.target instanceof HTMLElement) ||
+          (!consumeTableGutterClamp(event.target) && shouldShowSidebarScrollbar(event.target)))
       ) {
         show(event.target);
       }

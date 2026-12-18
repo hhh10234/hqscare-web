@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfCooperativeIndicatorItemDto } from '../../models/paginated-list-of-cooperative-indicator-item-dto';
+import { PaginatedListOfCooperativeIndicatorItemResponse } from '../../models/paginated-list-of-cooperative-indicator-item-response';
 
 export interface DashboardsGetCooperativeCoordinationIndicator$Params {
   indicator: string;
@@ -15,7 +15,7 @@ export interface DashboardsGetCooperativeCoordinationIndicator$Params {
   pageSize?: number;
 }
 
-export function dashboardsGetCooperativeCoordinationIndicator(http: HttpClient, rootUrl: string, params: DashboardsGetCooperativeCoordinationIndicator$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfCooperativeIndicatorItemDto>> {
+export function dashboardsGetCooperativeCoordinationIndicator(http: HttpClient, rootUrl: string, params: DashboardsGetCooperativeCoordinationIndicator$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfCooperativeIndicatorItemResponse>> {
   const rb = new RequestBuilder(rootUrl, dashboardsGetCooperativeCoordinationIndicator.PATH, 'get');
   if (params) {
     rb.path('indicator', params.indicator, {});
@@ -28,7 +28,7 @@ export function dashboardsGetCooperativeCoordinationIndicator(http: HttpClient, 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfCooperativeIndicatorItemDto>;
+      return r as StrictHttpResponse<PaginatedListOfCooperativeIndicatorItemResponse>;
     })
   );
 }

@@ -7,16 +7,16 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { ReviewStageRequestDto } from '../../models/review-stage-request-dto';
-import { ReviewStageResponseDto } from '../../models/review-stage-response-dto';
+import { ReviewStageRequest } from '../../models/review-stage-request';
+import { ReviewStageResponse } from '../../models/review-stage-response';
 
 export interface CropSeasonsReviewStage$Params {
   id: string;
   stageId: string;
-      body: ReviewStageRequestDto
+      body: ReviewStageRequest
 }
 
-export function cropSeasonsReviewStage(http: HttpClient, rootUrl: string, params: CropSeasonsReviewStage$Params, context?: HttpContext): Observable<StrictHttpResponse<ReviewStageResponseDto>> {
+export function cropSeasonsReviewStage(http: HttpClient, rootUrl: string, params: CropSeasonsReviewStage$Params, context?: HttpContext): Observable<StrictHttpResponse<ReviewStageResponse>> {
   const rb = new RequestBuilder(rootUrl, cropSeasonsReviewStage.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -29,7 +29,7 @@ export function cropSeasonsReviewStage(http: HttpClient, rootUrl: string, params
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<ReviewStageResponseDto>;
+      return r as StrictHttpResponse<ReviewStageResponse>;
     })
   );
 }

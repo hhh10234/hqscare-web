@@ -9,7 +9,7 @@ import { SessionState } from '@core/auth/models/auth.model';
 import { SITE_IDENTITY } from '@core/constants/site-identity.constants';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { LanguageService } from '@core/i18n/language.service';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
 import { provideTranslateHttpLoader } from '@ngx-translate/http-loader';
 import { MessageService } from 'primeng/api';
@@ -620,7 +620,7 @@ describe('Login UI and Accessibility', () => {
       expect(forgotLink.tabIndex).toBe(0);
       expect(
         forgotLink.getAttribute('href') ?? forgotLink.getAttribute('ng-reflect-router-link'),
-      ).toBe(ROUTES_REGISTRY.forgotPassword.router);
+      ).toBe(ROUTE_LINKS.forgotPassword.router);
     }
   });
 

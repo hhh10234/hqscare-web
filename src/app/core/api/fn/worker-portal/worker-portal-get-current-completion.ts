@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { WorkerCurrentCompletionDto } from '../../models/worker-current-completion-dto';
+import { WorkerCurrentCompletionResponse } from '../../models/worker-current-completion-response';
 
 export interface WorkerPortalGetCurrentCompletion$Params {
   id: string;
 }
 
-export function workerPortalGetCurrentCompletion(http: HttpClient, rootUrl: string, params: WorkerPortalGetCurrentCompletion$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerCurrentCompletionDto>> {
+export function workerPortalGetCurrentCompletion(http: HttpClient, rootUrl: string, params: WorkerPortalGetCurrentCompletion$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerCurrentCompletionResponse>> {
   const rb = new RequestBuilder(rootUrl, workerPortalGetCurrentCompletion.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function workerPortalGetCurrentCompletion(http: HttpClient, rootUrl: stri
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerCurrentCompletionDto>;
+      return r as StrictHttpResponse<WorkerCurrentCompletionResponse>;
     })
   );
 }

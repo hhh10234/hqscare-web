@@ -1,6 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { TranslatePipe } from '@ngx-translate/core';
-import { PhiAssessmentDto, PhiAssessmentStatus, PhiReasonCode } from '@api/models';
+import {
+  PhiAssessmentResponse as PhiAssessmentDto,
+  PhiAssessmentStatus,
+  PhiReasonCode,
+} from '@api/models';
 import { isValidCalendarDateString } from '@shared/utils/calendar-date.util';
 import { Tag } from 'primeng/tag';
 

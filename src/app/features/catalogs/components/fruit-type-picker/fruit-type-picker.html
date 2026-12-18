@@ -6,8 +6,10 @@
       [id]="inputId() + '-search'"
       [formControl]="search"
       maxlength="100"
+      [placeholder]="'Search fruit types' | translate"
       class="min-w-0 flex-1"
       [readonly]="disabled()"
+      (keydown.enter)="$event.preventDefault(); $event.stopPropagation()"
     /><p-button
       type="button"
       icon="pi pi-search"

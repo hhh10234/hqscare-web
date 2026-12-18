@@ -26,6 +26,10 @@
   ID/thuộc tính ổn định hoặc hook chuyên biệt có lý do, giữ nguyên assertions hành vi. Không xóa ID/ARIA, class runtime,
   PrimeNG/Tailwind utility hoặc hook còn consumer chỉ vì không tìm thấy trong SCSS; không dùng cleanup để refactor toàn app.
 
+## Bảng dữ liệu
+
+Các bảng dữ liệu trên trang, trong panel và trong hộp thoại dùng `app-table`. Khai báo cột và dùng `appTableCell` cho nội dung riêng. `app-table` quản lý phần khung, cuộn, STT và trạng thái rỗng/tải.
+
 ## Ranh giới trách nhiệm (APPROVED 2026-10-19)
 
 Người dùng duyệt plan `2026-10-19-style-organization` r2; chỉ chuẩn hóa comment ở ba điểm neo hiện có,

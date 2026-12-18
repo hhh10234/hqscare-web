@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { AttachmentDto } from '../../models/attachment-dto';
+import { AttachmentResponse } from '../../models/attachment-response';
 
 export interface CareTasksUploadPhoto$Params {
   id: string;
@@ -17,7 +17,7 @@ export interface CareTasksUploadPhoto$Params {
 }
 }
 
-export function careTasksUploadPhoto(http: HttpClient, rootUrl: string, params: CareTasksUploadPhoto$Params, context?: HttpContext): Observable<StrictHttpResponse<AttachmentDto>> {
+export function careTasksUploadPhoto(http: HttpClient, rootUrl: string, params: CareTasksUploadPhoto$Params, context?: HttpContext): Observable<StrictHttpResponse<AttachmentResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksUploadPhoto.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -30,7 +30,7 @@ export function careTasksUploadPhoto(http: HttpClient, rootUrl: string, params: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<AttachmentDto>;
+      return r as StrictHttpResponse<AttachmentResponse>;
     })
   );
 }
