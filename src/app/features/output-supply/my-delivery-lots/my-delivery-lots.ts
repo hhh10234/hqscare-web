@@ -38,6 +38,7 @@ import { NoOrchardError, OutputSupplyService } from '../services/output-supply.s
 import {
   lotStatusLabel,
   lotStatusSeverity,
+  massUnitFactor,
   REASON_VALIDATORS,
   SupplyItemOption,
   supplyItemOptions,
@@ -139,15 +140,69 @@ export class MyDeliveryLots {
   protected readonly selectedHarvest = computed(() =>
     this.harvests().find((record) => record.id === this.harvestId()),
   );
-  protected readonly harvestOptions = computed(() =>
-    this.harvests().map((record) => ({
-      id: record.id,
-      label: `${formatDate(record.harvestDate, 'dd/MM/yyyy', this.locale)} · ${formatNumber(record.enteredQuantity, this.locale, '1.0-4')} ${record.measurementUnitCode}`,
-    })),
-  );
-
   private readonly selectedItemId = toSignal(this.form.controls.supplyRequestItemId.valueChanges, {
     initialValue: null,
+  });
+  private readonly quantityText = toSignal(this.form.controls.deliveredQuantity.valueChanges, {
+    initialValue: '',
+  });
+
+  /** Kilograms per unit of the chosen item, or null when it is not measured by mass. */
+  private readonly itemKgFactor = computed(() =>
+    massUnitFactor(this.items().find((i) => i.id === this.selectedItemId())?.unitCode),
+  );
+
+  /** The chosen item is not in kg, quintals or tonnes, so no harvest record can back it. */
+  protected readonly harvestUnitMismatch = computed(() => {
+    const item = this.items().find((i) => i.id === this.selectedItemId());
+    return !!item?.unitCode && this.itemKgFactor() === null;
+  });
+
+  protected readonly harvestOptions = computed(() => {
+    this.translations();
+    const disabled = this.harvestUnitMismatch();
+    return this.harvests().map((record) => {
+      const remaining =
+        record.remainingQuantityKg === undefined
+          ? ''
+          : ` · ${String(this.translate.instant('remaining'))} ${formatNumber(record.remainingQuantityKg, this.locale, '1.0-4')} kg`;
+      return {
+        id: record.id,
+        label: `${formatDate(record.harvestDate, 'dd/MM/yyyy', this.locale)} · ${formatNumber(record.enteredQuantity, this.locale, '1.0-4')} ${record.measurementUnitCode}${remaining}`,
+        disabled,
+      };
+    });
+  });
+
+  /**
+   * Kilograms of the selected harvest still free for this lot: what remains, plus the lot's own
+   * quantity when editing it. Null when there is nothing to check.
+   */
+  private readonly harvestAvailableKg = computed(() => {
+    const harvest = this.selectedHarvest();
+    const factor = this.itemKgFactor();
+    if (!harvest || factor === null || harvest.remainingQuantityKg === undefined) return null;
+    const lot = this.editing();
+    const own = lot && lot.harvestRecordId === harvest.id ? lot.deliveredQuantity * factor : 0;
+    return harvest.remainingQuantityKg + own;
+  });
+
+  /** Most the lot may carry from the selected harvest, in the item unit. */
+  protected readonly harvestAvailable = computed(() => {
+    const available = this.harvestAvailableKg();
+    const factor = this.itemKgFactor();
+    return available === null || factor === null ? null : available / factor;
+  });
+
+  /** Typed quantity is more than the selected harvest has left. */
+  protected readonly quantityExceedsHarvest = computed(() => {
+    const available = this.harvestAvailableKg();
+    const factor = this.itemKgFactor();
+    const quantity = parseDecimal(this.quantityText());
+    if (available === null || factor === null || quantity === null) return false;
+    const lot = this.editing();
+    if (lot && quantity <= lot.deliveredQuantity) return false;
+    return quantity * factor > available;
   });
 
   /** Emits once translations are loaded and on language changes, so translated labels recompute. */
@@ -422,7 +477,8 @@ export class MyDeliveryLots {
     const orchardId = this.orchardId;
     if (!orchardId || this.saving()) return;
     this.form.markAllAsTouched();
-    if (this.form.invalid) return;
+    if (this.form.invalid || this.quantityExceedsHarvest()) return;
+    if (!this.editing() && this.harvestUnitMismatch()) return;
     const value = this.form.getRawValue();
     const confirmAboveAllocation = this.confirmAbove();
     const trip = value.deliveryTripReference.trim() || null;

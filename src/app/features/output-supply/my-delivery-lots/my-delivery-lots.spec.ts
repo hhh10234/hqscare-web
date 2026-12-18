@@ -90,7 +90,9 @@ describe('MyDeliveryLots PHI delivery', () => {
     await fixture.whenStable();
     const page = fixture.componentInstance.testing;
     page.harvests.set([record]);
-    expect(page.harvestOptions()).toEqual([{ id: record.id, label: '25/11/2026 · 10 kg' }]);
+    expect(page.harvestOptions()).toEqual([
+      { id: record.id, label: '25/11/2026 · 10 kg', disabled: false },
+    ]);
   });
 
   it('requires permission from a harvest in the selected zone before submitting its identifier', async () => {

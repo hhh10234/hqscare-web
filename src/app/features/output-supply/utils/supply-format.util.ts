@@ -123,8 +123,21 @@ export function supplyItemOptions(requests: readonly SupplyRequestDetailDto[]): 
       product: productLabel(item),
       grade: item.grade,
       label: supplyItemLabel(request.requestCode, item),
+      unitCode: item.unitCode,
     })),
   );
+}
+
+/** Kilograms per unit for the mass units a harvest record can be measured in. */
+const MASS_UNIT_FACTORS: Readonly<Record<string, number>> = { KG: 1, TA: 100, TAN: 1000 };
+
+/**
+ * Kilograms in one unit of an item, when the unit is a mass unit harvests are recorded in.
+ * @param unitCode - Item unit code, e.g. "KG".
+ * @returns {number | null} Factor to kilograms, or null for other units (crates, pieces…).
+ */
+export function massUnitFactor(unitCode: string | null | undefined): number | null {
+  return MASS_UNIT_FACTORS[(unitCode ?? '').trim().toUpperCase()] ?? null;
 }
 
 /**
