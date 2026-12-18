@@ -1,0 +1,274 @@
+<div class="min-w-0 space-y-4">
+  <section class="rounded-xl border border-surface bg-surface-card p-4 sm:p-5 space-y-4">
+    @if (facade.taskError(); as err) {
+      <p-message severity="error" size="small">
+        {{ err.messageKey | translate }}
+        @if (err.traceId) {
+          <span> {{ traceIdKey | translate: { traceId: err.traceId } }}</span>
+        }
+        @if (facade.canRetryWorkspaceRead(err)) {
+          <p-button
+            [label]="'Retry' | translate"
+            severity="secondary"
+            variant="outlined"
+            styleClass="control-worker"
+            [disabled]="facade.taskLoading()"
+            (onClick)="facade.retryTaskRead()"
+          />
+        }
+      </p-message>
+    }
+
+    @if (facade.taskLoading() && !facade.taskDetail()) {
+      <div class="space-y-3" aria-busy="true">
+        <p-skeleton width="50%" height="1.5rem" />
+        <p-skeleton width="100%" height="4rem" />
+      </div>
+    } @else if (facade.taskDetail(); as detail) {
+      <div class="space-y-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-lg font-semibold">{{ taskTypeKey() | translate }}</h1>
+          <p-tag [value]="taskStatusKey() | translate" [severity]="taskStatusSeverity()" />
+        </div>
+        <p class="text-sm text-muted-color">
+          {{ 'Execution date' | translate }}:
+          @if (parsedExecutionDate(); as execDate) {
+            <span class="font-medium text-color">{{ execDate | date: 'dd/MM/yyyy' }}</span>
+          } @else {
+            <span class="font-medium text-color">{{ detail.executionDate }}</span>
+          }
+        </p>
+      </div>
+
+      @if (detail.status === 'Scheduled') {
+        <p-message severity="info" size="small">
+          {{ 'You have joined the task. Waiting for the orchard owner to start it.' | translate }}
+        </p-message>
+      } @else if (activeTab() !== 'completion') {
+        @switch (detail.status) {
+          @case ('Completed') {
+            <p-message severity="success" size="small">
+              {{
+                'Completion report submitted. Waiting for the orchard owner to review it.'
+                  | translate
+              }}
+            </p-message>
+          }
+          @case ('Verified') {
+            <p-message severity="success" size="small">
+              {{ 'The orchard owner has approved the completion report.' | translate }}
+            </p-message>
+          }
+          @case ('Cancelled') {
+            <p-message severity="warn" size="small">
+              {{ 'This task has been cancelled.' | translate }}
+            </p-message>
+          }
+        }
+        @if (
+          activeTab() !== 'history' &&
+          (detail.status === 'Completed' || detail.status === 'Verified')
+        ) {
+          <p-button
+            [label]="'View completion report' | translate"
+            icon="pi pi-file"
+            styleClass="w-full sm:w-auto control-worker"
+            (onClick)="onOpenPanel('history', historyContent)"
+          />
+        }
+      }
+
+      <div
+        class="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-lg border border-surface bg-surface-ground p-3 text-sm"
+      >
+        <div>
+          <p class="text-xs text-muted-color">{{ 'Target scope' | translate }}</p>
+          <p class="font-medium">{{ targetScopeKey() | translate }}</p>
+        </div>
+        @if (detail.target.zoneName) {
+          <div>
+            <p class="text-xs text-muted-color">{{ 'Zone' | translate }}</p>
+            <p class="font-medium">{{ detail.target.zoneName }}</p>
+          </div>
+        }
+        @if (detail.target.rowName) {
+          <div>
+            <p class="text-xs text-muted-color">{{ 'Planting row' | translate }}</p>
+            <p class="font-medium">{{ detail.target.rowName }}</p>
+          </div>
+        }
+        @if (detail.target.plantCode) {
+          <div>
+            <p class="text-xs text-muted-color">{{ 'Plant' | translate }}</p>
+            <p class="font-medium">{{ detail.target.plantCode }}</p>
+          </div>
+        }
+      </div>
+
+      @if (detail.workInstructions) {
+        <div class="space-y-1">
+          <p class="text-xs font-medium text-muted-color">{{ 'Work instructions' | translate }}</p>
+          <p class="wrap-anywhere whitespace-pre-line text-sm">{{ detail.workInstructions }}</p>
+        </div>
+      }
+
+      @if (detail.status === 'InProgress') {
+        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+          <p-button
+            [label]="'Update progress' | translate"
+            icon="pi pi-pencil"
+            styleClass="w-full sm:w-auto control-worker"
+            (onClick)="onOpenPanel('progress', progressContent)"
+          />
+          <p-button
+            [label]="'Report completion' | translate"
+            icon="pi pi-check-circle"
+            severity="secondary"
+            variant="outlined"
+            styleClass="w-full sm:w-auto control-worker"
+            (onClick)="onOpenPanel('completion', completionContent)"
+          />
+        </div>
+      }
+
+      @if (detail.notes) {
+        <div class="space-y-1">
+          <p class="text-xs font-medium text-muted-color">{{ 'Task notes' | translate }}</p>
+          <p class="wrap-anywhere whitespace-pre-line text-sm">{{ detail.notes }}</p>
+        </div>
+      }
+
+      @if (activeTab() !== 'completion' && detail.reworkReason) {
+        <p-message severity="warn" size="small">
+          <span class="wrap-anywhere">
+            {{ 'Rework requested' | translate }}: {{ detail.reworkReason }}
+          </span>
+        </p-message>
+      }
+    }
+  </section>
+
+  <section class="min-w-0 rounded-xl border border-surface bg-surface-card p-3 sm:p-5">
+    <p-tabs [value]="activeTab()" (valueChange)="onTabChange($event)">
+      <p-tablist class="overflow-x-auto">
+        <p-tab value="overview" class="control-worker whitespace-nowrap">
+          {{ 'Materials & targets' | translate }}
+        </p-tab>
+        <p-tab value="progress" class="control-worker whitespace-nowrap">
+          {{ 'Progress & issues' | translate }}
+        </p-tab>
+        <p-tab value="completion" class="control-worker whitespace-nowrap">
+          {{ 'Complete task' | translate }}
+        </p-tab>
+        <p-tab value="history" class="control-worker whitespace-nowrap">
+          {{ 'Completion & history' | translate }}
+        </p-tab>
+      </p-tablist>
+
+      <p-tabpanels>
+        <p-tabpanel value="overview">
+          <div class="space-y-6 pt-3">
+            <div class="space-y-3">
+              <h2 class="text-base font-semibold">
+                {{ 'Planned materials & tools' | translate }}
+              </h2>
+              @if (facade.resourcesError(); as resErr) {
+                <p-message severity="error" size="small">
+                  {{ resErr.messageKey | translate }}
+                </p-message>
+              }
+              @if (facade.resourcesLoading()) {
+                <p-skeleton width="100%" height="4rem" />
+              } @else if (facade.resources().length === 0) {
+                <p class="text-sm text-muted-color">
+                  {{ 'No planned materials or tools listed for this task.' | translate }}
+                </p>
+              } @else {
+                <ul class="divide-y divide-surface rounded-lg border border-surface">
+                  @for (res of facade.resources(); track res.inventoryItemId) {
+                    <li
+                      class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"
+                    >
+                      <span class="font-medium">{{ res.name }}</span>
+                      <span class="text-muted-color">
+                        {{ res.plannedQuantity }} {{ res.unit }}
+                      </span>
+                    </li>
+                  }
+                </ul>
+              }
+              <app-pagination
+                [totalRecords]="facade.resourcesMeta().totalCount"
+                [pageSize]="defaultPageSize"
+                [pageIndex]="facade.resourcesMeta().pageNumber - 1"
+                [listName]="'planned items' | translate"
+                (pageChange)="onResourcesPageChange($event)"
+              />
+            </div>
+
+            <div class="space-y-3">
+              <h2 class="text-base font-semibold">
+                {{ 'Target plants list' | translate }}
+              </h2>
+              @if (facade.targetPlantsError(); as plantErr) {
+                <p-message severity="error" size="small">
+                  {{ plantErr.messageKey | translate }}
+                </p-message>
+              }
+              @if (facade.targetPlantsLoading()) {
+                <p-skeleton width="100%" height="4rem" />
+              } @else if (facade.targetPlants().length === 0) {
+                <p class="text-sm text-muted-color">
+                  {{ 'No specific individual target plants listed.' | translate }}
+                </p>
+              } @else {
+                <ul class="divide-y divide-surface rounded-lg border border-surface">
+                  @for (plant of facade.targetPlants(); track plant.plantId) {
+                    <li
+                      class="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"
+                    >
+                      <span class="font-medium font-mono">{{ plant.plantCode }}</span>
+                      <span class="text-xs text-muted-color">
+                        @if (plant.zoneName) {
+                          {{ plant.zoneName }}
+                        }
+                        @if (plant.rowName) {
+                          — {{ plant.rowName }}
+                        }
+                      </span>
+                    </li>
+                  }
+                </ul>
+              }
+              <app-pagination
+                [totalRecords]="facade.targetPlantsMeta().totalCount"
+                [pageSize]="defaultPageSize"
+                [pageIndex]="facade.targetPlantsMeta().pageNumber - 1"
+                [listName]="'target plants' | translate"
+                (pageChange)="onTargetPlantsPageChange($event)"
+              />
+            </div>
+          </div>
+        </p-tabpanel>
+
+        <p-tabpanel value="progress">
+          <div #progressContent class="min-w-0 pt-3" tabindex="-1">
+            <app-worker-progress-panel />
+          </div>
+        </p-tabpanel>
+
+        <p-tabpanel value="completion">
+          <div #completionContent class="min-w-0 pt-3" tabindex="-1">
+            <app-worker-completion-panel (viewReport)="onOpenPanel('history', historyContent)" />
+          </div>
+        </p-tabpanel>
+
+        <p-tabpanel value="history">
+          <div #historyContent class="min-w-0 pt-3" tabindex="-1">
+            <app-worker-history-panel />
+          </div>
+        </p-tabpanel>
+      </p-tabpanels>
+    </p-tabs>
+  </section>
+</div>

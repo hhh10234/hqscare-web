@@ -1,0 +1,312 @@
+<p-dialog
+  [(visible)]="visible"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  styleClass="w-full max-w-2xl"
+  [header]="(correction() ? headerEditKey : headerRecordKey) | translate"
+  (onShow)="onShow()"
+  appendTo="body"
+>
+  @if (loadingDetail() && current() === null) {
+    <div class="flex flex-col gap-3 py-4">
+      <p-skeleton height="2rem" />
+      <p-skeleton height="2rem" />
+      <p-skeleton height="2rem" />
+      <p-skeleton height="2rem" />
+    </div>
+  } @else if (loadError() !== null && current() === null) {
+    <div class="flex flex-col items-center justify-center p-6 text-center gap-3">
+      <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+      <div class="text-base font-semibold text-color">
+        {{ "Couldn't load the labor cost" | translate }}
+      </div>
+      @if (loadError()?.traceId; as tid) {
+        <p class="text-xs text-muted-color m-0">
+          {{ traceIdKey | translate: { traceId: tid } }}
+        </p>
+      }
+      <p-button
+        [label]="'Try again' | translate"
+        icon="pi pi-refresh"
+        severity="secondary"
+        (onClick)="retryLoad()"
+      />
+    </div>
+  } @else if (current(); as cur) {
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flex flex-col gap-4 py-2">
+      <!-- Banner for error summary -->
+      <div
+        #errorSummary
+        id="errorSummary"
+        role="alert"
+        tabindex="-1"
+        [class.hidden]="formErrors().length === 0"
+      >
+        @if (formErrors().length > 0) {
+          <p-message [severity]="bannerSeverity()" class="w-full">
+            <div class="flex flex-col gap-1">
+              @for (err of formErrors(); track $index) {
+                <span>{{ err | translate }}</span>
+              }
+              @if (traceId(); as tid) {
+                <span class="text-xs">{{ traceIdKey | translate: { traceId: tid } }}</span>
+              }
+            </div>
+          </p-message>
+        }
+      </div>
+
+      <!-- Warning message if status cannot record labor cost -->
+      @if (!canRecordCost(cur.status)) {
+        <p-message severity="warn" class="w-full">
+          {{
+            'This task is not in an executed state, so its labor cost cannot be recorded.'
+              | translate
+          }}
+        </p-message>
+      }
+
+      <!-- Read-only specifications block -->
+      <dl class="border border-surface rounded-lg p-3 flex flex-col gap-2 m-0 text-sm">
+        <div class="flex items-center justify-between gap-4">
+          <dt class="text-muted-color">{{ 'Task' | translate }}</dt>
+          <dd class="font-medium text-color m-0">
+            <p-tag
+              [severity]="typeSeverity[cur.taskType]"
+              [value]="typeLabels[cur.taskType] | translate"
+            />
+          </dd>
+        </div>
+        <div class="flex items-center justify-between gap-4">
+          <dt class="text-muted-color">{{ 'Status' | translate }}</dt>
+          <dd class="font-medium text-color m-0">
+            <p-tag
+              [severity]="statusSeverity[cur.status]"
+              [value]="statusLabels[cur.status] | translate"
+            />
+          </dd>
+        </div>
+        <div class="flex items-center justify-between gap-4">
+          <dt class="text-muted-color">{{ 'Execution date' | translate }}</dt>
+          <dd class="font-medium text-color m-0">
+            {{ (cur.executionDate | date: 'dd/MM/yyyy') ?? '—' }}
+          </dd>
+        </div>
+        <div class="flex items-center justify-between gap-4">
+          <dt class="text-muted-color">{{ 'Work period' | translate }}</dt>
+          <dd class="font-medium text-color m-0">
+            @if (cur.startedAt && cur.completedAt) {
+              {{
+                workPeriodKey
+                  | translate
+                    : {
+                        start: (cur.startedAt | date: 'dd/MM/yyyy HH:mm'),
+                        end: (cur.completedAt | date: 'dd/MM/yyyy HH:mm'),
+                      }
+              }}
+            } @else {
+              —
+            }
+          </dd>
+        </div>
+        <div class="flex items-center justify-between gap-4">
+          <dt class="text-muted-color">{{ 'Method' | translate }}</dt>
+          <dd class="font-medium text-color m-0">
+            @if (cur.executionMethod; as method) {
+              {{ executionMethodLabels[method] | translate }}
+            } @else {
+              —
+            }
+          </dd>
+        </div>
+      </dl>
+
+      <!-- Workers / Personal block -->
+      @if (cur.executionMethod === 'Worker') {
+        <div class="flex flex-col gap-2">
+          <span class="text-xs font-semibold text-muted-color uppercase">
+            {{ workersTitleKey | translate: { count: cur.workers.length } }}
+          </span>
+          <ul class="m-0 p-0 pl-4 list-disc text-sm text-color flex flex-col gap-1">
+            @for (w of cur.workers; track w.workerId) {
+              <li>
+                {{
+                  workerLineKey
+                    | translate
+                      : {
+                          name: w.name,
+                          joined: (w.joinedAt | date: 'dd/MM/yyyy HH:mm'),
+                          finished: w.completedAt
+                            ? (w.completedAt | date: 'dd/MM/yyyy HH:mm')
+                            : '—',
+                        }
+                }}
+              </li>
+            }
+          </ul>
+        </div>
+      } @else if (cur.executionMethod === 'Personal') {
+        <div class="text-sm text-muted-color">
+          {{ 'The owner did the task.' | translate }}
+        </div>
+      }
+
+      <!-- Correction info banner -->
+      @if (correction()) {
+        <p-message severity="info" class="w-full">
+          {{
+            editingInfoKey
+              | translate
+                : {
+                    amount: (cur.totalLaborCost | number: '1.0-2' : 'vi'),
+                  }
+          }}
+        </p-message>
+      }
+
+      <fieldset [disabled]="!recordable()" class="flex flex-col gap-4 border-0 p-0 m-0">
+        <!-- Total labor cost -->
+        <div class="flex flex-col gap-1">
+          <app-form-label id="totalLaborCost-label" for="totalLaborCost" [required]="true">
+            {{ 'Total labor cost' | translate }}
+          </app-form-label>
+          <p-inputnumber
+            inputId="totalLaborCost"
+            ariaLabelledBy="totalLaborCost-label"
+            [ariaDescribedBy]="getDescribedBy('totalLaborCost') ?? undefined"
+            formControlName="totalLaborCost"
+            mode="decimal"
+            locale="vi-VN"
+            [minFractionDigits]="0"
+            [maxFractionDigits]="2"
+            [min]="0"
+            [useGrouping]="true"
+            suffix=" đ"
+            [fluid]="true"
+            [placeholder]="'0'"
+            [invalid]="hasError('totalLaborCost')"
+            [pt]="{
+              pcInputText: {
+                root: { 'aria-invalid': hasError('totalLaborCost') ? 'true' : null },
+              },
+            }"
+            (onInput)="clearFieldError('totalLaborCost')"
+          />
+          <div class="flex items-center justify-between gap-2 mt-1">
+            @if (hasError('totalLaborCost')) {
+              <p-message severity="error" size="small" variant="simple" id="totalLaborCost-error">
+                {{ getFieldError('totalLaborCost') | translate }}
+              </p-message>
+            } @else {
+              <small class="text-xs text-muted-color" id="totalLaborCost-help">
+                {{
+                  'Total for the whole task, up to 2 decimal places. 0 means paid nothing.'
+                    | translate
+                }}
+              </small>
+            }
+          </div>
+        </div>
+
+        <!-- Note -->
+        <div class="flex flex-col gap-1">
+          <app-form-label for="laborCostNote">
+            {{ 'Note' | translate }}
+          </app-form-label>
+          <textarea
+            pTextarea
+            id="laborCostNote"
+            rows="3"
+            formControlName="laborCostNote"
+            class="w-full"
+            [placeholder]="'Enter notes...' | translate"
+            [fluid]="true"
+            [invalid]="hasError('laborCostNote')"
+            [attr.maxlength]="limitsText"
+            [attr.aria-invalid]="hasError('laborCostNote') ? 'true' : null"
+            [attr.aria-describedby]="getDescribedBy('laborCostNote')"
+            (input)="clearFieldError('laborCostNote')"
+          ></textarea>
+          <div class="flex items-center justify-between gap-2 mt-1">
+            @if (hasError('laborCostNote')) {
+              <p-message severity="error" size="small" variant="simple" id="laborCostNote-error">
+                {{ getFieldError('laborCostNote') | translate }}
+              </p-message>
+            } @else {
+              <span></span>
+            }
+            <span class="text-xs text-muted-color whitespace-nowrap">
+              {{ formValue().laborCostNote.length }}/{{ limitsText }}
+            </span>
+          </div>
+        </div>
+
+        <!-- Correction reason (only when correction) -->
+        @if (correction()) {
+          <div class="flex flex-col gap-1">
+            <app-form-label for="correctionReason" [required]="true">
+              {{ 'Correction reason' | translate }}
+            </app-form-label>
+            <textarea
+              pTextarea
+              id="correctionReason"
+              rows="3"
+              formControlName="correctionReason"
+              class="w-full"
+              [placeholder]="'Enter reason...' | translate"
+              [fluid]="true"
+              [invalid]="hasError('correctionReason')"
+              [attr.maxlength]="limitsText"
+              [attr.aria-invalid]="hasError('correctionReason') ? 'true' : null"
+              [attr.aria-describedby]="getDescribedBy('correctionReason')"
+              (input)="clearFieldError('correctionReason')"
+            ></textarea>
+            <div class="flex items-center justify-between gap-2 mt-1">
+              @if (hasError('correctionReason')) {
+                <p-message
+                  severity="error"
+                  size="small"
+                  variant="simple"
+                  id="correctionReason-error"
+                >
+                  {{ getFieldError('correctionReason') | translate }}
+                </p-message>
+              } @else {
+                <span></span>
+              }
+              <span class="text-xs text-muted-color whitespace-nowrap">
+                {{ formValue().correctionReason.length }}/{{ limitsText }}
+              </span>
+            </div>
+          </div>
+        }
+      </fieldset>
+    </form>
+  }
+
+  <ng-template #footer>
+    <div class="flex items-center justify-end gap-2 w-full">
+      @if (correction() && unchanged()) {
+        <span class="text-sm text-muted-color">
+          {{ unchangedHintKey | translate }}
+        </span>
+      }
+      <p-button
+        type="button"
+        [label]="'Cancel' | translate"
+        severity="secondary"
+        [text]="true"
+        (onClick)="cancel()"
+      />
+      <p-button
+        type="button"
+        [label]="'Save labor cost' | translate"
+        [icon]="!correction() ? 'pi pi-plus' : 'pi pi-check'"
+        [loading]="isServiceSaving() || loadingDetail()"
+        [disabled]="!canSave()"
+        (onClick)="submit()"
+      />
+    </div>
+  </ng-template>
+</p-dialog>

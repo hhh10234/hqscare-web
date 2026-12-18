@@ -1,0 +1,247 @@
+<section
+  [class]="embeddedModal() && item() ? 'app-dialog-shell' : 'mx-auto flex max-w-3xl flex-col gap-5'"
+>
+  <div
+    [class]="
+      embeddedModal() && item() ? 'app-dialog-body flex flex-col gap-5' : 'flex flex-col gap-5'
+    "
+  >
+    @if (!embeddedModal()) {
+      <a [routerLink]="registry.orchards.router" queryParamsHandling="preserve">{{
+        'Member orchards' | translate
+      }}</a>
+      <h1 class="text-2xl font-semibold">{{ 'Orchard details' | translate }}</h1>
+    }
+    @if (loading()) {
+      <p role="status">{{ 'Loading…' | translate }}</p>
+    }
+    @if (notice()) {
+      <p-message severity="success" size="small">{{ notice() | translate }}</p-message>
+    }
+    @if (!confirmVisible() && error(); as failure) {
+      <p-message severity="error" size="small"
+        >{{ failure.key | translate }}
+        @if (failure.traceId) {
+          {{ 'Trace ID: {{traceId}}' | translate:{traceId:failure.traceId} }}
+        }
+      </p-message>
+    }
+    @if (!loadFailed() && !confirmVisible() && !latest() && (form.dirty || error()?.conflict)) {
+      <p-button
+        class="self-start"
+        [label]="'Load latest version to compare' | translate"
+        [disabled]="saving() || loading()"
+        (onClick)="load(true)"
+      />
+    } @else if (loadFailed()) {
+      <p-button
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        size="small"
+        [label]="'Retry' | translate"
+        [disabled]="saving() || loading()"
+        (onClick)="load(form.dirty || loadFailed() === 'compare')"
+      />
+    }
+    @if (latest(); as value) {
+      <div class="flex flex-col gap-3 rounded-lg border border-surface p-4">
+        <h2 class="font-semibold">{{ 'Latest server version' | translate }}</h2>
+        <dl class="grid gap-2">
+          <dt>{{ 'Orchard name' | translate }}</dt>
+          <dd>{{ value.orchardName }}</dd>
+          <dt>{{ 'Address' | translate }}</dt>
+          <dd>{{ value.address }}</dd>
+          <dt>{{ 'Area (m²)' | translate }}</dt>
+          <dd>{{ value.approximateArea ?? '—' }}</dd>
+          <dt>{{ 'Contact information' | translate }}</dt>
+          <dd>{{ value.contactInformation ?? '—' }}</dd>
+          <dt>{{ 'Status' | translate }}</dt>
+          <dd>{{ value.status | translate }}</dd>
+        </dl>
+        <p-button
+          [label]="'Keep my draft with this version' | translate"
+          (onClick)="acceptLatest(true)"
+        /><p-button [label]="'Use server values' | translate" (onClick)="acceptLatest(false)" />
+      </div>
+    }
+    @if (item(); as current) {
+      <p>{{ 'Status' | translate }}: {{ current.status | translate }}</p>
+      <form
+        id="orchard-detail-form"
+        [formGroup]="form"
+        (ngSubmit)="save()"
+        class="grid gap-4"
+        [attr.data-form-state]="formTick()"
+      >
+        @for (field of fields; track field.key) {
+          <div class="flex flex-col gap-2">
+            <label [for]="field.key">{{ field.label | translate }}</label
+            ><input
+              pInputText
+              [id]="field.key"
+              [formControlName]="field.key"
+              [placeholder]="field.label | translate"
+              [readonly]="saving() || loading()"
+              [attr.inputmode]="field.key === 'approximateArea' ? 'decimal' : null"
+              [invalid]="!!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]"
+              [attr.aria-invalid]="
+                !!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]
+              "
+              [attr.aria-describedby]="
+                controlError(form.controls[field.key]) || error()?.fields?.[field.key]
+                  ? field.key + '-error'
+                  : null
+              "
+            />
+            @if (
+              error()?.fields?.[field.key] || controlError(form.controls[field.key]);
+              as message
+            ) {
+              <p-message
+                [id]="field.key + '-error'"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ message | translate }}</p-message
+              >
+            }
+          </div>
+        }
+        @if (!embeddedModal()) {
+          <p-button
+            type="submit"
+            [label]="'Save changes' | translate"
+            [loading]="saving()"
+            [disabled]="saving() || loading() || !versionReady()"
+          />
+        }
+      </form>
+      @if (!embeddedModal()) {
+        <p-button
+          [label]="
+            (current.status === 'Active' ? 'Deactivate orchard' : 'Reactivate orchard') | translate
+          "
+          [disabled]="saving() || loading() || !versionReady() || form.dirty"
+          (onClick)="confirmStatus()"
+        />
+      }
+      @if (form.dirty) {
+        <p>{{ 'Save or reload your draft before changing status.' | translate }}</p>
+      }
+    }
+  </div>
+
+  @if (embeddedModal() && item(); as current) {
+    <div class="app-dialog-footer flex flex-wrap items-center justify-end gap-3">
+      <p-button
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        [label]="
+          (current.status === 'Active' ? 'Deactivate orchard' : 'Reactivate orchard') | translate
+        "
+        [disabled]="saving() || loading() || !versionReady() || form.dirty"
+        (onClick)="confirmStatus()"
+      />
+      <button
+        pButton
+        type="submit"
+        form="orchard-detail-form"
+        [label]="'Save changes' | translate"
+        [attr.aria-label]="'Save changes' | translate"
+        [loading]="saving()"
+        [disabled]="saving() || loading() || !versionReady()"
+      ></button>
+    </div>
+  }
+  <p-dialog
+    [header]="'Confirm status change' | translate"
+    [visible]="confirmVisible()"
+    (visibleChange)="confirmVisible.set($event)"
+    [modal]="true"
+    [closable]="!saving()"
+    [closeOnEscape]="!saving()"
+    styleClass="w-full max-w-lg mx-4"
+  >
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body flex flex-col gap-3">
+        @if (error(); as failure) {
+          <p-message severity="error" size="small"
+            >{{ failure.key | translate }}
+            @if (failure.traceId) {
+              {{ ('Trace ID: {{traceId}}' | translate: {traceId:failure.traceId}) }}
+            }
+          </p-message>
+        }
+        @if (!targetActive()) {
+          <div class="flex flex-col gap-2">
+            <label for="reason">{{ 'Reason for deactivation' | translate }}</label
+            ><textarea
+              pTextarea
+              id="reason"
+              [formControl]="reason"
+              [placeholder]="'Enter reason for deactivation...' | translate"
+              [readonly]="saving()"
+              [invalid]="!!controlError(reason) || !!error()?.fields?.['reason']"
+              [attr.aria-invalid]="!!controlError(reason) || !!error()?.fields?.['reason']"
+              [attr.aria-describedby]="
+                controlError(reason) || error()?.fields?.['reason'] ? 'reason-error' : null
+              "
+            ></textarea>
+            @if (error()?.fields?.['reason'] || controlError(reason); as message) {
+              <p-message id="reason-error" severity="error" variant="simple" size="small">{{
+                message | translate
+              }}</p-message>
+            }
+          </div>
+        }
+        <p class="m-0">{{ 'Confirm this status change?' | translate }}</p>
+      </div>
+      <div class="app-dialog-footer flex flex-wrap justify-end gap-3">
+        <p-button
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="saving()"
+          (onClick)="confirmVisible.set(false)"
+        />
+        <p-button
+          [label]="'Confirm' | translate"
+          [loading]="saving()"
+          [disabled]="saving() || loading() || !versionReady()"
+          (onClick)="changeStatus()"
+        />
+      </div>
+    </div>
+  </p-dialog>
+
+  <p-dialog
+    [visible]="discardVisible()"
+    [modal]="true"
+    [header]="'Discard unsaved changes?' | translate"
+    (visibleChange)="resolveDiscard(false)"
+  >
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body">
+        <p class="m-0 text-color">
+          {{ 'You have unsaved orchard edits. Leaving will discard them.' | translate }}
+        </p>
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-3">
+        <p-button
+          type="button"
+          severity="secondary"
+          [label]="'Stay on page' | translate"
+          (onClick)="resolveDiscard(false)"
+        />
+        <p-button
+          type="button"
+          severity="danger"
+          [label]="'Discard and leave' | translate"
+          (onClick)="resolveDiscard(true)"
+        />
+      </div>
+    </div>
+  </p-dialog>
+</section>

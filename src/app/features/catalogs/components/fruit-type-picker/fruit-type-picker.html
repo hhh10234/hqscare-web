@@ -1,0 +1,61 @@
+<div class="flex flex-col gap-2">
+  <label [for]="inputId() + '-search'">{{ 'Search fruit types' | translate }}</label>
+  <div class="flex gap-2">
+    <input
+      pInputText
+      [id]="inputId() + '-search'"
+      [formControl]="search"
+      maxlength="100"
+      [placeholder]="'Search fruit types' | translate"
+      class="min-w-0 flex-1"
+      [readonly]="disabled()"
+      (keydown.enter)="$event.preventDefault(); $event.stopPropagation()"
+    /><p-button
+      type="button"
+      icon="pi pi-search"
+      severity="secondary"
+      [outlined]="true"
+      [label]="'Search' | translate"
+      [disabled]="disabled() || loading()"
+      (onClick)="load(true)"
+    />
+  </div>
+  <p-select
+    [inputId]="inputId()"
+    class="w-full"
+    [options]="options()"
+    optionLabel="name"
+    optionValue="id"
+    [ngModel]="value()"
+    (ngModelChange)="choose($event)"
+    [ngModelOptions]="{ standalone: true }"
+    [disabled]="disabled()"
+    [invalid]="invalid()"
+    [pt]="{ label: { 'aria-describedby': describedBy(), 'aria-invalid': invalid() } }"
+    [loading]="loading()"
+    [showClear]="true"
+    [placeholder]="'Select fruit type' | translate"
+    appendTo="body"
+  />
+  @if (metadata()?.hasNextPage) {
+    <p-button
+      type="button"
+      [label]="'Load more fruit types' | translate"
+      [disabled]="disabled() || loading()"
+      (onClick)="load(false)"
+    />
+  }
+  @if (error(); as failure) {
+    <p-message severity="error" size="small"
+      >{{ failure.key | translate }}
+      @if (failure.traceId) {
+        {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
+      }</p-message
+    ><p-button
+      type="button"
+      [label]="'Retry' | translate"
+      [disabled]="loading()"
+      (onClick)="load(!metadata())"
+    />
+  }
+</div>

@@ -1,0 +1,10 @@
+# Strict EOL policy for OpenAPI contract specification, sidecar, and generated artifacts
+openapi/openapi.json text eol=lf
+openapi/openapi.json.sha256 text eol=lf
+src/app/core/api/** text eol=lf
+src/app/core/http/api-error-codes.ts text eol=lf
+
+# Raw evidence logs must remain unchanged byte-for-byte across platforms
+.sdd/evidence/** -text
+Dockerfile text eol=lf
+.dockerignore text eol=lf

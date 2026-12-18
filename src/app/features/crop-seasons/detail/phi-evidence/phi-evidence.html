@@ -1,0 +1,1343 @@
+<main class="mx-auto max-w-6xl flex flex-col gap-4">
+  @if (!embeddedModal()) {
+    <header class="flex flex-col items-start gap-2">
+      @if (lotId()) {
+        <p-button
+          type="button"
+          [text]="true"
+          icon="pi pi-arrow-left"
+          [label]="'Back to delivery lots' | translate"
+          (onClick)="back()"
+        />
+      } @else if (id(); as seasonId) {
+        @if (isOwner) {
+          <a
+            class="text-primary hover:underline"
+            [routerLink]="registry.orchardCropSeasonDetail.router.replace(':id', seasonId)"
+            >{{ 'Back to crop season details' | translate }}</a
+          >
+        } @else {
+          <a
+            class="text-primary hover:underline"
+            [routerLink]="registry.cooperativeProtocolCompliance.router"
+            >{{ 'Back to the compliance report' | translate }}</a
+          >
+        }
+      } @else {
+        <a
+          class="text-primary hover:underline"
+          [routerLink]="registry.cooperativeProtocolCompliance.router"
+          >{{ 'Back to the compliance report' | translate }}</a
+        >
+      }
+      <h1 class="text-2xl font-bold m-0">{{ 'PHI evidence' | translate }}</h1>
+    </header>
+  }
+  @if (!id()) {
+    <p-message severity="error">{{ 'Enter a valid record ID.' | translate }}</p-message>
+  } @else {
+    @if (relatedLot(); as lot) {
+      <section aria-labelledby="related-phi-lot" class="rounded-md border border-surface p-3">
+        <h2 id="related-phi-lot" class="m-0">
+          {{ 'PHI details' | translate }} · {{ lot.lotCode }}
+        </h2>
+        <app-phi-assessment
+          [assessment]="lot.phiAssessment"
+          [legacyWarning]="lot.hasPhiWarning === true"
+          [legacyDetails]="lot.phiWarningDetails"
+        />
+      </section>
+    } @else if (lotError(); as failure) {
+      <p-message severity="error">{{ failure.key | translate }}</p-message>
+    }
+    @if (isOwner && !mode()) {
+      <p-button
+        class="self-start"
+        type="button"
+        icon="pi pi-plus"
+        [label]="'Submit PHI evidence' | translate"
+        [disabled]="saving() || detailLoading()"
+        (onClick)="edit('submit')"
+      />
+    }
+    @if (loading()) {
+      <p role="status" class="m-0">{{ 'Loading…' | translate }}</p>
+    } @else if (loadError(); as failure) {
+      <p-message severity="error">{{ failure.key | translate }}</p-message>
+      <p-button type="button" [label]="'Try again' | translate" (onClick)="load()" />
+    } @else {
+      <ul class="m-0 list-none p-0 divide-y divide-surface border border-surface rounded-md">
+        @for (row of rows(); track row.id) {
+          <li class="flex flex-wrap items-center gap-3 p-2">
+            <p-button
+              type="button"
+              [text]="true"
+              [label]="kindLabel[row.kind] | translate"
+              [disabled]="saving() || !!mode()"
+              [ariaLabel]="(kindLabel[row.kind] | translate) + ' · ' + row.id"
+              (onClick)="open(row.id)"
+            />
+            <span>{{ row.currentStatus | translate }}</span>
+            <span>{{ 'Revision' | translate }} {{ row.currentVersion }}</span>
+            @if (row.deliveryLotId && row.deliveryLotId === lotId()) {
+              <strong>{{ 'Selected delivery lot' | translate }}</strong>
+            }
+          </li>
+        } @empty {
+          <li class="p-2">
+            {{
+              (totalCount() > 0 ? 'No matching records.' : 'This crop season has no PHI evidence')
+                | translate
+            }}
+          </li>
+        }
+      </ul>
+      @if (showPagination()) {
+        <nav class="flex items-center gap-2" [attr.aria-label]="'Evidence pages' | translate">
+          <p-button
+            type="button"
+            [label]="'Previous page' | translate"
+            [disabled]="page() === 1 || saving()"
+            (onClick)="changePage(-1)"
+          />
+          <span>{{ page() }}</span>
+          <p-button
+            type="button"
+            [label]="'Next page' | translate"
+            [disabled]="!more() || saving()"
+            (onClick)="changePage(1)"
+          />
+        </nav>
+      }
+    }
+    @if (notice(); as message) {
+      <p-message severity="success">{{ message | translate }}</p-message>
+    }
+    @if (mutationError(); as failure) {
+      @if (!mode() && !reviewOpen()) {
+        <p-message severity="error">{{ failure.key | translate }}</p-message>
+      }
+    }
+    @if (detailLoading()) {
+      <p class="m-0" role="status">{{ 'Loading…' | translate }}</p>
+    } @else if (detailError(); as failure) {
+      <p-message severity="error">{{ failure.key | translate }}</p-message>
+    }
+    @if (selected(); as detail) {
+      <section
+        class="flex flex-col gap-3 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-4"
+        [attr.aria-label]="'Evidence revisions' | translate"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-lg font-semibold m-0">
+            {{ kindLabel[detail.evidence.kind] | translate }} ·
+            {{ 'Evidence revisions' | translate }}
+          </h2>
+          @if (isOwner && detail.rowVersion && !mode()) {
+            <p-button
+              type="button"
+              size="small"
+              icon="pi pi-pencil"
+              [label]="'Correct evidence' | translate"
+              [disabled]="saving()"
+              (onClick)="edit('correct')"
+            />
+          }
+          @if (isRepresentative && detail.evidence.currentStatus === 'Pending') {
+            <p-button
+              type="button"
+              size="small"
+              icon="pi pi-check-square"
+              [label]="'Review evidence' | translate"
+              [disabled]="saving() || detailLoading()"
+              (onClick)="openReview()"
+            />
+          }
+        </div>
+        <div class="flex flex-wrap gap-3 text-sm">
+          @if (detail.evidence.deliveryLotId; as lotIdVal) {
+            <span class="rounded bg-surface-100 dark:bg-surface-800 px-2.5 py-1">
+              {{ 'Delivery lot' | translate }}: <strong>{{ resolveLotName(lotIdVal) }}</strong>
+            </span>
+          }
+          @if (detail.evidence.inputProductId; as productIdVal) {
+            <span class="rounded bg-surface-100 dark:bg-surface-800 px-2.5 py-1">
+              {{ 'Input product' | translate }}:
+              <strong>{{ resolveProductName(productIdVal) }}</strong>
+            </span>
+          }
+          @if (detail.evidence.taskResourceId; as taskResIdVal) {
+            <span class="rounded bg-surface-100 dark:bg-surface-800 px-2.5 py-1">
+              {{ 'Task resource ID' | translate }}:
+              <strong>{{ resolveTaskResourceName(taskResIdVal) }}</strong>
+            </span>
+          }
+        </div>
+        @for (revision of detail.revisions; track revision.id) {
+          <article class="border border-surface rounded-lg p-3 flex flex-col gap-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-base font-semibold m-0">
+                {{ 'Revision' | translate }} {{ revision.version }}
+              </h3>
+              <p-tag
+                [severity]="
+                  revision.status === 'Verified'
+                    ? 'success'
+                    : revision.status === 'Rejected'
+                      ? 'danger'
+                      : 'warn'
+                "
+                [value]="revision.status | translate"
+              />
+            </div>
+            <p class="m-0 text-sm">
+              {{ 'Evidence date' | translate }} ·
+              <strong>{{ formatDisplayDate(revision.date) }}</strong>
+              @if (revision.endDate) {
+                – <strong>{{ formatDisplayDate(revision.endDate) }}</strong>
+              }
+            </p>
+            <p class="m-0 text-sm break-words">
+              {{ 'Source reference' | translate }} · {{ revision.sourceReference }}
+            </p>
+            <p
+              class="m-0 text-sm whitespace-pre-wrap break-words rounded bg-surface-50 dark:bg-surface-800 p-2"
+            >
+              {{ revision.sourceContent }}
+            </p>
+            <p class="m-0 text-sm break-words">
+              {{ 'Reason' | translate }} · {{ revision.reason }}
+            </p>
+            @if (revision.registrationCode) {
+              <p class="m-0 text-sm">
+                {{ 'Registration code' | translate }} · {{ revision.registrationCode }} ·
+                {{ revision.registrationVersion }}
+              </p>
+            }
+            @if (revision.labelEvidenceRevisionId) {
+              <p class="m-0 text-sm">
+                {{ 'Pesticide label evidence' | translate }} ·
+                {{ resolveLabelRevisionName(revision.labelEvidenceRevisionId) }}
+              </p>
+            }
+            @if (revision.applicationUse) {
+              <p class="m-0 text-sm">
+                {{ 'Application use' | translate }} · {{ revision.applicationUse }}
+              </p>
+            }
+            @if (revision.applicationMethod) {
+              <p class="m-0 text-sm">
+                {{ 'Application method' | translate }} · {{ revision.applicationMethod }}
+              </p>
+            }
+            @if (revision.dose !== null) {
+              <p class="m-0 text-sm">
+                {{ 'Applied dose' | translate }} · {{ revision.dose }} {{ revision.doseUnit }}
+              </p>
+            }
+            @if (revision.minimumDose !== null && revision.maximumDose !== null) {
+              <p class="m-0 text-sm">
+                {{ 'Minimum dose' | translate }} · {{ revision.minimumDose }}
+                {{ revision.doseUnit }} · {{ 'Maximum dose' | translate }} ·
+                {{ revision.maximumDose }} {{ revision.doseUnit }}
+              </p>
+            }
+            @if (revision.preHarvestIntervalDays !== null) {
+              <p class="m-0 text-sm">
+                {{ 'PHI (days)' | translate }} · {{ revision.preHarvestIntervalDays }}
+              </p>
+            }
+            @if (revision.reEntryIntervalHours !== null) {
+              <p class="m-0 text-sm">
+                {{ 'REI (hours)' | translate }} · {{ revision.reEntryIntervalHours }}
+              </p>
+            }
+            <p class="m-0 text-xs text-muted-color">
+              {{ 'Submitted at' | translate }} ·
+              {{ revision.submittedAt | date: 'dd/MM/yyyy HH:mm' }}
+              @if (displayActor(revision.submittedBy); as submittedByLabel) {
+                · {{ submittedByLabel }}
+              }
+            </p>
+            @if (revision.reviewedAt) {
+              <p class="m-0 text-xs text-muted-color">
+                {{ 'Reviewed at' | translate }} ·
+                {{ revision.reviewedAt | date: 'dd/MM/yyyy HH:mm' }}
+                @if (displayActor(revision.reviewedBy); as reviewedByLabel) {
+                  · {{ reviewedByLabel }}
+                }
+              </p>
+              <p class="m-0 text-sm break-words">
+                {{ 'Review decision note' | translate }} · {{ revision.reviewReason }}
+              </p>
+            }
+          </article>
+        }
+        @if (isRepresentative && detail.evidence.currentStatus === 'Pending') {
+          <p-dialog
+            [visible]="reviewOpen()"
+            (visibleChange)="!$event && closeReview()"
+            [modal]="true"
+            [draggable]="false"
+            [resizable]="false"
+            [closable]="!saving()"
+            [closeOnEscape]="!saving()"
+            [style]="{ width: '92vw', maxWidth: '34rem' }"
+            [header]="'Review evidence' | translate"
+          >
+            <form
+              [formGroup]="review"
+              (ngSubmit)="save()"
+              [attr.data-form-state]="formTick()"
+              class="app-dialog-form flex flex-col gap-3"
+              novalidate
+            >
+              <div class="app-dialog-body grid gap-3 pt-1">
+                @if (mutationError(); as failure) {
+                  <p-message severity="error" class="block">{{
+                    failure.key | translate
+                  }}</p-message>
+                }
+                <div class="flex flex-col gap-1">
+                  <label
+                    id="phi-evidence-decision-label"
+                    for="phi-evidence-decision"
+                    class="text-sm font-medium"
+                  >
+                    {{ 'Decision' | translate }}
+                    <span class="text-red-500" aria-hidden="true">*</span>
+                  </label>
+                  <p-select
+                    inputId="phi-evidence-decision"
+                    ariaLabelledBy="phi-evidence-decision-label"
+                    formControlName="verified"
+                    [options]="[
+                      { value: null, label: ('Choose a decision' | translate) },
+                      { value: true, label: ('Verify evidence' | translate) },
+                      { value: false, label: ('Reject' | translate) },
+                    ]"
+                    optionLabel="label"
+                    optionValue="value"
+                    [placeholder]="'Choose a decision' | translate"
+                    [showClear]="true"
+                    appendTo="body"
+                    [invalid]="!!reviewFieldError('verified')"
+                    [fluid]="true"
+                  />
+                  @if (reviewFieldError('verified'); as decisionErr) {
+                    <p-message severity="error" variant="simple" size="small" role="alert">{{
+                      decisionErr | translate
+                    }}</p-message>
+                  }
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label for="phi-review-reason" class="text-sm font-medium"
+                    >{{ 'Review decision note' | translate }}
+                    <span class="text-red-500" aria-hidden="true">*</span></label
+                  >
+                  <textarea
+                    pTextarea
+                    id="phi-review-reason"
+                    [fluid]="true"
+                    rows="2"
+                    maxlength="500"
+                    formControlName="reason"
+                    [placeholder]="'Enter review decision note...' | translate"
+                    [invalid]="!!reviewFieldError('reason')"
+                    required
+                  ></textarea>
+                  @if (reviewFieldError('reason'); as reviewReasonErr) {
+                    <p-message severity="error" variant="simple" size="small" role="alert">{{
+                      reviewReasonErr | translate
+                    }}</p-message>
+                  }
+                </div>
+              </div>
+              <div class="app-dialog-footer flex justify-end gap-2">
+                <p-button
+                  type="button"
+                  severity="secondary"
+                  [outlined]="true"
+                  [label]="'Cancel' | translate"
+                  [disabled]="saving()"
+                  (onClick)="closeReview()"
+                />
+                <p-button
+                  type="submit"
+                  [label]="'Save decision' | translate"
+                  [loading]="saving()"
+                  [disabled]="review.invalid || detailLoading()"
+                />
+              </div>
+            </form>
+          </p-dialog>
+        }
+      </section>
+    }
+    <p-dialog
+      [visible]="mode() !== null"
+      (visibleChange)="!$event && cancel()"
+      [modal]="true"
+      [draggable]="false"
+      [resizable]="false"
+      [closable]="!saving()"
+      [closeOnEscape]="!saving()"
+      [style]="{ width: '94vw', maxWidth: '48rem' }"
+      [header]="(mode() === 'submit' ? 'Submit PHI evidence' : 'Correct evidence') | translate"
+    >
+      @if (mode(); as action) {
+        <form
+          [formGroup]="form"
+          (ngSubmit)="save()"
+          [attr.data-form-state]="formTick()"
+          class="app-dialog-form flex flex-col gap-4"
+          novalidate
+        >
+          <div class="app-dialog-body grid gap-4 pt-1 sm:grid-cols-2 items-start">
+            @if (mutationError(); as failure) {
+              <p-message severity="error" class="sm:col-span-2 block">{{
+                failure.key | translate
+              }}</p-message>
+            }
+            <div class="sm:col-span-2 flex justify-end">
+              <p-button
+                type="button"
+                severity="secondary"
+                [text]="true"
+                size="small"
+                [icon]="showManualIds() ? 'pi pi-chevron-up' : 'pi pi-wrench'"
+                [label]="'Manual ID entry (advanced)' | translate"
+                (onClick)="toggleManualIds()"
+              />
+            </div>
+            @if (action === 'submit') {
+              <div class="flex flex-col gap-1">
+                <label
+                  id="phi-evidence-kind-label"
+                  for="phi-evidence-kind"
+                  class="text-sm font-medium"
+                >
+                  {{ 'Evidence kind' | translate }}
+                </label>
+                <p-select
+                  #kindPicker
+                  inputId="phi-evidence-kind"
+                  ariaLabelledBy="phi-evidence-kind-label"
+                  [options]="kindOptions()"
+                  optionLabel="label"
+                  optionValue="value"
+                  [placeholder]="'Choose evidence kind' | translate"
+                  appendTo="body"
+                  [fluid]="true"
+                  [disabled]="saving()"
+                  [ngModel]="kind()"
+                  [ngModelOptions]="{ standalone: true }"
+                  (ngModelChange)="changeKind($event)"
+                />
+              </div>
+              <div
+                id="phi-evidence-lot-fields"
+                class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+                [attr.inert]="kind() === 'HarvestSubstitute' ? null : ''"
+              >
+                <div class="min-h-0 min-w-0 overflow-hidden">
+                  <div class="flex flex-col gap-1">
+                    <label
+                      id="phi-evidence-lot-label"
+                      for="phi-evidence-lot"
+                      class="text-sm font-medium"
+                    >
+                      {{ 'Delivery lot' | translate }}
+                      <span class="text-red-500" aria-hidden="true">*</span>
+                    </label>
+                    @if (lotOptions().length > 0 && !showManualIds()) {
+                      <p-select
+                        #lotPicker
+                        inputId="phi-evidence-lot"
+                        ariaLabelledBy="phi-evidence-lot-label"
+                        formControlName="deliveryLotId"
+                        [options]="lotOptions()"
+                        optionLabel="label"
+                        optionValue="value"
+                        [filter]="true"
+                        filterBy="label"
+                        [showClear]="true"
+                        [invalid]="!!evidenceFieldError('deliveryLotId')"
+                        [pt]="{
+                          label: {
+                            'aria-invalid': evidenceFieldError('deliveryLotId') ? 'true' : null,
+                            'aria-describedby': evidenceFieldError('deliveryLotId')
+                              ? 'phi-field-deliveryLotId-error'
+                              : null,
+                          },
+                        }"
+                        [fluid]="true"
+                        [placeholder]="'Choose delivery lot' | translate"
+                        appendTo="body"
+                      />
+                    } @else {
+                      <input
+                        pInputText
+                        id="phi-evidence-lot"
+                        class="w-full"
+                        type="text"
+                        formControlName="deliveryLotId"
+                        [placeholder]="'Enter delivery lot ID' | translate"
+                        [invalid]="!!evidenceFieldError('deliveryLotId')"
+                        [attr.aria-invalid]="evidenceFieldError('deliveryLotId') ? 'true' : null"
+                        [attr.aria-describedby]="
+                          evidenceFieldError('deliveryLotId')
+                            ? 'phi-field-deliveryLotId-error'
+                            : null
+                        "
+                        [required]="kind() === 'HarvestSubstitute'"
+                      />
+                    }
+                    @if (evidenceFieldError('deliveryLotId'); as err) {
+                      <p-message
+                        id="phi-field-deliveryLotId-error"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                        >{{ err | translate }}</p-message
+                      >
+                    }
+                  </div>
+                </div>
+              </div>
+              <div
+                id="phi-evidence-product-fields"
+                class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+                [attr.inert]="
+                  kind() === 'Application' ||
+                  kind() === 'LabelBasis' ||
+                  kind() === 'NonPesticideMaterial'
+                    ? null
+                    : ''
+                "
+              >
+                <div class="min-h-0 min-w-0 overflow-hidden">
+                  <div class="flex flex-col gap-1">
+                    <label
+                      id="phi-evidence-product-label"
+                      for="phi-evidence-product"
+                      class="text-sm font-medium"
+                    >
+                      {{ 'Input product' | translate }}
+                      @if (kind() === 'Application' || kind() === 'LabelBasis') {
+                        <span class="text-red-500" aria-hidden="true">*</span>
+                      }
+                    </label>
+                    @if (productOptions().length > 0 && !showManualIds()) {
+                      <p-select
+                        #productPicker
+                        inputId="phi-evidence-product"
+                        ariaLabelledBy="phi-evidence-product-label"
+                        formControlName="inputProductId"
+                        [options]="productOptions()"
+                        optionLabel="label"
+                        optionValue="value"
+                        [filter]="true"
+                        filterBy="label"
+                        [showClear]="true"
+                        [invalid]="!!evidenceFieldError('inputProductId')"
+                        [pt]="{
+                          label: {
+                            'aria-invalid': evidenceFieldError('inputProductId') ? 'true' : null,
+                            'aria-describedby': evidenceFieldError('inputProductId')
+                              ? 'phi-field-inputProductId-error'
+                              : null,
+                          },
+                        }"
+                        [fluid]="true"
+                        [placeholder]="'Choose input product' | translate"
+                        appendTo="body"
+                      />
+                    } @else {
+                      <input
+                        pInputText
+                        id="phi-evidence-product"
+                        class="w-full"
+                        type="text"
+                        formControlName="inputProductId"
+                        [placeholder]="'Enter input product ID' | translate"
+                        [invalid]="!!evidenceFieldError('inputProductId')"
+                        [attr.aria-invalid]="evidenceFieldError('inputProductId') ? 'true' : null"
+                        [attr.aria-describedby]="
+                          evidenceFieldError('inputProductId')
+                            ? 'phi-field-inputProductId-error'
+                            : null
+                        "
+                      />
+                    }
+                    @if (evidenceFieldError('inputProductId'); as err) {
+                      <p-message
+                        id="phi-field-inputProductId-error"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                        >{{ err | translate }}</p-message
+                      >
+                    }
+                  </div>
+                </div>
+              </div>
+              <div
+                id="phi-evidence-task-resource-fields"
+                class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+                [attr.inert]="
+                  kind() === 'Application' || kind() === 'NonPesticideMaterial' ? null : ''
+                "
+              >
+                <div class="min-h-0 min-w-0 overflow-hidden">
+                  <div class="flex flex-col gap-1">
+                    <label
+                      id="phi-evidence-task-resource-label"
+                      for="phi-evidence-task-resource"
+                      class="text-sm font-medium"
+                    >
+                      {{ 'Task resource ID' | translate }}
+                      @if (kind() === 'NonPesticideMaterial') {
+                        <span class="text-red-500" aria-hidden="true">*</span>
+                      }
+                    </label>
+                    @if (taskResourceOptions().length > 0 && !showManualIds()) {
+                      <p-select
+                        #taskResourcePicker
+                        inputId="phi-evidence-task-resource"
+                        ariaLabelledBy="phi-evidence-task-resource-label"
+                        formControlName="taskResourceId"
+                        [options]="taskResourceOptions()"
+                        optionLabel="label"
+                        optionValue="value"
+                        [filter]="true"
+                        filterBy="label"
+                        [showClear]="true"
+                        [invalid]="!!evidenceFieldError('taskResourceId')"
+                        [pt]="{
+                          label: {
+                            'aria-invalid': evidenceFieldError('taskResourceId') ? 'true' : null,
+                            'aria-describedby': evidenceFieldError('taskResourceId')
+                              ? 'phi-field-taskResourceId-error'
+                              : null,
+                          },
+                        }"
+                        [fluid]="true"
+                        [placeholder]="'Choose task resource' | translate"
+                        appendTo="body"
+                      />
+                    } @else {
+                      <input
+                        pInputText
+                        id="phi-evidence-task-resource"
+                        class="w-full"
+                        type="text"
+                        formControlName="taskResourceId"
+                        [placeholder]="'Enter task resource ID' | translate"
+                        [invalid]="!!evidenceFieldError('taskResourceId')"
+                        [attr.aria-invalid]="evidenceFieldError('taskResourceId') ? 'true' : null"
+                        [attr.aria-describedby]="
+                          evidenceFieldError('taskResourceId')
+                            ? 'phi-field-taskResourceId-error'
+                            : null
+                        "
+                      />
+                    }
+                    @if (evidenceFieldError('taskResourceId'); as err) {
+                      <p-message
+                        id="phi-field-taskResourceId-error"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                        >{{ err | translate }}</p-message
+                      >
+                    }
+                  </div>
+                </div>
+              </div>
+            }
+            <div class="flex flex-col gap-1">
+              <label for="phi-evidence-date" class="text-sm font-medium">
+                {{ 'Evidence date' | translate }}
+                <span class="text-red-500" aria-hidden="true">*</span>
+              </label>
+              <p-datepicker
+                inputId="phi-evidence-date"
+                [ngModel]="calendarDateValue(draftDate())"
+                [ngModelOptions]="{ standalone: true }"
+                (ngModelChange)="onCalendarDatePicked('date', $event)"
+                (input)="onCalendarDateInput('date', $event)"
+                (onBlur)="onCalendarDateBlur('date')"
+                dateFormat="dd/mm/yy"
+                [placeholder]="
+                  (kind() === 'Coverage' || kind() === 'NonUse'
+                    ? 'Select start date'
+                    : kind() === 'LabelBasis'
+                      ? 'Select effective date'
+                      : kind() === 'PlannedHarvest'
+                        ? 'Select planned harvest date'
+                        : kind() === 'HarvestSubstitute'
+                          ? 'Select harvest date'
+                          : 'Select application date'
+                  ) | translate
+                "
+                [showClear]="true"
+                [showIcon]="true"
+                [invalid]="!!evidenceFieldError('date')"
+                [pt]="{
+                  pcInputText: {
+                    root: {
+                      'aria-invalid': evidenceFieldError('date') ? 'true' : null,
+                      'aria-describedby': evidenceFieldError('date')
+                        ? 'phi-field-date-error'
+                        : null,
+                    },
+                  },
+                }"
+                [fluid]="true"
+                appendTo="body"
+              />
+              @if (evidenceFieldError('date'); as err) {
+                <p-message
+                  id="phi-field-date-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  >{{ err | translate }}</p-message
+                >
+              }
+            </div>
+            <div
+              id="phi-evidence-end-date-fields"
+              class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+              [attr.inert]="
+                kind() === 'Coverage' || kind() === 'NonUse' || kind() === 'LabelBasis' ? null : ''
+              "
+            >
+              <div class="min-h-0 min-w-0 overflow-hidden">
+                <div class="flex flex-col gap-1">
+                  <label for="phi-evidence-end-date" class="text-sm font-medium">
+                    {{ 'Evidence end date' | translate }}
+                    @if (kind() === 'Coverage' || kind() === 'NonUse') {
+                      <span class="text-red-500" aria-hidden="true">*</span>
+                    }
+                  </label>
+                  <p-datepicker
+                    #endDatePicker
+                    inputId="phi-evidence-end-date"
+                    [ngModel]="calendarDateValue(draftEndDate())"
+                    [ngModelOptions]="{ standalone: true }"
+                    (ngModelChange)="onCalendarDatePicked('endDate', $event)"
+                    (input)="onCalendarDateInput('endDate', $event)"
+                    (onBlur)="onCalendarDateBlur('endDate')"
+                    dateFormat="dd/mm/yy"
+                    [placeholder]="
+                      (kind() === 'LabelBasis' ? 'Select expiry date' : 'Select end date')
+                        | translate
+                    "
+                    [showIcon]="true"
+                    [showClear]="true"
+                    [invalid]="!!evidenceFieldError('endDate')"
+                    [pt]="{
+                      pcInputText: {
+                        root: {
+                          'aria-invalid': evidenceFieldError('endDate') ? 'true' : null,
+                          'aria-describedby': evidenceFieldError('endDate')
+                            ? 'phi-field-endDate-error'
+                            : null,
+                        },
+                      },
+                    }"
+                    [fluid]="true"
+                    appendTo="body"
+                  />
+                  @if (evidenceFieldError('endDate'); as err) {
+                    <p-message
+                      id="phi-field-endDate-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ err | translate }}</p-message
+                    >
+                  }
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-col gap-1">
+              <label for="phi-evidence-source-ref" class="text-sm font-medium"
+                >{{ 'Source reference' | translate }}
+                <span class="text-red-500" aria-hidden="true">*</span></label
+              >
+              <input
+                pInputText
+                id="phi-evidence-source-ref"
+                class="w-full"
+                type="text"
+                formControlName="sourceReference"
+                [placeholder]="'Enter source reference' | translate"
+                [invalid]="!!evidenceFieldError('sourceReference')"
+                [attr.aria-invalid]="evidenceFieldError('sourceReference') ? 'true' : null"
+                [attr.aria-describedby]="
+                  evidenceFieldError('sourceReference') ? 'phi-field-sourceReference-error' : null
+                "
+                required
+                maxlength="300"
+              />
+              @if (evidenceFieldError('sourceReference'); as err) {
+                <p-message
+                  id="phi-field-sourceReference-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  >{{ err | translate }}</p-message
+                >
+              }
+            </div>
+            <div
+              id="phi-evidence-application-fields"
+              class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none sm:col-span-2"
+              [attr.inert]="kind() === 'Application' ? null : ''"
+            >
+              <div class="min-h-0 min-w-0 overflow-hidden grid gap-4 sm:grid-cols-2 items-start">
+                <div class="flex flex-col gap-1">
+                  <label
+                    id="phi-evidence-label-revision-label"
+                    for="phi-evidence-label-revision"
+                    class="text-sm font-medium"
+                  >
+                    {{ 'Pesticide label evidence' | translate }}
+                  </label>
+                  @if (labelRevisionOptions().length > 0 && !showManualIds()) {
+                    <p-select
+                      #labelRevisionPicker
+                      inputId="phi-evidence-label-revision"
+                      ariaLabelledBy="phi-evidence-label-revision-label"
+                      formControlName="labelEvidenceRevisionId"
+                      [options]="labelRevisionOptions()"
+                      optionLabel="label"
+                      optionValue="value"
+                      [filter]="true"
+                      filterBy="label"
+                      [showClear]="true"
+                      [invalid]="!!evidenceFieldError('labelEvidenceRevisionId')"
+                      [pt]="{
+                        label: {
+                          'aria-invalid': evidenceFieldError('labelEvidenceRevisionId')
+                            ? 'true'
+                            : null,
+                          'aria-describedby': evidenceFieldError('labelEvidenceRevisionId')
+                            ? 'phi-field-labelEvidenceRevisionId-error'
+                            : null,
+                        },
+                      }"
+                      [fluid]="true"
+                      [placeholder]="'Choose label revision' | translate"
+                      appendTo="body"
+                    />
+                  } @else {
+                    <input
+                      pInputText
+                      id="phi-evidence-label-revision"
+                      class="w-full"
+                      type="text"
+                      formControlName="labelEvidenceRevisionId"
+                      [placeholder]="'Enter label revision ID' | translate"
+                      [invalid]="!!evidenceFieldError('labelEvidenceRevisionId')"
+                      [attr.aria-invalid]="
+                        evidenceFieldError('labelEvidenceRevisionId') ? 'true' : null
+                      "
+                      [attr.aria-describedby]="
+                        evidenceFieldError('labelEvidenceRevisionId')
+                          ? 'phi-field-labelEvidenceRevisionId-error'
+                          : null
+                      "
+                    />
+                  }
+                  @if (evidenceFieldError('labelEvidenceRevisionId'); as err) {
+                    <p-message
+                      id="phi-field-labelEvidenceRevisionId-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ err | translate }}</p-message
+                    >
+                  }
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label for="phi-evidence-dose" class="text-sm font-medium">{{
+                    'Applied dose' | translate
+                  }}</label>
+                  <input
+                    pInputText
+                    id="phi-evidence-dose"
+                    class="w-full"
+                    type="number"
+                    formControlName="dose"
+                    [placeholder]="'0.0'"
+                    [invalid]="!!evidenceFieldError('dose')"
+                    [attr.aria-invalid]="evidenceFieldError('dose') ? 'true' : null"
+                    [attr.aria-describedby]="
+                      evidenceFieldError('dose') ? 'phi-field-dose-error' : null
+                    "
+                    min="0.0001"
+                    max="99999999.9999"
+                    step="0.0001"
+                  />
+                  @if (evidenceFieldError('dose'); as err) {
+                    <p-message
+                      id="phi-field-dose-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ err | translate }}</p-message
+                    >
+                  }
+                </div>
+              </div>
+            </div>
+            <div
+              id="phi-evidence-use-fields"
+              class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none sm:col-span-2"
+              [attr.inert]="kind() === 'Application' || kind() === 'LabelBasis' ? null : ''"
+            >
+              <div class="min-h-0 min-w-0 overflow-hidden grid gap-4 sm:grid-cols-2 items-start">
+                <div class="flex flex-col gap-1">
+                  <label for="phi-evidence-app-use" class="text-sm font-medium"
+                    >{{ 'Application use' | translate }}
+                    @if (kind() === 'LabelBasis') {
+                      <span class="text-red-500" aria-hidden="true">*</span>
+                    }
+                  </label>
+                  <input
+                    pInputText
+                    id="phi-evidence-app-use"
+                    class="w-full"
+                    type="text"
+                    formControlName="applicationUse"
+                    [placeholder]="'Enter application use' | translate"
+                    [invalid]="!!evidenceFieldError('applicationUse')"
+                    [attr.aria-invalid]="evidenceFieldError('applicationUse') ? 'true' : null"
+                    [attr.aria-describedby]="
+                      evidenceFieldError('applicationUse') ? 'phi-field-applicationUse-error' : null
+                    "
+                    maxlength="150"
+                  />
+                  @if (evidenceFieldError('applicationUse'); as err) {
+                    <p-message
+                      id="phi-field-applicationUse-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ err | translate }}</p-message
+                    >
+                  }
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label for="phi-evidence-app-method" class="text-sm font-medium"
+                    >{{ 'Application method' | translate }}
+                    @if (kind() === 'LabelBasis') {
+                      <span class="text-red-500" aria-hidden="true">*</span>
+                    }
+                  </label>
+                  <input
+                    pInputText
+                    id="phi-evidence-app-method"
+                    class="w-full"
+                    type="text"
+                    formControlName="applicationMethod"
+                    [placeholder]="'Enter application method' | translate"
+                    [invalid]="!!evidenceFieldError('applicationMethod')"
+                    [attr.aria-invalid]="evidenceFieldError('applicationMethod') ? 'true' : null"
+                    [attr.aria-describedby]="
+                      evidenceFieldError('applicationMethod')
+                        ? 'phi-field-applicationMethod-error'
+                        : null
+                    "
+                    maxlength="150"
+                  />
+                  @if (evidenceFieldError('applicationMethod'); as err) {
+                    <p-message
+                      id="phi-field-applicationMethod-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ err | translate }}</p-message
+                    >
+                  }
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label for="phi-evidence-dose-unit" class="text-sm font-medium"
+                    >{{ 'Dose unit' | translate }}
+                    @if (kind() === 'LabelBasis') {
+                      <span class="text-red-500" aria-hidden="true">*</span>
+                    }
+                  </label>
+                  <input
+                    pInputText
+                    id="phi-evidence-dose-unit"
+                    class="w-full"
+                    type="text"
+                    formControlName="doseUnit"
+                    [placeholder]="'e.g. ml/ha' | translate"
+                    [invalid]="!!evidenceFieldError('doseUnit')"
+                    [attr.aria-invalid]="evidenceFieldError('doseUnit') ? 'true' : null"
+                    [attr.aria-describedby]="
+                      evidenceFieldError('doseUnit') ? 'phi-field-doseUnit-error' : null
+                    "
+                    maxlength="50"
+                  />
+                  @if (evidenceFieldError('doseUnit'); as err) {
+                    <p-message
+                      id="phi-field-doseUnit-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ err | translate }}</p-message
+                    >
+                  }
+                </div>
+              </div>
+            </div>
+            <div
+              id="phi-evidence-label-basis-fields"
+              class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none sm:col-span-2"
+              [attr.inert]="kind() === 'LabelBasis' ? null : ''"
+            >
+              <div class="min-h-0 min-w-0 overflow-hidden grid gap-4 sm:grid-cols-2 items-start">
+                <div class="flex flex-col gap-1">
+                  <label for="phi-evidence-reg-code" class="text-sm font-medium"
+                    >{{ 'Registration code' | translate }}
+                    <span class="text-red-500" aria-hidden="true">*</span></label
+                  >
+                  <input
+                    pInputText
+                    id="phi-evidence-reg-code"
+                    class="w-full"
+                    type="text"
+                    formControlName="registrationCode"
+                    [placeholder]="'Enter registration code' | translate"
+                    [invalid]="!!evidenceFieldError('registrationCode')"
+                    [attr.aria-invalid]="evidenceFieldError('registrationCode') ? 'true' : null"
+                    [attr.aria-describedby]="
+                      evidenceFieldError('registrationCode')
+                        ? 'phi-field-registrationCode-error'
+                        : null
+                    "
+                    required
+                    maxlength="100"
+                  />
+                  @if (evidenceFieldError('registrationCode'); as err) {
+                    <p-message
+                      id="phi-field-registrationCode-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ err | translate }}</p-message
+                    >
+                  }
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label for="phi-evidence-reg-version" class="text-sm font-medium"
+                    >{{ 'Label registration version' | translate }}
+                    <span class="text-red-500" aria-hidden="true">*</span></label
+                  >
+                  <input
+                    pInputText
+                    id="phi-evidence-reg-version"
+                    class="w-full"
+                    type="text"
+                    formControlName="registrationVersion"
+                    [placeholder]="'Enter label registration version' | translate"
+                    [invalid]="!!evidenceFieldError('registrationVersion')"
+                    [attr.aria-invalid]="evidenceFieldError('registrationVersion') ? 'true' : null"
+                    [attr.aria-describedby]="
+                      evidenceFieldError('registrationVersion')
+                        ? 'phi-field-registrationVersion-error'
+                        : null
+                    "
+                    required
+                    maxlength="100"
+                  />
+                  @if (evidenceFieldError('registrationVersion'); as err) {
+                    <p-message
+                      id="phi-field-registrationVersion-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ err | translate }}</p-message
+                    >
+                  }
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label for="phi-evidence-min-dose" class="text-sm font-medium"
+                    >{{ 'Minimum dose' | translate }}
+                    <span class="text-red-500" aria-hidden="true">*</span></label
+                  >
+                  <input
+                    pInputText
+                    id="phi-evidence-min-dose"
+                    class="w-full"
+                    type="number"
+                    formControlName="minimumDose"
+                    [placeholder]="'0.0'"
+                    [invalid]="!!evidenceFieldError('minimumDose')"
+                    [attr.aria-invalid]="evidenceFieldError('minimumDose') ? 'true' : null"
+                    [attr.aria-describedby]="
+                      evidenceFieldError('minimumDose') ? 'phi-field-minimumDose-error' : null
+                    "
+                    required
+                    min="0.0001"
+                    max="99999999.9999"
+                    step="0.0001"
+                  />
+                  @if (evidenceFieldError('minimumDose'); as err) {
+                    <p-message
+                      id="phi-field-minimumDose-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ err | translate }}</p-message
+                    >
+                  }
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label for="phi-evidence-max-dose" class="text-sm font-medium"
+                    >{{ 'Maximum dose' | translate }}
+                    <span class="text-red-500" aria-hidden="true">*</span></label
+                  >
+                  <input
+                    pInputText
+                    id="phi-evidence-max-dose"
+                    class="w-full"
+                    type="number"
+                    formControlName="maximumDose"
+                    [placeholder]="'0.0'"
+                    [invalid]="!!evidenceFieldError('maximumDose')"
+                    [attr.aria-invalid]="evidenceFieldError('maximumDose') ? 'true' : null"
+                    [attr.aria-describedby]="
+                      evidenceFieldError('maximumDose') ? 'phi-field-maximumDose-error' : null
+                    "
+                    required
+                    min="0.0001"
+                    max="99999999.9999"
+                    step="0.0001"
+                  />
+                  @if (evidenceFieldError('maximumDose'); as err) {
+                    <p-message
+                      id="phi-field-maximumDose-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ err | translate }}</p-message
+                    >
+                  }
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label for="phi-evidence-phi-days" class="text-sm font-medium"
+                    >{{ 'PHI (days)' | translate }}
+                    <span class="text-red-500" aria-hidden="true">*</span></label
+                  >
+                  <input
+                    pInputText
+                    id="phi-evidence-phi-days"
+                    class="w-full"
+                    type="number"
+                    formControlName="preHarvestIntervalDays"
+                    [placeholder]="'0'"
+                    [invalid]="!!evidenceFieldError('preHarvestIntervalDays')"
+                    [attr.aria-invalid]="
+                      evidenceFieldError('preHarvestIntervalDays') ? 'true' : null
+                    "
+                    [attr.aria-describedby]="
+                      evidenceFieldError('preHarvestIntervalDays')
+                        ? 'phi-field-preHarvestIntervalDays-error'
+                        : null
+                    "
+                    required
+                    min="0"
+                    max="3650"
+                    step="1"
+                  />
+                  @if (evidenceFieldError('preHarvestIntervalDays'); as err) {
+                    <p-message
+                      id="phi-field-preHarvestIntervalDays-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ err | translate }}</p-message
+                    >
+                  }
+                </div>
+                <div class="flex flex-col gap-1">
+                  <label
+                    id="phi-evidence-rei-label"
+                    for="phi-evidence-rei"
+                    class="text-sm font-medium"
+                  >
+                    {{ 'REI applies' | translate }}
+                    <span class="text-red-500" aria-hidden="true">*</span>
+                  </label>
+                  <p-select
+                    #reiPicker
+                    inputId="phi-evidence-rei"
+                    ariaLabelledBy="phi-evidence-rei-label"
+                    formControlName="reEntryApplies"
+                    [options]="[
+                      { value: null, label: ('Choose a value' | translate) },
+                      { value: true, label: ('Yes' | translate) },
+                      { value: false, label: ('No' | translate) },
+                    ]"
+                    optionLabel="label"
+                    optionValue="value"
+                    [placeholder]="'Choose a value' | translate"
+                    [showClear]="true"
+                    appendTo="body"
+                    [invalid]="!!evidenceFieldError('reEntryApplies')"
+                    [pt]="{
+                      label: {
+                        'aria-invalid': evidenceFieldError('reEntryApplies') ? 'true' : null,
+                        'aria-describedby': evidenceFieldError('reEntryApplies')
+                          ? 'phi-field-reEntryApplies-error'
+                          : null,
+                      },
+                    }"
+                    [fluid]="true"
+                  />
+                  @if (evidenceFieldError('reEntryApplies'); as err) {
+                    <p-message
+                      id="phi-field-reEntryApplies-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      >{{ err | translate }}</p-message
+                    >
+                  }
+                </div>
+                <div
+                  id="phi-evidence-rei-hours-fields"
+                  class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+                  [attr.inert]="kind() === 'LabelBasis' && reEntryApplies() === true ? null : ''"
+                >
+                  <div class="min-h-0 min-w-0 overflow-hidden">
+                    <div class="flex flex-col gap-1">
+                      <label for="phi-evidence-rei-hours" class="text-sm font-medium"
+                        >{{ 'REI (hours)' | translate }}
+                        <span class="text-red-500" aria-hidden="true">*</span></label
+                      >
+                      <input
+                        pInputText
+                        id="phi-evidence-rei-hours"
+                        class="w-full"
+                        type="number"
+                        formControlName="reEntryIntervalHours"
+                        [placeholder]="'0'"
+                        [invalid]="!!evidenceFieldError('reEntryIntervalHours')"
+                        [attr.aria-invalid]="
+                          evidenceFieldError('reEntryIntervalHours') ? 'true' : null
+                        "
+                        [attr.aria-describedby]="
+                          evidenceFieldError('reEntryIntervalHours')
+                            ? 'phi-field-reEntryIntervalHours-error'
+                            : null
+                        "
+                        [required]="kind() === 'LabelBasis' && reEntryApplies() === true"
+                        min="0"
+                        max="3650"
+                        step="1"
+                      />
+                      @if (evidenceFieldError('reEntryIntervalHours'); as err) {
+                        <p-message
+                          id="phi-field-reEntryIntervalHours-error"
+                          severity="error"
+                          variant="simple"
+                          size="small"
+                          >{{ err | translate }}</p-message
+                        >
+                      }
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="flex flex-col gap-1 sm:col-span-2">
+              <label for="phi-evidence-source-content" class="text-sm font-medium"
+                >{{ 'Source content' | translate }}
+                <span class="text-red-500" aria-hidden="true">*</span></label
+              >
+              <textarea
+                pTextarea
+                id="phi-evidence-source-content"
+                [fluid]="true"
+                rows="4"
+                maxlength="8000"
+                formControlName="sourceContent"
+                [placeholder]="'Enter source content...' | translate"
+                [invalid]="!!evidenceFieldError('sourceContent')"
+                [attr.aria-invalid]="evidenceFieldError('sourceContent') ? 'true' : null"
+                [attr.aria-describedby]="
+                  evidenceFieldError('sourceContent') ? 'phi-field-sourceContent-error' : null
+                "
+                required
+              ></textarea>
+              @if (evidenceFieldError('sourceContent'); as err) {
+                <p-message
+                  id="phi-field-sourceContent-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  >{{ err | translate }}</p-message
+                >
+              }
+            </div>
+            <div class="flex flex-col gap-1 sm:col-span-2">
+              <label for="phi-evidence-reason" class="text-sm font-medium"
+                >{{ 'Reason' | translate }}
+                <span class="text-red-500" aria-hidden="true">*</span></label
+              >
+              <textarea
+                pTextarea
+                id="phi-evidence-reason"
+                [fluid]="true"
+                rows="2"
+                maxlength="500"
+                formControlName="reason"
+                [placeholder]="'Enter reason...' | translate"
+                [invalid]="!!evidenceFieldError('reason')"
+                [attr.aria-invalid]="evidenceFieldError('reason') ? 'true' : null"
+                [attr.aria-describedby]="
+                  evidenceFieldError('reason') ? 'phi-field-reason-error' : null
+                "
+                required
+              ></textarea>
+              @if (evidenceFieldError('reason'); as err) {
+                <p-message
+                  id="phi-field-reason-error"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  >{{ err | translate }}</p-message
+                >
+              }
+            </div>
+          </div>
+          <div class="app-dialog-footer flex justify-end gap-2">
+            <p-button
+              type="button"
+              [outlined]="true"
+              [label]="'Cancel' | translate"
+              [disabled]="saving()"
+              (onClick)="cancel()"
+            />
+            <p-button
+              type="submit"
+              [icon]="mode() === 'submit' ? 'pi pi-plus' : undefined"
+              [label]="'Save' | translate"
+              [loading]="saving()"
+              [disabled]="detailLoading() || (action === 'correct' && !selected()?.rowVersion)"
+            />
+          </div>
+        </form>
+      }
+    </p-dialog>
+  }
+</main>

@@ -1,0 +1,194 @@
+<section class="app-paginated-page flex min-w-0 flex-col gap-6" aria-labelledby="crops-heading">
+  <h1 id="crops-heading" class="text-2xl font-semibold tracking-tight">
+    {{ 'Crop catalog' | translate }}
+  </h1>
+
+  <div class="app-paginated-region flex min-w-0 flex-col gap-4">
+    <app-filter
+      [fields]="fields"
+      [initialValues]="filterValues()"
+      [syncInitialValues]="true"
+      [showSort]="false"
+      applyLabelKey="Search"
+      (filterApply)="apply($event)"
+      (filterReset)="reset()"
+    >
+      @if (canWrite()) {
+        <p-button
+          appFilterActions
+          data-crop-create-type
+          type="button"
+          icon="pi pi-plus"
+          [label]="'Add fruit type' | translate"
+          [disabled]="fruitTypeDialog.busy()"
+          (onClick)="fruitTypeDialog.create()"
+        />
+      }
+      <div appFilterFields class="crop-type-filter min-w-0 self-start">
+        <button
+          #pickerTrigger
+          pButton
+          text
+          type="button"
+          data-crop-filter-toggle
+          class="min-h-11 w-full justify-between gap-2 text-start motion-safe:transition-transform motion-safe:active:scale-95 lg:min-h-0"
+          aria-controls="crop-catalog-type-panel"
+          [attr.aria-expanded]="pickerOpen()"
+          (click)="togglePicker(pickerTrigger, pickerPanel)"
+        >
+          {{ 'Filter by fruit type' | translate }}
+          <i
+            class="pi pi-chevron-right motion-safe:transition-transform"
+            [class.rotate-90]="pickerOpen()"
+            aria-hidden="true"
+          ></i>
+        </button>
+        <div
+          #pickerPanel
+          id="crop-catalog-type-panel"
+          class="crop-collapse grid-cols-1"
+          [pMotion]="pickerOpen()"
+          pMotionName="crop-collapse"
+          pMotionType="animation"
+          [pMotionSafe]="true"
+          [attr.inert]="pickerOpen() ? null : ''"
+          (pMotionOnAfterLeave)="pickerMounted.set(pickerOpen())"
+        >
+          <div class="min-h-0">
+            @if (pickerMounted()) {
+              <div class="px-1 pt-2 pb-1">
+                <label for="crop-catalog-type" class="mb-2 block text-sm">
+                  {{ 'Fruit type' | translate }}
+                </label>
+                <app-fruit-type-picker
+                  class="block"
+                  inputId="crop-catalog-type"
+                  [loadPage]="loadTypeOptions"
+                  [value]="draftType()"
+                  (valueChange)="draftType.set($event)"
+                />
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    </app-filter>
+
+    @if (loading()) {
+      <p role="status" class="sr-only">{{ 'Loading…' | translate }}</p>
+    }
+    @if (error(); as failure) {
+      <div class="flex flex-wrap items-center gap-2" data-crop-parent-error>
+        <p-message severity="error" size="small">
+          {{ failure.key | translate }}
+          @if (failure.traceId) {
+            {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
+          }
+        </p-message>
+        <p-button type="button" [label]="'Retry' | translate" (onClick)="loadTypes()" />
+      </div>
+    }
+    @if (!error() || rows().length) {
+      <app-table
+        data-crop-types
+        class="crop-table [&_table]:w-full [&_table]:min-w-[var(--crop-table-min-width)] [&_table]:table-fixed [&_thead_.app-table-ordinal]:w-[var(--crop-ordinal-width)]"
+        [class.crop-table-can-write]="canWrite()"
+        rowKey="id"
+        [columns]="typeColumns"
+        [data]="rows()"
+        [rowOffset]="(query().pageNumber - 1) * query().pageSize"
+        [ariaLabel]="'Fruit types' | translate"
+        [loading]="loading()"
+        [emptyMessage]="'No fruit types found.' | translate"
+      >
+        <ng-template appTableCell="name" [appTableCellType]="rows()" let-row>
+          <app-table-text [value]="row.name" size="name" />
+        </ng-template>
+        <ng-template appTableCell="status" [appTableCellType]="rows()" let-row>
+          <p-tag
+            [value]="
+              (row.status === 'Active' ? 'Currently in use' : 'No longer in use') | translate
+            "
+            [severity]="row.status === 'Active' ? 'success' : 'secondary'"
+            [rounded]="true"
+          />
+        </ng-template>
+        <ng-template appTableCell="actions" [appTableCellType]="rows()" let-row>
+          <div class="flex flex-wrap items-center gap-1">
+            <a
+              pButton
+              text
+              class="min-h-9 min-w-9 justify-center"
+              [routerLink]="varietyListUrl(row.id)"
+              queryParamsHandling="preserve"
+              [preserveFragment]="true"
+              [attr.aria-label]="'View variety list' | translate"
+              [pTooltip]="'View variety list' | translate"
+              appCropNavigationTooltip
+              tooltipEvent="focus"
+              tooltipPosition="top"
+              [attr.data-crop-list-varieties]="row.id"
+              ><i class="pi pi-list" aria-hidden="true"></i
+            ></a>
+            <p-button
+              text
+              icon="pi pi-eye"
+              [ariaLabel]="'View details for {{name}}' | translate: { name: row.name }"
+              [pTooltip]="'View details' | translate"
+              tooltipEvent="both"
+              tooltipPosition="top"
+              [attr.data-crop-view-type]="row.id"
+              [disabled]="fruitTypeDialog.busy()"
+              (onClick)="fruitTypeDialog.open(row.id)"
+            />
+            @if (canWrite()) {
+              <p-button
+                text
+                icon="pi pi-pencil"
+                [ariaLabel]="'Edit fruit type' | translate"
+                [pTooltip]="'Edit' | translate"
+                tooltipEvent="both"
+                tooltipPosition="top"
+                [attr.data-crop-edit-type]="row.id"
+                [disabled]="fruitTypeDialog.busy()"
+                (onClick)="fruitTypeDialog.open(row.id, true)"
+              />
+              <p-button
+                text
+                icon="pi pi-sync"
+                [ariaLabel]="'Change status: {{name}}' | translate: { name: row.name }"
+                [pTooltip]="'Change status' | translate"
+                tooltipEvent="both"
+                tooltipPosition="top"
+                [attr.data-crop-status-type]="row.id"
+                [disabled]="fruitTypeDialog.busy()"
+                (onClick)="fruitTypeDialog.statusDialog(row.id)"
+              />
+              <p-button
+                text
+                icon="pi pi-plus"
+                [ariaLabel]="'Add variety for {{name}}' | translate: { name: row.name }"
+                [pTooltip]="'Add variety' | translate"
+                tooltipEvent="both"
+                tooltipPosition="top"
+                [attr.data-crop-create-variety]="row.id"
+                [disabled]="varietyDialog.busy()"
+                (onClick)="varietyDialog.create(row)"
+              />
+            }
+          </div>
+        </ng-template>
+      </app-table>
+    }
+
+    <app-pagination
+      [listName]="'Fruit types' | translate"
+      [totalRecords]="totalCount()"
+      [pageIndex]="query().pageNumber - 1"
+      [pageSize]="query().pageSize"
+      (pageChange)="changePage($event)"
+    />
+  </div>
+  <app-fruit-type-dialog #fruitTypeDialog (changed)="loadTypes()" />
+  <app-variety-dialog #varietyDialog (changed)="loadTypes()" />
+</section>

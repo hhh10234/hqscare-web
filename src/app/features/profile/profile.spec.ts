@@ -1,0 +1,281 @@
+import { TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Router, provideRouter } from '@angular/router';
+import { UserProfileResponse as UserProfileDto } from '@api/models';
+import { AuthService } from '@core/auth/auth.service';
+import { ProfileService } from '@core/profile/profile.service';
+import { MyAccountService } from './services/my-account.service';
+import { Profile } from './profile';
+
+class ProfileHarness extends Profile {
+  readonly testing = {
+    personal: this.personal,
+    password: this.password,
+    email: this.email,
+    profile: this.profile,
+    personalError: this.personalError,
+    personalNotice: this.personalNotice,
+    passwordChanged: this.passwordChanged,
+    emailStep: this.emailStep,
+    emailNotice: this.emailNotice,
+    mustChangePassword: this.mustChangePassword,
+    load: this.load.bind(this),
+    savePersonal: this.savePersonal.bind(this),
+    changePassword: this.changePassword.bind(this),
+    signInAgain: this.signInAgain.bind(this),
+    startEmailChange: this.startEmailChange.bind(this),
+    requestEmailCode: this.requestEmailCode.bind(this),
+    confirmEmail: this.confirmEmail.bind(this),
+    verificationCode: this.verificationCode,
+    verificationRequested: this.verificationRequested,
+    verificationError: this.verificationError,
+    requestVerification: this.requestVerification.bind(this),
+    confirmVerification: this.confirmVerification.bind(this),
+    confirmExistingEmailCode: this.confirmExistingEmailCode.bind(this),
+    fieldError: this.fieldError.bind(this),
+  };
+}
+
+const owner = {
+  id: '11111111-1111-4111-8111-111111111111',
+  username: 'owner01',
+  email: 'a@example.com',
+  emailVerified: false,
+  fullName: 'Nguyen Van A',
+  phoneNumber: '0912345678',
+  role: 'OrchardOwner',
+  rowVersion: 'AAAAAAAAAAE=',
+  mustChangePassword: false,
+  orchardId: '22222222-2222-4222-8222-222222222222',
+  orchardName: 'Vuon A',
+  orchardAddress: 'Xa A',
+} satisfies UserProfileDto;
+
+const representative = {
+  ...owner,
+  username: 'rep01',
+  role: 'CooperativeRepresentative',
+  phoneNumber: null,
+  orchardId: null,
+  orchardName: null,
+  orchardAddress: null,
+} satisfies UserProfileDto;
+
+describe('Profile (UC-005)', () => {
+  const service = {
+    get: vi.fn(),
+    update: vi.fn(),
+    changePassword: vi.fn(),
+    requestEmailChange: vi.fn(),
+    confirmEmailChange: vi.fn(),
+    requestVerification: vi.fn(),
+    confirmVerification: vi.fn(),
+  };
+  const shared = { reload: vi.fn() };
+  const auth = { logout: vi.fn() };
+  let router: Router;
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    service.get.mockResolvedValue(owner);
+    service.update.mockResolvedValue(undefined);
+    service.changePassword.mockResolvedValue(undefined);
+    service.requestEmailChange.mockResolvedValue(undefined);
+    service.confirmEmailChange.mockResolvedValue(undefined);
+    service.requestVerification.mockResolvedValue(undefined);
+    service.confirmVerification.mockResolvedValue(undefined);
+    auth.logout.mockResolvedValue(undefined);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: MyAccountService, useValue: service },
+        { provide: ProfileService, useValue: shared },
+        { provide: AuthService, useValue: auth },
+      ],
+    });
+    router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+  });
+
+  /**
+   * Creates the harness and waits for the profile to load.
+   * @returns {Promise<ProfileHarness['testing']>} Exposed protected members.
+   */
+  async function create(): Promise<ProfileHarness['testing']> {
+    const view = TestBed.runInInjectionContext(() => new ProfileHarness()).testing;
+    await view.load();
+    return view;
+  }
+
+  it('requires a phone number for orchard owners', async () => {
+    const view = await create();
+    view.personal.controls.phoneNumber.setValue(' ');
+    view.personal.controls.phoneNumber.markAsDirty();
+    await view.savePersonal();
+    expect(service.update).not.toHaveBeenCalled();
+    expect(view.fieldError('personal', 'phoneNumber')).toBe('This field is required.');
+  });
+
+  it('lets a representative clear the phone number, sending null', async () => {
+    service.get.mockResolvedValue({ ...representative, phoneNumber: '0912345678' });
+    const view = await create();
+    view.personal.controls.phoneNumber.setValue('  ');
+    view.personal.controls.phoneNumber.markAsDirty();
+    await view.savePersonal();
+    expect(service.update).toHaveBeenCalledWith({
+      body: { fullName: 'Nguyen Van A', phoneNumber: null, rowVersion: owner.rowVersion },
+    });
+  });
+
+  it('saves, reloads the version and refreshes the shared sidebar profile', async () => {
+    const view = await create();
+    const reads = service.get.mock.calls.length;
+    view.personal.controls.fullName.setValue(' Nguyen Van B ');
+    view.personal.controls.fullName.markAsDirty();
+    await view.savePersonal();
+    expect(service.update).toHaveBeenCalledWith({
+      body: { fullName: 'Nguyen Van B', phoneNumber: '0912345678', rowVersion: owner.rowVersion },
+    });
+    expect(service.get).toHaveBeenCalledTimes(reads + 1);
+    expect(shared.reload).toHaveBeenCalledTimes(1);
+    expect(view.personalNotice()).toBe('Your profile has been updated.');
+  });
+
+  it('reports a version conflict', async () => {
+    service.update.mockRejectedValue(
+      new HttpErrorResponse({
+        status: 409,
+        error: { status: 409, errorCode: 'Common.ConcurrencyConflict' },
+      }),
+    );
+    const view = await create();
+    view.personal.controls.fullName.setValue('Changed');
+    view.personal.controls.fullName.markAsDirty();
+    await view.savePersonal();
+    expect(view.personalError()?.conflict).toBe(true);
+    expect(shared.reload).not.toHaveBeenCalled();
+  });
+
+  it('flags mismatched confirmation and does not call the API', async () => {
+    const view = await create();
+    view.password.setValue({
+      currentPassword: 'Old#12345',
+      newPassword: 'New#12345',
+      confirmPassword: 'New#1234x',
+    });
+    view.password.markAllAsTouched();
+    await view.changePassword();
+    expect(service.changePassword).not.toHaveBeenCalled();
+    expect(view.fieldError('password', 'confirmPassword')).toBe('Passwords do not match.');
+  });
+
+  it('changes the password, then signs out for a fresh sign-in', async () => {
+    const view = await create();
+    view.password.setValue({
+      currentPassword: 'Old#12345',
+      newPassword: 'New#12345',
+      confirmPassword: 'New#12345',
+    });
+    await view.changePassword();
+    expect(service.changePassword).toHaveBeenCalledWith({
+      body: { currentPassword: 'Old#12345', newPassword: 'New#12345' },
+    });
+    expect(view.passwordChanged()).toBe(true);
+    await view.signInAgain();
+    expect(auth.logout).toHaveBeenCalledTimes(1);
+    expect(router.navigateByUrl).toHaveBeenCalledWith('/auth/login');
+  });
+
+  it('shows a wrong current password on its field', async () => {
+    service.changePassword.mockRejectedValue(
+      new HttpErrorResponse({
+        status: 400,
+        error: { status: 400, errorCode: 'User.InvalidCurrentPassword' },
+      }),
+    );
+    const view = await create();
+    view.password.setValue({
+      currentPassword: 'Wrong#123',
+      newPassword: 'New#12345',
+      confirmPassword: 'New#12345',
+    });
+    await view.changePassword();
+    expect(view.fieldError('password', 'currentPassword')).toBe(
+      'The current password is incorrect.',
+    );
+  });
+
+  it('exposes the temporary-password state', async () => {
+    service.get.mockResolvedValue({ ...owner, mustChangePassword: true });
+    const view = await create();
+    expect(view.mustChangePassword()).toBe(true);
+  });
+
+  it('runs the recovery email flow: request a code, then confirm it', async () => {
+    const view = await create();
+    view.startEmailChange();
+    view.email.controls.email.setValue(' New@Example.com ');
+    await view.requestEmailCode();
+    expect(service.requestEmailChange).toHaveBeenCalledWith({
+      body: { email: 'new@example.com', rowVersion: owner.rowVersion },
+    });
+    expect(view.emailStep()).toBe('confirm');
+    view.email.controls.code.setValue('12a456');
+    await view.confirmEmail();
+    expect(service.confirmEmailChange).not.toHaveBeenCalled();
+    view.email.controls.code.setValue('123456');
+    await view.confirmEmail();
+    expect(service.confirmEmailChange).toHaveBeenCalledWith({
+      body: { email: 'new@example.com', code: '123456', rowVersion: owner.rowVersion },
+    });
+    expect(view.emailStep()).toBe('idle');
+    expect(view.emailNotice()).toBe('Your recovery email has been changed.');
+    expect(shared.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('verifies the current email with only the read version, then reloads the profile', async () => {
+    const view = await create();
+    await view.requestVerification();
+    expect(service.requestVerification).toHaveBeenCalledWith(owner.rowVersion);
+    expect(service.requestEmailChange).not.toHaveBeenCalled();
+    expect(view.verificationRequested()).toBe(true);
+    view.verificationCode.setValue('12345');
+    await view.confirmVerification();
+    expect(service.confirmVerification).not.toHaveBeenCalled();
+    const reads = service.get.mock.calls.length;
+    view.verificationCode.setValue('123456');
+    await view.confirmVerification();
+    expect(service.confirmVerification).toHaveBeenCalledWith('123456', owner.rowVersion);
+    expect(service.get).toHaveBeenCalledTimes(reads + 1);
+    expect(shared.reload).toHaveBeenCalledTimes(1);
+    expect(view.verificationRequested()).toBe(false);
+  });
+
+  it('keeps the verification step open with the server error when the code is wrong', async () => {
+    service.confirmVerification.mockRejectedValue(
+      new HttpErrorResponse({
+        status: 400,
+        error: { status: 400, errorCode: 'User.InvalidEmailVerificationCode' },
+      }),
+    );
+    const view = await create();
+    await view.requestVerification();
+    view.verificationCode.setValue('123456');
+    await view.confirmVerification();
+    expect(view.verificationError()).not.toBeNull();
+    expect(view.verificationRequested()).toBe(true);
+  });
+
+  it('confirms a code sent by the cooperative without requesting a new one', async () => {
+    const view = await create();
+    view.confirmExistingEmailCode();
+    expect(view.emailStep()).toBe('confirm');
+    view.email.controls.email.setValue('new@example.com');
+    view.email.controls.code.setValue('654321');
+    await view.confirmEmail();
+    expect(service.requestEmailChange).not.toHaveBeenCalled();
+    expect(service.confirmEmailChange).toHaveBeenCalledWith({
+      body: { email: 'new@example.com', code: '654321', rowVersion: owner.rowVersion },
+    });
+  });
+});

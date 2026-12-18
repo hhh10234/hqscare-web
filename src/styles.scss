@@ -1,0 +1,332 @@
+/**
+ * Global SCSS Entry Point.
+ * No Tailwind imports, no @apply, no ::ng-deep.
+ */
+
+:root {
+  --app-scrollbar-size: 7px;
+}
+
+// Let only opted-in routed pages fill the shell's remaining height.
+.layout-content:has(> router-outlet + * > .app-paginated-page) {
+  display: flex;
+  flex-direction: column;
+
+  > router-outlet + * {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+}
+
+:where(.app-paginated-page, .app-paginated-region) {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+:where(.app-paginated-page, .app-paginated-region) > p-dialog {
+  display: contents;
+}
+
+.app-pagination-footer {
+  flex: none;
+  margin-block-start: auto;
+}
+
+app-table {
+  --app-table-viewport-limit: min(60dvh, 32rem);
+
+  @media (width >= 48rem) {
+    --app-table-viewport-limit: min(65dvh, 44rem);
+  }
+
+  .app-table-viewport {
+    max-block-size: var(--app-table-viewport-limit);
+  }
+
+  &[data-loading-mode] > p-table,
+  > p-table:has(> .app-table-loading-mask) {
+    position: relative;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  :is(.app-table-viewport, .app-table-loading-mask) {
+    grid-area: 2 / 1;
+  }
+
+  &[data-loading-mode] .app-table-viewport {
+    block-size: var(--app-table-viewport-limit);
+  }
+
+  .app-table-loading-mask {
+    inset: 0;
+    block-size: auto;
+    max-block-size: var(--app-table-viewport-limit);
+    border-radius: var(--radius-lg);
+  }
+
+  &[data-loading-mode='skeleton'] .app-table-viewport table {
+    block-size: 100%;
+
+    thead {
+      // Keep the header at its intrinsic height while the placeholder rows use the spare space.
+      block-size: 1px;
+    }
+  }
+}
+
+// Grow within the page's flex region, where the footer and gap already reserve their own space.
+:where(.app-paginated-page, .app-paginated-page .app-paginated-region)
+  > app-table[data-loading-mode] {
+  position: relative;
+  flex: 1 1 8rem;
+  min-block-size: min(8rem, var(--app-table-viewport-limit));
+
+  > p-table {
+    position: absolute;
+    inset: 0;
+  }
+
+  .app-table-viewport {
+    block-size: auto;
+  }
+}
+
+.panel-body:has(> [editor-body].app-paginated-region) {
+  display: flex;
+  flex-direction: column;
+}
+
+// The layout main grows with the page. Let the protocol editor's toolbar stick to the page scroll.
+.layout-content:has(.protocol-edit-actions) {
+  overflow: visible;
+}
+
+:root:has(.protocol-edit-actions) {
+  scroll-padding-block-start: 10rem;
+}
+
+:is(#app-desktop-sidebar, #app-mobile-drawer) {
+  container-type: inline-size;
+}
+
+.app-sidebar-scrollport {
+  scrollbar-gutter: stable both-edges;
+  overflow-anchor: none;
+
+  // Classic scrollbars reserve both gutters. Overlay scrollbars need the inset in the menu itself.
+  p-panelmenu {
+    margin-inline: max(4px, calc(4px + var(--app-scrollbar-size) - (100cqi - 100%) / 2));
+  }
+}
+
+.p-tooltip {
+  max-inline-size: 50vw;
+}
+
+.p-tooltip-text {
+  // Keep the overlay's intrinsic width stable while PrimeNG positions it on-screen.
+  inline-size: max-content;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@property --app-scrollbar-opacity {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+@media (forced-colors: none) {
+  app-table .app-table-viewport {
+    overflow-anchor: none;
+
+    &:not([data-app-scrollbar-visible]) {
+      scrollbar-width: none;
+    }
+  }
+
+  :root {
+    --app-scrollbar-thumb-color: var(--p-surface-700, var(--p-text-color, CanvasText));
+    --app-scrollbar-hover-color: var(--p-surface-900, CanvasText);
+  }
+
+  :root.app-dark {
+    --app-scrollbar-thumb-color: var(--p-text-muted-color, GrayText);
+    --app-scrollbar-hover-color: var(--p-text-color, CanvasText);
+  }
+
+  :where(*) {
+    --app-scrollbar-opacity: 0;
+  }
+
+  [data-app-scrollbar-visible] {
+    --app-scrollbar-opacity: 1;
+  }
+
+  @supports selector(::-webkit-scrollbar) {
+    :where(*) {
+      // Standard sizing overrides the WebKit scrollbar parts when set to thin.
+      scrollbar-width: auto;
+    }
+
+    ::-webkit-scrollbar {
+      width: var(--app-scrollbar-size);
+      height: var(--app-scrollbar-size);
+    }
+
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      border-radius: 0;
+      background-color: color-mix(
+        in srgb,
+        var(--app-scrollbar-thumb-color) calc(var(--app-scrollbar-opacity, 0) * 100%),
+        transparent
+      );
+    }
+
+    ::-webkit-scrollbar-thumb:hover,
+    ::-webkit-scrollbar-thumb:active {
+      background-color: var(--app-scrollbar-hover-color);
+    }
+
+    ::-webkit-scrollbar-button {
+      display: none;
+    }
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    :where(*) {
+      scrollbar-width: thin;
+      scrollbar-color: color-mix(
+          in srgb,
+          var(--app-scrollbar-thumb-color) calc(var(--app-scrollbar-opacity, 0) * 100%),
+          transparent
+        )
+        transparent;
+    }
+  }
+}
+
+/* Forced colors fallback for form fields (box-shadow is stripped by browsers in forced-colors mode) */
+@media (forced-colors: active) {
+  .p-inputtext:enabled:focus,
+  .p-textarea:enabled:focus,
+  .p-select:not(.p-disabled).p-focus {
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+}
+
+/* Keep PrimeNG tooltip labels horizontal instead of collapsing near narrow/overflow containers */
+.p-tooltip .p-tooltip-text {
+  width: max-content;
+  max-width: min(18rem, 85vw);
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+/* Prevent PrimeNG loading buttons from flex-shrinking due to overflow: hidden and align spinner icons */
+.p-button.p-button-loading:not(.p-button-fluid) {
+  flex-shrink: 0;
+}
+
+.p-button .p-button-loading-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+/* Center map position hover popover arrow via explicit --p-popover-arrow-left coordinate */
+.p-popover.map-position-hover-popover {
+  --p-popover-arrow-offset: 0px;
+}
+
+.p-popover.map-position-hover-popover[data-arrow-hidden='true']::before,
+.p-popover.map-position-hover-popover[data-arrow-hidden='true']::after {
+  display: none;
+}
+
+/* Lock p-dialog action footers at the bottom while only the dialog body scrolls */
+.p-dialog > .p-dialog-footer {
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--p-dialog-border-color, var(--p-content-border-color));
+}
+
+.p-dialog-content:has(> .app-dialog-form > .app-dialog-footer),
+.p-dialog-content:has(> .app-dialog-shell > .app-dialog-footer),
+.p-dialog-content:has(> .app-dialog-shell > .app-dialog-form > .app-dialog-footer),
+.p-dialog-content:has(> * > .app-dialog-shell > .app-dialog-footer),
+.p-dialog-content:has(> * > .app-dialog-shell > .app-dialog-form > .app-dialog-footer) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 0;
+  padding: 0;
+}
+
+.p-dialog-content > *:has(> .app-dialog-shell > .app-dialog-footer),
+.p-dialog-content > *:has(> .app-dialog-shell > .app-dialog-form > .app-dialog-footer) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.p-dialog-content > .app-dialog-shell:has(> .app-dialog-footer),
+.p-dialog-content > .app-dialog-shell:has(> .app-dialog-form > .app-dialog-footer),
+.p-dialog-content > * > .app-dialog-shell:has(> .app-dialog-footer),
+.p-dialog-content > * > .app-dialog-shell:has(> .app-dialog-form > .app-dialog-footer),
+.p-dialog-content > .app-dialog-form:has(> .app-dialog-footer),
+.p-dialog-content > .app-dialog-shell > .app-dialog-form:has(> .app-dialog-footer),
+.p-dialog-content > * > .app-dialog-shell > .app-dialog-form:has(> .app-dialog-footer) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  gap: 0;
+}
+
+.p-dialog-content > .app-dialog-form > .app-dialog-body,
+.p-dialog-content > .app-dialog-shell > .app-dialog-body,
+.p-dialog-content > .app-dialog-shell > .app-dialog-form > .app-dialog-body,
+.p-dialog-content > * > .app-dialog-shell > .app-dialog-body,
+.p-dialog-content > * > .app-dialog-shell > .app-dialog-form > .app-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--p-dialog-content-padding);
+  padding-top: 0.25rem;
+}
+
+.p-dialog-content > .app-dialog-form > .app-dialog-footer,
+.p-dialog-content > .app-dialog-shell > .app-dialog-footer,
+.p-dialog-content > .app-dialog-shell > .app-dialog-form > .app-dialog-footer,
+.p-dialog-content > * > .app-dialog-shell > .app-dialog-footer,
+.p-dialog-content > * > .app-dialog-shell > .app-dialog-form > .app-dialog-footer {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--p-dialog-footer-gap, 0.5rem);
+  padding: var(--p-dialog-footer-padding);
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--p-dialog-border-color, var(--p-content-border-color));
+  background: var(--p-dialog-background, var(--p-content-background));
+  border-bottom-left-radius: var(--p-dialog-border-radius);
+  border-bottom-right-radius: var(--p-dialog-border-radius);
+}

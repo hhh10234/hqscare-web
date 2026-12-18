@@ -1,0 +1,237 @@
+<div class="p-4 max-w-5xl mx-auto flex flex-col gap-6 min-w-0">
+  <app-dev-sample-banner />
+
+  <!-- Page Header -->
+  <div class="flex items-center justify-between gap-4 min-w-0">
+    <h1 class="text-2xl font-bold text-surface-900 dark:text-surface-0">
+      {{ 'Notifications' | translate }}
+    </h1>
+    @if (refreshLoading()) {
+      <div
+        class="refreshing-indicator flex items-center gap-2 text-xs text-primary shrink-0"
+        role="status"
+        aria-live="polite"
+      >
+        <i class="pi pi-spin pi-spinner"></i>
+        <span>{{ 'Refreshing notifications...' | translate }}</span>
+      </div>
+    }
+  </div>
+
+  <app-filter [fields]="[]" [showSort]="false" [showApply]="false" [showReset]="false">
+    <div
+      appFilterFields
+      class="col-span-full notifications-filter-group flex flex-wrap items-center gap-2"
+      role="group"
+      [attr.aria-label]="'Notifications' | translate"
+    >
+      <button
+        pButton
+        type="button"
+        [attr.aria-pressed]="activeFilter() === 'all'"
+        class="p-button-sm"
+        [class.p-button-outlined]="activeFilter() !== 'all'"
+        (click)="onFilterChange('all')"
+      >
+        {{ 'All' | translate }}
+      </button>
+      <button
+        pButton
+        type="button"
+        [attr.aria-pressed]="activeFilter() === 'unread'"
+        class="p-button-sm"
+        [class.p-button-outlined]="activeFilter() !== 'unread'"
+        (click)="onFilterChange('unread')"
+      >
+        {{ 'Unread' | translate }}
+      </button>
+      <button
+        pButton
+        type="button"
+        [attr.aria-pressed]="activeFilter() === 'read'"
+        class="p-button-sm"
+        [class.p-button-outlined]="activeFilter() !== 'read'"
+        (click)="onFilterChange('read')"
+      >
+        {{ 'Read' | translate }}
+      </button>
+    </div>
+  </app-filter>
+
+  <!-- Refresh Error Banner -->
+  @if (refreshError(); as rErr) {
+    <p-message severity="warn" size="small" styleClass="w-full">
+      <div class="flex items-center justify-between w-full gap-3">
+        <span class="text-sm break-words min-w-0">
+          {{ getErrorMessage(rErr) | translate }}
+        </span>
+        @if (isRetryableError(rErr)) {
+          <button
+            pButton
+            type="button"
+            class="p-button-outlined p-button-sm p-button-warning shrink-0"
+            (click)="onRetryRefresh()"
+          >
+            {{ 'Retry' | translate }}
+          </button>
+        }
+      </div>
+    </p-message>
+  }
+
+  <!-- Load Error Banner -->
+  @if (error(); as lErr) {
+    <p-message severity="error" size="small" styleClass="w-full">
+      <div class="flex items-center justify-between w-full gap-3">
+        <span class="text-sm break-words min-w-0">
+          {{ getErrorMessage(lErr) | translate }}
+        </span>
+        @if (isRetryableError(lErr)) {
+          <button
+            pButton
+            type="button"
+            class="p-button-outlined p-button-sm p-button-danger shrink-0"
+            (click)="onRetryLoad()"
+          >
+            {{ 'Retry' | translate }}
+          </button>
+        }
+      </div>
+    </p-message>
+  }
+
+  <!-- Loading Skeletons -->
+  @if (loading()) {
+    <div class="flex flex-col gap-3" role="status" aria-busy="true">
+      @for (i of [1, 2, 3, 4, 5]; track i) {
+        <div
+          class="p-4 rounded-lg border border-surface-200 dark:border-surface-700 bg-surface-0 dark:bg-surface-900 flex flex-col gap-2"
+        >
+          <div class="h-5 w-1/3 bg-surface-200 dark:bg-surface-700 animate-pulse rounded"></div>
+          <div class="h-4 w-2/3 bg-surface-200 dark:bg-surface-700 animate-pulse rounded"></div>
+        </div>
+      }
+    </div>
+  } @else if (!error()) {
+    <!-- Notifications List Container -->
+    <div
+      id="notificationsListContainer"
+      tabindex="-1"
+      class="notifications-list flex flex-col gap-3 outline-none min-w-0"
+    >
+      @if (notificationsPage(); as page) {
+        @if (page.items.length === 0) {
+          <div class="p-12 text-center text-surface-500 dark:text-surface-400">
+            <p class="empty-message text-base">
+              {{
+                (activeFilter() === 'unread' ? 'No unread notifications' : 'No notifications found')
+                  | translate
+              }}
+            </p>
+          </div>
+        } @else {
+          @for (item of page.items; track item.id) {
+            <button
+              type="button"
+              class="notification-item-button text-left p-4 rounded-lg border transition-colors flex flex-col gap-2 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary min-w-0"
+              [class.bg-surface-0]="item.isRead"
+              [class.dark:bg-surface-900]="item.isRead"
+              [class.border-surface-200]="item.isRead"
+              [class.dark:border-surface-700]="item.isRead"
+              [class.bg-primary-50]="!item.isRead"
+              [class.dark:bg-primary-950]="!item.isRead"
+              [class.border-primary-200]="!item.isRead"
+              [class.dark:border-primary-800]="!item.isRead"
+              (click)="onOpen(item, $event)"
+            >
+              <div class="flex items-center justify-between gap-2 min-w-0">
+                <span
+                  class="text-xs font-semibold px-2 py-0.5 rounded-full shrink-0"
+                  [class.bg-surface-100]="item.isRead"
+                  [class.text-surface-600]="item.isRead"
+                  [class.dark:bg-surface-800]="item.isRead"
+                  [class.dark:text-surface-300]="item.isRead"
+                  [class.bg-primary-100]="!item.isRead"
+                  [class.text-primary-800]="!item.isRead"
+                  [class.dark:bg-primary-900]="!item.isRead"
+                  [class.dark:text-primary-200]="!item.isRead"
+                >
+                  {{ (item.isRead ? 'Read' : 'Unread') | translate }}
+                </span>
+                <span class="text-xs text-surface-400 dark:text-surface-500 shrink-0">
+                  {{ formatDateTime(item.createdAt) }}
+                </span>
+              </div>
+
+              <div class="flex items-start justify-between gap-4 min-w-0">
+                <div class="flex flex-col gap-1 min-w-0 flex-1">
+                  <p class="font-semibold text-surface-900 dark:text-surface-0 text-base truncate">
+                    {{ item.content }}
+                  </p>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between text-xs text-primary font-medium pt-1">
+                <span class="truncate">
+                  @if (isEventTypeNameMapped(item.eventType)) {
+                    {{ getEventTypeName(item.eventType) | translate }}
+                  } @else {
+                    {{ getEventTypeName(item.eventType) }}
+                  }
+                </span>
+                <span class="shrink-0 flex items-center gap-1">
+                  {{ 'View details' | translate }} &rarr;
+                </span>
+              </div>
+            </button>
+          }
+
+          <!-- Pagination Controls -->
+          @if (page.metadata && page.metadata.totalPages > 1) {
+            <div
+              class="notifications-pagination flex items-center justify-center gap-4 pt-4 border-t border-surface-200 dark:border-surface-700"
+            >
+              <button
+                pButton
+                type="button"
+                class="p-button-outlined p-button-sm pagination-prev-btn"
+                aria-label="Previous page"
+                [disabled]="!page.metadata.hasPreviousPage"
+                (click)="onPageChange(page.metadata.pageNumber - 1)"
+              >
+                &larr; {{ 'Previous' | translate }}
+              </button>
+              <span class="text-sm text-surface-600 dark:text-surface-400">
+                {{ 'Page' | translate }} {{ page.metadata.pageNumber }} /
+                {{ page.metadata.totalPages }}
+              </span>
+              <button
+                pButton
+                type="button"
+                class="p-button-outlined p-button-sm pagination-next-btn"
+                aria-label="Next page"
+                [disabled]="!page.metadata.hasNextPage"
+                (click)="onPageChange(page.metadata.pageNumber + 1)"
+              >
+                {{ 'Next' | translate }} &rarr;
+              </button>
+            </div>
+          }
+        }
+      }
+    </div>
+  }
+
+  <!-- Detail Drawer -->
+  <app-notification-detail-drawer
+    [selectedId]="selectedId()"
+    [detailState]="detailState()"
+    [safeDetail]="safeDetail()"
+    [openError]="openError()"
+    [openLoading]="openLoading()"
+    [closeCycle]="closeCycleSequence"
+    (closeRequest)="onCloseRequest()"
+    (retryRequest)="onRetryDetail()"
+    (teardownComplete)="onTeardownComplete($event)"
+  />
+</div>

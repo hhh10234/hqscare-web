@@ -1,0 +1,82 @@
+<main class="mx-auto flex min-h-screen max-w-lg flex-col justify-center gap-5 px-4 py-8">
+  <h1 class="text-2xl font-semibold">{{ 'Reset account access' | translate }}</h1>
+  @if (success()) {
+    <p-message severity="success">{{
+      'Your password has been reset. Sign in with your new password.' | translate
+    }}</p-message>
+  } @else if (!validLink()) {
+    <p-message severity="error">{{
+      'This access reset link is missing or invalid. Ask the cooperative for a new link.'
+        | translate
+    }}</p-message>
+  } @else {
+    <p>{{ 'Choose a new password for your account.' | translate }}</p>
+    <form
+      [formGroup]="form"
+      (ngSubmit)="submit()"
+      class="flex flex-col gap-4"
+      [attr.data-form-state]="formTick()"
+      novalidate
+    >
+      <div class="flex flex-col gap-1.5">
+        <app-form-label for="access-new-password" required>{{
+          'New password' | translate
+        }}</app-form-label>
+        <p-password
+          inputId="access-new-password"
+          formControlName="newPassword"
+          [placeholder]="'Enter new password' | translate"
+          [toggleMask]="true"
+          [feedback]="false"
+          [fluid]="true"
+          autocomplete="new-password"
+          [invalid]="!!newPasswordError()"
+        />
+        @if (newPasswordError(); as msg) {
+          <p-message severity="error" variant="simple" size="small" role="alert">{{
+            msg | translate
+          }}</p-message>
+        }
+        <small>{{
+          'At least 8 characters, including uppercase, lowercase, a digit and a special character.'
+            | translate
+        }}</small>
+      </div>
+      <div class="flex flex-col gap-1.5">
+        <app-form-label for="access-confirm-password" required>{{
+          'Confirm new password' | translate
+        }}</app-form-label>
+        <p-password
+          inputId="access-confirm-password"
+          formControlName="confirmPassword"
+          [placeholder]="'Confirm new password' | translate"
+          [toggleMask]="true"
+          [feedback]="false"
+          [fluid]="true"
+          autocomplete="new-password"
+          [invalid]="!!confirmPasswordError()"
+        />
+        @if (confirmPasswordError(); as msg) {
+          <p-message severity="error" variant="simple" size="small" role="alert">{{
+            msg | translate
+          }}</p-message>
+        }
+      </div>
+      @if (error(); as failure) {
+        <p-message severity="error"
+          >{{ failure.key | translate }}
+          @if (failure.traceId) {
+            {{ 'Trace ID: {{traceId}}' | translate:{ traceId: failure.traceId } }}
+          }
+        </p-message>
+      }
+      <p-button
+        type="submit"
+        [label]="'Reset password' | translate"
+        [loading]="saving()"
+        [disabled]="saving()"
+      />
+    </form>
+  }
+  <a [routerLink]="loginUrl" class="text-primary">{{ 'Back to sign in' | translate }}</a>
+</main>

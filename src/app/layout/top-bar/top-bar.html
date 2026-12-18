@@ -1,0 +1,61 @@
+<header
+  class="layout-header layout-topbar sticky top-0 z-20 h-20 shrink-0 border-b border-surface bg-surface-0 dark:bg-surface-900 px-3 sm:px-4 md:px-6 flex items-center justify-between gap-3 sm:gap-4 box-border"
+>
+  <div class="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+    @if (isMobileViewport()) {
+      <p-button
+        #toggleButton
+        (onClick)="onToggleClick()"
+        icon="pi pi-bars"
+        [rounded]="true"
+        size="small"
+        [outlined]="true"
+        [ariaLabel]="'Toggle navigation sidebar' | translate"
+        [attr.aria-expanded]="isMobileDrawerOpen()"
+        aria-controls="app-mobile-drawer"
+        [pt]="toggleButtonPt()"
+        styleClass="min-w-[44px] min-h-[44px] shrink-0"
+      />
+    }
+    <span class="font-bold text-lg text-primary select-none whitespace-nowrap shrink-0">{{
+      'HQSCare' | translate
+    }}</span>
+    @if (currentRouteTitle()) {
+      <span
+        class="text-surface-400 dark:text-surface-600 select-none hidden sm:inline shrink-0"
+        aria-hidden="true"
+        >|</span
+      >
+      <h1
+        class="text-base sm:text-lg font-semibold text-color min-w-0 flex-1 truncate m-0"
+        [attr.title]="currentRouteTitle()"
+      >
+        {{ currentRouteTitle() }}
+      </h1>
+    }
+  </div>
+
+  <div class="flex items-center gap-2 shrink-0">
+    <span
+      id="topbar-theme-label"
+      class="text-sm font-medium sr-only sm:not-sr-only select-none text-muted-color"
+    >
+      {{ 'Theme' | translate }}:
+    </span>
+    <p-toggleswitch
+      inputId="topbar-theme-toggle"
+      [ngModel]="themeService.isDark()"
+      (onChange)="onThemeToggle($event)"
+      [ariaLabel]="'Toggle dark mode' | translate"
+    >
+      <ng-template #handle let-checked="checked">
+        <i
+          class="pi !text-[10px] text-surface-700 dark:text-surface-200"
+          [class.pi-sun]="!checked"
+          [class.pi-moon]="checked"
+          aria-hidden="true"
+        ></i>
+      </ng-template>
+    </p-toggleswitch>
+  </div>
+</header>

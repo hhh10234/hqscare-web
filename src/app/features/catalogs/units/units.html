@@ -1,0 +1,320 @@
+<section class="app-paginated-page flex flex-col gap-5">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-2xl font-semibold">{{ 'Units' | translate }}</h1>
+  </div>
+  @if (!visible() && notice()) {
+    <p-message severity="success" size="small">{{ notice() | translate }}</p-message>
+  }
+  @if (!visible() && !statusItem() && statusError(); as failure) {
+    <p-message severity="error" size="small"
+      >{{ failure.key | translate }}
+      @if (failure.traceId) {
+        {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
+      }
+    </p-message>
+  }
+  <app-filter
+    [fields]="filterFields"
+    [initialValues]="filterInitialValues()"
+    [syncInitialValues]="true"
+    [showSort]="false"
+    applyLabelKey="Search"
+    (valuesChange)="captureFilterDraft($event)"
+    (filterApply)="filter($event)"
+    (filterReset)="resetFilters()"
+  >
+    @if (canWrite()) {
+      <p-button
+        appFilterActions
+        type="button"
+        icon="pi pi-plus"
+        [label]="'Add unit of measure' | translate"
+        [disabled]="saving()"
+        (onClick)="create()"
+      />
+    }
+    <div appFilterFields class="flex min-w-0 flex-col gap-1">
+      <label
+        id="catalog-status-label"
+        for="catalog-status"
+        class="text-sm font-medium text-color"
+        >{{ 'Status' | translate }}</label
+      >
+      <p-select
+        inputId="catalog-status"
+        [formControl]="status"
+        ariaLabelledBy="catalog-status-label"
+        [options]="[
+          { label: ('All statuses' | translate), value: '' },
+          { label: ('Currently in use' | translate), value: 'Active' },
+          { label: ('No longer in use' | translate), value: 'Inactive' },
+        ]"
+        optionLabel="label"
+        optionValue="value"
+        [placeholder]="'All statuses' | translate"
+        [showClear]="!!status.value"
+        (onClear)="clearFilterStatus()"
+        class="w-full"
+      />
+    </div>
+  </app-filter>
+
+  @if (listError(); as failure) {
+    <p-message severity="error" size="small"
+      >{{ failure.key | translate }}
+      @if (failure.traceId) {
+        {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
+      }</p-message
+    ><p-button [label]="'Retry' | translate" (onClick)="load()" />
+  }
+  @if (!listError() || rows().length) {
+    <app-table
+      [data]="rows()"
+      [rowOffset]="((metadata()?.pageNumber ?? 1) - 1) * (metadata()?.pageSize ?? pageSize())"
+      [columns]="[
+        { kind: 'data', field: 'code', name: ('Code' | translate) },
+        { kind: 'data', field: 'name', name: ('Name' | translate) },
+        { kind: 'custom', key: 'status', name: ('Status' | translate) },
+        { kind: 'custom', key: 'actions', name: ('Actions' | translate) },
+      ]"
+      rowKey="id"
+      [loading]="loading()"
+      [loadingMode]="rows().length ? 'overlay' : 'skeleton'"
+      [ariaLabel]="'Units' | translate"
+      [emptyMessage]="
+        (hasAppliedFilters() ? 'No matching records.' : 'No records found.') | translate
+      "
+    >
+      <ng-template appTableCell="status" [appTableCellType]="rows()" let-row>{{
+        (row.status === 'Active' ? 'Currently in use' : 'No longer in use') | translate
+      }}</ng-template>
+      <ng-template appTableCell="actions" [appTableCellType]="rows()" let-row
+        ><div class="flex flex-wrap gap-2">
+          <p-button
+            variant="outlined"
+            [label]="'View' | translate"
+            (onClick)="open(row.id)"
+            [disabled]="saving()"
+          />
+          @if (canWrite()) {
+            <p-button
+              variant="outlined"
+              [label]="'Edit' | translate"
+              (onClick)="open(row.id, true)"
+              [disabled]="saving()"
+            /><p-button
+              variant="outlined"
+              [label]="(row.status === 'Active' ? 'Stop using' : 'Resume use') | translate"
+              (onClick)="statusDialog(row)"
+              [disabled]="saving()"
+            />
+          }</div
+      ></ng-template>
+    </app-table>
+  }
+  <app-pagination
+    class="app-pagination-footer"
+    [pageIndex]="(metadata()?.pageNumber ?? 1) - 1"
+    [pageSize]="pageSize()"
+    [totalRecords]="metadata()?.totalCount ?? 0"
+    [listName]="'Units' | translate"
+    (pageChange)="paginate($event)"
+  />
+  <p-dialog
+    [header]="
+      (mode() === 'create'
+        ? 'Add unit of measure'
+        : mode() === 'edit'
+          ? 'Edit unit of measure'
+          : 'Unit of measure details'
+      ) | translate
+    "
+    [visible]="visible()"
+    (visibleChange)="close($event)"
+    [modal]="true"
+    [closable]="!saving()"
+    [closeOnEscape]="!saving()"
+    styleClass="w-full max-w-xl mx-4"
+  >
+    <form
+      [formGroup]="form"
+      (ngSubmit)="save()"
+      class="app-dialog-form flex flex-col gap-4"
+      [attr.data-form-state]="formTick()"
+    >
+      <div class="app-dialog-body grid gap-4 pt-1">
+        @if (notice()) {
+          <p-message severity="success" size="small">{{ notice() | translate }}</p-message>
+        }
+        @if (detailLoading()) {
+          <p role="status">{{ 'Loading…' | translate }}</p>
+        }
+        @if (error(); as failure) {
+          <p-message severity="error" size="small"
+            >{{ failure.key | translate }}
+            @if (failure.traceId) {
+              {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
+            }
+          </p-message>
+        }
+        @if (error() && !selected() && mode() !== 'create' && !detailLoading()) {
+          <p-button
+            [label]="'Reload record' | translate"
+            [disabled]="saving()"
+            (onClick)="retryDetail()"
+          />
+        }
+        @if (selected(); as current) {
+          <p>{{ 'Code' | translate }}: {{ current.code }}</p>
+          <p>
+            {{ 'Status' | translate }}:
+            {{
+              (current.status === 'Active' ? 'Currently in use' : 'No longer in use') | translate
+            }}
+          </p>
+        }
+        @if (canCompare() && compareError(); as failure) {
+          <p-message severity="error" size="small">
+            {{ failure.key | translate }}
+            @if (failure.traceId) {
+              {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
+            }
+          </p-message>
+        }
+        @if (canCompare() ? latest() : null; as value) {
+          <div class="my-1 flex flex-col gap-3 rounded-lg border border-surface p-4">
+            <h2>{{ 'Latest server version' | translate }}</h2>
+            <p>{{ value.name }}</p>
+            <p>{{ 'Catalog description' | translate }}: {{ value.description ?? '—' }}</p>
+            <p>
+              {{
+                (value.status === 'Active' ? 'Currently in use' : 'No longer in use') | translate
+              }}
+            </p>
+            <p-button
+              type="button"
+              [label]="'Keep my draft with this version' | translate"
+              (onClick)="acceptLatest(true)"
+            /><p-button
+              type="button"
+              [label]="'Use server values' | translate"
+              (onClick)="acceptLatest(false)"
+            />
+          </div>
+        }
+        @for (field of fields; track field.key) {
+          <div class="flex flex-col gap-2">
+            <label [for]="'edit-' + field.key">{{ field.label | translate }}</label
+            ><input
+              pInputText
+              [id]="'edit-' + field.key"
+              [formControlName]="field.key"
+              [placeholder]="field.label | translate"
+              [readonly]="saving() || detailLoading() || mode() === 'view'"
+              [invalid]="!!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]"
+              [attr.aria-invalid]="
+                !!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]
+              "
+              [attr.aria-describedby]="
+                controlError(form.controls[field.key]) || error()?.fields?.[field.key]
+                  ? field.key + '-error'
+                  : null
+              "
+            />
+            @if (
+              error()?.fields?.[field.key] || controlError(form.controls[field.key]);
+              as message
+            ) {
+              <p-message
+                [id]="field.key + '-error'"
+                severity="error"
+                variant="simple"
+                size="small"
+                >{{ message | translate }}</p-message
+              >
+            }
+          </div>
+        }
+      </div>
+      @if (canWrite() && mode() !== 'view') {
+        <div class="app-dialog-footer flex flex-wrap justify-end gap-2">
+          <p-button
+            type="submit"
+            [icon]="mode() === 'create' ? 'pi pi-plus' : undefined"
+            [label]="'Save changes' | translate"
+            [loading]="saving()"
+            [disabled]="saving() || detailLoading() || !versionReady()"
+          />
+          @if (canCompare() && !latest()) {
+            <p-button
+              type="button"
+              [label]="'Load latest version to compare' | translate"
+              [loading]="compareLoading()"
+              [disabled]="compareLoading()"
+              (onClick)="compare()"
+            />
+          }
+        </div>
+      }</form
+  ></p-dialog>
+  <p-dialog
+    [header]="'Confirm status change' | translate"
+    [visible]="!!statusItem()"
+    (visibleChange)="!$event && !saving() ? statusItem.set(null) : null"
+    [modal]="true"
+    [closable]="!saving()"
+    [closeOnEscape]="!saving()"
+    styleClass="w-full max-w-lg mx-4"
+  >
+    @if (statusItem(); as current) {
+      <div class="app-dialog-shell">
+        <div class="app-dialog-body flex flex-col gap-3">
+          <p class="m-0">
+            {{ current.name }} —
+            {{
+              (current.status === 'Active' ? 'Currently in use' : 'No longer in use') | translate
+            }}
+          </p>
+          <p class="m-0">
+            {{
+              (statusTarget()
+                ? 'Resume using this catalog entry?'
+                : 'Stop using this catalog entry?'
+              ) | translate
+            }}
+          </p>
+          @if (statusError(); as failure) {
+            <p-message severity="error" size="small"
+              >{{ failure.key | translate }}
+              @if (failure.traceId) {
+                {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
+              }
+            </p-message>
+          }
+        </div>
+        <div class="app-dialog-footer flex flex-wrap justify-end gap-3">
+          <p-button
+            [label]="'Cancel' | translate"
+            [disabled]="saving()"
+            (onClick)="statusItem.set(null)"
+          />
+          @if (!statusReady()) {
+            <p-button
+              [label]="'Reload record' | translate"
+              [disabled]="saving()"
+              (onClick)="statusDialog(current, true)"
+            />
+          }
+          <p-button
+            [label]="(statusTarget() ? 'Resume use' : 'Stop using') | translate"
+            [loading]="saving()"
+            [disabled]="
+              saving() || !statusReady() || (current.status === 'Active') === statusTarget()
+            "
+            (onClick)="changeStatus()"
+          />
+        </div>
+      </div>
+    }
+  </p-dialog>
+</section>

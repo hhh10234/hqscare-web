@@ -1,0 +1,17 @@
+@for (session of activeSession(); track session.epoch) {
+  @switch (session.role) {
+    @case ('OrchardOwner') {
+      <app-owner-dashboard />
+    }
+    @case ('CooperativeRepresentative') {
+      <app-cooperative-dashboard />
+    }
+    @default {
+      <div class="py-8 space-y-6 max-w-3xl">
+        <h1 class="text-3xl font-bold tracking-tight text-surface-900 dark:text-surface-0">
+          {{ 'Welcome to {{brand}}' | translate: { brand: ('HQSCare' | translate) } }}
+        </h1>
+      </div>
+    }
+  }
+}

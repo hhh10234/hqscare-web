@@ -1,0 +1,73 @@
+<p-dialog
+  [visible]="true"
+  [modal]="true"
+  [header]="(kind() === 'product' ? 'Choose an input product' : 'Choose a unit') | translate"
+  class="w-full"
+  (visibleChange)="close()"
+>
+  <div class="flex max-w-2xl flex-col gap-4">
+    <app-filter
+      [fields]="filterFields"
+      [showSort]="false"
+      [showReset]="false"
+      applyLabelKey="Search"
+      (filterApply)="filter($event)"
+    />
+    <p class="text-sm text-muted-color">
+      {{ 'Only active references are available. Search or browse all pages.' | translate }}
+    </p>
+    @if (loading()) {
+      <p aria-live="polite">{{ 'Loading…' | translate }}</p>
+    } @else if (failure(); as error) {
+      <p-message severity="error">{{ error.key | translate }}</p-message
+      ><p-button [label]="'Retry' | translate" (onClick)="load()" />
+    } @else {
+      <ul class="divide-y divide-surface">
+        @for (product of productsPage(); track product.id) {
+          <li class="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div>
+              <p class="font-medium">{{ product.productName }}</p>
+              <p class="text-sm text-muted-color">
+                {{ product.purchasePackage }} · {{ product.category }}
+              </p>
+            </div>
+            <p-button
+              severity="secondary"
+              [outlined]="true"
+              [label]="'Select' | translate"
+              (onClick)="chooseProduct(product)"
+            />
+          </li>
+        }
+        @for (unit of unitsPage(); track unit.id) {
+          <li class="flex items-center justify-between gap-3 py-3">
+            <div>
+              <p class="font-medium">{{ unit.name }}</p>
+              <p class="text-sm text-muted-color">{{ unit.code }}</p>
+            </div>
+            <p-button
+              severity="secondary"
+              [outlined]="true"
+              [label]="'Select' | translate"
+              (onClick)="chooseUnit(unit)"
+            />
+          </li>
+        }
+      </ul>
+      @if (productsPage().length === 0 && unitsPage().length === 0) {
+        <p class="py-8 text-center text-muted-color">
+          {{ 'No matching references found.' | translate }}
+        </p>
+      }
+    }
+    @if (metadata(); as data) {
+      <app-pagination
+        [listName]="'Purchase rounds' | translate"
+        [totalRecords]="data.totalCount"
+        [pageSize]="size()"
+        [pageIndex]="page() - 1"
+        (pageChange)="paginate($event)"
+      />
+    }
+  </div>
+</p-dialog>

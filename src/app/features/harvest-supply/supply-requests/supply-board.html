@@ -1,0 +1,318 @@
+<section class="flex min-w-0 flex-col gap-6" aria-labelledby="supply-board-heading">
+  <header class="flex flex-wrap items-start justify-between gap-4">
+    <div class="flex min-w-0 gap-4">
+      <span
+        class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-highlight text-primary"
+        aria-hidden="true"
+        ><i class="pi pi-megaphone text-xl"></i
+      ></span>
+      <div>
+        <p class="mb-1 text-sm font-medium text-muted-color">{{ 'Output sales' | translate }}</p>
+        <h1 id="supply-board-heading" class="text-2xl font-semibold tracking-tight">
+          {{ 'Supply requests' | translate }}
+        </h1>
+        <p class="mt-2 max-w-2xl text-sm leading-relaxed text-muted-color">
+          {{
+            'The cooperative calls for supply here. Commit the volume your orchard can deliver; you can revise or withdraw it until the response deadline.'
+              | translate
+          }}
+        </p>
+      </div>
+    </div>
+  </header>
+
+  @if (noOrchard()) {
+    <p-message severity="warn" size="small">{{
+      'Your account is not linked to an orchard yet. Contact the cooperative.' | translate
+    }}</p-message>
+  }
+  @if (notice(); as key) {
+    <p-message severity="success" size="small">{{ key | translate }}</p-message>
+  }
+  @if (error(); as failure) {
+    <div class="flex flex-wrap items-center gap-3">
+      <p-message severity="error" size="small"
+        >{{ failure.key | translate }}
+        @if (failure.traceId) {
+          {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+        }
+      </p-message>
+      <p-button
+        [label]="'Retry' | translate"
+        icon="pi pi-refresh"
+        severity="secondary"
+        [outlined]="true"
+        size="small"
+        [disabled]="loading()"
+        (onClick)="load()"
+      />
+    </div>
+  }
+
+  @for (request of shownRequests(); track request.id) {
+    <article class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900">
+      <header
+        class="flex flex-wrap items-center justify-between gap-3 border-b border-surface px-5 py-4"
+      >
+        <div>
+          <h2 class="m-0 flex items-center gap-2 font-mono font-semibold">
+            {{ request.requestCode }}
+            @if (request.status === 'Closed') {
+              <p-tag severity="secondary" [rounded]="true" [value]="'Closed' | translate" />
+            }
+          </h2>
+          @if (request.publishedDate) {
+            <p class="m-0 text-xs text-muted-color">
+              <span
+                [textContent]="
+                  'Published {{date}}'
+                    | translate: { date: (request.publishedDate | date: 'dd/MM/yyyy') }
+                "
+              ></span>
+            </p>
+          }
+        </div>
+      </header>
+      @if (request.notes) {
+        <p class="m-0 whitespace-pre-line px-5 pt-3 text-sm text-muted-color">
+          {{ request.notes }}
+        </p>
+      }
+      <ul class="m-0 flex list-none flex-col p-0">
+        @for (item of request.items; track item.id; let i = $index) {
+          <li
+            class="grid gap-4 border-b border-surface px-5 py-4 last:border-b-0 lg:grid-cols-[1fr_auto]"
+          >
+            <div class="min-w-0">
+              <p class="m-0 font-medium">{{ productLabel(item) }}</p>
+              <p class="m-0 text-sm text-muted-color">
+                {{ item.qualityCriteria }}
+                @if (item.grade) {
+                  · {{ 'Grade' | translate }}: {{ item.grade }}
+                }
+              </p>
+              <dl class="m-0 mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                <div class="flex gap-1">
+                  <dt class="text-muted-color">{{ 'Quantity needed' | translate }}:</dt>
+                  <dd class="m-0 font-semibold">
+                    {{ item.quantityNeeded | number: '1.0-4' }} {{ item.unitCode }}
+                  </dd>
+                </div>
+                @if (item.memberPurchasePrice !== null) {
+                  <div class="flex gap-1">
+                    <dt class="text-muted-color">{{ 'Member purchase price' | translate }}:</dt>
+                    <dd class="m-0 font-semibold">
+                      {{ item.memberPurchasePrice | number: '1.0-2' }} VND/{{ item.unitCode }}
+                    </dd>
+                  </div>
+                }
+                <div class="flex gap-1">
+                  <dt class="text-muted-color">{{ 'Respond by' | translate }}:</dt>
+                  <dd class="m-0">{{ item.responseDeadline | date: 'dd/MM/yyyy' }}</dd>
+                </div>
+                <div class="flex gap-1">
+                  <dt class="text-muted-color">{{ 'Deliver by' | translate }}:</dt>
+                  <dd class="m-0">{{ item.deliveryDeadline | date: 'dd/MM/yyyy' }}</dd>
+                </div>
+              </dl>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 lg:justify-end">
+              @if (activeCommitments().get(item.id); as mine) {
+                <p-tag
+                  severity="success"
+                  [rounded]="true"
+                  [value]="
+                    'Committed {{qty}}'
+                      | translate: { qty: (mine.committedQuantity | number: '1.0-4') }
+                  "
+                />
+                @if (
+                  request.status !== 'Closed' &&
+                    canRespond(item.responseDeadline) &&
+                    option(request, i);
+                  as opt
+                ) {
+                  <p-button
+                    icon="pi pi-pencil"
+                    severity="secondary"
+                    [outlined]="true"
+                    size="small"
+                    [label]="'Revise' | translate"
+                    (onClick)="open({ kind: 'revise', item: opt, commitment: mine })"
+                  />
+                  <p-button
+                    icon="pi pi-undo"
+                    severity="danger"
+                    [text]="true"
+                    size="small"
+                    [label]="'Withdraw' | translate"
+                    (onClick)="open({ kind: 'withdraw', item: opt, commitment: mine })"
+                  />
+                }
+              } @else if (request.status !== 'Closed' && canRespond(item.responseDeadline)) {
+                @if (option(request, i); as opt) {
+                  <p-button
+                    icon="pi pi-plus"
+                    size="small"
+                    [label]="'Commit volume' | translate"
+                    [disabled]="noOrchard()"
+                    (onClick)="open({ kind: 'submit', item: opt })"
+                  />
+                }
+              } @else {
+                <p-tag
+                  severity="secondary"
+                  [rounded]="true"
+                  [value]="'Response closed' | translate"
+                />
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    </article>
+  } @empty {
+    @if (!error() && !noOrchard()) {
+      <div
+        class="flex flex-col items-center gap-2 rounded-xl border border-dashed border-surface px-6 py-12 text-center"
+      >
+        <i class="pi pi-inbox text-2xl text-muted-color" aria-hidden="true"></i>
+        <p class="m-0 font-medium">
+          {{ (loading() ? 'Loading…' : 'No published supply requests right now.') | translate }}
+        </p>
+      </div>
+    }
+  }
+</section>
+
+<p-dialog
+  [header]="
+    (action()?.kind === 'withdraw'
+      ? 'Withdraw commitment'
+      : action()?.kind === 'revise'
+        ? 'Revise commitment'
+        : 'Commit volume'
+    ) | translate
+  "
+  [visible]="!!action()"
+  (visibleChange)="close($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="w-full max-w-lg mx-4"
+>
+  @if (action(); as current) {
+    <form
+      [formGroup]="form"
+      (ngSubmit)="save()"
+      [attr.data-form-state]="formTick()"
+      class="app-dialog-form flex flex-col gap-4"
+      novalidate
+    >
+      <div class="app-dialog-body flex flex-col gap-4">
+        <div class="rounded-lg bg-emphasis px-4 py-3 text-sm">
+          <p class="m-0 font-mono font-semibold">{{ current.item.requestCode }}</p>
+          <p class="m-0 font-medium">{{ current.item.product }}</p>
+          <p class="m-0">{{ current.item.qualityCriteria }}</p>
+          <p class="m-0 text-muted-color">
+            {{ 'Quantity needed' | translate }}:
+            {{ current.item.quantityNeeded | number: '1.0-4' }}
+            {{ current.item.unitCode }} · {{ 'Respond by' | translate }}:
+            {{ current.item.responseDeadline | date: 'dd/MM/yyyy' }}
+          </p>
+          @if (
+            current.item.memberPurchasePrice !== null &&
+            current.item.memberPurchasePrice !== undefined
+          ) {
+            <p class="m-0 text-muted-color">
+              {{ 'Member purchase price' | translate }}:
+              {{ current.item.memberPurchasePrice | number: '1.0-2' }} VND/{{
+                current.item.unitCode
+              }}
+            </p>
+          }
+        </div>
+        @if (current.kind === 'withdraw') {
+          <p class="m-0">
+            <span
+              [textContent]="
+                'Withdraw your commitment of {{qty}}? You can commit again before the deadline.'
+                  | translate: { qty: (current.commitment.committedQuantity | number: '1.0-4') }
+              "
+            ></span>
+          </p>
+        } @else {
+          <div class="flex flex-col gap-2">
+            <label for="commit-qty">{{ 'Committed quantity' | translate }} *</label>
+            <input
+              pInputText
+              id="commit-qty"
+              formControlName="quantity"
+              [placeholder]="'0'"
+              [invalid]="form.controls.quantity.touched && form.controls.quantity.invalid"
+              inputmode="decimal"
+            />
+            @if (form.controls.quantity.touched && form.controls.quantity.invalid) {
+              <p-message severity="error" variant="simple" size="small" role="alert">{{
+                'Enter a positive quantity with at most four decimal places.' | translate
+              }}</p-message>
+            }
+          </div>
+          <div class="flex flex-col gap-2">
+            <label for="commit-notes">{{ 'Notes' | translate }}</label>
+            <textarea
+              pTextarea
+              id="commit-notes"
+              formControlName="notes"
+              [placeholder]="'Enter notes...' | translate"
+              rows="2"
+              maxlength="500"
+            ></textarea>
+          </div>
+        }
+        @if (current.kind !== 'submit') {
+          <div class="flex flex-col gap-2">
+            <label for="commit-reason">{{ 'Reason' | translate }}</label>
+            <input
+              pInputText
+              id="commit-reason"
+              formControlName="reason"
+              [placeholder]="'Enter reason...' | translate"
+              maxlength="500"
+            />
+          </div>
+        }
+        @if (dialogError(); as failure) {
+          <p-message severity="error" size="small"
+            >{{ failure.key | translate }}
+            @if (failure.traceId) {
+              {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+            }
+          </p-message>
+        }
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="saving()"
+          (onClick)="close(false)"
+        />
+        <p-button
+          type="submit"
+          [icon]="
+            current.kind === 'withdraw'
+              ? 'pi pi-undo'
+              : current.kind === 'submit'
+                ? 'pi pi-plus'
+                : 'pi pi-check'
+          "
+          [severity]="current.kind === 'withdraw' ? 'danger' : 'primary'"
+          [label]="(current.kind === 'withdraw' ? 'Withdraw' : 'Save') | translate"
+          [loading]="saving()"
+        />
+      </div>
+    </form>
+  }
+</p-dialog>

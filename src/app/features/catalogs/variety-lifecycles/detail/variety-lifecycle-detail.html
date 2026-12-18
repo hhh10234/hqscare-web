@@ -1,0 +1,1280 @@
+<div
+  [class]="
+    embeddedModal() && canEditVersion() && editMode()
+      ? 'app-dialog-shell'
+      : 'mx-auto flex max-w-6xl flex-col gap-5 w-full'
+  "
+>
+  @if (!embeddedModal()) {
+    <a pButton severity="secondary" [text]="true" class="self-start" [routerLink]="listRoute()">
+      <i class="pi pi-arrow-left" aria-hidden="true"></i>
+      {{ 'Back to variety lifecycles' | translate }}
+    </a>
+  }
+
+  @if (!embeddedModal() && canEditVersion() && editMode()) {
+    <div
+      class="protocol-edit-actions sticky top-20 z-10 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-surface bg-surface-0 p-2 dark:bg-surface-900"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        @if (versions().length > 0) {
+          <p-button
+            type="button"
+            severity="secondary"
+            [text]="true"
+            size="small"
+            [icon]="showVersionsInEdit() ? 'pi pi-chevron-up' : 'pi pi-history'"
+            [label]="
+              showVersionsInEdit()
+                ? ('Hide version history' | translate)
+                : ('View version history ({{count}})' | translate: { count: versions().length })
+            "
+            (onClick)="toggleVersionsInEdit()"
+          />
+        }
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <p-button
+          type="button"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="saving()"
+          (onClick)="cancelEdit()"
+        />
+        <button pButton type="submit" form="protocol-update-form" [disabled]="saving()">
+          @if (saving()) {
+            <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+          } @else {
+            <i class="pi pi-check" aria-hidden="true"></i>
+          }
+          <span>{{
+            (isDraft()
+              ? editMetadata()?.publishImmediately
+                ? 'Publish protocol'
+                : 'Save draft'
+              : 'Publish new version'
+            ) | translate
+          }}</span>
+        </button>
+      </div>
+    </div>
+  }
+
+  <div
+    [class]="
+      embeddedModal() && canEditVersion() && editMode()
+        ? 'app-dialog-body flex flex-col gap-5'
+        : 'flex flex-col gap-5'
+    "
+  >
+    @switch (viewState()) {
+      @case ('loading') {
+        <section
+          class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-3"
+        >
+          @for (row of skeletonRows; track $index) {
+            <p-skeleton width="100%" height="1.25rem" />
+          }
+        </section>
+      }
+      @case ('invalidId') {
+        <section
+          class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+        >
+          <i class="pi pi-exclamation-circle text-4xl text-muted-color" aria-hidden="true"></i>
+          <h1 class="text-xl font-bold text-color m-0">
+            {{ 'Invalid lifecycle template ID' | translate }}
+          </h1>
+          <p class="text-sm text-muted-color m-0">
+            {{ 'Enter a valid record ID.' | translate }}
+          </p>
+          @if (embeddedModal()) {
+            <p-button
+              type="button"
+              severity="secondary"
+              [label]="'Close' | translate"
+              (onClick)="closed.emit()"
+            />
+          } @else {
+            <a pButton [routerLink]="listRoute()">
+              {{ 'Back to variety lifecycles' | translate }}
+            </a>
+          }
+        </section>
+      }
+      @case ('orchardNotFound') {
+        <section
+          class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+        >
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <h1 class="text-xl font-bold text-color m-0">
+            {{ 'Orchard not found' | translate }}
+          </h1>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{ 'The orchard does not exist or you do not manage it.' | translate }}
+          </p>
+        </section>
+      }
+      @case ('notFound') {
+        <section
+          class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+        >
+          <i class="pi pi-sitemap text-4xl text-muted-color" aria-hidden="true"></i>
+          <h1 class="text-xl font-bold text-color m-0">
+            {{ 'Variety lifecycle template was not found.' | translate }}
+          </h1>
+          @if (loadFailure()?.traceId; as tid) {
+            <p class="text-xs text-muted-color m-0">
+              {{ traceIdKey | translate: { traceId: tid } }}
+            </p>
+          }
+          @if (embeddedModal()) {
+            <p-button
+              type="button"
+              severity="secondary"
+              [label]="'Close' | translate"
+              (onClick)="closed.emit()"
+            />
+          } @else {
+            <a pButton [routerLink]="listRoute()">
+              {{ 'Back to variety lifecycles' | translate }}
+            </a>
+          }
+        </section>
+      }
+      @case ('error') {
+        <section
+          class="rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 p-8 text-center flex flex-col items-center gap-3"
+        >
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <h1 class="text-xl font-bold text-color m-0">
+            {{ "Couldn't load lifecycle template details" | translate }}
+          </h1>
+          <p class="text-sm text-muted-color m-0">
+            {{ loadFailure()?.messageKey ?? 'Check your connection and try again.' | translate }}
+          </p>
+          @if (loadFailure()?.traceId; as tid) {
+            <p class="text-xs text-muted-color m-0">
+              {{ traceIdKey | translate: { traceId: tid } }}
+            </p>
+          }
+          <p-button
+            type="button"
+            [label]="'Try again' | translate"
+            icon="pi pi-refresh"
+            severity="secondary"
+            (onClick)="onRetryLoad()"
+          />
+        </section>
+      }
+      @case ('ready') {
+        @if (detail(); as current) {
+          <header class="flex flex-wrap items-start justify-between gap-4">
+            <div class="flex flex-col gap-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs uppercase text-muted-color font-semibold">
+                  {{ current.fruitTypeName }}
+                </span>
+                <p-tag
+                  [severity]="isCurrentVersion() ? 'success' : 'secondary'"
+                  [value]="
+                    (isDraft()
+                      ? 'Draft'
+                      : isCurrentVersion()
+                        ? 'Current version'
+                        : (current.status ?? 'Historical version')
+                    ) | translate
+                  "
+                />
+                <p-tag severity="info" [value]="'v' + (current.version ?? 1)" />
+              </div>
+
+              <h1 class="text-2xl font-bold text-color m-0">
+                {{ current.varietyName ?? ('Variety Lifecycle Details' | translate) }}
+              </h1>
+
+              <p class="text-sm text-muted-color m-0">
+                {{ 'Effective date' | translate }}:
+                <strong class="text-color">{{ formatCalendarDate(current.effectiveDate) }}</strong>
+              </p>
+            </div>
+
+            @if (canEditVersion() && !editMode()) {
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <p-button
+                  type="button"
+                  [severity]="isDraft() ? 'secondary' : 'primary'"
+                  [outlined]="isDraft()"
+                  icon="pi pi-pencil"
+                  [label]="(isDraft() ? 'Edit protocol draft' : 'Edit template') | translate"
+                  (onClick)="enterEdit()"
+                />
+                @if (isDraft()) {
+                  <p-button
+                    type="button"
+                    icon="pi pi-check-circle"
+                    [label]="'Publish this draft immediately' | translate"
+                    (onClick)="enterPublishDraft()"
+                  />
+                }
+              </div>
+            }
+          </header>
+
+          @if (draftSaved()) {
+            <p class="m-0 rounded-md border border-surface bg-highlight p-3 text-sm">
+              {{ 'The protocol draft has been saved.' | translate }}
+            </p>
+          }
+
+          @if (detail(); as protocol) {
+            <section
+              class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-3"
+            >
+              <h2 class="text-lg font-semibold m-0">
+                {{ protocol.protocolName ?? ('VietGAP protocols' | translate) }}
+              </h2>
+              <dl class="m-0 grid gap-3 text-sm sm:grid-cols-2">
+                @if (protocol.protocolCode) {
+                  <div>
+                    <dt class="text-muted-color">{{ 'Protocol code' | translate }}</dt>
+                    <dd class="m-0">{{ protocol.protocolCode }}</dd>
+                  </div>
+                }
+                @if (protocol.standardCode) {
+                  <div>
+                    <dt class="text-muted-color">{{ 'Standard code' | translate }}</dt>
+                    <dd class="m-0">{{ protocol.standardCode }}</dd>
+                  </div>
+                }
+                @if (protocol.standardVersion) {
+                  <div>
+                    <dt class="text-muted-color">{{ 'Standard version' | translate }}</dt>
+                    <dd class="m-0">{{ protocol.standardVersion }}</dd>
+                  </div>
+                }
+                @if (protocol.scopeType) {
+                  <div>
+                    <dt class="text-muted-color">{{ 'Orchard scope' | translate }}</dt>
+                    <dd class="m-0">{{ protocol.scopeType | translate }}</dd>
+                  </div>
+                }
+                @if (protocol.technicalReference) {
+                  <div class="sm:col-span-2">
+                    <dt class="text-muted-color">{{ 'Technical reference' | translate }}</dt>
+                    <dd class="m-0 whitespace-pre-line wrap-break-word">
+                      {{ protocol.technicalReference }}
+                    </dd>
+                  </div>
+                }
+              </dl>
+              @if (
+                protocol.approverFullName ||
+                protocol.approverTechnicalTitle ||
+                protocol.approverCredentialRef ||
+                hasValidCreatedAt(protocol.approvedAt)
+              ) {
+                <div class="border-t border-surface pt-3 flex flex-col gap-2">
+                  <h3 class="text-sm font-semibold m-0">{{ 'Technical approval' | translate }}</h3>
+                  <dl class="m-0 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+                    @if (protocol.approverFullName) {
+                      <div>
+                        <dt class="text-xs text-muted-color">{{ 'Approved by' | translate }}</dt>
+                        <dd class="m-0 font-medium text-color">{{ protocol.approverFullName }}</dd>
+                      </div>
+                    }
+                    @if (protocol.approverTechnicalTitle) {
+                      <div>
+                        <dt class="text-xs text-muted-color">
+                          {{ 'Approver technical title' | translate }}
+                        </dt>
+                        <dd class="m-0 font-medium text-color">
+                          {{ protocol.approverTechnicalTitle }}
+                        </dd>
+                      </div>
+                    }
+                    @if (protocol.approverCredentialRef) {
+                      <div>
+                        <dt class="text-xs text-muted-color">
+                          {{ 'Approver credential reference' | translate }}
+                        </dt>
+                        <dd class="m-0 font-medium text-color">
+                          {{ protocol.approverCredentialRef }}
+                        </dd>
+                      </div>
+                    }
+                    @if (hasValidCreatedAt(protocol.approvedAt) && protocol.approvedAt) {
+                      <div>
+                        <dt class="text-xs text-muted-color">{{ 'Approved on' | translate }}</dt>
+                        <dd class="m-0 font-medium text-color">
+                          {{ protocol.approvedAt | date: 'dd/MM/yyyy' }}
+                        </dd>
+                      </div>
+                    }
+                  </dl>
+                </div>
+              }
+              @if (!isCooperative()) {
+                @if (protocol.currentOrchardAdoptionStatus; as status) {
+                  <div
+                    class="rounded-lg border p-4 flex flex-wrap items-center justify-between gap-3"
+                    [class.border-amber-300]="status === 'PendingAcknowledgment'"
+                    [class.bg-amber-50/70]="status === 'PendingAcknowledgment'"
+                    [class.dark:bg-amber-950/20]="status === 'PendingAcknowledgment'"
+                    [class.border-green-300]="status === 'Adopted'"
+                    [class.bg-green-50/70]="status === 'Adopted'"
+                    [class.dark:bg-green-950/20]="status === 'Adopted'"
+                    [class.border-surface]="
+                      status !== 'PendingAcknowledgment' && status !== 'Adopted'
+                    "
+                  >
+                    <div class="flex flex-col gap-1">
+                      <div class="flex items-center gap-2">
+                        <p-tag
+                          [severity]="
+                            status === 'Adopted'
+                              ? 'success'
+                              : status === 'PendingAcknowledgment'
+                                ? 'warn'
+                                : 'secondary'
+                          "
+                          [value]="status | translate"
+                        />
+                      </div>
+                      <p class="m-0 text-sm text-color">
+                        @if (status === 'PendingAcknowledgment') {
+                          {{
+                            'Please acknowledge this VietGAP protocol before creating a crop season.'
+                              | translate
+                          }}
+                        } @else if (status === 'Adopted') {
+                          {{ 'Ready to create crop season' | translate }}
+                        } @else {
+                          {{ status | translate }}
+                        }
+                      </p>
+                    </div>
+                    @if (status === 'PendingAcknowledgment') {
+                      <p-button
+                        icon="pi pi-check"
+                        [label]="'Acknowledge VietGAP protocol' | translate"
+                        [loading]="adoptionBusy()"
+                        (onClick)="acknowledgeAdoption()"
+                      />
+                    } @else if (status === 'Adopted' && !hideCreateSeasonAction()) {
+                      <p-button
+                        type="button"
+                        icon="pi pi-plus"
+                        [label]="'Create crop season with this protocol' | translate"
+                        (onClick)="openCreateSeasonModal(current.varietyId)"
+                      />
+                    }
+                  </div>
+                }
+                @if (adoptionError(); as error) {
+                  <p-message severity="error">{{ error | translate }}</p-message>
+                }
+              } @else {
+                <div class="border-t border-surface pt-3 flex flex-col gap-2">
+                  <h3 class="text-sm font-semibold m-0">{{ 'Orchard adoptions' | translate }}</h3>
+                  <app-table
+                    [data]="protocol.adoptions ?? []"
+                    [rowKey]="adoptionRowKey"
+                    [columns]="[
+                      {
+                        kind: 'data',
+                        field: 'orchardName',
+                        textSize: 'name',
+                        name: ('Orchard' | translate),
+                        bodyClass: 'font-medium',
+                      },
+                      { kind: 'custom', key: 'status', name: ('Status' | translate) },
+                      {
+                        kind: 'custom',
+                        key: 'assignedAt',
+                        name: ('Assigned on' | translate),
+                        bodyClass: 'text-muted-color whitespace-nowrap',
+                      },
+                      {
+                        kind: 'custom',
+                        key: 'acknowledgedAt',
+                        name: ('Acknowledged on' | translate),
+                        bodyClass: 'text-muted-color whitespace-nowrap',
+                      },
+                      {
+                        kind: 'custom',
+                        key: 'firstAppliedCropSeasonId',
+                        name: ('First applied crop season' | translate),
+                      },
+                    ]"
+                    [ariaLabel]="'Orchard adoptions' | translate"
+                    [emptyMessage]="'No orchards assigned.' | translate"
+                  >
+                    <ng-template
+                      appTableCell="status"
+                      [appTableCellType]="protocol.adoptions ?? []"
+                      let-adoption
+                    >
+                      <p-tag
+                        [severity]="
+                          adoption.adoptionStatus === 'Adopted'
+                            ? 'success'
+                            : adoption.adoptionStatus === 'PendingAcknowledgment'
+                              ? 'warn'
+                              : 'secondary'
+                        "
+                        [value]="adoption.adoptionStatus ?? 'Unspecified' | translate"
+                      />
+                    </ng-template>
+                    <ng-template
+                      appTableCell="assignedAt"
+                      [appTableCellType]="protocol.adoptions ?? []"
+                      let-adoption
+                    >
+                      @if (hasValidCreatedAt(adoption.assignedAt) && adoption.assignedAt) {
+                        {{ adoption.assignedAt | date: 'dd/MM/yyyy' }}
+                      } @else {
+                        —
+                      }
+                    </ng-template>
+                    <ng-template
+                      appTableCell="acknowledgedAt"
+                      [appTableCellType]="protocol.adoptions ?? []"
+                      let-adoption
+                    >
+                      @if (hasValidCreatedAt(adoption.acknowledgedAt) && adoption.acknowledgedAt) {
+                        {{ adoption.acknowledgedAt | date: 'dd/MM/yyyy' }}
+                      } @else {
+                        —
+                      }
+                    </ng-template>
+                    <ng-template
+                      appTableCell="firstAppliedCropSeasonId"
+                      [appTableCellType]="protocol.adoptions ?? []"
+                      let-adoption
+                    >
+                      @if (adoption.firstAppliedCropSeasonId; as seasonId) {
+                        <div class="flex flex-wrap items-center gap-2">
+                          <p-tag
+                            severity="success"
+                            [value]="'Applied to crop season' | translate"
+                          />
+                          <p-button
+                            type="button"
+                            severity="secondary"
+                            [outlined]="true"
+                            size="small"
+                            [label]="'PHI evidence' | translate"
+                            (onClick)="phiModalSeasonId.set(seasonId)"
+                          />
+                        </div>
+                      } @else {
+                        <span class="text-muted-color text-xs">{{
+                          'Not applied yet' | translate
+                        }}</span>
+                      }
+                    </ng-template>
+                  </app-table>
+                </div>
+              }
+            </section>
+          }
+          @if (!isCurrentVersion() && !isDraft()) {
+            <p-message severity="warn" size="small" class="w-full">
+              <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+                <span>
+                  {{
+                    'This is a historical lifecycle version and is strictly read-only.' | translate
+                  }}
+                </span>
+                @if (currentVersionId(); as currentId) {
+                  @if (embeddedModal()) {
+                    <p-button
+                      type="button"
+                      severity="secondary"
+                      [outlined]="true"
+                      [label]="'Go to current version' | translate"
+                      (onClick)="switchEmbeddedVersion(currentId)"
+                    />
+                  } @else if (versionUrl(currentId); as currentHref) {
+                    <a pButton severity="secondary" [outlined]="true" [routerLink]="currentHref">
+                      {{ 'Go to current version' | translate }}
+                    </a>
+                  }
+                }
+              </div>
+            </p-message>
+          }
+
+          <!-- Failure / Concurrency Conflict Banner -->
+          @if (failure(); as err) {
+            <p-message severity="error" size="small" class="w-full">
+              <div #updateFailure tabindex="-1" class="flex flex-col gap-2 w-full">
+                @for (line of bannerErrors(); track $index) {
+                  <span>{{ line | translate }}</span>
+                }
+                @if (err.traceId) {
+                  <span class="text-xs">
+                    {{ traceIdKey | translate: { traceId: err.traceId } }}
+                  </span>
+                }
+                @if (err.kind === 'conflict' && !conflictDismissed()) {
+                  <div class="flex flex-wrap items-center gap-2 pt-1">
+                    <p-button
+                      type="button"
+                      severity="danger"
+                      icon="pi pi-refresh"
+                      [label]="'Reload latest version' | translate"
+                      (onClick)="reloadAfterConflict()"
+                    />
+                    <p-button
+                      type="button"
+                      severity="secondary"
+                      [outlined]="true"
+                      [label]="'Keep draft' | translate"
+                      (onClick)="keepDraftAfterConflict()"
+                    />
+                  </div>
+                }
+              </div>
+            </p-message>
+          }
+
+          <div
+            [class]="
+              editMode()
+                ? 'grid gap-6 grid-cols-1 items-start'
+                : 'grid gap-6 lg:grid-cols-12 items-start'
+            "
+          >
+            <!-- Version Switcher Panel -->
+            <aside
+              class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-4 flex flex-col gap-3"
+              [class.lg:col-span-4]="!editMode()"
+              [class.hidden]="editMode() && !showVersionsInEdit()"
+            >
+              <div>
+                <h2 class="text-base font-semibold text-color m-0">
+                  {{ 'Version history' | translate }}
+                </h2>
+                <p class="text-xs text-muted-color m-0 mt-1">
+                  {{ 'Select a version to view its details.' | translate }}
+                </p>
+              </div>
+
+              @if (versions().length === 0) {
+                <p class="text-sm text-muted-color m-0">
+                  {{ 'No version history available.' | translate }}
+                </p>
+              } @else {
+                <ul class="list-none p-0 m-0 flex flex-col gap-2">
+                  @for (ver of versions(); track ver.id ?? $index) {
+                    @let isViewed = ver.id === routeId();
+                    <li
+                      class="rounded-lg border p-3 transition-colors"
+                      [class.border-primary]="isViewed"
+                      [class.bg-highlight]="isViewed"
+                      [class.border-surface]="!isViewed"
+                    >
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="font-semibold text-sm text-color">
+                          v{{ ver.version ?? 1 }}
+                        </span>
+                        <p-tag
+                          [severity]="ver.isCurrent ? 'success' : 'secondary'"
+                          [value]="
+                            (ver.isCurrent ? 'Current' : (ver.status ?? 'Historical')) | translate
+                          "
+                        />
+                      </div>
+
+                      <div class="text-xs text-muted-color mt-1">
+                        {{ 'Effective date' | translate }}:
+                        {{ formatCalendarDate(ver.effectiveDate) }}
+                      </div>
+
+                      @if (hasValidCreatedAt(ver.createdAt)) {
+                        <div class="text-xs text-muted-color mt-0.5">
+                          {{ 'Created at' | translate }}:
+                          {{ ver.createdAt | date: 'dd/MM/yyyy HH:mm' }}
+                        </div>
+                      }
+
+                      @if (!isViewed) {
+                        @if (embeddedModal()) {
+                          <div class="mt-2">
+                            <p-button
+                              type="button"
+                              [text]="true"
+                              [attr.data-version-id]="ver.id"
+                              [label]="'Inspect version' | translate"
+                              (onClick)="switchEmbeddedVersion(ver.id)"
+                            />
+                          </div>
+                        } @else if (versionUrl(ver.id); as verHref) {
+                          <div class="mt-2">
+                            <a
+                              pButton
+                              [text]="true"
+                              [routerLink]="verHref"
+                              [attr.data-version-id]="ver.id"
+                            >
+                              {{ 'Inspect version' | translate }}
+                            </a>
+                          </div>
+                        }
+                      } @else {
+                        <div class="text-xs font-medium text-primary mt-2" aria-current="true">
+                          {{ 'Viewing this version' | translate }}
+                        </div>
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+            </aside>
+
+            <!-- Lifecycle Content (Strictly Read-only OR Active Edit Form) -->
+            <div [class]="editMode() ? 'flex flex-col gap-5' : 'lg:col-span-8 flex flex-col gap-5'">
+              @if (canEditVersion() && editMode()) {
+                @let metadata = editMetadata();
+                <form
+                  #updateForm
+                  id="protocol-update-form"
+                  [formGroup]="editForm"
+                  (ngSubmit)="submitUpdate()"
+                  novalidate
+                  class="flex flex-col gap-5"
+                >
+                  <section
+                    class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-4"
+                  >
+                    <h2 #editHeading class="text-lg font-semibold text-color m-0" tabindex="-1">
+                      {{
+                        (isDraft() ? 'Edit protocol draft' : 'Prepare a new protocol version')
+                          | translate
+                      }}
+                    </h2>
+
+                    @if (isDraft()) {
+                      <div
+                        formGroupName="metadata"
+                        class="rounded-lg border border-surface bg-surface-50 dark:bg-surface-800/60 p-3 flex flex-col gap-1 text-sm"
+                      >
+                        <label class="flex items-center gap-2 font-medium cursor-pointer">
+                          <input
+                            type="checkbox"
+                            id="edit-publish-immediately"
+                            formControlName="publishImmediately"
+                            aria-describedby="edit-publish-help"
+                          />
+                          {{ 'Publish this draft' | translate }}
+                        </label>
+                        <p id="edit-publish-help" class="m-0 text-muted-color">
+                          {{
+                            (metadata?.publishImmediately
+                              ? 'Confirm publication with the technical approval details below.'
+                              : 'Save your changes and continue editing this draft later.'
+                            ) | translate
+                          }}
+                        </p>
+                      </div>
+                    }
+                    <div class="grid gap-4 md:grid-cols-2">
+                      <div class="flex flex-col gap-1">
+                        <app-form-label for="edit-effectiveDate" [required]="true">
+                          {{ 'Effective date' | translate }}
+                        </app-form-label>
+                        <p-datepicker
+                          inputId="edit-effectiveDate"
+                          formControlName="effectiveDate"
+                          dateFormat="dd/mm/yy"
+                          [minDate]="minEffectiveDate()"
+                          [maxDate]="dateBounds.max"
+                          [appendTo]="embeddedModal() ? 'body' : null"
+                          [placeholder]="'Select effective date' | translate"
+                          [showClear]="true"
+                          [showIcon]="true"
+                          [fluid]="true"
+                          [invalid]="hasRootError('effectiveDate')"
+                          [pt]="{
+                            pcInputText: {
+                              root: {
+                                'aria-invalid': hasRootError('effectiveDate') ? 'true' : null,
+                                'aria-describedby': getRootDescribedBy(
+                                  'effectiveDate',
+                                  'edit-effectiveDate-error'
+                                ),
+                              },
+                            },
+                          }"
+                          (onSelect)="onRootFieldEdited('effectiveDate')"
+                          (onInput)="onRootFieldEdited('effectiveDate')"
+                        />
+                        @if (getRootError('effectiveDate'); as dateErr) {
+                          <p-message
+                            id="edit-effectiveDate-error"
+                            severity="error"
+                            variant="simple"
+                            size="small"
+                            class="mt-1 inline-block"
+                          >
+                            {{ dateErr | translate }}
+                          </p-message>
+                        }
+                      </div>
+
+                      <div class="flex flex-col gap-1 md:col-span-2">
+                        <app-form-label for="edit-reason">
+                          {{ 'Update reason' | translate }}
+                        </app-form-label>
+                        <textarea
+                          pTextarea
+                          id="edit-reason"
+                          rows="2"
+                          formControlName="reason"
+                          [attr.maxlength]="limits.reasonMaxLength"
+                          [placeholder]="'Optional.' | translate"
+                          class="w-full"
+                          [fluid]="true"
+                          [invalid]="hasRootError('reason')"
+                          [attr.aria-invalid]="hasRootError('reason') ? 'true' : null"
+                          [attr.aria-describedby]="
+                            getRootDescribedBy('reason', 'edit-reason-error')
+                          "
+                          (input)="onRootFieldEdited('reason')"
+                        ></textarea>
+                        <div class="flex items-center justify-between gap-2">
+                          @if (getRootError('reason'); as reasonErr) {
+                            <p-message
+                              id="edit-reason-error"
+                              severity="error"
+                              variant="simple"
+                              size="small"
+                              class="mt-1 inline-block"
+                            >
+                              {{ reasonErr | translate }}
+                            </p-message>
+                          } @else {
+                            <span></span>
+                          }
+                          <span class="text-xs text-muted-color">
+                            {{ editForm.controls.reason.value.length }}/{{ limits.reasonMaxLength }}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  <section
+                    formGroupName="metadata"
+                    class="rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-4"
+                  >
+                    <h3 class="text-lg font-semibold text-color m-0">
+                      {{ 'Protocol metadata' | translate }}
+                    </h3>
+                    @if (lookupFailed()) {
+                      <div class="flex flex-wrap items-center gap-2">
+                        <p-message severity="error" size="small">{{
+                          "Couldn't load the product and orchard catalogs." | translate
+                        }}</p-message>
+                        <p-button
+                          type="button"
+                          severity="secondary"
+                          [text]="true"
+                          [label]="'Try again' | translate"
+                          (onClick)="loadProtocolLookups()"
+                        />
+                      </div>
+                    }
+                    <div class="grid gap-4 md:grid-cols-2 items-start">
+                      <div class="flex flex-col gap-1">
+                        @let nameError = protocolNameError();
+                        <app-form-label for="edit-protocol-name" [required]="true">
+                          {{ 'Protocol name' | translate }}
+                        </app-form-label>
+                        <input
+                          pInputText
+                          id="edit-protocol-name"
+                          class="w-full"
+                          formControlName="protocolName"
+                          [placeholder]="'Enter protocol name' | translate"
+                          [invalid]="!!nameError"
+                          [attr.aria-invalid]="nameError ? 'true' : null"
+                          [attr.aria-describedby]="nameError ? 'edit-protocol-name-error' : null"
+                          (input)="onRootFieldEdited('protocolName')"
+                        />
+                        @if (nameError) {
+                          <p-message
+                            id="edit-protocol-name-error"
+                            severity="error"
+                            variant="simple"
+                            size="small"
+                          >
+                            {{ nameError | translate }}
+                          </p-message>
+                        }
+                      </div>
+                      <div class="flex flex-col gap-1">
+                        <app-form-label for="edit-standard-code">
+                          {{ 'Standard code' | translate }}
+                        </app-form-label>
+                        <input
+                          pInputText
+                          id="edit-standard-code"
+                          class="w-full"
+                          formControlName="standardCode"
+                          [placeholder]="'e.g. TCVN 11892-1' | translate"
+                          [readOnly]="!!metadata?.publishImmediately"
+                        />
+                        @if (failure()?.rootFieldErrors?.['standardCode']; as error) {
+                          <p-message severity="error" variant="simple" size="small">{{
+                            error | translate
+                          }}</p-message>
+                        }
+                      </div>
+                      <div class="flex flex-col gap-1">
+                        <app-form-label for="edit-standard-version">
+                          {{ 'Standard version' | translate }}
+                        </app-form-label>
+                        <input
+                          pInputText
+                          id="edit-standard-version"
+                          class="w-full"
+                          formControlName="standardVersion"
+                          [placeholder]="'e.g. 2026' | translate"
+                          [readOnly]="!!metadata?.publishImmediately"
+                        />
+                        @if (failure()?.rootFieldErrors?.['standardVersion']; as error) {
+                          <p-message severity="error" variant="simple" size="small">{{
+                            error | translate
+                          }}</p-message>
+                        }
+                      </div>
+                      <div class="flex flex-col gap-1">
+                        <app-form-label for="edit-technical-reference">
+                          {{ 'Technical reference with section or page' | translate }}
+                        </app-form-label>
+                        <input
+                          pInputText
+                          id="edit-technical-reference"
+                          class="w-full"
+                          formControlName="technicalReference"
+                          [placeholder]="'Enter technical reference' | translate"
+                        />
+                        @if (failure()?.rootFieldErrors?.['technicalReference']; as error) {
+                          <p-message severity="error" variant="simple" size="small">{{
+                            error | translate
+                          }}</p-message>
+                        }
+                      </div>
+                      <div class="flex flex-col gap-1">
+                        @let summaryError = changeSummaryError();
+                        @let showSummaryHelp = !isDraft() && !current.changeSummary?.trim();
+                        <app-form-label for="edit-change-summary">{{
+                          'Change summary' | translate
+                        }}</app-form-label>
+                        <input
+                          pInputText
+                          id="edit-change-summary"
+                          class="w-full"
+                          formControlName="changeSummary"
+                          [placeholder]="'Enter change summary' | translate"
+                          [invalid]="!!summaryError"
+                          [attr.aria-invalid]="summaryError ? 'true' : null"
+                          [attr.aria-describedby]="
+                            summaryError
+                              ? 'edit-change-summary-error'
+                              : showSummaryHelp
+                                ? 'edit-change-summary-help'
+                                : null
+                          "
+                          (input)="onRootFieldEdited('changeSummary')"
+                        />
+                        @if (summaryError) {
+                          <p-message
+                            id="edit-change-summary-error"
+                            severity="error"
+                            variant="simple"
+                            size="small"
+                            >{{ summaryError | translate }}</p-message
+                          >
+                        } @else if (showSummaryHelp) {
+                          <small id="edit-change-summary-help" class="text-muted-color">
+                            {{
+                              'Enter a change summary or update reason before publishing a new version.'
+                                | translate
+                            }}
+                          </small>
+                        }
+                      </div>
+
+                      <div class="flex flex-col gap-1">
+                        <app-form-label id="edit-scope-type-label" for="edit-scope-type">
+                          {{ 'Orchard scope' | translate }}
+                        </app-form-label>
+                        <p-select
+                          #orchardScopePicker
+                          inputId="edit-scope-type"
+                          ariaLabelledBy="edit-scope-type-label"
+                          formControlName="scopeType"
+                          [appendTo]="embeddedModal() ? 'body' : null"
+                          [options]="[
+                            {
+                              value: 'AllVarietyOrchards',
+                              label: ('AllVarietyOrchards' | translate),
+                            },
+                            {
+                              value: 'DesignatedOrchards',
+                              label: ('DesignatedOrchards' | translate),
+                            },
+                          ]"
+                          optionValue="value"
+                          optionLabel="label"
+                          [placeholder]="'Select orchard scope' | translate"
+                          [fluid]="true"
+                        />
+                      </div>
+                      <div
+                        id="edit-designated-orchards-fields"
+                        class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+                        [attr.inert]="metadata?.scopeType === 'DesignatedOrchards' ? null : ''"
+                      >
+                        <div class="min-h-0 min-w-0 overflow-hidden">
+                          <div class="flex flex-col gap-1">
+                            @let orchardError = orchardSelectionError();
+                            @let orchardPickerPt =
+                              {
+                                root: { class: 'min-w-0' },
+                                hiddenInput: {
+                                  'aria-required': 'true',
+                                  'aria-invalid': orchardError ? 'true' : null,
+                                  'aria-describedby': orchardError
+                                    ? 'edit-orchards-error edit-orchards-help'
+                                    : 'edit-orchards-help',
+                                },
+                              };
+                            <app-form-label
+                              id="edit-designated-orchards-label"
+                              for="edit-designated-orchards"
+                              [required]="true"
+                            >
+                              {{ 'DesignatedOrchards' | translate }}
+                            </app-form-label>
+                            <p-multiselect
+                              #orchardPicker
+                              inputId="edit-designated-orchards"
+                              ariaLabelledBy="edit-designated-orchards-label"
+                              formControlName="designatedOrchardIds"
+                              appendTo="body"
+                              [options]="scopeOrchards()"
+                              optionValue="id"
+                              optionLabel="orchardName"
+                              [placeholder]="'Select one or more member orchards' | translate"
+                              [emptyMessage]="
+                                'No member orchards are available to select.' | translate
+                              "
+                              [loading]="lookupsLoading()"
+                              [filter]="false"
+                              [showToggleAll]="false"
+                              [showClear]="true"
+                              [invalid]="!!orchardError"
+                              [pt]="orchardPickerPt"
+                              [fluid]="true"
+                              (onChange)="onRootFieldEdited('designatedOrchardIds')"
+                              (onClear)="
+                                editForm.controls.metadata.controls.designatedOrchardIds.setValue(
+                                  []
+                                );
+                                onRootFieldEdited('designatedOrchardIds')
+                              "
+                            />
+                            <small id="edit-orchards-help" class="text-muted-color">
+                              @if (lookupsLoading()) {
+                                {{ 'Loading member orchards…' | translate }}
+                              } @else if (scopeOrchards().length === 0 && !lookupFailed()) {
+                                {{ 'No member orchards are available to select.' | translate }}
+                              } @else if (scopeOrchards().length > 0) {
+                                {{ 'Select the orchard for this protocol.' | translate }}
+                              }
+                            </small>
+                            @if (orchardError) {
+                              <p-message
+                                id="edit-orchards-error"
+                                severity="error"
+                                variant="simple"
+                                size="small"
+                              >
+                                {{ orchardError | translate }}
+                              </p-message>
+                            }
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    @let requiresApproval = !!metadata?.publishImmediately;
+                    <div
+                      id="edit-approval-fields"
+                      class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+                      [attr.inert]="requiresApproval ? null : ''"
+                    >
+                      <div class="min-h-0 min-w-0 overflow-hidden">
+                        <div
+                          class="rounded-lg border border-surface bg-surface-50 dark:bg-surface-800/60 p-4 flex flex-col gap-3"
+                        >
+                          <p class="m-0 text-xs text-muted-color">
+                            {{ 'Publication standard' | translate }}:
+                            <strong class="text-color">{{ standardCode }}</strong>
+                          </p>
+                          <div class="grid gap-4 md:grid-cols-2 items-start">
+                            <div class="flex flex-col gap-1">
+                              <app-form-label
+                                for="edit-approval-title"
+                                [required]="requiresApproval"
+                              >
+                                {{ 'Approver technical title' | translate }}
+                              </app-form-label>
+                              <input
+                                pInputText
+                                id="edit-approval-title"
+                                class="w-full"
+                                formControlName="approverTechnicalTitle"
+                                [placeholder]="'Enter approver technical title' | translate"
+                                [attr.aria-required]="requiresApproval ? 'true' : null"
+                                [attr.aria-invalid]="
+                                  approvalFieldError('approverTechnicalTitle') ? 'true' : null
+                                "
+                                [attr.aria-describedby]="
+                                  approvalFieldError('approverTechnicalTitle')
+                                    ? 'edit-approval-title-error'
+                                    : null
+                                "
+                                [invalid]="!!approvalFieldError('approverTechnicalTitle')"
+                                (input)="onRootFieldEdited('approverTechnicalTitle')"
+                              />
+                              @if (approvalFieldError('approverTechnicalTitle'); as error) {
+                                <p-message
+                                  id="edit-approval-title-error"
+                                  severity="error"
+                                  variant="simple"
+                                  size="small"
+                                  >{{ error | translate }}</p-message
+                                >
+                              }
+                            </div>
+                            <div class="flex flex-col gap-1">
+                              <app-form-label
+                                for="edit-approval-credential"
+                                [required]="requiresApproval"
+                              >
+                                {{ 'Approver credential reference' | translate }}
+                              </app-form-label>
+                              <input
+                                pInputText
+                                id="edit-approval-credential"
+                                class="w-full"
+                                formControlName="approverCredentialRef"
+                                [placeholder]="'Enter credential reference' | translate"
+                                [attr.aria-required]="requiresApproval ? 'true' : null"
+                                [attr.aria-invalid]="
+                                  approvalFieldError('approverCredentialRef') ? 'true' : null
+                                "
+                                [attr.aria-describedby]="
+                                  approvalFieldError('approverCredentialRef')
+                                    ? 'edit-approval-credential-error'
+                                    : null
+                                "
+                                [invalid]="!!approvalFieldError('approverCredentialRef')"
+                                (input)="onRootFieldEdited('approverCredentialRef')"
+                              />
+                              @if (approvalFieldError('approverCredentialRef'); as error) {
+                                <p-message
+                                  id="edit-approval-credential-error"
+                                  severity="error"
+                                  variant="simple"
+                                  size="small"
+                                  >{{ error | translate }}</p-message
+                                >
+                              }
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+
+                  @if (!blockedUpdate() && treeStructureError(); as structErr) {
+                    <p-message severity="error" size="small" class="w-full">
+                      {{ structErr | translate }}
+                    </p-message>
+                  }
+                  <app-variety-lifecycle-tree-editor
+                    [products]="products()"
+                    [stagesArray]="stages"
+                    [nodeErrors]="nodeErrors()"
+                    [submitted]="submitted()"
+                    [disabled]="saving()"
+                    [createUid]="nextUid"
+                    (treeMutated)="onTreeMutated()"
+                    (nodeFieldEdited)="onNodeFieldEdited($event)"
+                  />
+
+                  @if (blockedUpdate() && (editForm.invalid || treeStructureError())) {
+                    <p-message severity="error" size="small">
+                      <span id="edit-validation-summary" tabindex="-1">
+                        {{ 'Changes were not saved. Review the highlighted fields.' | translate }}
+                        @if (treeStructureError(); as structureError) {
+                          {{ structureError | translate }}
+                        }
+                      </span>
+                    </p-message>
+                  }
+                </form>
+              } @else {
+                <section class="flex flex-col gap-3">
+                  <h2 class="text-lg font-semibold text-color m-0">
+                    {{ 'Growth stages structure' | translate }}
+                  </h2>
+                  <app-variety-lifecycle-tree-view [stages]="current.stages ?? []" />
+                </section>
+              }
+            </div>
+          </div>
+        }
+      }
+    }
+  </div>
+
+  @if (embeddedModal() && canEditVersion() && editMode()) {
+    <div class="app-dialog-footer">
+      <div class="protocol-edit-actions flex w-full flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          @if (versions().length > 0) {
+            <p-button
+              type="button"
+              severity="secondary"
+              [text]="true"
+              size="small"
+              [icon]="showVersionsInEdit() ? 'pi pi-chevron-up' : 'pi pi-history'"
+              [label]="
+                showVersionsInEdit()
+                  ? ('Hide version history' | translate)
+                  : ('View version history ({{count}})' | translate: { count: versions().length })
+              "
+              (onClick)="toggleVersionsInEdit()"
+            />
+          }
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <p-button
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Cancel' | translate"
+            [disabled]="saving()"
+            (onClick)="cancelEdit()"
+          />
+          <button pButton type="submit" form="protocol-update-form" [disabled]="saving()">
+            @if (saving()) {
+              <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+            } @else {
+              <i class="pi pi-check" aria-hidden="true"></i>
+            }
+            <span>{{
+              (isDraft()
+                ? editMetadata()?.publishImmediately
+                  ? 'Publish protocol'
+                  : 'Save draft'
+                : 'Publish new version'
+              ) | translate
+            }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+
+  <p-dialog
+    [visible]="discardVisible()"
+    [modal]="true"
+    [header]="'Discard unsaved changes?' | translate"
+    (visibleChange)="resolveDiscard(false)"
+  >
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body">
+        <p class="m-0 text-color">
+          {{ 'You have unsaved lifecycle template edits. Leaving will discard them.' | translate }}
+        </p>
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-3">
+        <p-button
+          type="button"
+          severity="secondary"
+          [label]="'Stay on page' | translate"
+          (onClick)="resolveDiscard(false)"
+        />
+        <p-button
+          type="button"
+          severity="danger"
+          [label]="'Discard and leave' | translate"
+          (onClick)="resolveDiscard(true)"
+        />
+      </div>
+    </div>
+  </p-dialog>
+
+  <p-dialog
+    [visible]="createSeasonModalOpen()"
+    [pt]="{ header: { class: 'pt-2 pb-0' } }"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="false"
+    [closeOnEscape]="false"
+    [style]="{ width: '94vw', maxWidth: '50rem' }"
+  >
+    <ng-template #header>
+      <div class="flex w-full items-center justify-between gap-2">
+        <span class="font-semibold text-lg">{{ 'Create crop season' | translate }}</span>
+        <p-button
+          type="button"
+          icon="pi pi-times"
+          severity="secondary"
+          [text]="true"
+          [rounded]="true"
+          [ariaLabel]="'Close' | translate"
+          (onClick)="requestCloseCreateSeasonModal()"
+        />
+      </div>
+    </ng-template>
+    @if (createSeasonModalOpen()) {
+      <ng-container
+        appEmbeddedCropSeasonCreate
+        [embeddedModal]="true"
+        [prefillVarietyId]="createSeasonVarietyId()"
+        (completed)="onSeasonCreatedFromProtocol()"
+        (cancelled)="requestCloseCreateSeasonModal()"
+      />
+    }
+  </p-dialog>
+
+  <p-dialog
+    [visible]="phiModalSeasonId() !== null"
+    (visibleChange)="!$event && phiModalSeasonId.set(null)"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [style]="{ width: '94vw', maxWidth: '68rem' }"
+    [header]="'PHI evidence' | translate"
+  >
+    @if (phiModalSeasonId(); as phiSeasonId) {
+      <ng-container
+        appEmbeddedPhiEvidence
+        [embeddedModal]="true"
+        [seasonIdInput]="phiSeasonId"
+        (closed)="phiModalSeasonId.set(null)"
+      />
+    }
+  </p-dialog>
+</div>

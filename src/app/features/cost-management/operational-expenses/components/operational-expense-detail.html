@@ -1,0 +1,94 @@
+<p-dialog
+  [(visible)]="visible"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  styleClass="w-full max-w-lg"
+  [header]="'Expense details' | translate"
+  (onShow)="onShow()"
+  (onHide)="onHide()"
+  appendTo="body"
+>
+  @if (loading()) {
+    <div class="flex flex-col gap-2">
+      <p-skeleton height="2rem" />
+      <p-skeleton height="2rem" />
+      <p-skeleton height="2rem" />
+      <p-skeleton height="2rem" />
+      <p-skeleton height="2rem" />
+    </div>
+  } @else if (error(); as err) {
+    <p-message severity="error" class="w-full">
+      <div class="flex flex-col gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span>{{ "Couldn't load the expense details." | translate }}</span>
+          <p-button
+            [text]="true"
+            size="small"
+            icon="pi pi-refresh"
+            [label]="'Try again' | translate"
+            (onClick)="load()"
+          />
+        </div>
+        @if (err.traceId; as tid) {
+          <span class="text-xs">
+            {{ traceIdKey | translate: { traceId: tid } }}
+          </span>
+        }
+      </div>
+    </p-message>
+  } @else if (expense(); as e) {
+    <dl class="border border-surface rounded-lg p-3 flex flex-col gap-3 m-0 text-sm">
+      <div class="flex items-start justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Expense date' | translate }}</dt>
+        <dd class="font-medium text-color m-0 text-right">{{ dateOf(e.expenseDate) }}</dd>
+      </div>
+
+      <div class="flex items-start justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Expense category' | translate }}</dt>
+        <dd class="font-medium text-color m-0 text-right">
+          <p-tag severity="secondary" [value]="categoryLabels[e.category] | translate" />
+        </dd>
+      </div>
+
+      <div class="flex items-start justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Expense amount' | translate }}</dt>
+        <dd class="font-medium text-color m-0 text-right">
+          {{ amountPattern | translate: { amount: (e.amount | number: '1.0-2' : 'vi') } }}
+        </dd>
+      </div>
+
+      <div class="flex items-start justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Link' | translate }}</dt>
+        <dd class="font-medium text-color m-0 text-right">
+          @if (link(); as l) {
+            {{ l.kindKey | translate }} ·
+            @if (l.typeKey) {
+              {{ l.typeKey | translate }} ·
+            }
+            {{ l.text }}
+          } @else {
+            {{ 'No link' | translate }}
+          }
+        </dd>
+      </div>
+
+      <div class="flex items-start justify-between gap-4">
+        <dt class="text-muted-color">{{ 'Note' | translate }}</dt>
+        <dd class="font-medium text-color m-0 text-right whitespace-pre-line">
+          {{ e.note ?? '—' }}
+        </dd>
+      </div>
+    </dl>
+  }
+
+  <ng-template #footer>
+    <p-button
+      type="button"
+      [label]="'Close' | translate"
+      severity="secondary"
+      [outlined]="true"
+      (onClick)="close()"
+    />
+  </ng-template>
+</p-dialog>

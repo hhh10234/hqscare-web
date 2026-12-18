@@ -1,0 +1,420 @@
+<div class="app-paginated-page flex flex-col gap-5 w-full">
+  @if (service.orchardState() === 'ready') {
+    <!-- Timeline Filters Card -->
+    <div class="flex flex-col gap-3">
+      <app-filter
+        [fields]="filterFields()"
+        [initialValues]="filterInitialValues()"
+        [syncInitialValues]="true"
+        [showSort]="false"
+        applyLabelKey="Apply filters"
+        [loading]="service.scheduleLoading()"
+        (filterApply)="applyFilters($event)"
+        (filterReset)="resetFilters()"
+        (valuesChange)="onFilterDraftChange($event)"
+      >
+        <div appFilterFields class="flex flex-col gap-1">
+          <label
+            id="schedule-filter-zone-label"
+            for="schedule-filter-zone"
+            class="text-sm font-medium text-color"
+            >{{ 'Zone' | translate }}</label
+          >
+          <div class="flex items-stretch gap-1.5">
+            <p-select
+              inputId="schedule-filter-zone"
+              ariaLabelledBy="schedule-filter-zone-label"
+              [formControl]="zoneFilterControl"
+              [options]="zoneOptions()"
+              optionLabel="label"
+              optionValue="id"
+              [filter]="true"
+              filterBy="label"
+              [showClear]="true"
+              [loading]="service.zones().loading"
+              appendTo="body"
+              [placeholder]="'All zones' | translate"
+              [emptyMessage]="'No zones found.' | translate"
+              (keydown.enter)="$event.stopPropagation()"
+              class="flex-1 min-w-0"
+            />
+            <app-zone-map-picker
+              [orchardMapRoute]="orchardMapUrl"
+              [options]="zoneOptions()"
+              [selectedZoneId]="selectedFilterZoneId()"
+              [allowClear]="true"
+              [disabled]="service.zones().loading"
+              triggerTestId="schedule-filter-zone-map-btn"
+              (zoneSelected)="onZonePickedFromMap($event)"
+            />
+          </div>
+        </div>
+      </app-filter>
+      @if (dateRangeErrorKey(); as rangeErr) {
+        <p-message severity="error" size="small">{{ rangeErr | translate }}</p-message>
+      }
+    </div>
+  }
+
+  <!-- Content States -->
+  <section
+    class="app-paginated-region rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-4"
+  >
+    @switch (viewState()) {
+      @case ('loading') {
+        <div class="flex flex-col gap-3 py-3">
+          @for (row of skeletonRows; track $index) {
+            <p-skeleton width="100%" height="1.25rem" />
+          }
+        </div>
+      }
+
+      @case ('noOrchard') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'No orchard assigned yet' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              'Your account is not assigned to an orchard. Contact the cooperative representative.'
+                | translate
+            }}
+          </p>
+        </div>
+      }
+
+      @case ('orchardNotFound') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ 'Orchard not found' | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{ 'The orchard does not exist or you do not manage it.' | translate }}
+          </p>
+        </div>
+      }
+
+      @case ('orchardError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load your orchard" | translate }}
+          </div>
+          <p-button
+            type="button"
+            severity="secondary"
+            icon="pi pi-refresh"
+            [label]="'Try again' | translate"
+            (onClick)="onRetryContext()"
+          />
+        </div>
+      }
+
+      @case ('consistentReadUnavailable') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-exclamation-triangle text-4xl text-muted-color" aria-hidden="true"></i>
+          <h2 class="text-lg font-semibold text-color m-0">
+            {{ 'Consistent care schedule read is temporarily unavailable' | translate }}
+          </h2>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              service.scheduleError()?.messageKey ??
+                'Care schedule could not be loaded consistently right now. Please try again shortly.'
+                | translate
+            }}
+          </p>
+          @if (service.scheduleError()?.traceId; as tid) {
+            <p class="text-xs text-muted-color m-0">
+              {{ traceIdKey | translate: { traceId: tid } }}
+            </p>
+          }
+          <p-button
+            type="button"
+            severity="secondary"
+            icon="pi pi-refresh"
+            [label]="'Try again' | translate"
+            (onClick)="onRetrySchedule()"
+          />
+        </div>
+      }
+
+      @case ('scheduleError') {
+        <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+          <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+          <div class="text-lg font-semibold text-color">
+            {{ "Couldn't load care schedule timeline" | translate }}
+          </div>
+          <p class="text-sm text-muted-color max-w-lg m-0">
+            {{
+              service.scheduleError()?.messageKey ?? 'Check your connection and try again.'
+                | translate
+            }}
+          </p>
+          @if (service.scheduleError()?.traceId; as tid) {
+            <p class="text-xs text-muted-color m-0">
+              {{ traceIdKey | translate: { traceId: tid } }}
+            </p>
+          }
+          <p-button
+            type="button"
+            severity="secondary"
+            icon="pi pi-refresh"
+            [label]="'Try again' | translate"
+            (onClick)="onRetrySchedule()"
+          />
+        </div>
+      }
+
+      @default {
+        @if (service.scheduleData(); as data) {
+          <!-- As-Of Header & Seasonal Plan Availability -->
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-color">
+            <span>
+              {{ 'Schedule snapshot date' | translate }}:
+              <strong class="text-color">{{ formatDate(data.asOfDate) }}</strong>
+            </span>
+            @if (data.cropSeasonName) {
+              <span>
+                {{ 'Crop season' | translate }}:
+                <strong class="text-color">{{ data.cropSeasonName }}</strong>
+              </span>
+            }
+          </div>
+
+          @if (data.hasSeasonalPlan === false) {
+            <p-message severity="info" size="small" class="w-full">
+              {{
+                'No seasonal care plan has been applied yet for the selected scope. Only standalone care tasks are shown.'
+                  | translate
+              }}
+            </p-message>
+          }
+
+          <!-- 6 Summary Metrics (CareScheduleSummaryDto) -->
+          @let metrics = summaryMetrics();
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div class="rounded-lg border border-surface p-3 flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{ 'Total schedule items' | translate }}</span>
+              <span class="text-xl font-bold text-color tabular-nums">
+                {{ metrics.totalItems ?? 0 }}
+              </span>
+            </div>
+
+            <div class="rounded-lg border border-surface p-3 flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{ 'Overdue' | translate }}</span>
+              <span class="text-xl font-bold text-color tabular-nums">
+                {{ metrics.overdueCount ?? 0 }}
+              </span>
+            </div>
+
+            <div class="rounded-lg border border-surface p-3 flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{ 'Due' | translate }}</span>
+              <span class="text-xl font-bold text-color tabular-nums">
+                {{ metrics.dueCount ?? 0 }}
+              </span>
+            </div>
+
+            <div class="rounded-lg border border-surface p-3 flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{ 'Waiting verification' | translate }}</span>
+              <span class="text-xl font-bold text-color tabular-nums">
+                {{ metrics.waitingVerificationCount ?? 0 }}
+              </span>
+            </div>
+
+            <div class="rounded-lg border border-surface p-3 flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{ 'Completed & verified' | translate }}</span>
+              <span class="text-xl font-bold text-color tabular-nums">
+                {{ metrics.completedVerifiedCount ?? 0 }}
+              </span>
+            </div>
+
+            <div class="rounded-lg border border-surface p-3 flex flex-col gap-1">
+              <span class="text-xs text-muted-color">{{
+                'Planned expected care' | translate
+              }}</span>
+              <span class="text-xl font-bold text-color tabular-nums">
+                {{ metrics.plannedCount ?? 0 }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Timeline Rows -->
+          @if (timelineItems().length === 0) {
+            <div class="flex flex-col items-center justify-center p-8 text-center gap-3">
+              <i class="pi pi-calendar text-4xl text-muted-color" aria-hidden="true"></i>
+              <div class="text-lg font-semibold text-color">
+                {{
+                  (hasActiveFilters()
+                    ? 'No matching care schedule items'
+                    : 'No care schedule items yet'
+                  ) | translate
+                }}
+              </div>
+              <p class="text-sm text-muted-color max-w-lg m-0">
+                {{
+                  (hasActiveFilters()
+                    ? 'Try adjusting or clearing your schedule timeline filters.'
+                    : 'Scheduled care tasks and expected care milestones will appear here once configured.'
+                  ) | translate
+                }}
+              </p>
+              @if (hasActiveFilters()) {
+                <p-button
+                  type="button"
+                  severity="secondary"
+                  [outlined]="true"
+                  [label]="'Clear filters' | translate"
+                  (onClick)="resetFilters()"
+                />
+              }
+            </div>
+          } @else {
+            <ul class="list-none m-0 p-0 flex flex-col gap-3">
+              @for (item of timelineItems(); track item.id ?? item.expectedCareId ?? $index) {
+                @let statusBadge = statusDisplayOf(item.status);
+                @let opBadge = operationalDisplayOf(item.operationalState);
+                @let expectedCare = isExpectedCare(item);
+                @let pendingCareTaskId = expectedCare ? item.pendingCareTaskId : null;
+                <li
+                  class="rounded-lg border border-surface p-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div class="flex flex-col gap-1.5 min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="font-semibold text-color">
+                        {{ (expectedCare ? 'Expected date' : 'Execution date') | translate }}
+                        {{ formatDate(item.scheduledDate) }}
+                      </span>
+                      @if (pendingCareTaskId) {
+                        <p-tag severity="warn" [value]="'Awaiting scheduling' | translate" />
+                      } @else {
+                        <p-tag
+                          [severity]="statusBadge.severity"
+                          [value]="statusBadge.labelKey | translate"
+                        />
+                      }
+                      @if (item.operationalState && item.operationalState !== 'Normal') {
+                        <p-tag
+                          [severity]="opBadge.severity"
+                          [value]="opBadge.labelKey | translate"
+                        />
+                      }
+                      <p-tag severity="secondary" [value]="itemKindLabelKey(item) | translate" />
+                    </div>
+
+                    <div class="text-sm font-medium text-color">
+                      {{
+                        (actionLabelKey(item.careActionName) | translate) ??
+                          (item.careActionName?.trim() || item.targetDescription || '—')
+                      }}
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-3 text-xs text-muted-color">
+                      @if (item.cropSeasonName) {
+                        <span>
+                          {{ item.cropSeasonName }}
+                          @if (item.cropSeasonStageName) {
+                            · {{ item.cropSeasonStageName }}
+                          }
+                        </span>
+                      }
+                      @if (item.targetDescription && item.careActionName) {
+                        <span>{{ item.targetDescription }}</span>
+                      }
+                      @if (expectedCare && (item.dueWindowStart || item.dueWindowEnd)) {
+                        <span>
+                          {{ 'Due window' | translate }} {{ formatDate(item.dueWindowStart) }} –
+                          {{ formatDate(item.dueWindowEnd) }}
+                        </span>
+                      }
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-2">
+                    @if (pendingCareTaskId) {
+                      <a
+                        pButton
+                        severity="secondary"
+                        [outlined]="true"
+                        [routerLink]="[registry.orchardCareTasks.router, pendingCareTaskId]"
+                      >
+                        {{ 'Open care task' | translate }}
+                      </a>
+                    } @else if (expectedCare) {
+                      <button
+                        pButton
+                        type="button"
+                        severity="secondary"
+                        [outlined]="true"
+                        icon="pi pi-plus"
+                        data-testid="timeline-schedule-task-btn"
+                        (click)="openScheduleTaskModal(item)"
+                      >
+                        {{ 'Schedule care task' | translate }}
+                      </button>
+                    } @else if (item.id) {
+                      <a
+                        pButton
+                        [text]="true"
+                        size="small"
+                        icon="pi pi-eye"
+                        [routerLink]="[registry.orchardCareTasks.router, item.id]"
+                      >
+                        {{ 'View details' | translate }}
+                      </a>
+                    }
+                  </div>
+                </li>
+              }
+            </ul>
+
+            <app-pagination
+              class="app-pagination-footer"
+              [pageIndex]="service.schedulePageIndex()"
+              [pageSize]="service.schedulePageSize()"
+              [totalRecords]="totalItemsCount()"
+              [listName]="'schedule items' | translate"
+              (pageChange)="onPageChange($event)"
+            />
+          }
+        }
+      }
+    }
+  </section>
+
+  <!-- Schedule Care Task Modal -->
+  <p-dialog
+    [visible]="scheduleModalParams() !== null"
+    [pt]="{ header: { class: 'pb-0' } }"
+    [modal]="true"
+    [draggable]="false"
+    [resizable]="false"
+    [closable]="false"
+    [closeOnEscape]="false"
+    [style]="{ width: '94vw', maxWidth: '56rem' }"
+  >
+    <ng-template #header>
+      <div class="flex w-full items-center justify-between gap-2">
+        <span class="font-semibold text-lg">{{ 'Create Care Task' | translate }}</span>
+        <p-button
+          type="button"
+          icon="pi pi-times"
+          severity="secondary"
+          [text]="true"
+          [rounded]="true"
+          [ariaLabel]="'Close' | translate"
+          (onClick)="requestCloseScheduleModal()"
+        />
+      </div>
+    </ng-template>
+    @if (scheduleModalParams(); as params) {
+      <app-care-task-create
+        [embeddedModal]="true"
+        [prefillParams]="params"
+        (completed)="onTaskScheduled()"
+        (cancelled)="requestCloseScheduleModal()"
+      />
+    }
+  </p-dialog>
+</div>
