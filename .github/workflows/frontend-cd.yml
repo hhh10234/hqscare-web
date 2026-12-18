@@ -1,5 +1,5 @@
 # Production update only. Bootstrap the VPS first (docs/deploy-docker.md in the backend).
-# production environment: VPS_HOST, VPS_USER (variables), VPS_SSH_KEY and VPS_KNOWN_HOSTS (secrets).
+# Production environment: VPS_HOST, VPS_USER (variables), VPS_SSH_KEY and VPS_KNOWN_HOSTS (secrets).
 # The server uses a read-only Git deploy key and its existing Compose overrides.
 name: Frontend CD
 
@@ -28,7 +28,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' &&
        github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
-    environment: production
+    environment: Production
     timeout-minutes: 60
     steps:
       - name: Verify successful frontend CI for the selected commit
