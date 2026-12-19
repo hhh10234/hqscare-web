@@ -89,7 +89,7 @@
       <ul class="m-0 flex list-none flex-col p-0">
         @for (item of request.items; track item.id; let i = $index) {
           <li
-            class="grid gap-4 border-b border-surface px-5 py-4 last:border-b-0 lg:grid-cols-[1fr_auto]"
+            class="grid gap-4 border-b border-surface px-5 py-4 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_auto]"
           >
             <div class="min-w-0">
               <p class="m-0 font-medium">{{ productLabel(item) }}</p>
@@ -124,7 +124,7 @@
                 </div>
               </dl>
             </div>
-            <div class="flex flex-wrap items-center gap-2 lg:justify-end">
+            <div class="flex flex-wrap items-center gap-2 lg:max-w-sm lg:justify-end">
               @if (activeCommitments().get(item.id); as mine) {
                 <p-tag
                   severity="success"
