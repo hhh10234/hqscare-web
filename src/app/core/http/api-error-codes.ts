@@ -670,6 +670,54 @@ export const API_ERROR_CODES = {
    */
   CareTask_WorkInstructions_TooLong: 'CareTask.WorkInstructions.TooLong',
   /**
+   * The requested quantity is below what the orchard has already delivered.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Requested quantity is lower than the counted delivered quantity of non-cancelled lots outside supplementary requests.
+   */
+  CommitmentAdjustment_BelowDelivered: 'CommitmentAdjustment.BelowDelivered',
+  /**
+   * Commitment adjustment input is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Missing identifier or quantity, decision other than Approve or Reject, reason or note over 500 characters, or row version not 8 bytes.
+   */
+  CommitmentAdjustment_Input_InvalidValue: 'CommitmentAdjustment.Input.InvalidValue',
+  /**
+   * The requested quantity must be lower than the committed quantity, not negative, with at most 4 decimal places.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Requested quantity < 0, >= committed quantity or more than 4 decimal places.
+   */
+  CommitmentAdjustment_InvalidQuantity: 'CommitmentAdjustment.InvalidQuantity',
+  /**
+   * The orchard has no accepted allocation for this commitment.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Requesting an adjustment while the accepted allocation quantity is zero.
+   */
+  CommitmentAdjustment_NoAcceptedAllocation: 'CommitmentAdjustment.NoAcceptedAllocation',
+  /**
+   * The commitment adjustment request was not found.
+   * HTTP 404 | Default location hint: errorCode
+   * Conditions: The identifier does not exist.
+   */
+  CommitmentAdjustment_NotFound: 'CommitmentAdjustment.NotFound',
+  /**
+   * The adjustment request has already been decided.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Deciding an approved or rejected request.
+   */
+  CommitmentAdjustment_NotPending: 'CommitmentAdjustment.NotPending',
+  /**
+   * The commitment already has a pending adjustment request.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Requesting a second adjustment while one is pending.
+   */
+  CommitmentAdjustment_PendingExists: 'CommitmentAdjustment.PendingExists',
+  /**
+   * A reason (request) or note (rejection) of at most 500 characters is required.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Empty or longer than 500 characters.
+   */
+  CommitmentAdjustment_TextRequired: 'CommitmentAdjustment.TextRequired',
+  /**
    * The record was modified by another user.
    * HTTP 409 | Default location hint: errorCode
    * Conditions: Optimistic concurrency check failed on entity with RowVersion or concurrent token rotation.
@@ -844,6 +892,12 @@ export const API_ERROR_CODES = {
    */
   ContractAllocation_ConfirmationRequired: 'ContractAllocation.ConfirmationRequired',
   /**
+   * Declining requires a reason of at most 500 characters.
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Decline without a reason or with a reason longer than 500 characters.
+   */
+  ContractAllocation_DeclineReasonRequired: 'ContractAllocation.DeclineReasonRequired',
+  /**
    * Allocated quantity cannot be negative.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: Allocated quantity is strictly less than zero.
@@ -867,6 +921,30 @@ export const API_ERROR_CODES = {
    * Conditions: Pairs are null or empty.
    */
   ContractAllocation_Pairs_Required: 'ContractAllocation.Pairs.Required',
+  /**
+   * Registration of the supply request is still open (MSG-109).
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Previewing or applying an allocation for a supply request item whose response deadline has not passed while the request has not closed registration.
+   */
+  ContractAllocation_RegistrationOpen: 'ContractAllocation.RegistrationOpen',
+  /**
+   * Allocation or supplementary request response is invalid.
+   * HTTP 400 | Default location hint: validationErrorItem
+   * Conditions: Missing identifier, action other than Accept or Decline, reason over 500 characters, or row version not 8 bytes.
+   */
+  ContractAllocation_Response_InvalidValue: 'ContractAllocation.Response.InvalidValue',
+  /**
+   * The offer is not awaiting the orchard's answer.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Accepting or declining an allocation or supplementary request that is already accepted or declined.
+   */
+  ContractAllocation_ResponseNotPending: 'ContractAllocation.ResponseNotPending',
+  /**
+   * The response period has ended (MSG-112).
+   * HTTP 400 | Default location hint: errorCode
+   * Conditions: Answering an allocation or supplementary request after its response deadline (Vietnam date).
+   */
+  ContractAllocation_ResponsePeriodEnded: 'ContractAllocation.ResponsePeriodEnded',
   /**
    * The allocation preview snapshot is stale or invalid.
    * HTTP 409 | Default location hint: errorCode
@@ -1489,6 +1567,12 @@ export const API_ERROR_CODES = {
   DeliveryLot_AllocationExceededConfirmationRequired:
     'DeliveryLot.AllocationExceededConfirmationRequired',
   /**
+   * The orchard has not accepted an allocation for this item.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Creating a lot outside a supplementary request while the orchard's accepted allocation quantity is zero.
+   */
+  DeliveryLot_AllocationNotAccepted: 'DeliveryLot.AllocationNotAccepted',
+  /**
    * Required contextual entities could not be resolved or contain mismatched identifiers.
    * HTTP 400 | Default location hint: errorCode
    * Conditions: One or more required context entities are null or identifier arguments do not match context entity IDs.
@@ -1693,6 +1777,12 @@ export const API_ERROR_CODES = {
    * Conditions: RejectedQuantity > 0 and RejectionReason is empty or null.
    */
   DeliveryLot_RejectionReasonRequired: 'DeliveryLot.RejectionReasonRequired',
+  /**
+   * The orchard has not accepted this supplementary request.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Creating a lot for a supplementary request that is pending or declined.
+   */
+  DeliveryLot_SupplementaryNotAccepted: 'DeliveryLot.SupplementaryNotAccepted',
   /**
    * Supplementary request does not match orchard, contract item, or is not in Open status.
    * HTTP 400 | Default location hint: errorCode
@@ -4613,6 +4703,12 @@ export const API_ERROR_CODES = {
    */
   OrchardSupplyRequest_Reason_TooLong: 'OrchardSupplyRequest.Reason.TooLong',
   /**
+   * Registration of the supply request is already closed.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Closing registration twice.
+   */
+  OrchardSupplyRequest_RegistrationAlreadyClosed: 'OrchardSupplyRequest.RegistrationAlreadyClosed',
+  /**
    * Request code is required.
    * HTTP 400 | Default location hint: validationErrorItem
    * Conditions: Code is blank.
@@ -4648,6 +4744,12 @@ export const API_ERROR_CODES = {
    * Conditions: Status is not Draft or Published.
    */
   OrchardSupplyRequest_Status_InvalidValue: 'OrchardSupplyRequest.Status.InvalidValue',
+  /**
+   * The orchard has accepted an allocation for this item; request an adjustment instead.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Revising or withdrawing a commitment whose orchard has an accepted allocation quantity above zero.
+   */
+  OutputCommitment_AllocationAccepted: 'OutputCommitment.AllocationAccepted',
   /**
    * An active commitment already exists for this orchard and supply item.
    * HTTP 409 | Default location hint: errorCode
@@ -4702,6 +4804,12 @@ export const API_ERROR_CODES = {
    * Conditions: Quantity exceeds 99999999999999.9999 or has more than four fractional digits.
    */
   OutputCommitment_QuantityPrecisionInvalid: 'OutputCommitment.QuantityPrecisionInvalid',
+  /**
+   * Registration of the supply request is closed.
+   * HTTP 409 | Default location hint: errorCode
+   * Conditions: Submitting a commitment or changing a committed quantity after the cooperative closed registration.
+   */
+  OutputCommitment_RegistrationClosed: 'OutputCommitment.RegistrationClosed',
   /**
    * Response deadline for this supply request item has expired.
    * HTTP 400 | Default location hint: errorCode
@@ -8036,6 +8144,13 @@ export const ROOT_ERROR_CODES = {
   CareTask_ReworkReasonRequired: 'CareTask.ReworkReasonRequired',
   CareTask_ToolQuantityMismatch: 'CareTask.ToolQuantityMismatch',
   CareTask_TreatmentRequired: 'CareTask.TreatmentRequired',
+  CommitmentAdjustment_BelowDelivered: 'CommitmentAdjustment.BelowDelivered',
+  CommitmentAdjustment_InvalidQuantity: 'CommitmentAdjustment.InvalidQuantity',
+  CommitmentAdjustment_NoAcceptedAllocation: 'CommitmentAdjustment.NoAcceptedAllocation',
+  CommitmentAdjustment_NotFound: 'CommitmentAdjustment.NotFound',
+  CommitmentAdjustment_NotPending: 'CommitmentAdjustment.NotPending',
+  CommitmentAdjustment_PendingExists: 'CommitmentAdjustment.PendingExists',
+  CommitmentAdjustment_TextRequired: 'CommitmentAdjustment.TextRequired',
   Common_ConcurrencyConflict: 'Common.ConcurrencyConflict',
   Common_EndpointNotFound: 'Common.EndpointNotFound',
   Common_MethodNotAllowed: 'Common.MethodNotAllowed',
@@ -8046,8 +8161,12 @@ export const ROOT_ERROR_CODES = {
   Common_ValidationFailed: 'Common.ValidationFailed',
   ContractAllocation_BelowDeliveredQuantity: 'ContractAllocation.BelowDeliveredQuantity',
   ContractAllocation_ConfirmationRequired: 'ContractAllocation.ConfirmationRequired',
+  ContractAllocation_DeclineReasonRequired: 'ContractAllocation.DeclineReasonRequired',
   ContractAllocation_NegativeAllocatedQuantity: 'ContractAllocation.NegativeAllocatedQuantity',
   ContractAllocation_NotFound: 'ContractAllocation.NotFound',
+  ContractAllocation_RegistrationOpen: 'ContractAllocation.RegistrationOpen',
+  ContractAllocation_ResponseNotPending: 'ContractAllocation.ResponseNotPending',
+  ContractAllocation_ResponsePeriodEnded: 'ContractAllocation.ResponsePeriodEnded',
   ContractAllocation_SnapshotStale: 'ContractAllocation.SnapshotStale',
   ContractItem_InUse: 'ContractItem.InUse',
   ContractItem_NotFound: 'ContractItem.NotFound',
@@ -8105,6 +8224,7 @@ export const ROOT_ERROR_CODES = {
   Dashboard_OrchardNotFound: 'Dashboard.OrchardNotFound',
   DeliveryLot_AllocationExceededConfirmationRequired:
     'DeliveryLot.AllocationExceededConfirmationRequired',
+  DeliveryLot_AllocationNotAccepted: 'DeliveryLot.AllocationNotAccepted',
   DeliveryLot_ContextResolutionFailed: 'DeliveryLot.ContextResolutionFailed',
   DeliveryLot_CropSeasonVarietyMismatch: 'DeliveryLot.CropSeasonVarietyMismatch',
   DeliveryLot_DeliveredQuantityExceedsSupplementaryQuota:
@@ -8136,6 +8256,7 @@ export const ROOT_ERROR_CODES = {
   DeliveryLot_ReceivedQuantityInvalid: 'DeliveryLot.ReceivedQuantityInvalid',
   DeliveryLot_RejectionDispositionRequired: 'DeliveryLot.RejectionDispositionRequired',
   DeliveryLot_RejectionReasonRequired: 'DeliveryLot.RejectionReasonRequired',
+  DeliveryLot_SupplementaryNotAccepted: 'DeliveryLot.SupplementaryNotAccepted',
   DeliveryLot_SupplementaryRequestMismatch: 'DeliveryLot.SupplementaryRequestMismatch',
   DeliveryLot_TermsReconfirmationRequired: 'DeliveryLot.TermsReconfirmationRequired',
   DeliveryLot_WeighingNoteRequired: 'DeliveryLot.WeighingNoteRequired',
@@ -8308,13 +8429,16 @@ export const ROOT_ERROR_CODES = {
   OrchardSupplyRequest_InvalidStatusTransition: 'OrchardSupplyRequest.InvalidStatusTransition',
   OrchardSupplyRequest_NoChanges: 'OrchardSupplyRequest.NoChanges',
   OrchardSupplyRequest_NotFound: 'OrchardSupplyRequest.NotFound',
+  OrchardSupplyRequest_RegistrationAlreadyClosed: 'OrchardSupplyRequest.RegistrationAlreadyClosed',
   OrchardSupplyRequest_ResponseDeadlineExpired: 'OrchardSupplyRequest.ResponseDeadlineExpired',
+  OutputCommitment_AllocationAccepted: 'OutputCommitment.AllocationAccepted',
   OutputCommitment_AlreadyCommitted: 'OutputCommitment.AlreadyCommitted',
   OutputCommitment_AlreadyWithdrawn: 'OutputCommitment.AlreadyWithdrawn',
   OutputCommitment_NoReconfirmationNeeded: 'OutputCommitment.NoReconfirmationNeeded',
   OutputCommitment_NotFound: 'OutputCommitment.NotFound',
   OutputCommitment_QuantityMustBePositive: 'OutputCommitment.QuantityMustBePositive',
   OutputCommitment_QuantityPrecisionInvalid: 'OutputCommitment.QuantityPrecisionInvalid',
+  OutputCommitment_RegistrationClosed: 'OutputCommitment.RegistrationClosed',
   OutputCommitment_ResponseDeadlineExpired: 'OutputCommitment.ResponseDeadlineExpired',
   OutputCommitment_SupplyRequestClosed: 'OutputCommitment.SupplyRequestClosed',
   OutputCommitment_TermsChanged: 'OutputCommitment.TermsChanged',
@@ -8645,6 +8769,7 @@ export const VALIDATION_ERROR_CODES = {
   CareTask_Treatment_Required: 'CareTask.Treatment.Required',
   CareTask_Treatment_TooLong: 'CareTask.Treatment.TooLong',
   CareTask_WorkInstructions_TooLong: 'CareTask.WorkInstructions.TooLong',
+  CommitmentAdjustment_Input_InvalidValue: 'CommitmentAdjustment.Input.InvalidValue',
   Common_CropSeasonId_Invalid: 'Common.CropSeasonId.Invalid',
   Common_FindingId_Invalid: 'Common.FindingId.Invalid',
   Common_FruitType_Unsupported: 'Common.FruitType.Unsupported',
@@ -8666,6 +8791,7 @@ export const VALIDATION_ERROR_CODES = {
   ContractAllocation_Apply_InvalidValue: 'ContractAllocation.Apply.InvalidValue',
   ContractAllocation_Pairs_InvalidValue: 'ContractAllocation.Pairs.InvalidValue',
   ContractAllocation_Pairs_Required: 'ContractAllocation.Pairs.Required',
+  ContractAllocation_Response_InvalidValue: 'ContractAllocation.Response.InvalidValue',
   ContractItem_Id_Required: 'ContractItem.Id.Required',
   CoordinationDocument_Content_OutOfRange: 'CoordinationDocument.Content.OutOfRange',
   CoordinationDocument_FileName_InvalidFormat: 'CoordinationDocument.FileName.InvalidFormat',

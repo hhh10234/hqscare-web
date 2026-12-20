@@ -147,6 +147,40 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
   [API_ERROR_CODES.DeliveryLot_DestructionReasonRequired]: 'Enter why the fruit is destroyed.',
   [API_ERROR_CODES.DeliveryLot_DowngradedPriceMissing]:
     'This item has no substandard purchase price.',
+  [API_ERROR_CODES.ContractAllocation_RegistrationOpen]:
+    'Close registration for this supply request before allocating.',
+  [API_ERROR_CODES.OrchardSupplyRequest_RegistrationAlreadyClosed]:
+    'Registration for this supply request is already closed.',
+  [API_ERROR_CODES.ContractAllocation_ResponseNotPending]:
+    'This offer is no longer waiting for your answer.',
+  [API_ERROR_CODES.ContractAllocation_ResponsePeriodEnded]:
+    'The time to answer this offer has ended.',
+  [API_ERROR_CODES.ContractAllocation_DeclineReasonRequired]:
+    'Enter why you decline, in at most 500 characters.',
+  [API_ERROR_CODES.ContractAllocation_Response_InvalidValue]:
+    'The answer is not valid. Reload the page and try again.',
+  [API_ERROR_CODES.DeliveryLot_AllocationNotAccepted]:
+    'Accept your allocation before recording a delivery.',
+  [API_ERROR_CODES.DeliveryLot_SupplementaryNotAccepted]:
+    'Accept the supplementary request before delivering against it.',
+  [API_ERROR_CODES.OutputCommitment_RegistrationClosed]:
+    'Registration is closed; the committed quantity can no longer change here.',
+  [API_ERROR_CODES.OutputCommitment_AllocationAccepted]:
+    'You accepted an allocation; send an adjustment request instead.',
+  [API_ERROR_CODES.CommitmentAdjustment_NoAcceptedAllocation]:
+    'Only a commitment with an accepted allocation can request an adjustment.',
+  [API_ERROR_CODES.CommitmentAdjustment_InvalidQuantity]:
+    'Enter a quantity lower than the current commitment, with at most four decimals.',
+  [API_ERROR_CODES.CommitmentAdjustment_BelowDelivered]:
+    'The new quantity cannot be lower than what has been delivered.',
+  [API_ERROR_CODES.CommitmentAdjustment_PendingExists]:
+    'This commitment already has an adjustment request waiting for a decision.',
+  [API_ERROR_CODES.CommitmentAdjustment_NotPending]:
+    'This adjustment request has already been decided.',
+  [API_ERROR_CODES.CommitmentAdjustment_TextRequired]: 'Enter a reason of at most 500 characters.',
+  [API_ERROR_CODES.CommitmentAdjustment_NotFound]: 'The adjustment request was not found.',
+  [API_ERROR_CODES.CommitmentAdjustment_Input_InvalidValue]:
+    'The adjustment data is not valid. Reload the page and try again.',
   [API_ERROR_CODES.SupplyRequestItem_DowngradedPriceInvalid]:
     'Enter a positive price lower than the member purchase price, with at most two decimals.',
   [API_ERROR_CODES.DeliveryLot_DeliveryTripReferenceTooLong]:
