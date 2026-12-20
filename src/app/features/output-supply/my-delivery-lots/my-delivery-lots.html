@@ -57,7 +57,7 @@
   <section
     class="min-w-0 overflow-x-auto rounded-xl border border-surface bg-surface-0 dark:bg-surface-900"
   >
-    <table class="w-full min-w-[58rem] text-sm">
+    <table class="w-full min-w-[52rem] text-sm">
       <thead>
         <tr class="text-left text-xs text-muted-color">
           <th class="px-4 py-3 font-medium">{{ 'Lot' | translate }}</th>
@@ -74,7 +74,7 @@
       <tbody>
         @for (lot of lots(); track lot.id) {
           <tr class="border-t border-surface">
-            <td class="px-4 py-3">
+            <td class="min-w-40 px-4 py-3">
               <span class="font-mono font-semibold">{{ lot.lotCode }}</span>
               @if (lot.deliveryTripReference) {
                 <span class="block text-xs text-muted-color">
@@ -110,6 +110,31 @@
                 [severity]="statusSeverity(lot.status)"
                 [rounded]="true"
               />
+              @if (
+                lot.status === 'Received' && !lot.receiptAcknowledgedAt && !lot.receiptDisputeReason
+              ) {
+                <div class="mt-2 flex flex-col items-start gap-1 whitespace-nowrap">
+                  <p-button
+                    icon="pi pi-check"
+                    size="small"
+                    [outlined]="true"
+                    [label]="'Agree' | translate"
+                    [pTooltip]="'Agree with the weighed quantity' | translate"
+                    tooltipPosition="top"
+                    [disabled]="saving()"
+                    (onClick)="acknowledgeReceipt(lot)"
+                  />
+                  <p-button
+                    icon="pi pi-exclamation-circle"
+                    severity="danger"
+                    [text]="true"
+                    size="small"
+                    [label]="'Dispute' | translate"
+                    [disabled]="saving()"
+                    (onClick)="openDispute(lot)"
+                  />
+                </div>
+              }
             </td>
             <td class="whitespace-nowrap px-4 py-3 text-right">
               @if (lot.status === 'Delivered') {
@@ -132,28 +157,6 @@
                   [pTooltip]="'Cancel lot' | translate"
                   tooltipPosition="top"
                   (onClick)="openCancel(lot)"
-                />
-              } @else if (
-                lot.status === 'Received' && !lot.receiptAcknowledgedAt && !lot.receiptDisputeReason
-              ) {
-                <p-button
-                  icon="pi pi-check"
-                  size="small"
-                  [outlined]="true"
-                  [label]="'Agree' | translate"
-                  [pTooltip]="'Agree with the weighed quantity' | translate"
-                  tooltipPosition="top"
-                  [disabled]="saving()"
-                  (onClick)="acknowledgeReceipt(lot)"
-                />
-                <p-button
-                  icon="pi pi-exclamation-circle"
-                  severity="danger"
-                  [text]="true"
-                  size="small"
-                  [label]="'Dispute' | translate"
-                  [disabled]="saving()"
-                  (onClick)="openDispute(lot)"
                 />
               }
               <p-button
@@ -290,12 +293,14 @@
                       <dd class="m-0 whitespace-pre-line">{{ lot.cancellationReason ?? '—' }}</dd>
                     </div>
                   } @else if (lot.status === 'Received') {
-                    <p class="m-0 text-muted-color sm:col-span-2 lg:col-span-3">
-                      {{
-                        'The cooperative weighed this lot and will inspect it next. Agree with the weighing or dispute it.'
-                          | translate
-                      }}
-                    </p>
+                    @if (!lot.receiptAcknowledgedAt && !lot.receiptDisputeReason) {
+                      <p class="m-0 text-muted-color sm:col-span-2 lg:col-span-3">
+                        {{
+                          'The cooperative weighed this lot and will inspect it next. Agree with the weighing or dispute it.'
+                            | translate
+                        }}
+                      </p>
+                    }
                   } @else {
                     <p class="m-0 text-muted-color sm:col-span-2 lg:col-span-3">
                       {{
