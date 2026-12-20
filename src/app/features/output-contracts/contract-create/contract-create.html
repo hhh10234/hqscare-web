@@ -221,7 +221,18 @@
             </div>
             <div class="flex flex-col gap-2">
               <label [for]="'grade-' + i">{{ 'Grade' | translate }}</label>
-              <input pInputText [id]="'grade-' + i" formControlName="grade" maxlength="100" />
+              <input
+                pInputText
+                [id]="'grade-' + i"
+                formControlName="grade"
+                maxlength="100"
+                [attr.list]="'grade-options-' + i"
+              />
+              <datalist [id]="'grade-options-' + i">
+                @for (name of grades.namesFor(item.controls.varietyId.value); track name) {
+                  <option [value]="name"></option>
+                }
+              </datalist>
             </div>
             <div class="flex flex-col gap-2">
               <label [for]="'qty-' + i">{{ 'Required quantity' | translate }} *</label>

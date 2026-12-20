@@ -153,7 +153,18 @@
             </div>
             <div class="flex flex-col gap-2">
               <label [for]="'amend-grade-' + i">{{ 'Grade' | translate }}</label>
-              <input pInputText [id]="'amend-grade-' + i" formControlName="grade" maxlength="100" />
+              <input
+                pInputText
+                [id]="'amend-grade-' + i"
+                formControlName="grade"
+                maxlength="100"
+                [attr.list]="'amend-grade-options-' + i"
+              />
+              <datalist [id]="'amend-grade-options-' + i">
+                @for (name of grades.namesFor(item.controls.varietyId.value); track name) {
+                  <option [value]="name"></option>
+                }
+              </datalist>
             </div>
             <div class="flex flex-col gap-2">
               <label [for]="'amend-qty-' + i">{{ 'Required quantity' | translate }} *</label>

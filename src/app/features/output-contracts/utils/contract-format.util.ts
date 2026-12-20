@@ -162,7 +162,8 @@ export function supplementaryStatusSeverity(status: string | null | undefined): 
  * @returns {string} English i18n key.
  */
 export function lotStatusLabel(status: string | null | undefined): string {
-  if (status === 'Delivered') return 'Awaiting inspection';
+  if (status === 'Delivered') return 'Awaiting receipt';
+  if (status === 'Received') return 'Awaiting inspection';
   if (status === 'Inspected') return 'Inspected';
   if (status === 'Cancelled') return 'Lot cancelled';
   return 'Unknown status';
@@ -175,6 +176,7 @@ export function lotStatusLabel(status: string | null | undefined): string {
  */
 export function lotStatusSeverity(status: string | null | undefined): StatusSeverity {
   if (status === 'Delivered') return 'warn';
+  if (status === 'Received') return 'info';
   if (status === 'Inspected') return 'success';
   return 'secondary';
 }

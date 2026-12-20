@@ -7,6 +7,7 @@ import {
   AllocationPreviewDto,
   ContractCommitmentSummaryDto,
   DeliveryLotDetailDto,
+  DeliveryLotMutationDto,
   FulfillmentSummaryDto,
   InspectedDeliveryLotDto,
   OutputContractDetailDto,
@@ -132,6 +133,18 @@ import {
   deliveryLotsCorrectInspection,
   DeliveryLotsCorrectInspection$Params,
 } from '@api/fn/delivery-lots/delivery-lots-correct-inspection';
+import {
+  deliveryLotsReceive,
+  DeliveryLotsReceive$Params,
+} from '@api/fn/delivery-lots/delivery-lots-receive';
+import {
+  deliveryLotsCorrectReceipt,
+  DeliveryLotsCorrectReceipt$Params,
+} from '@api/fn/delivery-lots/delivery-lots-correct-receipt';
+import {
+  gradeSuggestionsGet,
+  GradeSuggestionsGet$Params,
+} from '@api/fn/grade-suggestions/grade-suggestions-get';
 import { unitsGetPaged } from '@api/fn/units/units-get-paged';
 import { fruitTypesGetPaged } from '@api/fn/fruit-types/fruit-types-get-paged';
 import { varietiesGetPaged } from '@api/fn/varieties/varieties-get-paged';
@@ -429,6 +442,33 @@ export class OutputContractsService {
     params: DeliveryLotsCorrectInspection$Params,
   ): Promise<InspectedDeliveryLotDto> {
     return this.api.invoke(deliveryLotsCorrectInspection, params, this.context());
+  }
+
+  /**
+   * Records the weighed quantity of a lot awaiting receipt (UC-091, AMENDMENT-v0.7 §A2).
+   * @param params - Delivery lot ID and receipt body with row version.
+   * @returns {Promise<DeliveryLotMutationDto>} Received lot summary.
+   */
+  receiveDeliveryLot(params: DeliveryLotsReceive$Params): Promise<DeliveryLotMutationDto> {
+    return this.api.invoke(deliveryLotsReceive, params, this.context());
+  }
+
+  /**
+   * Corrects the weighing of a received lot before inspection, with a reason (GBR-136).
+   * @param params - Delivery lot ID and correction body with row version.
+   * @returns {Promise<DeliveryLotMutationDto>} Received lot summary.
+   */
+  correctReceipt(params: DeliveryLotsCorrectReceipt$Params): Promise<DeliveryLotMutationDto> {
+    return this.api.invoke(deliveryLotsCorrectReceipt, params, this.context());
+  }
+
+  /**
+   * Lists grade names already used for a variety, as suggestions for contract items (F1 a).
+   * @param params - Variety ID.
+   * @returns {Promise<string[]>} Grade names, lowest grade order first.
+   */
+  gradeSuggestions(params: GradeSuggestionsGet$Params): Promise<string[]> {
+    return this.api.invoke(gradeSuggestionsGet, params, this.context());
   }
 
   /**

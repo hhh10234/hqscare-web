@@ -92,7 +92,9 @@ describe('contract-format.util', () => {
     expect(contractStatusLabel('Other')).toBe('Unknown status');
     expect(supplyStatusLabel('Published')).toBe('Published');
     expect(supplyStatusSeverity('Draft')).toBe('secondary');
-    expect(lotStatusLabel('Delivered')).toBe('Awaiting inspection');
+    expect(lotStatusLabel('Delivered')).toBe('Awaiting receipt');
+    expect(lotStatusLabel('Received')).toBe('Awaiting inspection');
+    expect(lotStatusSeverity('Received')).toBe('info');
     expect(lotStatusSeverity('Delivered')).toBe('warn');
     expect(lotStatusSeverity(undefined)).toBe('secondary');
   });

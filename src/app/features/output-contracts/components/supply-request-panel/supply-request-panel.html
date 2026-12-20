@@ -143,6 +143,14 @@
                   } @else {
                     —
                   }
+                  @if (item.downgradedMemberPrice) {
+                    <span class="block text-xs text-muted-color">
+                      {{ 'Substandard' | translate }}:
+                      {{ item.downgradedMemberPrice | number: '1.0-2' }} VND/{{
+                        unitLabel(item.contractItemId)
+                      }}
+                    </span>
+                  }
                 </td>
                 <td class="px-4 py-2">{{ item.responseDeadline | date: 'dd/MM/yyyy' }}</td>
                 <td class="px-4 py-2">{{ item.deliveryDeadline | date: 'dd/MM/yyyy' }}</td>
@@ -244,6 +252,30 @@
             ) {
               <p-message severity="error" variant="simple" size="small">{{
                 'Enter a member purchase price that is not negative, with at most two decimals.'
+                  | translate
+              }}</p-message>
+            }
+          </div>
+          <div class="flex flex-col gap-2">
+            <label [for]="'sr-downgraded-' + i">{{
+              'Substandard purchase price (VND)' | translate
+            }}</label>
+            <input
+              pInputText
+              [id]="'sr-downgraded-' + i"
+              formControlName="downgradedMemberPrice"
+              inputmode="decimal"
+            />
+            <small class="text-muted-color">{{
+              'Optional. Price paid for fruit below the standard that the cooperative still buys.'
+                | translate
+            }}</small>
+            @if (
+              row.controls.downgradedMemberPrice.touched &&
+              (row.controls.downgradedMemberPrice.invalid || row.hasError('downgradedNotBelow'))
+            ) {
+              <p-message severity="error" variant="simple" size="small">{{
+                'Enter a positive price lower than the member purchase price, with at most two decimals.'
                   | translate
               }}</p-message>
             }
@@ -436,6 +468,30 @@
                 ) {
                   <p-message severity="error" variant="simple" size="small">{{
                     'Enter a member purchase price that is not negative, with at most two decimals.'
+                      | translate
+                  }}</p-message>
+                }
+              </div>
+              <div class="flex flex-col gap-2">
+                <label [for]="'sc-downgraded-' + i">{{
+                  'Substandard purchase price (VND)' | translate
+                }}</label>
+                <input
+                  pInputText
+                  [id]="'sc-downgraded-' + i"
+                  formControlName="downgradedMemberPrice"
+                  inputmode="decimal"
+                />
+                <small class="text-muted-color">{{
+                  'Optional. Price paid for fruit below the standard that the cooperative still buys.'
+                    | translate
+                }}</small>
+                @if (
+                  row.controls.downgradedMemberPrice.touched &&
+                  (row.controls.downgradedMemberPrice.invalid || row.hasError('downgradedNotBelow'))
+                ) {
+                  <p-message severity="error" variant="simple" size="small">{{
+                    'Enter a positive price lower than the member purchase price, with at most two decimals.'
                       | translate
                   }}</p-message>
                 }

@@ -30,6 +30,7 @@ import { Select } from 'primeng/select';
 import { Textarea } from 'primeng/textarea';
 import { ContractLookups, EMPTY_LOOKUPS, LookupOption } from '../models/contract-lookups.model';
 import { OutputContractsService } from '../services/output-contracts.service';
+import { gradeSuggestions } from '@app/features/output-contracts/utils/grade-suggestions.util';
 
 /** File extensions accepted by the commercial document staging endpoint. */
 export const CONTRACT_DOCUMENT_ACCEPT = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx';
@@ -88,6 +89,10 @@ export class ContractCreate {
   protected readonly accept = CONTRACT_DOCUMENT_ACCEPT;
   protected readonly today = new Date(new Date().setHours(0, 0, 0, 0));
   protected readonly lookups = signal<ContractLookups>(EMPTY_LOOKUPS);
+  /** Grade names already used for each variety, offered while typing the grade. */
+  protected readonly grades = gradeSuggestions((varietyId) =>
+    this.service.gradeSuggestions({ varietyId }),
+  );
   protected readonly lookupsFailed = signal(false);
   protected readonly documents = signal<StagedContractUploadReceipt[]>([]);
   protected readonly uploading = signal(false);
@@ -171,6 +176,7 @@ export class ContractCreate {
       deliveryDeadline: new FormControl<Date | null>(null, Validators.required),
     });
     item.controls.fruitTypeId.valueChanges.subscribe(() => item.controls.varietyId.setValue(null));
+    item.controls.varietyId.valueChanges.subscribe((id) => void this.grades.load(id));
     this.form.controls.items.push(item);
   }
 
