@@ -145,6 +145,24 @@ describe('AllocationPanel', () => {
     rowA?.control.setValue('40');
     expect(panel.belowDelivered().size).toBe(0);
   });
+  it('keeps a declined orchard at its current allocation instead of its commitment', async () => {
+    const declined: ContractFulfillmentContributionDto = {
+      ...contribution(orchardB, 0, 0),
+      totalAllocated: 0,
+      allocationResponseStatus: 'Declined',
+      allocationDeclineReason: 'Hết hàng',
+    };
+    service['fulfillmentContributions']?.mockResolvedValue(
+      page([contribution(orchardA, 0, 0), declined]),
+    );
+    const fixture = TestBed.createComponent(AllocationPanelHarness);
+    fixture.componentRef.setInput('context', context);
+    fixture.detectChanges();
+    const panel = fixture.componentInstance.testing;
+    await vi.waitFor(() => expect(panel.rows()).toHaveLength(2));
+    expect(panel.rows().map((r) => r.control.value)).toEqual(['50', '0']);
+  });
+
   it('groups orchard commitments under their contract item with the committed progress', async () => {
     service['commitmentSummary']?.mockResolvedValue({
       items: [

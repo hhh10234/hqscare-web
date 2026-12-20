@@ -279,7 +279,7 @@ export class AllocationPanel {
       (c) =>
         c.contractItemId === contractItemId &&
         c.memberOrchardId === orchardId &&
-        c.totalAllocated > 0,
+        c.allocationResponseStatus != null,
     );
   }
 
@@ -345,7 +345,7 @@ export class AllocationPanel {
   }
 
   /**
-   * Builds an editable row prefilled with the current allocation, or the commitment when none.
+   * Builds an editable row prefilled with the current allocation, or the commitment when none and not declined.
    * @param supplyRequestItemId - Supply request item UUID.
    * @param contractItemId - Contract item UUID.
    * @param memberOrchardId - Orchard UUID.
@@ -361,7 +361,10 @@ export class AllocationPanel {
     needsReconfirmation = false,
   ): AllocationRow {
     const current = this.currentAllocation(contractItemId, memberOrchardId);
-    const start = current > 0 ? current : (committed ?? 0);
+    // An orchard that declined keeps its current allocation; the commitment is no longer a sensible default.
+    const declined =
+      this.response(contractItemId, memberOrchardId)?.allocationResponseStatus === 'Declined';
+    const start = current > 0 || declined ? current : (committed ?? 0);
     const control = new FormControl(String(start), {
       nonNullable: true,
       validators: [Validators.required, decimalValidator({ scale: 4, allowZero: true })],
