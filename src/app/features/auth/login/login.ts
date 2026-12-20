@@ -32,7 +32,7 @@ import {
 import { HttpTimeoutError } from '@core/utils/async-timeout.util';
 import { LanguageService } from '@core/i18n/language.service';
 import { isDictionaryObject, isNonEmptyDictionary } from '@core/i18n/utils/dictionary.util';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { sanitizeReturnUrl } from '@core/routing/utils/return-url.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
@@ -120,7 +120,7 @@ export class Login implements OnInit {
   private readonly langChangeTrigger = signal(0);
   private readonly formStatusTrigger = signal(0);
 
-  protected readonly forgotPasswordRoute = ROUTES_REGISTRY.forgotPassword.router;
+  protected readonly forgotPasswordRoute = ROUTE_LINKS.forgotPassword.router;
 
   private static loginMountCounter = 0;
   private loginLeaseId = '';
@@ -402,7 +402,7 @@ export class Login implements OnInit {
           return;
         }
         const currentUrl = this.router.url.split('?')[0];
-        if (currentUrl !== ROUTES_REGISTRY.login.router) {
+        if (currentUrl !== ROUTE_LINKS.login.router) {
           return;
         }
 
@@ -669,12 +669,12 @@ export class Login implements OnInit {
     try {
       const session = await this.authService.login({ identifier, password });
       if (session.mustChangePassword) {
-        await this.router.navigateByUrl(ROUTES_REGISTRY.profile.router);
+        await this.router.navigateByUrl(ROUTE_LINKS.profile.router);
         return;
       }
       const rawReturnUrl: unknown = this.route.snapshot.queryParams['returnUrl'];
       const returnUrlStr = typeof rawReturnUrl === 'string' ? rawReturnUrl : null;
-      const target = sanitizeReturnUrl(returnUrlStr) ?? ROUTES_REGISTRY.home.router;
+      const target = sanitizeReturnUrl(returnUrlStr) ?? ROUTE_LINKS.overview.router;
       await this.router.navigateByUrl(target);
     } catch (err: unknown) {
       if (err instanceof ValidationErrors) {

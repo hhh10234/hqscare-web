@@ -6,5 +6,6 @@ import { CanDeactivateFn } from '@angular/router';
  */
 export interface RouteForOptions {
   loadComponent: () => Promise<Type<unknown>>;
+  index?: true;
   canDeactivate?: CanDeactivateFn<unknown>[];
 }

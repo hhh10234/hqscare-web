@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { ReplacePlantRequest } from '../../models/replace-plant-request';
-import { ReplacePlantResponseDto } from '../../models/replace-plant-response-dto';
+import { ReplacePlantResponse } from '../../models/replace-plant-response';
 
 export interface PlantsReplace$Params {
   positionId: string;
       body: ReplacePlantRequest
 }
 
-export function plantsReplace(http: HttpClient, rootUrl: string, params: PlantsReplace$Params, context?: HttpContext): Observable<StrictHttpResponse<ReplacePlantResponseDto>> {
+export function plantsReplace(http: HttpClient, rootUrl: string, params: PlantsReplace$Params, context?: HttpContext): Observable<StrictHttpResponse<ReplacePlantResponse>> {
   const rb = new RequestBuilder(rootUrl, plantsReplace.PATH, 'post');
   if (params) {
     rb.path('positionId', params.positionId, {});
@@ -27,7 +27,7 @@ export function plantsReplace(http: HttpClient, rootUrl: string, params: PlantsR
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<ReplacePlantResponseDto>;
+      return r as StrictHttpResponse<ReplacePlantResponse>;
     })
   );
 }

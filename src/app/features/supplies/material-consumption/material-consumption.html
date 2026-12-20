@@ -1,0 +1,268 @@
+<div class="app-paginated-page flex flex-col gap-5 w-full">
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <span class="text-xs uppercase text-muted-color font-semibold">
+        {{ 'YOUR ORCHARD' | translate }}
+      </span>
+      <h1 class="text-2xl font-bold m-0 text-color">
+        @if (service.orchardName(); as orchardName) {
+          {{ 'Material consumption — {{name}}' | translate: { name: orchardName } }}
+        } @else {
+          {{ 'Material consumption' | translate }}
+        }
+      </h1>
+      <p class="text-sm text-muted-color mt-1">
+        {{ 'Actual material consumption of verified tasks, with estimated cost.' | translate }}
+      </p>
+    </div>
+  </header>
+
+  @if (service.orchardState() === 'ready') {
+    <div class="flex flex-col gap-3">
+      <app-filter
+        [fields]="filterFields()"
+        [initialValues]="filterInitialValues()"
+        [loading]="service.loading()"
+        (valuesChange)="onValuesChange($event)"
+        (filterApply)="onFilterApply($event)"
+        (filterReset)="onFilterReset()"
+      />
+      @if (service.filterError(); as filterError) {
+        <p-message severity="error" size="small">{{ filterError | translate }}</p-message>
+      }
+      @if (service.filterTargetError()?.message; as targetMessage) {
+        <p-message severity="warn" size="small">{{ targetMessage | translate }}</p-message>
+      }
+      @if (optionsFailed()) {
+        <p-message severity="warn" size="small">
+          {{ 'Some filter options could not be loaded.' | translate }}
+        </p-message>
+      }
+      @if (optionsTruncated()) {
+        <small class="text-muted-color">{{
+          'Only the first 100 options are shown.' | translate
+        }}</small>
+      }
+    </div>
+
+    <p-message severity="info" size="small">
+      {{ 'Material costs are counted only after a task is verified.' | translate }}
+    </p-message>
+  }
+
+  @switch (viewState()) {
+    @case ('loading') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-col gap-3"
+      >
+        @for (row of skeletonRows; track $index) {
+          <p-skeleton width="100%" height="1rem" />
+        }
+      </section>
+    }
+    @case ('noOrchard') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface flex flex-col items-center justify-center p-8 text-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ 'No orchard assigned yet' | translate }}
+        </div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{
+            'Your account is not assigned to an orchard. Contact the cooperative representative.'
+              | translate
+          }}
+        </p>
+      </section>
+    }
+    @case ('orchardNotFound') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface flex flex-col items-center justify-center p-8 text-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">{{ 'Orchard not found' | translate }}</div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'The orchard does not exist or you do not manage it.' | translate }}
+        </p>
+      </section>
+    }
+    @case ('orchardError') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface flex flex-col items-center justify-center p-8 text-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ "Couldn't load your orchard" | translate }}
+        </div>
+        <p-button
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetryContext()"
+        />
+      </section>
+    }
+    @case ('loadError') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface flex flex-col items-center justify-center p-8 text-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ "Couldn't load the material consumption report" | translate }}
+        </div>
+        <p class="text-sm text-muted-color m-0">
+          {{ 'Check your connection and try again.' | translate }}
+        </p>
+        @if (service.loadError()?.traceId; as traceId) {
+          <p class="text-xs text-muted-color m-0">
+            {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+          </p>
+        }
+        <p-button
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetryLoad()"
+        />
+      </section>
+    }
+    @default {
+      @let report = service.report();
+      @if (report && report.hasConsumption) {
+        @if (report.hasUnknownCostBasis) {
+          <p-message severity="warn" size="small">
+            {{
+              'Some consumed quantities have no unit cost; the total includes only the priced part.'
+                | translate
+            }}
+          </p-message>
+        }
+
+        <section
+          class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-4 flex flex-wrap gap-8"
+          data-card="totals"
+        >
+          <div class="flex flex-col">
+            <span class="text-xs text-muted-color">{{ 'Materials' | translate }}</span>
+            <span class="text-xl font-bold text-color" data-total="items">{{
+              report.itemCount
+            }}</span>
+          </div>
+          <div class="flex flex-col">
+            <span class="text-xs text-muted-color">{{ 'Tasks' | translate }}</span>
+            <span class="text-xl font-bold text-color" data-total="tasks">{{
+              report.taskCount
+            }}</span>
+          </div>
+          <div class="flex flex-col">
+            <span class="text-xs text-muted-color">{{ 'Total estimated cost' | translate }}</span>
+            <span class="text-xl font-bold text-color" data-total="cost">
+              {{
+                amountPattern
+                  | translate: { amount: (report.totalEstimatedCost | number: '1.0-2' : 'vi') }
+              }}
+            </span>
+          </div>
+        </section>
+      }
+      @if (service.loading() || report) {
+        @let reportRows = report ? report.rows.items : [];
+        <div class="app-paginated-region min-w-0 flex flex-col gap-3">
+          <app-table
+            [columns]="columns()"
+            [data]="reportRows"
+            [rowOffset]="
+              report ? (report.rows.metadata.pageNumber - 1) * report.rows.metadata.pageSize : 0
+            "
+            rowKey="inventoryItemId"
+            [loading]="service.loading()"
+            [loadingMode]="reportRows.length > 0 ? 'overlay' : 'skeleton'"
+            [emptyMessage]="
+              (isFilterActive()
+                ? 'No matching records found.'
+                : 'No material consumption for this selection'
+              ) | translate
+            "
+            cellPlaceholder="—"
+            [ariaLabel]="'Material consumption' | translate"
+          >
+            <div appTableEmptyAction class="flex flex-col items-center gap-2 pt-2">
+              @if (!report?.hasConsumption) {
+                <p class="m-0 text-sm text-muted-color">
+                  {{ 'Consumption is recorded only when a task is verified.' | translate }}
+                </p>
+              }
+              @if (isFilterActive()) {
+                <p-button
+                  type="button"
+                  [label]="'Clear filters' | translate"
+                  severity="secondary"
+                  (onClick)="onClearFilters()"
+                />
+              }
+            </div>
+            <ng-template appTableCell="item" [appTableCellType]="reportRows" let-row="row">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-semibold text-color"
+                  ><app-table-text value="{{ row.itemName }}"
+                /></span>
+                @if (row.itemStatus === 'Retired') {
+                  <p-tag severity="secondary" [value]="'Retired' | translate" />
+                }
+              </div>
+            </ng-template>
+            <ng-template appTableCell="quantityUsed" [appTableCellType]="reportRows" let-row="row">
+              <app-table-text
+                value="{{ row.quantityUsed | number: '1.0-3' : 'vi' }} {{ row.stockUnitName }}"
+              />
+            </ng-template>
+            <ng-template appTableCell="taskCount" [appTableCellType]="reportRows" let-row="row">
+              {{ row.taskCount }}
+            </ng-template>
+            <ng-template appTableCell="estimatedCost" [appTableCellType]="reportRows" let-row="row">
+              {{
+                amountPattern | translate: { amount: (row.estimatedCost | number: '1.0-2' : 'vi') }
+              }}
+            </ng-template>
+            <ng-template appTableCell="flags" [appTableCellType]="reportRows" let-row="row">
+              @let unknown = unknownOf(row);
+              @if (unknown !== null) {
+                <p-tag
+                  severity="warn"
+                  tabindex="0"
+                  [value]="
+                    unknown.key
+                      | translate
+                        : {
+                            quantity: (unknown.quantity | number: '1.0-3' : 'vi'),
+                            unit: unknown.unit,
+                          }
+                  "
+                  [pTooltip]="
+                    'The estimated cost of this quantity is unknown because it has no unit cost.'
+                      | translate
+                  "
+                  tooltipPosition="top"
+                  appendTo="body"
+                />
+              }
+            </ng-template>
+          </app-table>
+
+          @if (reportRows.length > 0) {
+            <app-pagination
+              class="app-pagination-footer"
+              [pageIndex]="service.pageIndex()"
+              [pageSize]="service.pageSize()"
+              [totalRecords]="report ? report.rows.metadata.totalCount : 0"
+              [listName]="'materials' | translate"
+              (pageChange)="onPageChange($event)"
+            />
+          }
+        </div>
+      }
+    }
+  }
+</div>

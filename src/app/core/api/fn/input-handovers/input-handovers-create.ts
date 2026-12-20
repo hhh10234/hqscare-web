@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CoordinationResourceDto } from '../../models/coordination-resource-dto';
+import { CoordinationResourceResponse } from '../../models/coordination-resource-response';
 import { CreateHandoverInput } from '../../models/create-handover-input';
 
 export interface InputHandoversCreate$Params {
@@ -15,7 +15,7 @@ export interface InputHandoversCreate$Params {
       body: CreateHandoverInput
 }
 
-export function inputHandoversCreate(http: HttpClient, rootUrl: string, params: InputHandoversCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CoordinationResourceDto>> {
+export function inputHandoversCreate(http: HttpClient, rootUrl: string, params: InputHandoversCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CoordinationResourceResponse>> {
   const rb = new RequestBuilder(rootUrl, inputHandoversCreate.PATH, 'post');
   if (params) {
     rb.path('campaignId', params.campaignId, {});
@@ -27,7 +27,7 @@ export function inputHandoversCreate(http: HttpClient, rootUrl: string, params: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CoordinationResourceDto>;
+      return r as StrictHttpResponse<CoordinationResourceResponse>;
     })
   );
 }

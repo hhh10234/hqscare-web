@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PhiEvidenceDetailDto } from '../../models/phi-evidence-detail-dto';
+import { PhiEvidenceDetailResponse } from '../../models/phi-evidence-detail-response';
 
 export interface PhiEvidenceGetById$Params {
   cropSeasonId: string;
   evidenceId: string;
 }
 
-export function phiEvidenceGetById(http: HttpClient, rootUrl: string, params: PhiEvidenceGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<PhiEvidenceDetailDto>> {
+export function phiEvidenceGetById(http: HttpClient, rootUrl: string, params: PhiEvidenceGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<PhiEvidenceDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, phiEvidenceGetById.PATH, 'get');
   if (params) {
     rb.path('cropSeasonId', params.cropSeasonId, {});
@@ -26,7 +26,7 @@ export function phiEvidenceGetById(http: HttpClient, rootUrl: string, params: Ph
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PhiEvidenceDetailDto>;
+      return r as StrictHttpResponse<PhiEvidenceDetailResponse>;
     })
   );
 }

@@ -1,0 +1,179 @@
+<section
+  class="app-paginated-page flex min-w-0 flex-col gap-6"
+  aria-labelledby="crop-varieties-heading"
+>
+  <div class="flex min-w-0 items-start gap-2">
+    <a
+      pButton
+      text
+      class="min-h-11 min-w-11 shrink-0 justify-center"
+      data-crop-back
+      [routerLink]="backUrl"
+      [queryParams]="backQuery"
+      queryParamsHandling="merge"
+      [preserveFragment]="true"
+      [attr.aria-label]="'Back to crop catalog' | translate"
+      [pTooltip]="'Back to crop catalog' | translate"
+      appCropNavigationTooltip
+      tooltipEvent="focus"
+      tooltipPosition="top"
+    >
+      <i class="pi pi-arrow-left" aria-hidden="true"></i>
+    </a>
+    <h1 id="crop-varieties-heading" class="min-w-0 py-1.5 text-2xl font-semibold wrap-anywhere">
+      @if (parent(); as item) {
+        {{ 'Varieties for {{name}}' | translate: { name: item.name } }}
+      } @else {
+        {{ 'Varieties' | translate }}
+      }
+    </h1>
+  </div>
+
+  @if (parentLoading()) {
+    <p role="status" class="sr-only">{{ 'Loading…' | translate }}</p>
+  }
+  @if (!parentId()) {
+    <p-message severity="error" size="small">{{
+      'Requested resource not found.' | translate
+    }}</p-message>
+  } @else {
+    @for (id of [parentId()]; track id) {
+      @if (parentError(); as failure) {
+        <div class="flex flex-wrap items-center gap-2" data-crop-variety-parent-error>
+          <p-message severity="error" size="small">
+            {{ failure.key | translate }}
+            @if (failure.traceId) {
+              {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
+            }
+          </p-message>
+          <p-button type="button" [label]="'Retry' | translate" (onClick)="loadParent()" />
+        </div>
+      }
+
+      <div class="app-paginated-region flex min-w-0 flex-col gap-4">
+        <app-filter
+          [fields]="fields"
+          [initialValues]="filterValues()"
+          [syncInitialValues]="true"
+          [showSort]="false"
+          applyLabelKey="Search"
+          (filterApply)="apply($event)"
+          (filterReset)="reset()"
+        >
+          @if (canWrite() && parent(); as item) {
+            <p-button
+              appFilterActions
+              type="button"
+              icon="pi pi-plus"
+              [attr.data-crop-create-variety]="item.id"
+              [label]="'Add variety' | translate"
+              [disabled]="varietyDialog.busy()"
+              (onClick)="varietyDialog.create(item)"
+            />
+          }
+        </app-filter>
+
+        @let page = state();
+        <div
+          #region
+          data-crop-variety-results
+          role="region"
+          aria-labelledby="crop-varieties-heading"
+          [attr.aria-busy]="page.loading"
+          tabindex="-1"
+          class="min-w-0 space-y-2 focus-visible:outline-2 focus-visible:outline-primary"
+        >
+          @if (page.loading) {
+            <p role="status" class="sr-only">{{ 'Loading…' | translate }}</p>
+          }
+          @if (!page.error || page.rows.length) {
+            <app-table
+              data-crop-varieties
+              appCropVarietyScroll
+              class="[&_table]:w-full [&_table]:min-w-[32rem] [&_table]:table-fixed [&_thead_.app-table-ordinal]:w-14"
+              [class]="canWrite() ? '[--crop-variety-actions-width:10rem]' : ''"
+              rowKey="id"
+              [columns]="columns"
+              [data]="page.rows"
+              [ariaLabel]="'Varieties' | translate"
+              [loading]="page.loading && !page.rows.length"
+              [emptyMessage]="'No varieties found.' | translate"
+              (nearEnd)="loadNearEnd()"
+            >
+              <ng-template appTableCell="status" [appTableCellType]="page.rows" let-row>
+                <p-tag
+                  [value]="
+                    (row.status === 'Active' ? 'Currently in use' : 'No longer in use') | translate
+                  "
+                  [severity]="row.status === 'Active' ? 'success' : 'secondary'"
+                  [rounded]="true"
+                />
+              </ng-template>
+              <ng-template appTableCell="actions" [appTableCellType]="page.rows" let-row>
+                <div class="flex flex-wrap items-center gap-1">
+                  <p-button
+                    text
+                    icon="pi pi-eye"
+                    [ariaLabel]="'View details for {{name}}' | translate: { name: row.name }"
+                    [pTooltip]="'View details' | translate"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
+                    [attr.data-crop-view-variety]="row.id"
+                    [disabled]="varietyDialog.busy()"
+                    (onClick)="varietyDialog.open(row.id)"
+                  />
+                  @if (canWrite()) {
+                    <p-button
+                      text
+                      icon="pi pi-pencil"
+                      [ariaLabel]="'Edit variety' | translate"
+                      [pTooltip]="'Edit' | translate"
+                      tooltipEvent="both"
+                      tooltipPosition="top"
+                      [attr.data-crop-edit-variety]="row.id"
+                      [disabled]="varietyDialog.busy()"
+                      (onClick)="varietyDialog.open(row.id, true)"
+                    />
+                    <p-button
+                      text
+                      icon="pi pi-sync"
+                      [ariaLabel]="'Change status: {{name}}' | translate: { name: row.name }"
+                      [pTooltip]="'Change status' | translate"
+                      tooltipEvent="both"
+                      tooltipPosition="top"
+                      [attr.data-crop-status-variety]="row.id"
+                      [disabled]="varietyDialog.busy()"
+                      (onClick)="varietyDialog.statusDialog(row.id)"
+                    />
+                  }
+                </div>
+              </ng-template>
+            </app-table>
+          }
+          @if (page.error; as failure) {
+            <p-message severity="error" size="small" data-crop-variety-error>
+              {{ failure.key | translate }}
+              @if (failure.traceId) {
+                {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
+              }
+            </p-message>
+          }
+          @if (page.error || page.canLoadMore) {
+            <button
+              #more
+              pButton
+              type="button"
+              text
+              data-crop-more
+              [attr.aria-disabled]="page.loading ? 'true' : null"
+              (click)="loadMore(region, more)"
+            >
+              {{ (page.error ? 'Retry' : 'Load more varieties') | translate }}
+            </button>
+          }
+        </div>
+      </div>
+      <app-variety-dialog #varietyDialog (changed)="refreshAfterWrite($event)" />
+    }
+  }
+</section>

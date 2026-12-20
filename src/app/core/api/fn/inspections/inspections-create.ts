@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CreateInspectionRequest } from '../../models/create-inspection-request';
-import { InspectionDetailDto } from '../../models/inspection-detail-dto';
+import { InspectionDetailResponse } from '../../models/inspection-detail-response';
 
 export interface InspectionsCreate$Params {
   orchardId: string;
       body: CreateInspectionRequest
 }
 
-export function inspectionsCreate(http: HttpClient, rootUrl: string, params: InspectionsCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<InspectionDetailDto>> {
+export function inspectionsCreate(http: HttpClient, rootUrl: string, params: InspectionsCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<InspectionDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, inspectionsCreate.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -27,7 +27,7 @@ export function inspectionsCreate(http: HttpClient, rootUrl: string, params: Ins
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<InspectionDetailDto>;
+      return r as StrictHttpResponse<InspectionDetailResponse>;
     })
   );
 }

@@ -1,0 +1,829 @@
+<div class="app-paginated-page flex flex-col gap-3 w-full max-w-7xl mx-auto p-2 h-full min-h-0">
+  <div
+    class="app-paginated-region flex flex-col gap-3 w-full flex-1 min-h-0"
+    [attr.inert]="isConfirmDialogOpen() ? '' : null"
+  >
+    <!-- Loading Context State -->
+    @if (contextService.isLoading()) {
+      <div
+        class="flex flex-col items-center justify-center p-8 gap-3 min-h-[300px] text-muted-color"
+      >
+        <i class="pi pi-spin pi-spinner text-3xl"></i>
+        <span class="text-sm">{{ 'Loading...' | translate }}</span>
+      </div>
+    }
+
+    <!-- No Orchard Assigned State -->
+    @if (contextService.isNoOrchard()) {
+      <p-message
+        data-testid="context-no-orchard"
+        severity="warn"
+        size="small"
+        role="alert"
+        class="w-full shrink-0"
+      >
+        <div class="flex items-center gap-2">
+          <i class="pi pi-exclamation-triangle text-xl"></i>
+          <div>
+            <div class="font-semibold">{{ 'No Orchard Assigned' | translate }}</div>
+            <div class="text-sm">
+              {{
+                'You do not have an assigned orchard. Please contact your system administrator to be assigned an orchard.'
+                  | translate
+              }}
+            </div>
+          </div>
+        </div>
+      </p-message>
+    }
+
+    <!-- Context Load Error State -->
+    @if (contextService.isError()) {
+      <p-message
+        data-testid="context-error"
+        severity="error"
+        size="small"
+        role="alert"
+        class="w-full shrink-0"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+          <div>
+            <span class="font-semibold">{{ 'Failed to load orchard context' | translate }}: </span>
+            <span>
+              {{
+                (resolveRowErrorKey(contextService.errorMessage()) | translate) ||
+                  ('An error occurred while loading orchard details.' | translate)
+              }}
+            </span>
+            @if (contextService.traceId()) {
+              <span class="text-xs font-mono opacity-80 ml-1" data-testid="context-error-trace-id">
+                ({{ 'Trace ID' | translate }}: {{ contextService.traceId() }})
+              </span>
+            }
+          </div>
+          <button
+            pButton
+            type="button"
+            severity="danger"
+            size="small"
+            icon="pi pi-refresh"
+            [label]="'Retry' | translate"
+            [attr.aria-label]="'Retry' | translate"
+            (click)="contextService.ensureInitialized()"
+          ></button>
+        </div>
+      </p-message>
+    }
+
+    @if (contextService.isReady()) {
+      <!-- Page Header & Top Toolbar -->
+      <header class="flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div>
+          <h1 class="text-2xl font-bold m-0 text-color">
+            {{ 'Planting Rows Management' | translate }}
+          </h1>
+          <p class="text-sm text-muted-color mt-1">
+            {{ 'Select a zone to manage its planting rows' | translate }}
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <app-filter [fields]="[]" [showSort]="false" [showApply]="false" [showReset]="false">
+            <div appFilterFields class="col-span-full min-w-0 flex flex-wrap items-center gap-2">
+              <label for="zone-select" class="text-sm font-medium text-color whitespace-nowrap">
+                {{ 'Zone' | translate }}:
+              </label>
+              <p-select
+                #zoneSelect
+                id="zone-select"
+                inputId="zone-select"
+                [pt]="zoneSelectPt"
+                [options]="rowService.zoneOptions()"
+                [ngModel]="displayedZoneId()"
+                [ngModelOptions]="{ standalone: true }"
+                (ngModelChange)="onZoneSelectChange($event)"
+                optionValue="id"
+                optionLabel="zoneName"
+                [placeholder]="'Select a Zone' | translate"
+                [showClear]="true"
+                [loading]="rowService.zoneOptionsLoading()"
+                class="min-w-0 w-full sm:w-64 zone-select-field row-touch-target"
+              >
+                <ng-template #item let-zone>
+                  <span>{{ zone.zoneName || ('Not available' | translate) }}</span>
+                </ng-template>
+                @if (rowService.zoneOptionsPage() < rowService.zoneOptionsTotalPages()) {
+                  <ng-template #footer>
+                    <div class="p-2 border-t border-surface text-center">
+                      <button
+                        pButton
+                        type="button"
+                        severity="secondary"
+                        size="small"
+                        [text]="true"
+                        icon="pi pi-arrow-down"
+                        [label]="'Load More Zones' | translate"
+                        [attr.aria-label]="'Load More Zones' | translate"
+                        class="row-touch-target w-full"
+                        [loading]="rowService.zoneOptionsLoading()"
+                        (click)="onLoadMoreZones()"
+                      ></button>
+                    </div>
+                  </ng-template>
+                }
+              </p-select>
+            </div>
+            <button
+              #addRowBtn
+              appFilterActions
+              pButton
+              type="button"
+              severity="primary"
+              icon="pi pi-plus"
+              [label]="'Add Planting Row' | translate"
+              [attr.aria-label]="'Add Planting Row' | translate"
+              class="row-touch-target px-4"
+              [disabled]="
+                !rowService.selectedZoneId() || isSaveLocked() || actionLoadingRowId() !== null
+              "
+              (click)="openCreatePanel()"
+            ></button>
+          </app-filter>
+        </div>
+      </header>
+
+      <!-- FarPositions Dedicated Warning Banner (SPEC §6 & Plan §3.3.E) -->
+      @if (rowService.hasFarPositions()) {
+        <p-message
+          severity="warn"
+          size="small"
+          data-testid="far-positions-warning-panel"
+          class="w-full shrink-0"
+          role="alert"
+        >
+          <div class="flex flex-col gap-2 w-full">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <span class="font-semibold text-sm">
+                  {{ 'Far Plant Positions Warning' | translate }}
+                </span>
+                <span class="text-xs opacity-90 ml-2">
+                  ({{ 'Notice for this save only' | translate }})
+                </span>
+              </div>
+              <button
+                pButton
+                type="button"
+                severity="secondary"
+                size="small"
+                [text]="true"
+                icon="pi pi-times"
+                (click)="rowService.dismissFarPositions()"
+                [attr.aria-label]="'Dismiss' | translate"
+              ></button>
+            </div>
+            <div class="text-xs">
+              {{
+                'The following plant positions exceed the maximum distance from this planting row axis:'
+                  | translate
+              }}
+            </div>
+            <div class="flex flex-col gap-1 text-xs font-mono">
+              @for (pos of rowService.farPositions(); track pos.positionId) {
+                <div>
+                  <span>{{ 'Position' | translate }} #{{ pos.positionCode }}:</span>
+                  <span class="ml-1 font-semibold">{{ pos.distanceMeters.toFixed(4) }} m</span>
+                </div>
+              }
+            </div>
+          </div>
+        </p-message>
+      }
+
+      <!-- Concurrency Conflict Safe-Save Banner -->
+      @if (rowService.saveState() === 'CONFLICT_409') {
+        <p-message severity="warn" size="small" role="alert" class="w-full shrink-0">
+          <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+            <div>
+              <span class="font-semibold">{{ 'Data Version Conflict' | translate }}: </span>
+              <span>
+                {{
+                  'Planting row was modified by another session. Please reload latest data.'
+                    | translate
+                }}
+              </span>
+              @if (rowService.traceId()) {
+                <span
+                  class="text-xs font-mono opacity-80 ml-1"
+                  data-testid="conflict-error-trace-id"
+                >
+                  ({{ 'Trace ID' | translate }}: {{ rowService.traceId() }})
+                </span>
+              }
+            </div>
+            <button
+              pButton
+              type="button"
+              severity="warn"
+              size="small"
+              icon="pi pi-download"
+              [label]="'Reload' | translate"
+              [attr.aria-label]="'Reload' | translate"
+              (click)="reloadAfterConflict()"
+            ></button>
+          </div>
+        </p-message>
+      }
+
+      <!-- Unknown Outcome Lock Banner -->
+      @if (rowService.saveState() === 'UNKNOWN_OUTCOME_LOCKED') {
+        <p-message severity="error" size="small" role="alert" class="w-full shrink-0">
+          <div class="flex flex-wrap items-center justify-between gap-3 w-full">
+            <div>
+              <span class="font-semibold">{{ 'Server Connection Lost' | translate }}: </span>
+              <span>
+                {{
+                  'Cannot determine save outcome on server. Save is locked to preserve your local draft.'
+                    | translate
+                }}
+              </span>
+              @if (rowService.traceId()) {
+                <span
+                  class="text-xs font-mono opacity-80 ml-1"
+                  data-testid="unknown-outcome-trace-id"
+                >
+                  ({{ 'Trace ID' | translate }}: {{ rowService.traceId() }})
+                </span>
+              }
+            </div>
+            <button
+              pButton
+              type="button"
+              severity="danger"
+              size="small"
+              icon="pi pi-refresh"
+              [label]="'Retry Reconcile' | translate"
+              [attr.aria-label]="'Retry Reconcile' | translate"
+              (click)="retryReconcile()"
+            ></button>
+          </div>
+          @if (createObservation(); as observation) {
+            <div class="flex flex-col gap-2">
+              @for (record of observation.candidates; track record.id) {
+                @if (record.id; as id) {
+                  <button
+                    pButton
+                    type="button"
+                    size="small"
+                    [disabled]="isObservingCreate()"
+                    (click)="observeCandidate(id)"
+                  >
+                    {{ record.rowName || ('Not available' | translate) }}
+                  </button>
+                }
+              } @empty {
+                <span>{{
+                  'No records returned. The save result is still unknown.' | translate
+                }}</span>
+              }
+              @if (observation.isTruncated) {
+                <span>{{ 'Observation query was truncated or unresolved' | translate }}</span>
+              }
+              @if (observation.detail; as detail) {
+                <span
+                  >{{ 'Observed Server Row' | translate }}:
+                  {{ detail.rowName || ('Not available' | translate) }}</span
+                >
+              }
+            </div>
+          }
+        </p-message>
+      }
+
+      <!-- Load Error Message -->
+      @if (rowService.loadError()) {
+        <p-message
+          severity="error"
+          size="small"
+          role="alert"
+          data-testid="row-load-error-banner"
+          class="w-full shrink-0"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <span>{{ resolveRowErrorKey(rowService.loadError()) | translate }}</span>
+            @if (rowService.loadErrorTraceId()) {
+              <span class="text-xs font-mono opacity-80" data-testid="row-load-error-trace-id">
+                ({{ 'Trace ID' | translate }}: {{ rowService.loadErrorTraceId() }})
+              </span>
+            }
+          </div>
+        </p-message>
+      }
+
+      <!-- Split Workspace: Map on Left, Contextual Panel on Right -->
+      <div class="rows-workspace">
+        <!-- Map Column -->
+        <div class="rows-map-col rounded-lg border border-surface bg-surface-0 dark:bg-surface-900">
+          <app-map-editor
+            #mapEditor
+            class="w-full h-full flex flex-col min-h-0"
+            [entityType]="'row'"
+            [rowMode]="rowInteractionMode()"
+            [isConfigured]="effectivePanelMode() === 'edit'"
+            [canUndoRow]="undoStack().length > 0"
+            [selectedRowVertexIndex]="selectedVertexIndex()"
+            [selectedRowId]="rowService.selectedRowId()"
+            [pageRows]="pageRowItems()"
+            [backgroundZoneCoordinates]="backgroundZoneCoordinates()"
+            [rowLineCoordinates]="activeLineCoordinates()"
+            [canonicalVertices]="isPanelOpen() ? draftCanonical() : []"
+            [farPositions]="rowService.farPositions()"
+            [isDataReady]="isDataReady()"
+            [contextEpoch]="contextEpoch()"
+            [showSidePanel]="false"
+            (rowSelect)="onRowSelectFromMap($event)"
+            (rowDraftChange)="onRowDraftChange($event)"
+            (canonicalUpdate)="onCanonicalUpdate($event)"
+            (rowFinishDraw)="finishDrawing()"
+            (rowUndo)="undo()"
+            (rowDeleteVertex)="deleteVertex($event)"
+            (rowVertexSelect)="selectVertex($event)"
+            (rowRedraw)="redrawRow()"
+          />
+        </div>
+
+        <!-- Contextual Side Panel Column -->
+        <aside
+          data-testid="row-side-panel"
+          class="rows-panel-col panel-column rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 shadow-sm"
+          [class.panel-open]="isPanelOpen()"
+          [class.panel-closed]="!isPanelOpen()"
+          [class.panel-collapsed-hidden]="isPanelCollapsed()"
+          [attr.inert]="!isPanelOpen() ? '' : null"
+          [attr.aria-hidden]="!isPanelOpen()"
+          (transitionend)="onPanelTransitionEnd($event)"
+        >
+          <!-- Panel Header -->
+          <div
+            class="flex items-center justify-between p-3 border-b border-surface bg-surface-50 dark:bg-surface-900 shrink-0"
+          >
+            <div class="flex items-center gap-2">
+              <i class="pi pi-bars text-primary text-sm"></i>
+              <span class="font-semibold text-sm text-color">
+                @switch (effectivePanelMode()) {
+                  @case ('create') {
+                    {{ 'Create Planting Row' | translate }}
+                  }
+                  @case ('edit') {
+                    {{ 'Edit Planting Row' | translate }}
+                  }
+                  @case ('detail') {
+                    {{ 'Planting Row Details' | translate }}
+                  }
+                }
+              </span>
+            </div>
+            <button
+              #panelCloseBtn
+              pButton
+              type="button"
+              severity="secondary"
+              size="small"
+              [text]="true"
+              icon="pi pi-times"
+              [disabled]="isSaveLocked()"
+              (click)="closePanel()"
+              [attr.aria-label]="'Close panel' | translate"
+              class="row-touch-target-sq"
+            ></button>
+          </div>
+
+          <!-- Panel Body -->
+          <div class="rows-panel-body p-3 flex flex-col gap-4">
+            <!-- Read-only Detail View -->
+            @if (effectivePanelMode() === 'detail') {
+              @if (effectiveSelectedRow(); as row) {
+                <div class="flex flex-col gap-3">
+                  <div>
+                    <span class="text-xs font-medium text-muted-color block">{{
+                      'Row Name' | translate
+                    }}</span>
+                    <div class="text-base font-medium text-color">{{ row.rowName }}</div>
+                  </div>
+                  <div>
+                    <span class="text-xs font-medium text-muted-color block">{{
+                      'Length' | translate
+                    }}</span>
+                    <div class="text-sm text-color">{{ activeLineLengthFormatted() }} m</div>
+                  </div>
+                  <div>
+                    <span class="text-xs font-medium text-muted-color block">{{
+                      'Points' | translate
+                    }}</span>
+                    <div class="text-sm text-color">
+                      {{ row.rowLineGeometry?.coordinates?.length || 0 }} {{ 'points' | translate }}
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-2 mt-4 pt-4 border-t border-surface">
+                    <button
+                      pButton
+                      type="button"
+                      severity="primary"
+                      icon="pi pi-pencil"
+                      [label]="'Edit' | translate"
+                      [attr.aria-label]="'Edit' | translate"
+                      class="flex-1 row-touch-target"
+                      [disabled]="isSaveLocked() || actionLoadingRowId() !== null"
+                      (click)="startEdit()"
+                    ></button>
+                    <button
+                      pButton
+                      type="button"
+                      severity="danger"
+                      [text]="true"
+                      icon="pi pi-trash"
+                      [label]="'Delete' | translate"
+                      [attr.aria-label]="'Delete' | translate"
+                      class="row-touch-target px-4"
+                      [disabled]="isSaveLocked() || actionLoadingRowId() !== null"
+                      (click)="confirmDeleteRow(row)"
+                    ></button>
+                  </div>
+                </div>
+              }
+            } @else if (hasValidRetainedScope()) {
+              <!-- Create / Edit Form -->
+              <div class="flex flex-col gap-3">
+                @if (
+                  (rowService.saveState() === 'EDITING_DIRTY' ||
+                    rowService.saveState() === 'BUSINESS_ERROR_409') &&
+                  rowService.saveError()
+                ) {
+                  <p-message
+                    severity="error"
+                    size="small"
+                    data-testid="row-save-error-banner"
+                    role="alert"
+                    class="w-full"
+                  >
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span>{{ resolveRowErrorKey(rowService.saveError()) | translate }}</span>
+                      @if (rowService.traceId()) {
+                        <span
+                          class="text-xs font-mono opacity-80"
+                          data-testid="row-save-error-trace-id"
+                        >
+                          ({{ 'Trace ID' | translate }}: {{ rowService.traceId() }})
+                        </span>
+                      }
+                    </div>
+                  </p-message>
+                }
+
+                @for (unmapped of rowService.unmappedErrors(); track $index) {
+                  <p-message severity="error" size="small" role="alert" class="w-full">
+                    <span>{{ resolveRowErrorKey(unmapped) | translate }}</span>
+                  </p-message>
+                }
+
+                <div>
+                  <app-form-label [for]="'row-name-input'" [required]="true">
+                    {{ 'Row Name' | translate }}
+                  </app-form-label>
+                  <app-input-text
+                    [inputId]="'row-name-input'"
+                    [ngModel]="formRowName()"
+                    [disabled]="isSaveLocked()"
+                    (ngModelChange)="formRowName.set($event)"
+                    [placeholder]="'e.g. Hàng cây giống 01' | translate"
+                    class="block w-full row-input-touch"
+                  />
+                  @if (rowService.fieldErrors()['rowName']; as errors) {
+                    <p-message
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                      class="mt-1"
+                      role="alert"
+                    >
+                      {{ resolveRowErrorKey(errors[0]) | translate }}
+                    </p-message>
+                  }
+                </div>
+
+                <!-- Geometry State & Drawing Toolbar -->
+                <div
+                  class="p-2 rounded bg-surface-50 dark:bg-surface-900 border border-surface flex flex-col gap-2"
+                >
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="font-medium text-color">{{ 'Geometry' | translate }}</span>
+                    <span class="text-muted-color font-mono">
+                      {{ activeLineLengthFormatted() }} m ({{ draftCanonical().length }}
+                      {{ 'points' | translate }})
+                    </span>
+                  </div>
+
+                  @if (effectivePanelMode() === 'create' && isDrawing()) {
+                    <p-message severity="info" size="small" class="w-full">
+                      <div class="drawing-info-box">
+                        <span>{{
+                          'Click on map to draw line. Double click or press button to finish.'
+                            | translate
+                        }}</span>
+                        <button
+                          pButton
+                          type="button"
+                          severity="info"
+                          [label]="'Finish Drawing' | translate"
+                          [attr.aria-label]="'Finish Drawing' | translate"
+                          class="row-touch-target shrink-0 whitespace-nowrap px-3"
+                          [disabled]="isSaveLocked()"
+                          (click)="finishDrawing()"
+                        ></button>
+                      </div>
+                    </p-message>
+                  }
+
+                  <!-- Undo Button -->
+                  <div class="flex items-center justify-end">
+                    <button
+                      pButton
+                      type="button"
+                      severity="secondary"
+                      [text]="true"
+                      icon="pi pi-undo"
+                      [label]="'Undo' | translate"
+                      [attr.aria-label]="'Undo' | translate"
+                      class="row-touch-target px-3"
+                      [disabled]="undoStack().length === 0 || isSaveLocked()"
+                      (click)="undo()"
+                    ></button>
+                  </div>
+                </div>
+
+                <!-- Vertex controls -->
+                <div
+                  class="p-2 rounded bg-surface-50 dark:bg-surface-900 border border-surface flex flex-col gap-2"
+                >
+                  <div class="text-xs font-semibold text-color">
+                    {{ 'Vertices' | translate }}
+                  </div>
+
+                  <!-- Vertex List -->
+                  <div
+                    class="max-h-48 overflow-y-auto flex flex-col gap-1 border border-surface rounded bg-surface-0 dark:bg-surface-900 p-1"
+                  >
+                    @for (v of draftCanonical(); track v.id; let i = $index) {
+                      <div
+                        class="flex items-center justify-between px-2 py-1 rounded text-xs row-touch-target hover:bg-surface-100 dark:hover:bg-surface-800"
+                        [class.bg-primary-50]="selectedVertexIndex() === i"
+                        [class.dark:bg-primary-950]="selectedVertexIndex() === i"
+                      >
+                        <button
+                          type="button"
+                          class="flex-1 row-touch-target flex items-center px-2 font-mono text-color vertex-item-btn"
+                          [disabled]="isSaveLocked()"
+                          [attr.aria-label]="
+                            'Select vertex #{{index}}' | translate: { index: i + 1 }
+                          "
+                          [attr.aria-pressed]="selectedVertexIndex() === i"
+                          (click)="selectVertex(i)"
+                        >
+                          {{ 'Vertex #{{index}}' | translate: { index: i + 1 } }}
+                        </button>
+                        <button
+                          pButton
+                          type="button"
+                          severity="danger"
+                          size="small"
+                          [text]="true"
+                          icon="pi pi-times"
+                          class="row-touch-target-sq"
+                          [disabled]="draftCanonical().length <= 2 || isSaveLocked()"
+                          [attr.aria-label]="
+                            'Delete Vertex #{{index}}' | translate: { index: i + 1 }
+                          "
+                          (click)="deleteVertex(i)"
+                        ></button>
+                      </div>
+                    }
+                  </div>
+                </div>
+
+                @if (rowService.fieldErrors()['rowLineGeometry']; as geomErrors) {
+                  <p-message
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    class="mt-1"
+                    role="alert"
+                  >
+                    {{ resolveRowErrorKey(geomErrors[0]) | translate }}
+                  </p-message>
+                }
+
+                <!-- Action Footer -->
+                <div class="flex items-center justify-end gap-2 mt-4 pt-3 border-t border-surface">
+                  <button
+                    pButton
+                    type="button"
+                    severity="secondary"
+                    [label]="'Cancel' | translate"
+                    [attr.aria-label]="'Cancel' | translate"
+                    class="row-touch-target px-4"
+                    [disabled]="isSaveLocked()"
+                    (click)="closePanel()"
+                  ></button>
+                  <button
+                    pButton
+                    type="button"
+                    severity="primary"
+                    [icon]="panelMode() === 'create' ? 'pi pi-plus' : 'pi pi-save'"
+                    data-testid="panel-save-btn"
+                    [label]="'Save' | translate"
+                    [attr.aria-label]="'Save' | translate"
+                    class="row-touch-target px-4"
+                    [disabled]="isSaveDisabled()"
+                    (click)="saveRow()"
+                  ></button>
+                </div>
+              </div>
+            }
+          </div>
+        </aside>
+      </div>
+
+      <!-- Table & List View (Below Map) -->
+      @if (
+        rowService.selectedZoneId() && (!rowService.loadError() || rowService.rows().length > 0)
+      ) {
+        <div class="app-paginated-region flex flex-col gap-2 mt-2">
+          <div class="flex items-center justify-between">
+            <span class="font-semibold text-sm text-color">{{
+              'Planting Rows List' | translate
+            }}</span>
+            <p-tag
+              severity="secondary"
+              size="small"
+              [value]="rowService.totalCount().toString() + ' ' + ('rows' | translate)"
+            />
+          </div>
+
+          <!-- Desktop Table -->
+          <div class="hidden md:block">
+            <app-table
+              [ariaLabel]="'Planting Rows' | translate"
+              [data]="rowService.rows()"
+              [rowOffset]="rowService.pageIndex() * rowService.pageSize()"
+              [columns]="columns()"
+              [loading]="rowService.isLoading()"
+              [loadingMode]="rowService.rows().length > 0 ? 'overlay' : 'skeleton'"
+              [emptyMessage]="'No planting rows in this zone' | translate"
+              [rowKey]="getRowKey"
+            >
+              <ng-template appTableCell="rowName" [appTableCellType]="rowService.rows()" let-row>
+                <span><app-table-text value="{{ row.rowName }}" /></span>
+              </ng-template>
+              <ng-template appTableCell="geometry" [appTableCellType]="rowService.rows()" let-row>
+                <span class="text-xs text-muted-color">
+                  {{ row.rowLineGeometry?.coordinates?.length || 0 }} {{ 'points' | translate }}
+                </span>
+              </ng-template>
+              <ng-template appTableCell="actions" [appTableCellType]="rowService.rows()" let-row>
+                <div class="flex items-center justify-end gap-1">
+                  <button
+                    pButton
+                    type="button"
+                    severity="secondary"
+                    outlined
+                    icon="pi pi-eye"
+                    class="row-touch-target-sq"
+                    [disabled]="isSaveLocked() || actionLoadingRowId() !== null"
+                    (click)="openDetailPanel(row)"
+                    [attr.aria-label]="'View' | translate"
+                  ></button>
+                  <button
+                    pButton
+                    type="button"
+                    severity="secondary"
+                    outlined
+                    icon="pi pi-pencil"
+                    class="row-touch-target-sq"
+                    [disabled]="isSaveLocked() || actionLoadingRowId() !== null"
+                    (click)="openEditPanel(row)"
+                    [attr.aria-label]="'Edit' | translate"
+                  ></button>
+                  <button
+                    pButton
+                    type="button"
+                    severity="danger"
+                    outlined
+                    icon="pi pi-trash"
+                    class="row-touch-target-sq"
+                    [disabled]="isSaveLocked() || actionLoadingRowId() !== null"
+                    [loading]="actionLoadingRowId() === row.id"
+                    (click)="confirmDeleteRow(row)"
+                    [attr.aria-label]="'Delete' | translate"
+                  ></button>
+                </div>
+              </ng-template>
+            </app-table>
+          </div>
+
+          <!-- Mobile Cards List -->
+          <div class="flex flex-col gap-2 md:hidden">
+            @for (row of rowService.rows(); track row.id) {
+              <div
+                class="p-3 border border-surface rounded-lg bg-surface-0 dark:bg-surface-900 flex flex-col gap-2"
+              >
+                <div class="flex items-center justify-between">
+                  <span class="font-semibold font-mono text-base">{{
+                    row.rowName || ('Not available' | translate)
+                  }}</span>
+                  <span class="text-xs text-muted-color">
+                    {{ row.rowLineGeometry?.coordinates?.length || 0 }} {{ 'points' | translate }}
+                  </span>
+                </div>
+                <div class="flex items-center gap-2 mt-2 pt-2 border-t border-surface">
+                  <button
+                    pButton
+                    type="button"
+                    severity="secondary"
+                    outlined
+                    icon="pi pi-eye"
+                    [label]="'View' | translate"
+                    [attr.aria-label]="'View' | translate"
+                    class="flex-1 row-touch-target"
+                    [disabled]="isSaveLocked() || actionLoadingRowId() !== null"
+                    (click)="openDetailPanel(row)"
+                  ></button>
+                  <button
+                    pButton
+                    type="button"
+                    severity="primary"
+                    outlined
+                    icon="pi pi-pencil"
+                    [label]="'Edit' | translate"
+                    [attr.aria-label]="'Edit' | translate"
+                    class="flex-1 row-touch-target"
+                    [disabled]="isSaveLocked() || actionLoadingRowId() !== null"
+                    (click)="openEditPanel(row)"
+                  ></button>
+                  <button
+                    pButton
+                    type="button"
+                    severity="danger"
+                    outlined
+                    icon="pi pi-trash"
+                    [attr.aria-label]="'Delete' | translate"
+                    class="row-touch-target-sq"
+                    [disabled]="isSaveLocked() || actionLoadingRowId() !== null"
+                    [loading]="actionLoadingRowId() === row.id"
+                    (click)="confirmDeleteRow(row)"
+                  ></button>
+                </div>
+              </div>
+            } @empty {
+              @if (rowService.isLoading()) {
+                <p role="status" class="m-0 p-3 text-center text-sm text-muted-color">
+                  {{ 'Loading...' | translate }}
+                </p>
+              } @else {
+                <p class="m-0 p-3 text-center text-sm text-muted-color">
+                  {{ 'No planting rows in this zone' | translate }}
+                </p>
+              }
+            }
+          </div>
+
+          <!-- Paginator -->
+          @if (rowService.rows().length > 0) {
+            <p-paginator
+              class="app-pagination-footer"
+              [pt]="paginatorPt"
+              [first]="rowService.pageIndex() * rowService.pageSize()"
+              [rows]="rowService.pageSize()"
+              [totalRecords]="rowService.totalCount()"
+              (onPageChange)="onPageChange($event)"
+            />
+          }
+        </div>
+      } @else if (!rowService.selectedZoneId()) {
+        <!-- No Zone Selected Empty State -->
+        <div
+          class="flex flex-col items-center justify-center p-8 border border-dashed border-surface rounded-lg bg-surface-50 dark:bg-surface-900 text-muted-color gap-2 mt-4"
+        >
+          <i class="pi pi-info-circle text-2xl"></i>
+          <div class="text-sm font-medium">
+            {{
+              'Please select a zone from the dropdown to view and manage planting rows.' | translate
+            }}
+          </div>
+        </div>
+      }
+    }
+  </div>
+
+  <p-confirmDialog [pt]="confirmDialogPt" />
+</div>

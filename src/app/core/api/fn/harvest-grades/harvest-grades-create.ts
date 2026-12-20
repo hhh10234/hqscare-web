@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CreateHarvestGradeRequest } from '../../models/create-harvest-grade-request';
-import { CreateHarvestGradeResponseDto } from '../../models/create-harvest-grade-response-dto';
+import { CreateHarvestGradeResponse } from '../../models/create-harvest-grade-response';
 
 export interface HarvestGradesCreate$Params {
   orchardId: string;
@@ -16,7 +16,7 @@ export interface HarvestGradesCreate$Params {
       body: CreateHarvestGradeRequest
 }
 
-export function harvestGradesCreate(http: HttpClient, rootUrl: string, params: HarvestGradesCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateHarvestGradeResponseDto>> {
+export function harvestGradesCreate(http: HttpClient, rootUrl: string, params: HarvestGradesCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateHarvestGradeResponse>> {
   const rb = new RequestBuilder(rootUrl, harvestGradesCreate.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -29,7 +29,7 @@ export function harvestGradesCreate(http: HttpClient, rootUrl: string, params: H
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CreateHarvestGradeResponseDto>;
+      return r as StrictHttpResponse<CreateHarvestGradeResponse>;
     })
   );
 }

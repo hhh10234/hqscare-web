@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CreateVarietyCommand } from '../../models/create-variety-command';
-import { CreateVarietyResponseDto } from '../../models/create-variety-response-dto';
+import { CreateVarietyRequest } from '../../models/create-variety-request';
+import { CreateVarietyResponse } from '../../models/create-variety-response';
 
 export interface VarietiesCreate$Params {
-      body: CreateVarietyCommand
+      body: CreateVarietyRequest
 }
 
-export function varietiesCreate(http: HttpClient, rootUrl: string, params: VarietiesCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateVarietyResponseDto>> {
+export function varietiesCreate(http: HttpClient, rootUrl: string, params: VarietiesCreate$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateVarietyResponse>> {
   const rb = new RequestBuilder(rootUrl, varietiesCreate.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');
@@ -25,7 +25,7 @@ export function varietiesCreate(http: HttpClient, rootUrl: string, params: Varie
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CreateVarietyResponseDto>;
+      return r as StrictHttpResponse<CreateVarietyResponse>;
     })
   );
 }

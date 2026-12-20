@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { ClearRowPositionsResponseDto } from '../../models/clear-row-positions-response-dto';
+import { ClearRowPositionsResponse } from '../../models/clear-row-positions-response';
 
 export interface PlantPositionsClearRowPositions$Params {
   orchardId: string;
@@ -16,7 +16,7 @@ export interface PlantPositionsClearRowPositions$Params {
   rowVersion?: string;
 }
 
-export function plantPositionsClearRowPositions(http: HttpClient, rootUrl: string, params: PlantPositionsClearRowPositions$Params, context?: HttpContext): Observable<StrictHttpResponse<ClearRowPositionsResponseDto>> {
+export function plantPositionsClearRowPositions(http: HttpClient, rootUrl: string, params: PlantPositionsClearRowPositions$Params, context?: HttpContext): Observable<StrictHttpResponse<ClearRowPositionsResponse>> {
   const rb = new RequestBuilder(rootUrl, plantPositionsClearRowPositions.PATH, 'delete');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -30,7 +30,7 @@ export function plantPositionsClearRowPositions(http: HttpClient, rootUrl: strin
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<ClearRowPositionsResponseDto>;
+      return r as StrictHttpResponse<ClearRowPositionsResponse>;
     })
   );
 }

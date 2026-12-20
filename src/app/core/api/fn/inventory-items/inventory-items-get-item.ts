@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { InventoryItemDto } from '../../models/inventory-item-dto';
+import { InventoryItemResponse } from '../../models/inventory-item-response';
 
 export interface InventoryItemsGetItem$Params {
   orchardId: string;
   itemId: string;
 }
 
-export function inventoryItemsGetItem(http: HttpClient, rootUrl: string, params: InventoryItemsGetItem$Params, context?: HttpContext): Observable<StrictHttpResponse<InventoryItemDto>> {
+export function inventoryItemsGetItem(http: HttpClient, rootUrl: string, params: InventoryItemsGetItem$Params, context?: HttpContext): Observable<StrictHttpResponse<InventoryItemResponse>> {
   const rb = new RequestBuilder(rootUrl, inventoryItemsGetItem.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -26,7 +26,7 @@ export function inventoryItemsGetItem(http: HttpClient, rootUrl: string, params:
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<InventoryItemDto>;
+      return r as StrictHttpResponse<InventoryItemResponse>;
     })
   );
 }

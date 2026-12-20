@@ -1,4 +1,11 @@
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import {
+  OWNER_DETAIL_PARENT,
+  OWNER_FOOTER_LINKS,
+  OWNER_NAV_GROUPS,
+  OWNER_QUICK_LINKS,
+  OwnerRouteId,
+} from './constants/owner-navigation.constants';
+import { ROUTE_LINKS, ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
 import { RouterChildModel, RouterItemModel } from '@core/routing/models/router-item.model';
 import { hasRole } from '@core/routing/utils/role.util';
 import { MenuItem } from 'primeng/api';
@@ -13,10 +20,6 @@ export interface AppNavMenuItem extends MenuItem {
   isCurrentRoute?: boolean;
   /** Whether this menu item is an ancestor node leading to the currently active route item. */
   isAncestorActive?: boolean;
-  /** Whether this item is disabled due to missing route context (e.g. missing orchardId). */
-  isMissingContext?: boolean;
-  /** Accessible description element ID for missing context screen reader announcement. */
-  descId?: string;
   /** Nested child navigation items. */
   items?: AppNavMenuItem[];
   /** Adapted target router destination for custom navigation templates. */
@@ -35,28 +38,10 @@ export interface ActiveRouteAnalysis {
   ancestorIds: Set<string>;
 }
 
-/**
- * Options for building contextual orchard navigation menu items.
- */
-export interface ContextualOrchardMenuOptions {
-  /** Validated UUID of the active orchard context, or null/undefined if missing. */
-  orchardId?: string | null;
-  /** Current role for navigation access checks; only OrchardOwner receives the orchard group. */
+/** Session context used when computing navigation. */
+interface NavigationOptions {
   userRole?: string | null;
-  /** Scope identifier ('desktop' or 'mobile') for unique aria-describedby DOM IDs. */
-  scope?: 'desktop' | 'mobile';
-  /** Alternative alias for scope identifier. */
-  idScope?: 'desktop' | 'mobile';
-  /** Translation dictionary or resolver function for navigation labels. */
-  navLabels: Record<string, string> | ((key: string) => string);
-  /** Predicate determining if a route path is currently active. */
-  isRouteActive?: (path: string) => boolean;
-  /** Callback when an item is selected. */
-  onItemSelect?: () => void;
-  /** Set of expanded item IDs. */
-  expandedItemIds?: ReadonlySet<string>;
-  /** Callback when group expansion is toggled. */
-  onToggleExpand?: (itemId: string) => void;
+  activeRouteItem?: RouterItemModel;
 }
 
 /**
@@ -78,6 +63,101 @@ interface NavTreeNode {
 }
 
 /**
+ * Applies the session policy shared by the general and owner menus.
+ * @param item - Registry metadata for the destination.
+ * @param isAuthenticated - Whether the session is authenticated.
+ * @param userRole - Role for the session.
+ * @returns {boolean} Whether the session can see the destination.
+ */
+function isNavAllowed(
+  item: RouterItemModel,
+  isAuthenticated: boolean,
+  userRole?: string | null,
+): boolean {
+  return !(
+    (item.guestOnly && isAuthenticated) ||
+    (item.protected && (!isAuthenticated || !hasRole(userRole, item.role)))
+  );
+}
+
+/**
+ * Checks whether the real application registry should use the owner-specific layout.
+ * @param registry - Registry provided by the shell.
+ * @param isAuthenticated - Whether the session is authenticated.
+ * @param userRole - Role for the session.
+ * @returns {boolean} Whether to use the owner navigation.
+ */
+export function usesOwnerNavigation(
+  registry: RouterChildModel,
+  isAuthenticated: boolean,
+  userRole?: string | null,
+): boolean {
+  return registry === ROUTES_REGISTRY && isAuthenticated && userRole === 'OrchardOwner';
+}
+
+/**
+ * Creates the owner navigation tree, including the two destinations placed in the footer.
+ * Only explicitly listed destinations are eligible for the displayInNav exception.
+ * @param userRole - Authenticated owner role used to check route metadata.
+ * @returns {NavTreeNode[]} Owner destinations in display order.
+ */
+function buildOwnerNavTree(userRole?: string | null): NavTreeNode[] {
+  /**
+   * Builds registry-backed leaves with stable IDs and sidebar labels and icons.
+   * @param descriptors - Destinations assigned to the current section.
+   * @param pathFromRoot - Group IDs above the destinations.
+   * @returns {NavTreeNode[]} Visible leaf nodes.
+   */
+  const buildLinks = (
+    descriptors: typeof OWNER_QUICK_LINKS,
+    pathFromRoot: string[] = [],
+  ): NavTreeNode[] =>
+    descriptors.flatMap(({ id, routeId = id, icon, titleKey }) => {
+      const item: RouterItemModel = ROUTE_LINKS[routeId];
+      if (!item.router || !isNavAllowed(item, true, userRole)) {
+        return [];
+      }
+      return [
+        {
+          id,
+          key: id,
+          item: { ...item, title: titleKey ?? item.title, icon: icon ?? item.icon },
+          routerLink: item.router,
+          pathFromRoot,
+          children: [],
+        },
+      ];
+    });
+
+  const groups = OWNER_NAV_GROUPS.flatMap(({ id, icon, titleKey, links }) => {
+    const children = buildLinks(links, [id]);
+    if (!children.length) return [];
+    return [{ id, key: id, item: { title: titleKey, icon }, pathFromRoot: [], children }];
+  });
+  return [...buildLinks(OWNER_QUICK_LINKS), ...groups, ...buildLinks(OWNER_FOOTER_LINKS)];
+}
+
+/**
+ * Resolves list ancestry for an activated detail route that has no exact menu destination.
+ * @param tree - Owner menu tree after applying the session policy.
+ * @param activeRouteItem - Registry metadata on the activated route.
+ * @param userRole - Role for the session.
+ * @returns {Set<string>} Ancestor destination and its group when available.
+ */
+function findDetailAncestors(
+  tree: NavTreeNode[],
+  activeRouteItem: RouterItemModel | undefined,
+  userRole: string | null | undefined,
+): Set<string> {
+  if (!activeRouteItem || !isNavAllowed(activeRouteItem, true, userRole)) {
+    return new Set();
+  }
+  const parentId: OwnerRouteId | undefined = OWNER_DETAIL_PARENT.get(activeRouteItem);
+  const parent = tree.flatMap((node) => [node, ...node.children]).find(({ id }) => id === parentId);
+  return new Set(parent ? [...parent.pathFromRoot, parent.id] : []);
+}
+
+/**
  * Recursively filters and builds an internal tree of navigable navigation nodes from the route registry.
  *
  * @param {RouterChildModel} registry - The route definitions map for the current hierarchy level.
@@ -92,22 +172,22 @@ function buildNavTree(
   userRole: string | null | undefined,
   parentPath: string[] = [],
 ): NavTreeNode[] {
+  // The production menu groups named destinations independently of the URL hierarchy.
+  const routes = registry === ROUTES_REGISTRY ? ROUTE_LINKS : registry;
   const nodes: NavTreeNode[] = [];
 
-  for (const [key, item] of Object.entries(registry)) {
-    if (
-      item.displayInNav === false ||
-      (item.guestOnly && isAuthenticated) ||
-      (item.protected && (!isAuthenticated || !hasRole(userRole, item.role)))
-    ) {
+  for (const [key, item] of Object.entries(routes)) {
+    if (routes === ROUTE_LINKS && key === 'ownerInputProducts') continue;
+    if (item.displayInNav === false || !isNavAllowed(item, isAuthenticated, userRole)) {
       continue;
     }
 
     const currentId = parentPath.length > 0 ? `${parentPath[parentPath.length - 1]}.${key}` : key;
     const currentPath = [...parentPath, currentId];
-    const childNodes = item.child
-      ? buildNavTree(item.child, isAuthenticated, userRole, currentPath)
-      : [];
+    const childNodes =
+      routes !== ROUTE_LINKS && item.child
+        ? buildNavTree(item.child, isAuthenticated, userRole, currentPath)
+        : [];
 
     // Drop empty group (no router and no navigable children)
     if (!item.router && !childNodes.length) {
@@ -186,6 +266,7 @@ function analyzeActiveRouteFromTree(
  * @param {boolean} isAuthenticated - Whether the current session is authenticated.
  * @param {(path: string) => boolean} isRouteActive - Predicate determining if a route path is currently active.
  * @param {string | null | undefined} userRole - Current authenticated role, if available.
+ * @param activeRouteItem - Registry metadata on the activated route for owner detail ancestry.
  * @returns {ActiveRouteAnalysis} The analysis result containing active ID and ancestor IDs.
  */
 export function analyzeActiveRoute(
@@ -193,7 +274,17 @@ export function analyzeActiveRoute(
   isAuthenticated: boolean,
   isRouteActive: (path: string) => boolean,
   userRole?: string | null,
+  activeRouteItem?: RouterItemModel,
 ): ActiveRouteAnalysis {
+  if (usesOwnerNavigation(registry, isAuthenticated, userRole)) {
+    const tree = buildOwnerNavTree(userRole);
+    const analysis = analyzeActiveRouteFromTree(tree, isRouteActive);
+    if (!analysis.activeId) {
+      analysis.ancestorIds = findDetailAncestors(tree, activeRouteItem, userRole);
+    }
+    return analysis;
+  }
+
   return analyzeActiveRouteFromTree(
     buildNavTree(registry, isAuthenticated, userRole),
     isRouteActive,
@@ -278,7 +369,7 @@ function convertTreeToMenuItems(
 }
 
 /**
- * Cooperative representative group descriptors applied to `ROUTES_REGISTRY` top-level items.
+ * Cooperative representative group descriptors applied to named route destinations.
  */
 export const COOPERATIVE_NAV_GROUPS = [
   {
@@ -307,7 +398,7 @@ export const COOPERATIVE_NAV_GROUPS = [
     id: 'catalogManagement',
     titleKey: 'Shared Catalogs',
     icon: 'pi pi-list',
-    childIds: ['fruitTypes', 'varieties', 'units', 'inputProducts'],
+    childIds: ['crops', 'units', 'inputProducts'],
   },
 ] as const;
 
@@ -319,9 +410,9 @@ export const COOPERATIVE_CHILD_GROUP_MAP: ReadonlyMap<string, string> = new Map(
 );
 
 /**
- * Organizes flat `ROUTES_REGISTRY` items into domain groups for `CooperativeRepresentative`.
+ * Organizes named route destinations into domain groups for `CooperativeRepresentative`.
  *
- * @param {AppNavMenuItem[]} items - Flat converted menu items from `ROUTES_REGISTRY`.
+ * @param {AppNavMenuItem[]} items - Flat converted menu items from `ROUTE_LINKS`.
  * @param {Record<string, string> | ((key: string) => string)} navLabels - Label dictionary or translator.
  * @param {ReadonlySet<string> | undefined} expandedItemIds - Expanded group IDs from sidebar UI state.
  * @param {((itemId: string) => void) | undefined} onToggleExpand - Callback when group expansion is toggled.
@@ -351,8 +442,7 @@ function buildCooperativeGroupedMenuItems(
     }
   };
 
-  pushDirect('home');
-  pushDirect('monitoringCooperative');
+  pushDirect('overview');
 
   for (const group of COOPERATIVE_NAV_GROUPS) {
     const children: AppNavMenuItem[] = [];
@@ -389,8 +479,7 @@ function buildCooperativeGroupedMenuItems(
 
   // Append any remaining non-grouped items safely without dropping custom links.
   const placedIds = new Set<string>([
-    'home',
-    'monitoringCooperative',
+    'overview',
     'profile',
     'notifications',
     ...COOPERATIVE_CHILD_GROUP_MAP.keys(),
@@ -402,85 +491,6 @@ function buildCooperativeGroupedMenuItems(
   }
 
   return ordered;
-}
-
-/**
- * Static descriptors for the OrchardOwner contextual navigation group.
- */
-export const ORCHARD_CHILD_DESCRIPTORS = [
-  ['monitoringOwner', 'chart-line'],
-  ['monitoringCompare', 'sliders-h'],
-  ['monitoringProductionSummary', 'file'],
-  ['orchardMap', 'map'],
-  ['orchardInventoryItems', 'warehouse'],
-  ['orchardLaborCosts', 'wallet'],
-  ['orchardOperationalExpenses', 'receipt'],
-  ['orchardCostSummary', 'chart-bar'],
-  ['orchardMaterialConsumption', 'chart-pie'],
-  ['orchardHarvestGrades', 'tags'],
-  ['orchardHarvests', 'box'],
-  ['orchardSeasonResults', 'chart-line'],
-  ['orchardVarietyLifecycles', 'sitemap'],
-  ['orchardCropSeasons', 'calendar'],
-  ['orchardCareTasks', 'check-square'],
-  ['orchardPlants', 'sun'],
-  ['orchardInspections', 'search'],
-  ['orchardFindings', 'exclamation-triangle'],
-] as const;
-
-/**
- * Builds the contextual "Orchard Management" navigation group.
- * Strictly checks that userRole is 'OrchardOwner'; returns undefined for other roles or anonymous users.
- * Renders static links to Monitoring (UC-083/084/086), Orchard Map Workspace (UC-033/034/035), Orchard Inventory (UC-068),
- * Labor Costs (UC-074), Operational Expenses (UC-075), Operational Cost Summary (UC-076),
- * Material Consumption (UC-077), Harvest Grades (UC-078), Harvests (UC-079), Season Results (UC-082), Variety Lifecycles (UC-045/046), Crop Seasons (UC-047/048/087),
- * Care Tasks (UC-051..055), Plants (UC-037..040/043), Field Inspections (UC-063), and Abnormal Findings (UC-064..066)
- * from the route registry.
- *
- * @param {ContextualOrchardMenuOptions} options - Options configuring the contextual menu.
- * @returns {AppNavMenuItem | undefined} The orchard group menu item, or undefined if not OrchardOwner.
- */
-export function buildContextualOrchardMenuItems(
-  options: ContextualOrchardMenuOptions,
-): AppNavMenuItem | undefined {
-  if (options.userRole !== 'OrchardOwner') {
-    return undefined;
-  }
-
-  const nav = options.navLabels;
-  const resolve = (key: string): string =>
-    typeof nav === 'function' ? nav(key) : (nav[key] ?? key);
-
-  const groupId = 'orchardManagement';
-  const navCls = 'app-nav-item';
-  let isAncestorActive = false;
-  const items: AppNavMenuItem[] = ORCHARD_CHILD_DESCRIPTORS.map(([id, icon]) => {
-    const route = ROUTES_REGISTRY[id];
-    const isActive = !!options.isRouteActive?.(route.router);
-    isAncestorActive ||= isActive;
-    return {
-      id,
-      label: resolve(route.title),
-      icon: `pi pi-${icon}`,
-      routerLink: route.router,
-      isCurrentRoute: isActive,
-      isMissingContext: false,
-      isChild: true,
-      styleClass: isActive ? `${navCls} current-route` : navCls,
-      command: () => options.onItemSelect?.(),
-    };
-  });
-
-  return {
-    id: groupId,
-    label: resolve('Orchard Management'),
-    icon: 'pi pi-map',
-    isAncestorActive,
-    expanded: options.expandedItemIds ? options.expandedItemIds.has(groupId) : isAncestorActive,
-    styleClass: isAncestorActive ? `${navCls} ancestor-active` : navCls,
-    items,
-    command: () => options.onToggleExpand?.(groupId),
-  };
 }
 
 /**
@@ -496,7 +506,7 @@ export function buildContextualOrchardMenuItems(
  * @param {((path: string) => boolean) | undefined} isRouteActive - Optional predicate determining if a route path is currently active.
  * @param {ReadonlySet<string> | undefined} expandedItemIds - Optional set of item IDs that should be expanded in the UI.
  * @param {((itemId: string) => void) | undefined} onToggleExpand - Optional callback when an item with children is toggled.
- * @param {Omit<ContextualOrchardMenuOptions, 'navLabels' | 'isRouteActive' | 'onItemSelect' | 'expandedItemIds' | 'onToggleExpand'> | undefined} orchardOptions - Current role for all navigation filtering and optional orchard context.
+ * @param options - Current session and activated route metadata.
  * @returns {AppNavMenuItem[]} The array of structured PrimeNG menu items ready for navigation rendering.
  */
 export function buildMenuItems(
@@ -508,13 +518,17 @@ export function buildMenuItems(
   isRouteActive?: (path: string) => boolean,
   expandedItemIds?: ReadonlySet<string>,
   onToggleExpand?: (itemId: string) => void,
-  orchardOptions?: Omit<
-    ContextualOrchardMenuOptions,
-    'navLabels' | 'isRouteActive' | 'onItemSelect' | 'expandedItemIds' | 'onToggleExpand'
-  >,
+  options?: NavigationOptions,
 ): AppNavMenuItem[] {
-  const tree = buildNavTree(registry, isAuthenticated, orchardOptions?.userRole ?? null);
+  const userRole = options?.userRole;
+  const isOwner = usesOwnerNavigation(registry, isAuthenticated, userRole);
+  const tree = isOwner
+    ? buildOwnerNavTree(userRole)
+    : buildNavTree(registry, isAuthenticated, userRole);
   const analysis = analyzeActiveRouteFromTree(tree, isRouteActive);
+  if (isOwner && !analysis.activeId) {
+    analysis.ancestorIds = findDetailAncestors(tree, options?.activeRouteItem, userRole);
+  }
 
   const rawItems = convertTreeToMenuItems(
     tree,
@@ -528,22 +542,10 @@ export function buildMenuItems(
 
   const items =
     isAuthenticated &&
-    orchardOptions?.userRole === 'CooperativeRepresentative' &&
+    options?.userRole === 'CooperativeRepresentative' &&
     registry === ROUTES_REGISTRY
       ? buildCooperativeGroupedMenuItems(rawItems, navLabels, expandedItemIds, onToggleExpand)
       : rawItems;
-
-  if (isAuthenticated && orchardOptions?.userRole === 'OrchardOwner') {
-    const orchardGroup = buildContextualOrchardMenuItems({
-      ...orchardOptions,
-      navLabels,
-      isRouteActive,
-      onItemSelect,
-      expandedItemIds,
-      onToggleExpand,
-    });
-    if (orchardGroup) items.push(orchardGroup);
-  }
 
   if (isAuthenticated && onLogout) {
     const logoutLabel =

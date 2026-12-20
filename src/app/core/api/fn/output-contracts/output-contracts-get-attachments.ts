@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfAttachmentMetadataDto } from '../../models/paginated-list-of-attachment-metadata-dto';
+import { PaginatedListOfAttachmentMetadataResponse } from '../../models/paginated-list-of-attachment-metadata-response';
 
 export interface OutputContractsGetAttachments$Params {
   id: string;
@@ -15,7 +15,7 @@ export interface OutputContractsGetAttachments$Params {
   pageSize?: number;
 }
 
-export function outputContractsGetAttachments(http: HttpClient, rootUrl: string, params: OutputContractsGetAttachments$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfAttachmentMetadataDto>> {
+export function outputContractsGetAttachments(http: HttpClient, rootUrl: string, params: OutputContractsGetAttachments$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfAttachmentMetadataResponse>> {
   const rb = new RequestBuilder(rootUrl, outputContractsGetAttachments.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -28,7 +28,7 @@ export function outputContractsGetAttachments(http: HttpClient, rootUrl: string,
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfAttachmentMetadataDto>;
+      return r as StrictHttpResponse<PaginatedListOfAttachmentMetadataResponse>;
     })
   );
 }

@@ -7,16 +7,16 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { ApproveWorkerRejoinRequestDto } from '../../models/approve-worker-rejoin-request-dto';
-import { WorkerRejoinDecisionResponseDto } from '../../models/worker-rejoin-decision-response-dto';
+import { ApproveWorkerRejoinRequest } from '../../models/approve-worker-rejoin-request';
+import { WorkerRejoinDecisionResponse } from '../../models/worker-rejoin-decision-response';
 
 export interface CareTasksApproveWorkerRejoinRequest$Params {
   id: string;
   requestId: string;
-      body: ApproveWorkerRejoinRequestDto
+      body: ApproveWorkerRejoinRequest
 }
 
-export function careTasksApproveWorkerRejoinRequest(http: HttpClient, rootUrl: string, params: CareTasksApproveWorkerRejoinRequest$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerRejoinDecisionResponseDto>> {
+export function careTasksApproveWorkerRejoinRequest(http: HttpClient, rootUrl: string, params: CareTasksApproveWorkerRejoinRequest$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerRejoinDecisionResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksApproveWorkerRejoinRequest.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -29,7 +29,7 @@ export function careTasksApproveWorkerRejoinRequest(http: HttpClient, rootUrl: s
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerRejoinDecisionResponseDto>;
+      return r as StrictHttpResponse<WorkerRejoinDecisionResponse>;
     })
   );
 }

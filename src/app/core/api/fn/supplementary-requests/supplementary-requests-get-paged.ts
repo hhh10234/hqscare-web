@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfSupplementaryRequestDetailDto } from '../../models/paginated-list-of-supplementary-request-detail-dto';
+import { PaginatedListOfSupplementaryRequestDetailResponse } from '../../models/paginated-list-of-supplementary-request-detail-response';
 
 export interface SupplementaryRequestsGetPaged$Params {
   pageNumber?: number;
   pageSize?: number;
 }
 
-export function supplementaryRequestsGetPaged(http: HttpClient, rootUrl: string, params?: SupplementaryRequestsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfSupplementaryRequestDetailDto>> {
+export function supplementaryRequestsGetPaged(http: HttpClient, rootUrl: string, params?: SupplementaryRequestsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfSupplementaryRequestDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, supplementaryRequestsGetPaged.PATH, 'get');
   if (params) {
     rb.query('pageNumber', params.pageNumber, {});
@@ -26,7 +26,7 @@ export function supplementaryRequestsGetPaged(http: HttpClient, rootUrl: string,
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfSupplementaryRequestDetailDto>;
+      return r as StrictHttpResponse<PaginatedListOfSupplementaryRequestDetailResponse>;
     })
   );
 }

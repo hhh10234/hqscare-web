@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfContractAmendmentDto } from '../../models/paginated-list-of-contract-amendment-dto';
+import { PaginatedListOfContractAmendmentResponse } from '../../models/paginated-list-of-contract-amendment-response';
 
 export interface OutputContractsGetAmendments$Params {
   id: string;
@@ -15,7 +15,7 @@ export interface OutputContractsGetAmendments$Params {
   pageSize?: number;
 }
 
-export function outputContractsGetAmendments(http: HttpClient, rootUrl: string, params: OutputContractsGetAmendments$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfContractAmendmentDto>> {
+export function outputContractsGetAmendments(http: HttpClient, rootUrl: string, params: OutputContractsGetAmendments$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfContractAmendmentResponse>> {
   const rb = new RequestBuilder(rootUrl, outputContractsGetAmendments.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -28,7 +28,7 @@ export function outputContractsGetAmendments(http: HttpClient, rootUrl: string, 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfContractAmendmentDto>;
+      return r as StrictHttpResponse<PaginatedListOfContractAmendmentResponse>;
     })
   );
 }

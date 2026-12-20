@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { FulfillmentSummaryDto } from '../../models/fulfillment-summary-dto';
+import { FulfillmentSummaryResponse } from '../../models/fulfillment-summary-response';
 
 export interface FulfillmentGetSummary$Params {
   id: string;
   itemId?: string;
 }
 
-export function fulfillmentGetSummary(http: HttpClient, rootUrl: string, params: FulfillmentGetSummary$Params, context?: HttpContext): Observable<StrictHttpResponse<FulfillmentSummaryDto>> {
+export function fulfillmentGetSummary(http: HttpClient, rootUrl: string, params: FulfillmentGetSummary$Params, context?: HttpContext): Observable<StrictHttpResponse<FulfillmentSummaryResponse>> {
   const rb = new RequestBuilder(rootUrl, fulfillmentGetSummary.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -26,7 +26,7 @@ export function fulfillmentGetSummary(http: HttpClient, rootUrl: string, params:
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<FulfillmentSummaryDto>;
+      return r as StrictHttpResponse<FulfillmentSummaryResponse>;
     })
   );
 }

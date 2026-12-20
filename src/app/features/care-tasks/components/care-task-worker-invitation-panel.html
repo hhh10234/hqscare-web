@@ -1,0 +1,823 @@
+@if (detail().executionMethod === 'Worker') {
+  <section
+    class="flex flex-col gap-1.5 rounded-lg border border-surface bg-surface-0 p-2 sm:gap-3 sm:p-4 dark:bg-surface-900"
+    aria-labelledby="care-task-worker-portal-heading"
+  >
+    <div class="flex items-center gap-2">
+      <i class="pi pi-users text-primary" aria-hidden="true"></i>
+      <h2 id="care-task-worker-portal-heading" class="m-0 text-lg font-semibold text-color">
+        {{ 'Invite workers' | translate }}
+      </h2>
+    </div>
+
+    @if (workerCandidatesLoading()) {
+      <p-skeleton width="100%" height="1.5rem" />
+    } @else if (workerCandidatesError()) {
+      <p-message severity="error" size="small">
+        {{ 'Could not load joined workers.' | translate }}
+        <p-button
+          type="button"
+          size="small"
+          severity="secondary"
+          variant="outlined"
+          [label]="'Retry' | translate"
+          [disabled]="isBusy()"
+          (onClick)="reloadWorkerCandidates()"
+        />
+      </p-message>
+    } @else if (workerCandidates().length > 0) {
+      <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
+        <p class="m-0 font-medium text-color">
+          {{ 'Workers joined: {{count}}' | translate: { count: workerCandidates().length } }}
+        </p>
+        <ul class="m-0 flex list-disc flex-wrap gap-x-6 ps-4 text-color">
+          @for (worker of workerCandidates(); track worker.value) {
+            <li>{{ worker.label }}</li>
+          }
+        </ul>
+      </div>
+    } @else {
+      <p class="m-0 text-sm text-muted-color">
+        {{ 'No workers have joined this task yet.' | translate }}
+      </p>
+    }
+
+    <!-- Worker Invitation Block (O1-O3) -->
+    <div class="flex flex-col gap-1.5">
+      @if (invitationActionError(); as actErr) {
+        <p-message severity="error" size="small">
+          <div class="flex flex-wrap items-center justify-between gap-2 w-full">
+            <div class="flex flex-col gap-1">
+              <span>{{ actErr.messageKey | translate }}</span>
+              @if (actErr.traceId; as traceId) {
+                <span class="text-xs opacity-80">
+                  {{ traceIdKey | translate: { traceId: traceId } }}
+                </span>
+              }
+            </div>
+            @if (shouldCheckWorkerState(actErr)) {
+              <p-button
+                type="button"
+                icon="pi pi-refresh"
+                severity="secondary"
+                [outlined]="true"
+                [label]="'Check current task and queue' | translate"
+                [disabled]="isBusy()"
+                (onClick)="onCheckWorkerState()"
+              />
+            }
+          </div>
+        </p-message>
+      }
+
+      @if (invitationLoading()) {
+        <p-skeleton width="100%" height="3.5rem" />
+      } @else if (invitationError(); as invErr) {
+        <p-message severity="error" size="small">
+          <div class="flex flex-wrap items-center justify-between gap-2 w-full">
+            <div class="flex flex-col gap-1">
+              <span>{{ invErr.messageKey | translate }}</span>
+              @if (invErr.traceId; as traceId) {
+                <span class="text-xs opacity-80">
+                  {{ traceIdKey | translate: { traceId: traceId } }}
+                </span>
+              }
+            </div>
+            <p-button
+              type="button"
+              icon="pi pi-refresh"
+              severity="secondary"
+              [outlined]="true"
+              [label]="'Try again' | translate"
+              (onClick)="onRetryInvitation()"
+            />
+          </div>
+        </p-message>
+      } @else if (invitationForTask(); as inv) {
+        @let activeUrl = activeInvitationUrl();
+        @if (activeUrl) {
+          <div class="flex flex-wrap items-center gap-1">
+            <p-button
+              type="button"
+              icon="pi pi-copy"
+              styleClass="min-h-13 px-2"
+              [label]="(copiedInvitationUrl() ? 'Copied' : 'Copy invitation link') | translate"
+              [pTooltip]="'Copy worker portal invitation URL' | translate"
+              tooltipPosition="top"
+              appendTo="body"
+              [disabled]="isBusy()"
+              (onClick)="copyInvitationUrl()"
+            />
+            @if (shareAvailable) {
+              <p-button
+                type="button"
+                icon="pi pi-share-alt"
+                severity="secondary"
+                [outlined]="true"
+                styleClass="min-h-13 px-2"
+                [label]="'Share invitation link' | translate"
+                [disabled]="isBusy()"
+                (onClick)="shareInvitationUrl()"
+              />
+            }
+            <p-button
+              type="button"
+              icon="pi pi-qrcode"
+              severity="secondary"
+              [outlined]="true"
+              styleClass="min-h-13 px-2"
+              [label]="'Show invitation QR' | translate"
+              [disabled]="isBusy()"
+              (onClick)="showInvitationQr()"
+            />
+          </div>
+        }
+
+        <div class="flex flex-wrap items-center gap-0.5">
+          @if (inv.invitationActive) {
+            <p-tag severity="success" [value]="'Invitation active' | translate" />
+          } @else {
+            <p-tag severity="secondary" [value]="'Invitation inactive' | translate" />
+          }
+          @if (canManageInvitation()) {
+            <p-button
+              type="button"
+              severity="secondary"
+              [text]="true"
+              styleClass="min-h-13 px-2"
+              [label]="'Get active link' | translate"
+              [loading]="submittingInvitation()"
+              [disabled]="isBusy()"
+              (onClick)="createOrReturnInvitation()"
+            />
+          }
+          @if (inv.invitationActive) {
+            <p-button
+              type="button"
+              severity="danger"
+              [text]="true"
+              styleClass="min-h-13 px-2"
+              [label]="'Revoke invitation' | translate"
+              [disabled]="isBusy()"
+              (onClick)="openRevokeDialog()"
+            />
+          }
+          @if (activeUrl) {
+            <p-button
+              type="button"
+              severity="secondary"
+              [text]="true"
+              styleClass="min-h-13 px-2"
+              [disabled]="isBusy()"
+              [label]="
+                (invitationUrlVisible() ? 'Hide invitation link' : 'Show invitation link')
+                  | translate
+              "
+              (onClick)="toggleInvitationUrl()"
+            />
+          }
+        </div>
+
+        @if (activeUrl) {
+          @if (invitationUrlVisible()) {
+            <code class="text-xs break-all text-color">{{ activeUrl }}</code>
+          }
+          @if (qrDataUrl(); as qrUrl) {
+            <img
+              [src]="qrUrl"
+              [alt]="'Invitation QR code' | translate"
+              class="h-auto w-56 max-w-full"
+            />
+          }
+          @if (qrError()) {
+            <p-message severity="error" size="small">
+              {{ 'Could not create invitation QR code.' | translate }}
+            </p-message>
+          }
+        } @else if (inv.invitationActive) {
+          <p-message severity="warn" size="small">
+            {{ 'This invitation link cannot be shared.' | translate }}
+            <p-button
+              type="button"
+              severity="secondary"
+              variant="outlined"
+              size="small"
+              [label]="'Retry' | translate"
+              [disabled]="isBusy()"
+              (onClick)="onRetryInvitation()"
+            />
+          </p-message>
+        }
+      } @else if (invitation()) {
+        <p-message severity="error" size="small">
+          {{ 'Could not verify the invitation for this task.' | translate }}
+          <p-button
+            type="button"
+            severity="secondary"
+            variant="outlined"
+            size="small"
+            [label]="'Retry' | translate"
+            [disabled]="isBusy()"
+            (onClick)="onRetryInvitation()"
+          />
+        </p-message>
+      } @else if (invitationMissing()) {
+        <div class="flex flex-wrap items-center justify-between gap-1">
+          <div class="flex flex-wrap items-baseline gap-x-2 text-sm">
+            <p class="m-0 text-sm font-medium text-color">
+              {{ 'Worker labor selected' | translate }}
+            </p>
+            <p class="m-0 text-sm text-muted-color">
+              {{ 'No active worker invitation exists for this care task yet.' | translate }}
+            </p>
+          </div>
+          @if (canManageInvitation()) {
+            <p-button
+              type="button"
+              icon="pi pi-plus"
+              styleClass="min-h-13"
+              [label]="'Create worker invitation' | translate"
+              [loading]="submittingInvitation()"
+              [disabled]="isBusy()"
+              (onClick)="createOrReturnInvitation()"
+            />
+          }
+        </div>
+      }
+    </div>
+
+    @let queueEmpty = !rejoinLoading() && !rejoinError() && rejoinMetadata()?.totalCount === 0;
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-surface">
+      <!-- Owner Admission Seat Reservation (O5) -->
+      <div
+        class="flex flex-col gap-2"
+        [class.w-full]="reservationExpanded() || !!reservationError() || !!activeReservation()"
+      >
+        <div class="flex justify-start">
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            variant="text"
+            class="min-h-13 px-2"
+            [attr.aria-expanded]="reservationExpanded()"
+            aria-controls="care-task-rejoin-reservation"
+            aria-labelledby="care-task-rejoin-reservation-label"
+            [icon]="reservationExpanded() ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
+            (click)="reservationExpanded.set(!reservationExpanded())"
+          >
+            <span id="care-task-rejoin-reservation-label">
+              {{ 'Reserve worker rejoin admission seat' | translate }}
+            </span>
+          </button>
+        </div>
+
+        @if (reservationError(); as resErr) {
+          <p-message severity="error" size="small">
+            <div class="flex flex-wrap items-center justify-between gap-2 w-full">
+              <div class="flex flex-col gap-1">
+                <span>{{ resErr.messageKey | translate }}</span>
+                @if (resErr.traceId; as traceId) {
+                  <span class="text-xs opacity-80">
+                    {{ traceIdKey | translate: { traceId: traceId } }}
+                  </span>
+                }
+              </div>
+              @if (shouldCheckWorkerState(resErr)) {
+                <p-button
+                  type="button"
+                  icon="pi pi-refresh"
+                  severity="secondary"
+                  [outlined]="true"
+                  [label]="'Check current task and queue' | translate"
+                  [disabled]="isBusy()"
+                  (onClick)="onCheckWorkerState()"
+                />
+              }
+            </div>
+          </p-message>
+        }
+
+        <form
+          id="care-task-rejoin-reservation"
+          [class.hidden]="!reservationExpanded()"
+          [formGroup]="reservationForm"
+          (ngSubmit)="submitReservation()"
+          class="not-[.hidden]:flex flex-col sm:flex-row sm:items-end gap-3"
+        >
+          <div class="flex-1 flex flex-col gap-1">
+            <app-form-label for="care-task-rejoin-receipt-id" [required]="true">
+              {{ 'Admission receipt ID' | translate }}
+            </app-form-label>
+            <input
+              pInputText
+              id="care-task-rejoin-receipt-id"
+              type="text"
+              formControlName="admissionReceiptId"
+              [maxlength]="limits.admissionReceiptIdMaxLength"
+              [invalid]="!!getReservationReceiptError()"
+              [attr.aria-invalid]="!!getReservationReceiptError()"
+              [attr.aria-describedby]="
+                getReservationReceiptError() ? 'care-task-rejoin-receipt-error' : null
+              "
+              [placeholder]="'Paste worker admission receipt code' | translate"
+              class="w-full"
+            />
+            @if (getReservationReceiptError(); as rcptErr) {
+              <p-message
+                id="care-task-rejoin-receipt-error"
+                severity="error"
+                variant="simple"
+                size="small"
+              >
+                {{ rcptErr | translate }}
+              </p-message>
+            }
+          </div>
+
+          <p-button
+            type="submit"
+            icon="pi pi-user-plus"
+            [label]="'Reserve admission seat' | translate"
+            [loading]="submittingReservation()"
+            [disabled]="isBusy()"
+          />
+        </form>
+
+        @if (activeReservation(); as resv) {
+          <div
+            class="rounded border border-surface p-3 bg-surface-50 dark:bg-surface-800 flex flex-wrap items-center justify-between gap-2 text-sm"
+          >
+            <div class="flex flex-wrap items-center gap-2">
+              <p-tag severity="info" [value]="getReservationStatusLabel(resv.status) | translate" />
+              <span class="text-color font-medium">{{ resv.admissionReceiptId }}</span>
+            </div>
+            <span class="text-xs text-muted-color">
+              {{ 'Expires at' | translate }}:
+              {{ resv.expiresAt | date: 'dd/MM/yyyy HH:mm' : '+0700' }}
+            </span>
+          </div>
+        }
+      </div>
+
+      <!-- Rejoin Requests Queue (O4, O6, O7) -->
+      <div class="flex min-w-0 flex-col gap-2" [class.w-full]="!queueEmpty">
+        @if (!queueEmpty) {
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="m-0 text-base font-semibold text-color">
+              {{ 'Worker rejoin requests queue' | translate }}
+            </h3>
+            @if (rejoinMetadata(); as meta) {
+              @if (meta.totalCount > 0) {
+                <span class="text-xs text-muted-color">
+                  {{
+                    rejoinPageSummaryKey
+                      | translate
+                        : {
+                            page: meta.pageNumber,
+                            totalPages: meta.totalPages > 0 ? meta.totalPages : 1,
+                            totalCount: meta.totalCount,
+                          }
+                  }}
+                </span>
+              }
+            }
+          </div>
+        }
+        @if (rejoinError(); as queueErr) {
+          <p-message severity="error" size="small">
+            <div class="flex flex-wrap items-center justify-between gap-2 w-full">
+              <div class="flex flex-col gap-1">
+                <span>{{ queueErr.messageKey | translate }}</span>
+                @if (queueErr.traceId; as traceId) {
+                  <span class="text-xs opacity-80">
+                    {{ traceIdKey | translate: { traceId: traceId } }}
+                  </span>
+                }
+              </div>
+              <p-button
+                type="button"
+                icon="pi pi-refresh"
+                severity="secondary"
+                [outlined]="true"
+                [label]="'Retry' | translate"
+                [disabled]="isBusy()"
+                (onClick)="onRetryQueue()"
+              />
+            </div>
+          </p-message>
+        } @else if (rejoinLoading() || rejoinMetadata()) {
+          <app-table
+            [data]="rejoinItems()"
+            rowKey="requestId"
+            [columns]="[
+              {
+                kind: 'data',
+                field: 'requestedName',
+                name: ('Worker name' | translate),
+                bodyClass: 'font-medium',
+              },
+              {
+                kind: 'data',
+                field: 'requestedPhone',
+                name: ('Phone number' | translate),
+                bodyClass: 'whitespace-nowrap',
+              },
+              {
+                kind: 'custom',
+                key: 'seatClass',
+                name: ('Seat class' | translate),
+                bodyClass: 'whitespace-nowrap',
+              },
+              { kind: 'custom', key: 'status', name: ('Status' | translate) },
+              {
+                kind: 'custom',
+                key: 'expiresAt',
+                name: ('Expires at' | translate),
+                bodyClass: 'text-muted-color whitespace-nowrap',
+              },
+              { kind: 'custom', key: 'actions', name: ('Actions' | translate), align: 'end' },
+            ]"
+            [ariaLabel]="'Worker rejoin requests queue' | translate"
+            [emptyMessage]="'No worker rejoin requests are queued for this care task.' | translate"
+            [loading]="rejoinLoading()"
+            loadingMode="skeleton"
+            [rowOffset]="rejoinRowOffset()"
+          >
+            <ng-template appTableCell="seatClass" [appTableCellType]="rejoinItems()" let-req>
+              {{ getSeatClassLabel(req.seatClass) | translate }}
+            </ng-template>
+            <ng-template appTableCell="status" [appTableCellType]="rejoinItems()" let-req>
+              @let badge = getRejoinStatusDisplay(req.status);
+              <p-tag [severity]="badge.severity" [value]="badge.labelKey | translate" />
+            </ng-template>
+            <ng-template appTableCell="expiresAt" [appTableCellType]="rejoinItems()" let-req>
+              {{ req.expiresAt | date: 'dd/MM/yyyy HH:mm' : '+0700' }}
+            </ng-template>
+            <ng-template appTableCell="actions" [appTableCellType]="rejoinItems()" let-req>
+              @if (isPendingRequest(req)) {
+                <div class="flex flex-wrap items-center justify-end gap-2">
+                  <p-button
+                    variant="outlined"
+                    type="button"
+                    icon="pi pi-check"
+                    [label]="'Approve' | translate"
+                    [disabled]="isBusy()"
+                    (onClick)="openApproveDialog(req)"
+                  />
+                  <p-button
+                    type="button"
+                    icon="pi pi-times"
+                    severity="danger"
+                    [outlined]="true"
+                    [label]="'Deny' | translate"
+                    [disabled]="isBusy()"
+                    (onClick)="openDenyDialog(req)"
+                  />
+                </div>
+              } @else {
+                <span class="text-muted-color">—</span>
+              }
+            </ng-template>
+          </app-table>
+        }
+
+        @if (!rejoinLoading() && !rejoinError()) {
+          @if (rejoinMetadata(); as meta) {
+            @if (meta.hasPreviousPage || meta.hasNextPage) {
+              <div class="flex items-center justify-end gap-2 pt-1">
+                <p-button
+                  type="button"
+                  icon="pi pi-chevron-left"
+                  severity="secondary"
+                  [outlined]="true"
+                  [label]="'Previous' | translate"
+                  [disabled]="!meta.hasPreviousPage || rejoinLoading()"
+                  (onClick)="goToRejoinPage(-1)"
+                />
+                <p-button
+                  type="button"
+                  icon="pi pi-chevron-right"
+                  iconPos="right"
+                  severity="secondary"
+                  [outlined]="true"
+                  [label]="'Next' | translate"
+                  [disabled]="!meta.hasNextPage || rejoinLoading()"
+                  (onClick)="goToRejoinPage(1)"
+                />
+              </div>
+            }
+          }
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- Revoke Worker Invitation Dialog -->
+  <p-dialog
+    [visible]="revokeDialogVisible()"
+    (visibleChange)="onRevokeDialogVisibleChange($event)"
+    [modal]="true"
+    [draggable]="false"
+    [closable]="!submittingInvitation()"
+    [header]="'Revoke worker invitation?' | translate"
+    class="w-full max-w-md"
+  >
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body">
+        <p class="m-0 text-color">
+          {{
+            'Workers will no longer be able to join using the current invitation link until you create a new invitation.'
+              | translate
+          }}
+        </p>
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          type="button"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Cancel' | translate"
+          [disabled]="submittingInvitation()"
+          (onClick)="onRevokeDialogVisibleChange(false)"
+        />
+        <p-button
+          type="button"
+          severity="danger"
+          icon="pi pi-ban"
+          [label]="'Confirm revoke' | translate"
+          [loading]="submittingInvitation()"
+          [disabled]="isBusy()"
+          (onClick)="confirmRevokeInvitation()"
+        />
+      </div>
+    </div>
+  </p-dialog>
+
+  <!-- Approve Rejoin Request Dialog -->
+  <p-dialog
+    [visible]="approveDialogVisible()"
+    (visibleChange)="onApproveDialogVisibleChange($event)"
+    [modal]="true"
+    [draggable]="false"
+    [closable]="!submittingDecision()"
+    [header]="'Approve worker rejoin request' | translate"
+    class="w-full max-w-lg"
+  >
+    @if (approveTarget(); as target) {
+      <div class="app-dialog-shell">
+        <div class="app-dialog-body flex flex-col gap-4 pt-1">
+          <p class="m-0 text-sm text-color">
+            {{
+              approveIdentityPromptKey
+                | translate: { name: target.requestedName, phone: target.requestedPhone }
+            }}
+          </p>
+
+          @if (approveError(); as appErr) {
+            <p-message severity="error" size="small">
+              <div class="flex flex-wrap items-center justify-between gap-2 w-full">
+                <div class="flex flex-col gap-1">
+                  <span>{{ appErr.messageKey | translate }}</span>
+                  @if (appErr.traceId; as traceId) {
+                    <span class="text-xs opacity-80">
+                      {{ traceIdKey | translate: { traceId: traceId } }}
+                    </span>
+                  }
+                </div>
+                @if (shouldCheckWorkerState(appErr)) {
+                  <p-button
+                    type="button"
+                    icon="pi pi-refresh"
+                    severity="secondary"
+                    [outlined]="true"
+                    [label]="'Check current task and queue' | translate"
+                    [disabled]="isBusy()"
+                    (onClick)="onCheckWorkerState()"
+                  />
+                }
+              </div>
+            </p-message>
+          }
+
+          @if (approveMode() === 'select') {
+            @if (workerCandidatesLoading()) {
+              <p-skeleton width="100%" height="2.5rem" />
+            } @else if (workerCandidatesError()) {
+              <p-message severity="error" size="small">
+                {{ 'Could not load joined workers.' | translate }}
+                <p-button
+                  type="button"
+                  size="small"
+                  severity="secondary"
+                  variant="outlined"
+                  [label]="'Retry' | translate"
+                  [disabled]="isBusy()"
+                  (onClick)="reloadWorkerCandidates()"
+                />
+              </p-message>
+            } @else if (!canSelectWorker()) {
+              <p class="m-0 text-sm text-muted-color">
+                {{
+                  'No joined workers were found for this task. Ask the worker to join using the invitation and verify their identity directly before reopening this dialog.'
+                    | translate
+                }}
+              </p>
+            }
+            <div class="flex flex-wrap gap-2">
+              <p-button
+                type="button"
+                severity="secondary"
+                [text]="true"
+                [label]="'Advanced: Enter a verified worker UUID' | translate"
+                [disabled]="isBusy()"
+                (onClick)="onApproveModeChange('manual')"
+              />
+            </div>
+          } @else {
+            <div class="flex justify-start">
+              <p-button
+                type="button"
+                severity="secondary"
+                [text]="true"
+                [label]="'Choose from task workers' | translate"
+                [disabled]="isBusy()"
+                (onClick)="onApproveModeChange('select')"
+              />
+            </div>
+          }
+
+          @if (approveMode() === 'select' && canSelectWorker()) {
+            <form
+              id="care-task-approve-rejoin-form"
+              [formGroup]="approveSelectedForm"
+              (ngSubmit)="confirmApproveRejoin()"
+              class="flex flex-col gap-4"
+            >
+              <div class="flex flex-col gap-1">
+                <app-form-label for="care-task-rejoin-worker-select" [required]="true">
+                  {{ 'Select worker' | translate }}
+                </app-form-label>
+                <p-select
+                  inputId="care-task-rejoin-worker-select"
+                  formControlName="selectedWorkerId"
+                  [options]="mutableWorkerCandidateOptions()"
+                  optionLabel="label"
+                  optionValue="value"
+                  [filter]="true"
+                  [showClear]="true"
+                  [fluid]="true"
+                  appendTo="body"
+                  [invalid]="!!getApproveWorkerError()"
+                  [placeholder]="'Select worker' | translate"
+                />
+                @if (getApproveWorkerError(); as errKey) {
+                  <p-message
+                    id="care-task-rejoin-worker-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ errKey | translate }}
+                  </p-message>
+                }
+              </div>
+            </form>
+          } @else if (approveMode() === 'manual') {
+            <form
+              id="care-task-approve-rejoin-form"
+              [formGroup]="approveManualForm"
+              (ngSubmit)="confirmApproveRejoin()"
+              class="flex flex-col gap-4"
+            >
+              <div class="flex flex-col gap-1">
+                <app-form-label for="care-task-rejoin-worker-manual" [required]="true">
+                  {{ 'Worker UUID' | translate }}
+                </app-form-label>
+                <input
+                  pInputText
+                  id="care-task-rejoin-worker-manual"
+                  type="text"
+                  formControlName="manualWorkerId"
+                  [invalid]="!!getApproveWorkerError()"
+                  [attr.aria-invalid]="!!getApproveWorkerError()"
+                  [attr.aria-describedby]="
+                    getApproveWorkerError() ? 'care-task-rejoin-worker-error' : null
+                  "
+                  [placeholder]="'e.g. 11111111-1111-4111-8111-111111111111'"
+                  class="w-full"
+                />
+                @if (getApproveWorkerError(); as errKey) {
+                  <p-message
+                    id="care-task-rejoin-worker-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                  >
+                    {{ errKey | translate }}
+                  </p-message>
+                }
+              </div>
+            </form>
+          }
+        </div>
+
+        <div class="app-dialog-footer flex justify-end gap-2">
+          <p-button
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Cancel' | translate"
+            [disabled]="submittingDecision()"
+            (onClick)="onApproveDialogVisibleChange(false)"
+          />
+          <button
+            pButton
+            type="submit"
+            form="care-task-approve-rejoin-form"
+            icon="pi pi-check"
+            [attr.aria-label]="'Confirm approval' | translate"
+            [loading]="submittingDecision()"
+            [disabled]="
+              isBusy() ||
+              shouldCheckWorkerState(approveError()) ||
+              (approveMode() === 'select' && !canSelectWorker())
+            "
+          >
+            <span>{{ 'Confirm approval' | translate }}</span>
+          </button>
+        </div>
+      </div>
+    }
+  </p-dialog>
+
+  <!-- Deny Rejoin Request Dialog -->
+  <p-dialog
+    [visible]="denyDialogVisible()"
+    (visibleChange)="onDenyDialogVisibleChange($event)"
+    [modal]="true"
+    [draggable]="false"
+    [closable]="!submittingDecision()"
+    [header]="'Deny worker rejoin request?' | translate"
+    class="w-full max-w-md"
+  >
+    @if (denyTarget(); as target) {
+      <div class="app-dialog-shell">
+        <div class="app-dialog-body flex flex-col gap-4 pt-1">
+          <p class="m-0 text-color">
+            {{
+              denyPromptKey
+                | translate: { name: target.requestedName, phone: target.requestedPhone }
+            }}
+          </p>
+
+          @if (denyError(); as denyErr) {
+            <p-message severity="error" size="small">
+              <div class="flex flex-wrap items-center justify-between gap-2 w-full">
+                <div class="flex flex-col gap-1">
+                  <span>{{ denyErr.messageKey | translate }}</span>
+                  @if (denyErr.traceId; as traceId) {
+                    <span class="text-xs opacity-80">
+                      {{ traceIdKey | translate: { traceId: traceId } }}
+                    </span>
+                  }
+                </div>
+                @if (shouldCheckWorkerState(denyErr)) {
+                  <p-button
+                    type="button"
+                    icon="pi pi-refresh"
+                    severity="secondary"
+                    [outlined]="true"
+                    [label]="'Check current task and queue' | translate"
+                    [disabled]="isBusy()"
+                    (onClick)="onCheckWorkerState()"
+                  />
+                }
+              </div>
+            </p-message>
+          }
+        </div>
+
+        <div class="app-dialog-footer flex justify-end gap-2">
+          <p-button
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Cancel' | translate"
+            [disabled]="submittingDecision()"
+            (onClick)="onDenyDialogVisibleChange(false)"
+          />
+          <p-button
+            type="button"
+            severity="danger"
+            icon="pi pi-times"
+            [label]="'Confirm denial' | translate"
+            [loading]="submittingDecision()"
+            [disabled]="isBusy() || shouldCheckWorkerState(denyError())"
+            (onClick)="confirmDenyRejoin()"
+          />
+        </div>
+      </div>
+    }
+  </p-dialog>
+}

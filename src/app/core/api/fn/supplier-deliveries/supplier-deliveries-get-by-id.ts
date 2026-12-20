@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { SupplierDeliveryDto } from '../../models/supplier-delivery-dto';
+import { SupplierDeliveryResponse } from '../../models/supplier-delivery-response';
 
 export interface SupplierDeliveriesGetById$Params {
   campaignId: string;
   id: string;
 }
 
-export function supplierDeliveriesGetById(http: HttpClient, rootUrl: string, params: SupplierDeliveriesGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<SupplierDeliveryDto>> {
+export function supplierDeliveriesGetById(http: HttpClient, rootUrl: string, params: SupplierDeliveriesGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<SupplierDeliveryResponse>> {
   const rb = new RequestBuilder(rootUrl, supplierDeliveriesGetById.PATH, 'get');
   if (params) {
     rb.path('campaignId', params.campaignId, {});
@@ -26,7 +26,7 @@ export function supplierDeliveriesGetById(http: HttpClient, rootUrl: string, par
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<SupplierDeliveryDto>;
+      return r as StrictHttpResponse<SupplierDeliveryResponse>;
     })
   );
 }

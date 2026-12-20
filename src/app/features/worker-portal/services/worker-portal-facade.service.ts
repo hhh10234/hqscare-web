@@ -1,16 +1,17 @@
+import { WorkerListRegion } from '../utils/worker-page-query.util';
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { PaginatedListOfWorkerProgressUpdateItemDto } from '@api/models/paginated-list-of-worker-progress-update-item-dto';
-import { PaginatedListOfWorkerResourceItemDto } from '@api/models/paginated-list-of-worker-resource-item-dto';
-import { PaginatedListOfWorkerTargetPlantItemDto } from '@api/models/paginated-list-of-worker-target-plant-item-dto';
-import { WorkerCompletionHistoryItemDto } from '@api/models/worker-completion-history-item-dto';
-import { WorkerCompletionTextDescriptorDto } from '@api/models/worker-completion-text-descriptor-dto';
-import { WorkerJoinSessionDto } from '@api/models/worker-join-session-dto';
-import { WorkerPortalPaginatedListOfWorkerCompletionPhotoItemDto } from '@api/models/worker-portal-paginated-list-of-worker-completion-photo-item-dto';
-import { WorkerProgressUpdateItemDto } from '@api/models/worker-progress-update-item-dto';
-import { WorkerRecoveryReceiptDto } from '@api/models/worker-recovery-receipt-dto';
-import { WorkerResourceItemDto } from '@api/models/worker-resource-item-dto';
-import { WorkerTargetPlantItemDto } from '@api/models/worker-target-plant-item-dto';
-import { WorkerTaskDetailDto } from '@api/models/worker-task-detail-dto';
+import { PaginatedListOfWorkerProgressUpdateItemResponse as PaginatedListOfWorkerProgressUpdateItemDto } from '@api/models/paginated-list-of-worker-progress-update-item-response';
+import { PaginatedListOfWorkerResourceItemResponse as PaginatedListOfWorkerResourceItemDto } from '@api/models/paginated-list-of-worker-resource-item-response';
+import { PaginatedListOfWorkerTargetPlantItemResponse as PaginatedListOfWorkerTargetPlantItemDto } from '@api/models/paginated-list-of-worker-target-plant-item-response';
+import { WorkerCompletionHistoryItemResponse as WorkerCompletionHistoryItemDto } from '@api/models/worker-completion-history-item-response';
+import { WorkerCompletionTextDescriptorResponse as WorkerCompletionTextDescriptorDto } from '@api/models/worker-completion-text-descriptor-response';
+import { WorkerJoinSessionResponse as WorkerJoinSessionDto } from '@api/models/worker-join-session-response';
+import { WorkerPortalPaginatedListOfWorkerCompletionPhotoItemResponse as WorkerPortalPaginatedListOfWorkerCompletionPhotoItemDto } from '@api/models/worker-portal-paginated-list-of-worker-completion-photo-item-response';
+import { WorkerProgressUpdateItemResponse as WorkerProgressUpdateItemDto } from '@api/models/worker-progress-update-item-response';
+import { WorkerRecoveryReceiptResponse as WorkerRecoveryReceiptDto } from '@api/models/worker-recovery-receipt-response';
+import { WorkerResourceItemResponse as WorkerResourceItemDto } from '@api/models/worker-resource-item-response';
+import { WorkerTargetPlantItemResponse as WorkerTargetPlantItemDto } from '@api/models/worker-target-plant-item-response';
+import { WorkerTaskDetailResponse as WorkerTaskDetailDto } from '@api/models/worker-task-detail-response';
 import {
   WORKER_PORTAL_COMPLETION_CHUNKS_PAGE_SIZE,
   WORKER_PORTAL_COMPLETION_NOTES_MAX_LENGTH,
@@ -84,6 +85,17 @@ export class WorkerPortalFacadeService {
   readonly recoveryRedeemInFlight = signal<boolean>(false);
   readonly recoveryCommitUnknown = signal<WorkerCommitUnknownInfo | null>(null);
   readonly recoveryTerminalStatus = signal<'Denied' | 'Expired' | null>(null);
+
+  private readonly workspacePages: Record<WorkerListRegion, number> = {
+    Resource: 1,
+    Plant: 1,
+    Progress: 1,
+    CurrentPhoto: 1,
+    History: 1,
+  };
+  private readonly workspaceReadSequence = { Task: 0, Resource: 0, Plant: 0, Progress: 0 };
+  private currentCompletionReadPage = 1;
+  private historyReadPage = 1;
 
   // Task Workspace signals (`UC-059`)
   readonly taskDetail = signal<WorkerTaskDetailDto | null>(null);
@@ -406,6 +418,36 @@ export class WorkerPortalFacadeService {
   }
 
   /**
+   * Restores one validated page from route history.
+   * @param region - Workspace list whose page changed.
+   * @param page - One-based page number.
+   * @param canRead - Whether this navigation is free of invitation credentials.
+   */
+  restoreWorkspacePage(region: WorkerListRegion, page: number, canRead: boolean): void {
+    if (this.workspacePages[region] === page) return;
+    this.workspacePages[region] = page;
+    if (!canRead || this.session.phase() !== 'task' || !this.session.taskPrincipal()) return;
+    switch (region) {
+      case 'Resource':
+        void this.loadResourcesPage(page);
+        break;
+      case 'Plant':
+        void this.loadTargetPlantsPage(page);
+        break;
+      case 'Progress':
+        void this.loadProgressUpdatesPage(page);
+        break;
+      case 'CurrentPhoto':
+        if (this.currentCompletionLoading()) void this.loadCurrentCompletion(page);
+        else if (this.currentCompletion()) void this.loadCurrentCompletionPhotosPage(page);
+        break;
+      case 'History':
+        void this.loadCompletionHistoryPage(page);
+        break;
+    }
+  }
+
+  /**
    * Loads `UC-059`, `UC-060`, and `UC-062` data for the active `WorkerTask` session.
    *
    * @returns {Promise<void>}
@@ -417,43 +459,166 @@ export class WorkerPortalFacadeService {
       return;
     }
     await Promise.all([
-      this.loadResourcesPage(1),
-      this.loadTargetPlantsPage(1),
-      this.loadProgressUpdatesPage(1),
-      this.loadCurrentCompletion(),
-      this.loadCompletionHistoryPage(1),
+      this.loadResourcesPage(this.workspacePages.Resource),
+      this.loadTargetPlantsPage(this.workspacePages.Plant),
+      this.loadProgressUpdatesPage(this.workspacePages.Progress),
+      this.loadCurrentCompletion(this.workspacePages.CurrentPhoto),
+      this.loadCompletionHistoryPage(this.workspacePages.History),
     ]);
   }
 
   /**
-   * Fetches latest `WorkerTaskDetailDto` and updates synchronized `taskRowVersion` (`UC-059`).
-   *
-   * @returns {Promise<void>}
+   * Offers retries for recoverable reads in an active task session.
+   * @param error - Previous read failure.
+   * @returns {boolean} Whether the failed read can be repeated.
    */
-  async refreshTaskDetail(): Promise<void> {
+  canRetryWorkspaceRead(error: WorkerPortalParsedError): boolean {
+    return (
+      this.session.phase() === 'task' &&
+      !this.workspaceWriteInFlight() &&
+      (error.kind === 'unavailable' ||
+        error.kind === 'projectionUnavailable' ||
+        error.kind === 'concurrencyConflict' ||
+        error.kind === 'unknown')
+    );
+  }
+
+  /**
+   * Repeats the task detail read while leaving mutation recovery in the worker's control.
+   * @returns {Promise<void>} Resolves after the read settles.
+   */
+  async retryTaskRead(): Promise<void> {
+    const error = this.taskError();
+    if (error && this.canRetryWorkspaceRead(error) && !this.taskLoading()) {
+      await this.refreshTaskDetail(true);
+    }
+  }
+
+  /**
+   * Repeats the current completion read at the last requested photo page.
+   * @returns {Promise<void>} Resolves after the read settles.
+   */
+  async retryCurrentCompletionRead(): Promise<void> {
+    const error = this.currentCompletionError();
+    if (error && this.canRetryWorkspaceRead(error) && !this.currentCompletionLoading()) {
+      await this.loadCurrentCompletion(this.currentCompletionReadPage);
+    }
+  }
+
+  /**
+   * Repeats only the failed history list read at its last requested page.
+   * @returns {Promise<void>} Resolves after the read settles.
+   */
+  async retryHistoryRead(): Promise<void> {
+    const error = this.historyError();
+    if (error && this.canRetryWorkspaceRead(error) && !this.historyLoading()) {
+      await this.loadCompletionHistoryPage(this.historyReadPage);
+    }
+  }
+
+  /**
+   * Reads the task on browser return without dismissing unresolved write outcomes.
+   * @param showHistory - Whether the worker is looking at completion reports.
+   * @returns {Promise<void>} Resolves after the active workspace reads settle.
+   */
+  async readTaskOnReturn(showHistory: boolean): Promise<void> {
+    if (this.session.phase() !== 'task' || this.taskLoading() || !this.canReadWorkspaceOnReturn()) {
+      return;
+    }
+    await Promise.all([
+      showHistory ? this.readVisibleHistory() : undefined,
+      this.refreshTaskDetail(true),
+    ]);
+  }
+
+  /**
+   * Updates the history regions when opened or revisited, retaining the requested pages.
+   * @returns {Promise<void>} Resolves when the visible history reads settle.
+   */
+  async readVisibleHistory(): Promise<void> {
+    if (this.session.phase() !== 'task' || this.taskLoading() || !this.canReadWorkspaceOnReturn()) {
+      return;
+    }
+    await Promise.all([
+      this.currentCompletionLoading() || this.currentCompletion()?.loadingDetails
+        ? undefined
+        : this.loadCurrentCompletion(this.currentCompletionReadPage),
+      this.historyLoading() ? undefined : this.loadCompletionHistoryPage(this.historyReadPage),
+    ]);
+  }
+
+  /**
+   * Checks whether reading while the task is changing could replace evidence needed for recovery.
+   * @returns {boolean} Whether a workspace write is in flight.
+   */
+  private workspaceWriteInFlight(): boolean {
+    return (
+      this.progressSubmitting() ||
+      this.completeSubmitting() ||
+      this.photoQueue().some((item) => item.status === 'uploading')
+    );
+  }
+
+  /**
+   * Defers background reads while the worker needs to reconcile a write outcome.
+   * @returns {boolean} Whether automatic reads may proceed.
+   */
+  private canReadWorkspaceOnReturn(): boolean {
+    const error = this.taskError();
+    return (
+      !this.workspaceWriteInFlight() &&
+      !this.progressConflictKey() &&
+      !this.completeConflictKey() &&
+      !this.progressCommitUnknown() &&
+      !this.completeCommitUnknown() &&
+      !this.photoQueue().some((item) => item.status === 'commitUnknown') &&
+      (!error || this.canRetryWorkspaceRead(error))
+    );
+  }
+
+  /**
+   * Fetches the task detail and synchronizes its version for the current session.
+   * @param preserveConflicts - Whether to leave explicit write-recovery state intact.
+   * @returns {Promise<void>} Resolves after the newest read settles.
+   */
+  async refreshTaskDetail(preserveConflicts = false): Promise<void> {
     const principal = this.session.taskPrincipal();
     if (!principal) {
       return;
     }
     const capturedGen = this.session.sessionGeneration();
+    const request = ++this.workspaceReadSequence.Task;
+    const taskRowVersion = this.taskRowVersion();
+    const owns = (): boolean =>
+      !this.isDestroyed &&
+      request === this.workspaceReadSequence.Task &&
+      this.session.owns(capturedGen, principal.taskId);
     this.taskLoading.set(true);
     this.taskError.set(null);
 
     try {
       const result = await this.api.getTaskDetail(principal.taskId);
-      if (!this.session.owns(capturedGen, principal.taskId)) {
+      if (
+        !owns() ||
+        (preserveConflicts &&
+          (this.workspaceWriteInFlight() || this.taskRowVersion() !== taskRowVersion))
+      ) {
         return;
       }
       this.taskDetail.set(result.body);
       this.taskRowVersion.set(result.taskRowVersion);
-      this.progressConflictKey.set(null);
-      this.completeConflictKey.set(null);
+      if (!preserveConflicts) {
+        this.progressConflictKey.set(null);
+        this.completeConflictKey.set(null);
+      }
     } catch (err: unknown) {
-      await this.handleTaskApiError(err, capturedGen, principal.taskId, (parsed) =>
-        this.taskError.set(parsed),
-      );
+      if (owns()) {
+        await this.handleTaskApiError(err, capturedGen, principal.taskId, (parsed) => {
+          if (owns()) this.taskError.set(parsed);
+        });
+      }
     } finally {
-      this.taskLoading.set(false);
+      if (owns()) this.taskLoading.set(false);
     }
   }
 
@@ -478,6 +643,7 @@ export class WorkerPortalFacadeService {
       return;
     }
     const capturedGen = this.session.sessionGeneration();
+    const request = ++this.workspaceReadSequence.Resource;
     this.resourcesLoading.set(true);
     this.resourcesError.set(null);
 
@@ -487,7 +653,10 @@ export class WorkerPortalFacadeService {
         pageNumber,
         WORKER_PORTAL_DEFAULT_PAGE_SIZE,
       );
-      if (!this.session.owns(capturedGen, principal.taskId)) {
+      if (
+        request !== this.workspaceReadSequence.Resource ||
+        !this.session.owns(capturedGen, principal.taskId)
+      ) {
         return;
       }
       this.resources.set(res.items);
@@ -498,11 +667,16 @@ export class WorkerPortalFacadeService {
         totalPages: res.metadata.totalPages,
       });
     } catch (err: unknown) {
+      if (request !== this.workspaceReadSequence.Resource) return;
       await this.handleTaskApiError(err, capturedGen, principal.taskId, (parsed) =>
         this.resourcesError.set(parsed),
       );
     } finally {
-      this.resourcesLoading.set(false);
+      if (
+        request === this.workspaceReadSequence.Resource &&
+        this.session.owns(capturedGen, principal.taskId)
+      )
+        this.resourcesLoading.set(false);
     }
   }
 
@@ -527,6 +701,7 @@ export class WorkerPortalFacadeService {
       return;
     }
     const capturedGen = this.session.sessionGeneration();
+    const request = ++this.workspaceReadSequence.Plant;
     this.targetPlantsLoading.set(true);
     this.targetPlantsError.set(null);
 
@@ -536,7 +711,10 @@ export class WorkerPortalFacadeService {
         pageNumber,
         WORKER_PORTAL_DEFAULT_PAGE_SIZE,
       );
-      if (!this.session.owns(capturedGen, principal.taskId)) {
+      if (
+        request !== this.workspaceReadSequence.Plant ||
+        !this.session.owns(capturedGen, principal.taskId)
+      ) {
         return;
       }
       this.targetPlants.set(res.items);
@@ -547,11 +725,16 @@ export class WorkerPortalFacadeService {
         totalPages: res.metadata.totalPages,
       });
     } catch (err: unknown) {
+      if (request !== this.workspaceReadSequence.Plant) return;
       await this.handleTaskApiError(err, capturedGen, principal.taskId, (parsed) =>
         this.targetPlantsError.set(parsed),
       );
     } finally {
-      this.targetPlantsLoading.set(false);
+      if (
+        request === this.workspaceReadSequence.Plant &&
+        this.session.owns(capturedGen, principal.taskId)
+      )
+        this.targetPlantsLoading.set(false);
     }
   }
 
@@ -567,6 +750,7 @@ export class WorkerPortalFacadeService {
       return;
     }
     const capturedGen = this.session.sessionGeneration();
+    const request = ++this.workspaceReadSequence.Progress;
     this.progressLoading.set(true);
     this.progressError.set(null);
 
@@ -576,7 +760,10 @@ export class WorkerPortalFacadeService {
         pageNumber,
         WORKER_PORTAL_DEFAULT_PAGE_SIZE,
       );
-      if (!this.session.owns(capturedGen, principal.taskId)) {
+      if (
+        request !== this.workspaceReadSequence.Progress ||
+        !this.session.owns(capturedGen, principal.taskId)
+      ) {
         return;
       }
       this.progressItems.set(res.items);
@@ -587,11 +774,16 @@ export class WorkerPortalFacadeService {
         totalPages: res.metadata.totalPages,
       });
     } catch (err: unknown) {
+      if (request !== this.workspaceReadSequence.Progress) return;
       await this.handleTaskApiError(err, capturedGen, principal.taskId, (parsed) =>
         this.progressError.set(parsed),
       );
     } finally {
-      this.progressLoading.set(false);
+      if (
+        request === this.workspaceReadSequence.Progress &&
+        this.session.owns(capturedGen, principal.taskId)
+      )
+        this.progressLoading.set(false);
     }
   }
 
@@ -634,7 +826,7 @@ export class WorkerPortalFacadeService {
       if (res.taskRowVersion) {
         this.taskRowVersion.set(res.taskRowVersion);
       }
-      await this.loadProgressUpdatesPage(1);
+      await this.loadProgressUpdatesPage(this.workspacePages.Progress);
       return true;
     } catch (err: unknown) {
       await this.handleTaskApiError(err, capturedGen, principal.taskId, (parsed) => {
@@ -663,7 +855,7 @@ export class WorkerPortalFacadeService {
    */
   async verifyAfterProgressCommitUnknown(): Promise<void> {
     await this.refreshTaskDetail();
-    await this.loadProgressUpdatesPage(1);
+    await this.loadProgressUpdatesPage(this.workspacePages.Progress);
     this.progressCommitUnknown.set(null);
   }
 
@@ -859,7 +1051,10 @@ export class WorkerPortalFacadeService {
       }
 
       this.clearPhotoQueue();
-      await Promise.all([this.loadCurrentCompletion(), this.loadCompletionHistoryPage(1)]);
+      await Promise.all([
+        this.loadCurrentCompletion(),
+        this.loadCompletionHistoryPage(this.workspacePages.History),
+      ]);
       return true;
     } catch (err: unknown) {
       await this.handleTaskApiError(err, capturedGen, principal.taskId, (parsed) => {
@@ -899,9 +1094,10 @@ export class WorkerPortalFacadeService {
    * Loads the current completion summary, its sequential chunk texts, and page 1 of protected photos (`UC-062`).
    * Auto-invalidates and reloads from page 1 when receiving `409 Common.ConcurrencyConflict` (`FE-WP-013`).
    *
+   * @param photoPageNumber - Requested page of current completion photos.
    * @returns {Promise<void>}
    */
-  async loadCurrentCompletion(): Promise<void> {
+  async loadCurrentCompletion(photoPageNumber = this.workspacePages.CurrentPhoto): Promise<void> {
     const principal = this.session.taskPrincipal();
     if (!principal) {
       return;
@@ -909,6 +1105,7 @@ export class WorkerPortalFacadeService {
     const capturedGen = this.session.sessionGeneration();
     const requestToken = ++this.uc062Lanes.current;
     this.revokeCurrentCompletionPhotoUrls();
+    this.currentCompletionReadPage = photoPageNumber;
     this.currentCompletionLoading.set(true);
     this.currentCompletionError.set(null);
     this.currentCompletionAbsent.set(false);
@@ -942,7 +1139,7 @@ export class WorkerPortalFacadeService {
         res.body.photoCount > 0
           ? this.api.getCurrentCompletionPhotos(
               principal.taskId,
-              1,
+              photoPageNumber,
               WORKER_PORTAL_DEFAULT_PAGE_SIZE,
               historyRv,
             )
@@ -959,7 +1156,7 @@ export class WorkerPortalFacadeService {
         completionNotesText: notesText,
         reworkReasonText: reworkText,
         photos: [],
-        photoPageNumber: 1,
+        photoPageNumber,
         photoTotalCount: photoPage?.body.metadata.totalCount ?? 0,
         photoTotalPages: photoPage?.body.metadata.totalPages ?? 0,
         loadingDetails: false,
@@ -982,7 +1179,7 @@ export class WorkerPortalFacadeService {
         err,
         capturedGen,
         principal.taskId,
-        () => this.loadCurrentCompletion(),
+        () => this.loadCurrentCompletion(1),
         (parsed) => {
           if (
             parsed.kind === 'notFound' ||
@@ -996,7 +1193,8 @@ export class WorkerPortalFacadeService {
         },
       );
     } finally {
-      this.currentCompletionLoading.set(false);
+      if (this.ownsUc062Request('current', capturedGen, principal.taskId, requestToken))
+        this.currentCompletionLoading.set(false);
     }
   }
 
@@ -1015,6 +1213,8 @@ export class WorkerPortalFacadeService {
     }
     const capturedGen = this.session.sessionGeneration();
     const requestToken = ++this.uc062Lanes.current;
+    this.currentCompletionReadPage = pageNumber;
+    this.currentCompletionError.set(null);
     this.revokeCurrentCompletionPhotoUrls();
     this.currentCompletion.update((v) => (v ? { ...v, loadingDetails: true } : v));
 
@@ -1047,7 +1247,9 @@ export class WorkerPortalFacadeService {
         (parsed) => this.currentCompletionError.set(parsed),
       );
     } finally {
-      this.currentCompletion.update((v) => (v ? { ...v, loadingDetails: false } : v));
+      if (this.ownsUc062Request('current', capturedGen, principal.taskId, requestToken)) {
+        this.currentCompletion.update((v) => (v ? { ...v, loadingDetails: false } : v));
+      }
     }
   }
 
@@ -1065,11 +1267,22 @@ export class WorkerPortalFacadeService {
     }
     const capturedGen = this.session.sessionGeneration();
     const requestToken = ++this.uc062Lanes.historyList;
+    this.historyReadPage = pageNumber;
     this.historyLoading.set(true);
     this.historyError.set(null);
 
-    const token = pageNumber > 1 ? (this.historyRowVersion() ?? undefined) : undefined;
+    let token = pageNumber > 1 ? (this.historyRowVersion() ?? undefined) : undefined;
     try {
+      if (pageNumber > 1 && !token) {
+        const first = await this.api.getCompletionHistory(
+          principal.taskId,
+          1,
+          WORKER_PORTAL_DEFAULT_PAGE_SIZE,
+        );
+        if (!this.ownsUc062Request('historyList', capturedGen, principal.taskId, requestToken))
+          return;
+        token = first.historyRowVersion ?? undefined;
+      }
       const res = await this.api.getCompletionHistory(
         principal.taskId,
         pageNumber,
@@ -1104,7 +1317,9 @@ export class WorkerPortalFacadeService {
         (parsed) => this.historyError.set(parsed),
       );
     } finally {
-      this.historyLoading.set(false);
+      if (this.ownsUc062Request('historyList', capturedGen, principal.taskId, requestToken)) {
+        this.historyLoading.set(false);
+      }
     }
   }
 
@@ -2072,6 +2287,12 @@ export class WorkerPortalFacadeService {
     this.uc062Lanes.current += 1;
     this.uc062Lanes.historyList += 1;
     this.uc062Lanes.historyDetail += 1;
+    this.workspaceReadSequence.Task += 1;
+    this.currentCompletionReadPage = 1;
+    this.historyReadPage = 1;
+    this.taskLoading.set(false);
+    this.currentCompletionLoading.set(false);
+    this.historyLoading.set(false);
     this.clearPhotoQueue();
     this.revokeCurrentCompletionPhotoUrls();
     this.revokeHistoryDetailPhotoUrls();

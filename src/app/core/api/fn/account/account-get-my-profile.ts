@@ -7,12 +7,12 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { UserProfileDto } from '../../models/user-profile-dto';
+import { UserProfileResponse } from '../../models/user-profile-response';
 
 export interface AccountGetMyProfile$Params {
 }
 
-export function accountGetMyProfile(http: HttpClient, rootUrl: string, params?: AccountGetMyProfile$Params, context?: HttpContext): Observable<StrictHttpResponse<UserProfileDto>> {
+export function accountGetMyProfile(http: HttpClient, rootUrl: string, params?: AccountGetMyProfile$Params, context?: HttpContext): Observable<StrictHttpResponse<UserProfileResponse>> {
   const rb = new RequestBuilder(rootUrl, accountGetMyProfile.PATH, 'get');
   if (params) {
   }
@@ -22,7 +22,7 @@ export function accountGetMyProfile(http: HttpClient, rootUrl: string, params?: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<UserProfileDto>;
+      return r as StrictHttpResponse<UserProfileResponse>;
     })
   );
 }

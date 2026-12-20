@@ -5,7 +5,7 @@ import {
   ValidationErrors,
   ValidatorFn,
 } from '@angular/forms';
-import { UpdateProfileCommand } from '@api/models';
+import { UpdateProfileRequest as UpdateProfileCommand } from '@api/models';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { passwordPolicyValidator } from '@core/auth/utils/password-policy.util';
 import { trimmedField } from '@shared/utils/trimmed-field.util';

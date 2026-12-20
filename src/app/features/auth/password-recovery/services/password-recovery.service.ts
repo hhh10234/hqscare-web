@@ -1,7 +1,7 @@
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
-import { ConfirmPasswordResetCommand } from '@api/models/confirm-password-reset-command';
+import { ConfirmPasswordResetRequest as ConfirmPasswordResetCommand } from '@api/models/confirm-password-reset-request';
 import { authConfirmPasswordReset } from '@api/fn/auth/auth-confirm-password-reset';
 import { authRequestPasswordReset } from '@api/fn/auth/auth-request-password-reset';
 import { AuthService } from '@core/auth/auth.service';
@@ -12,7 +12,7 @@ import {
   parseRetryAfterHeader,
   ValidationErrors,
 } from '@core/http/utils/http-error.util';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { environment } from '@env/environment';
 import { filter, firstValueFrom } from 'rxjs';
 import {
@@ -111,7 +111,7 @@ export class PasswordRecoveryService {
 
         if (state === 'authenticated') {
           this.committedSessionEpoch.set(epoch);
-          this.navigateHomeIfRouteActive();
+          this.leaveRecoveryIfRouteActive();
           return;
         }
 
@@ -139,7 +139,7 @@ export class PasswordRecoveryService {
       if (state === 'authenticated') {
         this.clearContext();
         this.committedSessionEpoch.set(epoch);
-        this.navigateHomeIfRouteActive();
+        this.leaveRecoveryIfRouteActive();
         return;
       }
 
@@ -201,19 +201,19 @@ export class PasswordRecoveryService {
    * @returns {boolean} True if on the reset password route, false otherwise.
    */
   private isCurrentlyOnResetPage(): boolean {
-    return this.router.url.includes(ROUTES_REGISTRY.resetPassword.path);
+    return this.router.url.includes(ROUTE_LINKS.resetPassword.router);
   }
 
   /**
-   * Navigates to home if a recovery route is active and no competing navigation is underway.
+   * Sends a newly authenticated user from an active recovery route to the overview.
    */
-  private navigateHomeIfRouteActive(): void {
+  private leaveRecoveryIfRouteActive(): void {
     const currentUrl = this.router.url;
     const isRecoveryRoute =
-      currentUrl.includes(ROUTES_REGISTRY.forgotPassword.path) ||
-      currentUrl.includes(ROUTES_REGISTRY.resetPassword.path);
+      currentUrl.includes(ROUTE_LINKS.forgotPassword.router) ||
+      currentUrl.includes(ROUTE_LINKS.resetPassword.router);
     if (isRecoveryRoute && this.router.getCurrentNavigation() === null) {
-      void this.router.navigate([ROUTES_REGISTRY.home.router]);
+      void this.router.navigate([ROUTE_LINKS.overview.router]);
     }
   }
 
@@ -222,9 +222,9 @@ export class PasswordRecoveryService {
    */
   private navigateToForgotIfRecoveryRouteActive(): void {
     const currentUrl = this.router.url;
-    const isResetRoute = currentUrl.includes(ROUTES_REGISTRY.resetPassword.path);
+    const isResetRoute = currentUrl.includes(ROUTE_LINKS.resetPassword.router);
     if (isResetRoute && this.router.getCurrentNavigation() === null) {
-      void this.router.navigate([ROUTES_REGISTRY.forgotPassword.router]);
+      void this.router.navigate([ROUTE_LINKS.forgotPassword.router]);
     }
   }
 
@@ -458,7 +458,7 @@ export class PasswordRecoveryService {
 
       const ticket: SuccessNoticeTicket = {
         ticketId: 'ticket-' + Date.now(),
-        targetRoute: ROUTES_REGISTRY.login.router,
+        targetRoute: ROUTE_LINKS.login.router,
         createdAt: Date.now(),
         originEpoch: capturedEpoch,
         summaryKey: 'Password Reset Successful',

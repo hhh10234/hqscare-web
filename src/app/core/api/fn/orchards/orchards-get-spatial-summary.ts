@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { OrchardSpatialSummaryDto } from '../../models/orchard-spatial-summary-dto';
+import { OrchardSpatialSummaryResponse } from '../../models/orchard-spatial-summary-response';
 
 export interface OrchardsGetSpatialSummary$Params {
   orchardId: string;
@@ -17,7 +17,7 @@ export interface OrchardsGetSpatialSummary$Params {
   fruitTypeId?: string;
 }
 
-export function orchardsGetSpatialSummary(http: HttpClient, rootUrl: string, params: OrchardsGetSpatialSummary$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardSpatialSummaryDto>> {
+export function orchardsGetSpatialSummary(http: HttpClient, rootUrl: string, params: OrchardsGetSpatialSummary$Params, context?: HttpContext): Observable<StrictHttpResponse<OrchardSpatialSummaryResponse>> {
   const rb = new RequestBuilder(rootUrl, orchardsGetSpatialSummary.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -32,7 +32,7 @@ export function orchardsGetSpatialSummary(http: HttpClient, rootUrl: string, par
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OrchardSpatialSummaryDto>;
+      return r as StrictHttpResponse<OrchardSpatialSummaryResponse>;
     })
   );
 }

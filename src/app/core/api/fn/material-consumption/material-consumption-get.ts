@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { MaterialConsumptionReportDto } from '../../models/material-consumption-report-dto';
+import { MaterialConsumptionReportResponse } from '../../models/material-consumption-report-response';
 
 export interface MaterialConsumptionGet$Params {
   orchardId: string;
@@ -20,7 +20,7 @@ export interface MaterialConsumptionGet$Params {
   pageSize?: number;
 }
 
-export function materialConsumptionGet(http: HttpClient, rootUrl: string, params: MaterialConsumptionGet$Params, context?: HttpContext): Observable<StrictHttpResponse<MaterialConsumptionReportDto>> {
+export function materialConsumptionGet(http: HttpClient, rootUrl: string, params: MaterialConsumptionGet$Params, context?: HttpContext): Observable<StrictHttpResponse<MaterialConsumptionReportResponse>> {
   const rb = new RequestBuilder(rootUrl, materialConsumptionGet.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -38,7 +38,7 @@ export function materialConsumptionGet(http: HttpClient, rootUrl: string, params
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<MaterialConsumptionReportDto>;
+      return r as StrictHttpResponse<MaterialConsumptionReportResponse>;
     })
   );
 }

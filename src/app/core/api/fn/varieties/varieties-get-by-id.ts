@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { VarietyDto } from '../../models/variety-dto';
+import { VarietyResponse } from '../../models/variety-response';
 
 export interface VarietiesGetById$Params {
   id: string;
 }
 
-export function varietiesGetById(http: HttpClient, rootUrl: string, params: VarietiesGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<VarietyDto>> {
+export function varietiesGetById(http: HttpClient, rootUrl: string, params: VarietiesGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<VarietyResponse>> {
   const rb = new RequestBuilder(rootUrl, varietiesGetById.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function varietiesGetById(http: HttpClient, rootUrl: string, params: Vari
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<VarietyDto>;
+      return r as StrictHttpResponse<VarietyResponse>;
     })
   );
 }

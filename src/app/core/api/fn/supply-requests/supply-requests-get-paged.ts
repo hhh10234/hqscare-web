@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfSupplyRequestDetailDto } from '../../models/paginated-list-of-supply-request-detail-dto';
+import { PaginatedListOfSupplyRequestDetailResponse } from '../../models/paginated-list-of-supply-request-detail-response';
 import { SupplyRequestStatus } from '../../models/supply-request-status';
 
 export interface SupplyRequestsGetPaged$Params {
@@ -16,7 +16,7 @@ export interface SupplyRequestsGetPaged$Params {
   pageSize?: number;
 }
 
-export function supplyRequestsGetPaged(http: HttpClient, rootUrl: string, params?: SupplyRequestsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfSupplyRequestDetailDto>> {
+export function supplyRequestsGetPaged(http: HttpClient, rootUrl: string, params?: SupplyRequestsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfSupplyRequestDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, supplyRequestsGetPaged.PATH, 'get');
   if (params) {
     rb.query('status', params.status, {});
@@ -29,7 +29,7 @@ export function supplyRequestsGetPaged(http: HttpClient, rootUrl: string, params
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfSupplyRequestDetailDto>;
+      return r as StrictHttpResponse<PaginatedListOfSupplyRequestDetailResponse>;
     })
   );
 }

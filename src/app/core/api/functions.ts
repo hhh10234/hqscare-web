@@ -111,6 +111,10 @@ export type { CoordinationDocumentsDownload$Png$Params as CoordinationDocumentsD
 export { coordinationDocumentsDownload$Png as coordinationDocumentsDownload$Png } from './fn/coordination-documents/coordination-documents-download-png';
 export type { CoordinationDocumentsDownload$Jpeg$Params as CoordinationDocumentsDownload$Jpeg$Params } from './fn/coordination-documents/coordination-documents-download-jpeg';
 export { coordinationDocumentsDownload$Jpeg as coordinationDocumentsDownload$Jpeg } from './fn/coordination-documents/coordination-documents-download-jpeg';
+export type { CropCatalogGetFruitTypes$Params as CropCatalogGetFruitTypes$Params } from './fn/crop-catalog/crop-catalog-get-fruit-types';
+export { cropCatalogGetFruitTypes as cropCatalogGetFruitTypes } from './fn/crop-catalog/crop-catalog-get-fruit-types';
+export type { CropCatalogGetVarieties$Params as CropCatalogGetVarieties$Params } from './fn/crop-catalog/crop-catalog-get-varieties';
+export { cropCatalogGetVarieties as cropCatalogGetVarieties } from './fn/crop-catalog/crop-catalog-get-varieties';
 export type { CropSeasonResultsGet$Params as CropSeasonResultsGet$Params } from './fn/crop-season-results/crop-season-results-get';
 export { cropSeasonResultsGet as cropSeasonResultsGet } from './fn/crop-season-results/crop-season-results-get';
 export type { CropSeasonsGetPaged$Params as CropSeasonsGetPaged$Params } from './fn/crop-seasons/crop-seasons-get-paged';

@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { FindingDetailDto } from '../../models/finding-detail-dto';
+import { FindingDetailResponse } from '../../models/finding-detail-response';
 import { ResolveFindingRequest } from '../../models/resolve-finding-request';
 
 export interface FindingsResolve$Params {
@@ -16,7 +16,7 @@ export interface FindingsResolve$Params {
       body: ResolveFindingRequest
 }
 
-export function findingsResolve(http: HttpClient, rootUrl: string, params: FindingsResolve$Params, context?: HttpContext): Observable<StrictHttpResponse<FindingDetailDto>> {
+export function findingsResolve(http: HttpClient, rootUrl: string, params: FindingsResolve$Params, context?: HttpContext): Observable<StrictHttpResponse<FindingDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, findingsResolve.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -29,7 +29,7 @@ export function findingsResolve(http: HttpClient, rootUrl: string, params: Findi
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<FindingDetailDto>;
+      return r as StrictHttpResponse<FindingDetailResponse>;
     })
   );
 }

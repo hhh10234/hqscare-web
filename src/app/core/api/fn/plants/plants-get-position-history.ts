@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PlantPositionHistoryDto } from '../../models/plant-position-history-dto';
+import { PlantPositionHistoryResponse } from '../../models/plant-position-history-response';
 
 export interface PlantsGetPositionHistory$Params {
   positionId: string;
 }
 
-export function plantsGetPositionHistory(http: HttpClient, rootUrl: string, params: PlantsGetPositionHistory$Params, context?: HttpContext): Observable<StrictHttpResponse<PlantPositionHistoryDto>> {
+export function plantsGetPositionHistory(http: HttpClient, rootUrl: string, params: PlantsGetPositionHistory$Params, context?: HttpContext): Observable<StrictHttpResponse<PlantPositionHistoryResponse>> {
   const rb = new RequestBuilder(rootUrl, plantsGetPositionHistory.PATH, 'get');
   if (params) {
     rb.path('positionId', params.positionId, {});
@@ -24,7 +24,7 @@ export function plantsGetPositionHistory(http: HttpClient, rootUrl: string, para
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PlantPositionHistoryDto>;
+      return r as StrictHttpResponse<PlantPositionHistoryResponse>;
     })
   );
 }

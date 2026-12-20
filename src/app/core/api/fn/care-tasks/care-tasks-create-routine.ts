@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CreateCareTaskResponseDto } from '../../models/create-care-task-response-dto';
-import { CreateRoutineCareTaskRequestDto } from '../../models/create-routine-care-task-request-dto';
+import { CreateCareTaskResponse } from '../../models/create-care-task-response';
+import { CreateRoutineCareTaskRequest } from '../../models/create-routine-care-task-request';
 
 export interface CareTasksCreateRoutine$Params {
-      body: CreateRoutineCareTaskRequestDto
+      body: CreateRoutineCareTaskRequest
 }
 
-export function careTasksCreateRoutine(http: HttpClient, rootUrl: string, params: CareTasksCreateRoutine$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateCareTaskResponseDto>> {
+export function careTasksCreateRoutine(http: HttpClient, rootUrl: string, params: CareTasksCreateRoutine$Params, context?: HttpContext): Observable<StrictHttpResponse<CreateCareTaskResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksCreateRoutine.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');
@@ -25,7 +25,7 @@ export function careTasksCreateRoutine(http: HttpClient, rootUrl: string, params
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CreateCareTaskResponseDto>;
+      return r as StrictHttpResponse<CreateCareTaskResponse>;
     })
   );
 }

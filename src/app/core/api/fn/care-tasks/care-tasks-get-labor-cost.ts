@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { TaskLaborCostDto } from '../../models/task-labor-cost-dto';
+import { TaskLaborCostResponse } from '../../models/task-labor-cost-response';
 
 export interface CareTasksGetLaborCost$Params {
   orchardId: string;
   taskId: string;
 }
 
-export function careTasksGetLaborCost(http: HttpClient, rootUrl: string, params: CareTasksGetLaborCost$Params, context?: HttpContext): Observable<StrictHttpResponse<TaskLaborCostDto>> {
+export function careTasksGetLaborCost(http: HttpClient, rootUrl: string, params: CareTasksGetLaborCost$Params, context?: HttpContext): Observable<StrictHttpResponse<TaskLaborCostResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksGetLaborCost.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -26,7 +26,7 @@ export function careTasksGetLaborCost(http: HttpClient, rootUrl: string, params:
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<TaskLaborCostDto>;
+      return r as StrictHttpResponse<TaskLaborCostResponse>;
     })
   );
 }

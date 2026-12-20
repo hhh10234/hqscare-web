@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { RegisterMemberOrchardCommand } from '../../models/register-member-orchard-command';
-import { RegisterMemberOrchardResponseDto } from '../../models/register-member-orchard-response-dto';
+import { RegisterMemberOrchardRequest } from '../../models/register-member-orchard-request';
+import { RegisterMemberOrchardResponse } from '../../models/register-member-orchard-response';
 
 export interface MemberOrchardsRegisterMemberOrchard$Params {
-      body: RegisterMemberOrchardCommand
+      body: RegisterMemberOrchardRequest
 }
 
-export function memberOrchardsRegisterMemberOrchard(http: HttpClient, rootUrl: string, params: MemberOrchardsRegisterMemberOrchard$Params, context?: HttpContext): Observable<StrictHttpResponse<RegisterMemberOrchardResponseDto>> {
+export function memberOrchardsRegisterMemberOrchard(http: HttpClient, rootUrl: string, params: MemberOrchardsRegisterMemberOrchard$Params, context?: HttpContext): Observable<StrictHttpResponse<RegisterMemberOrchardResponse>> {
   const rb = new RequestBuilder(rootUrl, memberOrchardsRegisterMemberOrchard.PATH, 'post');
   if (params) {
     rb.body(params.body, 'application/json');
@@ -25,7 +25,7 @@ export function memberOrchardsRegisterMemberOrchard(http: HttpClient, rootUrl: s
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<RegisterMemberOrchardResponseDto>;
+      return r as StrictHttpResponse<RegisterMemberOrchardResponse>;
     })
   );
 }

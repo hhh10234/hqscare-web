@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfContractFulfillmentContributionDto } from '../../models/paginated-list-of-contract-fulfillment-contribution-dto';
+import { PaginatedListOfContractFulfillmentContributionResponse } from '../../models/paginated-list-of-contract-fulfillment-contribution-response';
 
 export interface FulfillmentGetContributions$Params {
   id: string;
@@ -17,7 +17,7 @@ export interface FulfillmentGetContributions$Params {
   pageSize?: number;
 }
 
-export function fulfillmentGetContributions(http: HttpClient, rootUrl: string, params: FulfillmentGetContributions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfContractFulfillmentContributionDto>> {
+export function fulfillmentGetContributions(http: HttpClient, rootUrl: string, params: FulfillmentGetContributions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfContractFulfillmentContributionResponse>> {
   const rb = new RequestBuilder(rootUrl, fulfillmentGetContributions.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -32,7 +32,7 @@ export function fulfillmentGetContributions(http: HttpClient, rootUrl: string, p
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfContractFulfillmentContributionDto>;
+      return r as StrictHttpResponse<PaginatedListOfContractFulfillmentContributionResponse>;
     })
   );
 }

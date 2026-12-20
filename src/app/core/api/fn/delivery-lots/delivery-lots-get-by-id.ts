@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { DeliveryLotDetailDto } from '../../models/delivery-lot-detail-dto';
+import { DeliveryLotDetailResponse } from '../../models/delivery-lot-detail-response';
 
 export interface DeliveryLotsGetById$Params {
   id: string;
 }
 
-export function deliveryLotsGetById(http: HttpClient, rootUrl: string, params: DeliveryLotsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<DeliveryLotDetailDto>> {
+export function deliveryLotsGetById(http: HttpClient, rootUrl: string, params: DeliveryLotsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<DeliveryLotDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, deliveryLotsGetById.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function deliveryLotsGetById(http: HttpClient, rootUrl: string, params: D
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<DeliveryLotDetailDto>;
+      return r as StrictHttpResponse<DeliveryLotDetailResponse>;
     })
   );
 }

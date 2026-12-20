@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { SupplyRequestMutationDto } from '../../models/supply-request-mutation-dto';
+import { SupplyRequestMutationResponse } from '../../models/supply-request-mutation-response';
 import { UpdateSupplyRequestBody } from '../../models/update-supply-request-body';
 
 export interface SupplyRequestsUpdate$Params {
@@ -15,7 +15,7 @@ export interface SupplyRequestsUpdate$Params {
       body: UpdateSupplyRequestBody
 }
 
-export function supplyRequestsUpdate(http: HttpClient, rootUrl: string, params: SupplyRequestsUpdate$Params, context?: HttpContext): Observable<StrictHttpResponse<SupplyRequestMutationDto>> {
+export function supplyRequestsUpdate(http: HttpClient, rootUrl: string, params: SupplyRequestsUpdate$Params, context?: HttpContext): Observable<StrictHttpResponse<SupplyRequestMutationResponse>> {
   const rb = new RequestBuilder(rootUrl, supplyRequestsUpdate.PATH, 'put');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function supplyRequestsUpdate(http: HttpClient, rootUrl: string, params: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<SupplyRequestMutationDto>;
+      return r as StrictHttpResponse<SupplyRequestMutationResponse>;
     })
   );
 }

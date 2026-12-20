@@ -1,3 +1,5 @@
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
+import { getBackendErrorMessageKey } from '@core/http/constants/http-error.constants';
 import { describe, expect, it } from 'vitest';
 
 interface FsModule {
@@ -56,6 +58,25 @@ function extractPlaceholders(text: string): string[] {
 describe('i18n Parity (vi.json vs en.json)', () => {
   const viPath = path.resolve(process.cwd(), 'public/i18n/vi.json');
   const enPath = path.resolve(process.cwd(), 'public/i18n/en.json');
+
+  it('provides a distinct Vietnamese translation for each calendar-boundary API error', () => {
+    const viContent = parseJson(fs.readFileSync(viPath, 'utf8'));
+    const codes = [
+      API_ERROR_CODES.CareTask_VerificationDateOutOfRange,
+      API_ERROR_CODES.CareTask_NextOccurrenceDateOutOfRange,
+      API_ERROR_CODES.CropSeason_CarePlanDateOutOfRange,
+      API_ERROR_CODES.CropSeason_CarePlanOccurrenceDateOutOfRange,
+    ];
+    const translations = codes.map((code) => {
+      const key = getBackendErrorMessageKey(code);
+      expect(key, code).toBeTruthy();
+      const translation = viContent[key ?? ''];
+      expect(translation, code).toEqual(expect.any(String));
+      expect(translation, code).not.toBe(key);
+      return translation;
+    });
+    expect(new Set(translations).size).toBe(codes.length);
+  });
 
   it('should have both vi.json and en.json existing on disk', () => {
     expect(fs.existsSync(viPath)).toBe(true);
@@ -129,7 +150,7 @@ describe('i18n Parity (vi.json vs en.json)', () => {
       'Language',
       'Vietnamese',
       'English',
-      'Home',
+      'Overview',
       'Login',
       'Logout',
       '403 - Forbidden',
@@ -137,7 +158,7 @@ describe('i18n Parity (vi.json vs en.json)', () => {
       'Welcome to {{brand}}',
       '404 - Page Not Found',
       'The requested page does not exist or has been moved.',
-      'Back to Home',
+      'Back to Overview',
       '403 - Access Denied',
       'You do not have permission to access this page. Please contact administrator.',
       'Sign In',

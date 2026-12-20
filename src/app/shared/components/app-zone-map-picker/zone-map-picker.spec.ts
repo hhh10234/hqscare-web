@@ -137,6 +137,7 @@ describe('ZoneMapPicker component', () => {
     const navSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
 
     const fixture = TestBed.createComponent(ZoneMapPicker);
+    fixture.componentRef.setInput('orchardMapRoute', '/orchard-management/orchard-map');
     fixture.componentRef.setInput('options', [
       { id: ZONE_1_ID, name: 'Zone Alpha', label: 'Zone Alpha' },
       { id: ZONE_2_ID, name: 'Zone Beta' },
@@ -189,7 +190,7 @@ describe('ZoneMapPicker component', () => {
 
     expect(emitted).toEqual([ZONE_1_ID, null]);
     fixture.componentInstance.openOrchardMapWorkspace();
-    expect(navSpy).toHaveBeenCalledWith(['/orchard/map'], {
+    expect(navSpy).toHaveBeenCalledWith(['/orchard-management/orchard-map'], {
       queryParams: { mode: 'zones' },
     });
     fixture.destroy();
@@ -211,6 +212,7 @@ describe('ZoneMapPicker component', () => {
     }).compileComponents();
 
     const fixture = TestBed.createComponent(ZoneMapPicker);
+    fixture.componentRef.setInput('orchardMapRoute', '/orchard-management/orchard-map');
     fixture.componentRef.setInput('options', [
       { id: ZONE_1_ID, name: 'Zone Alpha', label: 'Zone Alpha' },
     ]);

@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { CloseSupplyRequestBody } from '../../models/close-supply-request-body';
-import { SupplyRequestMutationDto } from '../../models/supply-request-mutation-dto';
+import { SupplyRequestMutationResponse } from '../../models/supply-request-mutation-response';
 
 export interface SupplyRequestsClose$Params {
   id: string;
       body: CloseSupplyRequestBody
 }
 
-export function supplyRequestsClose(http: HttpClient, rootUrl: string, params: SupplyRequestsClose$Params, context?: HttpContext): Observable<StrictHttpResponse<SupplyRequestMutationDto>> {
+export function supplyRequestsClose(http: HttpClient, rootUrl: string, params: SupplyRequestsClose$Params, context?: HttpContext): Observable<StrictHttpResponse<SupplyRequestMutationResponse>> {
   const rb = new RequestBuilder(rootUrl, supplyRequestsClose.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function supplyRequestsClose(http: HttpClient, rootUrl: string, params: S
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<SupplyRequestMutationDto>;
+      return r as StrictHttpResponse<SupplyRequestMutationResponse>;
     })
   );
 }

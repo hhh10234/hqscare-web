@@ -1,4 +1,4 @@
-import { ROUTES_REGISTRY } from '../constants/routes.constants';
+import { ROUTE_LINKS } from '../constants/routes.constants';
 
 /**
  * Accepts UUID identifiers without permitting path/query injection or the empty UUID.
@@ -19,7 +19,7 @@ export function isRecordId(value: string): boolean {
  */
 export function outputContractUrl(id: string): string {
   if (!isRecordId(id)) throw new Error('Invalid output contract ID');
-  return ROUTES_REGISTRY.outputContractDetail.router.replace(':id', encodeURIComponent(id));
+  return ROUTE_LINKS.outputContractDetail.router.replace(':id', encodeURIComponent(id));
 }
 
 /**
@@ -29,7 +29,7 @@ export function outputContractUrl(id: string): string {
  */
 export function orchardOwnerUrl(id: string): string {
   if (!isRecordId(id)) throw new Error('Invalid orchard owner ID');
-  return ROUTES_REGISTRY.orchardOwnerDetail.router.replace(':id', encodeURIComponent(id));
+  return ROUTE_LINKS.orchardOwnerDetail.router.replace(':id', encodeURIComponent(id));
 }
 
 /**
@@ -39,5 +39,5 @@ export function orchardOwnerUrl(id: string): string {
  */
 export function orchardUrl(id: string): string {
   if (!isRecordId(id)) throw new Error('Invalid orchard ID');
-  return ROUTES_REGISTRY.orchardDetail.router.replace(':id', encodeURIComponent(id));
+  return ROUTE_LINKS.orchardDetail.router.replace(':id', encodeURIComponent(id));
 }

@@ -11,11 +11,11 @@ import {
 } from '@angular/core';
 import { FormControl, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
-import { FruitTypeDto, PaginationMetadata } from '@api/models';
+import { FruitTypeResponse as FruitTypeDto, PaginationMetadata } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
 import { isRecordId } from '@core/routing/utils/route-url.util';
 import { FruitTypesGetPaged$Params } from '@api/fn/fruit-types/fruit-types-get-paged';
-import { PaginatedListOfFruitTypeDto } from '@api/models';
+import { PaginatedListOfFruitTypeResponse as PaginatedListOfFruitTypeDto } from '@api/models';
 import { Select } from 'primeng/select';
 import { InputText } from 'primeng/inputtext';
 import { Button } from 'primeng/button';

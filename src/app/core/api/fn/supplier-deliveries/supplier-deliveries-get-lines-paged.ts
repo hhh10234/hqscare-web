@@ -7,39 +7,22 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { HandoverStatus } from '../../models/handover-status';
-import { InputCampaignMode } from '../../models/input-campaign-mode';
-import { InputCampaignStatus } from '../../models/input-campaign-status';
-import { PaginatedListOfSupplierDeliveryLineDto } from '../../models/paginated-list-of-supplier-delivery-line-dto';
+import { PaginatedListOfSupplierDeliveryLineResponse } from '../../models/paginated-list-of-supplier-delivery-line-response';
 
 export interface SupplierDeliveriesGetLinesPaged$Params {
   campaignId: string;
   id: string;
-  PageNumber?: number;
-  PageSize?: number;
-  SearchTerm?: string;
-  Status?: InputCampaignStatus;
-  Mode?: InputCampaignMode;
-  CampaignItemId?: string;
-  TargetOrchardId?: string;
-  CampaignId?: string;
-  HandoverStatus?: HandoverStatus;
+  pageNumber?: number;
+  pageSize?: number;
 }
 
-export function supplierDeliveriesGetLinesPaged(http: HttpClient, rootUrl: string, params: SupplierDeliveriesGetLinesPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfSupplierDeliveryLineDto>> {
+export function supplierDeliveriesGetLinesPaged(http: HttpClient, rootUrl: string, params: SupplierDeliveriesGetLinesPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfSupplierDeliveryLineResponse>> {
   const rb = new RequestBuilder(rootUrl, supplierDeliveriesGetLinesPaged.PATH, 'get');
   if (params) {
     rb.path('campaignId', params.campaignId, {});
     rb.path('id', params.id, {});
-    rb.query('PageNumber', params.PageNumber, {});
-    rb.query('PageSize', params.PageSize, {});
-    rb.query('SearchTerm', params.SearchTerm, {});
-    rb.query('Status', params.Status, {});
-    rb.query('Mode', params.Mode, {});
-    rb.query('CampaignItemId', params.CampaignItemId, {});
-    rb.query('TargetOrchardId', params.TargetOrchardId, {});
-    rb.query('CampaignId', params.CampaignId, {});
-    rb.query('HandoverStatus', params.HandoverStatus, {});
+    rb.query('pageNumber', params.pageNumber, {});
+    rb.query('pageSize', params.pageSize, {});
   }
 
   return http.request(
@@ -47,7 +30,7 @@ export function supplierDeliveriesGetLinesPaged(http: HttpClient, rootUrl: strin
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfSupplierDeliveryLineDto>;
+      return r as StrictHttpResponse<PaginatedListOfSupplierDeliveryLineResponse>;
     })
   );
 }

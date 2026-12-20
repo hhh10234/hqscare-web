@@ -1,0 +1,693 @@
+<div [class]="embeddedModal() ? 'app-dialog-shell' : 'flex flex-col gap-5 w-full max-w-4xl'">
+  @if (service.orchardState() !== 'ready') {
+    <p class="text-sm text-muted-color m-0">
+      {{
+        'Log a field observation by zone, row, or single plant and flag any abnormality.'
+          | translate
+      }}
+    </p>
+  }
+
+  @switch (service.orchardState()) {
+    @case ('idle') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-3"
+      >
+        <p-skeleton width="40%" height="1.5rem" />
+        <p-skeleton width="100%" height="2.5rem" />
+        <p-skeleton width="100%" height="2.5rem" />
+      </section>
+    }
+    @case ('loading') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-3"
+      >
+        <p-skeleton width="40%" height="1.5rem" />
+        <p-skeleton width="100%" height="2.5rem" />
+        <p-skeleton width="100%" height="2.5rem" />
+      </section>
+    }
+    @case ('noOrchard') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ 'No orchard assigned yet' | translate }}
+        </div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{
+            'Your account is not assigned to an orchard. Contact the cooperative representative.'
+              | translate
+          }}
+        </p>
+      </section>
+    }
+    @case ('orchardNotFound') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">{{ 'Orchard not found' | translate }}</div>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'The orchard does not exist or you do not manage it.' | translate }}
+        </p>
+      </section>
+    }
+    @case ('error') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 text-center flex flex-col items-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <div class="text-lg font-semibold text-color">
+          {{ "Couldn't load your orchard" | translate }}
+        </div>
+        <p-button
+          type="button"
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetryOrchard()"
+        />
+      </section>
+    }
+    @case ('ready') {
+      <form [formGroup]="form" (ngSubmit)="onSubmit()" class="app-dialog-form flex flex-col gap-5">
+        <div class="app-dialog-body flex flex-col gap-5">
+          @if (embeddedModal()) {
+            <p class="text-sm text-muted-color m-0">
+              {{
+                'Log a field observation by zone, row, or single plant and flag any abnormality.'
+                  | translate
+              }}
+            </p>
+          }
+
+          @if (submitErrorKey(); as errKey) {
+            <p-message severity="error" size="small">
+              <div class="flex flex-col gap-1">
+                <span>{{ errKey | translate }}</span>
+                @for (extraErr of unmappedErrors(); track $index) {
+                  <span class="text-xs">{{ extraErr | translate }}</span>
+                }
+                @if (submitTraceId(); as traceId) {
+                  <span class="text-xs opacity-80">
+                    {{ traceIdKey | translate: { traceId: traceId } }}
+                  </span>
+                }
+              </div>
+            </p-message>
+          }
+
+          <!-- Section 1: Inspection Scope & Target -->
+          <section
+            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          >
+            <h2 class="m-0 text-lg font-semibold text-color">
+              {{ 'Inspection scope & target' | translate }}
+            </h2>
+
+            <div class="flex flex-col gap-2">
+              <span id="inspection-create-scope-label" class="text-sm font-medium text-color">
+                {{ 'Scope' | translate }}
+                <span class="text-red-500" aria-hidden="true">*</span>
+              </span>
+              <p-selectbutton
+                ariaLabelledBy="inspection-create-scope-label"
+                formControlName="scope"
+                [options]="scopeOptions()"
+                optionLabel="label"
+                optionValue="value"
+                [allowEmpty]="false"
+                (onChange)="onScopeChange($event.value)"
+              />
+              @if (getFieldErrorKey('scope'); as scopeErr) {
+                <p-message severity="error" variant="simple" size="small">
+                  {{ scopeErr | translate }}
+                </p-message>
+              }
+            </div>
+
+            @if (service.zones().failed) {
+              <p-message severity="error" size="small">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span>{{ 'Unable to load orchard zones.' | translate }}</span>
+                  <p-button
+                    type="button"
+                    [label]="'Retry' | translate"
+                    severity="secondary"
+                    [text]="true"
+                    size="small"
+                    (onClick)="onRetryZones()"
+                  />
+                </div>
+              </p-message>
+            }
+
+            @switch (selectedScope()) {
+              @case ('Zone') {
+                <div class="flex flex-col gap-1">
+                  <app-form-label for="inspection-create-zone" [required]="true">
+                    {{ 'Zone' | translate }}
+                  </app-form-label>
+                  <div class="flex items-stretch gap-1.5">
+                    <div class="flex-1 min-w-0">
+                      <p-select
+                        inputId="inspection-create-zone"
+                        formControlName="targetZoneId"
+                        [options]="zoneOptions()"
+                        optionLabel="label"
+                        optionValue="id"
+                        [filter]="true"
+                        filterBy="label"
+                        [loading]="service.zones().loading"
+                        appendTo="body"
+                        [showClear]="true"
+                        [placeholder]="'Select a zone' | translate"
+                        [emptyMessage]="'No zones found.' | translate"
+                        [invalid]="!!getFieldErrorKey('targetZoneId')"
+                        [pt]="{ label: fieldErrorAria('targetZoneId', 'inspection-create-zone') }"
+                        class="w-full"
+                        (onChange)="onZoneChange($event.value)"
+                      />
+                    </div>
+                    <app-zone-map-picker
+                      [orchardMapRoute]="orchardMapUrl"
+                      [options]="zoneOptions()"
+                      [selectedZoneId]="selectedZoneId()"
+                      [allowClear]="false"
+                      [disabled]="service.zones().loading"
+                      triggerTestId="inspection-create-zone-map-btn"
+                      (zoneSelected)="onZonePickedFromMap($event)"
+                    />
+                  </div>
+                  @if (getFieldErrorKey('targetZoneId'); as zoneErr) {
+                    <p-message
+                      id="inspection-create-zone-error"
+                      severity="error"
+                      variant="simple"
+                      size="small"
+                    >
+                      {{ zoneErr | translate }}
+                    </p-message>
+                  }
+                </div>
+              }
+
+              @case ('Row') {
+                <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+                  <div class="flex flex-col gap-1">
+                    <app-form-label for="inspection-create-row-zone" [required]="true">
+                      {{ 'Zone' | translate }}
+                    </app-form-label>
+                    <div class="flex items-stretch gap-1.5">
+                      <div class="flex-1 min-w-0">
+                        <p-select
+                          #rowZoneSelect
+                          inputId="inspection-create-row-zone"
+                          formControlName="targetZoneId"
+                          [options]="zoneOptions()"
+                          optionLabel="label"
+                          optionValue="id"
+                          [filter]="true"
+                          filterBy="label"
+                          [loading]="service.zones().loading"
+                          appendTo="body"
+                          [showClear]="true"
+                          [placeholder]="'Select a zone to load rows' | translate"
+                          [invalid]="!!getFieldErrorKey('targetZoneId')"
+                          [pt]="{
+                            label: fieldErrorAria('targetZoneId', 'inspection-create-row-zone'),
+                          }"
+                          class="w-full"
+                          (onChange)="onZoneChange($event.value)"
+                        />
+                      </div>
+                      <app-zone-map-picker
+                        [orchardMapRoute]="orchardMapUrl"
+                        [options]="zoneOptions()"
+                        [selectedZoneId]="selectedZoneId()"
+                        [allowClear]="false"
+                        [disabled]="service.zones().loading"
+                        triggerTestId="inspection-create-row-zone-map-btn"
+                        (zoneSelected)="onZonePickedFromMap($event)"
+                      />
+                    </div>
+                    @if (getFieldErrorKey('targetZoneId'); as zoneErr) {
+                      <p-message
+                        id="inspection-create-row-zone-error"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                      >
+                        {{ zoneErr | translate }}
+                      </p-message>
+                    }
+                  </div>
+
+                  <div
+                    id="inspection-create-row-fields"
+                    class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+                    [attr.inert]="selectedZoneId() ? null : ''"
+                  >
+                    <div class="-mx-1 min-h-0 overflow-hidden px-1">
+                      <div class="pt-4 pb-1 md:pt-0">
+                        <div class="flex flex-col gap-1">
+                          <app-form-label for="inspection-create-row" [required]="true">
+                            {{ 'Row' | translate }}
+                          </app-form-label>
+                          <p-select
+                            #requiredRowSelect
+                            inputId="inspection-create-row"
+                            formControlName="targetRowId"
+                            [options]="mutableRowOptions()"
+                            optionLabel="label"
+                            optionValue="id"
+                            [filter]="true"
+                            filterBy="label"
+                            [loading]="rowsLoading()"
+                            appendTo="body"
+                            [showClear]="true"
+                            [placeholder]="'Select a planting row' | translate"
+                            [emptyMessage]="
+                              'No planting rows found in the selected zone.' | translate
+                            "
+                            [invalid]="!!getFieldErrorKey('targetRowId')"
+                            [pt]="{ label: fieldErrorAria('targetRowId', 'inspection-create-row') }"
+                            class="w-full"
+                            (onChange)="onRowChange($event.value)"
+                          />
+                          @if (getFieldErrorKey('targetRowId'); as rowErr) {
+                            <p-message
+                              id="inspection-create-row-error"
+                              severity="error"
+                              variant="simple"
+                              size="small"
+                            >
+                              {{ rowErr | translate }}
+                            </p-message>
+                          }
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              }
+
+              @case ('Plant') {
+                <div class="flex flex-col gap-3">
+                  <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+                    <div class="flex flex-col gap-1">
+                      <app-form-label for="inspection-create-plant-zone">
+                        {{ 'Filter by zone' | translate }}
+                      </app-form-label>
+                      <div class="flex items-stretch gap-1.5">
+                        <div class="flex-1 min-w-0">
+                          <p-select
+                            #plantZoneSelect
+                            inputId="inspection-create-plant-zone"
+                            formControlName="targetZoneId"
+                            [options]="zoneOptions()"
+                            optionLabel="label"
+                            optionValue="id"
+                            [filter]="true"
+                            filterBy="label"
+                            [showClear]="true"
+                            appendTo="body"
+                            [placeholder]="'All zones' | translate"
+                            class="w-full"
+                            (onChange)="onZoneChange($event.value)"
+                          />
+                        </div>
+                        <app-zone-map-picker
+                          [orchardMapRoute]="orchardMapUrl"
+                          [options]="zoneOptions()"
+                          [selectedZoneId]="selectedZoneId()"
+                          [allowClear]="true"
+                          [disabled]="service.zones().loading"
+                          triggerTestId="inspection-create-plant-zone-map-btn"
+                          (zoneSelected)="onZonePickedFromMap($event)"
+                        />
+                      </div>
+                    </div>
+
+                    <div
+                      id="inspection-create-plant-row-fields"
+                      class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+                      [attr.inert]="selectedZoneId() ? null : ''"
+                    >
+                      <div class="-mx-1 min-h-0 overflow-hidden px-1">
+                        <div class="pt-4 pb-1 md:pt-0">
+                          <div class="flex flex-col gap-1">
+                            <app-form-label for="inspection-create-plant-row">
+                              {{ 'Filter by row' | translate }}
+                            </app-form-label>
+                            <p-select
+                              #plantRowSelect
+                              inputId="inspection-create-plant-row"
+                              formControlName="targetRowId"
+                              [options]="mutableRowOptions()"
+                              optionLabel="label"
+                              optionValue="id"
+                              [filter]="true"
+                              filterBy="label"
+                              [showClear]="true"
+                              [loading]="rowsLoading()"
+                              appendTo="body"
+                              [placeholder]="'All rows' | translate"
+                              class="w-full"
+                              (onChange)="onRowChange($event.value)"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-end gap-2">
+                    <div class="flex flex-col gap-1 flex-1 min-w-60">
+                      <app-form-label for="inspection-create-plant-search">
+                        {{ 'Search active plants' | translate }}
+                      </app-form-label>
+                      <input
+                        pInputText
+                        id="inspection-create-plant-search"
+                        type="text"
+                        [maxLength]="limits.plantSearchMaxLength"
+                        [value]="plantSearchTerm()"
+                        [placeholder]="'Search by variety, row code, or position' | translate"
+                        class="w-full"
+                        (input)="onPlantSearchInput($event)"
+                        (keydown.enter)="$event.preventDefault(); onSearchPlants()"
+                      />
+                    </div>
+                    <p-button
+                      type="button"
+                      icon="pi pi-search"
+                      [label]="'Search' | translate"
+                      severity="secondary"
+                      [outlined]="true"
+                      [loading]="plantsLoading()"
+                      (onClick)="onSearchPlants()"
+                    />
+                  </div>
+
+                  @if (plantsErrorKey(); as plantLoadErr) {
+                    <p-message severity="error" size="small">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span>{{ plantLoadErr | translate }}</span>
+                        <p-button
+                          type="button"
+                          [label]="'Retry' | translate"
+                          severity="secondary"
+                          [text]="true"
+                          size="small"
+                          (onClick)="onSearchPlants()"
+                        />
+                      </div>
+                    </p-message>
+                  } @else if (plantsTruncated()) {
+                    <p-message severity="warn" size="small">
+                      {{
+                        'Active plant results were truncated. Filter by zone, row, or search keyword to narrow down.'
+                          | translate
+                      }}
+                    </p-message>
+                  }
+
+                  <div class="flex flex-col gap-1">
+                    <app-form-label for="inspection-create-plant" [required]="true">
+                      {{ 'Single plant' | translate }}
+                    </app-form-label>
+                    <p-select
+                      #plantSelect
+                      inputId="inspection-create-plant"
+                      formControlName="targetPlantId"
+                      [options]="mutablePlantOptions()"
+                      optionLabel="label"
+                      optionValue="id"
+                      [filter]="true"
+                      filterBy="label,varietyName,rowName,zoneName"
+                      [loading]="plantsLoading()"
+                      appendTo="body"
+                      [showClear]="true"
+                      [placeholder]="'Select an active plant' | translate"
+                      [emptyMessage]="'No matching active plants found.' | translate"
+                      [invalid]="!!getFieldErrorKey('targetPlantId')"
+                      [pt]="{ label: fieldErrorAria('targetPlantId', 'inspection-create-plant') }"
+                      class="w-full"
+                      (onChange)="onFieldEdited('targetPlantId')"
+                    />
+                    @if (getFieldErrorKey('targetPlantId'); as plantErr) {
+                      <p-message
+                        id="inspection-create-plant-error"
+                        severity="error"
+                        variant="simple"
+                        size="small"
+                      >
+                        {{ plantErr | translate }}
+                      </p-message>
+                    }
+                  </div>
+                </div>
+              }
+            }
+            @if (selectedZoneId() && selectedScope() !== 'Zone') {
+              @if (rowsErrorKey(); as rowsErr) {
+                <p-message severity="error" size="small">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <span>{{ rowsErr | translate }}</span>
+                    <p-button
+                      type="button"
+                      [label]="'Retry' | translate"
+                      severity="secondary"
+                      [text]="true"
+                      size="small"
+                      (onClick)="onRetryRows()"
+                    />
+                  </div>
+                </p-message>
+              } @else if (rowsTruncated()) {
+                <p-message severity="warn" size="small">
+                  {{
+                    'Row options exceeded the maximum page size and may be incomplete.' | translate
+                  }}
+                </p-message>
+              }
+            }
+          </section>
+
+          <!-- Section 2: Date, Outcome, Planned Care Action & Notes -->
+          <section
+            class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-4"
+          >
+            <h2 class="m-0 text-lg font-semibold text-color">
+              {{ 'Inspection details' | translate }}
+            </h2>
+
+            <div class="grid grid-cols-1 gap-x-4 md:grid-cols-2">
+              <div class="flex flex-col gap-1">
+                <app-form-label for="inspection-create-date" [required]="true">
+                  {{ 'Inspection date' | translate }}
+                </app-form-label>
+                <p-datepicker
+                  inputId="inspection-create-date"
+                  formControlName="inspectionDate"
+                  dateFormat="dd/mm/yy"
+                  [minDate]="dateBounds.min"
+                  [maxDate]="maxInspectionDate()"
+                  [showIcon]="true"
+                  [showClear]="true"
+                  appendTo="body"
+                  [placeholder]="'Select inspection date' | translate"
+                  [invalid]="!!getFieldErrorKey('inspectionDate')"
+                  class="w-full"
+                  inputStyleClass="w-full"
+                  (onSelect)="onFieldEdited('inspectionDate')"
+                  (onClear)="onFieldEdited('inspectionDate')"
+                />
+                @if (getFieldErrorKey('inspectionDate'); as dateErr) {
+                  <p-message severity="error" variant="simple" size="small">
+                    {{ dateErr | translate }}
+                  </p-message>
+                }
+              </div>
+
+              <div class="flex flex-col gap-2">
+                <span id="inspection-create-result-label" class="text-sm font-medium text-color">
+                  {{ 'Result' | translate }}
+                  <span class="text-red-500" aria-hidden="true">*</span>
+                </span>
+                <p-selectbutton
+                  ariaLabelledBy="inspection-create-result-label"
+                  formControlName="result"
+                  [options]="outcomeOptions()"
+                  optionLabel="label"
+                  optionValue="value"
+                  [allowEmpty]="false"
+                  (onChange)="onFieldEdited('result')"
+                />
+                @if (getFieldErrorKey('result'); as resErr) {
+                  <p-message severity="error" variant="simple" size="small">
+                    {{ resErr | translate }}
+                  </p-message>
+                }
+              </div>
+            </div>
+
+            <!-- Optional Planned Care Action (Orchards_GetCareSchedule select + manual UUID fallback) -->
+            <div class="flex flex-col gap-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <app-form-label for="inspection-create-care-action">
+                  {{ 'Planned care action' | translate }}
+                </app-form-label>
+                <p-button
+                  type="button"
+                  severity="secondary"
+                  [text]="true"
+                  size="small"
+                  [label]="
+                    (manualCareActionMode() ? 'Choose from care schedule' : 'Enter UUID manually')
+                      | translate
+                  "
+                  (onClick)="toggleCareActionInputMode()"
+                />
+              </div>
+
+              @if (manualCareActionMode()) {
+                <input
+                  pInputText
+                  id="inspection-create-care-action"
+                  type="text"
+                  formControlName="plannedCareActionId"
+                  [placeholder]="'Enter optional planned care action UUID' | translate"
+                  [invalid]="!!getFieldErrorKey('plannedCareActionId')"
+                  class="w-full"
+                  (input)="onFieldEdited('plannedCareActionId')"
+                />
+              } @else {
+                <p-select
+                  inputId="inspection-create-care-action"
+                  formControlName="plannedCareActionId"
+                  [options]="careActionOptions()"
+                  optionLabel="label"
+                  optionValue="id"
+                  [filter]="true"
+                  filterBy="name,label"
+                  [showClear]="true"
+                  [loading]="service.careActions().loading"
+                  appendTo="body"
+                  [placeholder]="'Optional planned care action from care schedule' | translate"
+                  [emptyMessage]="'No scheduled care action candidates available.' | translate"
+                  [invalid]="!!getFieldErrorKey('plannedCareActionId')"
+                  class="w-full"
+                  (onChange)="onFieldEdited('plannedCareActionId')"
+                />
+                @if (service.careActions().failed) {
+                  <p-message severity="info" size="small">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        {{
+                          'Care schedule suggestions are temporarily unavailable. You can still submit or enter a care action UUID manually.'
+                            | translate
+                        }}
+                      </span>
+                      <p-button
+                        type="button"
+                        [label]="'Retry' | translate"
+                        severity="secondary"
+                        [text]="true"
+                        size="small"
+                        (onClick)="onRetryCareActions()"
+                      />
+                    </div>
+                  </p-message>
+                }
+              }
+
+              @if (getFieldErrorKey('plannedCareActionId'); as careErr) {
+                <p-message severity="error" variant="simple" size="small">
+                  {{ careErr | translate }}
+                </p-message>
+              }
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <app-form-label for="inspection-create-notes">{{
+                'Notes' | translate
+              }}</app-form-label>
+              <textarea
+                pTextarea
+                id="inspection-create-notes"
+                formControlName="notes"
+                [rows]="3"
+                [maxlength]="limits.notesMaxLength"
+                [placeholder]="'Optional inspection notes' | translate"
+                [invalid]="!!getFieldErrorKey('notes')"
+                class="w-full"
+                (input)="onFieldEdited('notes')"
+              ></textarea>
+              @if (getFieldErrorKey('notes'); as notesErr) {
+                <p-message severity="error" variant="simple" size="small">
+                  {{ notesErr | translate }}
+                </p-message>
+              }
+            </div>
+          </section>
+        </div>
+
+        <!-- Footer Actions -->
+        <div class="app-dialog-footer flex flex-wrap items-center justify-end gap-3">
+          <p-button
+            type="button"
+            severity="secondary"
+            [outlined]="true"
+            [label]="'Cancel' | translate"
+            [disabled]="service.saving()"
+            (onClick)="onCancelClick()"
+          />
+          <p-button
+            type="submit"
+            icon="pi pi-plus"
+            [label]="'Save Inspection' | translate"
+            [loading]="service.saving()"
+            [disabled]="service.saving()"
+          />
+        </div>
+      </form>
+    }
+  }
+
+  <!-- Discard Unsaved Changes Dialog -->
+  <p-dialog
+    [visible]="discardVisible()"
+    [modal]="true"
+    [draggable]="false"
+    [header]="'Discard unsaved changes?' | translate"
+    (visibleChange)="onDiscardVisibleChange($event)"
+    class="w-full max-w-md"
+  >
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body">
+        <p class="m-0 text-color">
+          {{ 'Your inspection draft has unsaved changes. Leaving will discard them.' | translate }}
+        </p>
+      </div>
+      <div class="app-dialog-footer flex justify-end gap-3">
+        <p-button
+          type="button"
+          severity="secondary"
+          [outlined]="true"
+          [label]="'Stay on page' | translate"
+          (onClick)="resolveDiscard(false)"
+        />
+        <p-button
+          type="button"
+          severity="danger"
+          [label]="'Discard and leave' | translate"
+          (onClick)="resolveDiscard(true)"
+        />
+      </div>
+    </div>
+  </p-dialog>
+</div>

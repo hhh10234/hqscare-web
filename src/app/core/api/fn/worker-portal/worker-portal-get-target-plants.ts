@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfWorkerTargetPlantItemDto } from '../../models/paginated-list-of-worker-target-plant-item-dto';
+import { PaginatedListOfWorkerTargetPlantItemResponse } from '../../models/paginated-list-of-worker-target-plant-item-response';
 
 export interface WorkerPortalGetTargetPlants$Params {
   id: string;
@@ -15,7 +15,7 @@ export interface WorkerPortalGetTargetPlants$Params {
   pageSize?: number;
 }
 
-export function workerPortalGetTargetPlants(http: HttpClient, rootUrl: string, params: WorkerPortalGetTargetPlants$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfWorkerTargetPlantItemDto>> {
+export function workerPortalGetTargetPlants(http: HttpClient, rootUrl: string, params: WorkerPortalGetTargetPlants$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfWorkerTargetPlantItemResponse>> {
   const rb = new RequestBuilder(rootUrl, workerPortalGetTargetPlants.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -28,7 +28,7 @@ export function workerPortalGetTargetPlants(http: HttpClient, rootUrl: string, p
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfWorkerTargetPlantItemDto>;
+      return r as StrictHttpResponse<PaginatedListOfWorkerTargetPlantItemResponse>;
     })
   );
 }

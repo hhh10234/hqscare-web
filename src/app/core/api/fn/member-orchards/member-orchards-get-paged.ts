@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { OrchardStatus } from '../../models/orchard-status';
-import { PaginatedListOfMemberOrchardDetailDto } from '../../models/paginated-list-of-member-orchard-detail-dto';
+import { PaginatedListOfMemberOrchardDetailResponse } from '../../models/paginated-list-of-member-orchard-detail-response';
 
 export interface MemberOrchardsGetPaged$Params {
   PageNumber?: number;
@@ -17,7 +17,7 @@ export interface MemberOrchardsGetPaged$Params {
   Status?: OrchardStatus;
 }
 
-export function memberOrchardsGetPaged(http: HttpClient, rootUrl: string, params?: MemberOrchardsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfMemberOrchardDetailDto>> {
+export function memberOrchardsGetPaged(http: HttpClient, rootUrl: string, params?: MemberOrchardsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfMemberOrchardDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, memberOrchardsGetPaged.PATH, 'get');
   if (params) {
     rb.query('PageNumber', params.PageNumber, {});
@@ -31,7 +31,7 @@ export function memberOrchardsGetPaged(http: HttpClient, rootUrl: string, params
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfMemberOrchardDetailDto>;
+      return r as StrictHttpResponse<PaginatedListOfMemberOrchardDetailResponse>;
     })
   );
 }

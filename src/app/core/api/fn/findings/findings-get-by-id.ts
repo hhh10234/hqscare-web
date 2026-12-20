@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { FindingDetailDto } from '../../models/finding-detail-dto';
+import { FindingDetailResponse } from '../../models/finding-detail-response';
 
 export interface FindingsGetById$Params {
   orchardId: string;
   findingId: string;
 }
 
-export function findingsGetById(http: HttpClient, rootUrl: string, params: FindingsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<FindingDetailDto>> {
+export function findingsGetById(http: HttpClient, rootUrl: string, params: FindingsGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<FindingDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, findingsGetById.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -26,7 +26,7 @@ export function findingsGetById(http: HttpClient, rootUrl: string, params: Findi
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<FindingDetailDto>;
+      return r as StrictHttpResponse<FindingDetailResponse>;
     })
   );
 }

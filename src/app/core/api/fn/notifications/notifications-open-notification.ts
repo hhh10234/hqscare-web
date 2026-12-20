@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { OpenNotificationResultDto } from '../../models/open-notification-result-dto';
+import { OpenNotificationResultResponse } from '../../models/open-notification-result-response';
 
 export interface NotificationsOpenNotification$Params {
   id: string;
 }
 
-export function notificationsOpenNotification(http: HttpClient, rootUrl: string, params: NotificationsOpenNotification$Params, context?: HttpContext): Observable<StrictHttpResponse<OpenNotificationResultDto>> {
+export function notificationsOpenNotification(http: HttpClient, rootUrl: string, params: NotificationsOpenNotification$Params, context?: HttpContext): Observable<StrictHttpResponse<OpenNotificationResultResponse>> {
   const rb = new RequestBuilder(rootUrl, notificationsOpenNotification.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function notificationsOpenNotification(http: HttpClient, rootUrl: string,
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OpenNotificationResultDto>;
+      return r as StrictHttpResponse<OpenNotificationResultResponse>;
     })
   );
 }

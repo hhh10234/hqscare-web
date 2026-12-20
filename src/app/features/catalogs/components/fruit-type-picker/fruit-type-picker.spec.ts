@@ -4,7 +4,10 @@ import { Select } from 'primeng/select';
 import { provideTranslateService } from '@ngx-translate/core';
 import { FruitTypePicker } from './fruit-type-picker';
 import { FruitTypesGetPaged$Params } from '@api/fn/fruit-types/fruit-types-get-paged';
-import { FruitTypeDto, PaginatedListOfFruitTypeDto } from '@api/models';
+import {
+  FruitTypeResponse as FruitTypeDto,
+  PaginatedListOfFruitTypeResponse as PaginatedListOfFruitTypeDto,
+} from '@api/models';
 
 describe('Fruit type picker remote pagination', () => {
   it('loads subsequent backend pages rather than assuming the first page contains every parent', async () => {

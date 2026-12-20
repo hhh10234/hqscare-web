@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CareTaskCreatedResponseDto } from '../../models/care-task-created-response-dto';
+import { CareTaskCreatedResponse } from '../../models/care-task-created-response';
 import { CreateCorrectiveCareTaskRequest } from '../../models/create-corrective-care-task-request';
 
 export interface FindingsCreateCorrectiveTask$Params {
@@ -16,7 +16,7 @@ export interface FindingsCreateCorrectiveTask$Params {
       body: CreateCorrectiveCareTaskRequest
 }
 
-export function findingsCreateCorrectiveTask(http: HttpClient, rootUrl: string, params: FindingsCreateCorrectiveTask$Params, context?: HttpContext): Observable<StrictHttpResponse<CareTaskCreatedResponseDto>> {
+export function findingsCreateCorrectiveTask(http: HttpClient, rootUrl: string, params: FindingsCreateCorrectiveTask$Params, context?: HttpContext): Observable<StrictHttpResponse<CareTaskCreatedResponse>> {
   const rb = new RequestBuilder(rootUrl, findingsCreateCorrectiveTask.PATH, 'post');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -29,7 +29,7 @@ export function findingsCreateCorrectiveTask(http: HttpClient, rootUrl: string, 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<CareTaskCreatedResponseDto>;
+      return r as StrictHttpResponse<CareTaskCreatedResponse>;
     })
   );
 }

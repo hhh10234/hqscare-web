@@ -1,0 +1,497 @@
+<div class="flex flex-col gap-5 w-full">
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <span class="text-xs uppercase text-muted-color font-semibold">
+        {{ 'YOUR ORCHARD' | translate }}
+      </span>
+      <h1 class="text-2xl font-bold m-0 text-color">
+        @if (service.orchardName(); as orchardName) {
+          {{ 'Plants — {{name}}' | translate: { name: orchardName } }}
+        } @else {
+          {{ 'Orchard Plants' | translate }}
+        }
+      </h1>
+      <p class="text-sm text-muted-color mt-1 mb-0">
+        {{
+          'Search orchard plants and open map positions to manage registration or replacements.'
+            | translate
+        }}
+      </p>
+    </div>
+
+    @if (service.orchardState() === 'ready') {
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          pButton
+          type="button"
+          icon="pi pi-chart-pie"
+          severity="secondary"
+          [outlined]="true"
+          (click)="onOpenSpatialSummaryOnMap()"
+          data-testid="plant-workspace-spatial-summary-btn"
+        >
+          {{ 'Spatial summary' | translate }}
+        </button>
+        <button
+          pButton
+          type="button"
+          icon="pi pi-plus"
+          (click)="onOpenRegisterOnMap()"
+          data-testid="plant-workspace-register-btn"
+        >
+          {{ 'Register Plants' | translate }}
+        </button>
+      </div>
+    }
+  </header>
+
+  @switch (service.orchardState()) {
+    @case ('idle') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-3"
+      >
+        @for (row of skeletonRows; track $index) {
+          <p-skeleton width="100%" height="1.25rem" />
+        }
+      </section>
+    }
+
+    @case ('loading') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-5 flex flex-col gap-3"
+      >
+        @for (row of skeletonRows; track $index) {
+          <p-skeleton width="100%" height="1.25rem" />
+        }
+      </section>
+    }
+
+    @case ('noOrchard') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 flex flex-col items-center text-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <h2 class="text-lg font-semibold text-color m-0">
+          {{ 'No orchard assigned yet' | translate }}
+        </h2>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{
+            'Your account is not assigned to an orchard. Contact the cooperative representative.'
+              | translate
+          }}
+        </p>
+      </section>
+    }
+
+    @case ('orchardNotFound') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 flex flex-col items-center text-center gap-3"
+      >
+        <i class="pi pi-map text-4xl text-muted-color" aria-hidden="true"></i>
+        <h2 class="text-lg font-semibold text-color m-0">
+          {{ 'Orchard not found' | translate }}
+        </h2>
+        <p class="text-sm text-muted-color max-w-lg m-0">
+          {{ 'The orchard does not exist or you do not manage it.' | translate }}
+        </p>
+      </section>
+    }
+
+    @case ('error') {
+      <section
+        class="rounded-lg bg-surface-0 dark:bg-surface-900 border border-surface p-8 flex flex-col items-center text-center gap-3"
+      >
+        <i class="pi pi-cloud text-4xl text-muted-color" aria-hidden="true"></i>
+        <h2 class="text-lg font-semibold text-color m-0">
+          {{ "Couldn't load your orchard" | translate }}
+        </h2>
+        <p-button
+          type="button"
+          [label]="'Try again' | translate"
+          icon="pi pi-refresh"
+          severity="secondary"
+          (onClick)="onRetryContext()"
+        />
+      </section>
+    }
+
+    @case ('ready') {
+      <!-- Section 1: Plant Search (orchardMapSearch) -->
+      <section class="min-w-0 flex flex-col gap-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="m-0 text-lg font-semibold text-color">
+            {{ 'Search orchard plants' | translate }}
+          </h2>
+        </div>
+
+        <app-filter
+          [fields]="[]"
+          [showSort]="false"
+          [showApply]="false"
+          [showReset]="false"
+          (filterApply)="applySearch()"
+        >
+          <div appFilterFields class="col-span-full flex min-w-0 flex-col gap-4">
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              <div class="flex flex-col gap-1 justify-end">
+                <span class="inline-block">
+                  <span
+                    id="plant-search-zone-label"
+                    class="inline-flex items-center text-sm font-semibold text-surface-900 dark:text-surface-100 forced-colors:text-[CanvasText]"
+                  >
+                    {{ 'Zone' | translate }}
+                  </span>
+                </span>
+                <div class="flex items-stretch gap-1.5">
+                  <div class="flex-1 min-w-0">
+                    <p-select
+                      #zoneSelect
+                      inputId="plant-search-zone"
+                      ariaLabelledBy="plant-search-zone-label"
+                      [formControl]="searchForm.controls.zoneId"
+                      [options]="zoneOptions()"
+                      optionLabel="label"
+                      optionValue="id"
+                      [filter]="true"
+                      filterBy="label"
+                      [pt]="zoneSelectPt"
+                      [showClear]="true"
+                      [loading]="service.zones().loading"
+                      appendTo="body"
+                      [placeholder]="'All zones' | translate"
+                      [emptyMessage]="'No zones found.' | translate"
+                      (onChange)="onSearchZoneChange($event.value)"
+                      class="w-full"
+                    />
+                  </div>
+                  <app-zone-map-picker
+                    [orchardMapRoute]="orchardMapUrl"
+                    [options]="zoneOptions()"
+                    [selectedZoneId]="selectedFilterZoneId()"
+                    [allowClear]="true"
+                    [disabled]="service.zones().loading"
+                    triggerTestId="plant-search-zone-map-btn"
+                    (zoneSelected)="onZonePickedFromMap($event)"
+                  />
+                </div>
+              </div>
+
+              <div
+                id="plant-search-row-fields"
+                class="grid grid-rows-[1fr] transition-[grid-template-rows,opacity,visibility,display] transition-discrete duration-200 ease-out [&[inert]]:hidden [&[inert]]:invisible [&[inert]]:grid-rows-[0fr] [&[inert]]:opacity-0 starting:invisible starting:grid-rows-[0fr] starting:opacity-0 motion-reduce:transition-none"
+                [attr.inert]="selectedFilterZoneId() || selectedFilterRowId() ? null : ''"
+              >
+                <div class="-mx-1 min-h-0 overflow-hidden px-1">
+                  <div class="flex flex-col gap-1 justify-end">
+                    <span class="inline-block">
+                      <span
+                        id="plant-search-row-label"
+                        class="inline-flex items-center text-sm font-semibold text-surface-900 dark:text-surface-100 forced-colors:text-[CanvasText]"
+                      >
+                        {{ 'Planting row' | translate }}
+                      </span>
+                    </span>
+                    <p-select
+                      #rowSelect
+                      inputId="plant-search-row"
+                      ariaLabelledBy="plant-search-row-label"
+                      [formControl]="searchForm.controls.rowId"
+                      [options]="searchRowOptions()"
+                      optionLabel="label"
+                      optionValue="id"
+                      [filter]="true"
+                      filterBy="label"
+                      [pt]="rowSelectPt"
+                      [showClear]="true"
+                      [loading]="searchRowsLoading()"
+                      appendTo="body"
+                      [overlayOptions]="rowLookupOverlayOptions"
+                      [placeholder]="'All planting rows' | translate"
+                      [emptyMessage]="'No planting rows found.' | translate"
+                      (onShow)="onRowLookupInteraction()"
+                      (onClear)="onRowLookupInteraction()"
+                      (onBlur)="onRowLookupBlur()"
+                      (onHide)="onRowLookupHide()"
+                      class="w-full"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-1 justify-end">
+                <span class="inline-block">
+                  <span
+                    id="plant-search-fruit-type-label"
+                    class="inline-flex items-center text-sm font-semibold text-surface-900 dark:text-surface-100 forced-colors:text-[CanvasText]"
+                  >
+                    {{ 'Fruit type' | translate }}
+                  </span>
+                </span>
+                <p-select
+                  inputId="plant-search-fruit-type"
+                  ariaLabelledBy="plant-search-fruit-type-label"
+                  [formControl]="searchForm.controls.fruitTypeId"
+                  [options]="fruitTypeOptions()"
+                  optionLabel="label"
+                  optionValue="id"
+                  [filter]="true"
+                  filterBy="label"
+                  [pt]="fruitTypeSelectPt"
+                  [showClear]="true"
+                  [loading]="fruitTypesLoading()"
+                  appendTo="body"
+                  [placeholder]="'All fruit types' | translate"
+                  [emptyMessage]="'No fruit types found.' | translate"
+                  (onChange)="onSearchFruitTypeChange($event.value)"
+                  class="w-full"
+                />
+              </div>
+
+              <div class="flex flex-col gap-1 justify-end">
+                <span class="inline-block">
+                  <span
+                    id="plant-search-variety-label"
+                    class="inline-flex items-center text-sm font-semibold text-surface-900 dark:text-surface-100 forced-colors:text-[CanvasText]"
+                  >
+                    {{ 'Variety' | translate }}
+                  </span>
+                </span>
+                <p-select
+                  inputId="plant-search-variety"
+                  ariaLabelledBy="plant-search-variety-label"
+                  [formControl]="searchForm.controls.varietyId"
+                  [options]="varietyOptions()"
+                  optionLabel="label"
+                  optionValue="id"
+                  [filter]="true"
+                  filterBy="label"
+                  [pt]="varietySelectPt"
+                  [showClear]="true"
+                  [loading]="varietiesLoading()"
+                  appendTo="body"
+                  [placeholder]="'All varieties' | translate"
+                  [emptyMessage]="'No varieties found.' | translate"
+                  class="w-full"
+                />
+              </div>
+
+              <div class="flex flex-col gap-1 justify-end">
+                <app-form-label id="plant-search-statuses-label" for="plant-search-statuses">{{
+                  'Lifecycle statuses' | translate
+                }}</app-form-label>
+                <p-multiselect
+                  inputId="plant-search-statuses"
+                  name="lifecycleStatuses"
+                  ariaLabelledBy="plant-search-statuses-label"
+                  [formControl]="searchForm.controls.lifecycleStatuses"
+                  [options]="lifecycleStatusOptions()"
+                  optionLabel="label"
+                  optionValue="value"
+                  [maxSelectedLabels]="2"
+                  [pt]="statusMultiSelectPt"
+                  [showClear]="true"
+                  appendTo="body"
+                  [placeholder]="'All lifecycle statuses' | translate"
+                  (onClear)="searchForm.controls.lifecycleStatuses.setValue([])"
+                  class="w-full"
+                />
+              </div>
+
+              <div class="flex flex-col gap-1 justify-end">
+                <app-form-label for="plant-search-term">{{
+                  'Search keyword' | translate
+                }}</app-form-label>
+                <input
+                  pInputText
+                  id="plant-search-term"
+                  type="text"
+                  [formControl]="searchForm.controls.searchTerm"
+                  [maxlength]="limits.searchTermMaxLength"
+                  [placeholder]="'Search by variety or location...' | translate"
+                  class="w-full"
+                />
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-end gap-2">
+              <p-button
+                type="button"
+                [label]="'Reset' | translate"
+                severity="secondary"
+                [outlined]="true"
+                (onClick)="resetSearch()"
+              />
+              <p-button
+                type="submit"
+                icon="pi pi-search"
+                [label]="'Search' | translate"
+                [loading]="searchLoading()"
+              />
+            </div>
+          </div>
+        </app-filter>
+
+        @if (service.zones().failed) {
+          <p-message severity="warn" size="small">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span>{{ 'Unable to load orchard zones.' | translate }}</span>
+              <p-button
+                type="button"
+                [label]="'Retry' | translate"
+                severity="secondary"
+                [text]="true"
+                (onClick)="onRetryZones()"
+              />
+            </div>
+          </p-message>
+        }
+
+        @if (searchRowsFailed()) {
+          <p-message severity="warn" size="small">
+            <span>{{ 'Unable to load planting rows for the selected zone.' | translate }}</span>
+          </p-message>
+        }
+
+        @if (searchTruncated()) {
+          <p-message severity="info" size="small">
+            <span
+              [textContent]="
+                'Search results reached the maximum display limit ({{count}} plants shown). Refine zone, row, status, or keyword filters to view specific plants.'
+                  | translate: { count: searchItems().length }
+              "
+            ></span>
+          </p-message>
+        }
+
+        @if (searchError(); as err) {
+          <p-message severity="error" size="small">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-col gap-1">
+                <span>{{ err.messageKey | translate }}</span>
+                @if (err.traceId; as traceId) {
+                  <span class="text-xs opacity-80">
+                    {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
+                  </span>
+                }
+              </div>
+              <p-button
+                type="button"
+                [label]="'Try again' | translate"
+                severity="secondary"
+                [outlined]="true"
+                (onClick)="executeSearch()"
+              />
+            </div>
+          </p-message>
+        } @else if (!searchLoading() && !hasSearched()) {
+          <p role="status" class="m-0 py-6 text-center text-muted-color">
+            {{ 'Enter a keyword or select a filter to find plants.' | translate }}
+          </p>
+        } @else {
+          <app-table
+            [columns]="columns()"
+            [data]="searchTableRows()"
+            rowKey="id"
+            [loading]="searchLoading()"
+            cellPlaceholder="—"
+            [ariaLabel]="'Orchard Plants' | translate"
+            [emptyMessage]="'No plants match the active filters' | translate"
+            [loadingMode]="searchTableRows().length > 0 ? 'overlay' : 'skeleton'"
+          >
+            <p-button
+              appTableEmptyAction
+              type="button"
+              [label]="'Clear filters' | translate"
+              severity="secondary"
+              [outlined]="true"
+              (onClick)="resetSearch()"
+            />
+            <ng-template
+              appTableCell="position"
+              [appTableCellType]="searchTableRows()"
+              let-row="row"
+            >
+              <div class="flex flex-col gap-0.5">
+                <span class="font-medium text-color whitespace-nowrap"
+                  ><app-table-text size="code" value="#{{ row.positionCode }}"
+                /></span>
+                @if (formatRowZoneRow(row); as subLoc) {
+                  <span class="text-xs text-muted-color whitespace-nowrap"
+                    ><app-table-text size="name" value="{{ subLoc }}"
+                  /></span>
+                }
+              </div>
+            </ng-template>
+
+            <ng-template
+              appTableCell="variety"
+              [appTableCellType]="searchTableRows()"
+              let-row="row"
+            >
+              <div class="flex flex-col gap-0.5 min-w-[8.5rem]">
+                <span class="text-color"
+                  ><app-table-text
+                    size="name"
+                    value="{{ row.varietyName || ('Not available' | translate) }}"
+                /></span>
+              </div>
+            </ng-template>
+
+            <ng-template
+              appTableCell="plantingDate"
+              [appTableCellType]="searchTableRows()"
+              let-row="row"
+            >
+              <span class="text-color whitespace-nowrap">{{ formatDate(row.plantingDate) }}</span>
+            </ng-template>
+
+            <ng-template
+              appTableCell="lifecycleStatus"
+              [appTableCellType]="searchTableRows()"
+              let-row="row"
+            >
+              @let badge = lifecycleDisplay(row.lifecycleStatus);
+              <p-tag
+                class="whitespace-nowrap"
+                [severity]="badge.severity"
+                [value]="badge.labelKey | translate"
+              />
+            </ng-template>
+
+            <ng-template
+              appTableCell="actions"
+              [appTableCellType]="searchTableRows()"
+              let-row="row"
+            >
+              <div class="flex items-center justify-end gap-1 whitespace-nowrap">
+                <a
+                  pButton
+                  outlined
+                  icon="pi pi-eye"
+                  class="whitespace-nowrap"
+                  [routerLink]="[plantsBaseRoute, row.id]"
+                >
+                  {{ 'View details' | translate }}
+                </a>
+                @if (row.positionId) {
+                  <button
+                    pButton
+                    type="button"
+                    outlined
+                    icon="pi pi-history"
+                    class="whitespace-nowrap"
+                    (click)="onOpenPositionHistoryOnMap(row.positionId, row.zoneId, row.rowId)"
+                    [attr.data-testid]="'plant-position-history-btn-' + row.positionId"
+                  >
+                    {{ 'Position history' | translate }}
+                  </button>
+                }
+              </div>
+            </ng-template>
+          </app-table>
+        }
+      </section>
+    }
+  }
+</div>

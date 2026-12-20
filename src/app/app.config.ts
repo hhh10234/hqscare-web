@@ -28,11 +28,13 @@ import { MessageService } from 'primeng/api';
 import { providePrimeNG } from 'primeng/config';
 
 import { routes } from './app.routes';
+import { SEASON_FEATURE_PROVIDERS } from './season-feature.composition';
 
 registerLocaleData(localeVi, 'vi');
 
 export const appConfig: ApplicationConfig = {
   providers: [
+    ...SEASON_FEATURE_PROVIDERS,
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(withInterceptors([errorInterceptor, refreshInterceptor, bearerInterceptor])),
     provideRouter(routes, withRouterConfig({ canceledNavigationResolution: 'computed' })),

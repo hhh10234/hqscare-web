@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfZoneNameOptionDto } from '../../models/paginated-list-of-zone-name-option-dto';
+import { PaginatedListOfZoneNameOptionResponse } from '../../models/paginated-list-of-zone-name-option-response';
 
 export interface OrchardsGetZoneNameOptions$Params {
   orchardId: string;
@@ -16,7 +16,7 @@ export interface OrchardsGetZoneNameOptions$Params {
   pageSize?: number;
 }
 
-export function orchardsGetZoneNameOptions(http: HttpClient, rootUrl: string, params: OrchardsGetZoneNameOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfZoneNameOptionDto>> {
+export function orchardsGetZoneNameOptions(http: HttpClient, rootUrl: string, params: OrchardsGetZoneNameOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfZoneNameOptionResponse>> {
   const rb = new RequestBuilder(rootUrl, orchardsGetZoneNameOptions.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -30,7 +30,7 @@ export function orchardsGetZoneNameOptions(http: HttpClient, rootUrl: string, pa
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfZoneNameOptionDto>;
+      return r as StrictHttpResponse<PaginatedListOfZoneNameOptionResponse>;
     })
   );
 }

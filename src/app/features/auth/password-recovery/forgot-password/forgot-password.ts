@@ -30,7 +30,7 @@ import {
 } from '@core/http/utils/http-error.util';
 import { LanguageService } from '@core/i18n/language.service';
 import { isDictionaryObject, isNonEmptyDictionary } from '@core/i18n/utils/dictionary.util';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
 import { AppInputTextComponent } from '@shared/components/app-input-text/app-input-text';
@@ -91,7 +91,7 @@ export class ForgotPassword implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly siteIdentity = SITE_IDENTITY;
-  protected readonly loginRoute = ROUTES_REGISTRY.login.router;
+  protected readonly loginRoute = ROUTE_LINKS.login.router;
 
   private lastObservedEpoch = this.authService.currentEpoch;
   private readonly pageLeaseId = signal<string | null>(null);
@@ -349,7 +349,7 @@ export class ForgotPassword implements OnInit {
     }
 
     if (result.status === 'success') {
-      await this.router.navigate([ROUTES_REGISTRY.resetPassword.router]);
+      await this.router.navigate([ROUTE_LINKS.resetPassword.router]);
       return;
     }
 

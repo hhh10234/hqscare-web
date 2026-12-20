@@ -7,10 +7,10 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { ConfirmAccessResetCommand } from '../../models/confirm-access-reset-command';
+import { ConfirmAccessResetRequest } from '../../models/confirm-access-reset-request';
 
 export interface AuthConfirmAccessReset$Params {
-      body: ConfirmAccessResetCommand
+      body: ConfirmAccessResetRequest
 }
 
 export function authConfirmAccessReset(http: HttpClient, rootUrl: string, params: AuthConfirmAccessReset$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

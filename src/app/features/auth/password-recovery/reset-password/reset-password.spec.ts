@@ -13,7 +13,7 @@ import { refreshInterceptor } from '@core/http/refresh.interceptor';
 import { HandledHttpError, ValidationErrors } from '@core/http/utils/http-error.util';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { LanguageService } from '@core/i18n/language.service';
-import { ROUTES_REGISTRY } from '@core/routing/constants/routes.constants';
+import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { environment } from '@env/environment';
 import {
   MissingTranslationHandler,
@@ -183,7 +183,7 @@ describe('ResetPassword', () => {
       const newFixture = TestBed.createComponent(ResetPassword);
       newFixture.detectChanges();
 
-      expect(router.navigate).toHaveBeenCalledWith([ROUTES_REGISTRY.forgotPassword.router]);
+      expect(router.navigate).toHaveBeenCalledWith([ROUTE_LINKS.forgotPassword.router]);
       newFixture.destroy();
     });
 
@@ -799,7 +799,7 @@ describe('ResetPassword', () => {
         },
         expect.any(String),
       );
-      expect(router.navigate).toHaveBeenCalledWith([ROUTES_REGISTRY.login.router]);
+      expect(router.navigate).toHaveBeenCalledWith([ROUTE_LINKS.login.router]);
     });
 
     it('should map field validation errors to code and newPassword FormControls', async () => {
@@ -1047,7 +1047,7 @@ describe('ResetPassword', () => {
       if (link instanceof HTMLAnchorElement) {
         expect(link.tabIndex).toBe(0);
         expect(link.getAttribute('href') ?? link.getAttribute('ng-reflect-router-link')).toBe(
-          ROUTES_REGISTRY.login.router,
+          ROUTE_LINKS.login.router,
         );
       }
     });
@@ -1057,7 +1057,7 @@ describe('ResetPassword', () => {
       expect(link instanceof HTMLAnchorElement).toBe(true);
       if (link instanceof HTMLAnchorElement) {
         expect(link.getAttribute('href') ?? link.getAttribute('ng-reflect-router-link')).toBe(
-          ROUTES_REGISTRY.forgotPassword.router,
+          ROUTE_LINKS.forgotPassword.router,
         );
       }
     });
@@ -1104,7 +1104,7 @@ describe('ResetPassword', () => {
         expect(link.classList.contains('opacity-50')).toBe(false);
         expect(link.classList.contains('cursor-pointer')).toBe(true);
         expect(link.getAttribute('href') ?? link.getAttribute('ng-reflect-router-link')).toBe(
-          ROUTES_REGISTRY.forgotPassword.router,
+          ROUTE_LINKS.forgotPassword.router,
         );
       }
     });

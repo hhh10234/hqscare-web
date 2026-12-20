@@ -170,6 +170,9 @@ function normalizeSingleFieldValue(field: FilterField, val: unknown): FilterFiel
       return [];
     }
     case 'date': {
+      if (typeof val === 'string' && val.trim() && field.invalidDateMessageKey) {
+        return val;
+      }
       if (isValidCalendarDateString(val)) {
         return val;
       }

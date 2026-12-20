@@ -7,10 +7,10 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { LogoutCommand } from '../../models/logout-command';
+import { LogoutRequest } from '../../models/logout-request';
 
 export interface AuthLogout$Params {
-      body: LogoutCommand
+      body: LogoutRequest
 }
 
 export function authLogout(http: HttpClient, rootUrl: string, params: AuthLogout$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {

@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { UpdateVarietyLifecycleRequest } from '../../models/update-variety-lifecycle-request';
-import { VarietyLifecycleDetailDto } from '../../models/variety-lifecycle-detail-dto';
+import { VarietyLifecycleDetailResponse } from '../../models/variety-lifecycle-detail-response';
 
 export interface VarietyLifecyclesUpdate$Params {
   id: string;
       body: UpdateVarietyLifecycleRequest
 }
 
-export function varietyLifecyclesUpdate(http: HttpClient, rootUrl: string, params: VarietyLifecyclesUpdate$Params, context?: HttpContext): Observable<StrictHttpResponse<VarietyLifecycleDetailDto>> {
+export function varietyLifecyclesUpdate(http: HttpClient, rootUrl: string, params: VarietyLifecyclesUpdate$Params, context?: HttpContext): Observable<StrictHttpResponse<VarietyLifecycleDetailResponse>> {
   const rb = new RequestBuilder(rootUrl, varietyLifecyclesUpdate.PATH, 'put');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function varietyLifecyclesUpdate(http: HttpClient, rootUrl: string, param
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<VarietyLifecycleDetailDto>;
+      return r as StrictHttpResponse<VarietyLifecycleDetailResponse>;
     })
   );
 }

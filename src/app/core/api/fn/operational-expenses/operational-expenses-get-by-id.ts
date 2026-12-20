@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { OperationalExpenseDto } from '../../models/operational-expense-dto';
+import { OperationalExpenseResponse } from '../../models/operational-expense-response';
 
 export interface OperationalExpensesGetById$Params {
   orchardId: string;
   expenseId: string;
 }
 
-export function operationalExpensesGetById(http: HttpClient, rootUrl: string, params: OperationalExpensesGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<OperationalExpenseDto>> {
+export function operationalExpensesGetById(http: HttpClient, rootUrl: string, params: OperationalExpensesGetById$Params, context?: HttpContext): Observable<StrictHttpResponse<OperationalExpenseResponse>> {
   const rb = new RequestBuilder(rootUrl, operationalExpensesGetById.PATH, 'get');
   if (params) {
     rb.path('orchardId', params.orchardId, {});
@@ -26,7 +26,7 @@ export function operationalExpensesGetById(http: HttpClient, rootUrl: string, pa
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<OperationalExpenseDto>;
+      return r as StrictHttpResponse<OperationalExpenseResponse>;
     })
   );
 }

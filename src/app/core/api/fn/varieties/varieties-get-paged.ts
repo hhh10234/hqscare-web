@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { MasterDataStatus } from '../../models/master-data-status';
-import { PaginatedListOfVarietyDto } from '../../models/paginated-list-of-variety-dto';
+import { PaginatedListOfVarietyResponse } from '../../models/paginated-list-of-variety-response';
 
 export interface VarietiesGetPaged$Params {
   PageNumber?: number;
@@ -18,7 +18,7 @@ export interface VarietiesGetPaged$Params {
   FruitTypeId?: string;
 }
 
-export function varietiesGetPaged(http: HttpClient, rootUrl: string, params?: VarietiesGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfVarietyDto>> {
+export function varietiesGetPaged(http: HttpClient, rootUrl: string, params?: VarietiesGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfVarietyResponse>> {
   const rb = new RequestBuilder(rootUrl, varietiesGetPaged.PATH, 'get');
   if (params) {
     rb.query('PageNumber', params.PageNumber, {});
@@ -33,7 +33,7 @@ export function varietiesGetPaged(http: HttpClient, rootUrl: string, params?: Va
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfVarietyDto>;
+      return r as StrictHttpResponse<PaginatedListOfVarietyResponse>;
     })
   );
 }

@@ -7,13 +7,13 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { WorkerInvitationResponseDto } from '../../models/worker-invitation-response-dto';
+import { WorkerInvitationResponse } from '../../models/worker-invitation-response';
 
 export interface CareTasksGetWorkerInvitation$Params {
   id: string;
 }
 
-export function careTasksGetWorkerInvitation(http: HttpClient, rootUrl: string, params: CareTasksGetWorkerInvitation$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerInvitationResponseDto>> {
+export function careTasksGetWorkerInvitation(http: HttpClient, rootUrl: string, params: CareTasksGetWorkerInvitation$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerInvitationResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksGetWorkerInvitation.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -24,7 +24,7 @@ export function careTasksGetWorkerInvitation(http: HttpClient, rootUrl: string, 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerInvitationResponseDto>;
+      return r as StrictHttpResponse<WorkerInvitationResponse>;
     })
   );
 }

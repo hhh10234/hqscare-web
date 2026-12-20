@@ -8,14 +8,14 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { ChangeSupplyRequestBody } from '../../models/change-supply-request-body';
-import { SupplyRequestMutationDto } from '../../models/supply-request-mutation-dto';
+import { SupplyRequestMutationResponse } from '../../models/supply-request-mutation-response';
 
 export interface SupplyRequestsChange$Params {
   id: string;
       body: ChangeSupplyRequestBody
 }
 
-export function supplyRequestsChange(http: HttpClient, rootUrl: string, params: SupplyRequestsChange$Params, context?: HttpContext): Observable<StrictHttpResponse<SupplyRequestMutationDto>> {
+export function supplyRequestsChange(http: HttpClient, rootUrl: string, params: SupplyRequestsChange$Params, context?: HttpContext): Observable<StrictHttpResponse<SupplyRequestMutationResponse>> {
   const rb = new RequestBuilder(rootUrl, supplyRequestsChange.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function supplyRequestsChange(http: HttpClient, rootUrl: string, params: 
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<SupplyRequestMutationDto>;
+      return r as StrictHttpResponse<SupplyRequestMutationResponse>;
     })
   );
 }

@@ -1,0 +1,198 @@
+<p-dialog
+  [header]="'Complete contract' | translate"
+  [visible]="visible()"
+  (visibleChange)="close($event)"
+  [modal]="true"
+  [closable]="!saving()"
+  [closeOnEscape]="!saving()"
+  styleClass="w-full max-w-3xl mx-4"
+>
+  @if (visible()) {
+    <div class="app-dialog-shell">
+      <div class="app-dialog-body flex flex-col gap-5">
+        <p class="m-0 text-sm text-muted-color">
+          {{
+            'Completing locks the contract: no more delivery lots, inspections or changes.'
+              | translate
+          }}
+        </p>
+        @if (hasPending()) {
+          <p-message severity="warn" size="small">{{
+            'Some lots are still awaiting inspection. Inspect them before completing the contract.'
+              | translate
+          }}</p-message>
+        }
+        @if (hasShortItems()) {
+          <p-message severity="warn" size="small">{{
+            'Some items do not have enough accepted quantity yet.' | translate
+          }}</p-message>
+        }
+        @if (hasShortItems() || hasPending()) {
+          <div
+            class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emphasis px-4 py-3"
+          >
+            <p class="m-0 text-sm">
+              {{
+                'If the remaining quantity cannot be delivered, you can close the contract short instead.'
+                  | translate
+              }}
+            </p>
+            <p-button
+              icon="pi pi-flag"
+              severity="warn"
+              [outlined]="true"
+              size="small"
+              [label]="'Close contract short' | translate"
+              [disabled]="saving() || uploading()"
+              (onClick)="closeShortRequested.emit()"
+            />
+          </div>
+        }
+
+        <section class="flex flex-col gap-2" aria-labelledby="final-receipts-heading">
+          <h3 id="final-receipts-heading" class="m-0 text-sm font-semibold">
+            {{ 'Final delivery receipts' | translate }}
+          </h3>
+          <div>
+            <label
+              for="final-receipt-input"
+              class="p-button p-button-secondary p-button-outlined p-button-sm cursor-pointer"
+              [class.p-disabled]="uploading() || saving()"
+              ><i class="pi pi-upload mr-2" aria-hidden="true"></i
+              >{{ (uploading() ? 'Uploading…' : 'Attach receipts') | translate }}</label
+            >
+            <input
+              id="final-receipt-input"
+              type="file"
+              class="sr-only"
+              multiple
+              accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx"
+              [disabled]="uploading() || saving()"
+              (change)="upload($event)"
+            />
+          </div>
+          @if (uploadError(); as key) {
+            <p-message severity="error" size="small">{{ key | translate }}</p-message>
+          }
+          @if (uploads().length) {
+            <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
+              <legend class="mb-1 text-xs text-muted-color">
+                {{ 'Primary document' | translate }}
+              </legend>
+              @for (upload of uploads(); track upload.id) {
+                <div
+                  class="flex items-center justify-between gap-3 rounded-lg border border-surface px-3 py-2"
+                >
+                  <label class="flex min-w-0 items-center gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="primary-receipt"
+                      [value]="upload.id"
+                      [checked]="primaryId() === upload.id"
+                      (change)="primaryId.set(upload.id)"
+                    />
+                    <span class="truncate font-medium">{{ upload.originalFileName }}</span>
+                    <span class="text-xs text-muted-color">{{ size(upload.fileSize) }}</span>
+                  </label>
+                  <p-button
+                    icon="pi pi-times"
+                    severity="secondary"
+                    [text]="true"
+                    size="small"
+                    [ariaLabel]="'Remove {{name}}' | translate: { name: upload.originalFileName }"
+                    [disabled]="saving()"
+                    (onClick)="removeUpload(upload.id)"
+                  />
+                </div>
+              }
+            </fieldset>
+          }
+        </section>
+
+        <section class="flex flex-col gap-2" aria-labelledby="buyer-quantities-heading">
+          <h3 id="buyer-quantities-heading" class="m-0 text-sm font-semibold">
+            {{ 'Quantity delivered to buyer' | translate }}
+          </h3>
+          @for (line of lines(); track line.contractItemId) {
+            <div class="grid items-start gap-2 sm:grid-cols-[1fr_12rem]">
+              <div class="min-w-0 text-sm">
+                <label class="font-medium" [for]="'buyer-qty-' + line.contractItemId">{{
+                  line.label
+                }}</label>
+                <p class="m-0 text-xs text-muted-color">
+                  {{ 'Accepted' | translate }} {{ line.accepted | number: '1.0-4' }} /
+                  {{ line.required | number: '1.0-4' }} {{ line.unit }}
+                </p>
+              </div>
+              <div class="flex flex-col gap-1">
+                <input
+                  pInputText
+                  [id]="'buyer-qty-' + line.contractItemId"
+                  inputmode="decimal"
+                  [placeholder]="'0'"
+                  [formControl]="quantity(line.contractItemId)"
+                />
+                @if (
+                  quantity(line.contractItemId).touched && quantity(line.contractItemId).invalid
+                ) {
+                  <p-message severity="error" variant="simple" size="small">{{
+                    (quantity(line.contractItemId).hasError('exceedsAccepted')
+                      ? 'The quantity cannot exceed the accepted quantity.'
+                      : 'Enter a non-negative quantity with at most four decimal places.'
+                    ) | translate
+                  }}</p-message>
+                }
+              </div>
+            </div>
+          }
+        </section>
+
+        <div class="flex flex-col gap-2 sm:max-w-xs">
+          <label for="handover-date" class="text-sm font-semibold">{{
+            'Handover date' | translate
+          }}</label>
+          <p-datepicker
+            inputId="handover-date"
+            [formControl]="handoverDate"
+            dateFormat="dd/mm/yy"
+            [maxDate]="today"
+            [placeholder]="'Select handover date' | translate"
+            [showClear]="true"
+            [showIcon]="true"
+          />
+          @if (handoverDate.touched && handoverDate.invalid) {
+            <p-message severity="error" variant="simple" size="small">{{
+              'This field is required.' | translate
+            }}</p-message>
+          }
+        </div>
+
+        @if (error(); as failure) {
+          <p-message severity="error" size="small"
+            >{{ failure.key | translate }}
+            @if (failure.traceId) {
+              {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+            }
+          </p-message>
+        }
+      </div>
+
+      <div class="app-dialog-footer flex justify-end gap-2">
+        <p-button
+          [label]="'Cancel' | translate"
+          severity="secondary"
+          [text]="true"
+          [disabled]="saving()"
+          (onClick)="close(false)"
+        />
+        <p-button
+          [label]="'Complete contract' | translate"
+          icon="pi pi-check"
+          [loading]="saving()"
+          [disabled]="uploading()"
+          (onClick)="submit()"
+        />
+      </div>
+    </div>
+  }
+</p-dialog>

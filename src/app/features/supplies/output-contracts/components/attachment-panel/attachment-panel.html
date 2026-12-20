@@ -1,0 +1,90 @@
+<div class="flex flex-col gap-4 p-1 sm:p-2">
+  <p class="m-0 max-w-2xl text-sm text-muted-color">
+    {{ 'Commercial documents and the final delivery receipt of this contract.' | translate }}
+  </p>
+
+  @if (error(); as failure) {
+    <p-message severity="error" size="small"
+      >{{ failure.key | translate }}
+      @if (failure.traceId) {
+        {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
+      }
+    </p-message>
+    @if (loadFailed()) {
+      <p-button
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        size="small"
+        [label]="'Retry' | translate"
+        [disabled]="loading()"
+        (onClick)="load()"
+      />
+    }
+  }
+
+  @if (!error() || rows().length) {
+    <app-table
+      [data]="rows()"
+      [columns]="[
+        { kind: 'custom', key: 'file', name: ('File name' | translate) },
+        { kind: 'custom', key: 'kind', name: ('Document type' | translate) },
+        {
+          kind: 'custom',
+          key: 'size',
+          name: ('Size' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'uploaded',
+          name: ('Uploaded at' | translate),
+          bodyClass: 'whitespace-nowrap',
+        },
+        {
+          kind: 'custom',
+          key: 'download',
+          name: ('Download' | translate),
+          align: 'end',
+          bodyClass: 'whitespace-nowrap',
+        },
+      ]"
+      rowKey="id"
+      [loading]="loading()"
+      [loadingMode]="rows().length ? 'overlay' : 'skeleton'"
+      [ariaLabel]="'Attachments' | translate"
+      [emptyMessage]="'No attachments yet.' | translate"
+    >
+      <ng-template appTableCell="file" [appTableCellType]="rows()" let-row>
+        <div class="flex items-center gap-2 font-medium">
+          <app-table-text size="name" [value]="row.fileName" />
+          @if (row.isPrimary) {
+            <p-tag class="shrink-0" [value]="'Primary' | translate" severity="success" />
+          }
+        </div>
+      </ng-template>
+      <ng-template appTableCell="kind" [appTableCellType]="rows()" let-row>
+        <p-tag [value]="kindLabel(row.documentKind) | translate" severity="secondary" />
+      </ng-template>
+      <ng-template appTableCell="size" [appTableCellType]="rows()" let-row>
+        {{ size(row.fileSize) }}
+      </ng-template>
+      <ng-template appTableCell="uploaded" [appTableCellType]="rows()" let-row>
+        {{ row.uploadedAt | date: 'dd/MM/yyyy HH:mm' }}
+      </ng-template>
+      <ng-template appTableCell="download" [appTableCellType]="rows()" let-row>
+        <p-button
+          icon="pi pi-download"
+          severity="secondary"
+          variant="outlined"
+          size="small"
+          [ariaLabel]="'Download {{name}}' | translate: { name: row.fileName }"
+          [loading]="downloading() === row.id"
+          [disabled]="downloading() !== null"
+          (onClick)="download(row)"
+        />
+      </ng-template>
+    </app-table>
+  }
+</div>

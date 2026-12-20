@@ -7,14 +7,14 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { PaginatedListOfMemberOrchardDto } from '../../models/paginated-list-of-member-orchard-dto';
+import { PaginatedListOfMemberOrchardResponse } from '../../models/paginated-list-of-member-orchard-response';
 
 export interface MemberOrchardsGetAvailable$Params {
   PageNumber?: number;
   PageSize?: number;
 }
 
-export function memberOrchardsGetAvailable(http: HttpClient, rootUrl: string, params?: MemberOrchardsGetAvailable$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfMemberOrchardDto>> {
+export function memberOrchardsGetAvailable(http: HttpClient, rootUrl: string, params?: MemberOrchardsGetAvailable$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfMemberOrchardResponse>> {
   const rb = new RequestBuilder(rootUrl, memberOrchardsGetAvailable.PATH, 'get');
   if (params) {
     rb.query('PageNumber', params.PageNumber, {});
@@ -26,7 +26,7 @@ export function memberOrchardsGetAvailable(http: HttpClient, rootUrl: string, pa
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfMemberOrchardDto>;
+      return r as StrictHttpResponse<PaginatedListOfMemberOrchardResponse>;
     })
   );
 }

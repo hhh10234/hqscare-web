@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { WorkerPortalPaginatedListOfWorkerCompletionPhotoItemDto } from '../../models/worker-portal-paginated-list-of-worker-completion-photo-item-dto';
+import { WorkerPortalPaginatedListOfWorkerCompletionPhotoItemResponse } from '../../models/worker-portal-paginated-list-of-worker-completion-photo-item-response';
 
 export interface WorkerPortalGetCurrentCompletionPhotos$Params {
   id: string;
@@ -16,7 +16,7 @@ export interface WorkerPortalGetCurrentCompletionPhotos$Params {
   pageSize?: number;
 }
 
-export function workerPortalGetCurrentCompletionPhotos(http: HttpClient, rootUrl: string, params: WorkerPortalGetCurrentCompletionPhotos$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerPortalPaginatedListOfWorkerCompletionPhotoItemDto>> {
+export function workerPortalGetCurrentCompletionPhotos(http: HttpClient, rootUrl: string, params: WorkerPortalGetCurrentCompletionPhotos$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerPortalPaginatedListOfWorkerCompletionPhotoItemResponse>> {
   const rb = new RequestBuilder(rootUrl, workerPortalGetCurrentCompletionPhotos.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
@@ -30,7 +30,7 @@ export function workerPortalGetCurrentCompletionPhotos(http: HttpClient, rootUrl
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerPortalPaginatedListOfWorkerCompletionPhotoItemDto>;
+      return r as StrictHttpResponse<WorkerPortalPaginatedListOfWorkerCompletionPhotoItemResponse>;
     })
   );
 }

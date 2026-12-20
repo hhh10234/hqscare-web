@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { PhiAssessmentDto } from '@api/models';
+import { PhiAssessmentResponse as PhiAssessmentDto } from '@api/models';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { PhiAssessment } from './phi-assessment';

@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { CreateWorkerProgressUpdateRequestDto } from '../../models/create-worker-progress-update-request-dto';
-import { WorkerProgressUpdateResponseDto } from '../../models/worker-progress-update-response-dto';
+import { CreateWorkerProgressUpdateRequest } from '../../models/create-worker-progress-update-request';
+import { WorkerProgressUpdateResponse } from '../../models/worker-progress-update-response';
 
 export interface WorkerPortalCreateProgressUpdate$Params {
   id: string;
-      body: CreateWorkerProgressUpdateRequestDto
+      body: CreateWorkerProgressUpdateRequest
 }
 
-export function workerPortalCreateProgressUpdate(http: HttpClient, rootUrl: string, params: WorkerPortalCreateProgressUpdate$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerProgressUpdateResponseDto>> {
+export function workerPortalCreateProgressUpdate(http: HttpClient, rootUrl: string, params: WorkerPortalCreateProgressUpdate$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerProgressUpdateResponse>> {
   const rb = new RequestBuilder(rootUrl, workerPortalCreateProgressUpdate.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function workerPortalCreateProgressUpdate(http: HttpClient, rootUrl: stri
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerProgressUpdateResponseDto>;
+      return r as StrictHttpResponse<WorkerProgressUpdateResponse>;
     })
   );
 }

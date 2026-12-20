@@ -23,11 +23,7 @@ import {
   ValidatorFn,
 } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
-import {
-  formatLocalDate,
-  isValidCalendarDateString,
-  parseLocalDate,
-} from '@shared/utils/calendar-date.util';
+import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { Button } from 'primeng/button';
 import { DatePicker } from 'primeng/datepicker';
 import { InputNumber } from 'primeng/inputnumber';
@@ -45,6 +41,7 @@ import {
   FilterField,
   FilterFieldType,
   FilterFieldValue,
+  FilterLiteralOption,
   FilterNumberField,
   FilterOption,
   FilterResetPayload,
@@ -144,6 +141,11 @@ export class AppFilterComponent implements OnInit {
    * Treated as static configuration: changing it at runtime does not re-validate the current sort.
    */
   readonly sortFields = input<readonly FilterSortField[] | null>(null);
+  readonly showSort = input(true);
+  readonly showReset = input(true);
+  readonly showApply = input(true);
+  readonly applyLabelKey = input('Apply');
+  readonly syncInitialValues = input(false);
   readonly loading = input<boolean>(false);
   readonly disabled = input<boolean>(false);
 
@@ -155,8 +157,10 @@ export class AppFilterComponent implements OnInit {
   /**
    * Columns accepted as sort targets: the explicit sortFields input, or every filter field when it is not provided.
    */
-  private readonly sortableFields = computed<readonly FilterSortField[]>(
-    () => this.sortFields() ?? this.fields().map((f) => ({ key: f.key, labelKey: f.labelKey })),
+  private readonly sortableFields = computed<readonly FilterSortField[]>(() =>
+    this.showSort()
+      ? (this.sortFields() ?? this.fields().map((f) => ({ key: f.key, labelKey: f.labelKey })))
+      : [],
   );
 
   /**
@@ -198,6 +202,7 @@ export class AppFilterComponent implements OnInit {
    * Baseline values resolved upon initialization or pristine updates, used for resetting.
    */
   private baselineValues: FilterValues = {};
+  private previousInitialValues: Record<string, unknown> | null | undefined;
 
   /**
    * Tracks previous field types to detect and reconcile dynamic type changes on the same key.
@@ -246,16 +251,21 @@ export class AppFilterComponent implements OnInit {
       const isDisabled = this.disabled();
       const isLoading = this.loading();
       const currentFields = this.fields();
+      const showSort = this.showSort();
 
       if (!this.isInitialized()) {
         return;
       }
 
-      if (isDisabled || isLoading || currentFields.length === 0) {
+      if (!showSort || isDisabled || isLoading || currentFields.length === 0) {
         this.sortPopoverCloseReason = 'programmatic-lock';
         this.sortFieldSelect?.hide();
         this.sortDirectionSelect?.hide();
         this.sortPopover?.hide();
+        if (!showSort) {
+          this.cleanupSortPopoverListeners();
+          this.sortDirty.set(false);
+        }
       }
 
       for (const field of currentFields) {
@@ -286,11 +296,19 @@ export class AppFilterComponent implements OnInit {
     // Reconcile dynamic changes to initialValues input
     effect(() => {
       const newInitValues = this.initialValues();
+      const syncInitialValues = this.syncInitialValues();
       const currentFields = this.fields();
       if (!this.isInitialized()) {
         return;
       }
-      this.reconcileInitialValues(currentFields, newInitValues);
+      const initialValuesChanged = newInitValues !== this.previousInitialValues;
+      this.previousInitialValues = newInitValues;
+      this.reconcileInitialValues(
+        currentFields,
+        newInitValues,
+        syncInitialValues,
+        initialValuesChanged,
+      );
     });
 
     // Reconcile dynamic changes to initialSort input (only on genuine input change, untracking fields)
@@ -319,7 +337,8 @@ export class AppFilterComponent implements OnInit {
     }
 
     // Compute baseline values according to key-presence rules
-    this.baselineValues = normalizeFilterValues(currentFields, this.initialValues());
+    this.previousInitialValues = this.initialValues();
+    this.baselineValues = normalizeFilterValues(currentFields, this.previousInitialValues);
 
     // Compute baseline sort and capture initial input reference
     this.previousInitialSortInput = this.initialSort();
@@ -347,7 +366,7 @@ export class AppFilterComponent implements OnInit {
    * Synchronizes enabled / disabled states of the sort controls based on effective disabled status and sort selection.
    */
   private syncSortControlStates(): void {
-    const isGlobalDisabled = this.disabled() || this.loading();
+    const isGlobalDisabled = !this.showSort() || this.disabled() || this.loading();
     const hasFields = this.fields().length > 0;
     const hasActiveSort = this.draftSort() !== null;
 
@@ -552,21 +571,28 @@ export class AppFilterComponent implements OnInit {
    *
    * @param fields - Current fields configurations.
    * @param newInitValues - The newly passed initial values.
+   * @param syncInitialValues - Whether the parent controls the committed values.
+   * @param initialValuesChanged - Whether the committed input has changed.
    */
   private reconcileInitialValues(
     fields: readonly FilterField[],
     newInitValues: Record<string, unknown> | null | undefined,
+    syncInitialValues: boolean,
+    initialValuesChanged: boolean,
   ): void {
     const updatedBaseline = normalizeFilterValues(fields, newInitValues);
     this.baselineValues = updatedBaseline;
 
-    // Only apply values to form if user has not made dirty edits
-    if (this.form.pristine) {
+    if (syncInitialValues ? initialValuesChanged : this.form.pristine) {
       for (const field of fields) {
         const control = this.form.get(field.key);
         if (control) {
           const internalVal = this.toInternalControlValue(field, updatedBaseline[field.key]);
-          control.setValue(internalVal, { emitEvent: false });
+          if (syncInitialValues) {
+            control.reset(internalVal, { emitEvent: false });
+          } else {
+            control.setValue(internalVal, { emitEvent: false });
+          }
         }
       }
     }
@@ -601,8 +627,8 @@ export class AppFilterComponent implements OnInit {
    */
   private toInternalControlValue(field: FilterField, publicVal: unknown): FilterControlValue {
     if (field.type === 'date') {
-      if (typeof publicVal === 'string' && isValidCalendarDateString(publicVal)) {
-        return parseLocalDate(publicVal);
+      if (typeof publicVal === 'string') {
+        return parseLocalDate(publicVal) ?? (field.invalidDateMessageKey ? publicVal : null);
       }
       return null;
     }
@@ -675,6 +701,9 @@ export class AppFilterComponent implements OnInit {
    * @returns The normalized public value.
    */
   private toPublicFieldValue(field: FilterField, internalVal: unknown): FilterFieldValue {
+    if (field.type === 'date' && field.invalidDateMessageKey && typeof internalVal === 'string') {
+      return internalVal;
+    }
     return this.toPublicFieldValueByType(field.type, internalVal);
   }
 
@@ -802,8 +831,11 @@ export class AppFilterComponent implements OnInit {
         target.closest('.p-multiselect') ||
         target.closest('.p-multiselect-overlay') ||
         target.closest('.p-datepicker') ||
-        target.closest('.p-popover')
+        target.closest('.p-popover') ||
+        target.closest('.p-autocomplete') ||
+        target.closest('.p-autocomplete-overlay')
       ) {
+        event.preventDefault();
         event.stopPropagation();
         return;
       }
@@ -815,13 +847,17 @@ export class AppFilterComponent implements OnInit {
   }
 
   /**
-   * Handles native form submission (triggered via Apply button click or Enter in text/number inputs).
+   * Handles native submission from the built-in Apply action or an explicit projected submit button.
    *
    * @param event - The submission Event.
    */
   onFormSubmit(event?: Event): void {
     event?.preventDefault();
-    this.onApply();
+    const hasExplicitSubmitter =
+      event instanceof SubmitEvent && event.submitter?.getAttribute('type') === 'submit';
+    if (this.showApply() || hasExplicitSubmitter) {
+      this.onApply();
+    }
   }
 
   /**
@@ -1349,6 +1385,9 @@ export class AppFilterComponent implements OnInit {
   private createDateBoundsValidator(field: FilterDateField): ValidatorFn {
     return (control: AbstractControl): ValidationErrors | null => {
       const val = control.value;
+      if (field.invalidDateMessageKey && typeof val === 'string' && val.trim()) {
+        return { invalidDate: true };
+      }
       if (!(val instanceof Date) || isNaN(val.getTime())) {
         return null;
       }
@@ -1433,7 +1472,7 @@ export class AppFilterComponent implements OnInit {
    * @returns A string ID unique to this instance and field.
    */
   getFieldId(field: FilterField): string {
-    return `filter-${this.instanceId}-${field.key}`;
+    return field.inputId ?? `filter-${this.instanceId}-${field.key}`;
   }
 
   /**
@@ -1443,7 +1482,7 @@ export class AppFilterComponent implements OnInit {
    * @returns A string ID unique to this instance and field label.
    */
   getFieldLabelId(field: FilterField): string {
-    return `filter-${this.instanceId}-${field.key}-label`;
+    return `${this.getFieldId(field)}-label`;
   }
 
   /**
@@ -1531,18 +1570,48 @@ export class AppFilterComponent implements OnInit {
   }
 
   /**
+   * Validates the exact localized text before it can become a DateOnly request.
+   * @param field - The date field receiving the text.
+   * @param event - The picker input event.
+   */
+  updateDateInput(field: FilterDateField, event: Event): void {
+    if (!field.invalidDateMessageKey || !(event.target instanceof HTMLInputElement)) return;
+    const control = this.form.get(field.key);
+    if (!control) return;
+    const text = event.target.value.trim();
+    const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text);
+    const parsed = match ? parseLocalDate(`${match[3]}-${match[2]}-${match[1]}`) : null;
+    const nextValue = parsed ?? (text || null);
+    const currentValue = control.value;
+    if (
+      currentValue === nextValue ||
+      (currentValue instanceof Date && parsed?.getTime() === currentValue.getTime())
+    )
+      return;
+    control.markAsDirty();
+    control.setValue(nextValue, { emitModelToViewChange: typeof nextValue !== 'string' });
+  }
+
+  /**
    * PrimeNG PassThrough configuration for DatePicker to bind ARIA attributes to the native input.
    *
    * @param field - The date field configuration.
    * @returns PassThrough options object.
    */
-  getDatePickerPt(field: FilterField) {
-    const isInvalid = this.isFieldInvalid(field);
+  getDatePickerPt(field: FilterDateField | FilterDateRangeField) {
+    const externalErrorId = field.type === 'date' ? field.externalErrorId : undefined;
+    const errorIds = [this.isFieldInvalid(field) ? this.getErrorId(field) : null, externalErrorId]
+      .filter(Boolean)
+      .join(' ');
     return {
       pcInputText: {
         root: {
-          'aria-invalid': isInvalid ? 'true' : 'false',
-          'aria-describedby': isInvalid ? this.getErrorId(field) : null,
+          'aria-invalid': errorIds
+            ? 'true'
+            : field.type === 'date' && field.invalidDateMessageKey
+              ? null
+              : 'false',
+          'aria-describedby': errorIds || null,
         },
       },
     };
@@ -1609,16 +1678,16 @@ export class AppFilterComponent implements OnInit {
   }
 
   /**
-   * Translates options for Select/MultiSelect controls.
+   * Prepares Select/MultiSelect options, translating only keyed labels.
    *
    * @param options - The field's options.
-   * @returns Display options with translated labels.
+   * @returns {DisplayOption<T>[]} Options with literal or translated display labels.
    */
   getTranslatedOptions<T extends string | number>(
-    options: readonly FilterOption<T>[],
+    options: readonly (FilterOption<T> | FilterLiteralOption<T>)[],
   ): DisplayOption<T>[] {
     return options.map((opt) => ({
-      label: this.translate.instant(opt.labelKey),
+      label: 'label' in opt ? opt.label : this.translate.instant(opt.labelKey),
       value: opt.value,
       disabled: opt.disabled,
     }));
@@ -1631,7 +1700,7 @@ export class AppFilterComponent implements OnInit {
    * @returns Options array including the All option.
    */
   getSelectOptionsWithAll(field: FilterSelectField): DisplayOption<string | number | null>[] {
-    const allLabel = this.translate.instant('All');
+    const allLabel = this.translate.instant(field.allLabelKey ?? 'All');
     const translated = this.getTranslatedOptions(field.options);
     return [{ label: allLabel, value: null }, ...translated];
   }

@@ -8,7 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { MasterDataStatus } from '../../models/master-data-status';
-import { PaginatedListOfUnitDto } from '../../models/paginated-list-of-unit-dto';
+import { PaginatedListOfUnitResponse } from '../../models/paginated-list-of-unit-response';
 
 export interface UnitsGetPaged$Params {
   PageNumber?: number;
@@ -17,7 +17,7 @@ export interface UnitsGetPaged$Params {
   Status?: MasterDataStatus;
 }
 
-export function unitsGetPaged(http: HttpClient, rootUrl: string, params?: UnitsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfUnitDto>> {
+export function unitsGetPaged(http: HttpClient, rootUrl: string, params?: UnitsGetPaged$Params, context?: HttpContext): Observable<StrictHttpResponse<PaginatedListOfUnitResponse>> {
   const rb = new RequestBuilder(rootUrl, unitsGetPaged.PATH, 'get');
   if (params) {
     rb.query('PageNumber', params.PageNumber, {});
@@ -31,7 +31,7 @@ export function unitsGetPaged(http: HttpClient, rootUrl: string, params?: UnitsG
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<PaginatedListOfUnitDto>;
+      return r as StrictHttpResponse<PaginatedListOfUnitResponse>;
     })
   );
 }

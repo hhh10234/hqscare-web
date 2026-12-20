@@ -7,15 +7,15 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { ReserveWorkerRejoinAdmissionRequestDto } from '../../models/reserve-worker-rejoin-admission-request-dto';
-import { WorkerRejoinAdmissionReservationDto } from '../../models/worker-rejoin-admission-reservation-dto';
+import { ReserveWorkerRejoinAdmissionRequest } from '../../models/reserve-worker-rejoin-admission-request';
+import { WorkerRejoinAdmissionReservationResponse } from '../../models/worker-rejoin-admission-reservation-response';
 
 export interface CareTasksReserveWorkerRejoinAdmission$Params {
   id: string;
-      body: ReserveWorkerRejoinAdmissionRequestDto
+      body: ReserveWorkerRejoinAdmissionRequest
 }
 
-export function careTasksReserveWorkerRejoinAdmission(http: HttpClient, rootUrl: string, params: CareTasksReserveWorkerRejoinAdmission$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerRejoinAdmissionReservationDto>> {
+export function careTasksReserveWorkerRejoinAdmission(http: HttpClient, rootUrl: string, params: CareTasksReserveWorkerRejoinAdmission$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkerRejoinAdmissionReservationResponse>> {
   const rb = new RequestBuilder(rootUrl, careTasksReserveWorkerRejoinAdmission.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
@@ -27,7 +27,7 @@ export function careTasksReserveWorkerRejoinAdmission(http: HttpClient, rootUrl:
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<WorkerRejoinAdmissionReservationDto>;
+      return r as StrictHttpResponse<WorkerRejoinAdmissionReservationResponse>;
     })
   );
 }
