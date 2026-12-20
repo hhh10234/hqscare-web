@@ -30,11 +30,6 @@
             (onClick)="load()"
           />
         </div>
-        @if (err.traceId; as tid) {
-          <span class="text-xs">
-            {{ traceIdKey | translate: { traceId: tid } }}
-          </span>
-        }
       </div>
     </p-message>
   } @else if (expense(); as e) {

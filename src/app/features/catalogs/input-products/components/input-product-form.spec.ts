@@ -242,15 +242,17 @@ describe('InputProductForm', () => {
     await fixture.whenStable();
 
     const prodInput = getInputElement('#productName');
-    const catInput = getInputElement('#category');
-    const pkgInput = getInputElement('#purchasePackage');
     const brandInput = getInputElement('#brand');
     const mfgInput = getInputElement('#manufacturer');
     const ingInput = getTextareaElement('#activeIngredient');
 
     expect(prodInput.classList.contains('p-invalid')).toBe(true);
-    expect(catInput.classList.contains('p-invalid')).toBe(true);
-    expect(pkgInput.classList.contains('p-invalid')).toBe(true);
+    expect(
+      fixture.nativeElement
+        .querySelector('p-select[formcontrolname=category]')
+        .classList.contains('p-invalid'),
+    ).toBe(true);
+    expect(fixture.nativeElement.querySelector('#purchasePackage-error') !== null).toBe(true);
     expect(brandInput.classList.contains('p-invalid')).toBe(false);
     expect(mfgInput.classList.contains('p-invalid')).toBe(false);
     expect(ingInput.classList.contains('p-invalid')).toBe(false);
@@ -288,7 +290,11 @@ describe('InputProductForm', () => {
 
     expect(prodInput.classList.contains('p-invalid')).toBe(true);
     expect(mfgInput.classList.contains('p-invalid')).toBe(true);
-    expect(catInput.classList.contains('p-invalid')).toBe(false);
+    expect(
+      fixture.nativeElement
+        .querySelector('p-select[formcontrolname=category]')
+        .classList.contains('p-invalid'),
+    ).toBe(false);
   });
 
   it('selects and clears the VietGAP status and clears its server validation error', async () => {
@@ -592,15 +598,11 @@ describe('InputProductForm', () => {
 
     expect(component['form'].getRawValue()).toMatchObject(draft);
     const prodInput = getInputElement('#productName');
-    const catInput = getInputElement('#category');
-    const pkgInput = getInputElement('#purchasePackage');
     const brandInput = getInputElement('#brand');
     const mfgInput = getInputElement('#manufacturer');
     const ingInput = getTextareaElement('#activeIngredient');
 
     expect(prodInput.value).toBe(draft.productName);
-    expect(catInput.value).toBe(draft.category);
-    expect(pkgInput.value).toBe(draft.purchasePackage);
     expect(brandInput.value).toBe(draft.brand);
     expect(mfgInput.value).toBe(draft.manufacturer);
     expect(ingInput.value).toBe(draft.activeIngredient);
@@ -775,15 +777,11 @@ describe('InputProductForm', () => {
 
       expect(component['form'].getRawValue()).toMatchObject(updatedDraft);
       const prodInput = getInputElement('#productName');
-      const catInput = getInputElement('#category');
-      const pkgInput = getInputElement('#purchasePackage');
       const brandInput = getInputElement('#brand');
       const mfgInput = getInputElement('#manufacturer');
       const ingInput = getTextareaElement('#activeIngredient');
 
       expect(prodInput.value).toBe(updatedDraft.productName);
-      expect(catInput.value).toBe(updatedDraft.category);
-      expect(pkgInput.value).toBe(updatedDraft.purchasePackage);
       expect(brandInput.value).toBe(updatedDraft.brand);
       expect(mfgInput.value).toBe(updatedDraft.manufacturer);
       expect(ingInput.value).toBe(updatedDraft.activeIngredient);

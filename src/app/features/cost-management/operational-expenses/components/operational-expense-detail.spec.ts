@@ -286,7 +286,7 @@ describe('OperationalExpenseDetail', () => {
     expect(orchardGoneEmitted).toBe(true);
   });
 
-  it('shows the error banner with traceId and retries', async () => {
+  it('shows the error banner without exposing the trace ID and retries', async () => {
     fakeService.getById.mockResolvedValueOnce({
       ok: false,
       error: {
@@ -304,7 +304,7 @@ describe('OperationalExpenseDetail', () => {
 
     let bodyText = document.body.textContent ?? '';
     expect(bodyText).toContain('Không tải được chi tiết chi phí.');
-    expect(bodyText).toContain('Mã tra cứu: trace-test-123');
+    expect(bodyText).not.toContain('Mã tra cứu: trace-test-123');
 
     fakeService.getById.mockResolvedValueOnce({
       ok: true,

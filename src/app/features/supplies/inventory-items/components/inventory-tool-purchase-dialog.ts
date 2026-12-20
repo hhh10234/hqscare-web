@@ -139,12 +139,10 @@ export class InventoryToolPurchaseDialog {
   protected readonly amountHelpDefaultKey =
     'Total for the whole purchase, not the unit price. Received as a gift: enter 0.';
   protected readonly estimateUnitPriceKey = '≈ {{amount}} đ / {{unit}}';
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly maxDate = signal<Date>(new Date());
   protected readonly retiredLocked = signal<boolean>(false);
   protected readonly bannerSeverity = signal<'error' | 'warn'>('error');
-  protected readonly traceId = signal<string | null>(null);
   protected readonly serverErrors = signal<Partial<Record<StockMovementField, readonly string[]>>>(
     {},
   );
@@ -208,7 +206,6 @@ export class InventoryToolPurchaseDialog {
     });
     this.serverErrors.set({});
     this.formErrors.set([]);
-    this.traceId.set(null);
     this.submitted.set(false);
     this.retiredLocked.set(false);
     this.bannerSeverity.set('error');
@@ -305,7 +302,6 @@ export class InventoryToolPurchaseDialog {
       return;
     }
     this.submitted.set(true);
-    this.traceId.set(null);
     this.form.markAllAsTouched();
     if (this.form.invalid) {
       this.formErrors.set(['Please check the highlighted fields.']);
@@ -416,7 +412,6 @@ export class InventoryToolPurchaseDialog {
             ? error.formErrors
             : ["Couldn't record. Your draft is kept. Try again."],
         );
-        this.traceId.set(error.traceId ?? null);
         this.bannerSeverity.set('error');
         this.focusErrorSummary();
         break;

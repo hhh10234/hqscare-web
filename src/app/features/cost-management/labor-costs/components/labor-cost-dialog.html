@@ -21,11 +21,6 @@
       <div class="text-base font-semibold text-color">
         {{ "Couldn't load the labor cost" | translate }}
       </div>
-      @if (loadError()?.traceId; as tid) {
-        <p class="text-xs text-muted-color m-0">
-          {{ traceIdKey | translate: { traceId: tid } }}
-        </p>
-      }
       <p-button
         [label]="'Try again' | translate"
         icon="pi pi-refresh"
@@ -48,9 +43,6 @@
             <div class="flex flex-col gap-1">
               @for (err of formErrors(); track $index) {
                 <span>{{ err | translate }}</span>
-              }
-              @if (traceId(); as tid) {
-                <span class="text-xs">{{ traceIdKey | translate: { traceId: tid } }}</span>
               }
             </div>
           </p-message>

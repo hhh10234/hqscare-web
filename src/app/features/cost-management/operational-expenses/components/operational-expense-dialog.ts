@@ -102,7 +102,6 @@ export class OperationalExpenseDialog {
 
   protected readonly noteMax = EXPENSE_NOTE_MAX_LENGTH;
   protected readonly amountMax = EXPENSE_AMOUNT_MAX;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly categoryOptions = EXPENSE_CATEGORIES.map((value) => ({
     value,
@@ -118,7 +117,6 @@ export class OperationalExpenseDialog {
     Partial<Record<OperationalExpenseField, readonly string[]>>
   >({});
   protected readonly formErrors = signal<readonly string[]>([]);
-  protected readonly traceId = signal<string | null>(null);
   protected readonly submitted = signal<boolean>(false);
 
   protected readonly form = this.fb.group({
@@ -249,7 +247,6 @@ export class OperationalExpenseDialog {
     });
     this.serverErrors.set({});
     this.formErrors.set([]);
-    this.traceId.set(null);
     this.submitted.set(false);
     this.targetSubmitted.set(false);
   }
@@ -399,7 +396,6 @@ export class OperationalExpenseDialog {
     }
     this.submitted.set(true);
     this.targetSubmitted.set(this.form.controls.linkType.value !== 'None');
-    this.traceId.set(null);
     this.form.markAllAsTouched();
 
     if (Object.keys(this.clientErrors()).length > 0) {
@@ -476,7 +472,6 @@ export class OperationalExpenseDialog {
             ? error.formErrors
             : ["Couldn't save the expense. Your draft is kept. Try again."],
         );
-        this.traceId.set(error.traceId ?? null);
         this.focusErrorSummary();
         break;
       }

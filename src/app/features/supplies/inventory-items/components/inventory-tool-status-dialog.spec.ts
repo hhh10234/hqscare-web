@@ -148,7 +148,6 @@ describe('InventoryToolStatusDialog', () => {
 
     expect(component['serverErrors']()).toEqual({});
     expect(component['formErrors']()).toEqual([]);
-    expect(component['traceId']()).toBeNull();
     expect(component['retiredLocked']()).toBe(false);
     expect(component['bannerSeverity']()).toBe('error');
 
@@ -610,7 +609,7 @@ describe('InventoryToolStatusDialog', () => {
     expect(component.visible()).toBe(false);
   });
 
-  it('shows the fallback banner with trace id on network errors', async () => {
+  it('shows the fallback banner without exposing the trace ID on network errors', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleTool);
     await fixture.whenStable();
@@ -631,9 +630,9 @@ describe('InventoryToolStatusDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
-    expect(component['traceId']()).toBe('trace-xyz-987');
+    expect(document.body.textContent).not.toContain('trace-xyz-987');
     expect(component['formErrors']()).toContain("Couldn't record. Your draft is kept. Try again.");
-    expect(document.body.textContent).toContain('trace-xyz-987');
+    expect(document.body.textContent).not.toContain('trace-xyz-987');
   });
 
   it('shows a success toast, closes and emits recorded on success', async () => {

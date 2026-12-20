@@ -284,8 +284,8 @@ describe('InventoryItemForm', () => {
 
     const unitOptions = component['unitOptions']();
     expect(unitOptions).toEqual([
-      { id: 'unit-001', code: 'BAO', name: 'Bao', label: 'BAO — Bao' },
-      { id: 'unit-002', code: 'CAI', name: 'Cái', label: 'CAI — Cái' },
+      { id: 'unit-001', code: 'BAO', name: 'Bao', label: 'Bao' },
+      { id: 'unit-002', code: 'CAI', name: 'Cái', label: 'Cái' },
     ]);
   });
 
@@ -549,7 +549,7 @@ describe('InventoryItemForm', () => {
 
     expect(component['form'].controls.purchasePackageUnitId.value).toBe('unit-002');
     expect(component['packageUnitOptions']().map(({ id, label }) => ({ id, label }))).toEqual([
-      { id: 'unit-001', label: 'BAO — Bao' },
+      { id: 'unit-001', label: 'Bao' },
       { id: 'unit-002', label: 'Cái' },
     ]);
   });

@@ -567,7 +567,7 @@ describe('InventoryItemList', () => {
     await fixture.whenStable();
 
     expect(fixture.nativeElement.textContent).toContain(viCatalog["Couldn't load the inventory"]);
-    expect(fixture.nativeElement.textContent).toContain('TRC-INV-12345');
+    expect(fixture.nativeElement.textContent).not.toContain('TRC-INV-12345');
 
     // Without trace id
     mockLoadError.set({
@@ -860,7 +860,7 @@ describe('InventoryItemList', () => {
     expect(detailStub.escapeBlocked()).toBe(false);
   });
 
-  it('shows the conflict dialog with trace id and Draft kept when the form reports a conflict', async () => {
+  it('shows the conflict dialog without exposing the trace ID and Draft kept when the form reports a conflict', async () => {
     mockOrchardState.set('ready');
     mockItems.set([sampleConsumable]);
     mockTotalCount.set(1);
@@ -894,7 +894,7 @@ describe('InventoryItemList', () => {
     const text = dialog?.textContent ?? '';
     expect(text).toContain(viCatalog["Couldn't save because of a conflict"]);
     expect(text).toContain(viCatalog['Draft kept']);
-    expect(text).toContain('TRC-FORM-409');
+    expect(text).not.toContain('TRC-FORM-409');
     expect(text).toContain(viCatalog['Reload latest data']);
     expect(text).toContain(viCatalog['Keep viewing draft']);
     expect(text).toContain(

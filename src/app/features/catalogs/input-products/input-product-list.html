@@ -69,11 +69,6 @@
         <p class="text-sm text-muted-color m-0">
           {{ 'Check your connection and try again.' | translate }}
         </p>
-        @if (service.loadError()?.traceId; as traceId) {
-          <p class="text-xs text-muted-color m-0">
-            {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-          </p>
-        }
         <p-button
           [label]="'Try again' | translate"
           icon="pi pi-refresh"
@@ -250,16 +245,7 @@
           {{
             'Could not load the latest product. Your draft is still open. Try again.' | translate
           }}
-          @if (failure.traceId) {
-            {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-          }
         </p-message>
-      }
-
-      @if (conflict()?.error?.traceId; as traceId) {
-        <p class="text-xs text-muted-color m-0">
-          {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-        </p>
       }
     </div>
 

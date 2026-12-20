@@ -150,7 +150,6 @@ describe('InventoryReceiptDialog', () => {
 
     expect(component['serverErrors']()).toEqual({});
     expect(component['formErrors']()).toEqual([]);
-    expect(component['traceId']()).toBeNull();
     expect(component['retiredLocked']()).toBe(false);
     expect(component['bannerSeverity']()).toBe('error');
   });
@@ -489,7 +488,7 @@ describe('InventoryReceiptDialog', () => {
     expect(component.visible()).toBe(false);
   });
 
-  it('shows the fallback banner with trace id on network errors', async () => {
+  it('shows the fallback banner without exposing the trace ID on network errors', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleConsumable);
     await fixture.whenStable();
@@ -513,11 +512,11 @@ describe('InventoryReceiptDialog', () => {
     await fixture.whenStable();
 
     expect(component['formErrors']()).toEqual(["Couldn't record. Your draft is kept. Try again."]);
-    expect(component['traceId']()).toBe('trace-12345');
+    expect(document.body.textContent).not.toContain('trace-12345');
     expect(component['bannerSeverity']()).toBe('error');
   });
 
-  it('clears a previous trace id when saving again', async () => {
+  it('keeps the trace ID hidden across save attempts', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleConsumable);
     await fixture.whenStable();
@@ -539,7 +538,7 @@ describe('InventoryReceiptDialog', () => {
     });
     triggerSubmit();
     await fixture.whenStable();
-    expect(component['traceId']()).toBe('trace-old');
+    expect(document.body.textContent).not.toContain('trace-old');
 
     fakeService.recordMaterialReceipt.mockResolvedValueOnce({
       ok: false,
@@ -556,7 +555,6 @@ describe('InventoryReceiptDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
-    expect(component['traceId']()).toBeNull();
     expect(document.body.textContent).not.toContain('trace-old');
   });
 

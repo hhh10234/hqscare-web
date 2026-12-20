@@ -74,18 +74,16 @@
       <app-form-label for="category" [required]="true">
         {{ 'Category' | translate }}
       </app-form-label>
-      <input
-        pInputText
-        id="category"
-        type="text"
+      <p-select
+        inputId="category"
         formControlName="category"
-        class="w-full"
+        [options]="categoryOptions()"
+        appendTo="body"
+        [placeholder]="'Category' | translate"
         [invalid]="hasError('category')"
-        [attr.maxlength]="limits.category"
-        [attr.placeholder]="'e.g. Fertilizer, Pesticide' | translate"
-        [attr.aria-invalid]="hasError('category') ? 'true' : null"
-        [attr.aria-describedby]="getDescribedBy('category')"
-        (input)="clearFieldError('category')"
+        [pt]="{ label: { 'aria-describedby': getDescribedBy('category') } }"
+        (onChange)="clearFieldError('category')"
+        class="w-full"
       />
       <div class="flex items-center justify-between gap-2 mt-1">
         @if (hasError('category')) {
@@ -94,7 +92,7 @@
           </p-message>
         } @else {
           <small class="text-xs text-muted-color" id="category-help">
-            {{ 'Entered manually. The list filter matches this exact value.' | translate }}
+            {{ 'Choose a category' | translate }}
           </small>
         }
         <span class="text-xs text-muted-color whitespace-nowrap">
@@ -108,19 +106,41 @@
       <app-form-label for="purchasePackage" [required]="true">
         {{ 'Purchase package' | translate }}
       </app-form-label>
-      <input
-        pInputText
-        id="purchasePackage"
-        type="text"
-        formControlName="purchasePackage"
-        class="w-full"
+      <p-select
+        inputId="purchasePackage"
+        [formControl]="packageType"
+        [options]="packageTypeOptions()"
+        appendTo="body"
+        [placeholder]="'Purchase package' | translate"
         [invalid]="hasError('purchasePackage')"
-        [attr.maxlength]="limits.purchasePackage"
-        [attr.placeholder]="'e.g. 50 kg bag' | translate"
-        [attr.aria-invalid]="hasError('purchasePackage') ? 'true' : null"
-        [attr.aria-describedby]="getDescribedBy('purchasePackage')"
-        (input)="clearFieldError('purchasePackage')"
+        [pt]="{ label: { 'aria-describedby': getDescribedBy('purchasePackage') } }"
+        class="w-full"
       />
+      @if (packageTypes.includes(packageHasStandardType())) {
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <app-form-label for="packageSize">{{ 'Package size' | translate }}</app-form-label>
+            <p-inputnumber
+              inputId="packageSize"
+              [formControl]="packageSize"
+              [min]="0"
+              [maxFractionDigits]="4"
+              [fluid]="true"
+            />
+          </div>
+          <div>
+            <app-form-label for="packageUnit">{{ 'Unit' | translate }}</app-form-label>
+            <p-select
+              inputId="packageUnit"
+              [formControl]="packageUnit"
+              [options]="packageUnits"
+              [showClear]="true"
+              appendTo="body"
+              class="w-full"
+            />
+          </div>
+        </div>
+      }
       <div class="flex items-center justify-between gap-2 mt-1">
         @if (hasError('purchasePackage')) {
           <p-message severity="error" size="small" variant="simple" id="purchasePackage-error">

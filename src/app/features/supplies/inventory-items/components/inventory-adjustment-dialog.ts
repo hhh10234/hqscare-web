@@ -147,11 +147,9 @@ export class InventoryAdjustmentDialog {
   protected readonly headerTitleKey = 'Stock count: {{name}}';
   protected readonly negativeAvailableKey =
     'Available will be {{value}} {{unit}} because some stock is reserved for tasks. You can still save.';
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly retiredLocked = signal<boolean>(false);
   protected readonly bannerSeverity = signal<'error' | 'warn'>('error');
-  protected readonly traceId = signal<string | null>(null);
   protected readonly serverErrors = signal<Partial<Record<StockMovementField, readonly string[]>>>(
     {},
   );
@@ -266,7 +264,6 @@ export class InventoryAdjustmentDialog {
     });
     this.serverErrors.set({});
     this.formErrors.set([]);
-    this.traceId.set(null);
     this.submitted.set(false);
     this.retiredLocked.set(false);
     this.bannerSeverity.set('error');
@@ -363,7 +360,6 @@ export class InventoryAdjustmentDialog {
       return;
     }
     this.submitted.set(true);
-    this.traceId.set(null);
     this.form.markAllAsTouched();
     if (this.form.invalid) {
       this.formErrors.set(['Please check the highlighted fields.']);
@@ -460,7 +456,6 @@ export class InventoryAdjustmentDialog {
             ? error.formErrors
             : ["Couldn't record. Your draft is kept. Try again."],
         );
-        this.traceId.set(error.traceId ?? null);
         this.bannerSeverity.set('error');
         this.focusErrorSummary();
         break;

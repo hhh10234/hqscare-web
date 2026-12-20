@@ -92,7 +92,6 @@ export class InventoryMovementHistoryDialog {
   protected readonly poolChangeKey = '{{from}} → {{to}}';
   protected readonly packagesKey = 'Packages: {{count}}';
   protected readonly amountPattern = '{{amount}} đ';
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly filterInitialValues = signal<FilterValues>({ fromDate: null, toDate: null });
   protected readonly filterFields = computed<readonly FilterField[]>(() => {

@@ -127,11 +127,6 @@
         <p class="text-sm text-muted-color m-0">
           {{ 'Check your connection and try again.' | translate }}
         </p>
-        @if (service.loadError()?.traceId; as traceId) {
-          <p class="text-xs text-muted-color m-0">
-            {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-          </p>
-        }
         <p-button
           [label]="'Try again' | translate"
           icon="pi pi-refresh"
@@ -322,6 +317,11 @@
               } @else {
                 <span class="text-muted-color">—</span>
               }
+              <a
+                class="block text-primary underline hover:no-underline"
+                [routerLink]="[careTaskRoute, row.targetId]"
+                >{{ 'View task' | translate }}</a
+              >
             </ng-template>
             <ng-template appTableCell="taskType" [appTableCellType]="reportRows" let-row="row">
               @if (row.taskType) {

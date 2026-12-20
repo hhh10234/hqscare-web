@@ -1684,6 +1684,8 @@
   "No records returned. The save result is still unknown.": "Máy chủ không trả về bản ghi nào. Vẫn chưa xác định được kết quả lưu.",
   "Read server records without discarding the local draft?": "Đọc bản ghi từ máy chủ và giữ nguyên bản nháp cục bộ?",
   "Failed to load row detail": "Không tải được chi tiết luống",
+  "Package size": "Kích cỡ bao gói",
+  "Choose a category": "Chọn nhóm vật tư",
   "This name is already in use.": "Tên này đã được sử dụng.",
   "Row is absent on server (possibly deleted)": "Luống không tồn tại trên máy chủ (có thể đã bị xóa)",
   "Observation query was truncated or unresolved": "Kết quả truy vấn bị cắt ngắn hoặc chưa được giải quyết",

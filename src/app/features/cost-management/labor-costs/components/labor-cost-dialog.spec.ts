@@ -575,7 +575,7 @@ describe('LaborCostDialog', () => {
     expect(taskGoneSpy).toHaveBeenCalledTimes(2);
   });
 
-  it('shows the load error with trace id and retries', async () => {
+  it('shows the load error without exposing the trace ID and retries', async () => {
     const loadErr: ParsedLaborCostError = {
       kind: 'network',
       status: 0,
@@ -590,7 +590,7 @@ describe('LaborCostDialog', () => {
     expect(component['loadError']()).toEqual(loadErr);
     const text = document.body.textContent ?? '';
     expect(text).toContain('Không tải được chi phí nhân công');
-    expect(text).toContain('trace-xyz');
+    expect(text).not.toContain('trace-xyz');
 
     fakeService.getLaborCost.mockResolvedValueOnce({ ok: true, value: makeLaborCost() });
     const retryBtn = document.body.querySelector<HTMLButtonElement>(

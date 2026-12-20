@@ -54,7 +54,6 @@ export class OperationalExpenseDetail {
 
   protected readonly categoryLabels = EXPENSE_CATEGORY_LABELS;
   protected readonly amountPattern = '{{amount}} đ';
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   /**
    * Handles dialog display by initiating expense data loading.

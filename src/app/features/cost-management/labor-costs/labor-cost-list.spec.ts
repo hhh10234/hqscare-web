@@ -234,7 +234,7 @@ describe('LaborCostList', () => {
     expect(fakeService.retryContext).toHaveBeenCalled();
   });
 
-  it('shows the list error with trace id and retries', async () => {
+  it('shows the list error without exposing the trace ID and retries', async () => {
     mockOrchardState.set('ready');
     const mockError: ParsedLaborCostError = {
       kind: 'network',
@@ -249,7 +249,7 @@ describe('LaborCostList', () => {
 
     const text = fixture.nativeElement.textContent;
     expect(text).toContain(viCatalog["Couldn't load the task list"]);
-    expect(text).toContain('tr-test-999');
+    expect(text).not.toContain('tr-test-999');
 
     const buttons = fixture.debugElement.queryAll(By.directive(Button));
     const retryBtn = buttons.find((btn) =>

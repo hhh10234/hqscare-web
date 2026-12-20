@@ -239,6 +239,7 @@
         inputId="stockUnitId"
         ariaLabelledBy="stockUnitId-label"
         formControlName="stockUnitId"
+        appendTo="body"
         [options]="unitOptions()"
         optionLabel="label"
         optionValue="id"
@@ -248,6 +249,7 @@
         [showClear]="true"
         [invalid]="hasError('stockUnitId')"
         [pt]="{
+          listContainer: { class: 'overscroll-contain' },
           label: {
             'aria-invalid': hasError('stockUnitId') ? 'true' : null,
             'aria-describedby': getDescribedBy('stockUnitId'),

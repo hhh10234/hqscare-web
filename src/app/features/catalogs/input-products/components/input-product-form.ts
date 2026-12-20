@@ -3,6 +3,7 @@ import {
   AfterRenderRef,
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   inject,
@@ -13,7 +14,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   FormControl,
   NonNullableFormBuilder,
@@ -26,9 +27,11 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { Button } from 'primeng/button';
 import { Drawer } from 'primeng/drawer';
+import { InputNumber } from 'primeng/inputnumber';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
+import { merge } from 'rxjs';
 import { Textarea } from 'primeng/textarea';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
 import {
@@ -51,6 +54,7 @@ import { toInputProductFormValue } from '../utils/input-product-form.util';
     Drawer,
     Button,
     InputText,
+    InputNumber,
     Textarea,
     Message,
     Select,
@@ -80,6 +84,46 @@ export class InputProductForm {
   private openGeneration = 0;
 
   protected readonly limits = INPUT_PRODUCT_LIMITS;
+  protected readonly categoryOptions = computed(() => {
+    const categories = [
+      'Phân bón',
+      'Thuốc BVTV',
+      'Cải tạo đất',
+      'Chế phẩm sinh học',
+      'Giá thể',
+      'Khác',
+    ];
+    const current = this.mode() === 'edit' ? this.product()?.category : null;
+    return current && !categories.includes(current) ? [...categories, current] : categories;
+  });
+
+  protected readonly packageTypes = [
+    'Bao',
+    'Gói',
+    'Hộp',
+    'Chai',
+    'Bình',
+    'Can',
+    'Túi',
+    'Thùng',
+    'Lọ',
+    'Cuộn',
+    'Cái',
+    'Bộ',
+  ];
+  protected readonly packageUnits = ['kg', 'g', 'lít', 'ml', 'cái'];
+  protected readonly packageType = this.fb.control('');
+  protected readonly packageSize = new FormControl<number | null>(null);
+  protected readonly packageUnit = this.fb.control('');
+  protected readonly packageTypeOptions = computed(() => {
+    const previous = this.mode() === 'edit' ? this.product()?.purchasePackage : null;
+    return previous && !this.packageTypes.includes(previous)
+      ? [previous, ...this.packageTypes]
+      : this.packageTypes;
+  });
+  protected readonly packageHasStandardType = toSignal(this.packageType.valueChanges, {
+    initialValue: '',
+  });
 
   protected readonly permittedStatuses = VIETGAP_PRODUCT_STATUSES;
   protected readonly form = this.fb.group({
@@ -134,6 +178,14 @@ export class InputProductForm {
   protected readonly submitted = signal<boolean>(false);
 
   constructor() {
+    this.packageType.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.packageSize.reset(null, { emitEvent: false });
+      this.packageUnit.reset('', { emitEvent: false });
+      this.updatePurchasePackage();
+    });
+    merge(this.packageSize.valueChanges, this.packageUnit.valueChanges)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.updatePurchasePackage());
     this.destroyRef.onDestroy(() => {
       this.pendingFocusRenderRef?.destroy();
       this.pendingFocusRenderRef = null;
@@ -156,10 +208,12 @@ export class InputProductForm {
     this.formErrors.set([]);
     this.submitted.set(false);
     this.form.reset();
+    this.packageType.reset();
     if (this.mode() === 'edit') {
       const prod = this.product();
       if (prod) {
         this.form.reset(toInputProductFormValue(prod));
+        this.packageType.setValue(prod.purchasePackage);
         return;
       }
     }
@@ -171,6 +225,21 @@ export class InputProductForm {
       manufacturer: '',
       activeIngredient: '',
     });
+  }
+
+  /** Updates the request value from the packaging selections. */
+  private updatePurchasePackage(): void {
+    const type = this.packageType.value;
+    const size = this.packageSize.value;
+    const unit = this.packageUnit.value;
+    const value =
+      size === null && !unit
+        ? type
+        : size !== null && size > 0 && unit
+          ? `${type} ${size} ${unit}`
+          : '';
+    this.form.controls.purchasePackage.setValue(value);
+    this.clearFieldError('purchasePackage');
   }
 
   /**

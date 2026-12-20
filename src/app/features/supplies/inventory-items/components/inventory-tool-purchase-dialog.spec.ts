@@ -150,7 +150,6 @@ describe('InventoryToolPurchaseDialog', () => {
 
     expect(component['serverErrors']()).toEqual({});
     expect(component['formErrors']()).toEqual([]);
-    expect(component['traceId']()).toBeNull();
     expect(component['retiredLocked']()).toBe(false);
     expect(component['bannerSeverity']()).toBe('error');
   });
@@ -500,7 +499,7 @@ describe('InventoryToolPurchaseDialog', () => {
     expect(component.visible()).toBe(false);
   });
 
-  it('shows the fallback banner with trace id on network errors', async () => {
+  it('shows the fallback banner without exposing the trace ID on network errors', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleTool);
     await fixture.whenStable();
@@ -524,11 +523,11 @@ describe('InventoryToolPurchaseDialog', () => {
     await fixture.whenStable();
 
     expect(component['formErrors']()).toEqual(["Couldn't record. Your draft is kept. Try again."]);
-    expect(component['traceId']()).toBe('trace-67890');
+    expect(document.body.textContent).not.toContain('trace-67890');
     expect(component['bannerSeverity']()).toBe('error');
   });
 
-  it('clears a previous trace id when saving again', async () => {
+  it('keeps the trace ID hidden across save attempts', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleTool);
     await fixture.whenStable();
@@ -550,7 +549,7 @@ describe('InventoryToolPurchaseDialog', () => {
     });
     triggerSubmit();
     await fixture.whenStable();
-    expect(component['traceId']()).toBe('trace-old');
+    expect(document.body.textContent).not.toContain('trace-old');
 
     fakeService.recordToolPurchase.mockResolvedValueOnce({
       ok: false,
@@ -565,7 +564,6 @@ describe('InventoryToolPurchaseDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
-    expect(component['traceId']()).toBeNull();
     expect(document.body.textContent).not.toContain('trace-old');
   });
 

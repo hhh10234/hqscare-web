@@ -526,7 +526,7 @@ describe('InputProductList', () => {
     expect(root.querySelector('app-table tbody button')).toBeNull();
   });
 
-  it('shows the load error with trace id and retries on click', async () => {
+  it('shows the load error without exposing the trace ID and retries on click', async () => {
     mockLoadError.set({
       kind: 'network',
       status: 500,
@@ -539,7 +539,7 @@ describe('InputProductList', () => {
 
     const text = fixture.nativeElement.textContent;
     expect(text).toContain(viCatalog["Couldn't load the catalog"]);
-    expect(text).toContain('TRC-TEST-TRACE-999');
+    expect(text).not.toContain('TRC-TEST-TRACE-999');
     expect(fixture.debugElement.query(By.directive(AppTableComponent))).toBeNull();
 
     const retryButton = fixture.debugElement
@@ -734,7 +734,7 @@ describe('InputProductList', () => {
     expect(formStub.product()).toEqual(sampleProduct2);
   });
 
-  it('shows the conflict dialog with trace id and Draft kept when the form reports a conflict', async () => {
+  it('shows the conflict dialog without exposing the trace ID and Draft kept when the form reports a conflict', async () => {
     mockItems.set([sampleProduct1]);
     mockTotalCount.set(1);
     mockCanManage.set(true);
@@ -767,7 +767,7 @@ describe('InputProductList', () => {
     const text = dialog?.textContent ?? '';
     expect(text).toContain(viCatalog["Couldn't save because of a conflict"]);
     expect(text).toContain(viCatalog['Draft kept']);
-    expect(text).toContain('TRC-FORM-409');
+    expect(text).not.toContain('TRC-FORM-409');
     expect(text).toContain(viCatalog['Reload latest data']);
     expect(text).toContain(viCatalog['Keep viewing draft']);
   });
@@ -840,7 +840,7 @@ describe('InputProductList', () => {
     await fixture.whenStable();
     expect(formStub.visible()).toBe(true);
     expect(detailStub.visible()).toBe(false);
-    expect(document.querySelector('.p-dialog')?.textContent).toContain('fixture-reload-trace');
+    expect(document.querySelector('.p-dialog')?.textContent).not.toContain('fixture-reload-trace');
 
     reloadBtn?.click();
     await fixture.whenStable();
