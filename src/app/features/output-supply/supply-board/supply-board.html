@@ -114,6 +114,16 @@
                     </dd>
                   </div>
                 }
+                @if (item.downgradedMemberPrice) {
+                  <div class="flex gap-1">
+                    <dt class="text-muted-color">
+                      {{ 'Substandard purchase price' | translate }}:
+                    </dt>
+                    <dd class="m-0">
+                      {{ item.downgradedMemberPrice | number: '1.0-2' }} VND/{{ item.unitCode }}
+                    </dd>
+                  </div>
+                }
                 <div class="flex gap-1">
                   <dt class="text-muted-color">{{ 'Respond by' | translate }}:</dt>
                   <dd class="m-0">{{ item.responseDeadline | date: 'dd/MM/yyyy' }}</dd>

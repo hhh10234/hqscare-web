@@ -87,6 +87,8 @@ export class MyDeliveryLots {
   /** Lot being edited; null while creating a new lot. */
   protected readonly editing = signal<DeliveryLotDetailDto | null>(null);
   protected readonly cancelling = signal<DeliveryLotDetailDto | null>(null);
+  /** Lot whose weighing the owner disputes. */
+  protected readonly disputing = signal<DeliveryLotDetailDto | null>(null);
   /** Set when the backend asks to confirm a delivery above the orchard allocation (MSG-88). */
   protected readonly confirmAbove = signal(false);
   protected readonly saving = signal(false);
@@ -129,6 +131,10 @@ export class MyDeliveryLots {
     ),
   });
 
+  protected readonly disputeReason = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.required, Validators.maxLength(500), Validators.pattern(/\S/)],
+  });
   protected readonly cancelReason = new FormControl('', {
     nonNullable: true,
     validators: REASON_VALIDATORS,
@@ -427,6 +433,71 @@ export class MyDeliveryLots {
     if (!visible && !this.saving()) {
       this.harvestSequence++;
       this.creating.set(false);
+    }
+  }
+
+  /**
+   * Agrees with the cooperative's weighing of a received lot.
+   * @param lot - Lot in Received status.
+   * @returns {Promise<void>} Completion of the response request.
+   */
+  protected async acknowledgeReceipt(lot: DeliveryLotDetailDto): Promise<void> {
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.error.set(null);
+    this.notice.set(null);
+    try {
+      await this.service.respondToReceipt(lot.id, {
+        action: 'Acknowledge',
+        rowVersion: lot.rowVersion,
+      });
+      if (this.destroy.destroyed) return;
+      this.notice.set('You agreed with the weighing.');
+      await this.load();
+    } catch (error: unknown) {
+      if (!this.destroy.destroyed) this.error.set(featureError(error));
+    } finally {
+      if (!this.destroy.destroyed) this.saving.set(false);
+    }
+  }
+
+  /**
+   * Opens the dispute dialog of a received lot.
+   * @param lot - Lot in Received status.
+   * @returns {void}
+   */
+  protected openDispute(lot: DeliveryLotDetailDto): void {
+    this.disputeReason.reset('');
+    this.dialogError.set(null);
+    this.notice.set(null);
+    this.disputing.set(lot);
+  }
+
+  /**
+   * Sends the owner's dispute of the weighing with its reason.
+   * @returns {Promise<void>} Completion of the response request.
+   */
+  protected async disputeReceipt(): Promise<void> {
+    const lot = this.disputing();
+    if (!lot || this.saving()) return;
+    this.disputeReason.markAsTouched();
+    if (this.disputeReason.invalid) return;
+    this.saving.set(true);
+    this.dialogError.set(null);
+    try {
+      await this.service.respondToReceipt(lot.id, {
+        action: 'Dispute',
+        reason: this.disputeReason.value.trim(),
+        rowVersion: lot.rowVersion,
+      });
+      if (this.destroy.destroyed) return;
+      this.disputing.set(null);
+      this.notice.set('Your dispute was sent to the cooperative.');
+      await this.load();
+    } catch (error: unknown) {
+      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+    } finally {
+      if (!this.destroy.destroyed) this.saving.set(false);
     }
   }
 

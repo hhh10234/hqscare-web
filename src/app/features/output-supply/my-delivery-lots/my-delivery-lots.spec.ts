@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
-import { HarvestRecordDto } from '@api/models';
+import { DeliveryLotDetailDto, HarvestRecordDto } from '@api/models';
 import { NoOrchardError, OutputSupplyService } from '../services/output-supply.service';
 import { MyDeliveryLots } from './my-delivery-lots';
 
@@ -28,6 +28,12 @@ class MyDeliveryLotsHarness extends MyDeliveryLots {
     load: this.load.bind(this),
     loadHarvests: this.loadHarvests.bind(this),
     itemLabel: this.itemLabel.bind(this),
+    notice: this.notice,
+    disputing: this.disputing,
+    disputeReason: this.disputeReason,
+    acknowledgeReceipt: this.acknowledgeReceipt.bind(this),
+    openDispute: this.openDispute.bind(this),
+    disputeReceipt: this.disputeReceipt.bind(this),
   };
 }
 
@@ -58,6 +64,43 @@ const record: HarvestRecordDto = {
   },
 };
 
+const received: DeliveryLotDetailDto = {
+  id: 'lot-1',
+  lotCode: 'LOT-01',
+  memberOrchardId: 'orchard',
+  supplyRequestItemId: 'item',
+  cropSeasonId: 'season-1',
+  zoneId: 'zone-1',
+  harvestRecordId: null,
+  supplementaryRequestId: null,
+  deliveryDate: '2026-11-20',
+  deliveredQuantity: 10,
+  deliveryInformation: 'Truck 1',
+  deliveryTripReference: null,
+  deliveredAt: '2026-11-20T02:00:00Z',
+  status: 'Received',
+  receivedQuantity: 9,
+  acceptedQuantity: null,
+  rejectedQuantity: null,
+  qualityResult: null,
+  grade: null,
+  rejectionReason: null,
+  inspectedAt: null,
+  inspectedBy: null,
+  cancelledAt: null,
+  cancellationReason: null,
+  rowVersion: 'token',
+  phiAssessment: {
+    status: 'Compliant',
+    harvestDate: '2026-11-19',
+    earliestSafeHarvestDate: '2026-11-19',
+    permitsDelivery: true,
+    permitsAcceptance: true,
+    applications: [],
+    reasonCodes: [],
+  },
+};
+
 describe('MyDeliveryLots PHI delivery', () => {
   const service = {
     orchardId: vi.fn().mockResolvedValue('orchard'),
@@ -71,6 +114,7 @@ describe('MyDeliveryLots PHI delivery', () => {
     supplementaryRequests: vi.fn().mockResolvedValue([]),
     harvests: vi.fn(),
     createDeliveryLot: vi.fn().mockResolvedValue({ lotCode: 'LOT-01' }),
+    respondToReceipt: vi.fn().mockResolvedValue({ id: 'lot-1' }),
   };
 
   beforeEach(() => {
@@ -82,6 +126,31 @@ describe('MyDeliveryLots PHI delivery', () => {
     TestBed.configureTestingModule({
       providers: [{ provide: OutputSupplyService, useValue: service }, provideTranslateService()],
     });
+  });
+
+  it('agrees with a weighing or disputes it with a reason', async () => {
+    const fixture = TestBed.createComponent(MyDeliveryLotsHarness);
+    await fixture.whenStable();
+    const page = fixture.componentInstance.testing;
+    await page.acknowledgeReceipt(received);
+    expect(service.respondToReceipt).toHaveBeenCalledWith('lot-1', {
+      action: 'Acknowledge',
+      rowVersion: 'token',
+    });
+    expect(page.notice()).toBe('You agreed with the weighing.');
+    service.respondToReceipt.mockClear();
+    page.openDispute(received);
+    page.disputeReason.setValue('   ');
+    await page.disputeReceipt();
+    expect(service.respondToReceipt).not.toHaveBeenCalled();
+    page.disputeReason.setValue(' Scale was wrong ');
+    await page.disputeReceipt();
+    expect(service.respondToReceipt).toHaveBeenCalledWith('lot-1', {
+      action: 'Dispute',
+      reason: 'Scale was wrong',
+      rowVersion: 'token',
+    });
+    expect(page.disputing()).toBeNull();
   });
 
   it('shows harvest dates as day/month/year in the harvest selector', async () => {
