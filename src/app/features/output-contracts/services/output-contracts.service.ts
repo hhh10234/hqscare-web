@@ -5,6 +5,9 @@ import { FEATURE_FORM_ERRORS } from '@core/constants/http-context.constants';
 import {
   AllocationBatchResultDto,
   AllocationPreviewDto,
+  AdjustmentDecisionBody,
+  CommitmentAdjustmentDto,
+  CommitmentAdjustmentResultDto,
   ContractCommitmentSummaryDto,
   DeliveryLotDetailDto,
   DeliveryLotMutationDto,
@@ -23,6 +26,9 @@ import {
   SupplementaryBatchResultDto,
   SupplyRequestMutationDto,
 } from '@api/models';
+import { offerResponsesCloseRegistration } from '@api/fn/offer-responses/offer-responses-close-registration';
+import { offerResponsesGetAdjustments } from '@api/fn/offer-responses/offer-responses-get-adjustments';
+import { offerResponsesDecideAdjustment } from '@api/fn/offer-responses/offer-responses-decide-adjustment';
 import {
   dashboardsGetCooperativeCoordinationIndicator,
   DashboardsGetCooperativeCoordinationIndicator$Params,
@@ -403,6 +409,42 @@ export class OutputContractsService {
    */
   applyAllocation(params: AllocationsApply$Params): Promise<AllocationBatchResultDto> {
     return this.api.invoke(allocationsApply, params, this.context());
+  }
+
+  /**
+   * Closes commitment registration of a published supply request so it can be allocated (UC-091).
+   * @param id - Supply request UUID.
+   * @param rowVersion - Supply request row version.
+   * @returns {Promise<SupplyRequestMutationDto>} Updated supply request.
+   */
+  closeRegistration(id: string, rowVersion: string): Promise<SupplyRequestMutationDto> {
+    return this.api.invoke(
+      offerResponsesCloseRegistration,
+      { id, body: { rowVersion } },
+      this.context(),
+    );
+  }
+
+  /**
+   * Reads the commitment adjustment requests of a contract (UC-094).
+   * @param id - Contract UUID.
+   * @returns {Promise<CommitmentAdjustmentDto[]>} Adjustment requests, newest first.
+   */
+  adjustments(id: string): Promise<CommitmentAdjustmentDto[]> {
+    return this.api.invoke(offerResponsesGetAdjustments, { id }, this.context());
+  }
+
+  /**
+   * Approves or rejects a commitment adjustment request (UC-094).
+   * @param id - Adjustment request UUID.
+   * @param body - Decision, note and row version.
+   * @returns {Promise<CommitmentAdjustmentResultDto>} Decided request.
+   */
+  decideAdjustment(
+    id: string,
+    body: AdjustmentDecisionBody,
+  ): Promise<CommitmentAdjustmentResultDto> {
+    return this.api.invoke(offerResponsesDecideAdjustment, { id, body }, this.context());
   }
 
   /**

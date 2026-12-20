@@ -9,7 +9,12 @@ import {
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
-import { OutputCommitmentDetailDto, SupplyRequestDetailDto } from '@api/models';
+import {
+  OrchardAllocationDto,
+  OutputCommitmentDetailDto,
+  SupplementaryRequestDetailDto,
+  SupplyRequestDetailDto,
+} from '@api/models';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { extractProblemDetails } from '@core/http/utils/http-error.util';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
@@ -27,9 +32,22 @@ import { isOnOrBefore, productLabel, SupplyItemOption } from '../utils/supply-fo
 export type CommitmentAction =
   | { readonly kind: 'submit'; readonly item: SupplyItemOption }
   | {
-      readonly kind: 'revise' | 'withdraw' | 'reconfirm';
+      readonly kind: 'revise' | 'withdraw' | 'reconfirm' | 'adjust';
       readonly item: SupplyItemOption;
       readonly commitment: OutputCommitmentDetailDto;
+    };
+
+/** Offer the owner is answering: an allocation or a supplementary request, accepted or declined. */
+export type OfferAnswer =
+  | {
+      readonly kind: 'allocation';
+      readonly decision: 'Accept' | 'Decline';
+      readonly offer: OrchardAllocationDto;
+    }
+  | {
+      readonly kind: 'supplementary';
+      readonly decision: 'Accept' | 'Decline';
+      readonly offer: SupplementaryRequestDetailDto;
     };
 
 @Component({
@@ -64,6 +82,29 @@ export class SupplyBoard {
   protected readonly saving = signal(false);
   protected readonly dialogError = signal<FeatureError | null>(null);
   protected readonly today = new Date();
+  protected readonly allocations = signal<OrchardAllocationDto[]>([]);
+  protected readonly supplementary = signal<SupplementaryRequestDetailDto[]>([]);
+  protected readonly answer = signal<OfferAnswer | null>(null);
+  protected readonly answerReason = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.maxLength(500)],
+  });
+
+  /** Allocations still waiting for the owner's answer. */
+  protected readonly pendingAllocations = computed(() =>
+    this.allocations().filter((a) => a.responseStatus === 'Pending'),
+  );
+  /** Supplementary requests still waiting for the owner's answer. */
+  protected readonly pendingSupplementary = computed(() =>
+    this.supplementary().filter((r) => r.responseStatus === 'Pending'),
+  );
+  /** Accepted allocations keyed by supply request item: these commitments change only by adjustment request. */
+  protected readonly acceptedAllocations = computed(() => {
+    const map = new Map<string, OrchardAllocationDto>();
+    for (const a of this.allocations())
+      if (a.acceptedQuantity > 0) map.set(a.supplyRequestItemId, a);
+    return map;
+  });
 
   protected readonly form = new FormGroup({
     quantity: new FormControl('', {
@@ -143,19 +184,95 @@ export class SupplyBoard {
     try {
       const orchardId = this.orchardId ?? (await this.service.orchardId());
       this.orchardId = orchardId;
-      const [requests, commitments] = await Promise.all([
+      const [requests, commitments, allocations, supplementary] = await Promise.all([
         this.service.visibleRequests(),
         this.service.commitments(orchardId),
+        this.service.allocations(orchardId),
+        this.service.supplementaryRequests(),
       ]);
       if (this.destroy.destroyed || ticket !== this.sequence) return;
       this.requests.set(requests);
       this.commitments.set(commitments);
+      this.allocations.set(allocations);
+      this.supplementary.set(supplementary.filter((r) => r.memberOrchardId === orchardId));
     } catch (error: unknown) {
       if (this.destroy.destroyed || ticket !== this.sequence) return;
       if (error instanceof NoOrchardError) this.noOrchard.set(true);
       else this.error.set(featureError(error));
     } finally {
       if (!this.destroy.destroyed && ticket === this.sequence) this.loading.set(false);
+    }
+  }
+
+  /**
+   * Labels the product of a contract item from the supply requests the owner sees.
+   * @param contractItemId - Contract item UUID.
+   * @returns {string} Product label, or a dash when unknown.
+   */
+  protected contractItemLabel(contractItemId: string): string {
+    for (const request of this.requests()) {
+      const item = request.items.find((i) => i.contractItemId === contractItemId);
+      if (item) return productLabel(item);
+    }
+    return '—';
+  }
+
+  /**
+   * Opens the accept or decline dialog of an offer.
+   * @param answer - Offer and chosen decision.
+   * @returns {void}
+   */
+  protected openAnswer(answer: OfferAnswer): void {
+    this.answerReason.reset();
+    this.dialogError.set(null);
+    this.notice.set(null);
+    this.answer.set(answer);
+  }
+
+  /**
+   * Closes the answer dialog unless a save is in flight.
+   * @param visible - New dialog visibility.
+   * @returns {void}
+   */
+  protected closeAnswer(visible: boolean): void {
+    if (!visible && !this.saving()) this.answer.set(null);
+  }
+
+  /**
+   * Sends the owner's answer; declining needs a reason.
+   * @returns {Promise<void>} Completion of the request.
+   */
+  protected async sendAnswer(): Promise<void> {
+    const answer = this.answer();
+    const orchardId = this.orchardId;
+    if (!answer || !orchardId || this.saving()) return;
+    const reason = this.answerReason.value.trim();
+    if (this.answerReason.invalid || (answer.decision === 'Decline' && !reason)) {
+      this.answerReason.markAsTouched();
+      return;
+    }
+    this.saving.set(true);
+    this.dialogError.set(null);
+    try {
+      if (answer.kind === 'allocation')
+        await this.service.respondToAllocation(orchardId, answer.offer.id, {
+          action: answer.decision,
+          reason: reason || null,
+          rowVersion: answer.offer.rowVersion,
+        });
+      else
+        await this.service.respondToSupplementary(orchardId, answer.offer.id, {
+          action: answer.decision,
+          reason: reason || null,
+        });
+      if (this.destroy.destroyed) return;
+      this.answer.set(null);
+      this.notice.set(answer.decision === 'Accept' ? 'Offer accepted.' : 'Offer declined.');
+      await this.load();
+    } catch (error: unknown) {
+      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+    } finally {
+      if (!this.destroy.destroyed) this.saving.set(false);
     }
   }
 
@@ -198,6 +315,7 @@ export class SupplyBoard {
     const { quantity, notes, reason } = this.form.controls;
     if (action.kind !== 'withdraw' && (quantity.invalid || notes.invalid)) return;
     if (reason.invalid) return;
+    if (action.kind === 'adjust' && !reason.value.trim()) return;
     this.saving.set(true);
     this.dialogError.set(null);
     try {
@@ -220,6 +338,13 @@ export class SupplyBoard {
           termsVersion: action.item.termsVersion,
         });
         this.notice.set('Commitment revised.');
+      } else if (action.kind === 'adjust') {
+        await this.service.requestAdjustment(orchardId, action.commitment.id, {
+          requestedQuantity: parseDecimal(quantity.value),
+          reason: reason.value.trim(),
+          rowVersion: action.commitment.rowVersion,
+        });
+        this.notice.set('Adjustment request sent.');
       } else if (action.kind === 'reconfirm') {
         const next = parseDecimal(quantity.value);
         await this.service.reconfirmCommitment(orchardId, action.commitment.id, {
