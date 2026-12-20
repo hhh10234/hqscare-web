@@ -161,6 +161,12 @@ export type { DeliveryLotsCancel$Params as DeliveryLotsCancel$Params } from './f
 export { deliveryLotsCancel as deliveryLotsCancel } from './fn/delivery-lots/delivery-lots-cancel';
 export type { DeliveryLotsInspect$Params as DeliveryLotsInspect$Params } from './fn/delivery-lots/delivery-lots-inspect';
 export { deliveryLotsInspect as deliveryLotsInspect } from './fn/delivery-lots/delivery-lots-inspect';
+export type { DeliveryLotsReceive$Params as DeliveryLotsReceive$Params } from './fn/delivery-lots/delivery-lots-receive';
+export { deliveryLotsReceive as deliveryLotsReceive } from './fn/delivery-lots/delivery-lots-receive';
+export type { DeliveryLotsCorrectReceipt$Params as DeliveryLotsCorrectReceipt$Params } from './fn/delivery-lots/delivery-lots-correct-receipt';
+export { deliveryLotsCorrectReceipt as deliveryLotsCorrectReceipt } from './fn/delivery-lots/delivery-lots-correct-receipt';
+export type { DeliveryLotsRespondToReceipt$Params as DeliveryLotsRespondToReceipt$Params } from './fn/delivery-lots/delivery-lots-respond-to-receipt';
+export { deliveryLotsRespondToReceipt as deliveryLotsRespondToReceipt } from './fn/delivery-lots/delivery-lots-respond-to-receipt';
 export type { DeliveryLotsCorrectInspection$Params as DeliveryLotsCorrectInspection$Params } from './fn/delivery-lots/delivery-lots-correct-inspection';
 export { deliveryLotsCorrectInspection as deliveryLotsCorrectInspection } from './fn/delivery-lots/delivery-lots-correct-inspection';
 export type { DeliveryLotsGetPaged$Params as DeliveryLotsGetPaged$Params } from './fn/delivery-lots/delivery-lots-get-paged';
@@ -203,6 +209,8 @@ export type { FulfillmentGetContributions$Params as FulfillmentGetContributions$
 export { fulfillmentGetContributions as fulfillmentGetContributions } from './fn/fulfillment/fulfillment-get-contributions';
 export type { FulfillmentGetSummary$Params as FulfillmentGetSummary$Params } from './fn/fulfillment/fulfillment-get-summary';
 export { fulfillmentGetSummary as fulfillmentGetSummary } from './fn/fulfillment/fulfillment-get-summary';
+export type { GradeSuggestionsGet$Params as GradeSuggestionsGet$Params } from './fn/grade-suggestions/grade-suggestions-get';
+export { gradeSuggestionsGet as gradeSuggestionsGet } from './fn/grade-suggestions/grade-suggestions-get';
 export type { HarvestGradesGetList$Params as HarvestGradesGetList$Params } from './fn/harvest-grades/harvest-grades-get-list';
 export { harvestGradesGetList as harvestGradesGetList } from './fn/harvest-grades/harvest-grades-get-list';
 export type { HarvestGradesCreate$Params as HarvestGradesCreate$Params } from './fn/harvest-grades/harvest-grades-create';

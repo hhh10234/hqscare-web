@@ -4,6 +4,7 @@
 export interface SupplyRequestItemDto {
   contractItemId: string;
   deliveryDeadline: string;
+  downgradedMemberPrice?: (number | null);
   fruitTypeId: string;
   fruitTypeName: string;
   grade: (string | null);

@@ -133,6 +133,22 @@ export const BACKEND_ERROR_MESSAGES: Readonly<Partial<Record<string, string>>> =
     'The harvest record unit differs from the item unit.',
   [API_ERROR_CODES.HarvestRecord_BelowDeliveredQuantity]:
     'The harvest cannot be reduced below what has already been delivered from it.',
+  [API_ERROR_CODES.DeliveryLot_NotDelivered]:
+    'This lot has already been received or is no longer awaiting receipt.',
+  [API_ERROR_CODES.DeliveryLot_NotReceived]: 'This lot is not weighed and awaiting inspection.',
+  [API_ERROR_CODES.DeliveryLot_ReceivedQuantityInvalid]:
+    'Enter a quantity greater than zero with at most four decimal places.',
+  [API_ERROR_CODES.DeliveryLot_WeighingNoteRequired]:
+    'The weighed quantity differs from the declared one by more than 5%; explain why.',
+  [API_ERROR_CODES.DeliveryLot_ReceiptDisputeReasonRequired]: 'Enter why you dispute the weighing.',
+  [API_ERROR_CODES.DeliveryLot_ReceiptTextTooLong]: 'Enter at most 500 characters.',
+  [API_ERROR_CODES.DeliveryLot_RejectionDispositionRequired]:
+    'The three parts must add up to the rejected quantity.',
+  [API_ERROR_CODES.DeliveryLot_DestructionReasonRequired]: 'Enter why the fruit is destroyed.',
+  [API_ERROR_CODES.DeliveryLot_DowngradedPriceMissing]:
+    'This item has no substandard purchase price.',
+  [API_ERROR_CODES.SupplyRequestItem_DowngradedPriceInvalid]:
+    'Enter a positive price lower than the member purchase price, with at most two decimals.',
   [API_ERROR_CODES.DeliveryLot_DeliveryTripReferenceTooLong]:
     'Enter a trip code of at most 50 characters.',
   [API_ERROR_CODES.DeliveryLot_NoChanges]:

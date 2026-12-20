@@ -110,6 +110,7 @@ export type { CorrectivePlannedResourceInput } from './models/corrective-planned
 export type { CorrectiveResourceShortageWarningDto } from './models/corrective-resource-shortage-warning-dto';
 export type { CorrectPhiEvidenceRequest } from './models/correct-phi-evidence-request';
 export type { CorrectPlantPositionCoordinatesRequest } from './models/correct-plant-position-coordinates-request';
+export type { CorrectReceiptBody } from './models/correct-receipt-body';
 export type { CostBreakdownDto } from './models/cost-breakdown-dto';
 export type { CostSummaryRowDto } from './models/cost-summary-row-dto';
 export type { CostSummaryScope } from './models/cost-summary-scope';
@@ -385,6 +386,7 @@ export type { ProtocolScopeType } from './models/protocol-scope-type';
 export type { PublishedSeasonSummaryDto } from './models/published-season-summary-dto';
 export type { PublishSupplyRequestBody } from './models/publish-supply-request-body';
 export type { PurchaseItemInput } from './models/purchase-item-input';
+export type { ReceiveDeliveryLotBody } from './models/receive-delivery-lot-body';
 export type { ReconfirmCommitmentBody } from './models/reconfirm-commitment-body';
 export type { RecordHarvestRequest } from './models/record-harvest-request';
 export type { RecordHarvestResponseDto } from './models/record-harvest-response-dto';
@@ -416,6 +418,7 @@ export type { ResetOrchardOwnerAccessRequest } from './models/reset-orchard-owne
 export type { ResolveFindingRequest } from './models/resolve-finding-request';
 export type { ResourceDto } from './models/resource-dto';
 export type { ResourceVerificationItemDto } from './models/resource-verification-item-dto';
+export type { RespondToReceiptBody } from './models/respond-to-receipt-body';
 export type { RetireHarvestGradeRequest } from './models/retire-harvest-grade-request';
 export type { ReviewPhiEvidenceRequest } from './models/review-phi-evidence-request';
 export type { ReviewProtocolExceptionRequest } from './models/review-protocol-exception-request';
