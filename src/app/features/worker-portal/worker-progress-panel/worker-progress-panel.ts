@@ -64,7 +64,6 @@ export class WorkerProgressPanel {
 
   protected readonly defaultPageSize = WORKER_PORTAL_DEFAULT_PAGE_SIZE;
   protected readonly noteMaxLength = WORKER_PORTAL_NOTE_MAX_LENGTH;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly noteValue = signal<string>('');
   protected readonly issueFlagValue = signal<WorkerIssueFlagValue>('None');

@@ -138,6 +138,74 @@ describe('InspectionCreate', () => {
     }
   });
 
+  describe('unavailable care schedule suggestions', () => {
+    beforeEach(async () => {
+      await mountCreate();
+      careActions.set({
+        options: [],
+        loading: false,
+        loaded: false,
+        failed: true,
+        truncated: false,
+      });
+      await fixture.whenStable();
+    });
+
+    it('shows one inline warning and restores the selection after Retry', async () => {
+      const root: HTMLElement = fixture.nativeElement;
+      const field = root.querySelector(
+        'p-select[formControlName="plannedCareActionId"]',
+      )?.parentElement;
+      const warning = 'Care schedule suggestions are temporarily unavailable.';
+      expect(root.textContent?.split(warning)).toHaveLength(2);
+      const message = field?.querySelector('p-message');
+      expect(message?.querySelector('div.flex > span')?.textContent?.trim()).toBe(
+        'Care schedule suggestions are temporarily unavailable. You can still submit or enter a care action UUID manually.',
+      );
+      const retry = message?.querySelector('button');
+      expect(retry?.textContent).toContain('Retry');
+      retry?.click();
+      await fixture.whenStable();
+      expect(TestBed.inject(InspectionService).reloadCareActions).toHaveBeenCalledTimes(1);
+
+      careActions.set({
+        options: [{ id: careActionId, name: 'Foliar Spray', label: 'Foliar Spray' }],
+        loading: false,
+        loaded: true,
+        failed: false,
+        truncated: false,
+      });
+      fixture.componentInstance.form.controls.plannedCareActionId.setValue(careActionId);
+      await fixture.whenStable();
+      expect(root.textContent).not.toContain(warning);
+      expect(field?.querySelector('p-select')?.textContent).toContain('Foliar Spray');
+    });
+
+    it.each([null, careActionId, 'invalid', '00000000-0000-0000-0000-000000000000'])(
+      'validates the optional value %s before saving',
+      async (value) => {
+        const comp = fixture.componentInstance;
+        comp.onZoneChange(zoneId);
+        comp.form.controls.targetZoneId.setValue(zoneId);
+        if (value !== null) {
+          comp.toggleCareActionInputMode();
+          await fixture.whenStable();
+          comp.form.controls.plannedCareActionId.setValue(value);
+        }
+        await comp.onSubmit();
+        if (value === null || value === careActionId) {
+          expect(createSpy).toHaveBeenCalledTimes(1);
+          expect(createSpy.mock.calls[0]?.[0]).toMatchObject({ plannedCareActionId: value });
+        } else {
+          expect(createSpy).not.toHaveBeenCalled();
+          expect(comp.getFieldErrorKey('plannedCareActionId')).toBe(
+            'Planned care action identifier must be a valid non-zero UUID.',
+          );
+        }
+      },
+    );
+  });
+
   it('rejects future Vietnam UTC+7 inspection dates and prevents POST submission', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     // 2026-11-26 17:30Z = 2026-11-27 00:30+07:00

@@ -34,7 +34,6 @@ export class WorkerRecoveryPanel {
     computation: (): string | null => null,
   });
 
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly cooldownKey = 'Retry in {{seconds}}s';
   protected readonly requestIdKey = 'Request ID: {{requestId}}';
   protected readonly receiptKey = 'Admission receipt: {{receipt}}';

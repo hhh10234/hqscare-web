@@ -36,7 +36,6 @@ export class WorkerCompletionPanel {
 
   protected readonly maxPhotos = WORKER_PORTAL_MAX_COMPLETION_PHOTOS;
   protected readonly notesMaxLength = WORKER_PORTAL_COMPLETION_NOTES_MAX_LENGTH;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly photoCounterKey = '{{count}}/10 photos';
 
   protected readonly completionNotes = signal<string>('');

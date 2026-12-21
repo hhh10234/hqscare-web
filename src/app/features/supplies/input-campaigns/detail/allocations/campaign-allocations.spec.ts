@@ -1,3 +1,4 @@
+import { of } from 'rxjs';
 import { registerLocaleData } from '@angular/common';
 import viLocale from '@angular/common/locales/vi';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
@@ -146,7 +147,13 @@ describe('CampaignAllocations selected patch lifecycle', () => {
           provide: AuthService,
           useValue: { sessionEpoch: epoch, role, sessionState: signal('authenticated') },
         },
-        { provide: LanguageService, useValue: { currentLang: signal('vi') } },
+        {
+          provide: LanguageService,
+          useValue: {
+            currentLang: signal('vi'),
+            waitForSettlement: () => of({ status: 'target-success', lang: 'vi', requestId: 1 }),
+          },
+        },
         { provide: InputCampaignsService, useValue: campaigns },
         { provide: CooperativeCoordinationService, useValue: service },
       ],
@@ -357,7 +364,7 @@ describe('CampaignAllocations selected patch lifecycle', () => {
     expect(p.t.error(demand.id)).toBe(
       'Enter a nonnegative quantity with at most four decimal places.',
     );
-    expect(p.t.failure()?.key).toContain('handovers');
+    expect(p.t.failure()?.modalPresented).toBe(true);
     expect(p.t.values.controls[demand.id]?.value).toBe('0');
   });
   it('removes selected edits only after confirmation and never calls a write', async () => {

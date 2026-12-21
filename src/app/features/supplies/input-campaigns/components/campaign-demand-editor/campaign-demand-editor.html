@@ -1,5 +1,7 @@
 <p-dialog
   [visible]="true"
+  [appModalFocus]="true"
+  [focusOnShow]="false"
   [modal]="true"
   [draggable]="false"
   [resizable]="false"
@@ -23,12 +25,9 @@
       <p aria-live="polite">{{ 'Loading current state…' | translate }}</p>
     }
     @if (failure(); as error) {
-      <p-message severity="error"
-        >{{ error.key | translate }}
-        @if (error.traceId) {
-          {{ 'Trace ID: {{traceId}}' | translate: {traceId: error.traceId} }}
-        }
-      </p-message>
+      @if (!error.modalPresented) {
+        <p-message severity="error">{{ error.key | translate }} </p-message>
+      }
       @if (ready() && state() === 'idle') {
         <p-button
           [label]="'Compare latest state' | translate"

@@ -7,6 +7,12 @@
         </h1>
         <p class="text-sm text-muted-color">
           {{
+            'After approval, check the completion history for the reason for rework before submitting a new report.'
+              | translate
+          }}
+        </p>
+        <p class="text-sm text-muted-color">
+          {{
             'Your rejoin request is awaiting confirmation. Keep this tab open and status will refresh automatically every 5 seconds.'
               | translate
           }}
@@ -53,16 +59,10 @@
     @if (facade.recoveryCommitUnknown(); as ambiguous) {
       <p-message severity="warn" size="small">
         {{ ambiguous.messageKey | translate }}
-        @if (ambiguous.traceId) {
-          <span> {{ traceIdKey | translate: { traceId: ambiguous.traceId } }}</span>
-        }
       </p-message>
     } @else if (facade.recoveryError(); as err) {
       <p-message severity="error" size="small">
         {{ err.messageKey | translate }}
-        @if (err.traceId) {
-          <span> {{ traceIdKey | translate: { traceId: err.traceId } }}</span>
-        }
       </p-message>
     }
 

@@ -27,7 +27,6 @@ import { AppTableCellDirective } from '@shared/components/app-table/directives/t
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
 import { Button, ButtonDirective } from 'primeng/button';
 import { Message } from 'primeng/message';
-import { Tag } from 'primeng/tag';
 import { Tooltip } from 'primeng/tooltip';
 import { filter } from 'rxjs';
 import { VarietyDialog } from './components/variety-dialog/variety-dialog';
@@ -38,13 +37,12 @@ import { catalogReadError } from '@app/features/catalogs/utils/catalog-error.uti
 import {
   CROP_CATALOG_VARIETY_PAGE_SIZE,
   CropCatalogFilters,
-  cropCatalogFilterKey,
   cropCatalogReadFilters,
   readCropCatalogQuery,
 } from '@app/features/catalogs/utils/crop-catalog-query.util';
 
 const SEARCH_PARAM = 'VarietySearchTerm';
-const STATUS_PARAM = 'VarietyStatus';
+type VarietyFilters = CropCatalogFilters & { readonly fruitTypeId: string };
 
 /** Listens to the keyboard-scrollable app-table viewport without changing the shared component. */
 @Directive({ selector: '[appCropVarietyScroll]' })
@@ -87,7 +85,6 @@ export class CropVarietyScroll implements AfterViewInit {
     CropVarietyScroll,
     Message,
     RouterLink,
-    Tag,
     Tooltip,
     TranslatePipe,
     VarietyDialog,
@@ -103,10 +100,9 @@ export class CropVarieties implements OnInit {
   private readonly router = inject(Router);
   private readonly listRoute = injectListRouteQuery();
   private readonly pages = new CropVarietyPages<CropCatalogVarietyResponse>();
-  private readonly filters = signal<CropCatalogFilters>({
+  private readonly filters = signal<VarietyFilters>({
     fruitTypeId: '',
     searchTerm: '',
-    status: '',
     filterScope: null,
   });
   private requestKey: string | undefined;
@@ -117,16 +113,13 @@ export class CropVarieties implements OnInit {
   protected readonly parentError = signal<FeatureError | null>(null);
   protected readonly state = computed(() => this.pages.group(this.parentId()));
   protected readonly backUrl = ROUTES_REGISTRY.catalogs.child.crops.router;
-  protected readonly backQuery = { [SEARCH_PARAM]: null, [STATUS_PARAM]: null };
+  protected readonly backQuery = { [SEARCH_PARAM]: null };
   protected readonly canWrite = computed(
     () =>
       this.auth.role() === 'CooperativeRepresentative' &&
       this.auth.sessionState() === 'authenticated',
   );
-  protected readonly filterValues = computed(() => {
-    const { searchTerm, status } = this.filters();
-    return { searchTerm, status: status || null };
-  });
+  protected readonly filterValues = computed(() => ({ searchTerm: this.filters().searchTerm }));
   protected readonly fields: readonly FilterField[] = [
     {
       key: 'searchTerm',
@@ -135,18 +128,6 @@ export class CropVarieties implements OnInit {
       labelKey: 'Search by name',
       placeholderKey: 'Search by name',
       maxLength: 100,
-    },
-    {
-      key: 'status',
-      type: 'select',
-      inputId: 'crop-varieties-status',
-      labelKey: 'Status',
-      allLabelKey: 'All statuses',
-      showClear: true,
-      options: [
-        { labelKey: 'Currently in use', value: 'Active' },
-        { labelKey: 'No longer in use', value: 'Inactive' },
-      ],
     },
   ];
   protected readonly columns: readonly AppTableColumn<CropCatalogVarietyResponse>[] = [
@@ -158,7 +139,6 @@ export class CropVarieties implements OnInit {
       translateName: true,
       rowHeader: true,
     },
-    { kind: 'custom', key: 'status', name: 'Status', translateName: true, width: '10rem' },
     {
       kind: 'custom',
       key: 'actions',
@@ -183,30 +163,24 @@ export class CropVarieties implements OnInit {
   /** Applies the selected variety filters from a settled route snapshot. */
   private readRoute(): void {
     const { paramMap, queryParamMap } = this.route.snapshot;
+    if (
+      queryParamMap.has('Status') ||
+      queryParamMap.has('FruitTypeId') ||
+      queryParamMap.has('VarietyStatus')
+    ) {
+      this.listRoute.update({ Status: null, FruitTypeId: null, VarietyStatus: null }, true);
+    }
     const id = paramMap.get('fruitTypeId') ?? '';
     const parentQuery = readCropCatalogQuery(queryParamMap);
     const search = readSingleListParam(queryParamMap, SEARCH_PARAM)?.trim();
-    const status = readSingleListParam(queryParamMap, STATUS_PARAM);
     const searchTerm =
       search === undefined ? parentQuery.searchTerm : search.length <= 100 ? search : '';
-    const nextStatus =
-      status === null
-        ? parentQuery.status
-        : status === 'Active' || status === 'Inactive'
-          ? status
-          : '';
-    const next: CropCatalogFilters = {
+    const next: VarietyFilters = {
       fruitTypeId: isRecordId(id) ? id.toLowerCase() : '',
       searchTerm,
-      status: nextStatus,
-      filterScope:
-        search === undefined && status === null
-          ? parentQuery.filterScope
-          : searchTerm || nextStatus
-            ? 'Variety'
-            : null,
+      filterScope: search === undefined ? parentQuery.filterScope : searchTerm ? 'Variety' : null,
     };
-    const key = cropCatalogFilterKey(next);
+    const key = JSON.stringify([next.fruitTypeId, next.searchTerm, next.filterScope]);
     if (key === this.requestKey) return;
     const parentChanged = this.requestKey === undefined || this.parentId() !== next.fruitTypeId;
     this.requestKey = key;
@@ -244,19 +218,18 @@ export class CropVarieties implements OnInit {
 
   /**
    * Updates variety-only filters without altering the parent's return URL.
-   * @param event - Search and status values applied from the table filter.
+   * @param event - Name search applied from the table filter.
    */
   protected apply({ values }: FilterApplyPayload): void {
-    const { searchTerm, status } = values;
+    const { searchTerm } = values;
     this.listRoute.update({
       [SEARCH_PARAM]: typeof searchTerm === 'string' ? searchTerm.trim() : '',
-      [STATUS_PARAM]: status === 'Active' || status === 'Inactive' ? status : '',
     });
   }
 
-  /** Clears the variety filters while retaining the parent's original search and status. */
+  /** Clears the variety search while retaining the parent's original search. */
   protected reset(): void {
-    this.listRoute.update({ [SEARCH_PARAM]: '', [STATUS_PARAM]: '' });
+    this.listRoute.update({ [SEARCH_PARAM]: '' });
   }
 
   /**

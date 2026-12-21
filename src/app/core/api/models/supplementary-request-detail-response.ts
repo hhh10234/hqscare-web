@@ -4,12 +4,16 @@
 import { SupplementaryRequestStatus } from '../models/supplementary-request-status';
 export interface SupplementaryRequestDetailResponse {
   additionalQuantity: number;
+  closedAt?: (string | null);
   contractItemId: string;
   deliveryDeadline: string;
+  hasDeliveryLots?: boolean;
   id: string;
   memberOrchardId: string;
   notes: (string | null);
+  outputContractId?: string;
   requestDate: string;
   responseInformation: string;
+  rowVersion?: string;
   status: SupplementaryRequestStatus;
 }

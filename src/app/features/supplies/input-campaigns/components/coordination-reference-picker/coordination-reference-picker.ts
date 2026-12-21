@@ -4,6 +4,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  computed,
   OnInit,
   inject,
   input,
@@ -11,9 +12,13 @@ import {
   signal,
 } from '@angular/core';
 import { InputProductResponse as InputProductDto } from '@api/models/input-product-response';
-import { UnitResponse as UnitDto } from '@api/models/unit-response';
+import {
+  campaignPurchaseLinks,
+  campaignUnit,
+} from '@features/supplies/input-campaigns/utils/campaign-form.util';
 import { PaginationMetadata } from '@api/models/pagination-metadata';
 import { TranslatePipe } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Dialog } from 'primeng/dialog';
 import { Button } from 'primeng/button';
 import { Message } from 'primeng/message';
@@ -25,6 +30,7 @@ import {
 import { InputProductsService } from '@app/features/supplies/input-campaigns/services/input-products.service';
 import { CoordinationReferencesService } from '@app/features/supplies/input-campaigns/services/coordination-references.service';
 import {
+  CampaignUnit,
   CoordinationFailure,
   ReferenceSelection,
 } from '@app/features/supplies/input-campaigns/models/coordination-ui.model';
@@ -32,13 +38,23 @@ import { coordinationFailure } from '@app/features/supplies/input-campaigns/util
 
 @Component({
   selector: 'app-coordination-reference-picker',
-  imports: [TranslatePipe, Dialog, Button, Message, AppFilterComponent, AppPaginationComponent],
+  imports: [
+    TranslatePipe,
+    Dialog,
+    ModalFocus,
+    Button,
+    Message,
+    AppFilterComponent,
+    AppPaginationComponent,
+  ],
   templateUrl: './coordination-reference-picker.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CoordinationReferencePicker implements OnInit {
   readonly kind = input.required<'product' | 'unit'>();
   readonly owner = input.required<() => boolean>();
+  readonly product = input<InputProductDto | null>(null);
+  readonly excludedProducts = input<ReadonlySet<string>>(new Set<string>());
   readonly selected = output<ReferenceSelection>();
   readonly closed = output<void>();
   private readonly products = inject(InputProductsService);
@@ -62,7 +78,8 @@ export class CoordinationReferencePicker implements OnInit {
   protected readonly failure = signal<CoordinationFailure | null>(null);
   protected readonly metadata = signal<PaginationMetadata | null>(null);
   protected readonly productsPage = signal<readonly InputProductDto[]>([]);
-  protected readonly unitsPage = signal<readonly UnitDto[]>([]);
+  protected readonly unitsPage = signal<readonly CampaignUnit[]>([]);
+  private readonly purchaseLinks = computed(() => campaignPurchaseLinks(this.product()));
   constructor() {
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
@@ -100,6 +117,29 @@ export class CoordinationReferencePicker implements OnInit {
         this.productsPage.set(result.items);
         this.metadata.set(result.metadata);
       } else {
+        const links = this.purchaseLinks();
+        if (links !== null) {
+          const term = this.applied().normalize('NFC').toLocaleLowerCase('vi');
+          const matches = links.filter((link) =>
+            link.unitName.normalize('NFC').toLocaleLowerCase('vi').includes(term),
+          );
+          const pageSize = this.size();
+          const totalCount = matches.length;
+          const totalPages = Math.ceil(totalCount / pageSize);
+          const pageNumber = Math.min(this.page(), Math.max(1, totalPages));
+          const start = (pageNumber - 1) * pageSize;
+          this.page.set(pageNumber);
+          this.unitsPage.set(matches.slice(start, start + pageSize).map(campaignUnit));
+          this.metadata.set({
+            pageNumber,
+            pageSize,
+            totalCount,
+            totalPages,
+            hasNextPage: pageNumber < totalPages,
+            hasPreviousPage: pageNumber > 1,
+          });
+          return;
+        }
         const result = await this.references.units(params, owns);
         if (!owns()) return;
         this.unitsPage.set(result.items);
@@ -124,7 +164,7 @@ export class CoordinationReferencePicker implements OnInit {
     await this.load();
   }
   /**
-   * Loads a requested server page.
+   * Loads the requested page after filtering the eligible references.
    * @param event - Shared paginator event.
    * @returns {Promise<void>} Resolves after fetching valid pagination.
    */
@@ -145,14 +185,19 @@ export class CoordinationReferencePicker implements OnInit {
    * @param product - Current reference record.
    */
   protected chooseProduct(product: InputProductDto): void {
-    if (this.owns() && product.status === 'Active' && this.productsPage().includes(product))
+    if (
+      this.owns() &&
+      product.status === 'Active' &&
+      !this.excludedProducts().has(product.id.toLowerCase()) &&
+      this.productsPage().includes(product)
+    )
       this.selected.emit({ kind: 'product', value: product });
   }
   /**
    * Selects only an active unit from the visible result page.
    * @param unit - Current reference record.
    */
-  protected chooseUnit(unit: UnitDto): void {
+  protected chooseUnit(unit: CampaignUnit): void {
     if (this.owns() && unit.status === 'Active' && this.unitsPage().includes(unit))
       this.selected.emit({ kind: 'unit', value: unit });
   }

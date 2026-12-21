@@ -19,6 +19,7 @@ import { RegisterPlantsRegistrationMode } from '@api/models/register-plants-regi
 import { ZoneResponse as ZoneDto } from '@api/models/zone-response';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { DatePicker, DatePickerModule } from 'primeng/datepicker';
@@ -70,6 +71,7 @@ interface SelectLabeledOption<T> {
     CheckboxModule,
     DatePickerModule,
     DialogModule,
+    ModalFocus,
     InputNumberModule,
     MessageModule,
     Select,

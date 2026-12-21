@@ -5,12 +5,10 @@ import {
   computed,
   DestroyRef,
   effect,
-  ElementRef,
   inject,
   OnInit,
   signal,
   untracked,
-  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, ParamMap, Router, RouterLink } from '@angular/router';
@@ -43,6 +41,7 @@ import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { CALENDAR_DATE_REGEX, isValidCalendarDateString } from '@shared/utils/calendar-date.util';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
@@ -51,6 +50,7 @@ import { Tag } from 'primeng/tag';
 import { Tooltip } from 'primeng/tooltip';
 import { combineLatest } from 'rxjs';
 import { ProtocolComplianceService } from './services/protocol-compliance.service';
+import { ProtocolRule } from '../protocol-rule/protocol-rule';
 import { EmbeddedPhiEvidence } from '@core/crop-seasons/embedded/embedded-phi-evidence';
 
 const MAX_LOOKAHEAD_DAYS = 2147483647;
@@ -73,10 +73,12 @@ interface ReportFilters extends Record<string, string | number | null> {
     AppTableCellDirective,
     AppTableComponent,
     AppTableTextComponent,
+    ProtocolRule,
     Button,
     DatePipe,
     DecimalPipe,
     Dialog,
+    ModalFocus,
     Message,
     NgTemplateOutlet,
     EmbeddedPhiEvidence,
@@ -96,7 +98,6 @@ export class ProtocolCompliance implements OnInit {
   private epoch = this.auth.sessionEpoch();
   private generation = 0;
   private phiEvidenceTrigger: HTMLButtonElement | null = null;
-  private readonly phiEvidenceContent = viewChild<ElementRef<HTMLElement>>('phiEvidenceContent');
   protected readonly phiEvidenceSeasonId = signal<string | null>(null);
 
   protected readonly reportPath = ROUTE_LINKS.cooperativeProtocolCompliance.router;
@@ -722,11 +723,6 @@ export class ProtocolCompliance implements OnInit {
     if (!this.owns() || !isValidUuid(cropSeasonId)) return;
     this.phiEvidenceTrigger = trigger;
     this.phiEvidenceSeasonId.set(cropSeasonId);
-  }
-
-  /** Focuses the evidence dialog even while its list is loading or empty. */
-  protected focusPhiEvidence(): void {
-    this.phiEvidenceContent()?.nativeElement.focus({ preventScroll: true });
   }
 
   /** Closes the evidence dialog without updating the report route or filters. */

@@ -50,7 +50,9 @@
       {{ contract.deliveryDeadline || '—' }}
     </ng-template>
     <ng-template appTableCell="status" [appTableCellType]="contracts()" let-contract>
-      <p-tag [value]="contract.status" [severity]="getStatusSeverity(contract.status)" />
+      <p-tag [severity]="getStatusSeverity(contract.status)"
+        ><app-table-text size="tag" value="{{ contract.status }}"
+      /></p-tag>
     </ng-template>
     <ng-template appTableCell="actions" [appTableCellType]="contracts()" let-contract>
       <button
@@ -60,8 +62,11 @@
         class="p-button-sm p-button-secondary data-view-contract-btn"
         [attr.aria-label]="'View Details' | translate"
         (click)="onSelect(contract)"
+        [pTooltip]="'View Details' | translate"
+        tooltipEvent="both"
+        tooltipPosition="top"
       >
-        {{ 'View Details' | translate }}
+        <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
       </button>
     </ng-template>
   </app-table>

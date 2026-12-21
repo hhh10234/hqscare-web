@@ -38,11 +38,6 @@
             <span>
               {{ error()?.messageKey ?? "Couldn't load production summary status." | translate }}
             </span>
-            @if (error()?.traceId; as tid) {
-              <span class="text-xs">
-                {{ traceIdKey | translate: { traceId: tid } }}
-              </span>
-            }
           </div>
           <p-button
             type="button"
@@ -154,11 +149,6 @@
           <p-message severity="error" size="small" class="w-full">
             <div class="flex flex-col gap-1">
               <span>{{ actionErr.messageKey | translate }}</span>
-              @if (actionErr.traceId; as tid) {
-                <span class="text-xs">
-                  {{ traceIdKey | translate: { traceId: tid } }}
-                </span>
-              }
             </div>
           </p-message>
         }
@@ -222,6 +212,8 @@
 
   <p-dialog
     [visible]="publishConfirmVisible()"
+    [appModalFocus]="publishConfirmVisible()"
+    [focusOnShow]="false"
     [modal]="true"
     [closable]="!publishing()"
     [closeOnEscape]="!publishing()"

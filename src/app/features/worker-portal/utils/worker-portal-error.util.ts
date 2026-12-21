@@ -232,6 +232,17 @@ export function parseWorkerPortalError(
     };
   }
 
+  if (status === 409 && errorCode === API_ERROR_CODES.WorkerPortal_TaskAlreadyAssigned) {
+    return {
+      kind: 'taskAlreadyAssigned',
+      messageKey: 'This task is already assigned. Contact the orchard owner to check your access.',
+      retryAfterSeconds: null,
+      fieldErrors: {},
+      errorCode,
+      status,
+    };
+  }
+
   if (errorCode === API_ERROR_CODES.WorkerPortal_AdmissionRequiresExplicitRejoin) {
     return {
       kind: 'explicitRejoinRequired',

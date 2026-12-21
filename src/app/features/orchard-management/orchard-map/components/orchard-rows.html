@@ -55,11 +55,6 @@
                   ('An error occurred while loading orchard details.' | translate)
               }}
             </span>
-            @if (contextService.traceId()) {
-              <span class="text-xs font-mono opacity-80 ml-1" data-testid="context-error-trace-id">
-                ({{ 'Trace ID' | translate }}: {{ contextService.traceId() }})
-              </span>
-            }
           </div>
           <button
             pButton
@@ -212,14 +207,6 @@
                     | translate
                 }}
               </span>
-              @if (rowService.traceId()) {
-                <span
-                  class="text-xs font-mono opacity-80 ml-1"
-                  data-testid="conflict-error-trace-id"
-                >
-                  ({{ 'Trace ID' | translate }}: {{ rowService.traceId() }})
-                </span>
-              }
             </div>
             <button
               pButton
@@ -247,14 +234,6 @@
                     | translate
                 }}
               </span>
-              @if (rowService.traceId()) {
-                <span
-                  class="text-xs font-mono opacity-80 ml-1"
-                  data-testid="unknown-outcome-trace-id"
-                >
-                  ({{ 'Trace ID' | translate }}: {{ rowService.traceId() }})
-                </span>
-              }
             </div>
             <button
               pButton
@@ -311,11 +290,6 @@
         >
           <div class="flex flex-wrap items-center gap-2">
             <span>{{ resolveRowErrorKey(rowService.loadError()) | translate }}</span>
-            @if (rowService.loadErrorTraceId()) {
-              <span class="text-xs font-mono opacity-80" data-testid="row-load-error-trace-id">
-                ({{ 'Trace ID' | translate }}: {{ rowService.loadErrorTraceId() }})
-              </span>
-            }
           </div>
         </p-message>
       }
@@ -354,7 +328,9 @@
 
         <!-- Contextual Side Panel Column -->
         <aside
+          #panelShell
           data-testid="row-side-panel"
+          tabindex="-1"
           class="rows-panel-col panel-column rounded-lg border border-surface bg-surface-0 dark:bg-surface-900 shadow-sm"
           [class.panel-open]="isPanelOpen()"
           [class.panel-closed]="!isPanelOpen()"
@@ -469,14 +445,6 @@
                   >
                     <div class="flex flex-wrap items-center gap-2">
                       <span>{{ resolveRowErrorKey(rowService.saveError()) | translate }}</span>
-                      @if (rowService.traceId()) {
-                        <span
-                          class="text-xs font-mono opacity-80"
-                          data-testid="row-save-error-trace-id"
-                        >
-                          ({{ 'Trace ID' | translate }}: {{ rowService.traceId() }})
-                        </span>
-                      }
                     </div>
                   </p-message>
                 }
@@ -702,6 +670,9 @@
                     [disabled]="isSaveLocked() || actionLoadingRowId() !== null"
                     (click)="openDetailPanel(row)"
                     [attr.aria-label]="'View' | translate"
+                    [pTooltip]="'View' | translate"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
                   ></button>
                   <button
                     pButton
@@ -713,6 +684,9 @@
                     [disabled]="isSaveLocked() || actionLoadingRowId() !== null"
                     (click)="openEditPanel(row)"
                     [attr.aria-label]="'Edit' | translate"
+                    [pTooltip]="'Edit' | translate"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
                   ></button>
                   <button
                     pButton
@@ -725,6 +699,9 @@
                     [loading]="actionLoadingRowId() === row.id"
                     (click)="confirmDeleteRow(row)"
                     [attr.aria-label]="'Delete' | translate"
+                    [pTooltip]="'Delete' | translate"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
                   ></button>
                 </div>
               </ng-template>
@@ -751,25 +728,31 @@
                     type="button"
                     severity="secondary"
                     outlined
-                    icon="pi pi-eye"
-                    [label]="'View' | translate"
                     [attr.aria-label]="'View' | translate"
                     class="flex-1 row-touch-target"
                     [disabled]="isSaveLocked() || actionLoadingRowId() !== null"
                     (click)="openDetailPanel(row)"
-                  ></button>
+                    [pTooltip]="'View' | translate"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
+                  >
+                    <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
+                  </button>
                   <button
                     pButton
                     type="button"
                     severity="primary"
                     outlined
-                    icon="pi pi-pencil"
-                    [label]="'Edit' | translate"
                     [attr.aria-label]="'Edit' | translate"
                     class="flex-1 row-touch-target"
                     [disabled]="isSaveLocked() || actionLoadingRowId() !== null"
                     (click)="openEditPanel(row)"
-                  ></button>
+                    [pTooltip]="'Edit' | translate"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
+                  >
+                    <span pButtonIcon class="pi pi-pencil" aria-hidden="true"></span>
+                  </button>
                   <button
                     pButton
                     type="button"
@@ -781,6 +764,9 @@
                     [disabled]="isSaveLocked() || actionLoadingRowId() !== null"
                     [loading]="actionLoadingRowId() === row.id"
                     (click)="confirmDeleteRow(row)"
+                    [pTooltip]="'Delete' | translate"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
                   ></button>
                 </div>
               </div>
@@ -825,5 +811,10 @@
     }
   </div>
 
-  <p-confirmDialog [pt]="confirmDialogPt" />
+  <p-confirmDialog
+    appModalFocus
+    #rowConfirmFocus="appModalFocus"
+    [appModalFocusPt]="confirmDialogPt"
+    [pt]="rowConfirmFocus.confirmPt()"
+  />
 </div>

@@ -3,6 +3,12 @@
     <h1 class="text-lg font-semibold">{{ 'Join Care Task' | translate }}</h1>
     <p class="text-sm text-muted-color">
       {{
+        'Returning for rework? Use the same phone number as before and wait for the orchard owner to approve your request.'
+          | translate
+      }}
+    </p>
+    <p class="text-sm text-muted-color">
+      {{
         'Enter your name and phone number so the orchard owner can track task attendance.'
           | translate
       }}
@@ -37,9 +43,6 @@
     <div class="space-y-3">
       <p-message severity="warn" size="small">
         {{ ambiguous.messageKey | translate }}
-        @if (ambiguous.traceId) {
-          <span> {{ traceIdKey | translate: { traceId: ambiguous.traceId } }}</span>
-        }
       </p-message>
       <p-button
         [label]="'Confirm & retry same details' | translate"
@@ -51,11 +54,8 @@
       />
     </div>
   } @else if (facade.joinError(); as err) {
-    <p-message [severity]="facade.requiresExplicitRejoin() ? 'warn' : 'error'" size="small">
+    <p-message [severity]="err.kind === 'explicitRejoinRequired' ? 'warn' : 'error'" size="small">
       {{ err.messageKey | translate }}
-      @if (err.traceId) {
-        <span> {{ traceIdKey | translate: { traceId: err.traceId } }}</span>
-      }
     </p-message>
   }
 

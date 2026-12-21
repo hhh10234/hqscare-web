@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -34,6 +35,7 @@ import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { isRecordId } from '@core/routing/utils/route-url.util';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { parseLocalDate } from '@shared/utils/calendar-date.util';
 import { MessageService } from 'primeng/api';
 import { Button, ButtonDirective } from 'primeng/button';
@@ -114,6 +116,7 @@ function notFutureVietnamDateValidator(): ValidatorFn {
     ButtonDirective,
     DatePicker,
     Dialog,
+    ModalFocus,
     Message,
     SelectButton,
     Skeleton,
@@ -122,8 +125,13 @@ function notFutureVietnamDateValidator(): ValidatorFn {
   ],
   templateUrl: './crop-season-stage-review-dialog.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: {
+    '(document:keydown.escape)': 'onEscape($event)',
+  },
 })
 export class CropSeasonStageReviewDialog {
+  private readonly modalToast = inject(ModalActionToastService);
+  private reviewAttempt = 0;
   private readonly document = inject(DOCUMENT);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly nextReviewDatePicker = viewChild<DatePicker>('nextReviewDatePicker');
@@ -153,11 +161,18 @@ export class CropSeasonStageReviewDialog {
   protected readonly registry = ROUTE_LINKS;
   protected readonly dateBounds = CROP_SEASON_DATE_BOUNDS;
   protected readonly limits = CROP_SEASON_LIMITS;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly submitting = signal(false);
   protected readonly submitted = signal(false);
   protected readonly failure = signal<CropSeasonFailure | null>(null);
+  protected readonly reviewRecovery = computed(() => {
+    const failure = this.failure();
+    return failure?.kind === 'conflict' ||
+      failure?.kind === 'unfinishedTasksRemain' ||
+      failure?.uncertain
+      ? failure
+      : null;
+  });
   protected readonly conflictDismissed = signal(false);
   protected readonly clearedServerFields = signal<ReadonlySet<string>>(new Set());
   protected readonly clearedNextOneTimeIds = signal<ReadonlySet<string>>(new Set());
@@ -310,6 +325,7 @@ export class CropSeasonStageReviewDialog {
       const stageId = this.activeStage().stageId ?? '';
       untracked(() => {
         if (isVisible && !this.previousVisible) {
+          ++this.reviewAttempt;
           this.previousVisible = true;
           this.initializeDialogSession(seasonId, stageId);
         } else if (!isVisible && this.previousVisible) {
@@ -329,6 +345,26 @@ export class CropSeasonStageReviewDialog {
   }
 
   /**
+   * Routes Escape through the guarded close action after child overlays handle it.
+   * @param event - The bubbling document key event, including when focus has fallen back to the body.
+   */
+  protected onEscape(event: Event): void {
+    // PrimeNG binds its Escape listener on open and keeps it bound during submission.
+    const host = this.element.nativeElement;
+    const target = event.target;
+    if (
+      !this.visible() ||
+      !this.owns() ||
+      event.defaultPrevented ||
+      !(target instanceof Node) ||
+      (target !== host.ownerDocument.body && !host.contains(target))
+    ) {
+      return;
+    }
+    this.onCancel();
+  }
+
+  /**
    * Handles PrimeNG Dialog `visibleChange` to prevent closing mid-submit.
    *
    * @param nextVisible - Requested dialog visibility boolean.
@@ -336,6 +372,7 @@ export class CropSeasonStageReviewDialog {
    */
   protected onVisibleChange(nextVisible: boolean): void {
     if (!nextVisible && !this.submitting()) {
+      ++this.reviewAttempt;
       this.reviewForm.markAsPristine();
       this.closed.emit();
     }
@@ -350,6 +387,7 @@ export class CropSeasonStageReviewDialog {
     if (this.submitting()) {
       return;
     }
+    ++this.reviewAttempt;
     this.reviewForm.markAsPristine();
     this.closed.emit();
   }
@@ -432,13 +470,21 @@ export class CropSeasonStageReviewDialog {
     }
 
     const generation = this.baselineGeneration;
+    const attempt = ++this.reviewAttempt;
+    const orchardId = this.service.orchardId?.();
     /**
      * Checks ownership across async stage review submission.
      *
      * @returns {boolean} True when current.
      */
     const ownsReview = (): boolean =>
-      this.owns() && generation === this.baselineGeneration && this.season().id === seasonId;
+      this.owns() &&
+      this.visible() &&
+      attempt === this.reviewAttempt &&
+      generation === this.baselineGeneration &&
+      this.season().id === seasonId &&
+      this.activeStage().stageId === stageId &&
+      this.service.orchardId?.() === orchardId;
 
     const knownNextActionIds =
       raw.decision === 'Transition'
@@ -475,6 +521,22 @@ export class CropSeasonStageReviewDialog {
       if (!res.ok) {
         if (res.error.kind !== 'discarded') {
           this.failure.set(res.error);
+          if (!res.handledGlobally && res.error.kind === 'conflict') {
+            this.modalToast.show({ key: 'Data conflict.', owns: ownsReview });
+          } else if (!res.handledGlobally && !this.reviewRecovery()) {
+            const key = res.error.unmappedErrors[0];
+            if (
+              key ||
+              (!Object.keys(res.error.fieldErrors).length &&
+                !Object.keys(res.error.nextStageOneTimeDateErrors ?? {}).length)
+            ) {
+              this.modalToast.show({
+                key: key ?? res.error.messageKey,
+                traceId: res.error.traceId,
+                owns: ownsReview,
+              });
+            }
+          }
         }
         return;
       }

@@ -75,11 +75,6 @@
           <p class="text-sm text-muted-color m-0">
             {{ err.messageKey | translate }}
           </p>
-          @if (err.traceId; as tid) {
-            <p class="text-xs text-muted-color m-0">
-              {{ 'Trace ID: {{traceId}}' | translate: { traceId: tid } }}
-            </p>
-          }
         }
         <p-button
           type="button"
@@ -162,11 +157,6 @@
           <p-message severity="error" size="small">
             <div class="flex flex-col gap-2">
               <span>{{ errKey | translate }}</span>
-              @if (actionTraceId(); as traceId) {
-                <span class="text-xs opacity-80">
-                  {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-                </span>
-              }
               @if (conflictSource() !== null) {
                 <div class="flex flex-wrap gap-2">
                   <p-button
@@ -230,11 +220,6 @@
                   <span>{{ eKey | translate }}</span>
                   @for (unmapped of editUnmappedErrors(); track unmapped) {
                     <span>{{ unmapped | translate }}</span>
-                  }
-                  @if (editTraceId(); as traceId) {
-                    <span class="text-xs opacity-80">
-                      {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-                    </span>
                   }
                 </div>
               </p-message>
@@ -542,10 +527,13 @@
                   <a
                     pButton
                     outlined
-                    icon="pi pi-eye"
                     [routerLink]="[plantsRoute, posItem.plantId]"
+                    [attr.aria-label]="'View details' | translate"
+                    [pTooltip]="'View details' | translate"
+                    tooltipEvent="both"
+                    tooltipPosition="top"
                   >
-                    {{ 'View details' | translate }}
+                    <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
                   </a>
                 </ng-template>
               </app-table>
@@ -632,8 +620,16 @@
                       [appTableCellType]="allLinkedTasks()"
                       let-task
                     >
-                      <a pButton outlined icon="pi pi-eye" [routerLink]="[careTasksRoute, task.id]">
-                        {{ 'View details' | translate }}
+                      <a
+                        pButton
+                        outlined
+                        [routerLink]="[careTasksRoute, task.id]"
+                        [attr.aria-label]="'View details' | translate"
+                        [pTooltip]="'View details' | translate"
+                        tooltipEvent="both"
+                        tooltipPosition="top"
+                      >
+                        <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
                       </a>
                     </ng-template>
                   </app-table>
@@ -762,6 +758,8 @@
   <!-- Change Status Modal (UC-039) -->
   <p-dialog
     [visible]="statusDialogVisible()"
+    [appModalFocus]="statusDialogVisible()"
+    [focusOnShow]="false"
     (visibleChange)="onStatusDialogVisibleChange($event)"
     [modal]="true"
     [draggable]="false"
@@ -775,19 +773,6 @@
       class="app-dialog-form flex flex-col gap-4"
     >
       <div class="app-dialog-body flex flex-col gap-4 pt-1">
-        @if (statusErrorKey(); as sErr) {
-          <p-message severity="error" size="small">
-            <div class="flex flex-col gap-1">
-              <span>{{ sErr | translate }}</span>
-              @if (statusTraceId(); as traceId) {
-                <span class="text-xs opacity-80">
-                  {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-                </span>
-              }
-            </div>
-          </p-message>
-        }
-
         <div class="flex flex-col gap-1">
           <span class="inline-block">
             <span
@@ -899,6 +884,8 @@
   <!-- Unsaved Changes Guard Dialog -->
   <p-dialog
     [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
     (visibleChange)="onDiscardVisibleChange($event)"
     [modal]="true"
     [draggable]="false"

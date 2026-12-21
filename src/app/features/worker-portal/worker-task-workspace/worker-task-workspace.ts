@@ -68,7 +68,6 @@ export class WorkerTaskWorkspace {
   private workspaceWasAway = false;
   protected readonly facade = inject(WorkerPortalFacadeService);
   protected readonly defaultPageSize = WORKER_PORTAL_DEFAULT_PAGE_SIZE;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly activeTab = signal<string | number | undefined>('overview');
 
   /** Parsed `CalendarDate` local `Date` for timezone-safe `YYYY-MM-DD` task execution date rendering. */

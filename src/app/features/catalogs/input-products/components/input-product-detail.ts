@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   inject,
   input,
   model,
@@ -9,6 +10,7 @@ import {
 } from '@angular/core';
 import { InputProductResponse as InputProductDto } from '@api/models/input-product-response';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { Button } from 'primeng/button';
 import { ConfirmDialog } from 'primeng/confirmdialog';
@@ -18,6 +20,8 @@ import { Skeleton } from 'primeng/skeleton';
 import { Tag } from 'primeng/tag';
 import { ParsedInputProductError } from '../models/input-product.model';
 import { InputProductService } from '../services/input-product.service';
+import { productUnitRows } from '../utils/input-product-form.util';
+import { InputProductUnitEditor } from './input-product-unit-editor';
 
 import { VIETGAP_PRODUCT_STATUSES } from '../constants/input-product.constants';
 
@@ -27,7 +31,17 @@ import { VIETGAP_PRODUCT_STATUSES } from '../constants/input-product.constants';
  */
 @Component({
   selector: 'app-input-product-detail',
-  imports: [TranslatePipe, Drawer, Button, Tag, Message, Skeleton, ConfirmDialog],
+  imports: [
+    TranslatePipe,
+    Drawer,
+    ModalFocus,
+    Button,
+    Tag,
+    Message,
+    Skeleton,
+    ConfirmDialog,
+    InputProductUnitEditor,
+  ],
   providers: [ConfirmationService],
   templateUrl: './input-product-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -51,6 +65,7 @@ export class InputProductDetail {
   readonly productGone = output<void>();
 
   readonly product = signal<InputProductDto | null>(null);
+  protected readonly units = computed(() => productUnitRows(this.product()?.unitLinks));
   readonly loading = signal<boolean>(false);
   readonly loadFailed = signal<boolean>(false);
 
@@ -85,11 +100,12 @@ export class InputProductDetail {
     this.loadFailed.set(false);
     try {
       const result = await this.service.getById(id);
-      if (generation !== this.openGeneration) {
+      if (generation !== this.openGeneration || this.productId() !== id || !this.visible()) {
         return;
       }
       if (result.ok) {
-        this.product.set(result.value);
+        this.product.set(result.value.id === id ? result.value : null);
+        this.loadFailed.set(result.value.id !== id);
         return;
       }
       if (result.error.kind === 'notFound') {
@@ -254,7 +270,7 @@ export class InputProductDetail {
    */
   protected onEdit(): void {
     const prod = this.product();
-    if (prod && prod.id === this.productId()) {
+    if (this.service.canManage() && !this.loading() && prod && prod.id === this.productId()) {
       this.editRequested.emit(prod);
     }
   }

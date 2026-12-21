@@ -417,20 +417,19 @@ export function registerPageLifecycleTests(getContext: () => NotificationsPageTe
       }
 
       drawerComp.onDrawerShow();
+      await fixture.whenStable();
       expect(drawerComp.hasValidOwnedRefs).toBe(true);
+      expect(drawerComp.cachedContainerRef).toBe(container);
+      expect(container.getAttribute('tabindex')).toBe('-1');
+      expect(document.activeElement).toBe(container);
 
-      const closeBtnCandidate =
-        container.querySelector('button.p-drawer-close-button') ??
-        container.querySelector('button');
-      expect(closeBtnCandidate).toBeInstanceOf(HTMLElement);
-      if (!(closeBtnCandidate instanceof HTMLButtonElement)) {
+      const closeBtn = container.querySelector('p-button.p-drawer-close-button button');
+      if (!(closeBtn instanceof HTMLButtonElement)) {
         throw new Error('Expected close button in drawer');
       }
-      const closeBtn = closeBtnCandidate;
 
-      // Verify initial focus was moved to close control automatically
+      closeBtn.focus();
       expect(document.activeElement).toBe(closeBtn);
-      expect(document.activeElement).not.toBe(rowBtn);
 
       // Dispatch Escape keydown from child close control
       const escapeEvent = new KeyboardEvent('keydown', {

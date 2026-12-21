@@ -3,9 +3,6 @@
     <div class="space-y-3">
       <p-message severity="warn" size="small">
         {{ ambiguous.messageKey | translate }}
-        @if (ambiguous.traceId) {
-          <span> {{ traceIdKey | translate: { traceId: ambiguous.traceId } }}</span>
-        }
       </p-message>
       <p-button
         [label]="'Verify completion status' | translate"
@@ -169,9 +166,6 @@
       } @else if (!facade.completeCommitUnknown() && facade.completeError(); as completeErr) {
         <p-message severity="error" size="small">
           {{ completeErr.messageKey | translate }}
-          @if (completeErr.traceId) {
-            <span> {{ traceIdKey | translate: { traceId: completeErr.traceId } }}</span>
-          }
         </p-message>
       }
 

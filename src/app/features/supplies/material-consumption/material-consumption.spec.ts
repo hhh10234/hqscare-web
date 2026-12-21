@@ -326,7 +326,7 @@ describe('MaterialConsumption', () => {
     loadError.set({ kind: 'network', status: 500, traceId: 'trace-77', message: null });
     const host = await render();
     expect(host.textContent).toContain(viCatalog["Couldn't load the material consumption report"]);
-    expect(host.textContent).toContain('trace-77');
+    expect(host.textContent).not.toContain('trace-77');
     const retry = Array.from(host.querySelectorAll('button')).find((b) =>
       b.textContent?.includes(viCatalog['Try again']),
     );

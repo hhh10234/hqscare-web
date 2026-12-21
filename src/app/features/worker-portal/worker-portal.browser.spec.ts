@@ -3,7 +3,6 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideApiConfiguration } from '@api/api-configuration';
-import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { bearerInterceptor } from '@core/http/bearer.interceptor';
 import { errorInterceptor } from '@core/http/error.interceptor';
 import { refreshInterceptor } from '@core/http/refresh.interceptor';
@@ -183,7 +182,10 @@ describe('WorkerPortal real-browser & DOM security suite', () => {
       { status: 503, statusText: 'Service Unavailable' },
     );
     await fixture.whenStable();
-    expect(summary.textContent).toContain('worker-read-503');
+    expect(summary.textContent).toContain(
+      'The service is temporarily unavailable. Please try again shortly.',
+    );
+    expect(summary.outerHTML).not.toContain('worker-read-503');
     getButton(summary, 'Retry').click();
     const retry = httpTesting.expectOne(taskUrl);
     expect(retry.request.method).toBe('GET');
@@ -215,8 +217,8 @@ describe('WorkerPortal real-browser & DOM security suite', () => {
     expect(document.activeElement?.contains(note)).toBe(true);
   });
 
-  it('shows the submitted report confirmation in place and opens history from that panel', async () => {
-    const { fixture, detail } = await mountTask('InProgress');
+  it('keeps a receipt without further reads after the worker session closes', async () => {
+    const { fixture } = await mountTask('InProgress');
     const facade = TestBed.inject(WorkerPortalFacadeService);
     const root = getRootElement(fixture);
     getButton(root, 'Report completion').click();
@@ -246,65 +248,27 @@ describe('WorkerPortal real-browser & DOM security suite', () => {
         uploadedAt: '2026-11-27T08:00:00Z',
       });
     await upload;
-    const submit = vi.spyOn(facade, 'submitCompleteTask').mockImplementation(async () => {
-      detail.update((current) => current && { ...current, status: 'Completed' });
-      return true;
-    });
+    facade.taskRowVersion.set('rv-1');
     await fixture.whenStable();
     const submitButton = getButton(panel, 'Submit completion report');
     expect(submitButton.disabled).toBe(false);
     submitButton.click();
-    await fixture.whenStable();
-
-    expect(submit).toHaveBeenCalledExactlyOnceWith('');
-    expect(root.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain(
-      'Complete task',
-    );
-    const confirmation = 'Completion report submitted. Waiting for the orchard owner to review it.';
-    const reportLabel = 'View completion report';
-    expect(panel.textContent).toContain(confirmation);
-    expect(panel.textContent).not.toContain('Submit completion report');
-    expect(
-      Array.from(root.querySelectorAll('p-message')).filter(
-        (message) => message.textContent?.trim() === confirmation,
-      ),
-    ).toHaveLength(1);
-    expect(
-      Array.from(root.querySelectorAll('button')).filter(
-        (button) => button.textContent?.trim() === reportLabel,
-      ),
-    ).toHaveLength(1);
-    getButton(panel, reportLabel).click();
     const taskUrl = environment.apiBaseUrl + '/api/worker-portal/tasks/' + taskId;
-    const current = httpTesting.expectOne(taskUrl + '/current-completion');
-    expect(current.request.method).toBe('GET');
-    current.flush(
-      { status: 404, errorCode: API_ERROR_CODES.WorkerPortal_CompletionRecordNotFound },
-      { status: 404, statusText: 'Not Found' },
-    );
-    const history = httpTesting.expectOne(
-      (request) => request.url === taskUrl + '/completion-history',
-    );
-    expect(history.request.method).toBe('GET');
-    history.flush({
-      items: [],
-      metadata: {
-        pageNumber: 1,
-        pageSize: 12,
-        totalCount: 0,
-        totalPages: 0,
-        hasNextPage: false,
-        hasPreviousPage: false,
-      },
-    });
+    const complete = httpTesting.expectOne(taskUrl + '/complete');
+    expect(complete.request.method).toBe('POST');
+    complete.flush({ id: taskId, status: 'Completed', rowVersion: 'rv-2' });
     await fixture.whenStable();
-    expect(root.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain(
-      'Completion & history',
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await fixture.whenStable();
+    expect(root.querySelector('section[role="status"] h1')?.textContent).toContain(
+      'Completion report submitted. Waiting for the orchard owner to review it.',
     );
-    expect(document.activeElement?.querySelector('app-worker-history-panel')).not.toBeNull();
-    const summary = root.querySelector('app-worker-task-workspace section');
-    expect(summary?.textContent).toContain(confirmation);
-    expect(summary?.textContent).not.toContain(reportLabel);
+    expect(root.querySelector('app-worker-task-workspace')).toBeNull();
+    expect(facade.session.taskPrincipal()).toBeNull();
+    expect(revokeObjectUrlSpy).toHaveBeenCalled();
+    httpTesting.expectNone((request) => request.method === 'GET');
   });
 
   it('keeps a rework form and gives verified and cancelled tasks distinct completion feedback', async () => {
@@ -476,26 +440,30 @@ describe('WorkerPortal real-browser & DOM security suite', () => {
     const curCompReq = httpTesting.expectOne(
       `${environment.apiBaseUrl}/api/worker-portal/tasks/${taskId}/current-completion`,
     );
-    curCompReq.flush(
-      { status: 404, errorCode: API_ERROR_CODES.WorkerPortal_CompletionRecordNotFound },
-      { status: 404, statusText: 'Not Found' },
-    );
+    curCompReq.flush(null, {
+      status: 200,
+      statusText: 'OK',
+      headers: { 'X-History-RowVersion': 'hrv-1' },
+    });
 
     const historyReq = httpTesting.expectOne(
       (r) =>
         r.url === `${environment.apiBaseUrl}/api/worker-portal/tasks/${taskId}/completion-history`,
     );
-    historyReq.flush({
-      items: [],
-      metadata: {
-        pageNumber: 1,
-        pageSize: 12,
-        totalCount: 0,
-        totalPages: 0,
-        hasNextPage: false,
-        hasPreviousPage: false,
+    historyReq.flush(
+      {
+        items: [],
+        metadata: {
+          pageNumber: 1,
+          pageSize: 12,
+          totalCount: 0,
+          totalPages: 0,
+          hasNextPage: false,
+          hasPreviousPage: false,
+        },
       },
-    });
+      { headers: { 'X-History-RowVersion': 'hrv-1' } },
+    );
 
     await loadPromise;
 

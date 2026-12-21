@@ -1,3 +1,4 @@
+import { of } from 'rxjs';
 import { registerLocaleData } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -230,7 +231,13 @@ describe('HarvestRecordDialog', () => {
         provideTranslateService(),
         { provide: HarvestRecordService, useValue: fakeService },
         { provide: MessageService, useValue: mockMessageService },
-        { provide: LanguageService, useValue: { currentLang: currentLangSignal } },
+        {
+          provide: LanguageService,
+          useValue: {
+            currentLang: currentLangSignal,
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
       ],
     }).compileComponents();
 
@@ -839,7 +846,7 @@ describe('HarvestRecordDialog', () => {
     expect(emitSpy).toHaveBeenCalledWith('seasonNotFound');
   });
 
-  it('shows the generic banner with trace id for network errors and keeps the draft', async () => {
+  it('shows one translated toast for a network error and keeps the draft', async () => {
     fixture.componentRef.setInput('visible', true);
     await fixture.whenStable();
 
@@ -863,15 +870,22 @@ describe('HarvestRecordDialog', () => {
     await component['submit']();
 
     expect(component.visible()).toBe(true);
-    expect(component['formErrors']()).toEqual([
-      "Couldn't record the harvest. Your draft is kept. Try again.",
-    ]);
-    expect(component['traceId']()).toBe('TR-NET-777');
+    expect(component['formErrors']()).toEqual([]);
+    expect(mockMessageService.add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary: viCatalog["Couldn't record the harvest. Your draft is kept. Try again."],
+    });
+    expect(component['traceId']()).toBeNull();
 
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(document.body.textContent).toContain('TR-NET-777');
+    expect(component['value']()).toMatchObject({
+      harvestDate: '2026-06-20',
+      measurementUnitId: 'u-kg',
+      enteredQuantity: 100,
+    });
+    expect(document.body.innerHTML).not.toContain('TR-NET-777');
   });
 
   it('ignores results from a previous opening', async () => {
@@ -1206,7 +1220,7 @@ describe('HarvestRecordDialog', () => {
     expect(document.body.textContent).toContain(expectedText);
   });
 
-  it('uses the correction error message for network errors while correcting', async () => {
+  it('toasts the correction error once and keeps the correction draft on a network error', async () => {
     const rec = makeRecord();
     fixture.componentRef.setInput('record', rec);
     fixture.componentRef.setInput('visible', true);
@@ -1219,6 +1233,7 @@ describe('HarvestRecordDialog', () => {
     const networkError: ParsedHarvestRecordError = {
       kind: 'network',
       status: 0,
+      traceId: 'trace-correction-network',
       fieldErrors: {},
       gradeLineErrors: {},
       gradesErrors: [],
@@ -1228,9 +1243,20 @@ describe('HarvestRecordDialog', () => {
     fakeService.correct.mockResolvedValue({ ok: false, error: networkError });
 
     await component['submit']();
+    await fixture.whenStable();
 
-    expect(component['formErrors']()).toEqual([
-      "Couldn't save the correction. Your draft is kept. Try again.",
-    ]);
+    const summary = viCatalog["Couldn't save the correction. Your draft is kept. Try again."];
+    expect(mockMessageService.add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary,
+    });
+    expect(component['formErrors']()).toEqual([]);
+    expect(document.body.textContent).not.toContain(summary);
+    expect(document.body.textContent).not.toContain('trace-correction-network');
+    expect(component.visible()).toBe(true);
+    expect(component['value']().enteredQuantity).toBe(12.0);
+    expect(component['value']().correctionReason).toBe('Lý do');
+    expect(component['conflict']()).toBe(false);
+    expect(fakeService.refreshRecord).not.toHaveBeenCalled();
   });
 });

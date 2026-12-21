@@ -1,3 +1,5 @@
+import { LanguageService } from '@core/i18n/language.service';
+import { MessageService } from 'primeng/api';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NonNullableFormBuilder } from '@angular/forms';
@@ -5,7 +7,7 @@ import { provideRouter } from '@angular/router';
 import { CropSeasonDetailResponse as CropSeasonDetailDto } from '@api/models/crop-season-detail-response';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
 import { MissingTranslationHandler, provideTranslateService } from '@ngx-translate/core';
-import { firstValueFrom, Subject } from 'rxjs';
+import { of, firstValueFrom, Subject } from 'rxjs';
 import {
   CareTaskOrchardState,
   CareTaskResult,
@@ -61,6 +63,8 @@ const SAMPLE_SEASON_DETAIL: CropSeasonDetailDto = {
           careType: 'Foliar spray',
           recurrence: 'OneTime',
           expectedDate: '2026-12-01',
+          dueWindowStart: '2000-01-01',
+          dueWindowEnd: '2100-12-31',
         },
       ],
     },
@@ -240,6 +244,13 @@ describe('CareTaskCreate', () => {
       imports: [CareTaskCreate],
       providers: [
         provideRouter([]),
+        MessageService,
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
         provideTranslateService({
           missingTranslationHandler: {
             provide: MissingTranslationHandler,
@@ -785,10 +796,59 @@ describe('CareTaskCreate', () => {
     expect(mergedIds).toContain(PLANT_2_ID);
   });
 
+  it.each([
+    { embedded: true, globallyHandled: false },
+    { embedded: false, globallyHandled: false },
+    { embedded: true, globallyHandled: true },
+  ])(
+    'keeps the draft and gives the failure one presentation owner (%o)',
+    async ({ embedded, globallyHandled }) => {
+      await mountCreate();
+      fixture.componentRef.setInput('embeddedModal', embedded);
+      const comp = fixture.componentInstance;
+      const add = vi.spyOn(TestBed.inject(MessageService), 'add');
+      comp.form.controls.cropSeasonId.setValue(SEASON_ID);
+      await comp.onCropSeasonChange(SEASON_ID);
+      comp.form.controls.cropSeasonStageId.setValue(STAGE_1_ID);
+      comp.onStageChange(STAGE_1_ID);
+      comp.form.controls.targetZoneId.setValue(ZONE_ID);
+      const date = futureExecutionDate();
+      comp.form.controls.executionDate.setValue(date);
+      createRoutineSpy.mockResolvedValueOnce({
+        ok: false,
+        ...(globallyHandled ? { globallyHandled: true } : {}),
+        error: {
+          kind: 'error',
+          messageKey: 'This action could not be completed.',
+          traceId: 'fixture-create-trace',
+          fieldErrors: {},
+          resourceErrors: {},
+          unmappedErrors: [],
+          uncertain: false,
+        },
+      });
+
+      await comp.onSubmit();
+      fixture.detectChanges();
+
+      expect(comp.form.controls.executionDate.value).toEqual(date);
+      expect(fixture.nativeElement.outerHTML).not.toContain('fixture-create-trace');
+      if (embedded && !globallyHandled) {
+        expect(add).toHaveBeenCalledExactlyOnceWith({
+          severity: 'error',
+          summary: 'This action could not be completed.',
+        });
+      } else {
+        expect(add).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it('rejects past executionDate on client and maps backend field & plannedResources row errors on 400', async () => {
     await mountCreate();
     const comp = fixture.componentInstance;
 
+    const add = vi.spyOn(TestBed.inject(MessageService), 'add');
     const past = new Date(2020, 0, 1);
     comp.form.controls.executionDate.setValue(past);
     comp.form.controls.executionDate.markAsTouched();
@@ -832,12 +892,17 @@ describe('CareTaskCreate', () => {
     await comp.onSubmit();
     fixture.detectChanges();
 
+    expect(add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary: 'General validation detail.',
+    });
+    expect(fixture.nativeElement.outerHTML).not.toContain('General validation detail.');
     expect(comp.submitErrorKey()).toBe('Please check the highlighted fields.');
     expect(comp.getFieldErrorKey('workInstructions')).toBe('Work instructions are invalid.');
     expect(comp.serverResourceErrors()['row-uid-1']?.['plannedQuantity']).toBe(
       'Planned quantity must be greater than 0.',
     );
-    expect(fixture.nativeElement.textContent).toContain('trace-create-400');
+    expect(fixture.nativeElement.textContent).not.toContain('trace-create-400');
     expect(comp.hasUnsavedChanges()).toBe(true);
 
     expectFieldError('#care-task-create-season', 'Crop season is invalid.');
@@ -861,6 +926,85 @@ describe('CareTaskCreate', () => {
     await fixture.whenStable();
     expectFieldError('#care-task-create-instructions', null);
     expectFieldError('#care-task-create-season', 'Crop season is invalid.');
+  });
+
+  it('uses the selected occurrence and revalidates the same date after a season refresh', async () => {
+    await mountCreate({ cropSeasonId: SEASON_ID, cropSeasonStageId: STAGE_1_ID });
+    const comp = fixture.componentInstance;
+    const { executionDate, expectedCareId, targetZoneId } = comp.form.controls;
+    targetZoneId.setValue(ZONE_ID);
+    const date = new Date(2099, 3, 17);
+    executionDate.setValue(date);
+    executionDate.markAsDirty();
+    comp.selectedSeasonDetail.set({
+      ...SAMPLE_SEASON_DETAIL,
+      stages: [
+        {
+          stageId: STAGE_1_ID,
+          expectedCares: [
+            { expectedCareId: EXP_2_ID, dueWindowStart: '2099-04-17', dueWindowEnd: '2099-04-17' },
+            { expectedCareId: EXP_1_ID, dueWindowStart: '2099-04-14', dueWindowEnd: '2099-04-16' },
+          ],
+        },
+      ],
+    });
+    expectedCareId.setValue(EXP_1_ID);
+    await fixture.whenStable();
+    expect(comp.getFieldErrorKey('executionDate')).toContain('window');
+    await comp.onSubmit();
+    expect(createRoutineSpy).not.toHaveBeenCalled();
+    expectedCareId.setValue(EXP_2_ID);
+    await fixture.whenStable();
+    expect(executionDate.valid).toBe(true);
+    comp.selectedSeasonDetail.set(SAMPLE_SEASON_DETAIL);
+    await fixture.whenStable();
+    expect(executionDate.disabled).toBe(true);
+    expect(executionDate.value).toBe(date);
+    expectedCareId.reset();
+    await fixture.whenStable();
+    expect(executionDate.valid).toBe(true);
+  });
+
+  it('revalidates the typed day when selecting and clearing an occurrence', async () => {
+    await mountCreate({ cropSeasonId: SEASON_ID, cropSeasonStageId: STAGE_2_ID });
+    const comp = fixture.componentInstance;
+    const { executionDate, expectedCareId, targetZoneId } = comp.form.controls;
+    targetZoneId.setValue(ZONE_ID);
+    executionDate.setValue(futureExecutionDate());
+    expectedCareId.setValue(EXP_2_ID);
+    await fixture.whenStable();
+    expect(executionDate.disabled).toBe(true);
+    expect(comp.getFieldErrorKey('executionDate')).toContain('Reload');
+    await comp.onSubmit();
+    expect(createRoutineSpy).not.toHaveBeenCalled();
+    expectedCareId.reset();
+    await fixture.whenStable();
+    expect(executionDate.valid).toBe(true);
+    expect(comp.getFieldErrorKey('executionDate')).toBeNull();
+  });
+
+  it('rejects a pasted invalid date after blur instead of sending the old model', async () => {
+    await mountCreate({
+      cropSeasonId: SEASON_ID,
+      cropSeasonStageId: STAGE_1_ID,
+      expectedCareId: EXP_1_ID,
+    });
+    const comp = fixture.componentInstance;
+    comp.form.controls.targetZoneId.setValue(ZONE_ID);
+    comp.form.controls.executionDate.setValue(futureExecutionDate());
+    comp.serverFieldErrors.set({ executionDate: 'Old error' });
+    const host: HTMLElement = fixture.nativeElement;
+    const input = host.querySelector<HTMLInputElement>('#care-task-create-date');
+    if (!input) throw new Error('Missing creation date');
+    input.value = '31/02/2099';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new FocusEvent('blur'));
+    await fixture.whenStable();
+    expect(input.value).toBe('31/02/2099');
+    expect(comp.hasUnsavedChanges()).toBe(true);
+    expect(comp.serverFieldErrors()['executionDate']).toBeUndefined();
+    await comp.onSubmit();
+    expect(createRoutineSpy).not.toHaveBeenCalled();
   });
 
   it('prefills optional ?cropSeasonStageId= and ?expectedCareId= from ExpectedCare schedule link cleanly (UC-051)', async () => {

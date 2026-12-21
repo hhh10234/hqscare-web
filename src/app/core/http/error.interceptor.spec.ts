@@ -12,6 +12,7 @@ import { AuthService } from '@core/auth/auth.service';
 import {
   FEATURE_FORM_ERRORS,
   FEATURE_REQUEST_OWNERSHIP,
+  INSPECTION_OPTIONAL_CARE_SCHEDULE,
   IS_LOGOUT_REQUEST,
   ORIGIN_SESSION_EPOCH,
   RESET_REQUEST_OWNERSHIP,
@@ -181,6 +182,102 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
   afterEach(() => {
     httpTesting.verify();
     localStorage.clear();
+  });
+
+  describe('optional inspection care schedule', () => {
+    const url =
+      environment.apiBaseUrl + '/api/orchards/alpha/care-schedule?pageNumber=1&pageSize=100';
+    const unavailable = { status: 503, statusText: 'Unavailable' };
+    let context: HttpContext;
+    beforeEach(() => {
+      context = new HttpContext().set(INSPECTION_OPTIONAL_CARE_SCHEDULE, true);
+    });
+
+    it.each([0, 500, 503, 599])(
+      'keeps HTTP %i metadata without a deferred toast',
+      async (status) => {
+        const settlement = new Subject<SettlementState>();
+        mockLanguageService.waitForSettlement.mockReturnValue(settlement);
+        const pending = firstValueFrom(http.get(url, { context }));
+        const req = httpTesting.expectOne(url);
+        const problem = { status, errorCode: 'Unknown.ScheduleFailure', traceId: 'schedule-trace' };
+        if (status === 0) req.error(new ProgressEvent('error'));
+        else req.flush(problem, { status, statusText: 'Unavailable' });
+        await expect(pending).rejects.toBeInstanceOf(HandledHttpError);
+        await expect(pending).rejects.toMatchObject(
+          status === 0 ? { status, problem: { status } } : { ...problem, problem },
+        );
+        expect(messageServiceMock.add).not.toHaveBeenCalled();
+        settlement.next({ status: 'target-success', lang: 'vi', requestId: 1 });
+        expect(messageServiceMock.add).not.toHaveBeenCalled();
+      },
+    );
+
+    it('still reports the concurrent schedule page failure once', async () => {
+      const lookup = firstValueFrom(http.get(url, { context }));
+      const page = firstValueFrom(http.get(url));
+      httpTesting
+        .expectOne((r) => r.url === url && r.context.get(INSPECTION_OPTIONAL_CARE_SCHEDULE))
+        .flush({}, unavailable);
+      await expect(lookup).rejects.toBeInstanceOf(HandledHttpError);
+      const toastCountBeforePageResponse = messageServiceMock.add.mock.calls.length;
+      httpTesting.expectOne(url).flush({}, unavailable);
+      await expect(page).rejects.toBeInstanceOf(HandledHttpError);
+      expect(toastCountBeforePageResponse).toBe(0);
+      expect(messageServiceMock.add).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['POST', url, 503],
+      ['GET', url.replace('care-schedule', 'zones'), 503],
+      ['GET', url.replace('care-schedule', 'care-schedule/details'), 503],
+      ['GET', url, 600],
+    ] as const)('reports %s %s HTTP %i despite the flag', async (method, target, status) => {
+      const pending = firstValueFrom(http.request(method, target, { context }));
+      httpTesting.expectOne(target).flush({}, { status, statusText: 'Failure' });
+      await expect(pending).rejects.toMatchObject({ status });
+      expect(messageServiceMock.add).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([403, 429])('preserves HTTP %i notifications', async (status) => {
+      const pending = firstValueFrom(http.get(url, { context }));
+      httpTesting
+        .expectOne(url)
+        .flush({}, { status, statusText: 'Denied', headers: { 'Retry-After': '0' } });
+      await expect(pending).rejects.toMatchObject(
+        status === 429 ? { status, retryAfter: 0 } : { status },
+      );
+      expect(messageServiceMock.add).toHaveBeenCalledWith(
+        expect.objectContaining({ summary: status === 403 ? 'Forbidden' : 'Too Many Requests' }),
+      );
+    });
+
+    it('passes an unrefreshed 401 through unchanged', async () => {
+      const pending = firstValueFrom(http.get(url, { context: context.set(SKIP_REFRESH, true) }));
+      httpTesting.expectOne(url).flush({}, { status: 401, statusText: 'Unauthorized' });
+      await expect(pending).rejects.toBeInstanceOf(HttpErrorResponse);
+      expect(messageServiceMock.add).not.toHaveBeenCalled();
+    });
+
+    it('refreshes once and leaves a replayed 503 inline', async () => {
+      authServiceMock.refreshToken.mockResolvedValue('replay-fixture');
+      const pending = firstValueFrom(http.get(url, { context }));
+      httpTesting.expectOne(url).flush({}, { status: 401, statusText: 'Unauthorized' });
+      await Promise.resolve();
+      httpTesting.expectOne(url).flush({}, unavailable);
+      await expect(pending).rejects.toMatchObject({ status: 503 });
+      expect(authServiceMock.refreshToken).toHaveBeenCalledTimes(1);
+      expect(authServiceMock.logout).not.toHaveBeenCalled();
+      expect(messageServiceMock.add).not.toHaveBeenCalled();
+    });
+
+    it('discards a lookup from an earlier epoch', async () => {
+      const pending = firstValueFrom(http.get(url, { context }));
+      tokenStorage.setSharedEpoch(2);
+      httpTesting.expectOne(url).flush({}, unavailable);
+      await expect(pending).rejects.toBeInstanceOf(SessionDiscardedError);
+      expect(messageServiceMock.add).not.toHaveBeenCalled();
+    });
   });
 
   it.each([400, 403, 404, 429, 500])(
@@ -603,7 +700,6 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
         'Account Locked',
         'Temporary Lock',
         'Sign Out Error',
-        'Server sign out failed (Trace ID: {{traceId}}). Local session was cleared.',
         'Server sign out failed. Local session was cleared.',
         'Security Warning',
         'Insecure session detected or refresh token reused. You have been signed out.',
@@ -616,7 +712,6 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
         'Could not connect to server. Please check your network connection.',
         'Internal server error. Please try again later.',
         'An unexpected error occurred.',
-        ' (Trace ID: {{traceId}})',
         PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY,
         PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY,
       ];
@@ -947,6 +1042,25 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
     }
   });
 
+  it('leaves login conflict to the login message and preserves status and trace', () => {
+    const targetUrl = `${environment.apiBaseUrl}/api/auth/login`;
+    const received = vi.fn();
+    http.post(targetUrl, {}).subscribe({ error: received });
+    httpTesting
+      .expectOne(targetUrl)
+      .flush(
+        { errorCode: 'Unknown.Conflict', traceId: 'login-conflict-sentinel' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    expect(received).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        status: 409,
+        traceId: 'login-conflict-sentinel',
+      }),
+    );
+    expect(messageServiceMock.add).not.toHaveBeenCalled();
+  });
+
   it('should ignore non-API 403 (e.g. /i18n/vi.json) without error handling', () => {
     http.get('/i18n/vi.json').subscribe({
       error: () => {
@@ -985,7 +1099,7 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
       expect.objectContaining({
         severity: 'warn',
         summary: 'Too Many Requests',
-        detail: 'Please try again after 0 seconds. (Mã vết: tr-429-0)',
+        detail: 'Please try again after 0 seconds.',
       }),
     );
     expect(errorReceived).toBeInstanceOf(HandledHttpError);
@@ -1111,7 +1225,7 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
     }
   });
 
-  it('should show toast with traceId on logout failure when traceId is present', () => {
+  it('shows a safe toast on logout failure even when trace metadata is present', () => {
     const logoutUrl = `${environment.apiBaseUrl}/api/auth/logout`;
     const context = new HttpContext().set(IS_LOGOUT_REQUEST, true);
 
@@ -1135,7 +1249,7 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
       expect.objectContaining({
         severity: 'warn',
         summary: 'Logout Failed',
-        detail: expect.stringContaining('trace-xyz-789'),
+        detail: expect.stringMatching(/^(?!.*trace-xyz-789).+$/),
       }),
     );
   });
@@ -1438,7 +1552,7 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
       TestBed.resetTestingModule();
     });
 
-    it('should coordinate real HTTP loader: warm vi -> en pending -> API 403 rethrows immediately -> en 500 error -> vi fallback -> toast emitted with translated text & traceId', async () => {
+    it('should coordinate real HTTP loader: warm vi -> en pending -> API 403 rethrows immediately -> en 500 error -> vi fallback -> one translated toast without trace', async () => {
       // 1. Warm vi successfully
       realLanguageService.init();
       const viInitReq = realHttpTesting.expectOne('/i18n/vi.json');
@@ -1479,12 +1593,12 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
       await Promise.resolve();
       await Promise.resolve();
 
-      // Toast must appear with correctly translated text and traceId
+      // Toast must appear with correctly translated text without trace
       expect(realMessageServiceMock.add).toHaveBeenCalledWith(
         expect.objectContaining({
           severity: 'error',
           summary: 'Bị cấm truy cập',
-          detail: expect.stringContaining('trace-int-real-403'),
+          detail: expect.stringMatching(/^(?!.*trace-int-real-403).+$/),
         }),
       );
     });
@@ -1529,7 +1643,7 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
       }
     });
 
-    it('should display logout error toast with traceId after settlement completes when logout fails', async () => {
+    it('keeps raw logout failure metadata on the error and only publishes a translated warning', async () => {
       // Warm vi
       realLanguageService.init();
       realHttpTesting.expectOne('/i18n/vi.json').flush(viTranslations);
@@ -1545,26 +1659,29 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
       });
 
       const logoutReq = realHttpTesting.expectOne(logoutUrl);
-      logoutReq.flush(
-        {
-          errorCode: 'Auth.ServerLogoutFailed',
-          traceId: 'trace-logout-real-500',
-          status: 500,
-        },
-        { status: 500, statusText: 'Server Error' },
-      );
+      const problem = {
+        errorCode: 'Auth.ServerLogoutFailed',
+        traceId: 'trace-logout-real-500',
+        status: 500,
+        title: 'Raw logout title sentinel',
+        detail: 'Raw logout detail sentinel',
+      };
+      logoutReq.flush(problem, { status: 500, statusText: 'Server Error' });
 
-      expect(logoutErrorReceived).toBeTruthy();
+      expect(logoutErrorReceived).toBeInstanceOf(HttpErrorResponse);
+      expect(logoutErrorReceived).toMatchObject({ status: 500, error: problem });
 
       await Promise.resolve();
 
-      expect(realMessageServiceMock.add).toHaveBeenCalledWith(
-        expect.objectContaining({
-          severity: 'warn',
-          summary: 'Đăng xuất thất bại',
-          detail: expect.stringContaining('trace-logout-real-500'),
-        }),
-      );
+      expect(realMessageServiceMock.add.mock.calls).toStrictEqual([
+        [
+          {
+            severity: 'warn',
+            summary: 'Đăng xuất thất bại',
+            detail: 'Lỗi đăng xuất trên máy chủ',
+          },
+        ],
+      ]);
     });
 
     describe('Password Recovery Error Handling & Ownership (FE-017, FE-020)', () => {
@@ -2034,7 +2151,7 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
       expect(tokenStorage.mustChangePassword()).toBe(true);
       expect(routerMock.navigate).toHaveBeenCalledWith(['/profile']);
       const expectedSummary = lookupDict(viDict, PASSWORD_CHANGE_REQUIRED_SUMMARY_KEY);
-      const expectedDetail = `${lookupDict(viDict, PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY)} (Mã vết: tr-temp-pwd-403)`;
+      const expectedDetail = lookupDict(viDict, PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY);
       expect(messageServiceMock.add).toHaveBeenCalledWith(
         expect.objectContaining({
           severity: 'warn',
@@ -2110,7 +2227,7 @@ describe('errorInterceptor & Interceptor Chain Integration', () => {
       expect(messageServiceMock.add).toHaveBeenCalledWith(
         expect.objectContaining({
           severity: 'error',
-          detail: `${specificMsg} (Mã vết: 683b812ed286d88219bde20ae8b6436d)`,
+          detail: specificMsg,
         }),
       );
       expect(errorReceived).toBeInstanceOf(HandledHttpError);

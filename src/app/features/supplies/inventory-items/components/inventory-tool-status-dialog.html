@@ -1,4 +1,9 @@
-<p-confirmdialog key="toolStatusDispose">
+<p-confirmdialog
+  appModalFocus
+  #toolDisposeConfirmFocus="appModalFocus"
+  [pt]="toolDisposeConfirmFocus.confirmPt()"
+  key="toolStatusDispose"
+>
   <ng-template #message let-message>
     <div class="flex items-center gap-3">
       @if (message.icon) {
@@ -11,6 +16,8 @@
 
 <p-dialog
   [(visible)]="visible"
+  [appModalFocus]="visible()"
+  [focusOnShow]="false"
   [modal]="true"
   [draggable]="false"
   [resizable]="false"
@@ -33,9 +40,6 @@
           <div class="flex flex-col gap-1">
             @for (err of formErrors(); track $index) {
               <span>{{ err | translate }}</span>
-            }
-            @if (traceId(); as tid) {
-              <span class="text-xs">{{ traceIdKey | translate: { traceId: tid } }}</span>
             }
           </div>
         </p-message>

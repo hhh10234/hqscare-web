@@ -1,3 +1,4 @@
+import { of } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
@@ -59,7 +60,13 @@ describe('CampaignList server paging and request ownership', () => {
       providers: [
         provideRouter([]),
         provideTranslateService(),
-        { provide: LanguageService, useValue: { currentLang: signal('en') } },
+        {
+          provide: LanguageService,
+          useValue: {
+            currentLang: signal('en'),
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
         { provide: ActivatedRoute, useValue: { queryParamMap: query } },
         {
           provide: AuthService,
@@ -133,6 +140,35 @@ describe('CampaignList server paging and request ownership', () => {
     await v.load();
     expect(v.failure()).toBeNull();
   });
+  it('keeps diagnostics internal and can retry a failed campaign read', async () => {
+    service.list.mockRejectedValueOnce(
+      new HttpErrorResponse({
+        status: 500,
+        error: {
+          errorCode: 'Unknown.PrivateCampaignCode',
+          traceId: 'fixture-private-campaign-trace',
+          detail: 'fixture-private-campaign-detail',
+        },
+      }),
+    );
+    const fixture = TestBed.createComponent(CampaignList);
+    await fixture.whenStable();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('p-message')?.textContent).toContain(
+      'The request could not be completed. Review your entries and try again.',
+    );
+    expect(root.outerHTML).not.toContain('fixture-private-campaign');
+    expect(root.outerHTML).not.toContain('Unknown.PrivateCampaignCode');
+    const retry = [...root.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Retry',
+    );
+    expect(retry).toBeDefined();
+    retry?.click();
+    await fixture.whenStable();
+    expect(service.list).toHaveBeenCalledTimes(2);
+    expect(root.querySelector('p-message')).toBeNull();
+    expect(root.textContent).toContain(row.campaignCode);
+  });
   it('drops late results and ownership after epoch changes', async () => {
     /** Resolves the pending test operation when its controlled response is released. */
     let resolve: (value: typeof response) => void = () => undefined;
@@ -178,8 +214,11 @@ describe('CampaignList server paging and request ownership', () => {
     expect(createBtn?.tabIndex).toBe(0);
     expect(createBtn?.type).toBe('button');
     expect(createBtn?.closest('app-filter form')).not.toBeNull();
-    const links: NodeListOf<HTMLAnchorElement> = fixture.nativeElement.querySelectorAll('a');
-    const detail = Array.from(links).find((link) => link.getAttribute('href')?.includes(row.id));
+    const detail = table?.querySelector<HTMLAnchorElement>(
+      'tbody a[href][aria-label="View details"]',
+    );
+    expect(detail?.getAttribute('href')).toContain(row.id);
+    expect(detail?.querySelector('.pi-eye')).not.toBeNull();
     expect(detail?.tabIndex).toBe(0);
     expect(detail?.closest('td.whitespace-nowrap')).not.toBeNull();
     expect(detail?.querySelector('button,[tabindex]')).toBeNull();

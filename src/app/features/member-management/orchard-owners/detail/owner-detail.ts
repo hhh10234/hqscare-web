@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -31,6 +32,7 @@ import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { trimmedField } from '@shared/utils/trimmed-field.util';
 import { OrchardOwnersService } from '../services/orchard-owners.service';
 import {
@@ -63,6 +65,7 @@ const STALE_STATE_CODES: readonly string[] = [
     Button,
     Checkbox,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Tag,
@@ -78,6 +81,9 @@ export class OwnerDetail implements HasUnsavedChanges {
     optional: true,
   });
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private actionAttempt = 0;
+  protected readonly modalSaveFailure = signal<FeatureError | null>(null);
   private id = '';
   private sequence = 0;
   private discardResolve: ((accept: boolean) => void) | null = null;
@@ -235,12 +241,12 @@ export class OwnerDetail implements HasUnsavedChanges {
   }
 
   /**
-   * Resolves the visible error for a contact field, preferring server field errors.
+   * Resolves the visible error for a contact field, preferring local validation.
    * @param field - Contact form control name.
    * @returns {string | null} English i18n key, or null.
    */
   protected fieldError(field: keyof ReturnType<typeof editOwnerForm>['controls']): string | null {
-    return this.error()?.fields?.[field] ?? ownerFieldError(this.form.controls[field], field);
+    return ownerFieldError(this.form.controls[field], field) ?? this.error()?.fields[field] ?? null;
   }
 
   /**
@@ -257,9 +263,11 @@ export class OwnerDetail implements HasUnsavedChanges {
    * @returns {string | null} English i18n key, or null.
    */
   protected emailDialogFieldError(field: 'email' | 'reason'): string | null {
-    const serverError = this.actionError()?.fields?.[field];
-    if (serverError) return serverError;
-    return ownerFieldError(field === 'email' ? this.newEmail : this.reason, field);
+    return (
+      ownerFieldError(field === 'email' ? this.newEmail : this.reason, field) ??
+      this.actionError()?.fields[field] ??
+      null
+    );
   }
 
   /**
@@ -280,18 +288,45 @@ export class OwnerDetail implements HasUnsavedChanges {
     this.error.set(null);
     this.notice.set('');
     const ticket = this.sequence;
+    const attempt = ++this.actionAttempt;
+    /** @returns Whether this modal action still belongs to the active view. */
+    const owns = () =>
+      !this.destroy.destroyed && this.item()?.id === current.id && attempt === this.actionAttempt;
     try {
       await this.service.update({
         id: current.id,
         body: updateOwnerPayload(this.form, current.rowVersion),
       });
       if (this.destroy.destroyed || ticket !== this.sequence) return;
-      this.notice.set('Owner information saved.');
+      if (this.embeddedModal()) {
+        this.modalToast.show({ key: 'Owner information saved.', severity: 'success', owns });
+      } else {
+        this.notice.set('Owner information saved.');
+      }
       this.updated.emit();
       await this.load();
     } catch (error: unknown) {
-      if (!this.destroy.destroyed && ticket === this.sequence)
-        this.error.set(featureError(error, OWNER_FIELD_ERRORS));
+      if (owns() && ticket === this.sequence) {
+        const failure = featureError(error, OWNER_FIELD_ERRORS);
+        this.error.set(failure);
+
+        if (failure) {
+          const paths = Object.keys(failure.fields);
+          const unmapped = paths.some((field) => field !== 'fullName' && field !== 'phoneNumber');
+          if (
+            failure.status === 409 ||
+            failure.hasUnmapped ||
+            unmapped ||
+            (this.embeddedModal() && paths.length === 0)
+          ) {
+            if (!failure.conflict) this.modalSaveFailure.set(failure);
+            this.modalToast.show({
+              key: failure.conflict ? 'Data conflict.' : failure.key,
+              owns: () => owns() && this.error() === failure,
+            });
+          }
+        }
+      }
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }
@@ -316,6 +351,7 @@ export class OwnerDetail implements HasUnsavedChanges {
     this.reason.reset('');
     this.identityVerified.reset(false);
     this.actionError.set(null);
+    this.actionAttempt++;
     this.action.set(action);
   }
 
@@ -346,6 +382,11 @@ export class OwnerDetail implements HasUnsavedChanges {
     this.actionError.set(null);
     this.notice.set('');
     const ticket = this.sequence;
+    const attempt = ++this.actionAttempt;
+    /** @returns Whether this modal action still belongs to the active view. */
+    const owns = () =>
+      !this.destroy.destroyed && this.item()?.id === current.id && attempt === this.actionAttempt;
+    let successKey: string;
     try {
       if (action === 'deactivate' || action === 'activate') {
         await this.service.setStatus({
@@ -356,20 +397,21 @@ export class OwnerDetail implements HasUnsavedChanges {
             reason,
           },
         });
-        this.notice.set(action === 'activate' ? 'Account activated.' : 'Account deactivated.');
+        successKey = action === 'activate' ? 'Account activated.' : 'Account deactivated.';
       } else if (action === 'unlock') {
         await this.service.unlock({ id: current.id, body: { reason } });
-        this.notice.set('Account unlocked.');
+        successKey = 'Account unlocked.';
       } else {
         await this.service.resetAccess({
           id: current.id,
           body: { identityVerified: true, reason, rowVersion: current.rowVersion },
         });
         if (this.destroy.destroyed) return;
-        this.notice.set('A reset link has been sent to the verified contact email.');
+        successKey = 'A reset link has been sent to the verified contact email.';
       }
       if (this.destroy.destroyed || ticket !== this.sequence) return;
       this.action.set(null);
+      this.modalToast.show({ key: successKey, severity: 'success', owns });
       this.updated.emit();
       await this.load();
     } catch (error: unknown) {
@@ -381,7 +423,15 @@ export class OwnerDetail implements HasUnsavedChanges {
         await this.load();
         return;
       }
-      this.actionError.set(featureError(error));
+      const failure = featureError(error);
+      this.actionError.set(failure);
+      if (failure && !failure.conflict && !failure.fields['reason']) {
+        this.modalToast.show({
+          key: failure.key,
+          traceId: failure.traceId,
+          owns: () => owns() && this.action() === action,
+        });
+      }
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }
@@ -393,6 +443,7 @@ export class OwnerDetail implements HasUnsavedChanges {
     this.reason.setValidators(trimmedField({ max: 500, required: true }));
     this.reason.reset('');
     this.actionError.set(null);
+    this.actionAttempt++;
     this.emailDialog.set(true);
   }
 
@@ -408,6 +459,12 @@ export class OwnerDetail implements HasUnsavedChanges {
     this.formTick.update((n) => n + 1);
     if (this.newEmail.invalid || this.reason.invalid) return;
     this.saving.set(true);
+    this.actionError.set(null);
+    const ticket = this.sequence;
+    const attempt = ++this.actionAttempt;
+    /** @returns Whether this modal action still belongs to the active view. */
+    const owns = () =>
+      !this.destroy.destroyed && this.item()?.id === current.id && attempt === this.actionAttempt;
     try {
       await this.service.requestEmailChange({
         id: current.id,
@@ -417,14 +474,26 @@ export class OwnerDetail implements HasUnsavedChanges {
           rowVersion: current.rowVersion,
         },
       });
-      if (this.destroy.destroyed) return;
+      if (!owns() || ticket !== this.sequence) return;
       this.emailDialog.set(false);
-      this.notice.set(
-        'A code has been sent to the new email. The owner must confirm it in their profile.',
-      );
+      this.modalToast.show({
+        key: 'A code has been sent to the new email. The owner must confirm it in their profile.',
+        severity: 'success',
+        owns,
+      });
       this.updated.emit();
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.actionError.set(featureError(error, OWNER_FIELD_ERRORS));
+      if (owns() && ticket === this.sequence) {
+        const failure = featureError(error, OWNER_FIELD_ERRORS);
+        this.actionError.set(failure);
+        if (failure && !failure.fields['email'] && !failure.fields['reason']) {
+          this.modalToast.show({
+            key: failure.key,
+            traceId: failure.traceId,
+            owns: () => owns() && this.emailDialog(),
+          });
+        }
+      }
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }

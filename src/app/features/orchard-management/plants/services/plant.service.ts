@@ -1,3 +1,4 @@
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { HttpContext } from '@angular/common/http';
 import { computed, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { Api } from '@api/api';
@@ -771,7 +772,9 @@ export class PlantService {
       if (parsed.kind === 'orchardNotFound') {
         this._orchardState.set('orchardNotFound');
       }
-      return { ok: false, error: parsed };
+      return err instanceof HandledHttpError
+        ? { ok: false, error: parsed, globallyHandled: true }
+        : { ok: false, error: parsed };
     } finally {
       if (epoch === this.authService.sessionEpoch()) {
         this.pendingMutations--;

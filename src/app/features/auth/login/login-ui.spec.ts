@@ -33,6 +33,7 @@ describe('Login UI and Accessibility', () => {
     'Track tasks, accompany each harvest season.': 'Theo dõi công việc, đồng hành cùng mỗi mùa vụ.',
     'Username or email': 'Tên đăng nhập hoặc email',
     Password: 'Mật khẩu',
+    'Sign-in details': 'Thông tin đăng nhập',
     'Enter username or email': 'Nhập tên đăng nhập hoặc email',
     'Enter password': 'Nhập mật khẩu',
     'Forgot password?': 'Quên mật khẩu?',
@@ -624,226 +625,14 @@ describe('Login UI and Accessibility', () => {
     }
   });
 
-  describe('Copy Trace ID functionality', () => {
-    it('should copy trace ID to clipboard and reset feedback after 2000ms', async () => {
-      const fixture = await createAndInitComponent();
-      const component = fixture.componentInstance;
-      const writeTextMock = vi.fn().mockResolvedValue(undefined);
-
-      Object.assign(navigator, {
-        clipboard: {
-          writeText: writeTextMock,
-        },
-      });
-
-      component['formTraceId'].set('TRACE-12345-ABC');
-      fixture.detectChanges();
-
-      const compiled = fixture.nativeElement;
-      const copyBtn = compiled.querySelector('#login-trace-copy-btn');
-      expect(copyBtn).not.toBeNull();
-      expect(copyBtn?.textContent).toContain('Sao chép');
-
-      vi.useFakeTimers();
-      try {
-        await component['copyTraceId']();
-        fixture.detectChanges();
-
-        expect(writeTextMock).toHaveBeenCalledWith('TRACE-12345-ABC');
-        expect(component['isCopied']()).toBe(true);
-        expect(copyBtn?.textContent).toContain('Đã chép');
-        expect(copyBtn?.querySelector('.pi-check')).not.toBeNull();
-
-        // Advance time by 2000ms
-        vi.advanceTimersByTime(2000);
-        fixture.detectChanges();
-
-        expect(component['isCopied']()).toBe(false);
-        expect(copyBtn?.textContent).toContain('Sao chép');
-        expect(copyBtn?.querySelector('.pi-copy')).not.toBeNull();
-      } finally {
-        vi.useRealTimers();
-      }
-    });
-
-    it('should clear copy timeout on component destruction', async () => {
-      const fixture = await createAndInitComponent();
-      const component = fixture.componentInstance;
-      const writeTextMock = vi.fn().mockResolvedValue(undefined);
-
-      Object.assign(navigator, {
-        clipboard: {
-          writeText: writeTextMock,
-        },
-      });
-
-      component['formTraceId'].set('TRACE-CLEANUP-999');
-      fixture.detectChanges();
-
-      vi.useFakeTimers();
-      try {
-        await component['copyTraceId']();
-        fixture.detectChanges();
-
-        expect(component['isCopied']()).toBe(true);
-
-        // Destroy component before 2000ms expires
-        fixture.destroy();
-        vi.advanceTimersByTime(2500);
-
-        expect(component['isCopied']()).toBe(true);
-      } finally {
-        vi.useRealTimers();
-      }
-    });
-
-    it('should reset isCopied and cancel timer if formTraceId changes or clears', async () => {
-      const fixture = await createAndInitComponent();
-      const component = fixture.componentInstance;
-      const writeTextMock = vi.fn().mockResolvedValue(undefined);
-
-      Object.assign(navigator, {
-        clipboard: {
-          writeText: writeTextMock,
-        },
-      });
-
-      component['formTraceId'].set('TRACE-RESET-111');
-      fixture.detectChanges();
-
-      vi.useFakeTimers();
-      try {
-        await component['copyTraceId']();
-        fixture.detectChanges();
-        expect(component['isCopied']()).toBe(true);
-
-        // Change formTraceId to another value
-        component['formTraceId'].set('TRACE-RESET-222');
-        fixture.detectChanges();
-        expect(component['isCopied']()).toBe(false);
-
-        // Re-copy with new traceId
-        await component['copyTraceId']();
-        fixture.detectChanges();
-        expect(component['isCopied']()).toBe(true);
-
-        // Clear formTraceId to null
-        component['formTraceId'].set(null);
-        fixture.detectChanges();
-        expect(component['isCopied']()).toBe(false);
-
-        vi.advanceTimersByTime(2500);
-        expect(component['isCopied']()).toBe(false);
-      } finally {
-        vi.useRealTimers();
-      }
-    });
-
-    it('should not set isCopied if component is destroyed while clipboard.writeText is pending', async () => {
-      const fixture = await createAndInitComponent();
-      const component = fixture.componentInstance;
-
-      let resolveClipboard!: () => void;
-      const pendingPromise = new Promise<void>((resolve) => {
-        resolveClipboard = resolve;
-      });
-      const writeTextMock = vi.fn().mockReturnValue(pendingPromise);
-
-      Object.assign(navigator, {
-        clipboard: {
-          writeText: writeTextMock,
-        },
-      });
-
-      component['formTraceId'].set('TRACE-DEFERRED-DESTROY');
-      fixture.detectChanges();
-
-      const copyPromise = component['copyTraceId']();
-      expect(component['isCopied']()).toBe(false);
-
-      // Destroy component before clipboard promise resolves
-      fixture.destroy();
-
-      resolveClipboard();
-      await copyPromise;
-
-      expect(component['isCopied']()).toBe(false);
-    });
-
-    it('should not set isCopied if formTraceId changes while clipboard.writeText is pending', async () => {
-      const fixture = await createAndInitComponent();
-      const component = fixture.componentInstance;
-
-      let resolveClipboard!: () => void;
-      const pendingPromise = new Promise<void>((resolve) => {
-        resolveClipboard = resolve;
-      });
-      const writeTextMock = vi.fn().mockReturnValue(pendingPromise);
-
-      Object.assign(navigator, {
-        clipboard: {
-          writeText: writeTextMock,
-        },
-      });
-
-      component['formTraceId'].set('TRACE-OLD-VALUE');
-      fixture.detectChanges();
-
-      const copyPromise = component['copyTraceId']();
-      expect(component['isCopied']()).toBe(false);
-
-      // Change traceId before clipboard promise resolves
-      component['formTraceId'].set('TRACE-NEW-VALUE');
-      fixture.detectChanges();
-
-      resolveClipboard();
-      await copyPromise;
-
-      expect(component['isCopied']()).toBe(false);
-    });
-
-    it('should handle missing navigator.clipboard gracefully without throwing', async () => {
-      const fixture = await createAndInitComponent();
-      const component = fixture.componentInstance;
-
-      const originalClipboard = navigator.clipboard;
-      try {
-        // Remove clipboard
-        Object.defineProperty(navigator, 'clipboard', {
-          value: undefined,
-          configurable: true,
-        });
-
-        component['formTraceId'].set('TRACE-NO-CLIPBOARD');
-        fixture.detectChanges();
-
-        await component['copyTraceId']();
-        expect(component['isCopied']()).toBe(false);
-      } finally {
-        Object.defineProperty(navigator, 'clipboard', {
-          value: originalClipboard,
-          configurable: true,
-        });
-      }
-    });
-
-    it('should handle clipboard.writeText rejection gracefully without throwing', async () => {
-      const fixture = await createAndInitComponent();
-      const component = fixture.componentInstance;
-      const writeTextMock = vi.fn().mockRejectedValue(new Error('Permission denied'));
-
-      Object.assign(navigator, {
-        clipboard: {
-          writeText: writeTextMock,
-        },
-      });
-
-      component['formTraceId'].set('TRACE-REJECT-ERR');
-      fixture.detectChanges();
-
-      await component['copyTraceId']();
-      expect(component['isCopied']()).toBe(false);
-    });
+  it('groups the login inputs under an accessible legend', async () => {
+    const fixture = await createAndInitComponent();
+    const group = fixture.debugElement.query(By.css('form > fieldset'));
+    expect(group.query(By.css('legend')).nativeElement.textContent.trim()).toBe(
+      'Thông tin đăng nhập',
+    );
+    expect(group.query(By.css('#login-identifier'))).not.toBeNull();
+    expect(group.query(By.css('#login-password'))).not.toBeNull();
   });
 
   describe('Standardized @if + p-message field validation errors and ARIA synchronization', () => {
@@ -995,7 +784,7 @@ describe('Login UI and Accessibility', () => {
         expect(identifierInput?.getAttribute('aria-describedby')).toBe('identifier-server-error');
       });
 
-      it('should render both required and server p-messages simultaneously on identifier with space-separated token list in aria-describedby and verify all IDs exist', async () => {
+      it('shows only the required message on identifier when local and server errors coexist', async () => {
         const fixture = await createAndInitComponent();
         const component = fixture.componentInstance;
         const compiled = fixture.nativeElement;
@@ -1013,24 +802,16 @@ describe('Login UI and Accessibility', () => {
         fixture.detectChanges();
 
         const reqMsg = compiled.querySelector('#identifier-required-error');
-        const srvMsg = compiled.querySelector('#identifier-server-error');
-        expect(reqMsg).not.toBeNull();
-        expect(srvMsg).not.toBeNull();
         expect(reqMsg?.tagName).toBe('P-MESSAGE');
-        expect(srvMsg?.tagName).toBe('P-MESSAGE');
-
+        expect(compiled.querySelector('#identifier-server-error')).toBeNull();
+        expect(component['loginForm'].controls.identifier.hasError('server')).toBe(true);
+        expect(identifierInput?.getAttribute('aria-invalid')).toBe('true');
         const describedBy = identifierInput?.getAttribute('aria-describedby');
-        expect(describedBy).toBe('identifier-required-error identifier-server-error');
-
-        // Verify every referenced ID in the space-separated list exists in DOM
-        const ids = (describedBy ?? '').split(' ');
-        expect(ids.length).toBe(2);
-        for (const id of ids) {
-          expect(compiled.querySelector(`#${id}`)).not.toBeNull();
-        }
+        expect(describedBy).toBe('identifier-required-error');
+        expect(compiled.querySelector('#' + describedBy)).toBe(reqMsg);
       });
 
-      it('should cleanly transition identifier from multi-error to single error to zero errors without orphan or stale ARIA references', async () => {
+      it('transitions identifier from required precedence to server-only to valid with matching ARIA', async () => {
         const fixture = await createAndInitComponent();
         const component = fixture.componentInstance;
         const compiled = fixture.nativeElement;
@@ -1047,9 +828,11 @@ describe('Login UI and Accessibility', () => {
         await fixture.whenStable();
         fixture.detectChanges();
 
-        expect(identifierInput?.getAttribute('aria-describedby')).toBe(
-          'identifier-required-error identifier-server-error',
-        );
+        expect(identifierInput?.getAttribute('aria-describedby')).toBe('identifier-required-error');
+
+        expect(compiled.querySelector('#identifier-required-error')).not.toBeNull();
+        expect(compiled.querySelector('#identifier-server-error')).toBeNull();
+        expect(identifierInput?.getAttribute('aria-invalid')).toBe('true');
 
         // Step 2: Transition from 2 errors to 1 error (server only)
         component['loginForm'].controls.identifier.setErrors({
@@ -1062,6 +845,8 @@ describe('Login UI and Accessibility', () => {
         expect(compiled.querySelector('#identifier-required-error')).toBeNull();
         expect(compiled.querySelector('#identifier-server-error')).not.toBeNull();
         expect(identifierInput?.getAttribute('aria-describedby')).toBe('identifier-server-error');
+
+        expect(identifierInput?.getAttribute('aria-invalid')).toBe('true');
 
         // Step 3: Transition to 0 errors (valid input)
         component['loginForm'].controls.identifier.setValue('valid_orchard_admin');
@@ -1220,7 +1005,7 @@ describe('Login UI and Accessibility', () => {
         expect(passwordInput?.getAttribute('aria-describedby')).toBe('password-server-error');
       });
 
-      it('should render both required and server p-messages simultaneously on password with space-separated token list in aria-describedby on native inner input and verify all IDs exist', async () => {
+      it('shows only the required message on password when local and server errors coexist', async () => {
         const fixture = await createAndInitComponent();
         const component = fixture.componentInstance;
         const compiled = fixture.nativeElement;
@@ -1237,23 +1022,16 @@ describe('Login UI and Accessibility', () => {
         fixture.detectChanges();
 
         const reqMsg = compiled.querySelector('#password-required-error');
-        const srvMsg = compiled.querySelector('#password-server-error');
-        expect(reqMsg).not.toBeNull();
-        expect(srvMsg).not.toBeNull();
         expect(reqMsg?.tagName).toBe('P-MESSAGE');
-        expect(srvMsg?.tagName).toBe('P-MESSAGE');
-
+        expect(compiled.querySelector('#password-server-error')).toBeNull();
+        expect(component['loginForm'].controls.password.hasError('server')).toBe(true);
+        expect(passwordInput?.getAttribute('aria-invalid')).toBe('true');
         const describedBy = passwordInput?.getAttribute('aria-describedby');
-        expect(describedBy).toBe('password-required-error password-server-error');
-
-        const ids = (describedBy ?? '').split(' ');
-        expect(ids.length).toBe(2);
-        for (const id of ids) {
-          expect(compiled.querySelector(`#${id}`)).not.toBeNull();
-        }
+        expect(describedBy).toBe('password-required-error');
+        expect(compiled.querySelector('#' + describedBy)).toBe(reqMsg);
       });
 
-      it('should cleanly transition password from multi-error to single error to zero errors without orphan or stale ARIA references', async () => {
+      it('transitions password from required precedence to server-only to valid with matching ARIA', async () => {
         const fixture = await createAndInitComponent();
         const component = fixture.componentInstance;
         const compiled = fixture.nativeElement;
@@ -1270,9 +1048,11 @@ describe('Login UI and Accessibility', () => {
         await fixture.whenStable();
         fixture.detectChanges();
 
-        expect(passwordInput?.getAttribute('aria-describedby')).toBe(
-          'password-required-error password-server-error',
-        );
+        expect(passwordInput?.getAttribute('aria-describedby')).toBe('password-required-error');
+
+        expect(compiled.querySelector('#password-required-error')).not.toBeNull();
+        expect(compiled.querySelector('#password-server-error')).toBeNull();
+        expect(passwordInput?.getAttribute('aria-invalid')).toBe('true');
 
         // Step 2: Transition to single error (server only)
         component['loginForm'].controls.password.setErrors({
@@ -1285,6 +1065,8 @@ describe('Login UI and Accessibility', () => {
         expect(compiled.querySelector('#password-required-error')).toBeNull();
         expect(compiled.querySelector('#password-server-error')).not.toBeNull();
         expect(passwordInput?.getAttribute('aria-describedby')).toBe('password-server-error');
+
+        expect(passwordInput?.getAttribute('aria-invalid')).toBe('true');
 
         // Step 3: Transition to 0 errors (valid input)
         component['loginForm'].controls.password.setValue('SuperSecurePass123!');
@@ -1299,7 +1081,7 @@ describe('Login UI and Accessibility', () => {
         expect(passwordInput?.getAttribute('aria-describedby')).toBeNull();
       });
 
-      it('should preserve password inner input ARIA attributes and focus retention across mask toggles when in multi-error state', async () => {
+      it('should preserve password inner input ARIA attributes and focus retention across mask toggles when required takes precedence', async () => {
         const fixture = await createAndInitComponent();
         const component = fixture.componentInstance;
         const compiled = fixture.nativeElement;
@@ -1317,9 +1099,13 @@ describe('Login UI and Accessibility', () => {
         fixture.detectChanges();
 
         expect(passwordInput?.getAttribute('aria-invalid')).toBe('true');
-        expect(passwordInput?.getAttribute('aria-describedby')).toBe(
-          'password-required-error password-server-error',
+        expect(passwordInput?.getAttribute('aria-describedby')).toBe('password-required-error');
+
+        expect(toggleElement instanceof SVGElement || toggleElement instanceof HTMLElement).toBe(
+          true,
         );
+        toggleElement?.focus();
+        expect(document.activeElement).toBe(toggleElement);
 
         // Toggle via Enter
         toggleElement?.dispatchEvent(
@@ -1330,12 +1116,14 @@ describe('Login UI and Accessibility', () => {
 
         expect(passwordInput?.getAttribute('type')).toBe('text');
         expect(passwordInput?.getAttribute('aria-invalid')).toBe('true');
-        expect(passwordInput?.getAttribute('aria-describedby')).toBe(
-          'password-required-error password-server-error',
-        );
+        expect(passwordInput?.getAttribute('aria-describedby')).toBe('password-required-error');
 
         // Toggle back via Space
         const revealedToggle = compiled.querySelector('[data-app-toggle="password"]');
+        expect(document.activeElement).toBe(revealedToggle);
+        expect(revealedToggle).not.toBe(toggleElement);
+        expect(compiled.querySelector('#password-required-error')).not.toBeNull();
+        expect(compiled.querySelector('#password-server-error')).toBeNull();
         revealedToggle?.dispatchEvent(
           new KeyboardEvent('keydown', { key: ' ', cancelable: true, bubbles: true }),
         );
@@ -1344,9 +1132,13 @@ describe('Login UI and Accessibility', () => {
 
         expect(passwordInput?.getAttribute('type')).toBe('password');
         expect(passwordInput?.getAttribute('aria-invalid')).toBe('true');
-        expect(passwordInput?.getAttribute('aria-describedby')).toBe(
-          'password-required-error password-server-error',
-        );
+        expect(passwordInput?.getAttribute('aria-describedby')).toBe('password-required-error');
+        const remaskedToggle = compiled.querySelector('[data-app-toggle="password"]');
+        expect(document.activeElement).toBe(remaskedToggle);
+        expect(remaskedToggle).not.toBe(revealedToggle);
+        expect(compiled.querySelector('#password-required-error')).not.toBeNull();
+        expect(compiled.querySelector('#password-server-error')).toBeNull();
+        expect(authServiceMock.login).not.toHaveBeenCalled();
       });
     });
   });
@@ -1364,7 +1156,7 @@ describe('Login UI and Accessibility', () => {
       expect(previousElement?.tagName).not.toBe('P-MESSAGE');
     });
 
-    it('should render form error banner as p-message with severity error, size small, default variant, and without manual color classes or duplicate role="alert"', async () => {
+    it('should render form error banner as p-message with severity error, size large, default variant, and without manual color classes or duplicate role="alert"', async () => {
       const fixture = await createAndInitComponent();
       const component = fixture.componentInstance;
       const compiled = fixture.nativeElement;
@@ -1389,7 +1181,8 @@ describe('Login UI and Accessibility', () => {
       expect(formBanner?.textContent?.trim()).toContain(
         'Tên đăng nhập hoặc mật khẩu không chính xác.',
       );
-      expect(formBanner?.textContent?.trim()).toContain('TRACE-TEST-12345');
+      expect(formBanner?.outerHTML).not.toContain('TRACE-TEST-12345');
+      expect(compiled.querySelector('#login-trace-copy-btn')).toBeNull();
 
       // Component instance inputs verification
       const bannerDebug = fixture.debugElement.query(By.css('main > p-message'));
@@ -1398,19 +1191,19 @@ describe('Login UI and Accessibility', () => {
       expect(msgInstance instanceof Message).toBe(true);
       if (msgInstance instanceof Message) {
         expect(msgInstance.severity).toBe('error');
-        expect(msgInstance.size).toBe('small');
+        expect(msgInstance.size).toBe('large');
         // Variant must NOT be set / must be default (not 'simple')
         expect(msgInstance.variant).toBeUndefined();
       }
 
-      // CSS classes verification: standard spacing, block, full width, break-words; no manual color overrides
+      // CSS classes verification: standard spacing, block, full width, wrap-anywhere; no manual color overrides
       const bannerElement = bannerDebug?.nativeElement;
       expect(bannerElement instanceof HTMLElement).toBe(true);
       if (bannerElement instanceof HTMLElement) {
         expect(bannerElement.classList.contains('mb-5')).toBe(true);
         expect(bannerElement.classList.contains('block')).toBe(true);
         expect(bannerElement.classList.contains('w-full')).toBe(true);
-        expect(bannerElement.classList.contains('break-words')).toBe(true);
+        expect(bannerElement.classList.contains('wrap-anywhere')).toBe(true);
 
         // Verify absence of manual background, border, text color classes
         expect(bannerElement.className).not.toMatch(/bg-red-/);
@@ -1451,7 +1244,7 @@ describe('Login UI and Accessibility', () => {
       );
     });
 
-    it('should support long error text with break-words without horizontal overflow', async () => {
+    it('should support long error text with wrap-anywhere without horizontal overflow', async () => {
       const fixture = await createAndInitComponent();
       const component = fixture.componentInstance;
 
@@ -1470,7 +1263,7 @@ describe('Login UI and Accessibility', () => {
       const bannerElement = bannerDebug?.nativeElement;
       expect(bannerElement instanceof HTMLElement).toBe(true);
       if (bannerElement instanceof HTMLElement) {
-        expect(bannerElement.classList.contains('break-words')).toBe(true);
+        expect(bannerElement.classList.contains('wrap-anywhere')).toBe(true);
         expect(bannerElement.textContent).toContain(
           'VeryLongErrorMessageWithoutSpacesOrPunctuationThatShouldBreakCleanlyInsideContainer',
         );

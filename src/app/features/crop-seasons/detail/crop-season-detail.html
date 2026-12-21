@@ -60,11 +60,6 @@
         <h1 class="text-xl font-bold text-color m-0">
           {{ 'Crop season was not found.' | translate }}
         </h1>
-        @if (loadFailure()?.traceId; as tid) {
-          <p class="text-xs text-muted-color m-0">
-            {{ traceIdKey | translate: { traceId: tid } }}
-          </p>
-        }
         <a pButton [routerLink]="registry.orchardCropSeasons.router">
           {{ 'Back to crop seasons' | translate }}
         </a>
@@ -82,11 +77,6 @@
         <p class="text-sm text-muted-color m-0">
           {{ loadFailure()?.messageKey ?? 'Check your connection and try again.' | translate }}
         </p>
-        @if (loadFailure()?.traceId; as tid) {
-          <p class="text-xs text-muted-color m-0">
-            {{ traceIdKey | translate: { traceId: tid } }}
-          </p>
-        }
         <p-button
           type="button"
           [label]="'Try again' | translate"
@@ -113,7 +103,7 @@
                 <p-tag [severity]="seasonTag.severity" [value]="seasonTag.labelKey | translate" />
                 @if (current.hasCarePlan) {
                   <p-tag severity="info" [value]="'Care plan applied' | translate" />
-                } @else {
+                } @else if (current.status === 'Active') {
                   <p-tag severity="warn" [value]="'Pending care plan' | translate" />
                 }
               </div>
@@ -124,7 +114,7 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              @if (current.id) {
+              @if (current.id && current.status !== 'Cancelled' && owns()) {
                 <p-button
                   type="button"
                   severity="secondary"
@@ -316,12 +306,11 @@
                             >
                               <div class="flex flex-wrap items-center gap-2">
                                 <span class="font-medium text-color">{{
-                                  (actionLabelKey(care.careType) | translate) ??
-                                    (care.careType?.trim() || '—')
+                                  (actionLabelKey(care.careType) | translate) || care.careType?.trim() || '—'
                                 }}</span>
                                 <p-tag
                                   severity="secondary"
-                                  [value]="(recurrenceLabel(care.recurrence) | translate) ?? '—'"
+                                  [value]="(recurrenceLabel(care.recurrence) | translate) || '—'"
                                 />
                                 @if (care.enforcementLevel) {
                                   <p-tag
@@ -390,13 +379,14 @@
           </section>
 
           <!-- UC-049: Seasonal Care Plan Overview & Adjustments -->
-          <app-crop-season-care-plan
-            [season]="current"
-            [refreshTrigger]="carePlanRefreshTick()"
-            (carePlanUpdated)="onCarePlanMutated()"
-          />
-
-          @if (activeStage(); as active) {
+          @if (owns() || current.status !== 'Active') {
+            <app-crop-season-care-plan
+              [season]="current"
+              [refreshTrigger]="carePlanRefreshTick()"
+              (carePlanUpdated)="onCarePlanMutated()"
+            />
+          }
+          @if (canReviewActiveStage() && activeStage(); as active) {
             <app-crop-season-stage-review-dialog
               [visible]="stageReviewDialogVisible()"
               [season]="current"
@@ -430,11 +420,6 @@
                   @for (line of applyBannerErrors(); track $index) {
                     <span>{{ line | translate }}</span>
                   }
-                  @if (err.traceId) {
-                    <span class="text-xs">
-                      {{ traceIdKey | translate: { traceId: err.traceId } }}
-                    </span>
-                  }
                   @if (err.kind === 'conflict' && !conflictDismissed()) {
                     <div class="flex flex-wrap items-center gap-2 pt-1">
                       <p-button
@@ -467,11 +452,6 @@
                 <div class="flex flex-wrap items-center justify-between gap-3 w-full">
                   <div class="flex flex-col gap-1">
                     <span>{{ baseErr.messageKey | translate }}</span>
-                    @if (baseErr.traceId) {
-                      <span class="text-xs">
-                        {{ traceIdKey | translate: { traceId: baseErr.traceId } }}
-                      </span>
-                    }
                   </div>
                   <p-button
                     type="button"
@@ -517,7 +497,7 @@
                         @let errorId = 'onetime-' + action.id + '-error';
                         <div class="flex flex-col gap-1 rounded-lg border border-surface p-3">
                           <app-form-label [for]="inputId" [required]="true">
-                            {{ (actionLabelKey(action.careType) | translate) ?? action.careType }} —
+                            {{ (actionLabelKey(action.careType) | translate) || action.careType }} —
                             {{ action.milestone }}
                           </app-form-label>
                           @if (action.instructions) {
@@ -644,7 +624,9 @@
               </form>
             }
           </section>
-        } @else {
+        } @else if (current.status === 'Cancelled') {
+          <p-message severity="info">{{ 'This season was cancelled. Its history is read-only.' | translate }}</p-message>
+        } @else if (current.status === 'Closed') {
           <!-- Branch 3: Closed without Care Plan (Read-only notice) -->
           <p-message severity="info" size="small" class="w-full">
             {{
@@ -655,26 +637,30 @@
         }
 
         <!-- UC-087: Season Production Summary -->
-        <app-crop-season-production-summary
-          [state]="summaryState()"
-          [summary]="productionSummary()"
-          [preview]="productionPreview()"
-          [error]="summaryError()"
-          [previewLoading]="previewLoading()"
-          [publishing]="publishingSummary()"
-          [publishConfirmVisible]="publishConfirmVisible()"
-          (retryLoad)="onRetryProductionSummary()"
-          (previewRequested)="onPreviewProductionSummary()"
-          (openPublishConfirm)="onOpenPublishConfirm()"
-          (confirmPublish)="onConfirmPublish()"
-          (cancelPublish)="onCancelPublish()"
-        />
+        @if ((current.status !== 'Cancelled' && owns()) || summaryState() === 'published') {
+          <app-crop-season-production-summary
+            [state]="summaryState()"
+            [summary]="productionSummary()"
+            [preview]="productionPreview()"
+            [error]="summaryError()"
+            [previewLoading]="previewLoading()"
+            [publishing]="publishingSummary()"
+            [publishConfirmVisible]="publishConfirmVisible()"
+            (retryLoad)="onRetryProductionSummary()"
+            (previewRequested)="onPreviewProductionSummary()"
+            (openPublishConfirm)="onOpenPublishConfirm()"
+            (confirmPublish)="onConfirmPublish()"
+            (cancelPublish)="onCancelPublish()"
+          />
+        }
       }
     }
   }
 
   <p-dialog
     [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
     [modal]="true"
     [header]="'Discard unsaved changes?' | translate"
     (visibleChange)="resolveDiscard(false)"
@@ -682,7 +668,7 @@
     <div class="app-dialog-shell">
       <div class="app-dialog-body">
         <p class="m-0 text-color">
-          {{ 'You have unsaved care plan schedule inputs. Leaving will discard them.' | translate }}
+          {{ 'You have unsaved changes. Discard changes and close?' | translate }}
         </p>
       </div>
       <div class="app-dialog-footer flex justify-end gap-3">
@@ -704,6 +690,8 @@
 
   <p-dialog
     [visible]="phiModalOpen()"
+    [appModalFocus]="phiModalOpen()"
+    [focusOnShow]="false"
     (visibleChange)="phiModalOpen.set($event)"
     [modal]="true"
     [draggable]="false"
@@ -715,6 +703,7 @@
       <app-phi-evidence
         [embeddedModal]="true"
         [seasonIdInput]="seasonId"
+        [seasonStartInput]="detail()?.startDate"
         (closed)="phiModalOpen.set(false)"
       />
     }

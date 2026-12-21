@@ -23,12 +23,14 @@ import { AppTableTextComponent } from '@shared/components/app-table/app-table-te
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppPaginationComponent } from '@shared/components/app-pagination/app-pagination';
 import { PageChangeEvent } from '@shared/components/app-pagination/models/pagination.model';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Select } from 'primeng/select';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { InputProductsService } from '@app/features/supplies/input-campaigns/services/input-products.service';
 import {
   inputProductFailure,
@@ -46,6 +48,7 @@ import {
 @Component({
   selector: 'app-input-products',
   imports: [
+    Tooltip,
     DecimalPipe,
     ReactiveFormsModule,
     TranslatePipe,
@@ -56,6 +59,7 @@ import {
     AppPaginationComponent,
     Button,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Select,

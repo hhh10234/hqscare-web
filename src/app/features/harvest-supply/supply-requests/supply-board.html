@@ -26,17 +26,9 @@
       'Your account is not linked to an orchard yet. Contact the cooperative.' | translate
     }}</p-message>
   }
-  @if (notice(); as key) {
-    <p-message severity="success" size="small">{{ key | translate }}</p-message>
-  }
   @if (error(); as failure) {
     <div class="flex flex-wrap items-center gap-3">
-      <p-message severity="error" size="small"
-        >{{ failure.key | translate }}
-        @if (failure.traceId) {
-          {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-        }
-      </p-message>
+      <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
       <p-button
         [label]="'Retry' | translate"
         icon="pi pi-refresh"
@@ -195,6 +187,8 @@
     ) | translate
   "
   [visible]="!!action()"
+  [appModalFocus]="!!action()"
+  [focusOnShow]="false"
   (visibleChange)="close($event)"
   [modal]="true"
   [closable]="!saving()"
@@ -281,14 +275,6 @@
               maxlength="500"
             />
           </div>
-        }
-        @if (dialogError(); as failure) {
-          <p-message severity="error" size="small"
-            >{{ failure.key | translate }}
-            @if (failure.traceId) {
-              {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-            }
-          </p-message>
         }
       </div>
       <div class="app-dialog-footer flex justify-end gap-2">

@@ -4,7 +4,12 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { passwordPolicyValidator } from '@core/auth/utils/password-policy.util';
-import { FeatureError, featureError } from '@core/http/utils/form-error.util';
+import {
+  FeatureError,
+  featureError,
+  resolveValidationControl,
+} from '@core/http/utils/form-error.util';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
 import { Button } from 'primeng/button';
@@ -29,6 +34,8 @@ import { AccessResetService } from '../services/access-reset.service';
 export class ResetAccess {
   private readonly service = inject(AccessResetService);
   private readonly destroy = inject(DestroyRef);
+  private readonly toast = inject(ModalActionToastService);
+  private draftRevision = 0;
   private token = '';
   protected readonly validLink = signal(false);
   protected readonly saving = signal(false);
@@ -54,6 +61,13 @@ export class ResetAccess {
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });
+    this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.draftRevision++;
+      this.error.update((error) => (error?.fields['newPassword'] ? error : null));
+    });
+    this.form.controls.newPassword.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.error.set(null);
+    });
     this.form.events.pipe(takeUntilDestroyed()).subscribe(() => this.formTick.update((n) => n + 1));
   }
 
@@ -63,9 +77,11 @@ export class ResetAccess {
    */
   protected newPasswordError(): string | null {
     const control = this.form.controls.newPassword;
-    if (!control.invalid || !(control.touched || control.dirty)) return null;
-    if (!control.value) return 'New password is required.';
-    return 'The password does not meet the policy.';
+    if (control.invalid && (control.touched || control.dirty)) {
+      return control.value ? 'The password does not meet the policy.' : 'New password is required.';
+    }
+    const failure = this.error();
+    return failure?.status === 400 ? (failure.fields['newPassword'] ?? null) : null;
   }
 
   /**
@@ -94,6 +110,7 @@ export class ResetAccess {
       this.error.set({ key: 'Passwords do not match.', fields: {}, conflict: false });
       return;
     }
+    const revision = ++this.draftRevision;
     this.saving.set(true);
     this.error.set(null);
     try {
@@ -103,7 +120,24 @@ export class ResetAccess {
       this.form.reset();
       this.success.set(true);
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.error.set(featureError(error));
+      if (this.destroy.destroyed || revision !== this.draftRevision) return;
+      const failure = featureError(error);
+      if (!failure) return;
+      this.error.set(failure);
+      const fields = Object.keys(failure.fields);
+      const unmapped =
+        failure.hasUnmapped ||
+        fields.length === 0 ||
+        fields.some(
+          (path) => resolveValidationControl(this.form, path) !== this.form.controls.newPassword,
+        );
+      if (failure.status === 409 || (failure.status === 400 && unmapped)) {
+        const key = failure.status === 409 && failure.conflict ? 'Data conflict.' : failure.key;
+        this.toast.show({
+          key,
+          owns: () => !this.destroy.destroyed && revision === this.draftRevision,
+        });
+      }
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }

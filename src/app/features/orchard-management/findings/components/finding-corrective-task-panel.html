@@ -24,7 +24,7 @@
         (onClick)="openForm()"
       />
     } @else if (!canCreate()) {
-      <p-tag severity="secondary" [value]="'Locked (Resolved)' | translate" />
+      <p-tag severity="secondary" [value]="(detail().status === 'Cancelled' ? 'Cancelled' : 'Locked (Resolved)') | translate" />
     }
   </div>
 
@@ -156,11 +156,6 @@
               <span>{{ err.messageKey | translate }}</span>
               @for (extra of err.unmappedErrors; track $index) {
                 <span class="text-xs">{{ extra | translate }}</span>
-              }
-              @if (err.traceId; as traceId) {
-                <span class="text-xs opacity-80">
-                  {{ traceIdKey | translate: { traceId: traceId } }}
-                </span>
               }
             </div>
             @if (err.kind === 'conflict' || err.kind === 'alreadyResolved') {

@@ -1,0 +1,95 @@
+@if (visible()) {
+  @if (season(); as item) {
+    <p-dialog [visible]="true" [modal]="true" [appModalFocus]="true" [focusOnShow]="false"
+      [appModalFocusFallback]="opener()"
+      [draggable]="false" [resizable]="false" [closable]="false" [closeOnEscape]="false"
+      (document:keydown.escape)="escape($event)"
+      [header]="((mode() === 'close' ? 'Close crop season' : mode() === 'cancel' ? 'Cancel crop season' : 'Edit crop season') | translate) + ' · ' + (item.seasonName || item.zoneName || '—')"
+      styleClass="w-[94vw] max-w-3xl">
+      @if (mode() === 'edit') {
+        @for (snapshot of [item]; track snapshot) {
+          <app-crop-season-create [attr.inert]="saving() ? '' : null" [reloading]="saving()"
+            [embeddedModal]="true" [editSeason]="snapshot"
+            (cancelled)="reset()" (updated)="finish()" (reloadRequested)="reload()" />
+        }
+      } @else {
+        <form #actionForm class="app-dialog-shell" (submit)="$event.preventDefault(); save()">
+          <div class="app-dialog-body flex flex-col gap-3" [attr.inert]="busy() ? '' : null">
+            @if (mode() === 'rename') {
+              @if (item.canEditSetup !== true) {
+                <p class="m-0 text-muted-color">
+                  {{ (item.canEditSetup === false
+                    ? 'Related records lock the season setup. Only the name can be changed.'
+                    : 'Setup permissions are unavailable. Only the season name can be changed.') | translate }}
+                </p>
+                <dl class="m-0 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  @for (field of lockedFields(); track field.label) {
+                    <div class="min-w-0">
+                      <dt class="text-sm text-muted-color">
+                        <i class="pi pi-lock" aria-hidden="true"></i> {{ field.label | translate }}
+                      </dt>
+                      <dd class="m-0 break-words">{{ field.value || '—' }}</dd>
+                    </div>
+                  }
+                </dl>
+              }
+            }
+            @switch (mode()) {
+              @case ('rename') {
+                <app-form-label for="season-rename" [required]="true">{{ 'Season name' | translate }}</app-form-label>
+                <input pInputText id="season-rename" [formControl]="name" [maxLength]="maxName"
+                  [attr.aria-invalid]="fieldError() ? 'true' : null"
+                  (input)="fieldError.set('')" [attr.aria-describedby]="fieldError() ? 'season-error' : null" />
+              }
+              @case ('close') {
+                <p class="m-0">{{ 'Resolve all mandatory obligations due through the closing date before closing this season.' | translate }}</p>
+                <span>{{ 'Start date' | translate }} · {{ dateLabel(item.startDate) }}</span>
+                <app-form-label for="season-end" [required]="true">{{ 'End date' | translate }}</app-form-label>
+                <p-datepicker inputId="season-end" [formControl]="end" [minDate]="start()"
+                  [showIcon]="true" dateFormat="dd/mm/yy" [fluid]="true" appendTo="body"
+                  [readonlyInput]="true" [invalid]="!!fieldError()"
+                  [pt]="{ pcInputText: { root: { 'aria-describedby': fieldError() ? 'season-error' : null } } }"
+                  (onSelect)="fieldError.set('')" />
+              }
+              @case ('cancel') {
+                <p class="m-0">{{ 'Cancel this season and keep it in the season history?' | translate }}</p>
+                <app-form-label for="season-reason" [required]="true">{{ 'Reason' | translate }}</app-form-label>
+                <textarea pTextarea rows="4" id="season-reason" [formControl]="reason"
+                  [attr.aria-invalid]="fieldError() ? 'true' : null"
+                  (input)="fieldError.set('')" [attr.aria-describedby]="fieldError() ? 'season-error' : null"></textarea>
+              }
+            }
+            @if (fieldError()) {
+              <p-message id="season-error" severity="error" variant="simple" size="small">
+                {{ fieldError() | translate }}
+              </p-message>
+            }
+            @if (stale()) {
+              <p>{{ 'Reloading discards your season changes.' | translate }}</p>
+              <p-button type="button" [label]="'Reload latest crop season' | translate" (onClick)="reload()" />
+            }
+          </div>
+          <div class="app-dialog-footer flex flex-wrap justify-end gap-2">
+            <p-button type="button" severity="secondary" [outlined]="true" [label]="'Close' | translate"
+              [disabled]="busy()" (onClick)="dismiss()" />
+            <p-button type="submit" [loading]="busy()" [disabled]="busy() || stale()"
+                [severity]="mode() === 'cancel' ? 'danger' : 'primary'"
+                [label]="(mode() === 'cancel' ? 'Cancel crop season' : mode() === 'close' ? 'Close crop season' : 'Save changes') | translate" />
+          </div>
+        </form>
+      }
+    </p-dialog>
+    @if (discard()) {
+      <p-dialog [visible]="true" [modal]="true" [appModalFocus]="true" [appModalFocusFallback]="opener()" [focusOnShow]="false"
+        [draggable]="false" [resizable]="false" [header]="'Discard unsaved changes?' | translate"
+        (visibleChange)="discard.set(false)" styleClass="w-[94vw] max-w-md">
+        <div class="flex flex-wrap justify-end gap-2">
+          <p-button type="button" severity="secondary" [label]="'Keep editing' | translate"
+            (onClick)="discard.set(false)" />
+          <p-button type="button" severity="danger" [label]="'Discard and close' | translate"
+            (onClick)="reset()" />
+        </div>
+      </p-dialog>
+    }
+  }
+}

@@ -285,7 +285,7 @@ describe('OrchardRowService', () => {
       expect(service.loadError()).toContain('Contract violation');
     });
 
-    it('should capture loadErrorTraceId when loadRows fails with ProblemDetails traceId', async () => {
+    it('should expose a safe translation key and retain the trace ID when loadRows rejects', async () => {
       const loadPromise = service.loadRows(mockOrchardId, mockZoneId, 0, 20);
       httpTesting
         .expectOne((r) => r.url.includes('/rows'))
@@ -299,7 +299,9 @@ describe('OrchardRowService', () => {
         );
 
       await expect(loadPromise).rejects.toThrow();
-      expect(service.loadError()).toBe('PlantingRow.NotFound');
+      expect(service.loadError()).toBe('Planting row was not found.');
+      expect(service.loadError()).not.toMatch(/PlantingRow\.NotFound|trace-load-rows-500/);
+      expect(service.loadError()).not.toContain('Failed to load rows.');
       expect(service.loadErrorTraceId()).toBe('trace-load-rows-500');
     });
   });

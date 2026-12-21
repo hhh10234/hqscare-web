@@ -1,3 +1,4 @@
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { RecordHarvestResponse as RecordHarvestResponseDto } from '@api/models/record-harvest-response';
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { Api } from '@api/api';
@@ -730,7 +731,13 @@ export class HarvestRecordService {
       if (!isDiscardedSession) {
         await this.applyMutationError(parsed);
       }
-      return { ok: false, error: parsed };
+      return {
+        ok: false,
+        error: parsed,
+        ownsScope: () =>
+          this.authService.sessionEpoch() === epoch && this._selectedSeasonId() === cropSeasonId,
+        ...(err instanceof HandledHttpError ? { globallyHandled: true } : {}),
+      };
     } finally {
       if (epoch === this.authService.sessionEpoch()) {
         this.pendingMutations--;

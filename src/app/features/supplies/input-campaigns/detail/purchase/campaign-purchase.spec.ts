@@ -1,3 +1,4 @@
+import { of } from 'rxjs';
 import { CoordinationDocumentsService } from '@app/features/supplies/input-campaigns/services/coordination-documents.service';
 import { registerLocaleData } from '@angular/common';
 import viLocale from '@angular/common/locales/vi';
@@ -173,7 +174,13 @@ describe('CampaignPurchase reviewed command lifecycle', () => {
           provide: AuthService,
           useValue: { sessionEpoch: epoch, role, sessionState: signal('authenticated') },
         },
-        { provide: LanguageService, useValue: { currentLang: signal('vi') } },
+        {
+          provide: LanguageService,
+          useValue: {
+            currentLang: signal('vi'),
+            waitForSettlement: () => of({ status: 'target-success', lang: 'vi', requestId: 1 }),
+          },
+        },
         { provide: CooperativeCoordinationService, useValue: service },
       ],
     });

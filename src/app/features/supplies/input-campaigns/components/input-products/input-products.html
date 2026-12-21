@@ -174,9 +174,6 @@
                 failure()?.key ?? 'The input product catalog could not be loaded. Please try again.'
                   | translate
               }}
-              @if (failure()?.traceId; as traceId) {
-                <span class="block">{{ 'Trace ID: {{traceId}}' | translate: {traceId} }}</span>
-              }
             </p-message>
             <p-button
               icon="pi pi-refresh"
@@ -236,9 +233,11 @@
               <p-button
                 variant="outlined"
                 icon="pi pi-arrow-up-right"
-                [label]="'View details' | translate"
                 [ariaLabel]="'View details for {{name}}' | translate: { name: product.productName }"
                 (onClick)="openDetail(product.id)"
+                [pTooltip]="'View details' | translate"
+                tooltipEvent="both"
+                tooltipPosition="top"
               />
             </ng-template>
             <p appTableEmptyAction class="m-0 mt-2">
@@ -268,6 +267,8 @@
 
   <p-dialog
     [visible]="dialogVisible()"
+    [appModalFocus]="dialogVisible()"
+    [focusOnShow]="false"
     (visibleChange)="closeDetail()"
     [modal]="true"
     [draggable]="false"
@@ -284,14 +285,7 @@
       </p>
     } @else if (detailFailure(); as error) {
       <div class="flex flex-col items-start gap-4 py-4">
-        <p-message severity="error"
-          >{{ error.key | translate }}
-          @if (error.traceId) {
-            <span class="block"
-              >{{ 'Trace ID: {{traceId}}' | translate: {traceId: error.traceId} }}</span
-            >
-          }
-        </p-message>
+        <p-message severity="error">{{ error.key | translate }} </p-message>
         <p-button
           severity="secondary"
           variant="outlined"

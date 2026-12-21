@@ -34,6 +34,7 @@ import {
 } from '@shared/components/app-filter/models/filter.model';
 import { AppPaginationComponent } from '@shared/components/app-pagination/app-pagination';
 import { PageChangeEvent } from '@shared/components/app-pagination/models/pagination.model';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { Button, ButtonDirective } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
@@ -94,6 +95,7 @@ const DEFAULT_FILTERS: CareScheduleFilterState = {
     Button,
     ButtonDirective,
     Dialog,
+    ModalFocus,
     Message,
     Select,
     Skeleton,
@@ -118,7 +120,6 @@ export class CareScheduleTimeline implements OnInit, HasUnsavedChanges {
   protected readonly actionLabelKey = resolveCareActionLabelKey;
   protected readonly skeletonRows = CARE_TASK_SKELETON_ROWS;
   protected readonly dateBounds = CARE_TASK_DATE_BOUNDS;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   protected readonly dateRangeErrorKey = signal<string | null>(null);
   protected readonly selectedSeasonId = signal<string | null>(null);

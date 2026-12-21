@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { AbstractControl } from '@angular/forms';
+import { AbstractControl, FormArray, FormControl, FormGroup } from '@angular/forms';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import {
   getBackendErrorMessageKey,
@@ -9,6 +9,7 @@ import {
   extractProblemDetails,
   HandledHttpError,
   isPasswordChangeRequiredProblem,
+  ValidationErrors,
 } from './http-error.util';
 import { SessionDiscardedError } from '@core/auth/utils/auth-errors.util';
 
@@ -16,6 +17,8 @@ export interface FeatureError {
   readonly key: string;
   readonly traceId?: string;
   readonly fields: Readonly<Record<string, string>>;
+  readonly status?: number;
+  readonly hasUnmapped?: boolean;
   readonly conflict: boolean;
 }
 
@@ -32,24 +35,45 @@ export function featureError(
   if (error instanceof HandledHttpError || error instanceof SessionDiscardedError) return null;
   const problem = extractProblemDetails(error);
   const fields: Record<string, string> = {};
+  const invalidKey = 'Submitted data is invalid.';
   const businessField =
     problem?.errorCode && Object.prototype.hasOwnProperty.call(businessFields, problem.errorCode)
       ? businessFields[problem.errorCode]
       : undefined;
-  if (businessField)
-    fields[businessField] =
-      getBackendErrorMessageKey(problem?.errorCode) ?? 'Submitted data is invalid.';
-  const status = error instanceof HttpErrorResponse ? error.status : problem?.status;
+  if (businessField && isFieldPath(businessField))
+    fields[businessField] = getBackendErrorMessageKey(problem?.errorCode) ?? invalidKey;
+  const status =
+    error instanceof HttpErrorResponse
+      ? error.status
+      : error instanceof ValidationErrors
+        ? 400
+        : (problem?.status ?? undefined);
   let key = isPasswordChangeRequiredProblem(problem, status)
     ? PASSWORD_CHANGE_REQUIRED_MESSAGE_KEY
     : (getBackendErrorMessageKey(problem?.errorCode) ??
       'The request could not be completed. Please try again.');
-  for (const item of problem?.validationErrors ?? []) {
-    const messageKey = getBackendErrorMessageKey(item.code) ?? 'Submitted data is invalid.';
-    if (item.field && item.code && !item.code.startsWith('Common.'))
-      fields[item.field] = messageKey;
-    else key = messageKey;
+  const validation = problem?.validationErrors ?? [];
+  const dictionaryFields = Object.keys(problem?.errors ?? {});
+  let hasUnmapped = false;
+  for (const item of validation) {
+    const messageKey = getBackendErrorMessageKey(item.code) ?? invalidKey;
+    if (item.field && isFieldPath(item.field)) {
+      if (!Object.hasOwn(fields, item.field)) fields[item.field] = messageKey;
+    } else {
+      if (!hasUnmapped) key = messageKey;
+      hasUnmapped = true;
+    }
   }
+  for (const field of dictionaryFields) {
+    if (!isFieldPath(field)) {
+      if (!hasUnmapped) key = invalidKey;
+      hasUnmapped = true;
+    } else if (!Object.hasOwn(fields, field)) {
+      fields[field] = invalidKey;
+    }
+  }
+  if (dictionaryFields.length > 0 && validation.length === 0) key = invalidKey;
+  if (status === 409 && !getBackendErrorMessageKey(problem?.errorCode)) key = 'Data conflict.';
   if (error instanceof HttpErrorResponse && error.status === 404)
     key = 'Requested resource not found.';
   const conflict = problem?.errorCode === API_ERROR_CODES.Common_ConcurrencyConflict;
@@ -59,8 +83,48 @@ export function featureError(
       : key,
     traceId: problem?.traceId,
     fields,
+    status,
+    ...(hasUnmapped ? { hasUnmapped } : {}),
     conflict,
   };
+}
+
+/**
+ * Checks the syntax of a structured validation path.
+ * @param path - Exact path from the API or a trusted business mapping.
+ * @returns Whether the path consists of safe property names and numeric indices.
+ */
+function isFieldPath(path: string): boolean {
+  return (
+    /^[a-zA-Z_][a-zA-Z0-9_]*(?:\[(?:0|[1-9][0-9]*)\])*(?:\.[a-zA-Z_][a-zA-Z0-9_]*(?:\[(?:0|[1-9][0-9]*)\])*)*$/.test(
+      path,
+    ) &&
+    !path
+      .split(/[.[\]]/)
+      .some((segment) => Object.hasOwn(Object.prototype, segment) || segment === 'prototype')
+  );
+}
+
+/**
+ * Resolves an exact validation path against the current form tree.
+ * @param form - Current reactive form.
+ * @param path - Exact property and bracket-index path.
+ * @returns The enabled leaf control, or null for a non-editable or missing target.
+ */
+export function resolveValidationControl(form: AbstractControl, path: string): FormControl | null {
+  if (!isFieldPath(path)) return null;
+  let control = form;
+  for (const segment of path.match(/[a-zA-Z_][a-zA-Z0-9_]*|\[[0-9]+\]/g) ?? []) {
+    if (segment.startsWith('[')) {
+      const index = Number(segment.slice(1, -1));
+      if (!(control instanceof FormArray) || index >= control.length) return null;
+      control = control.at(index);
+    } else {
+      if (!(control instanceof FormGroup) || !Object.hasOwn(control.controls, segment)) return null;
+      control = control.controls[segment];
+    }
+  }
+  return control instanceof FormControl && control.enabled ? control : null;
 }
 
 /**

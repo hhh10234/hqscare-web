@@ -100,7 +100,6 @@ export class SeasonResults implements OnInit {
   protected readonly startsKey = 'Starts {{date}}';
   protected readonly endsKey = 'Ends {{date}}';
   protected readonly asOfKey = 'As of {{date}}.';
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly quantityKgKey = '{{quantity}} kg';
   protected readonly amountKey = '{{amount}} đ';
   protected readonly transactionsKey = '{{count}} transactions';

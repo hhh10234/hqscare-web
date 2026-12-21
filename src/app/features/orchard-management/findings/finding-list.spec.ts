@@ -120,11 +120,7 @@ describe('FindingList', () => {
         b.textContent?.includes('Report Finding'),
       ),
     ).toBe(true);
-    expect(
-      Array.from(el.querySelectorAll('button')).some((b) =>
-        b.textContent?.includes('View details'),
-      ),
-    ).toBe(true);
+    expect(el.querySelector('tbody button[aria-label="View details"] .pi-eye')).not.toBeNull();
 
     const comp = fixture.componentInstance;
     const filter = fixture.debugElement
@@ -221,7 +217,8 @@ describe('FindingList', () => {
     });
     fixture.detectChanges();
     expect(fixture.componentInstance.viewState()).toBe('listError');
-    expect(root.textContent).toContain('tr-f1');
+    expect(root.textContent).toContain('Load failed');
+    expect(root.outerHTML).not.toContain('tr-f1');
     expect(root.querySelector('app-table')).toBeNull();
 
     orchardState.set('orchardNotFound');

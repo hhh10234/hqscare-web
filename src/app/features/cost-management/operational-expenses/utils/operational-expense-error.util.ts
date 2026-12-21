@@ -146,12 +146,12 @@ function parseValidation(
   errorCode?: string,
   traceId?: string,
 ): ParsedOperationalExpenseError {
-  const fieldErrors: Partial<Record<OperationalExpenseField, string[]>> = {};
+  const fieldErrors: Partial<Record<OperationalExpenseField | 'reason', string[]>> = {};
   const formErrors: string[] = [];
 
   for (const entry of entries) {
     const key = messageFor(entry.code) ?? 'Invalid value.';
-    const field = fieldForEntry(entry);
+    const field = entry.field === 'reason' ? 'reason' : fieldForEntry(entry);
     if (field) {
       (fieldErrors[field] ??= []).push(key);
     } else {

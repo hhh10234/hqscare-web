@@ -1,3 +1,6 @@
+import { API_ERROR_CODES } from '@core/http/api-error-codes';
+import { extractProblemDetails } from '@core/http/utils/http-error.util';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -27,6 +30,7 @@ import {
   StagedContractUploadReceipt,
 } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { formatLocalDate } from '@shared/utils/calendar-date.util';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
@@ -71,6 +75,7 @@ function atMost(max: number): ValidatorFn {
     Button,
     DatePicker,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Textarea,
@@ -81,6 +86,8 @@ function atMost(max: number): ValidatorFn {
 export class CloseContractDialog {
   private readonly service = inject(OutputContractsService);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private saveAttempt = 0;
   readonly mode = input.required<CloseContractMode>();
   readonly contractId = input.required<string>();
   readonly rowVersion = input.required<string>();
@@ -112,6 +119,7 @@ export class CloseContractDialog {
     effect(() => {
       const lines = this.lines();
       const open = this.visible();
+      if (open) this.saveAttempt++;
       untracked(() => (open ? this.reset(lines) : this.syncControls(lines)));
     });
   }
@@ -151,7 +159,8 @@ export class CloseContractDialog {
           this.uploads.update((list) => [...list, receipt]);
           if (!this.primaryId()) this.primaryId.set(receipt.id);
         } catch (error: unknown) {
-          this.uploadError.set(featureError(error)?.key ?? 'The document could not be uploaded.');
+          const failure = featureError(error);
+          if (failure) this.uploadError.set(failure.key);
         }
       }
     } finally {
@@ -189,15 +198,35 @@ export class CloseContractDialog {
     this.handoverDate.markAsTouched();
     if (this.reason.invalid) return;
     if (this.closeShort() && (this.quantities.invalid || this.handoverDate.invalid)) return;
+    const contractId = this.contractId();
+    const attempt = ++this.saveAttempt;
+    const ownsSession = this.service.captureMutationScope?.();
+    /** @returns Whether the write still belongs to the current dialog. */
+    const owns = (): boolean =>
+      !this.destroy.destroyed &&
+      this.saveAttempt === attempt &&
+      (ownsSession?.() ?? true) &&
+      this.visible() &&
+      this.contractId() === contractId;
     this.saving.set(true);
     this.error.set(null);
     try {
       const detail = this.closeShort() ? await this.sendCloseShort() : await this.sendCancel();
-      if (this.destroy.destroyed) return;
+      if (!owns()) return;
       this.closed.emit(detail);
       this.visible.set(false);
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.error.set(featureError(error));
+      if (!owns()) return;
+      const failure = featureError(error);
+      if (
+        failure?.conflict ||
+        (failure &&
+          extractProblemDetails(error)?.errorCode ===
+            API_ERROR_CODES.OutputContract_ContractHasDeliveryLots)
+      )
+        this.error.set(failure);
+      else if (failure)
+        void this.modalToast.show({ key: failure.key, traceId: failure.traceId, owns });
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }

@@ -97,12 +97,11 @@
         </div>
       </ng-template>
       <ng-template appTableCell="baseline" [appTableCellType]="rows()" let-item>
-        <div class="flex flex-col gap-1 min-w-44">
-          <app-table-text size="note" [value]="item.baselineRuleSnapshot ?? '—'" />
-          @if (item.originalRule) {
-            <app-table-text class="text-muted-color" size="note" [value]="item.originalRule" />
-          }
-        </div>
+        <app-protocol-rule
+          [snapshot]="item.baselineRuleSnapshot"
+          [previous]="item.originalRule"
+          [showPrevious]="true"
+        />
       </ng-template>
       <ng-template appTableCell="proposal" [appTableCellType]="rows()" let-item>
         <div class="flex flex-col gap-1 min-w-48">
@@ -187,6 +186,8 @@
 </main>
 <p-dialog
   [visible]="review() !== null"
+  [appModalFocus]="review() !== null"
+  [focusOnShow]="false"
   [modal]="true"
   [closable]="!saving()"
   [closeOnEscape]="!saving()"
@@ -206,15 +207,10 @@
         <p class="m-0 font-medium text-sm text-color">
           {{ item.orchardName }} · {{ careActionName(item.careType) }}
         </p>
-        @if (reviewError(); as problem) {
+        @if (reviewError()?.conflict ? reviewError() : null; as problem) {
           <p-message severity="error">
             <div class="flex flex-col gap-1">
               <span>{{ problem.key | translate }}</span>
-              @if (problem.traceId; as traceId) {
-                <span class="text-xs opacity-80">
-                  {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-                </span>
-              }
             </div>
           </p-message>
         }

@@ -1,3 +1,4 @@
+import { getBackendErrorMessageKey } from '@core/http/constants/http-error.constants';
 import { computed, effect, inject, Injectable, OnDestroy, signal, untracked } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
@@ -3190,14 +3191,14 @@ export class OrchardRowCoordinator implements OnDestroy {
     this.clearSelectionAndDraft();
   }
 
+  /**
+   * Resolves a read failure without exposing backend prose.
+   * @param err - Rejected read.
+   * @param defaultMessage - Safe fallback translation key.
+   * @returns Localized read failure message.
+   */
   private parseErrorMessage(err: unknown, defaultMessage: string): string {
-    const parsed = parseOrchardError(err);
-    if (parsed.detail && parsed.detail.trim().length > 0) {
-      return parsed.detail;
-    }
-    if (err instanceof Error && err.message && err.message.trim().length > 0) {
-      return err.message;
-    }
-    return this.translate.instant(defaultMessage) || defaultMessage;
+    const key = getBackendErrorMessageKey(parseOrchardError(err).errorCode) ?? defaultMessage;
+    return this.translate.instant(key) || key;
   }
 }

@@ -341,7 +341,9 @@ describe('OwnerSeasonTable', () => {
     const onSelectSeason = vi.spyOn(host, 'onSelectSeason');
     const root: HTMLElement = fixture.nativeElement;
     const row = root.querySelector<HTMLTableRowElement>('app-table tbody tr');
-    const button = root.querySelector<HTMLButtonElement>('.data-season-view-btn');
+    const button = row?.querySelector<HTMLButtonElement>('button[aria-label="View"]');
+    expect(button?.querySelector('.p-button-icon.pi-eye')).not.toBeNull();
+    expect(button?.textContent?.trim()).toBe('');
     expect(row?.tabIndex).toBe(0);
     row?.cells[1].click();
     expect(host.selectedSeason).toEqual(season);

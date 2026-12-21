@@ -1,3 +1,11 @@
+import { CampaignFulfillmentService } from './campaign-fulfillment.service';
+import { CampaignItemResponse } from '@api/models';
+import {
+  inputCampaignsUpdateDraft,
+  inputCampaignsCancel,
+  inputCampaignsCloseRegistration,
+  inputCampaignsDeleteDraft,
+} from '@api/functions';
 import { HttpContext } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Api } from '@api/api';
@@ -22,6 +30,64 @@ import {
 @Injectable({ providedIn: 'root' })
 export class InputCampaignsService {
   private readonly api = inject(Api);
+  private readonly pages = inject(CampaignFulfillmentService);
+
+  /**
+   * Replaces the reviewed draft including all material rows.
+   * @param round - Versioned draft.
+   * @param campaign - Reviewed values.
+   * @param owns - Current editor ownership.
+   * @returns {Promise<void>} Resolves after the update.
+   */
+  updateDraft(round: CampaignDetailDto, campaign: CreateCampaignInput, owns: () => boolean): Promise<void> {
+    return this.api.invoke(inputCampaignsUpdateDraft, {
+      campaignId: round.id, body: { expectedVersion: round.version, campaign },
+    }, this.context(owns));
+  }
+
+  /**
+   * Applies one confirmed transition to the reviewed version.
+   * @param action - Selected operation.
+   * @param round - Reviewed campaign.
+   * @param reason - Reason for closing or cancelling.
+   * @param owns - Current detail ownership.
+   * @returns {Promise<void>} Resolves after the command.
+   */
+  transition(
+    action: 'delete' | 'close' | 'cancel',
+    round: CampaignDetailDto,
+    reason: string,
+    owns: () => boolean,
+  ): Promise<void> {
+    const campaignId = round.id, expectedVersion = round.version;
+    const context = this.context(owns);
+    if (action === 'delete')
+      return this.api.invoke(inputCampaignsDeleteDraft, { campaignId, body: { expectedVersion } }, context);
+    const params = { campaignId, body: { expectedVersion, reason } };
+    return action === 'close'
+      ? this.api.invoke(inputCampaignsCloseRegistration, params, context)
+      : this.api.invoke(inputCampaignsCancel, params, context);
+  }
+
+  /**
+   * Loads every editable row and rejects a draft that changed during pagination.
+   * @param id - Selected campaign.
+   * @param owns - Active cooperative editor ownership.
+   * @returns {Promise<{round: CampaignDetailDto, items: CampaignItemResponse[]}>} Versioned edit source.
+   */
+  async draftSource(id: string, owns: () => boolean) {
+    if (!owns()) throw new Error('Inactive editor');
+    const round = await this.detail(id, owns);
+    if (round.id !== id || !round.version || round.storedStatus !== 'Draft' || round.effectiveStatus !== 'Draft')
+      throw new Error('Invalid draft');
+    const items = await this.pages.collect<CampaignItemResponse>(p => this.items(id, p, 25, owns), owns);
+    if (!owns()) throw new Error('Inactive editor');
+    const latest = await this.detail(id, owns);
+    if (!owns() || latest.id !== id || latest.version !== round.version ||
+        latest.storedStatus !== 'Draft' || latest.effectiveStatus !== 'Draft')
+      throw new Error('Draft changed');
+    return { round, items };
+  }
 
   /**
    * Delegates business errors and guards deferred notifications for the caller.

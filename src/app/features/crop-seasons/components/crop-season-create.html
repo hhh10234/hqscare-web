@@ -82,8 +82,8 @@
         novalidate
         class="app-dialog-form flex flex-col gap-6"
       >
-        <div class="app-dialog-body flex flex-col">
-          @if (embeddedModal()) {
+        <div class="app-dialog-body flex flex-col" [attr.inert]="editSeason() && saving() ? '' : null">
+          @if (embeddedModal() && !editSeason()) {
             <p class="text-sm text-muted-color mb-3">
               {{
                 'Start a new crop season for a zone and variety using its active lifecycle template.'
@@ -92,292 +92,290 @@
             </p>
           }
 
-          @if (failure(); as err) {
+          @if (!embeddedModal() && !actionToastOwned() && failure()) {
             <p-message severity="error" size="small" class="w-full" [class.mb-3]="embeddedModal()">
               <div class="flex flex-col gap-1 w-full">
                 @for (line of bannerErrors(); track $index) {
                   <span>{{ line | translate }}</span>
                 }
-                @if (err.traceId) {
-                  <span class="text-xs">
-                    {{ traceIdKey | translate: { traceId: err.traceId } }}
-                  </span>
-                }
               </div>
             </p-message>
           }
 
-          <div
-            class="grid gap-4 md:grid-cols-2"
+          <fieldset
+            class="m-0 min-w-0"
             [class]="
               embeddedModal()
-                ? ''
+                ? 'p-0'
                 : 'rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5'
             "
           >
-            @if (!embeddedModal()) {
-              <h2 class="text-lg font-semibold text-color m-0 md:col-span-2">
-                {{ 'Season information' | translate }}
-              </h2>
-            }
-
-            <!-- Season Name -->
-            <div class="flex flex-col gap-1 md:col-span-2">
-              <div class="flex items-baseline justify-between gap-2">
-                <app-form-label for="create-seasonName" [required]="true">
-                  {{ 'Season name' | translate }}
-                </app-form-label>
-                <span class="shrink-0 text-xs text-muted-color">
-                  {{ form.controls.seasonName.value.length }}/{{ limits.seasonNameMaxLength }}
-                </span>
-              </div>
-              <input
-                pInputText
-                id="create-seasonName"
-                type="text"
-                formControlName="seasonName"
-                [attr.maxlength]="limits.seasonNameMaxLength"
-                [placeholder]="'e.g. Winter-Spring 2026' | translate"
-                [fluid]="true"
-                class="w-full"
-                [invalid]="hasFieldError('seasonName')"
-                [attr.aria-invalid]="hasFieldError('seasonName') ? 'true' : null"
-                [attr.aria-describedby]="getDescribedBy('seasonName', 'create-seasonName-error')"
-                (input)="clearFieldError('seasonName')"
-              />
-              @if (getFieldError('seasonName'); as nameErr) {
-                <p-message
-                  id="create-seasonName-error"
-                  severity="error"
-                  variant="simple"
-                  size="small"
-                  class="mt-1 inline-block"
-                >
-                  {{ nameErr | translate }}
-                </p-message>
-              }
-            </div>
-
-            <!-- Zone -->
-            <div class="flex flex-col gap-1">
-              <app-form-label id="create-zoneId-label" for="create-zoneId" [required]="true">
-                {{ 'Zone' | translate }}
-              </app-form-label>
-              <div class="flex items-stretch gap-1.5">
-                <div class="flex-1 min-w-0">
-                  <p-select
-                    inputId="create-zoneId"
-                    ariaLabelledBy="create-zoneId-label"
-                    formControlName="zoneId"
-                    [options]="zoneOptions()"
-                    optionValue="id"
-                    optionLabel="label"
-                    [filter]="true"
-                    filterBy="label"
-                    [showClear]="true"
-                    [loading]="service.zones().loading"
-                    appendTo="body"
-                    [placeholder]="'Select a zone' | translate"
-                    [fluid]="true"
-                    class="w-full"
-                    [invalid]="hasFieldError('zoneId')"
-                    [pt]="{
-                      label: {
-                        'aria-invalid': hasFieldError('zoneId') ? 'true' : null,
-                        'aria-describedby': getDescribedBy('zoneId', 'create-zoneId-error'),
-                      },
-                    }"
-                    (onChange)="clearFieldError('zoneId')"
-                  />
+            <legend class="font-semibold text-color" [class.sr-only]="embeddedModal()">
+              {{ 'Season information' | translate }}
+            </legend>
+            <div class="grid gap-4 md:grid-cols-2">
+              <!-- Season Name -->
+              <div class="flex flex-col gap-1 md:col-span-2">
+                <div class="flex items-baseline justify-between gap-2">
+                  <app-form-label for="create-seasonName" [required]="true">
+                    {{ 'Season name' | translate }}
+                  </app-form-label>
+                  <span class="shrink-0 text-xs text-muted-color">
+                    {{ form.controls.seasonName.value.length }}/{{ limits.seasonNameMaxLength }}
+                  </span>
                 </div>
-                <app-zone-map-picker
-                  [orchardMapRoute]="orchardMapUrl"
-                  [options]="zoneOptions()"
-                  [selectedZoneId]="selectedZoneId()"
-                  [allowClear]="false"
-                  [disabled]="service.zones().loading"
-                  triggerTestId="cs-create-zone-map-btn"
-                  (zoneSelected)="onZonePickedFromMap($event)"
+                <input
+                  pInputText
+                  id="create-seasonName"
+                  type="text"
+                  formControlName="seasonName"
+                  [attr.maxlength]="limits.seasonNameMaxLength"
+                  [placeholder]="'e.g. Winter-Spring 2026' | translate"
+                  [fluid]="true"
+                  class="w-full"
+                  [invalid]="hasFieldError('seasonName')"
+                  [attr.aria-invalid]="hasFieldError('seasonName') ? 'true' : null"
+                  [attr.aria-describedby]="getDescribedBy('seasonName', 'create-seasonName-error')"
+                  (input)="clearFieldError('seasonName')"
                 />
+                @if (getFieldError('seasonName'); as nameErr) {
+                  <p-message
+                    id="create-seasonName-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    class="mt-1 inline-block"
+                  >
+                    {{ nameErr | translate }}
+                  </p-message>
+                }
               </div>
-              @if (getFieldError('zoneId'); as zoneErr) {
-                <p-message
-                  id="create-zoneId-error"
-                  severity="error"
-                  variant="simple"
-                  size="small"
-                  class="mt-1 inline-block"
-                >
-                  {{ zoneErr | translate }}
-                </p-message>
-              }
-              @if (service.zones().failed) {
-                <div class="flex flex-wrap items-center gap-2 mt-1">
-                  <p-message severity="warn" size="small">
-                    {{ "Couldn't load zones list." | translate }}
-                  </p-message>
-                  <p-button
-                    type="button"
-                    severity="secondary"
-                    [text]="true"
-                    [label]="'Try again' | translate"
-                    (onClick)="onRetryZones()"
+
+              <!-- Zone -->
+              <div class="flex flex-col gap-1">
+                <app-form-label id="create-zoneId-label" for="create-zoneId" [required]="true">
+                  {{ 'Zone' | translate }}
+                </app-form-label>
+                <div class="flex items-stretch gap-1.5">
+                  <div class="flex-1 min-w-0">
+                    <p-select
+                      inputId="create-zoneId"
+                      ariaLabelledBy="create-zoneId-label"
+                      formControlName="zoneId"
+                      [options]="zoneOptions()"
+                      optionValue="id"
+                      optionLabel="label"
+                      [filter]="true"
+                      filterBy="label"
+                      [showClear]="true"
+                      [loading]="service.zones().loading"
+                      appendTo="body"
+                      [placeholder]="'Select a zone' | translate"
+                      [fluid]="true"
+                      class="w-full"
+                      [invalid]="hasFieldError('zoneId')"
+                      [pt]="{
+                        label: {
+                          'aria-invalid': hasFieldError('zoneId') ? 'true' : null,
+                          'aria-describedby': getDescribedBy('zoneId', 'create-zoneId-error'),
+                        },
+                      }"
+                      (onChange)="clearFieldError('zoneId')"
+                    />
+                  </div>
+                  <app-zone-map-picker
+                    [orchardMapRoute]="orchardMapUrl"
+                    [options]="zoneOptions()"
+                    [selectedZoneId]="selectedZoneId()"
+                    [allowClear]="false"
+                    [disabled]="service.zones().loading"
+                    triggerTestId="cs-create-zone-map-btn"
+                    (zoneSelected)="onZonePickedFromMap($event)"
                   />
                 </div>
-              }
-            </div>
-
-            <!-- Variety -->
-            <div class="flex flex-col gap-1">
-              <app-form-label id="create-varietyId-label" for="create-varietyId" [required]="true">
-                {{ 'Variety' | translate }}
-              </app-form-label>
-              <p-select
-                #varietySelect
-                inputId="create-varietyId"
-                ariaLabelledBy="create-varietyId-label"
-                formControlName="varietyId"
-                [options]="varietyOptions()"
-                optionValue="id"
-                optionLabel="label"
-                [filter]="true"
-                filterBy="label"
-                [showClear]="true"
-                [loading]="service.varieties().loading"
-                appendTo="body"
-                [placeholder]="'Select a variety' | translate"
-                [fluid]="true"
-                class="w-full"
-                [invalid]="hasFieldError('varietyId')"
-                [pt]="{
-                  label: {
-                    'aria-invalid': hasFieldError('varietyId') ? 'true' : null,
-                    'aria-describedby': getDescribedBy('varietyId', 'create-varietyId-error'),
-                  },
-                }"
-                (onChange)="onVarietyChanged($event.value)"
-                (onClear)="onVarietyChanged(null)"
-              />
-              @if (getFieldError('varietyId'); as varietyErr) {
-                <p-message
-                  id="create-varietyId-error"
-                  severity="error"
-                  variant="simple"
-                  size="small"
-                  class="mt-1 inline-block"
-                >
-                  {{ varietyErr | translate }}
-                </p-message>
-              }
-              @if (service.varieties().truncated) {
-                <small class="text-xs text-muted-color">
-                  {{ 'Only the first 100 active varieties are listed.' | translate }}
-                </small>
-              }
-              @if (service.varieties().failed) {
-                <div class="flex flex-wrap items-center gap-2 mt-1">
-                  <p-message severity="warn" size="small">
-                    {{ "Couldn't load varieties list." | translate }}
+                @if (getFieldError('zoneId'); as zoneErr) {
+                  <p-message
+                    id="create-zoneId-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    class="mt-1 inline-block"
+                  >
+                    {{ zoneErr | translate }}
                   </p-message>
-                  <p-button
-                    type="button"
-                    severity="secondary"
-                    [text]="true"
-                    [label]="'Try again' | translate"
-                    (onClick)="onRetryVarieties()"
-                  />
-                </div>
-              }
-            </div>
+                }
+                @if (service.zones().failed) {
+                  <div class="flex flex-wrap items-center gap-2 mt-1">
+                    <p-message severity="warn" size="small">
+                      {{ "Couldn't load zones list." | translate }}
+                    </p-message>
+                    <p-button
+                      type="button"
+                      severity="secondary"
+                      [text]="true"
+                      [label]="'Try again' | translate"
+                      (onClick)="onRetryZones()"
+                    />
+                  </div>
+                }
+              </div>
 
-            <!-- Start Date -->
-            <div class="flex flex-col gap-1">
-              <app-form-label for="create-startDate" [required]="true">
-                {{ 'Start date' | translate }}
-              </app-form-label>
-              <p-datepicker
-                inputId="create-startDate"
-                formControlName="startDate"
-                dateFormat="dd/mm/yy"
-                [minDate]="dateBounds.min"
-                [maxDate]="dateBounds.max"
-                [keepInvalid]="true"
-                [required]="true"
-                [placeholder]="'Select start date' | translate"
-                [showClear]="true"
-                [showIcon]="true"
-                appendTo="body"
-                [fluid]="true"
-                [invalid]="hasFieldError('startDate')"
-                [pt]="{
-                  pcInputText: {
-                    root: {
-                      'aria-invalid': hasFieldError('startDate') ? 'true' : null,
-                      'aria-describedby': getDescribedBy('startDate', 'create-startDate-error'),
-                    },
-                  },
-                }"
-                (input)="onDateInput('startDate', $event)"
-                (onBlur)="form.controls.startDate.markAsTouched()"
-                (onSelect)="onDateChanged('startDate')"
-                (onClear)="onDateChanged('startDate')"
-              />
-              @if (getFieldError('startDate'); as startErr) {
-                <p-message
-                  id="create-startDate-error"
-                  severity="error"
-                  variant="simple"
-                  size="small"
-                  class="mt-1 inline-block"
+              <!-- Variety -->
+              <div class="flex flex-col gap-1">
+                <app-form-label
+                  id="create-varietyId-label"
+                  for="create-varietyId"
+                  [required]="true"
                 >
-                  {{ startErr | translate }}
-                </p-message>
-              }
-            </div>
+                  {{ 'Variety' | translate }}
+                </app-form-label>
+                <p-select
+                  #varietySelect
+                  inputId="create-varietyId"
+                  ariaLabelledBy="create-varietyId-label"
+                  formControlName="varietyId"
+                  [options]="varietyOptions()"
+                  optionValue="id"
+                  optionLabel="label"
+                  [filter]="true"
+                  filterBy="label"
+                  [showClear]="true"
+                  [loading]="service.varieties().loading"
+                  appendTo="body"
+                  [placeholder]="'Select a variety' | translate"
+                  [fluid]="true"
+                  class="w-full"
+                  [invalid]="hasFieldError('varietyId')"
+                  [pt]="{
+                    label: {
+                      'aria-invalid': hasFieldError('varietyId') ? 'true' : null,
+                      'aria-describedby': getDescribedBy('varietyId', 'create-varietyId-error'),
+                    },
+                  }"
+                  (onChange)="onVarietyChanged($event.value)"
+                  (onClear)="onVarietyChanged(null)"
+                />
+                @if (getFieldError('varietyId'); as varietyErr) {
+                  <p-message
+                    id="create-varietyId-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    class="mt-1 inline-block"
+                  >
+                    {{ varietyErr | translate }}
+                  </p-message>
+                }
+                @if (service.varieties().truncated) {
+                  <small class="text-xs text-muted-color">
+                    {{ 'Only the first 100 active varieties are listed.' | translate }}
+                  </small>
+                }
+                @if (service.varieties().failed) {
+                  <div class="flex flex-wrap items-center gap-2 mt-1">
+                    <p-message severity="warn" size="small">
+                      {{ "Couldn't load varieties list." | translate }}
+                    </p-message>
+                    <p-button
+                      type="button"
+                      severity="secondary"
+                      [text]="true"
+                      [label]="'Try again' | translate"
+                      (onClick)="onRetryVarieties()"
+                    />
+                  </div>
+                }
+              </div>
 
-            <!-- End Date -->
-            <div class="flex flex-col gap-1">
-              <app-form-label for="create-endDate">
-                {{ 'End date' | translate }}
-              </app-form-label>
-              <p-datepicker
-                inputId="create-endDate"
-                formControlName="endDate"
-                dateFormat="dd/mm/yy"
-                [minDate]="endDateMinDate()"
-                [maxDate]="dateBounds.max"
-                [keepInvalid]="true"
-                [placeholder]="'Select end date' | translate"
-                [showIcon]="true"
-                [showClear]="true"
-                appendTo="body"
-                [fluid]="true"
-                [invalid]="hasFieldError('endDate')"
-                [pt]="{
-                  pcInputText: {
-                    root: {
-                      'aria-invalid': hasFieldError('endDate') ? 'true' : null,
-                      'aria-describedby': getDescribedBy('endDate', 'create-endDate-error'),
+              <!-- Start Date -->
+              <div class="flex flex-col gap-1">
+                <app-form-label for="create-startDate" [required]="true">
+                  {{ 'Start date' | translate }}
+                </app-form-label>
+                <p-datepicker
+                  inputId="create-startDate"
+                  formControlName="startDate"
+                  dateFormat="dd/mm/yy"
+                  [minDate]="dateBounds.min"
+                  [maxDate]="dateBounds.max"
+                  [keepInvalid]="true"
+                  [required]="true"
+                  [placeholder]="'Select start date' | translate"
+                  [showClear]="true"
+                  [showIcon]="true"
+                  appendTo="body"
+                  [fluid]="true"
+                  [invalid]="hasFieldError('startDate')"
+                  [pt]="{
+                    pcInputText: {
+                      root: {
+                        'aria-invalid': hasFieldError('startDate') ? 'true' : null,
+                        'aria-describedby': getDescribedBy('startDate', 'create-startDate-error'),
+                      },
                     },
-                  },
-                }"
-                (input)="onDateInput('endDate', $event)"
-                (onSelect)="onDateChanged('endDate')"
-                (onClear)="onDateChanged('endDate')"
-              />
-              @if (getFieldError('endDate'); as endErr) {
-                <p-message
-                  id="create-endDate-error"
-                  severity="error"
-                  variant="simple"
-                  size="small"
-                  class="mt-1 inline-block"
-                >
-                  {{ endErr | translate }}
-                </p-message>
-              }
+                  }"
+                  (input)="onDateInput('startDate', $event)"
+                  (onBlur)="form.controls.startDate.markAsTouched()"
+                  (onSelect)="onDateChanged('startDate')"
+                  (onClear)="onDateChanged('startDate')"
+                />
+                @if (getFieldError('startDate'); as startErr) {
+                  <p-message
+                    id="create-startDate-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    class="mt-1 inline-block"
+                  >
+                    {{ startErr | translate }}
+                  </p-message>
+                }
+              </div>
+
+              <!-- End Date -->
+              <div class="flex flex-col gap-1">
+                <app-form-label for="create-endDate">
+                  {{ 'End date' | translate }}
+                </app-form-label>
+                <p-datepicker
+                  inputId="create-endDate"
+                  formControlName="endDate"
+                  dateFormat="dd/mm/yy"
+                  [minDate]="endDateMinDate()"
+                  [maxDate]="dateBounds.max"
+                  [keepInvalid]="true"
+                  [placeholder]="'Select end date' | translate"
+                  [showIcon]="true"
+                  [showClear]="true"
+                  appendTo="body"
+                  [fluid]="true"
+                  [invalid]="hasFieldError('endDate')"
+                  [pt]="{
+                    pcInputText: {
+                      root: {
+                        'aria-invalid': hasFieldError('endDate') ? 'true' : null,
+                        'aria-describedby': getDescribedBy('endDate', 'create-endDate-error'),
+                      },
+                    },
+                  }"
+                  (input)="onDateInput('endDate', $event)"
+                  (onSelect)="onDateChanged('endDate')"
+                  (onClear)="onDateChanged('endDate')"
+                />
+                @if (getFieldError('endDate'); as endErr) {
+                  <p-message
+                    id="create-endDate-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    class="mt-1 inline-block"
+                  >
+                    {{ endErr | translate }}
+                  </p-message>
+                }
+              </div>
             </div>
-          </div>
+          </fieldset>
 
           <div
             id="create-lifecycle-fields"
@@ -386,14 +384,14 @@
           >
             <div class="-mx-1 min-h-0 overflow-hidden px-1">
               <!-- Cascading Lifecycle & Stage Selection -->
-              <section
-                class="mt-6 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-4"
+              <fieldset
+                class="min-w-0 mt-6 rounded-xl border border-surface bg-surface-0 dark:bg-surface-900 p-5 flex flex-col gap-4"
               >
+                <legend class="px-2 font-semibold text-color">
+                  {{ 'Lifecycle stage baseline' | translate }}
+                </legend>
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h2 class="text-lg font-semibold text-color m-0">
-                      {{ 'Lifecycle stage baseline' | translate }}
-                    </h2>
                     <p class="text-xs text-muted-color m-0 mt-1">
                       {{
                         'Select the active growth stage and initial seasonal stage from the variety baseline lifecycle.'
@@ -467,11 +465,6 @@
                     <div class="flex flex-wrap items-center justify-between gap-3 w-full">
                       <div class="flex flex-col gap-1">
                         <span>{{ lcErr.messageKey | translate }}</span>
-                        @if (lcErr.traceId) {
-                          <span class="text-xs">
-                            {{ traceIdKey | translate: { traceId: lcErr.traceId } }}
-                          </span>
-                        }
                       </div>
                       <p-button
                         type="button"
@@ -611,7 +604,7 @@
                     </div>
                   </div>
                 </div>
-              </section>
+              </fieldset>
             </div>
           </div>
         </div>
@@ -625,12 +618,18 @@
             [disabled]="saving()"
             (onClick)="onCancelClick()"
           />
+          @if (stale()) {
+            <span>{{ 'Reloading discards your season changes.' | translate }}</span>
+            <p-button type="button" [label]="'Reload latest crop season' | translate"
+              (onClick)="reloadRequested.emit()" />
+          }
           <p-button
+            #submitButton
             type="submit"
-            icon="pi pi-plus"
-            [label]="'Create crop season' | translate"
+            [icon]="editSeason() ? 'pi pi-check' : 'pi pi-plus'"
+            [label]="(editSeason() ? 'Save changes' : 'Create crop season') | translate"
             [loading]="saving()"
-            [disabled]="saving()"
+            [disabled]="saving() || stale() || (!!editSeason() && (lifecycleLoading() || !baselineLifecycleId()))"
           />
         </div>
       </form>
@@ -639,6 +638,8 @@
 
   <p-dialog
     [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
     [modal]="true"
     [header]="'Discard unsaved changes?' | translate"
     (visibleChange)="resolveDiscard(false)"
@@ -668,6 +669,8 @@
 
   <p-dialog
     [visible]="protocolDetailModalId() !== null"
+    [appModalFocus]="protocolDetailModalId() !== null"
+    [focusOnShow]="false"
     (visibleChange)="!$event && closeProtocolDetailModal()"
     [modal]="true"
     [draggable]="false"

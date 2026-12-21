@@ -109,9 +109,6 @@
       @if (shortcutError(); as err) {
         <p-message severity="error" size="small" class="w-full">
           {{ err.messageKey | translate }}
-          @if (err.traceId) {
-            <span class="text-xs"> {{ traceIdKey | translate: { traceId: err.traceId } }}</span>
-          }
         </p-message>
       }
     </div>
@@ -171,11 +168,6 @@
               service.loadError()?.messageKey ?? 'Check your connection and try again.' | translate
             }}
           </p>
-          @if (service.loadError()?.traceId; as traceId) {
-            <p class="text-xs text-muted-color m-0">
-              {{ traceIdKey | translate: { traceId: traceId } }}
-            </p>
-          }
           <p-button
             type="button"
             [label]="'Try again' | translate"
@@ -211,10 +203,9 @@
                 </span>
                 <div class="flex flex-wrap items-center gap-1.5">
                   @if (row.status) {
-                    <p-tag
-                      [value]="row.status | translate"
-                      [severity]="row.status === 'Published' ? 'success' : 'secondary'"
-                    />
+                    <p-tag [severity]="row.status === 'Published' ? 'success' : 'secondary'"
+                      ><app-table-text size="tag" value="{{ row.status | translate }}"
+                    /></p-tag>
                   }
                   @if (row.scopeType) {
                     <span
@@ -228,16 +219,17 @@
                     row.totalAssignedOrchardCount !== null &&
                     row.totalAssignedOrchardCount !== undefined
                   ) {
-                    <p-tag
-                      severity="info"
-                      [value]="
-                        ('Adopted orchards' | translate) +
-                        ' ' +
-                        (row.adoptedOrchardCount ?? '—') +
-                        ' / ' +
-                        row.totalAssignedOrchardCount
-                      "
-                    />
+                    <p-tag severity="info"
+                      ><app-table-text
+                        size="tag"
+                        [value]="
+                          ('Adopted orchards' | translate) +
+                          ' ' +
+                          (row.adoptedOrchardCount ?? '—') +
+                          ' / ' +
+                          row.totalAssignedOrchardCount
+                        "
+                    /></p-tag>
                   }
                 </div>
               </div>
@@ -265,7 +257,9 @@
               [appTableCellType]="service.items()"
               let-row="row"
             >
-              <p-tag severity="info" [value]="'v' + (row.currentVersion ?? 1)" />
+              <p-tag severity="info"
+                ><app-table-text size="tag" value="{{ 'v' + (row.currentVersion ?? 1) }}"
+              /></p-tag>
             </ng-template>
 
             <ng-template
@@ -319,6 +313,8 @@
   <!-- Create Variety Lifecycle Modal -->
   <p-dialog
     [visible]="createModalOpen()"
+    [appModalFocus]="createModalOpen()"
+    [focusOnShow]="false"
     [modal]="true"
     [draggable]="false"
     [resizable]="false"
@@ -355,6 +351,8 @@
   <!-- Variety Lifecycle Detail Modal -->
   <p-dialog
     [visible]="detailLifecycleId() !== null"
+    [appModalFocus]="detailLifecycleId() !== null"
+    [focusOnShow]="false"
     [modal]="true"
     [draggable]="false"
     [resizable]="false"

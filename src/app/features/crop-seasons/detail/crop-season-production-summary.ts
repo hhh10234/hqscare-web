@@ -10,6 +10,7 @@ import { AppTableComponent } from '@shared/components/app-table/app-table';
 import { AppTableTextComponent } from '@shared/components/app-table/app-table-text';
 import { AppTableCellDirective } from '@shared/components/app-table/directives/table-cell.directive';
 import { AppTableColumn } from '@shared/components/app-table/models/table.model';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { Message } from 'primeng/message';
@@ -37,6 +38,7 @@ const GRADE_COLUMN_KEYS = ['Grade', 'Quantity', 'Percentage'] as const;
     TranslatePipe,
     Button,
     Dialog,
+    ModalFocus,
     Message,
     Skeleton,
     Tag,
@@ -65,7 +67,6 @@ export class CropSeasonProductionSummary {
   readonly cancelPublish = output<void>();
 
   protected readonly skeletonRows = CROP_SEASON_SKELETON_ROWS;
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
 
   private readonly columnLabels = toSignal(
     merge(this.translate.onLangChange, this.translate.onTranslationChange).pipe(

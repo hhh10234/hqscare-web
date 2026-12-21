@@ -1,3 +1,4 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -15,6 +16,7 @@ import {
   SupplyRequestDetailResponse as SupplyRequestDetailDto,
 } from '@api/models';
 import { FeatureError, featureError } from '@core/http/utils/form-error.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { decimalValidator, parseDecimal } from '@shared/utils/decimal-field.util';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
@@ -43,6 +45,7 @@ export type CommitmentAction =
     DecimalPipe,
     Button,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Tag,
@@ -54,6 +57,8 @@ export type CommitmentAction =
 export class SupplyBoard {
   private readonly service = inject(OutputSupplyService);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private modalAttempt = 0;
   private sequence = 0;
   private orchardId: string | null = null;
   protected readonly requests = signal<SupplyRequestDetailDto[]>([]);
@@ -61,11 +66,9 @@ export class SupplyBoard {
   protected readonly loading = signal(false);
   protected readonly noOrchard = signal(false);
   protected readonly error = signal<FeatureError | null>(null);
-  protected readonly notice = signal<string | null>(null);
   protected readonly action = signal<CommitmentAction | null>(null);
   protected readonly saving = signal(false);
   protected readonly formTick = signal(0);
-  protected readonly dialogError = signal<FeatureError | null>(null);
   protected readonly today = new Date();
 
   protected readonly form = new FormGroup({
@@ -168,6 +171,7 @@ export class SupplyBoard {
    * @returns {void}
    */
   protected open(action: CommitmentAction): void {
+    this.modalAttempt++;
     const quantity =
       action.kind === 'submit' ? action.item.quantityNeeded : action.commitment.committedQuantity;
     this.form.reset({
@@ -175,8 +179,6 @@ export class SupplyBoard {
       notes: action.kind === 'submit' ? '' : (action.commitment.notes ?? ''),
       reason: '',
     });
-    this.dialogError.set(null);
-    this.notice.set(null);
     this.action.set(action);
   }
 
@@ -202,8 +204,19 @@ export class SupplyBoard {
     const { quantity, notes, reason } = this.form.controls;
     if (action.kind !== 'withdraw' && (quantity.invalid || notes.invalid)) return;
     if (reason.invalid) return;
+    const scope = this.orchardId;
+    const targetAtSubmit = this.action();
+    const attempt = ++this.modalAttempt;
+    const ownsSession = this.service.captureMutationScope?.();
+    /** @returns Whether this operation still belongs to the active modal scope. */
+    const ownsScope = (): boolean =>
+      !this.destroy.destroyed &&
+      this.modalAttempt === attempt &&
+      (ownsSession?.() ?? true) &&
+      this.orchardId === scope;
+    /** @returns Whether this failure still belongs to the open modal. */
+    const owns = (): boolean => ownsScope() && this.action() === targetAtSubmit;
     this.saving.set(true);
-    this.dialogError.set(null);
     try {
       if (action.kind === 'submit') {
         await this.service.submitCommitments(orchardId, [
@@ -213,7 +226,11 @@ export class SupplyBoard {
             notes: notes.value.trim() || null,
           },
         ]);
-        this.notice.set('Commitment submitted.');
+        void this.modalToast.show({
+          key: 'Commitment submitted.',
+          severity: 'success',
+          owns: ownsScope,
+        });
       } else if (action.kind === 'revise') {
         await this.service.reviseCommitment(orchardId, action.commitment.id, {
           quantity: parseDecimal(quantity.value),
@@ -221,7 +238,11 @@ export class SupplyBoard {
           reason: reason.value.trim() || null,
           rowVersion: action.commitment.rowVersion,
         });
-        this.notice.set('Commitment revised.');
+        void this.modalToast.show({
+          key: 'Commitment revised.',
+          severity: 'success',
+          owns: ownsScope,
+        });
       } else {
         await this.service.withdrawCommitment(
           orchardId,
@@ -229,13 +250,19 @@ export class SupplyBoard {
           reason.value.trim() || null,
           action.commitment.rowVersion,
         );
-        this.notice.set('Commitment withdrawn.');
+        void this.modalToast.show({
+          key: 'Commitment withdrawn.',
+          severity: 'success',
+          owns: ownsScope,
+        });
       }
       if (this.destroy.destroyed) return;
       this.action.set(null);
       await this.load();
     } catch (error: unknown) {
-      if (!this.destroy.destroyed) this.dialogError.set(featureError(error));
+      if (!owns()) return;
+      const failure = featureError(error);
+      if (failure) void this.modalToast.show({ key: failure.key, traceId: failure.traceId, owns });
     } finally {
       if (!this.destroy.destroyed) this.saving.set(false);
     }

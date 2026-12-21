@@ -204,4 +204,8 @@ export interface VarietyLifecycleFailure {
  */
 export type VarietyLifecycleResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: VarietyLifecycleFailure };
+  | {
+      readonly ok: false;
+      readonly error: VarietyLifecycleFailure;
+      readonly handledGlobally?: true;
+    };

@@ -453,7 +453,7 @@ describe('InventoryMovementHistoryDialog', () => {
 
     const text = document.body.textContent ?? '';
     expect(text).toContain('Không tải được lịch sử biến động');
-    expect(text).toContain('Mã tra cứu: trace-1234');
+    expect(text).not.toContain('trace-1234');
 
     const tryAgainBtn = Array.from(
       document.querySelectorAll<HTMLButtonElement>('.p-dialog button'),

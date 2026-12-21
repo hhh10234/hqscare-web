@@ -128,6 +128,79 @@ describe('CareTaskExecutionPanel', () => {
     expect(mutated).toEqual(['Care task started and is now in progress.']);
   });
 
+  it('blocks worker completion and file actions even when called directly', async () => {
+    await mountPanel(makeTask({ status: 'InProgress', executionMethod: 'Worker' }));
+    const panel = fixture.componentInstance;
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.querySelector('input[type=file]')).toBeNull();
+    expect(host.querySelector('form')).toBeNull();
+    const input = document.createElement('input');
+    input.type = 'file';
+    Object.defineProperty(input, 'files', {
+      value: [new File(['image'], 'proof.jpg', { type: 'image/jpeg' })],
+    });
+    input.onchange = (event) => panel.onPhotoFilesSelected(event);
+    input.dispatchEvent(new Event('change'));
+    panel.retryPhotoUpload('exec-photo-1');
+    await panel.submitCompletion();
+    expect(panel.completionForm.touched).toBe(false);
+    expect(uploadPhotoSpy).not.toHaveBeenCalled();
+    expect(completeTaskSpy).not.toHaveBeenCalled();
+  });
+
+  it('drops upload errors and prevents retry when a personal task changes to Worker', async () => {
+    const task = makeTask({ status: 'InProgress' });
+    await mountPanel(task);
+    const host: HTMLElement = fixture.nativeElement;
+    const input = host.querySelector('input[type=file]');
+    if (!(input instanceof HTMLInputElement)) throw new Error('Missing photo input');
+    uploadPhotoSpy.mockResolvedValueOnce({
+      ok: false,
+      error: { kind: 'forbidden', messageKey: 'Upload refused' },
+    });
+    Object.defineProperty(input, 'files', {
+      value: [new File(['image'], 'proof.jpg', { type: 'image/jpeg' })],
+    });
+    input.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(host.textContent).toContain('Upload refused');
+    fixture.componentRef.setInput('detail', { ...task, executionMethod: 'Worker' });
+    fixture.componentInstance.retryPhotoUpload('exec-photo-1');
+    fixture.detectChanges();
+    expect(uploadPhotoSpy).toHaveBeenCalledTimes(1);
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    fixture.componentRef.setInput('detail', task);
+    fixture.detectChanges();
+    expect(host.textContent).not.toContain('Upload refused');
+    expect(host.textContent).not.toContain('proof.jpg');
+  });
+
+  it('clears personal drafts and ignores late completion after a version change', async () => {
+    const task = makeTask({ status: 'InProgress' });
+    await mountPanel(task);
+    const panel = fixture.componentInstance;
+    const host: HTMLElement = fixture.nativeElement;
+    const input = host.querySelector('input[type=file]');
+    if (!(input instanceof HTMLInputElement)) throw new Error('Missing photo input');
+    Object.defineProperty(input, 'files', {
+      value: [new File(['image'], 'proof.jpg', { type: 'image/jpeg' })],
+    });
+    input.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    panel.completionForm.controls.completionNotes.setValue('Old notes');
+    const mutated = vi.fn();
+    panel.taskMutated.subscribe(mutated);
+    const pending = panel.submitCompletion();
+    expect(completeTaskSpy).toHaveBeenCalledTimes(1);
+    fixture.componentRef.setInput('detail', { ...task, rowVersion: 'rv-2' });
+    fixture.detectChanges();
+    await pending;
+    expect(mutated).not.toHaveBeenCalled();
+    expect(panel.completionForm.controls.completionNotes.value).toBe('');
+    expect(host.textContent).not.toContain('proof.jpg');
+    expect(panel.hasUnsavedChanges()).toBe(false);
+  });
+
   it('blocks unsupported or oversized photo files client-side without calling uploadPhoto, revokes Blob URLs on remove/destroy, and keeps Idempotency-Key across retry', async () => {
     let urlSeq = 0;
     const createUrlSpy = vi

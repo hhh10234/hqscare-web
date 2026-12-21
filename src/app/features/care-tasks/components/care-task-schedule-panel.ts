@@ -1,12 +1,15 @@
 import { DOCUMENT } from '@angular/common';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
   ElementRef,
   inject,
+  Injector,
   input,
+  OnChanges,
   output,
   signal,
   viewChild,
@@ -28,7 +31,7 @@ import { AuthService } from '@core/auth/auth.service';
 import { API_ERROR_CODES } from '@core/http/api-error-codes';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
-import { formatLocalDate } from '@shared/utils/calendar-date.util';
+import { formatLocalDate, parseLocalDate } from '@shared/utils/calendar-date.util';
 import { ButtonModule } from 'primeng/button';
 import { DatePickerModule } from 'primeng/datepicker';
 import { InputTextModule } from 'primeng/inputtext';
@@ -39,7 +42,6 @@ import { TextareaModule } from 'primeng/textarea';
 import { merge } from 'rxjs';
 import { CareTaskPlannedResourcesEditor } from '@app/composition/care-tasks/care-task-planned-resources-editor';
 import {
-  CARE_TASK_DATE_BOUNDS,
   CARE_TASK_EXECUTION_METHOD_OPTIONS,
   CARE_TASK_LIMITS,
   CARE_TASK_TARGET_SCOPE_OPTIONS,
@@ -49,14 +51,19 @@ import {
   PlantingRowLookupOption,
   PlantLookupOption,
 } from '@core/care-tasks/models/care-task.model';
+import {
+  captureCareDate,
+  careDateErrors,
+  careDateWindow,
+  refreshCareDate,
+  vietnamMidnights,
+} from '../utils/care-task-date.util';
 import { CareTaskService } from '../services/care-task.service';
 import {
   extractPlannedResourcesAndSnapshot,
-  isCalendarDateNotInPastVietnam,
   mergeSelectedPlantOptions,
   nonEmptyUniquePlantIdsValidator,
   PlannedResourceFormGroup,
-  todayVietnamMinDate,
 } from '@core/care-tasks/utils/care-task.util';
 
 const REQUIRED_MESSAGE = {
@@ -91,13 +98,15 @@ type ScheduleField = keyof typeof REQUIRED_MESSAGE;
   templateUrl: './care-task-schedule-panel.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CareTaskSchedulePanel {
+export class CareTaskSchedulePanel implements OnChanges {
   protected readonly service = inject(CareTaskService);
   private readonly auth = inject(AuthService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+  private readonly dateGroup = viewChild<ElementRef<HTMLElement>>('dateGroup');
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly scopeSelect = viewChild<Select>('scopeSelect');
   private readonly zoneSelect = viewChild<Select>('zoneSelect');
@@ -119,11 +128,31 @@ export class CareTaskSchedulePanel {
   readonly unavailable = output<void>();
 
   protected readonly limits = CARE_TASK_LIMITS;
-  protected readonly minDate = computed(() => todayVietnamMinDate());
-  protected readonly maxDate = CARE_TASK_DATE_BOUNDS.max;
+  protected readonly captureCareDate = captureCareDate;
+  private readonly refreshedDetail = signal<CareTaskDetailDto | null>(null);
+  private readonly dateTick = signal(0);
+  protected readonly dateWindow = computed<ReturnType<typeof careDateWindow>>(() => {
+    this.dateTick();
+    return careDateWindow(this.refreshedDetail() ?? this.detail());
+  });
   protected readonly busy = signal(false);
   protected readonly submitted = signal(false);
   protected readonly failure = signal<CareTaskFailure | null>(null);
+  protected readonly banner = computed(() => {
+    const error = this.failure();
+    if (!error || error.kind !== 'validation' || error.uncertain) return error;
+    const date = error.fieldErrors['executionDate'];
+    const dateOnly =
+      date &&
+      !this.reloadNeeded() &&
+      !this.dateWindow().blocked &&
+      Object.keys(error.fieldErrors).length === 1 &&
+      !Object.keys(error.resourceErrors).length &&
+      !error.unmappedErrors.length &&
+      (error.messageKey === date ||
+        error.messageKey === 'Submitted data is invalid. Review the highlighted fields.');
+    return dateOnly ? null : error;
+  });
   protected readonly reloadNeeded = signal(false);
   protected readonly latestLoaded = signal(false);
   protected readonly invalidResponse = signal(false);
@@ -145,16 +174,13 @@ export class CareTaskSchedulePanel {
     ];
   });
   private readonly resourcesEdited = signal(false);
-  private readonly refreshedToken = signal<{ previous: string; latest: string } | null>(null);
 
   protected readonly resources = this.fb.array<PlannedResourceFormGroup>([]);
   protected readonly form = new FormGroup({
-    executionDate: new FormControl<Date | null>(null, [
+    executionDate: new FormControl<Date | string | null>(null, [
       Validators.required,
       (control) =>
-        control.value instanceof Date && !isCalendarDateNotInPastVietnam(control.value)
-          ? { pastDate: true }
-          : null,
+        control.value == null ? null : careDateErrors(control.value, this.dateWindow()),
     ]),
     targetScope: new FormControl<CareTaskTargetScope | null>(null, Validators.required),
     targetZoneId: new FormControl<string | null>(null),
@@ -203,6 +229,12 @@ export class CareTaskSchedulePanel {
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
     });
+    vietnamMidnights()
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        this.dateTick.update((tick) => tick + 1);
+        this.refreshDate();
+      });
     const controls = this.form.controls;
     controls.targetScope.valueChanges.pipe(takeUntilDestroyed()).subscribe((scope) => {
       this.closeTargetOverlays(true);
@@ -248,6 +280,23 @@ export class CareTaskSchedulePanel {
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => this.clearValidation());
   }
 
+  ngOnChanges(): void {
+    this.refreshedDetail.set(null);
+    this.clearValidation();
+    this.refreshDate();
+  }
+
+  /** Revalidates edits and replaces only untouched suggestions on reload or midnight. */
+  private refreshDate(): void {
+    const control = this.form.controls.executionDate;
+    const window = this.dateWindow();
+    if (control.pristine) {
+      const date = parseLocalDate((this.refreshedDetail() ?? this.detail()).expectedDate);
+      control.setValue(date && !careDateErrors(date, window) ? date : null, { emitEvent: false });
+    }
+    if (!this.form.disabled) refreshCareDate(control, window);
+  }
+
   /**
    * Reports whether navigating away would discard the owner's edits.
    *
@@ -266,12 +315,15 @@ export class CareTaskSchedulePanel {
   protected errorFor(field: ScheduleField): string | null {
     if (!this.isFieldVisible(field)) return null;
     const control = this.form.controls[field];
+    if (field === 'executionDate' && this.dateWindow().blocked) return this.dateWindow().blocked;
     const remote = this.failure()?.fieldErrors[field];
     if (remote) return remote;
     const dependent = ['targetZoneId', 'targetRowId', 'targetPlantId', 'specificPlantIds'].includes(
       field,
     );
     if (!control.touched && !control.dirty && (dependent || !this.submitted())) return null;
+    const dateError: unknown = control.getError('careDate');
+    if (typeof dateError === 'string') return dateError;
     if (control.hasError('pastDate')) return 'Execution date cannot be in the past.';
     if (control.hasError('duplicatePlantIds')) return 'Each plant can only be selected once.';
     return control.invalid ? REQUIRED_MESSAGE[field] : null;
@@ -437,14 +489,51 @@ export class CareTaskSchedulePanel {
       return;
     }
     this.refreshed.emit(latest);
-    if (latest.status !== 'PendingScheduling' || !latest.canSchedule) return;
+    if (latest.status !== 'PendingScheduling' || latest.canSchedule !== true) return;
     if (this.failure()?.kind === 'conflict' && latest.rowVersion === this.tokenOf(task)) return;
 
-    this.refreshedToken.set({ previous: task.rowVersion, latest: latest.rowVersion });
+    this.refreshedDetail.set(latest);
+    this.refreshDate();
     this.failure.set(null);
     this.reloadNeeded.set(false);
     this.invalidResponse.set(false);
     this.latestLoaded.set(true);
+  }
+
+  /**
+   * Reveals clipped date feedback after submission without focusing the picker.
+   * @param owns - Checks the submitting owner's session and task after rendering.
+   */
+  private revealDateError(owns: () => boolean): void {
+    const detail = this.detail();
+    afterNextRender(
+      () => {
+        if (!owns() || this.detail() !== detail || !this.errorFor('executionDate')) return;
+        const group = this.dateGroup()?.nativeElement;
+        const view = this.document.defaultView;
+        if (!group?.isConnected || !view) return;
+        const input = group.querySelector('#care-task-schedule-date');
+        const message = group.querySelector('#care-task-schedule-date-error');
+        if (!input || !message) return;
+
+        const viewport = view.visualViewport;
+        const offset = viewport?.offsetTop ?? 0;
+        const main = group.closest('main')?.getBoundingClientRect();
+        const header = group.closest('.layout-main')?.querySelector('.layout-header');
+        const top = Math.max(offset, main?.top ?? 0, header?.getBoundingClientRect().bottom ?? 0);
+        const bottom = Math.min(
+          offset + (viewport?.height ?? view.innerHeight),
+          main?.bottom ?? Infinity,
+        );
+        if (
+          input.getBoundingClientRect().top < top ||
+          message.getBoundingClientRect().bottom > bottom
+        ) {
+          group.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
+        }
+      },
+      { injector: this.injector },
+    );
   }
 
   /**
@@ -468,9 +557,19 @@ export class CareTaskSchedulePanel {
     ] as const) {
       if (!this.isFieldVisible(field)) this.form.controls[field].markAsUntouched();
     }
-    this.form.controls.executionDate.updateValueAndValidity({ emitEvent: false });
+    this.dateTick.update((tick) => tick + 1);
+    if (this.dateWindow().blocked) {
+      this.refreshDate();
+      this.revealDateError(owns);
+      return;
+    }
+    refreshCareDate(this.form.controls.executionDate, this.dateWindow());
+    if (this.form.controls.executionDate.invalid) {
+      this.revealDateError(owns);
+      return;
+    }
     const form = this.form.getRawValue();
-    const date = formatLocalDate(form.executionDate);
+    const date = form.executionDate instanceof Date ? formatLocalDate(form.executionDate) : null;
     const rowVersion = this.tokenOf(task);
     if (
       !date ||
@@ -511,6 +610,7 @@ export class CareTaskSchedulePanel {
     );
     if (!this.destroyed) {
       this.form.enable({ emitEvent: false });
+      refreshCareDate(this.form.controls.executionDate, this.dateWindow());
       this.busy.set(false);
     }
     if (!owns()) return;
@@ -540,6 +640,9 @@ export class CareTaskSchedulePanel {
       return;
     }
     this.failure.set(error);
+    if (error.kind === 'validation' && error.fieldErrors['executionDate']) {
+      this.revealDateError(owns);
+    }
     this.reloadNeeded.set(
       error.kind === 'conflict' || error.kind === 'invalidTransition' || error.uncertain,
     );
@@ -552,8 +655,7 @@ export class CareTaskSchedulePanel {
    * @returns {string} Token for the next mutation.
    */
   private tokenOf(task: CareTaskDetailDto): string {
-    const loaded = this.refreshedToken();
-    return loaded?.previous === task.rowVersion ? loaded.latest : task.rowVersion;
+    return this.refreshedDetail()?.rowVersion ?? task.rowVersion;
   }
 
   /**

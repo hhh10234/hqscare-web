@@ -412,7 +412,7 @@ describe('CareScheduleTimeline', () => {
     expect(comp['viewState']()).toBe('consistentReadUnavailable');
     const text = String(fixture.nativeElement.textContent ?? '');
     expect(text).toContain('Consistent care schedule read is temporarily unavailable');
-    expect(text).toContain('trace-503-tl');
+    expect(text).not.toContain('trace-503-tl');
 
     void comp['onRetrySchedule']();
     expect(loadCareScheduleSpy).toHaveBeenCalledTimes(1);

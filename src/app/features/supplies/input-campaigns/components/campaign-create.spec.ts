@@ -1,3 +1,5 @@
+import { MessageService } from 'primeng/api';
+import { of } from 'rxjs';
 import { DatePipe, DecimalPipe, registerLocaleData } from '@angular/common';
 import viLocale from '@angular/common/locales/vi';
 import { ReactiveFormsModule } from '@angular/forms';
@@ -18,6 +20,7 @@ import { provideRouter } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '@core/auth/auth.service';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { LanguageService } from '@core/i18n/language.service';
 import { InputCampaignsService } from '../services/input-campaigns.service';
 import { InputProductsService } from '../services/input-products.service';
@@ -45,6 +48,7 @@ registerLocaleData(viLocale);
     Select,
     Message,
     Dialog,
+    ModalFocus,
     CoordinationReferencePicker,
     AppFormLabelComponent,
   ],
@@ -190,6 +194,7 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
+        MessageService,
         provideTranslateService({
           missingTranslationHandler: {
             provide: MissingTranslationHandler,
@@ -200,7 +205,13 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
           provide: AuthService,
           useValue: { sessionState: signal('authenticated'), sessionEpoch: epoch, role },
         },
-        { provide: LanguageService, useValue: { currentLang: signal('vi') } },
+        {
+          provide: LanguageService,
+          useValue: {
+            currentLang: signal('vi'),
+            waitForSettlement: () => of({ status: 'target-success', lang: 'vi', requestId: 1 }),
+          },
+        },
         { provide: InputCampaignsService, useValue: service },
         {
           provide: InputProductsService,
@@ -318,13 +329,41 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
     expect(service.create).toHaveBeenCalledTimes(1);
   });
   it.each([0, 500])('blocks automatic retry for unknown outcome %s', async (status) => {
+    const add = vi.spyOn(TestBed.inject(MessageService), 'add');
     validDraft();
     page.t.prepare();
     service.create.mockRejectedValue(new HttpErrorResponse({ status }));
     await page.t.submit();
     expect(page.t.state()).toBe('outcome-unknown');
     expect(page.hasUnsavedChanges()).toBe(true);
+    expect(page.t.failure()?.modalPresented).toBeUndefined();
+    expect(add).not.toHaveBeenCalled();
     await page.t.submit();
+    expect(service.create).toHaveBeenCalledTimes(1);
+  });
+  it('toasts a rejected draft once and keeps its entries editable', async () => {
+    const add = vi.spyOn(TestBed.inject(MessageService), 'add');
+    validDraft();
+    page.t.prepare();
+    service.create.mockRejectedValue(
+      new HttpErrorResponse({
+        status: 400,
+        error: {
+          traceId: 'campaign-trace',
+          validationErrors: [{ field: '', code: 'Unknown.Future' }],
+        },
+      }),
+    );
+
+    await page.t.submit();
+
+    expect(add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary: 'Submitted data is invalid.',
+    });
+    expect(page.t.failure()?.modalPresented).toBe(true);
+    expect(page.t.form.enabled).toBe(true);
+    expect(page.t.rows()).toHaveLength(1);
     expect(service.create).toHaveBeenCalledTimes(1);
   });
   it('maps validation errors using submitted row order and enables correction', async () => {
@@ -444,7 +483,13 @@ describe('CampaignCreate reviewed commands and memory draft', () => {
             role: signal('CooperativeRepresentative'),
           },
         },
-        { provide: LanguageService, useValue: { currentLang: signal('en') } },
+        {
+          provide: LanguageService,
+          useValue: {
+            currentLang: signal('en'),
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
         { provide: InputCampaignsService, useValue: service },
       ],
     });

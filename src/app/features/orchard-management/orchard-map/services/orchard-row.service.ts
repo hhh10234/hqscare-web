@@ -1,3 +1,4 @@
+import { getBackendErrorMessageKey } from '@core/http/constants/http-error.constants';
 import { HttpClient, HttpContext } from '@angular/common/http';
 import { computed, effect, inject, Injectable, OnDestroy, signal } from '@angular/core';
 import { firstValueFrom, Observable, Subscription } from 'rxjs';
@@ -529,7 +530,9 @@ export class OrchardRowService implements OnDestroy {
       ) {
         this._zoneOptionsLoading.set(false);
         const parsed = parseOrchardError(err);
-        this._zoneOptionsError.set(parsed.detail || 'Failed to load zones for row management.');
+        this._zoneOptionsError.set(
+          getBackendErrorMessageKey(parsed.errorCode) ?? 'Failed to load zones for row management.',
+        );
       }
       throw err;
     }
@@ -750,7 +753,9 @@ export class OrchardRowService implements OnDestroy {
           );
           this._loadErrorTraceId.set(null);
         } else {
-          this._loadError.set(parsed.errorCode || parsed.detail || 'Failed to load planting rows.');
+          this._loadError.set(
+            getBackendErrorMessageKey(parsed.errorCode) ?? 'Failed to load planting rows.',
+          );
           this._loadErrorTraceId.set(parsed.traceId || null);
         }
       }
@@ -842,7 +847,7 @@ export class OrchardRowService implements OnDestroy {
           this._loadErrorTraceId.set(null);
         } else {
           this._loadError.set(
-            parsed.errorCode || parsed.detail || 'Failed to load planting row detail.',
+            getBackendErrorMessageKey(parsed.errorCode) ?? 'Failed to load planting row detail.',
           );
           this._loadErrorTraceId.set(parsed.traceId || null);
         }
@@ -1466,11 +1471,7 @@ export class OrchardRowService implements OnDestroy {
     // Controlled RFC 9457 business errors returned with status 500 trigger rollback, not transport lock
     if (parsed.status >= 500 && parsed.errorCode === 'PlantingRow.DistanceCalculationFailed') {
       this._saveState.set('EDITING_DIRTY');
-      this._saveError.set(
-        parsed.errorCode ||
-          parsed.detail ||
-          'Distance calculation failed while updating planting row.',
-      );
+      this._saveError.set(parsed.errorCode);
       return;
     }
 
@@ -1504,17 +1505,13 @@ export class OrchardRowService implements OnDestroy {
       const codeMsg = parsed.errorCode
         ? resolveValidationErrorText({ code: parsed.errorCode })
         : null;
-      const fallbackMsg =
-        parsed.detail &&
-        (!parsed.validationErrors || parsed.validationErrors.length === 0) &&
-        !parsed.errorCode
-          ? parsed.detail
-          : 'Submitted data is invalid.';
+      const fallbackMsg = 'Submitted data is invalid.';
       this._saveError.set(firstMsg || codeMsg || fallbackMsg);
     } else {
       this._saveState.set('BUSINESS_ERROR_409');
       this._saveError.set(
-        parsed.errorCode || parsed.detail || 'Validation error while saving planting row.',
+        getBackendErrorMessageKey(parsed.errorCode) ??
+          'Validation error while saving planting row.',
       );
     }
   }

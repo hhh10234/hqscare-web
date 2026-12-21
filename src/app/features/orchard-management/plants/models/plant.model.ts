@@ -153,7 +153,8 @@ export interface PlantFailure {
  * Discriminated result returned by `PlantService` operations.
  */
 export type PlantResult<T> =
-  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: PlantFailure };
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: PlantFailure; readonly globallyHandled?: true };
 
 /**
  * Discriminated replacement workflow state computed for a plant position (`UC-040`).

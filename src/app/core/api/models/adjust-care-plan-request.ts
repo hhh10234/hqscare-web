@@ -4,7 +4,7 @@
 export interface AdjustCarePlanRequest {
   adjustedRule: (string | null);
   careActionId: (string | null);
-  effectiveDate: (string | null);
+  effectiveDate?: (string | null);
   newCycleIntervalDays?: (number | null);
   newOneTimeDate?: (string | null);
   reason: (string | null);

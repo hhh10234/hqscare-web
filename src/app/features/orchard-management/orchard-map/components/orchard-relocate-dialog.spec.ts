@@ -1,9 +1,11 @@
+import { LanguageService } from '@core/i18n/language.service';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideTranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
+import { of } from 'rxjs';
 import { Api } from '@api/api';
 import { AuthService } from '@core/auth/auth.service';
 import { PolygonCoordinates } from '../models/orchard-geo.model';
@@ -35,6 +37,12 @@ describe('OrchardRelocateDialog', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        {
+          provide: LanguageService,
+          useValue: {
+            waitForSettlement: () => of({ status: 'target-success', lang: 'en', requestId: 1 }),
+          },
+        },
         provideTranslateService(),
         Api,
         MessageService,
@@ -128,7 +136,8 @@ describe('OrchardRelocateDialog', () => {
     );
   });
 
-  it('surfaces backend error banners and traceId when relocation fails', async () => {
+  it('publishes the safe failure once on the local toast while keeping the draft', async () => {
+    const add = vi.spyOn(TestBed.inject(MessageService), 'add');
     component.visible.set(true);
     fixture.detectChanges();
 
@@ -150,9 +159,11 @@ describe('OrchardRelocateDialog', () => {
     fixture.detectChanges();
 
     expect(component.visible()).toBe(true);
-    expect(component.errorKey()).toBe(
-      'Configure an orchard boundary first before relocating the orchard.',
-    );
-    expect(component.traceId()).toBe('trace-reloc-409');
+    expect(component.errorKey()).toBeNull();
+    expect(component.targetLon()).toBe(106.35);
+    expect(add).toHaveBeenCalledExactlyOnceWith({
+      severity: 'error',
+      summary: 'Configure an orchard boundary first before relocating the orchard.',
+    });
   });
 });

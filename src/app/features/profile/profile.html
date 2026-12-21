@@ -4,12 +4,7 @@
   }
   @if (loadError(); as failure) {
     <div class="flex flex-wrap items-center gap-3">
-      <p-message severity="error" size="small"
-        >{{ failure.key | translate }}
-        @if (failure.traceId) {
-          {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-        }
-      </p-message>
+      <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
       <p-button
         [label]="'Retry' | translate"
         icon="pi pi-refresh"
@@ -104,7 +99,9 @@
         (onClick)="confirmExistingEmailCode()"
       />
       @if (verificationError(); as failure) {
-        <p-message severity="error">{{ failure.key | translate }}</p-message>
+        @if (!failure.fields['code']) {
+          <p-message severity="error">{{ failure.key | translate }}</p-message>
+        }
       }
     </section>
     @if (mustChangePassword() && !passwordChanged()) {
@@ -193,12 +190,11 @@
           }
           @if (personalError(); as failure) {
             <div class="flex flex-wrap items-center gap-3">
-              <p-message severity="error" size="small"
-                >{{ failure.key | translate }}
-                @if (failure.traceId) {
-                  {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-                }
-              </p-message>
+              @if (
+                !failure.conflict && !failure.fields['fullName'] && !failure.fields['phoneNumber']
+              ) {
+                <p-message severity="error" size="small">{{ failure.key | translate }}</p-message>
+              }
               @if (failure.conflict) {
                 <p-button
                   [label]="'Load latest version' | translate"
@@ -211,75 +207,78 @@
               }
             </div>
           }
-          <div class="grid gap-5 sm:grid-cols-2">
-            <div class="flex min-w-0 flex-col gap-2 sm:col-span-2">
-              <app-form-label for="profile-full-name" required>{{
-                'Full name' | translate
-              }}</app-form-label>
-              <input
-                pInputText
-                id="profile-full-name"
-                formControlName="fullName"
-                [placeholder]="'Enter full name' | translate"
-                maxlength="100"
-                autocomplete="name"
-                [readonly]="savingPersonal()"
-                [invalid]="!!fieldError('personal', 'fullName')"
-                [attr.aria-invalid]="!!fieldError('personal', 'fullName')"
-                [attr.aria-describedby]="
-                  fieldError('personal', 'fullName') ? 'profile-full-name-error' : null
-                "
-              />
-              @if (fieldError('personal', 'fullName'); as message) {
-                <p-message
-                  id="profile-full-name-error"
-                  severity="error"
-                  variant="simple"
-                  size="small"
-                  >{{ message | translate }}</p-message
-                >
-              }
+          <fieldset class="min-w-0">
+            <legend class="sr-only">{{ 'Personal information' | translate }}</legend>
+            <div class="grid gap-5 sm:grid-cols-2">
+              <div class="flex min-w-0 flex-col gap-2 sm:col-span-2">
+                <app-form-label for="profile-full-name" required>{{
+                  'Full name' | translate
+                }}</app-form-label>
+                <input
+                  pInputText
+                  id="profile-full-name"
+                  formControlName="fullName"
+                  [placeholder]="'Enter full name' | translate"
+                  maxlength="100"
+                  autocomplete="name"
+                  [readonly]="savingPersonal()"
+                  [invalid]="!!fieldError('personal', 'fullName')"
+                  [attr.aria-invalid]="!!fieldError('personal', 'fullName')"
+                  [attr.aria-describedby]="
+                    fieldError('personal', 'fullName') ? 'profile-full-name-error' : null
+                  "
+                />
+                @if (fieldError('personal', 'fullName'); as message) {
+                  <p-message
+                    id="profile-full-name-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    >{{ message | translate }}</p-message
+                  >
+                }
+              </div>
+              <div class="flex min-w-0 flex-col gap-2">
+                <app-form-label for="profile-phone" [required]="isOwner()">{{
+                  'Phone number' | translate
+                }}</app-form-label>
+                <input
+                  pInputText
+                  id="profile-phone"
+                  type="tel"
+                  inputmode="tel"
+                  formControlName="phoneNumber"
+                  [placeholder]="'Enter phone number' | translate"
+                  maxlength="20"
+                  autocomplete="tel"
+                  [readonly]="savingPersonal()"
+                  [invalid]="!!fieldError('personal', 'phoneNumber')"
+                  [attr.aria-invalid]="!!fieldError('personal', 'phoneNumber')"
+                  [attr.aria-describedby]="
+                    fieldError('personal', 'phoneNumber')
+                      ? 'profile-phone-error'
+                      : 'profile-phone-hint'
+                  "
+                />
+                @if (fieldError('personal', 'phoneNumber'); as message) {
+                  <p-message
+                    id="profile-phone-error"
+                    severity="error"
+                    variant="simple"
+                    size="small"
+                    >{{ message | translate }}</p-message
+                  >
+                } @else {
+                  <small id="profile-phone-hint" class="text-muted-color">{{
+                    (isOwner()
+                      ? 'Required for orchard owners.'
+                      : 'Optional. Leave blank to remove it.'
+                    ) | translate
+                  }}</small>
+                }
+              </div>
             </div>
-            <div class="flex min-w-0 flex-col gap-2">
-              <app-form-label for="profile-phone" [required]="isOwner()">{{
-                'Phone number' | translate
-              }}</app-form-label>
-              <input
-                pInputText
-                id="profile-phone"
-                type="tel"
-                inputmode="tel"
-                formControlName="phoneNumber"
-                [placeholder]="'Enter phone number' | translate"
-                maxlength="20"
-                autocomplete="tel"
-                [readonly]="savingPersonal()"
-                [invalid]="!!fieldError('personal', 'phoneNumber')"
-                [attr.aria-invalid]="!!fieldError('personal', 'phoneNumber')"
-                [attr.aria-describedby]="
-                  fieldError('personal', 'phoneNumber')
-                    ? 'profile-phone-error'
-                    : 'profile-phone-hint'
-                "
-              />
-              @if (fieldError('personal', 'phoneNumber'); as message) {
-                <p-message
-                  id="profile-phone-error"
-                  severity="error"
-                  variant="simple"
-                  size="small"
-                  >{{ message | translate }}</p-message
-                >
-              } @else {
-                <small id="profile-phone-hint" class="text-muted-color">{{
-                  (isOwner()
-                    ? 'Required for orchard owners.'
-                    : 'Optional. Leave blank to remove it.'
-                  ) | translate
-                }}</small>
-              }
-            </div>
-          </div>
+          </fieldset>
           <div class="flex flex-wrap justify-end gap-3">
             <p-button
               type="button"
@@ -338,95 +337,99 @@
             novalidate
           >
             @if (passwordError(); as failure) {
-              @if (!failure.fields['currentPassword'] && !failure.fields['newPassword']) {
-                <p-message severity="error" size="small"
-                  >{{ failure.key | translate }}
-                  @if (failure.traceId) {
-                    {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-                  }
-                </p-message>
+              @if (
+                !failure.fields['currentPassword'] &&
+                !failure.fields['newPassword'] &&
+                !failure.fields['confirmPassword']
+              ) {
+                <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
               }
             }
-            <div class="flex flex-col gap-2">
-              <app-form-label for="profile-current-password" required>{{
-                'Current password' | translate
-              }}</app-form-label>
-              <p-password
-                inputId="profile-current-password"
-                formControlName="currentPassword"
-                [placeholder]="'Enter current password' | translate"
-                [feedback]="false"
-                [toggleMask]="true"
-                [fluid]="true"
-                autocomplete="current-password"
-                [invalid]="!!fieldError('password', 'currentPassword')"
-              />
-              @if (fieldError('password', 'currentPassword'); as message) {
-                <p-message severity="error" variant="simple" size="small">{{
-                  message | translate
-                }}</p-message>
-              }
-            </div>
-            <div class="flex flex-col gap-2">
-              <app-form-label for="profile-new-password" required>{{
-                'New password' | translate
-              }}</app-form-label>
-              <p-password
-                inputId="profile-new-password"
-                formControlName="newPassword"
-                [placeholder]="'Enter new password' | translate"
-                [feedback]="false"
-                [toggleMask]="true"
-                [fluid]="true"
-                autocomplete="new-password"
-                [invalid]="!!fieldError('password', 'newPassword')"
-              />
-              @if (fieldError('password', 'newPassword'); as message) {
-                <p-message severity="error" variant="simple" size="small">{{
-                  message | translate
-                }}</p-message>
-              }
-              <ul
-                class="m-0 grid list-none gap-1 p-0 text-xs sm:grid-cols-2"
-                [attr.aria-label]="'Password requirements' | translate"
-              >
-                @for (rule of passwordRules(); track rule.key) {
-                  <li
-                    class="flex items-center gap-2"
-                    [class.text-muted-color]="!rule.met"
-                    [class.text-primary]="rule.met"
+            <fieldset class="min-w-0">
+              <legend class="sr-only">{{ 'Change password' | translate }}</legend>
+              <div class="flex flex-col gap-5">
+                <div class="flex flex-col gap-2">
+                  <app-form-label for="profile-current-password" required>{{
+                    'Current password' | translate
+                  }}</app-form-label>
+                  <p-password
+                    inputId="profile-current-password"
+                    formControlName="currentPassword"
+                    [placeholder]="'Enter current password' | translate"
+                    [feedback]="false"
+                    [toggleMask]="true"
+                    [fluid]="true"
+                    autocomplete="current-password"
+                    [invalid]="!!fieldError('password', 'currentPassword')"
+                  />
+                  @if (fieldError('password', 'currentPassword'); as message) {
+                    <p-message severity="error" variant="simple" size="small">{{
+                      message | translate
+                    }}</p-message>
+                  }
+                </div>
+                <div class="flex flex-col gap-2">
+                  <app-form-label for="profile-new-password" required>{{
+                    'New password' | translate
+                  }}</app-form-label>
+                  <p-password
+                    inputId="profile-new-password"
+                    formControlName="newPassword"
+                    [placeholder]="'Enter new password' | translate"
+                    [feedback]="false"
+                    [toggleMask]="true"
+                    [fluid]="true"
+                    autocomplete="new-password"
+                    [invalid]="!!fieldError('password', 'newPassword')"
+                  />
+                  @if (fieldError('password', 'newPassword'); as message) {
+                    <p-message severity="error" variant="simple" size="small">{{
+                      message | translate
+                    }}</p-message>
+                  }
+                  <ul
+                    class="m-0 grid list-none gap-1 p-0 text-xs sm:grid-cols-2"
+                    [attr.aria-label]="'Password requirements' | translate"
                   >
-                    <i
-                      class="pi text-[10px]"
-                      [class.pi-check-circle]="rule.met"
-                      [class.pi-circle]="!rule.met"
-                      aria-hidden="true"
-                    ></i
-                    >{{ rule.label | translate }}
-                  </li>
-                }
-              </ul>
-            </div>
-            <div class="flex flex-col gap-2">
-              <app-form-label for="profile-confirm-password" required>{{
-                'Confirm new password' | translate
-              }}</app-form-label>
-              <p-password
-                inputId="profile-confirm-password"
-                formControlName="confirmPassword"
-                [placeholder]="'Confirm new password' | translate"
-                [feedback]="false"
-                [toggleMask]="true"
-                [fluid]="true"
-                autocomplete="new-password"
-                [invalid]="!!fieldError('password', 'confirmPassword')"
-              />
-              @if (fieldError('password', 'confirmPassword'); as message) {
-                <p-message severity="error" variant="simple" size="small">{{
-                  message | translate
-                }}</p-message>
-              }
-            </div>
+                    @for (rule of passwordRules(); track rule.key) {
+                      <li
+                        class="flex items-center gap-2"
+                        [class.text-muted-color]="!rule.met"
+                        [class.text-primary]="rule.met"
+                      >
+                        <i
+                          class="pi text-[10px]"
+                          [class.pi-check-circle]="rule.met"
+                          [class.pi-circle]="!rule.met"
+                          aria-hidden="true"
+                        ></i
+                        >{{ rule.label | translate }}
+                      </li>
+                    }
+                  </ul>
+                </div>
+                <div class="flex flex-col gap-2">
+                  <app-form-label for="profile-confirm-password" required>{{
+                    'Confirm new password' | translate
+                  }}</app-form-label>
+                  <p-password
+                    inputId="profile-confirm-password"
+                    formControlName="confirmPassword"
+                    [placeholder]="'Confirm new password' | translate"
+                    [feedback]="false"
+                    [toggleMask]="true"
+                    [fluid]="true"
+                    autocomplete="new-password"
+                    [invalid]="!!fieldError('password', 'confirmPassword')"
+                  />
+                  @if (fieldError('password', 'confirmPassword'); as message) {
+                    <p-message severity="error" variant="simple" size="small">{{
+                      message | translate
+                    }}</p-message>
+                  }
+                </div>
+              </div>
+            </fieldset>
             <div class="flex justify-end">
               <p-button
                 type="submit"
@@ -462,12 +465,7 @@
           }
           @if (emailError(); as failure) {
             @if (!failure.fields['email'] && !failure.fields['code']) {
-              <p-message severity="error" size="small"
-                >{{ failure.key | translate }}
-                @if (failure.traceId) {
-                  {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-                }
-              </p-message>
+              <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
             }
           }
           <div class="flex flex-col gap-1">
@@ -494,56 +492,63 @@
               novalidate
               (ngSubmit)="emailStep() === 'request' ? requestEmailCode() : confirmEmail()"
             >
-              <div class="flex flex-col gap-2">
-                <app-form-label for="profile-new-email" required>{{
-                  'New email' | translate
-                }}</app-form-label>
-                <input
-                  pInputText
-                  id="profile-new-email"
-                  type="email"
-                  formControlName="email"
-                  [placeholder]="'Enter your email address' | translate"
-                  maxlength="256"
-                  autocomplete="email"
-                  [readonly]="savingEmail() || (emailStep() === 'confirm' && !externalEmailCode())"
-                  [invalid]="!!fieldError('email', 'email')"
-                  [attr.aria-invalid]="!!fieldError('email', 'email')"
-                />
-                @if (fieldError('email', 'email'); as message) {
-                  <p-message severity="error" variant="simple" size="small">{{
-                    message | translate
-                  }}</p-message>
-                }
-              </div>
-              @if (emailStep() === 'confirm') {
-                <p-message severity="info" size="small">{{
-                  'We sent a 6-digit code to the new address. It expires soon.' | translate
-                }}</p-message>
-                <div class="flex flex-col gap-2">
-                  <app-form-label for="profile-email-code" required>{{
-                    'Verification code' | translate
-                  }}</app-form-label>
-                  <input
-                    pInputText
-                    id="profile-email-code"
-                    formControlName="code"
-                    [placeholder]="'Enter 6-digit code' | translate"
-                    inputmode="numeric"
-                    maxlength="6"
-                    autocomplete="one-time-code"
-                    class="w-40 font-mono tracking-widest"
-                    [readonly]="savingEmail()"
-                    [invalid]="!!fieldError('email', 'code')"
-                    [attr.aria-invalid]="!!fieldError('email', 'code')"
-                  />
-                  @if (fieldError('email', 'code'); as message) {
-                    <p-message severity="error" variant="simple" size="small">{{
-                      message | translate
+              <fieldset class="min-w-0">
+                <legend class="sr-only">{{ 'New email' | translate }}</legend>
+                <div class="flex flex-col gap-5">
+                  <div class="flex flex-col gap-2">
+                    <app-form-label for="profile-new-email" required>{{
+                      'New email' | translate
+                    }}</app-form-label>
+                    <input
+                      pInputText
+                      id="profile-new-email"
+                      type="email"
+                      formControlName="email"
+                      [placeholder]="'Enter your email address' | translate"
+                      maxlength="256"
+                      autocomplete="email"
+                      [readonly]="
+                        savingEmail() || (emailStep() === 'confirm' && !externalEmailCode())
+                      "
+                      [invalid]="!!fieldError('email', 'email')"
+                      [attr.aria-invalid]="!!fieldError('email', 'email')"
+                    />
+                    @if (fieldError('email', 'email'); as message) {
+                      <p-message severity="error" variant="simple" size="small">{{
+                        message | translate
+                      }}</p-message>
+                    }
+                  </div>
+                  @if (emailStep() === 'confirm') {
+                    <p-message severity="info" size="small">{{
+                      'We sent a 6-digit code to the new address. It expires soon.' | translate
                     }}</p-message>
+                    <div class="flex flex-col gap-2">
+                      <app-form-label for="profile-email-code" required>{{
+                        'Verification code' | translate
+                      }}</app-form-label>
+                      <input
+                        pInputText
+                        id="profile-email-code"
+                        formControlName="code"
+                        [placeholder]="'Enter 6-digit code' | translate"
+                        inputmode="numeric"
+                        maxlength="6"
+                        autocomplete="one-time-code"
+                        class="w-40 font-mono tracking-widest"
+                        [readonly]="savingEmail()"
+                        [invalid]="!!fieldError('email', 'code')"
+                        [attr.aria-invalid]="!!fieldError('email', 'code')"
+                      />
+                      @if (fieldError('email', 'code'); as message) {
+                        <p-message severity="error" variant="simple" size="small">{{
+                          message | translate
+                        }}</p-message>
+                      }
+                    </div>
                   }
                 </div>
-              }
+              </fieldset>
               <div class="flex flex-wrap justify-end gap-3">
                 <p-button
                   type="button"

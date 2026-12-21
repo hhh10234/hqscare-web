@@ -336,7 +336,7 @@ describe('RowPanelPresenter', () => {
     expect(reloadCalled).toBe(true);
   });
 
-  it('should display generic unmapped error banner with RFC 9457 trace ID', () => {
+  it('renders a generic error banner without exposing RFC 9457 diagnostics', () => {
     fixture.componentRef.setInput('saveError', 'An unexpected error occurred.');
     fixture.componentRef.setInput(
       'traceId',
@@ -346,7 +346,10 @@ describe('RowPanelPresenter', () => {
 
     const banner = fixture.nativeElement.querySelector('[data-testid="row-generic-error-banner"]');
     expect(banner).toBeTruthy();
-    expect(banner.textContent).toContain('00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01');
+    expect(banner.textContent).toContain('An unexpected error occurred.');
+    expect(banner.outerHTML).not.toContain(
+      '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+    );
   });
 
   it('should render interactive buttons for conflict recovery and emit outputs with observationId', () => {

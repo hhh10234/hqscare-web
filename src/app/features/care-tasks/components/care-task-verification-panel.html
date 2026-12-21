@@ -118,11 +118,6 @@
             <div class="flex flex-wrap items-center justify-between gap-3 w-full">
               <div class="flex flex-col gap-1">
                 <span>{{ err.messageKey | translate }}</span>
-                @if (err.traceId; as traceId) {
-                  <span class="text-xs opacity-80">
-                    {{ traceIdKey | translate: { traceId: traceId } }}
-                  </span>
-                }
               </div>
               @if (shouldShowConflictReload(err)) {
                 <p-button
@@ -143,26 +138,38 @@
             <app-form-label for="care-task-verify-date" [required]="true">
               {{ 'Actual verified date' | translate }}
             </app-form-label>
+            @let dateError = getVerifiedDateError();
             <p-datepicker
               inputId="care-task-verify-date"
               formControlName="actualVerifiedDate"
               dateFormat="dd/mm/yy"
+              [keepInvalid]="true"
+              (input)="captureCareDate($event, verifyForm.controls.actualVerifiedDate)"
               [minDate]="dateBounds.min"
               [maxDate]="maxVerifiedDate()"
               [showIcon]="true"
               [showClear]="true"
               [fluid]="true"
-              [invalid]="!!getVerifiedDateError()"
+              [invalid]="!!dateError"
+              [pt]="{
+                pcInputText: {
+                  root: {
+                    'aria-invalid': !!dateError,
+                    'aria-describedby': dateError ? 'care-task-verify-date-error' : null,
+                  },
+                },
+              }"
               [placeholder]="'Select actual verification date' | translate"
             />
-            @if (getVerifiedDateError(); as dateErr) {
+            @if (dateError) {
               <p-message
                 id="care-task-verify-date-error"
                 severity="error"
                 variant="simple"
                 size="small"
+                class="mt-1 inline-block"
               >
-                {{ dateErr | translate }}
+                {{ dateError | translate }}
               </p-message>
             }
           </div>
@@ -405,6 +412,8 @@
   <!-- Request Rework Dialog -->
   <p-dialog
     [visible]="reworkDialogVisible()"
+    [appModalFocus]="reworkDialogVisible()"
+    [focusOnShow]="false"
     (visibleChange)="onReworkDialogVisibleChange($event)"
     [modal]="true"
     [draggable]="false"
@@ -418,16 +427,11 @@
       class="app-dialog-form flex flex-col gap-4"
     >
       <div class="app-dialog-body flex flex-col gap-4 pt-1">
-        @if (reworkError(); as err) {
+        @if (shouldShowConflictReload(reworkError()) && reworkError(); as err) {
           <p-message severity="error" size="small">
             <div class="flex flex-wrap items-center justify-between gap-2 w-full">
               <div class="flex flex-col gap-1">
                 <span>{{ err.messageKey | translate }}</span>
-                @if (err.traceId; as traceId) {
-                  <span class="text-xs opacity-80">
-                    {{ traceIdKey | translate: { traceId: traceId } }}
-                  </span>
-                }
               </div>
               @if (shouldShowConflictReload(err)) {
                 <p-button

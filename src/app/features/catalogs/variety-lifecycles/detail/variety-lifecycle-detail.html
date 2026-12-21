@@ -124,11 +124,6 @@
           <h1 class="text-xl font-bold text-color m-0">
             {{ 'Variety lifecycle template was not found.' | translate }}
           </h1>
-          @if (loadFailure()?.traceId; as tid) {
-            <p class="text-xs text-muted-color m-0">
-              {{ traceIdKey | translate: { traceId: tid } }}
-            </p>
-          }
           @if (embeddedModal()) {
             <p-button
               type="button"
@@ -154,11 +149,6 @@
           <p class="text-sm text-muted-color m-0">
             {{ loadFailure()?.messageKey ?? 'Check your connection and try again.' | translate }}
           </p>
-          @if (loadFailure()?.traceId; as tid) {
-            <p class="text-xs text-muted-color m-0">
-              {{ traceIdKey | translate: { traceId: tid } }}
-            </p>
-          }
           <p-button
             type="button"
             [label]="'Try again' | translate"
@@ -202,6 +192,11 @@
 
             @if (canEditVersion() && !editMode()) {
               <div class="flex flex-wrap items-center gap-2 shrink-0">
+                @if (canDeleteDraft()) {
+                  <p-button type="button" severity="danger" [outlined]="true"
+                    [label]="'Delete protocol draft' | translate" [disabled]="saving() || service.saving()"
+                    (onClick)="deletion.set(current)" />
+                }
                 <p-button
                   type="button"
                   [severity]="isDraft() ? 'secondary' : 'primary'"
@@ -424,8 +419,10 @@
                               ? 'warn'
                               : 'secondary'
                         "
-                        [value]="adoption.adoptionStatus ?? 'Unspecified' | translate"
-                      />
+                        ><app-table-text
+                          size="tag"
+                          value="{{ adoption.adoptionStatus ?? 'Unspecified' | translate }}"
+                      /></p-tag>
                     </ng-template>
                     <ng-template
                       appTableCell="assignedAt"
@@ -456,17 +453,22 @@
                     >
                       @if (adoption.firstAppliedCropSeasonId; as seasonId) {
                         <div class="flex flex-wrap items-center gap-2">
-                          <p-tag
-                            severity="success"
-                            [value]="'Applied to crop season' | translate"
-                          />
+                          <p-tag severity="success"
+                            ><app-table-text
+                              size="tag"
+                              value="{{ 'Applied to crop season' | translate }}"
+                          /></p-tag>
                           <p-button
                             type="button"
                             severity="secondary"
                             [outlined]="true"
                             size="small"
-                            [label]="'PHI evidence' | translate"
                             (onClick)="phiModalSeasonId.set(seasonId)"
+                            icon="pi pi-file"
+                            [ariaLabel]="'PHI evidence' | translate"
+                            [pTooltip]="'PHI evidence' | translate"
+                            tooltipEvent="both"
+                            tooltipPosition="top"
                           />
                         </div>
                       } @else {
@@ -508,16 +510,19 @@
           }
 
           <!-- Failure / Concurrency Conflict Banner -->
-          @if (failure(); as err) {
+          @if (
+            !embeddedModal() ||
+            failure()?.kind === 'conflict' ||
+            failure()?.kind === 'historicalReadOnly' ||
+            failure()?.uncertain
+              ? failure()
+              : null;
+            as err
+          ) {
             <p-message severity="error" size="small" class="w-full">
               <div #updateFailure tabindex="-1" class="flex flex-col gap-2 w-full">
                 @for (line of bannerErrors(); track $index) {
                   <span>{{ line | translate }}</span>
-                }
-                @if (err.traceId) {
-                  <span class="text-xs">
-                    {{ traceIdKey | translate: { traceId: err.traceId } }}
-                  </span>
                 }
                 @if (err.kind === 'conflict' && !conflictDismissed()) {
                   <div class="flex flex-wrap items-center gap-2 pt-1">
@@ -1196,7 +1201,33 @@
   }
 
   <p-dialog
+    [visible]="!!deletion()" [appModalFocus]="!!deletion()" [focusOnShow]="false"
+    [modal]="true" [draggable]="false" [resizable]="false" appendTo="body"
+    [closable]="!saving()" [closeOnEscape]="!saving()" styleClass="w-full max-w-lg"
+    [header]="'Delete protocol draft' | translate" (visibleChange)="!$event && dismissDeletion()"
+  >
+    @if (deletion(); as draft) {
+      <div class="app-dialog-shell">
+        <p class="app-dialog-body wrap-anywhere">
+          {{ 'Permanently delete the draft for {{variety}}, version {{version}}?' | translate:
+            { variety: draft.varietyName, version: draft.version } }}
+        </p>
+        <div class="app-dialog-footer flex flex-wrap justify-end gap-2">
+          <p-button type="button" severity="secondary" [disabled]="saving()"
+            [label]="(deleteFailed() ? 'Reload' : 'Cancel') | translate" (onClick)="dismissDeletion()" />
+          @if (!deleteFailed()) {
+            <p-button type="button" severity="danger" [loading]="saving()" [disabled]="!canDeleteDraft() || saving()"
+              [label]="'Confirm Delete' | translate" (onClick)="deleteDraft()" />
+          }
+        </div>
+      </div>
+    }
+  </p-dialog>
+
+  <p-dialog
     [visible]="discardVisible()"
+    [appModalFocus]="discardVisible()"
+    [focusOnShow]="false"
     [modal]="true"
     [header]="'Discard unsaved changes?' | translate"
     (visibleChange)="resolveDiscard(false)"
@@ -1226,6 +1257,8 @@
 
   <p-dialog
     [visible]="createSeasonModalOpen()"
+    [appModalFocus]="createSeasonModalOpen()"
+    [focusOnShow]="false"
     [pt]="{ header: { class: 'pt-2 pb-0' } }"
     [modal]="true"
     [draggable]="false"
@@ -1261,6 +1294,8 @@
 
   <p-dialog
     [visible]="phiModalSeasonId() !== null"
+    [appModalFocus]="phiModalSeasonId() !== null"
+    [focusOnShow]="false"
     (visibleChange)="!$event && phiModalSeasonId.set(null)"
     [modal]="true"
     [draggable]="false"

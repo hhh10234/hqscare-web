@@ -1,3 +1,7 @@
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
+import { MessageService } from 'primeng/api';
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
 import {
@@ -28,7 +32,6 @@ import { OrchardLayoutVersionSummaryResponse as OrchardLayoutVersionSummaryDto }
 import { VersionedPositionDetailResponse as VersionedPositionDetailDto } from '@api/models/versioned-position-detail-response';
 import { VersionedRowDetailResponse as VersionedRowDetailDto } from '@api/models/versioned-row-detail-response';
 import { VersionedZoneDetailResponse as VersionedZoneDetailDto } from '@api/models/versioned-zone-detail-response';
-import { TRACE_ID_SUFFIX_TEMPLATE } from '@core/http/constants/http-error.constants';
 import { ThemeService } from '@core/theme/theme.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
@@ -64,7 +67,6 @@ import {
 import { OrchardLayoutVersionService } from '../services/orchard-layout-version.service';
 import {
   parseOrchardError,
-  resolveOrchardSaveErrorKey,
   resolveValidationErrorText,
 } from '@core/orchard-context/utils/orchard-error.util';
 import {
@@ -180,6 +182,7 @@ function isVersionFeatureMeta(val: unknown): val is VersionFeatureMeta {
     TranslatePipe,
     ButtonModule,
     DialogModule,
+    ModalFocus,
     InputTextModule,
     MessageModule,
     SelectModule,
@@ -195,6 +198,8 @@ function isVersionFeatureMeta(val: unknown): val is VersionFeatureMeta {
 export class OrchardLayoutVersionsComponent {
   protected readonly orchardPlantsUrl = ROUTE_LINKS.orchardPlants.router;
   private readonly versionService = inject(OrchardLayoutVersionService);
+  private readonly modalToast = inject(ModalActionToastService);
+  private readonly localMessages = inject(MessageService, { optional: true });
   private readonly tileLoader = inject(ZONE_MAP_SNAPSHOT_LOADER, { optional: true });
   private readonly themeService = inject(ThemeService);
   private readonly translate = inject(TranslateService);
@@ -239,7 +244,6 @@ export class OrchardLayoutVersionsComponent {
   readonly createNotes = signal<string>('');
   readonly createNameError = signal<string | null>(null);
   readonly createNotesError = signal<string | null>(null);
-  readonly createSubmitError = signal<string | null>(null);
   readonly creating = signal<boolean>(false);
 
   // Metadata edit state
@@ -248,13 +252,11 @@ export class OrchardLayoutVersionsComponent {
   readonly editNotes = signal<string>('');
   readonly editNameError = signal<string | null>(null);
   readonly editNotesError = signal<string | null>(null);
-  readonly editSubmitError = signal<string | null>(null);
   readonly updating = signal<boolean>(false);
 
   // Delete confirmation state
   readonly pendingDeleteVersion = signal<OrchardLayoutVersionSummaryDto | null>(null);
   readonly deleting = signal<boolean>(false);
-  readonly deleteError = signal<string | null>(null);
 
   // OpenLayers satellite preview state
   readonly isSatelliteActive = signal<boolean>(false);
@@ -636,7 +638,6 @@ export class OrchardLayoutVersionsComponent {
     this.createNotes.set('');
     this.createNameError.set(null);
     this.createNotesError.set(null);
-    this.createSubmitError.set(null);
   }
 
   onCreateDialogVisibleChange(nextVisible: boolean): void {
@@ -688,7 +689,6 @@ export class OrchardLayoutVersionsComponent {
 
     const token = ++this.mutationToken;
     this.creating.set(true);
-    this.createSubmitError.set(null);
 
     try {
       const created = await this.versionService.createVersion(orchardId, {
@@ -706,9 +706,17 @@ export class OrchardLayoutVersionsComponent {
       if (this.destroyed || token !== this.mutationToken) {
         return;
       }
-      const parsed = this.extractError(err, 'Failed to save layout version.');
-      if (parsed.discarded) return;
-      this.createSubmitError.set(parsed.message);
+      this.notifyMutationFailure(
+        err,
+        'Failed to save layout version.',
+        () =>
+          !this.destroyed &&
+          token === this.mutationToken &&
+          this.visible() &&
+          this.orchardId() === orchardId &&
+          this.isOwner() &&
+          this.isCreateFormOpen(),
+      );
     } finally {
       if (!this.destroyed && token === this.mutationToken) {
         this.creating.set(false);
@@ -725,7 +733,6 @@ export class OrchardLayoutVersionsComponent {
     this.editNotes.set(version.notes ?? '');
     this.editNameError.set(null);
     this.editNotesError.set(null);
-    this.editSubmitError.set(null);
   }
 
   cancelEditVersion(): void {
@@ -749,7 +756,6 @@ export class OrchardLayoutVersionsComponent {
 
     const token = ++this.mutationToken;
     this.updating.set(true);
-    this.editSubmitError.set(null);
 
     try {
       const updated = await this.versionService.updateVersion(orchardId, versionId, {
@@ -770,9 +776,17 @@ export class OrchardLayoutVersionsComponent {
       if (this.destroyed || token !== this.mutationToken) {
         return;
       }
-      const parsed = this.extractError(err, 'Failed to update layout version.');
-      if (parsed.discarded) return;
-      this.editSubmitError.set(parsed.message);
+      this.notifyMutationFailure(
+        err,
+        'Failed to update layout version.',
+        () =>
+          !this.destroyed &&
+          token === this.mutationToken &&
+          this.visible() &&
+          this.orchardId() === orchardId &&
+          this.isOwner() &&
+          this.editingVersionId() === versionId,
+      );
     } finally {
       if (!this.destroyed && token === this.mutationToken) {
         this.updating.set(false);
@@ -785,7 +799,6 @@ export class OrchardLayoutVersionsComponent {
       return;
     }
     this.pendingDeleteVersion.set(version);
-    this.deleteError.set(null);
   }
 
   onDeleteDialogVisibleChange(nextVisible: boolean): void {
@@ -797,7 +810,6 @@ export class OrchardLayoutVersionsComponent {
   cancelDeleteVersion(): void {
     if (!this.deleting()) {
       this.pendingDeleteVersion.set(null);
-      this.deleteError.set(null);
     }
   }
 
@@ -809,7 +821,6 @@ export class OrchardLayoutVersionsComponent {
     }
     const token = ++this.mutationToken;
     this.deleting.set(true);
-    this.deleteError.set(null);
 
     try {
       await this.versionService.deleteVersion(orchardId, target.id);
@@ -830,9 +841,17 @@ export class OrchardLayoutVersionsComponent {
       if (this.destroyed || token !== this.mutationToken) {
         return;
       }
-      const parsed = this.extractError(err, 'Failed to delete layout version.');
-      if (parsed.discarded) return;
-      this.deleteError.set(parsed.message);
+      this.notifyMutationFailure(
+        err,
+        'Failed to delete layout version.',
+        () =>
+          !this.destroyed &&
+          token === this.mutationToken &&
+          this.visible() &&
+          this.orchardId() === orchardId &&
+          this.isOwner() &&
+          this.pendingDeleteVersion() === target,
+      );
     } finally {
       if (!this.destroyed && token === this.mutationToken) {
         this.deleting.set(false);
@@ -895,10 +914,6 @@ export class OrchardLayoutVersionsComponent {
     this.satelliteHandle?.setVisible(next);
   }
 
-  formatTraceSuffix(traceId: string): string {
-    return this.translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId });
-  }
-
   private initializeOnOpen(): void {
     this.listToken++;
     this.detailToken++;
@@ -933,6 +948,21 @@ export class OrchardLayoutVersionsComponent {
     }
   }
 
+  /**
+   * Publishes an owned layout mutation error through the workspace toast.
+   * @param error - Error from the layout mutation.
+   * @param fallbackKey - Safe fallback message key.
+   * @param owns - Whether the operation still belongs to the active dialog.
+   */
+  private notifyMutationFailure(error: unknown, fallbackKey: string, owns: () => boolean): void {
+    if (error instanceof HandledHttpError) return;
+    const parsed = this.extractError(error, fallbackKey);
+    const messages = this.localMessages;
+    if (messages && !parsed.discarded) {
+      this.modalToast.show({ key: parsed.message, traceId: parsed.traceId, messages, owns });
+    }
+  }
+
   private extractError(
     err: unknown,
     fallbackKey: string,
@@ -946,10 +976,12 @@ export class OrchardLayoutVersionsComponent {
       parsed.validationErrors && parsed.validationErrors.length > 0
         ? resolveValidationErrorText(parsed.validationErrors[0])
         : null;
-    const codeKey = resolveOrchardSaveErrorKey(parsed.errorCode);
+    const codeKey = parsed.errorCode
+      ? resolveValidationErrorText({ code: parsed.errorCode })
+      : null;
     return {
       discarded: false,
-      message: firstVal ?? codeKey ?? parsed.detail ?? fallbackKey,
+      message: firstVal ?? codeKey ?? fallbackKey,
       traceId: parsed.traceId ?? null,
     };
   }

@@ -1,5 +1,10 @@
+import { DatePipe } from '@angular/common';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import {
   ChangeDetectionStrategy,
+  afterNextRender,
+  ElementRef,
+  Injector,
   Component,
   computed,
   DestroyRef,
@@ -21,6 +26,7 @@ import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AppFormLabelComponent } from '@shared/components/app-form-label/app-form-label';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { DatePickerModule } from 'primeng/datepicker';
@@ -68,12 +74,14 @@ import {
 @Component({
   selector: 'app-finding-detail',
   imports: [
+    DatePipe,
     ReactiveFormsModule,
     RouterLink,
     TranslatePipe,
     ButtonModule,
     DatePickerModule,
     DialogModule,
+    ModalFocus,
     MessageModule,
     SkeletonModule,
     TagModule,
@@ -86,6 +94,7 @@ import {
   templateUrl: './finding-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
+    '(document:keydown.escape)': 'onAmendmentEscape($event)',
     '(window:beforeunload)': 'onBeforeUnload($event)',
   },
 })
@@ -93,6 +102,7 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly translate = inject(TranslateService);
   private readonly messageService = inject(MessageService, { optional: true });
+  private readonly modalToast = inject(ModalActionToastService);
   private readonly destroyRef = inject(DestroyRef);
 
   /** Feature service coordinating finding detail, observations, and resolution. */
@@ -106,10 +116,10 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
   /** Maximum selectable observation/resolution date based on today in Vietnam (`UTC+7`). */
   readonly maxTodayDate = computed(() => maxVietnamTodayDate());
 
-  protected readonly traceIdKey = 'Trace ID: {{traceId}}';
   protected readonly truncatedObservationsKey = 'Showing {{shown}} of {{total}} observations.';
 
   private readonly photoPanel = viewChild(FindingPhotoPanel);
+  protected readonly sourceDetail = viewChild(InspectionDetail);
   private readonly correctiveTaskPanel = viewChild(FindingCorrectiveTaskPanel);
 
   /** Active inspection ID shown inside the View source inspection modal, or null when closed. */
@@ -201,6 +211,7 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
     return 'loading';
   });
 
+  protected readonly historyEpoch = signal<number | null>(null);
   readonly statusDisplay = computed(() => resolveFindingStatusDisplay(this.detail()?.status));
   readonly scopeLabelKey = computed(() =>
     resolveInspectionScopeLabelKey(this.detail()?.affectedScope),
@@ -210,6 +221,174 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
     return d ? formatInspectionTargetHierarchy(d) : '—';
   });
   readonly canModify = computed(() => canModifyFinding(this.detail()?.status));
+  private readonly injector = inject(Injector);
+  private readonly editor = viewChild<ElementRef<HTMLElement>>('editor');
+  private readonly reviewed = signal<FindingDetailDto | null>(null);
+  private readonly reviewedEpoch = signal<number | null>(null);
+  protected readonly action = signal<'correct' | 'cancel' | null>(null);
+  protected readonly confirming = signal(false);
+  protected readonly writing = signal(false);
+  protected readonly conflict = signal(false);
+  protected readonly errors = signal<Readonly<Record<string, string>>>({});
+  protected readonly amendment = new FormGroup({
+    description: new FormControl('', { nonNullable: true }),
+    notes: new FormControl('', { nonNullable: true }),
+    reason: new FormControl('', { nonNullable: true }),
+  });
+  protected readonly fields = computed(() => {
+    const reason = { name: 'reason', label: 'Reason for this change', required: true };
+    return this.action() === 'cancel' ? [reason] : [
+      { name: 'description', label: 'Description', required: true },
+      { name: 'notes', label: 'Notes', required: false },
+      reason,
+    ];
+  });
+  protected readonly canAmend = computed(() => {
+    const d = this.detail();
+    return this.canModify() && !!d?.id && d.id === this.findingId() &&
+      !!d.rowVersion?.trim() && !!d.memberOrchardId &&
+      d.memberOrchardId === this.service.orchardId() && this.service.ownerEpoch() !== null;
+  });
+  protected readonly canCancel = computed(() => {
+    const d = this.detail();
+    return this.canAmend() && d?.totalCorrectiveTaskCount === 0 &&
+      !d.isCorrectiveTaskListTruncated && !d.linkedCorrectiveTasks?.length;
+  });
+  protected readonly stale = computed(() => this.conflict() || this.reviewed() !== this.detail() ||
+    !this.canAmend() || this.reviewedEpoch() !== this.service.ownerEpoch() ||
+    (this.action() === 'cancel' && !this.canCancel()));
+
+  /**
+   * Starts an owner action against the displayed snapshot.
+   * @param action - Requested change.
+   */
+  protected beginAmendment(action: 'correct' | 'cancel'): void {
+    const d = this.detail();
+    if (!d || !this.canAmend() || this.isBusy() || this.action() ||
+        (action === 'cancel' && !this.canCancel())) return;
+    if (this.hasUnsavedChanges()) {
+      this.modalToast.show({ key: 'You have unsaved changes or uploads on this finding. Leaving will discard them.',
+        owns: () => !this.destroyed && this.detail() === d });
+      return;
+    }
+    this.reviewedEpoch.set(this.service.ownerEpoch());
+    this.reviewed.set(d);
+    this.amendment.reset({ description: d.description ?? '', notes: d.notes ?? '', reason: '' });
+    this.errors.set({});
+    this.conflict.set(false);
+    this.confirming.set(false);
+    this.action.set(action);
+  }
+
+  /**
+   * Protects dirty drafts on Escape and explicit dismissal.
+   * @param reload - Reload the record after discarding a stale draft.
+   * @returns {Promise<void>} Settles after dismissal or reload.
+   */
+  protected async dismissAmendment(reload = false): Promise<void> {
+    if (this.writing() || this.discardVisible()) return;
+    const d = this.reviewed();
+    if (!d || (this.amendment.dirty && !(await this.confirmDiscardChanges()))) return;
+    if (this.destroyed || d !== this.reviewed()) return;
+    this.action.set(null);
+    this.reviewed.set(null);
+    if (reload && d.id) {
+      this.updated.emit();
+      await this.loadFinding(d.id, true, false);
+    }
+  }
+
+  /**
+   * Keeps the owner dialog mounted until discard is accepted.
+   * @param event - Escape pressed in the active editor.
+   */
+  protected onAmendmentEscape(event: Event): void {
+    if (!this.action() || this.discardVisible() || event.defaultPrevented) return;
+    event.preventDefault();
+    void this.dismissAmendment();
+  }
+
+  /**
+   * Removes the previous validation message only for the edited control.
+   * @param name - Edited control name.
+   */
+  protected clearAmendmentError(name: string): void {
+    this.errors.update((errors) => ({ ...errors, [name]: '' }));
+  }
+
+  /**
+   * Restores editable controls before focusing the first rejected field.
+   * @param errors - Local or server field messages.
+   */
+  private showErrors(errors: Readonly<Record<string, string>>): void {
+    this.errors.set(errors);
+    this.confirming.set(false);
+    afterNextRender(() => {
+      this.editor()?.nativeElement.querySelector<HTMLTextAreaElement>('textarea[aria-invalid="true"]')?.focus();
+    }, { injector: this.injector });
+  }
+
+  /**
+   * Reviews the trimmed fields and submits a confirmed owner action once.
+   * @returns {Promise<void>} Settles after review, error attribution or detail refresh.
+   */
+  protected async submitAmendment(): Promise<void> {
+    const d = this.reviewed();
+    const action = this.action();
+    if (!action || !d?.id || !d.rowVersion || this.stale() || this.isBusy() || this.writing()) return;
+    const raw = this.amendment.getRawValue();
+    const reason = raw.reason.trim();
+    const description = raw.description.trim();
+    const notes = raw.notes.trim() || null;
+    const errors: Record<string, string> = {};
+    if (!reason || reason.length > 500) errors['reason'] = 'A reason is required. Maximum 500 characters.';
+    if (action === 'correct') {
+      if (!description) errors['description'] = 'Description is required.';
+      else if (description.length > this.limits.descriptionMaxLength) {
+        errors['description'] = 'Description must not exceed 1000 characters.';
+      }
+      if (notes && notes.length > this.limits.notesMaxLength) {
+        errors['notes'] = 'Notes must not exceed 1000 characters.';
+      }
+    }
+    if (Object.keys(errors).length) return this.showErrors(errors);
+    this.errors.set({});
+    if (!this.confirming()) {
+      this.confirming.set(true);
+      return;
+    }
+    const base = { reason, rowVersion: d.rowVersion };
+    const owns = () => !this.destroyed && this.reviewed() === d && this.findingId() === d.id;
+    this.writing.set(true);
+    try {
+      const result = await this.service.amend(d.id, action === 'cancel' ? base :
+        { ...base, description, notes }, owns);
+      if (!owns()) return;
+      if (result.ok) {
+        this.action.set(null);
+        this.reviewed.set(null);
+        this.notifySuccessToast(action === 'cancel' ? 'Finding cancelled.' : 'Finding corrected.');
+        this.updated.emit();
+        await this.loadFinding(d.id, false, false);
+        return;
+      }
+      const error = result.error;
+      if (error.kind === 'discarded') return;
+      this.conflict.set(error.kind === 'conflict' || error.kind === 'alreadyResolved' ||
+        error.uncertain || !!error.fieldErrors['rowVersion']);
+      this.showErrors(error.fieldErrors);
+      const mapped = this.fields().some(({ name }) => !!error.fieldErrors[name]);
+      if (!result.globallyHandled && (!mapped || this.stale() || error.unmappedErrors.length)) {
+        this.modalToast.show({
+          key: error.fieldErrors['rowVersion'] ?? error.unmappedErrors[0] ?? error.messageKey,
+          traceId: error.traceId,
+          owns,
+        });
+      }
+    } finally {
+      this.writing.set(false);
+    }
+  }
   readonly observations = computed<readonly ObservationItem[]>(
     () => this.detail()?.observations ?? [],
   );
@@ -270,6 +449,8 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
     if (this.destroyed) {
       return false;
     }
+    if (this.writing() || (this.action() && this.amendment.dirty)) return true;
+    if (this.sourceDetail()?.hasUnsavedChanges()) return true;
     if (this.submittingObservation() || this.submittingResolve()) {
       return true;
     }
@@ -294,6 +475,26 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
    * @returns {Promise<boolean>} Resolves true to discard and navigate away, false to stay.
    */
   confirmDiscardChanges(): Promise<boolean> {
+    if (this.writing()) return Promise.resolve(false);
+    const source = this.sourceDetail();
+    if (source?.hasUnsavedChanges()) {
+      return source.confirmDiscardChanges().then((allow) => {
+        if (!allow || this.destroyed) return false;
+        if (this.observationForm.dirty || this.photoPanel()?.hasUnsavedChanges() ||
+            this.correctiveTaskPanel()?.hasUnsavedChanges()) {
+          return this.confirmFindingDiscard();
+        }
+        return true;
+      });
+    }
+    return this.confirmFindingDiscard();
+  }
+
+  /**
+   * Asks about drafts belonging to the finding itself.
+   * @returns {Promise<boolean>} Whether those drafts may be discarded.
+   */
+  private confirmFindingDiscard(): Promise<boolean> {
     if (!this.hasUnsavedChanges()) {
       return Promise.resolve(true);
     }
@@ -623,6 +824,21 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
     }
 
     this.resolveError.set(res.error);
+    if (
+      !res.globallyHandled &&
+      !(res.error.kind === 'conflict') &&
+      Object.keys(res.error.fieldErrors).length === 0
+    ) {
+      const failure = res.error;
+      this.modalToast.show({
+        key: failure.messageKey,
+        traceId: failure.traceId,
+        owns: () =>
+          owns() &&
+          this.resolveError() === failure &&
+          (this.resolveDialogVisible() || failure.kind === 'alreadyResolved'),
+      });
+    }
     this.resolveServerFieldErrors.set(res.error.fieldErrors);
     if (res.error.kind === 'alreadyResolved') {
       this.resolveDialogVisible.set(false);
@@ -678,6 +894,7 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
       return;
     }
 
+    const epoch = this.service.ownerEpoch();
     const res = await this.service.getById(id, () => !this.destroyed && this.findingId() === id);
     if (this.destroyed || token !== this.detailLoadToken || this.findingId() !== id) {
       return;
@@ -687,6 +904,7 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
       this.loading.set(false);
     }
     if (res.ok) {
+      this.historyEpoch.set(epoch);
       this.detail.set(res.value);
     } else if (!silent) {
       if (res.error.kind === 'notFound') {
@@ -705,6 +923,8 @@ export class FindingDetail implements OnInit, HasUnsavedChanges {
    * @returns {void}
    */
   private resetSubForms(): void {
+    this.action.set(null);
+    this.reviewed.set(null);
     this.observationSubmitted.set(false);
     this.observationError.set(null);
     this.observationServerFieldErrors.set({});

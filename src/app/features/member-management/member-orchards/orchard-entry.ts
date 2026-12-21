@@ -37,11 +37,13 @@ import {
   PageChangeEvent,
 } from '@shared/components/app-pagination/models/pagination.model';
 import { isValidPageSize } from '@shared/components/app-pagination/utils/pagination.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
+import { Tooltip } from 'primeng/tooltip';
 import { OrchardDetail } from './detail/orchard-detail';
 import { OrchardRegister } from './components/orchard-register/orchard-register';
 import { MemberOrchardsService } from './services/member-orchards.service';
@@ -49,6 +51,7 @@ import { MemberOrchardsService } from './services/member-orchards.service';
 @Component({
   selector: 'app-orchard-entry',
   imports: [
+    Tooltip,
     TranslatePipe,
     RouterLink,
     ReactiveFormsModule,
@@ -59,6 +62,7 @@ import { MemberOrchardsService } from './services/member-orchards.service';
     AppPaginationComponent,
     Button,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     Tag,

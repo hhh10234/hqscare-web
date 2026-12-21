@@ -1,4 +1,8 @@
-<p-confirmdialog>
+<p-confirmdialog
+  appModalFocus
+  #inventoryItemConfirmFocus="appModalFocus"
+  [pt]="inventoryItemConfirmFocus.confirmPt()"
+>
   <ng-template #message let-message>
     <div class="flex items-center gap-3">
       @if (message.icon) {
@@ -12,6 +16,8 @@
 <p-drawer
   #drawer
   [(visible)]="visible"
+  [appModalFocus]="visible()"
+  [appModalFocusFallback]="focusFallback()"
   position="right"
   appendTo="self"
   [modal]="true"

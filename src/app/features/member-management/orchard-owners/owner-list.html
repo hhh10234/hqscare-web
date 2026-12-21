@@ -57,9 +57,6 @@
       <div class="flex flex-wrap items-center gap-3 px-5 pt-4 sm:px-6">
         <p-message severity="error" size="small"
           >{{ error()?.key ?? 'The list could not be loaded.' | translate }}
-          @if (error()?.traceId; as traceId) {
-            {{ 'Trace ID: {{traceId}}' | translate: { traceId } }}
-          }
         </p-message>
         @if (loadFailed()) {
           <p-button
@@ -154,19 +151,24 @@
         ></ng-template>
         <ng-template appTableCell="status" [appTableCellType]="rows()" let-row
           ><p-tag
-            [value]="statusLabel(row.effectiveStatus) | translate"
             [rounded]="true"
             [severity]="severity(row.effectiveStatus)"
             [icon]="row.effectiveStatus === 'Locked' ? 'pi pi-lock' : undefined"
-        /></ng-template>
+            ><app-table-text
+              size="tag"
+              value="{{ statusLabel(row.effectiveStatus) | translate }}" /></p-tag
+        ></ng-template>
         <ng-template appTableCell="actions" [appTableCellType]="rows()" let-row>
           <p-button
             type="button"
             severity="secondary"
             variant="outlined"
             icon="pi pi-cog"
-            [label]="'Manage' | translate"
             (onClick)="openDetailModal(row.id)"
+            [ariaLabel]="'Manage' | translate"
+            [pTooltip]="'Manage' | translate"
+            tooltipEvent="both"
+            tooltipPosition="top"
           />
         </ng-template>
       </app-table>
@@ -184,6 +186,9 @@
 
   <p-dialog
     [visible]="createModalOpen()"
+    [appModalFocus]="createModalOpen()"
+    [focusOnShow]="false"
+    [appModalFocusRestore]="false"
     [modal]="true"
     [draggable]="false"
     [resizable]="false"
@@ -222,6 +227,8 @@
 
   <p-dialog
     [visible]="detailOwnerId() !== null"
+    [appModalFocus]="detailOwnerId() !== null"
+    [focusOnShow]="false"
     [modal]="true"
     [draggable]="false"
     [resizable]="false"

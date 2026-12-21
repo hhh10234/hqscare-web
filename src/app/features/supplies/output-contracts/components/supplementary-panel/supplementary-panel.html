@@ -6,16 +6,8 @@
     }}
   </p>
 
-  @if (notice(); as key) {
-    <p-message severity="success" size="small">{{ key | translate }}</p-message>
-  }
   @if (error(); as failure) {
-    <p-message severity="error" size="small"
-      >{{ failure.key | translate }}
-      @if (failure.traceId) {
-        {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-      }
-    </p-message>
+    <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
     <p-button
       type="button"
       severity="secondary"
@@ -60,7 +52,7 @@
     }
   </div>
 
-  <section aria-labelledby="supplementary-list-heading">
+  <section class="min-w-0" aria-labelledby="supplementary-list-heading">
     <h3 id="supplementary-list-heading" class="mb-3 font-semibold">
       {{ 'Issued supplementary requests' | translate }}
     </h3>
@@ -90,6 +82,7 @@
             bodyClass: 'whitespace-nowrap',
           },
           { kind: 'custom', key: 'status', name: ('Status' | translate) },
+          { kind: 'custom', key: 'actions', name: ('Actions' | translate) },
         ]"
         rowKey="id"
         [loading]="loading()"
@@ -116,6 +109,49 @@
         <ng-template appTableCell="deadline" [appTableCellType]="requests()" let-r>
           {{ r.deliveryDeadline | date: 'dd/MM/yyyy' }}
         </ng-template>
+        <ng-template appTableCell="actions" [appTableCellType]="requests()" let-r>
+          <div class="flex min-w-max flex-nowrap items-center justify-end gap-3">
+            @if (eligible(r, false)) {
+              <p-button
+                type="button"
+                icon="pi pi-pencil"
+                variant="outlined"
+                [rounded]="true"
+                [ariaLabel]="'Edit' | translate"
+                #editAction
+                [pTooltip]="hoveredAction() === editAction ? ('Edit' | translate) : ''"
+                (pointerenter)="hoveredAction.set($event.pointerType === 'mouse' ? editAction : null)"
+                (pointerleave)="hoveredAction.set(null)"
+                (touchstart)="hoveredAction.set(null)"
+                styleClass="min-h-13 min-w-13"
+                tooltipPosition="top"
+                appendTo="body"
+                [disabled]="saving()"
+                (onClick)="beginChange(r, false)"
+              />
+            }
+            @if (eligible(r, true)) {
+              <p-button
+                type="button"
+                icon="pi pi-times"
+                severity="secondary"
+                variant="outlined"
+                [rounded]="true"
+                [ariaLabel]="'Close supplementary request' | translate"
+                #closeAction
+                [pTooltip]="hoveredAction() === closeAction ? ('Close supplementary request' | translate) : ''"
+                (pointerenter)="hoveredAction.set($event.pointerType === 'mouse' ? closeAction : null)"
+                (pointerleave)="hoveredAction.set(null)"
+                (touchstart)="hoveredAction.set(null)"
+                styleClass="min-h-13 min-w-13"
+                tooltipPosition="left"
+                appendTo="body"
+                [disabled]="saving()"
+                (onClick)="beginChange(r, true)"
+              />
+            }
+          </div>
+        </ng-template>
         <ng-template appTableCell="status" [appTableCellType]="requests()" let-r>
           <p-tag
             [value]="supplementaryLabel(r.status) | translate"
@@ -129,8 +165,51 @@
 </div>
 
 <p-dialog
+  [visible]="!!selected()" [appModalFocus]="!!selected()" [focusOnShow]="false"
+  [header]="(closing() ? 'Close supplementary request' : 'Edit supplementary request') | translate"
+  [modal]="true" [draggable]="false" [resizable]="false" appendTo="body" styleClass="w-full max-w-lg"
+  [closable]="!saving()" [closeOnEscape]="!saving()" (visibleChange)="!$event && cancelChange()"
+>
+  @if (selected(); as request) {
+    <form class="app-dialog-shell" [formGroup]="change" (ngSubmit)="submitChange()">
+      <div class="app-dialog-body flex flex-col gap-3">
+        <p class="wrap-anywhere">{{ itemLabel(request.contractItemId) }} · {{ orchardLabel(request.memberOrchardId) }}
+          · {{ request.additionalQuantity | number: '1.0-4' }} · {{ request.deliveryDeadline | date: 'dd/MM/yyyy' }}</p>
+        @for (field of changeFields; track field.name) {
+          @let control = change.controls[field.name];
+          @if (control.enabled) {
+            @let id = 'sup-change-' + field.name;
+            @let issue = control.errors?.['server'] ||
+              (control.hasError('past') ? 'Choose a delivery deadline from today onward.' : controlError(control));
+            <div class="flex flex-col gap-1">
+              <label [for]="id">{{ field.label | translate }} {{ field.name === 'notes' ? '' : '*' }}</label>
+              <input pInputText [id]="id" [formControlName]="field.name" [readonly]="saving() || stale()"
+                [type]="field.name === 'deliveryDeadline' ? 'date' : 'text'"
+                [invalid]="!!issue" [attr.aria-invalid]="!!issue" [attr.aria-describedby]="issue ? id + '-error' : null" />
+              @if (issue) {
+                <p-message [id]="id + '-error'" severity="error" variant="simple" size="small">{{ issue | translate }}</p-message>
+              }
+            </div>
+          }
+        }
+      </div>
+      <div class="app-dialog-footer flex flex-wrap justify-end gap-2">
+        <p-button type="button" severity="secondary" [disabled]="saving()" (onClick)="cancelChange()"
+          [label]="(stale() ? 'Reload' : 'Cancel') | translate" />
+        @if (!stale()) {
+          <p-button type="submit" [loading]="saving()" [disabled]="saving() || !eligible(request, closing())"
+            [label]="(closing() ? 'Confirm closure' : 'Confirm change') | translate" />
+        }
+      </div>
+    </form>
+  }
+</p-dialog>
+
+<p-dialog
   [header]="'Request supplementary delivery' | translate"
   [visible]="!!target()"
+  [appModalFocus]="!!target()"
+  [focusOnShow]="false"
   (visibleChange)="close($event)"
   [modal]="true"
   [closable]="!saving()"
@@ -274,14 +353,6 @@
             maxlength="500"
           />
         </div>
-        @if (dialogError(); as failure) {
-          <p-message severity="error" size="small"
-            >{{ failure.key | translate }}
-            @if (failure.traceId) {
-              {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-            }
-          </p-message>
-        }
       </div>
       <div class="app-dialog-footer flex justify-end gap-2">
         <p-button

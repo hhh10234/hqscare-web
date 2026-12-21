@@ -1,3 +1,4 @@
+import type { UnitLinkResponse } from '@api/models';
 import { InventoryItemsGetItems$Params } from '@api/fn/inventory-items/inventory-items-get-items';
 import { CreateInventoryItemRequest } from '@api/models/create-inventory-item-request';
 import { InventoryItemResponse as InventoryItemDto } from '@api/models/inventory-item-response';
@@ -29,6 +30,34 @@ export function isValidConversionFactor(value: number | null): boolean {
       // Decimal-representation check: multiplying by 10 000 drifts (10000000.0005 failed) and a tolerance let 1e-11 pass.
       Number(value.toFixed(CONVERSION_FACTOR_MAX_DECIMALS)) === value)
   );
+}
+
+/**
+ * Separates legacy products from configured products, including unusable configurations.
+ * @param links - Unit relationships for one product.
+ * @returns {{base: UnitLinkResponse|null, purchases: UnitLinkResponse[], preferred: UnitLinkResponse|null}|null} Active base and purchase choices, or null for legacy inventory.
+ */
+export function inventoryUnits(links: readonly UnitLinkResponse[] = []) {
+  const bases = links.filter((link) => link.isStockUnit);
+  if (!bases.length && !links.some((link) => link.isPurchaseUnit)) return null;
+  const base =
+    bases.length === 1 && bases[0].status === 'Active' && bases[0].conversionFactor === 1
+      ? bases[0]
+      : null;
+  const purchases = base
+    ? links.filter(
+        (link) =>
+          link.status === 'Active' &&
+          link.isPurchaseUnit &&
+          link.conversionFactor !== null &&
+          isValidConversionFactor(link.conversionFactor),
+      )
+    : [];
+  return {
+    base,
+    purchases,
+    preferred: purchases.find((link) => link.isDefaultPurchase) ?? purchases.at(0) ?? null,
+  };
 }
 
 /**

@@ -1,0 +1,74 @@
+<section
+  class="flex min-w-0 flex-col gap-3 rounded-lg border border-surface bg-surface-0 p-4 dark:bg-surface-900 wrap-anywhere"
+  aria-labelledby="care-progress-heading"
+>
+  <header>
+    <h2 id="care-progress-heading" class="m-0 text-lg font-semibold text-color">
+      {{ 'Progress log' | translate }}
+    </h2>
+    <span class="text-sm text-muted-color">{{ 'Newest first (Vietnam time)' | translate }}</span>
+  </header>
+
+  @if (failedPage(); as failed) {
+    <p-message severity="error">{{ 'Could not load progress updates.' | translate }}</p-message>
+    <p-button type="button" [label]="'Retry' | translate" (onClick)="load(failed)" />
+  } @else if (page(); as data) {
+    @let meta = data.metadata;
+    @for (entry of data.items; track entry.id) {
+      <article class="flex min-w-0 flex-col gap-1 border-t border-surface pt-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <strong class="min-w-0">{{
+            entry.workerName?.trim() || ('Worker name unavailable' | translate)
+          }}</strong>
+          <time class="text-sm text-muted-color" [attr.datetime]="entry.updateTime">
+            {{ entry.updateTime | date: 'dd/MM/yyyy HH:mm' : '+0700' }}
+          </time>
+        </div>
+        <span class="text-sm font-medium" [class.text-muted-color]="entry.issueFlag === 'None'">
+          @switch (entry.issueFlag) {
+            @case ('None') {
+              {{ 'No issue reported' | translate }}
+            }
+            @case ('MaterialShortage') {
+              {{ 'Material shortage' | translate }}
+            }
+            @case ('ToolIssue') {
+              {{ 'Tool issue' | translate }}
+            }
+            @default {
+              {{ 'Unspecified issue' | translate }}
+            }
+          }
+        </span>
+        <p class="m-0 whitespace-pre-wrap">{{ entry.note }}</p>
+      </article>
+    } @empty {
+      <p class="m-0 text-muted-color" role="status">
+        {{ 'No progress updates recorded yet.' | translate }}
+      </p>
+    }
+    @if (meta.hasPreviousPage || meta.hasNextPage) {
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p-button
+          type="button"
+          severity="secondary"
+          [label]="'Previous page' | translate"
+          [disabled]="!meta.hasPreviousPage"
+          (onClick)="load(meta.pageNumber - 1)"
+        />
+        <span role="status">
+          {{ pageLabel | translate: { page: meta.pageNumber, total: meta.totalPages } }}
+        </span>
+        <p-button
+          type="button"
+          severity="secondary"
+          [label]="'Next page' | translate"
+          [disabled]="!meta.hasNextPage"
+          (onClick)="load(meta.pageNumber + 1)"
+        />
+      </div>
+    }
+  } @else {
+    <p class="m-0 text-muted-color" role="status">{{ 'Loading progress updates…' | translate }}</p>
+  }
+</section>

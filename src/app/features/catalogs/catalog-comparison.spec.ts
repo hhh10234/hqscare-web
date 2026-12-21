@@ -15,14 +15,18 @@ import { FruitTypeResponse, UnitResponse, VarietyResponse } from '@api/models';
 import { AuthService } from '@core/auth/auth.service';
 import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { AppMissingTranslationHandler } from '@core/i18n/app-missing-translation.handler';
+import { LanguageService } from '@core/i18n/language.service';
+import { SettlementState } from '@core/i18n/models/language.model';
 import {
   MissingTranslationHandler,
   provideTranslateService,
   TranslatePipe,
   TranslateService,
 } from '@ngx-translate/core';
+import { MessageService } from 'primeng/api';
 import { Button } from 'primeng/button';
 import { Select } from 'primeng/select';
+import { of } from 'rxjs';
 import { FruitTypeDialog } from './crops/components/fruit-type-dialog/fruit-type-dialog';
 import { VarietyDialog } from './crops/varieties/components/variety-dialog/variety-dialog';
 import { CatalogsService } from './services/catalogs.service';
@@ -185,14 +189,16 @@ function httpFailure(status: number, errorCode?: string): HttpErrorResponse {
 }
 
 /**
- * Finds a native button by its translated text within the supplied view.
+ * Finds a native button by its translated accessible name within the supplied view.
  * @param label - English key resolved against the real Vietnamese catalog.
  * @param root - View to search, defaulting to the test document.
  * @returns {HTMLButtonElement | undefined} Matching button.
  */
 function button(label: string, root: ParentNode = document): HTMLButtonElement | undefined {
   return Array.from(root.querySelectorAll('button')).find(
-    (candidate) => candidate.textContent?.trim() === (viCatalog[label] ?? label),
+    (candidate) =>
+      (candidate.getAttribute('aria-label') ?? candidate.textContent?.trim()) ===
+      (viCatalog[label] ?? label),
   );
 }
 
@@ -236,7 +242,16 @@ describe.each(pages)(
       vi.resetAllMocks();
       role.set('CooperativeRepresentative');
       list.mockResolvedValue({
-        items: [original, second],
+        items:
+          page === Units
+            ? [original, second].map(({ id, name, description, status, rowVersion }) => ({
+                id,
+                name,
+                description,
+                status,
+                rowVersion,
+              }))
+            : [original, second],
         metadata: {
           pageNumber: 1,
           pageSize: 25,
@@ -262,12 +277,24 @@ describe.each(pages)(
               useClass: AppMissingTranslationHandler,
             },
           }),
-          { provide: AuthService, useValue: { role, sessionState: signal('authenticated') } },
+          {
+            provide: AuthService,
+            useValue: { role, sessionState: signal('authenticated'), sessionEpoch: signal(1) },
+          },
+          MessageService,
+          {
+            provide: LanguageService,
+            useValue: {
+              /** @returns The settlement of the Vietnamese dictionary loaded by the fixture. */
+              waitForSettlement: () =>
+                of<SettlementState>({ status: 'target-success', lang: 'vi', requestId: 1 }),
+            },
+          },
           {
             provide: CatalogsService,
             useValue: {
               fruitTypesGetPaged: list,
-              [method + 'GetPaged']: list,
+              [page === Units ? 'unitsGetNameOptions' : method + 'GetPaged']: list,
               [method + 'GetById']: read,
               [method + 'Update']: update,
               [createMethod]: create,
@@ -365,6 +392,7 @@ describe.each(pages)(
       [404, CONFLICT],
       [500, CONFLICT],
     ])('does not open comparison for status %i and code %s', async (status, code) => {
+      const toast = vi.spyOn(TestBed.inject(MessageService), 'add');
       update.mockRejectedValueOnce(
         httpFailure(status, code === 'duplicate' ? duplicateCode : code),
       );
@@ -378,6 +406,13 @@ describe.each(pages)(
         'Rejected draft',
       );
       expect(button('Save changes')?.disabled).toBe(false);
+      if (status === 409 && code === undefined) {
+        expect(toast).toHaveBeenCalledExactlyOnceWith({
+          severity: 'error',
+          summary: viCatalog['Data conflict.'],
+        });
+        expect(dialogWith('Save changes').textContent).not.toContain('fixture-trace');
+      }
     });
 
     it.each([
@@ -389,14 +424,14 @@ describe.each(pages)(
         await editWithConflict();
         expect(button(COMPARE)).toBeDefined();
         expect(button('Save changes')?.disabled).toBe(true);
-        expect(document.body.textContent).toContain('fixture-trace');
+        expect(document.body.textContent).not.toContain('fixture-trace');
         expect(document.body.textContent).toContain('Mục danh mục đã thay đổi.');
         expect(read).toHaveBeenCalledTimes(1);
 
         read.mockRejectedValueOnce(new HandledHttpError({ status: 500, traceId: 'read-trace' }));
         await click(COMPARE);
         expect(button(COMPARE)).toBeDefined();
-        expect(document.body.textContent).toContain('read-trace');
+        expect(document.body.textContent).not.toContain('read-trace');
         expect(document.querySelector<HTMLInputElement>('[id$="edit-name"]')?.value).toBe(
           'Local edit',
         );
@@ -486,7 +521,7 @@ describe.each(pages)(
       await click('Reload record');
       read.mockRejectedValueOnce(new HandledHttpError({ status: 500, traceId: 'refresh-error' }));
       await click('Save changes');
-      expect(document.body.textContent).toContain('refresh-error');
+      expect(document.body.textContent).not.toContain('refresh-error');
       expectNoComparison();
       await click('Reload record');
       expect(read).toHaveBeenCalledTimes(4);
@@ -535,12 +570,14 @@ describe.each(pages)(
         expect(document.querySelector('.p-dialog-title')?.textContent?.trim()).toBe(
           'Chi tiết đơn vị tính',
         );
+        expect(document.body.textContent).not.toContain(original.code);
         await closeEditor();
 
         await click('Edit');
         expect(document.querySelector('.p-dialog-title')?.textContent?.trim()).toBe(
           'Chỉnh sửa đơn vị tính',
         );
+        expect(document.body.textContent).not.toContain(original.code);
 
         const translate = TestBed.inject(TranslateService);
         translate.setTranslation('en', {});
@@ -580,8 +617,14 @@ describe.each(pages)(
           { label: 'Đang sử dụng', value: 'Active' },
           { label: 'Ngừng sử dụng', value: 'Inactive' },
         ]);
-        expect(document.body.textContent).toContain('Đang sử dụng');
-        expect(document.body.textContent).toContain('Ngừng sử dụng');
+        const table = document.querySelector('app-table');
+        expect(table?.querySelectorAll('thead th')).toHaveLength(3);
+        expect(table?.querySelector('thead')?.textContent).not.toContain(viCatalog['Code']);
+        expect(table?.textContent).toContain(original.name);
+        expect(table?.querySelector('tbody tr')?.children).toHaveLength(3);
+        expect(table?.textContent).not.toContain('Đang sử dụng');
+        expect(table?.textContent).not.toContain('Ngừng sử dụng');
+        expect(button('Stop using')).toBeDefined();
       }
       expect(translate.instant('Description')).toBe('Mô tả vấn đề');
       expect(translate.instant('Active')).toBe('Đang theo dõi');
@@ -606,7 +649,7 @@ describe.each(pages)(
       await fixture.whenStable();
       expect(document.body.textContent).toContain('Currently in use');
       if (!dialog) {
-        expect(document.body.textContent).toContain('No longer in use');
+        expect(document.querySelector('app-table')?.textContent).not.toContain('No longer in use');
         expect(statusSelect?.options).toContainEqual({
           label: 'Currently in use',
           value: 'Active',

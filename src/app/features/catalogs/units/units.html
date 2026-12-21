@@ -2,27 +2,27 @@
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h1 class="text-2xl font-semibold">{{ 'Units' | translate }}</h1>
   </div>
-  @if (!visible() && notice()) {
-    <p-message severity="success" size="small">{{ notice() | translate }}</p-message>
-  }
   @if (!visible() && !statusItem() && statusError(); as failure) {
-    <p-message severity="error" size="small"
-      >{{ failure.key | translate }}
-      @if (failure.traceId) {
-        {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-      }
-    </p-message>
+    <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
   }
   <app-filter
+    #filters
     [fields]="filterFields"
     [initialValues]="filterInitialValues()"
     [syncInitialValues]="true"
     [showSort]="false"
     applyLabelKey="Search"
-    (valuesChange)="captureFilterDraft($event)"
     (filterApply)="filter($event)"
     (filterReset)="resetFilters()"
   >
+    <app-unit-product-picker
+      appFilterFields
+      mode="filter"
+      inputId="unit-filter-product"
+      [filterProduct]="filterProduct()"
+      (filterProductChange)="filterProduct.set($event); filters.onApply()"
+      [disabled]="loading()"
+    />
     @if (canWrite()) {
       <p-button
         appFilterActions
@@ -33,80 +33,67 @@
         (onClick)="create()"
       />
     }
-    <div appFilterFields class="flex min-w-0 flex-col gap-1">
-      <label
-        id="catalog-status-label"
-        for="catalog-status"
-        class="text-sm font-medium text-color"
-        >{{ 'Status' | translate }}</label
-      >
-      <p-select
-        inputId="catalog-status"
-        [formControl]="status"
-        ariaLabelledBy="catalog-status-label"
-        [options]="[
-          { label: ('All statuses' | translate), value: '' },
-          { label: ('Currently in use' | translate), value: 'Active' },
-          { label: ('No longer in use' | translate), value: 'Inactive' },
-        ]"
-        optionLabel="label"
-        optionValue="value"
-        [placeholder]="'All statuses' | translate"
-        [showClear]="!!status.value"
-        (onClear)="clearFilterStatus()"
-        class="w-full"
-      />
-    </div>
   </app-filter>
 
   @if (listError(); as failure) {
-    <p-message severity="error" size="small"
-      >{{ failure.key | translate }}
-      @if (failure.traceId) {
-        {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-      }</p-message
+    <p-message severity="error" size="small">{{ failure.key | translate }} </p-message
     ><p-button [label]="'Retry' | translate" (onClick)="load()" />
   }
-  @if (!listError() || rows().length) {
+  @if (!listError()) {
     <app-table
       [data]="rows()"
       [rowOffset]="((metadata()?.pageNumber ?? 1) - 1) * (metadata()?.pageSize ?? pageSize())"
       [columns]="[
-        { kind: 'data', field: 'code', name: ('Code' | translate) },
         { kind: 'data', field: 'name', name: ('Name' | translate) },
-        { kind: 'custom', key: 'status', name: ('Status' | translate) },
+        { kind: 'custom', key: 'products', name: ('Materials' | translate) },
         { kind: 'custom', key: 'actions', name: ('Actions' | translate) },
       ]"
       rowKey="id"
       [loading]="loading()"
-      [loadingMode]="rows().length ? 'overlay' : 'skeleton'"
+      loadingMode="skeleton"
       [ariaLabel]="'Units' | translate"
       [emptyMessage]="
         (hasAppliedFilters() ? 'No matching records.' : 'No records found.') | translate
       "
     >
-      <ng-template appTableCell="status" [appTableCellType]="rows()" let-row>{{
-        (row.status === 'Active' ? 'Currently in use' : 'No longer in use') | translate
-      }}</ng-template>
+      <ng-template appTableCell="products" [appTableCellType]="rows()" let-row>
+        @if (productNames(row); as names) {
+          <app-table-text size="name" [value]="names" />
+        } @else {
+          <span class="text-muted-color">{{ 'No input products yet' | translate }}</span>
+        }
+      </ng-template>
       <ng-template appTableCell="actions" [appTableCellType]="rows()" let-row
         ><div class="flex flex-wrap gap-2">
           <p-button
             variant="outlined"
-            [label]="'View' | translate"
             (onClick)="open(row.id)"
             [disabled]="saving()"
+            icon="pi pi-eye"
+            [ariaLabel]="'View' | translate"
+            [pTooltip]="'View' | translate"
+            tooltipEvent="both"
+            tooltipPosition="top"
           />
           @if (canWrite()) {
             <p-button
               variant="outlined"
-              [label]="'Edit' | translate"
               (onClick)="open(row.id, true)"
               [disabled]="saving()"
+              icon="pi pi-pencil"
+              [ariaLabel]="'Edit' | translate"
+              [pTooltip]="'Edit' | translate"
+              tooltipEvent="both"
+              tooltipPosition="top"
             /><p-button
               variant="outlined"
-              [label]="(row.status === 'Active' ? 'Stop using' : 'Resume use') | translate"
-              (onClick)="statusDialog(row)"
+              (onClick)="statusDialog(row.id)"
               [disabled]="saving()"
+              [icon]="row.status === 'Active' ? 'pi pi-ban' : 'pi pi-check'"
+              [ariaLabel]="(row.status === 'Active' ? 'Stop using' : 'Resume use') | translate"
+              [pTooltip]="(row.status === 'Active' ? 'Stop using' : 'Resume use') | translate"
+              tooltipEvent="both"
+              tooltipPosition="top"
             />
           }</div
       ></ng-template>
@@ -130,11 +117,13 @@
       ) | translate
     "
     [visible]="visible()"
+    [appModalFocus]="visible()"
+    [focusOnShow]="false"
     (visibleChange)="close($event)"
     [modal]="true"
     [closable]="!saving()"
     [closeOnEscape]="!saving()"
-    styleClass="w-full max-w-xl mx-4"
+    styleClass="w-full max-w-3xl mx-4"
   >
     <form
       [formGroup]="form"
@@ -142,20 +131,12 @@
       class="app-dialog-form flex flex-col gap-4"
       [attr.data-form-state]="formTick()"
     >
-      <div class="app-dialog-body grid gap-4 pt-1">
-        @if (notice()) {
-          <p-message severity="success" size="small">{{ notice() | translate }}</p-message>
-        }
+      <div class="app-dialog-body grid grid-cols-1 gap-4 pt-1">
         @if (detailLoading()) {
           <p role="status">{{ 'Loading…' | translate }}</p>
         }
-        @if (error(); as failure) {
-          <p-message severity="error" size="small"
-            >{{ failure.key | translate }}
-            @if (failure.traceId) {
-              {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-            }
-          </p-message>
+        @if (saveErrorBanner() || error()?.conflict ? error() : null; as failure) {
+          <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
         }
         @if (error() && !selected() && mode() !== 'create' && !detailLoading()) {
           <p-button
@@ -165,7 +146,6 @@
           />
         }
         @if (selected(); as current) {
-          <p>{{ 'Code' | translate }}: {{ current.code }}</p>
           <p>
             {{ 'Status' | translate }}:
             {{
@@ -176,9 +156,6 @@
         @if (canCompare() && compareError(); as failure) {
           <p-message severity="error" size="small">
             {{ failure.key | translate }}
-            @if (failure.traceId) {
-              {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-            }
           </p-message>
         }
         @if (canCompare() ? latest() : null; as value) {
@@ -191,6 +168,11 @@
                 (value.status === 'Active' ? 'Currently in use' : 'No longer in use') | translate
               }}
             </p>
+            <app-unit-product-editor
+              inputId="latest-unit-products"
+              [products]="latestProducts()"
+              [readOnly]="true"
+            />
             <p-button
               type="button"
               [label]="'Keep my draft with this version' | translate"
@@ -202,38 +184,59 @@
             />
           </div>
         }
-        @for (field of fields; track field.key) {
-          <div class="flex flex-col gap-2">
-            <label [for]="'edit-' + field.key">{{ field.label | translate }}</label
-            ><input
-              pInputText
-              [id]="'edit-' + field.key"
-              [formControlName]="field.key"
-              [placeholder]="field.label | translate"
-              [readonly]="saving() || detailLoading() || mode() === 'view'"
-              [invalid]="!!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]"
-              [attr.aria-invalid]="
-                !!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]
-              "
-              [attr.aria-describedby]="
-                controlError(form.controls[field.key]) || error()?.fields?.[field.key]
-                  ? field.key + '-error'
-                  : null
-              "
-            />
-            @if (
-              error()?.fields?.[field.key] || controlError(form.controls[field.key]);
-              as message
-            ) {
-              <p-message
-                [id]="field.key + '-error'"
-                severity="error"
-                variant="simple"
-                size="small"
-                >{{ message | translate }}</p-message
-              >
-            }
-          </div>
+        @if (visible() && (selected() || mode() === 'create')) {
+          @for (field of fields; track field.key) {
+            <div class="flex flex-col gap-2">
+              <label [for]="'edit-' + field.key">{{ field.label | translate }}</label
+              ><input
+                pInputText
+                [id]="'edit-' + field.key"
+                [formControlName]="field.key"
+                [placeholder]="field.label | translate"
+                [readonly]="!canWrite() || saving() || detailLoading() || mode() === 'view'"
+                [invalid]="
+                  !!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]
+                "
+                [attr.aria-invalid]="
+                  !!controlError(form.controls[field.key]) || !!error()?.fields?.[field.key]
+                "
+                [attr.aria-describedby]="
+                  controlError(form.controls[field.key]) || error()?.fields?.[field.key]
+                    ? field.key + '-error'
+                    : null
+                "
+              />
+              @if (
+                error()?.fields?.[field.key] || controlError(form.controls[field.key]);
+                as message
+              ) {
+                <p-message
+                  [id]="field.key + '-error'"
+                  severity="error"
+                  variant="simple"
+                  size="small"
+                  >{{ message | translate }}</p-message
+                >
+              }
+            </div>
+          }
+          <app-unit-product-editor
+            #editor
+            inputId="unit-products"
+            [products]="products()"
+            (productsChange)="editProducts($event)"
+            [readOnly]="!canWrite() || mode() === 'view'"
+            [disabled]="saving()"
+            [showErrors]="submitted()"
+            [stockNameFor]="stockNameFor"
+            [attr.aria-invalid]="linkError() ? 'true' : null"
+            [attr.aria-describedby]="linkError() ? 'unit-products-error' : null"
+          />
+          @if (linkError(); as message) {
+            <p-message id="unit-products-error" severity="error" variant="simple" size="small">{{
+              message | translate
+            }}</p-message>
+          }
         }
       </div>
       @if (canWrite() && mode() !== 'view') {
@@ -260,6 +263,8 @@
   <p-dialog
     [header]="'Confirm status change' | translate"
     [visible]="!!statusItem()"
+    [appModalFocus]="!!statusItem()"
+    [focusOnShow]="false"
     (visibleChange)="!$event && !saving() ? statusItem.set(null) : null"
     [modal]="true"
     [closable]="!saving()"
@@ -284,12 +289,7 @@
             }}
           </p>
           @if (statusError(); as failure) {
-            <p-message severity="error" size="small"
-              >{{ failure.key | translate }}
-              @if (failure.traceId) {
-                {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-              }
-            </p-message>
+            <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
           }
         </div>
         <div class="app-dialog-footer flex flex-wrap justify-end gap-3">
@@ -302,7 +302,7 @@
             <p-button
               [label]="'Reload record' | translate"
               [disabled]="saving()"
-              (onClick)="statusDialog(current, true)"
+              (onClick)="statusDialog(current.id, true)"
             />
           }
           <p-button

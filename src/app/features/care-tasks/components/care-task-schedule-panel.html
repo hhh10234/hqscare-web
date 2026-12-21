@@ -7,15 +7,12 @@
   </h2>
 
   <form [formGroup]="form" (ngSubmit)="submit()" class="flex flex-col gap-4">
-    @if (failure(); as error) {
+    @if (banner(); as error) {
       <p-message severity="error" size="small">
         <div class="flex flex-col gap-1">
           <span>{{ error.messageKey | translate }}</span>
           @for (message of extraErrors(); track $index) {
             <span>{{ message | translate }}</span>
-          }
-          @if (error.traceId; as traceId) {
-            <span class="text-xs">{{ 'Trace ID: {{traceId}}' | translate: { traceId } }}</span>
           }
         </div>
       </p-message>
@@ -46,7 +43,7 @@
     }
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-      <div class="flex flex-col gap-1">
+      <div #dateGroup class="flex scroll-mt-20 flex-col gap-1">
         @let executionDateError = errorFor('executionDate');
         <app-form-label for="care-task-schedule-date" [required]="true">
           {{ 'Execution date' | translate }}
@@ -55,8 +52,11 @@
           inputId="care-task-schedule-date"
           formControlName="executionDate"
           dateFormat="dd/mm/yy"
-          [minDate]="minDate()"
-          [maxDate]="maxDate"
+          [keepInvalid]="true"
+          (input)="captureCareDate($event, form.controls.executionDate)"
+          [defaultDate]="dateWindow().min"
+          [minDate]="dateWindow().min"
+          [maxDate]="dateWindow().max"
           [placeholder]="'Select execution date' | translate"
           [showClear]="true"
           [showIcon]="true"
@@ -535,7 +535,7 @@
         icon="pi pi-check"
         [label]="'Save schedule' | translate"
         [loading]="busy() && !reloadNeeded()"
-        [disabled]="busy() || reloadNeeded() || service.saving()"
+        [disabled]="busy() || reloadNeeded() || service.saving() || !!dateWindow().blocked"
       />
     </div>
   </form>

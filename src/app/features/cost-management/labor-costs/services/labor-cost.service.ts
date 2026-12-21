@@ -1,3 +1,4 @@
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { OrchardListState } from '@core/orchard-context/utils/orchard-list-query.util';
 import { computed, effect, inject, Injectable, signal } from '@angular/core';
 import { Api } from '@api/api';
@@ -319,6 +320,9 @@ export class LaborCostService {
     } catch (err: unknown) {
       return {
         ok: false,
+        ownsScope: () =>
+          this.authService.sessionEpoch() === epoch && this.context.orchardId() === orchardId,
+        ...(err instanceof HandledHttpError ? { globallyHandled: true } : {}),
         error: this.parseError(
           epoch !== this.authService.sessionEpoch() ? { name: 'SessionDiscardedError' } : err,
         ),

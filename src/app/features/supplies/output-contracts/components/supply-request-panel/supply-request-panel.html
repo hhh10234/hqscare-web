@@ -11,16 +11,8 @@
     }
   </div>
 
-  @if (notice(); as key) {
-    <p-message severity="success" size="small">{{ key | translate }}</p-message>
-  }
   @if (error(); as failure) {
-    <p-message severity="error" size="small"
-      >{{ failure.key | translate }}
-      @if (failure.traceId) {
-        {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-      }
-    </p-message>
+    <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
     <p-button
       type="button"
       severity="secondary"
@@ -89,7 +81,7 @@
               icon="pi pi-send"
               size="small"
               [label]="'Publish' | translate"
-              (onClick)="dialogError.set(null); publishing.set(request)"
+              (onClick)="openPublish(request)"
             />
           </div>
         }
@@ -188,6 +180,8 @@
 <p-dialog
   [header]="(editing() === 'new' ? 'New supply request' : 'Edit draft supply request') | translate"
   [visible]="!!editing()"
+  [appModalFocus]="!!editing()"
+  [focusOnShow]="false"
   (visibleChange)="closeEditor($event)"
   [modal]="true"
   [closable]="!saving()"
@@ -400,12 +394,7 @@
         />
       </div>
       @if (dialogError(); as failure) {
-        <p-message severity="error" size="small"
-          >{{ failure.key | translate }}
-          @if (failure.traceId) {
-            {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-          }
-        </p-message>
+        <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
       }
     </div>
     <div class="app-dialog-footer flex justify-end gap-2">
@@ -429,6 +418,8 @@
 <p-dialog
   [header]="'Publish supply request' | translate"
   [visible]="!!publishing()"
+  [appModalFocus]="!!publishing()"
+  [focusOnShow]="false"
   (visibleChange)="!$event && !saving() ? publishing.set(null) : null"
   [modal]="true"
   [closable]="!saving()"
@@ -448,12 +439,7 @@
         </p>
       }
       @if (dialogError(); as failure) {
-        <p-message severity="error" size="small"
-          >{{ failure.key | translate }}
-          @if (failure.traceId) {
-            {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-          }
-        </p-message>
+        <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
       }
     </div>
     <div class="app-dialog-footer flex justify-end gap-2">
@@ -477,6 +463,8 @@
 <p-dialog
   [header]="'Adjust supply request' | translate"
   [visible]="!!changing()"
+  [appModalFocus]="!!changing()"
+  [focusOnShow]="false"
   (visibleChange)="!$event && !saving() ? changing.set(null) : null"
   [modal]="true"
   [closable]="!saving()"
@@ -599,12 +587,7 @@
           }
         </div>
         @if (dialogError(); as failure) {
-          <p-message severity="error" size="small"
-            >{{ failure.key | translate }}
-            @if (failure.traceId) {
-              {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-            }
-          </p-message>
+          <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
         }
       </div>
       <div class="app-dialog-footer flex justify-end gap-2">
@@ -629,6 +612,8 @@
 <p-dialog
   [header]="'Close supply request' | translate"
   [visible]="!!closing()"
+  [appModalFocus]="!!closing()"
+  [focusOnShow]="false"
   (visibleChange)="!$event && !saving() ? closing.set(null) : null"
   [modal]="true"
   [closable]="!saving()"
@@ -669,12 +654,7 @@
           }
         </div>
         @if (dialogError(); as failure) {
-          <p-message severity="error" size="small"
-            >{{ failure.key | translate }}
-            @if (failure.traceId) {
-              {{ 'Trace ID: {{traceId}}' | translate: { traceId: failure.traceId } }}
-            }
-          </p-message>
+          <p-message severity="error" size="small">{{ failure.key | translate }} </p-message>
         }
       </div>
       <div class="app-dialog-footer flex justify-end gap-2">

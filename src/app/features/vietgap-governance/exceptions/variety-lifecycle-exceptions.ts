@@ -23,6 +23,9 @@ import { CarePlanAdjustmentApprovalStatus } from '@api/models/care-plan-adjustme
 import { ProtocolExceptionItemResponse as ProtocolExceptionItemDto } from '@api/models/protocol-exception-item-response';
 import { MemberOrchardDetailResponse as MemberOrchardDetailDto } from '@api/models/member-orchard-detail-response';
 import { AuthService } from '@core/auth/auth.service';
+import { WaiterTimeoutError } from '@core/auth/utils/auth-errors.util';
+import { extractProblemDetails } from '@core/http/utils/http-error.util';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { ROUTE_LINKS } from '@core/routing/constants/routes.constants';
 import {
   injectListRouteQuery,
@@ -46,6 +49,7 @@ import {
   FilterField,
   FilterLiteralOption,
 } from '@shared/components/app-filter/models/filter.model';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button, ButtonDirective, ButtonIcon } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { InputText } from 'primeng/inputtext';
@@ -55,6 +59,7 @@ import { Tag } from 'primeng/tag';
 import { Textarea } from 'primeng/textarea';
 import { Tooltip } from 'primeng/tooltip';
 import { VarietyLifecycleService } from '@core/variety-lifecycles/services/variety-lifecycle.service';
+import { ProtocolRule } from '../protocol-rule/protocol-rule';
 import {
   formatCalendarDateDisplay,
   requiredTrimmedValidator,
@@ -82,6 +87,7 @@ const DEFAULT_FILTERS: ExceptionFilters = {
     AppFilterComponent,
     AppTableComponent,
     AppTableTextComponent,
+    ProtocolRule,
     AppTableCellDirective,
     AppPaginationComponent,
     Button,
@@ -89,6 +95,7 @@ const DEFAULT_FILTERS: ExceptionFilters = {
     ButtonIcon,
     DatePipe,
     Dialog,
+    ModalFocus,
     InputText,
     Message,
     ReactiveFormsModule,
@@ -105,6 +112,8 @@ export class VarietyLifecycleExceptions implements OnInit {
   protected readonly service = inject(VarietyLifecycleService);
   private readonly auth = inject(AuthService);
   private readonly destroy = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private reviewAttempt = 0;
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly routeQuery = injectListRouteQuery();
   private readonly epoch = this.auth.sessionEpoch();
@@ -477,6 +486,7 @@ export class VarietyLifecycleExceptions implements OnInit {
     )
       return;
     this.form.reset();
+    ++this.reviewAttempt;
     this.reviewError.set(null);
     this.review.set(item);
     if (!item.seasonRowVersion) {
@@ -493,7 +503,10 @@ export class VarietyLifecycleExceptions implements OnInit {
    * Dismisses the review while no decision is being submitted.
    */
   protected closeReview(): void {
-    if (!this.saving()) this.review.set(null);
+    if (!this.saving()) {
+      ++this.reviewAttempt;
+      this.review.set(null);
+    }
   }
 
   /**
@@ -522,7 +535,9 @@ export class VarietyLifecycleExceptions implements OnInit {
     )
       return;
     /** @returns {boolean} Whether this action still belongs to the active review. */
-    const owns = (): boolean => this.owns() && this.review()?.adjustmentId === adjustmentId;
+    const attempt = ++this.reviewAttempt;
+    const owns = (): boolean =>
+      this.owns() && attempt === this.reviewAttempt && this.review()?.adjustmentId === adjustmentId;
     this.saving.set(true);
     this.reviewError.set(null);
     try {
@@ -545,8 +560,23 @@ export class VarietyLifecycleExceptions implements OnInit {
       await this.load();
     } catch (error: unknown) {
       if (!owns()) return;
-      const failure = featureError(error);
+      const failure = error instanceof WaiterTimeoutError ? null : featureError(error);
       this.reviewError.set(failure);
+      if (failure && !failure.conflict) {
+        const unmapped = Object.entries(failure.fields).find(
+          ([field]) => !Object.hasOwn(this.form.controls, field),
+        )?.[1];
+        const formValidation = extractProblemDetails(error)?.validationErrors?.some(
+          ({ field, code }) => !field || !code || code.startsWith('Common.'),
+        );
+        if (formValidation || unmapped || !Object.keys(failure.fields).length) {
+          this.modalToast.show({
+            key: formValidation ? failure.key : (unmapped ?? failure.key),
+            traceId: failure.traceId,
+            owns,
+          });
+        }
+      }
       this.form.controls.decision.reset();
       this.review.set({ ...item, seasonRowVersion: undefined });
       await this.load();

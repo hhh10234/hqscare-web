@@ -105,11 +105,6 @@
           <p class="text-sm text-muted-color m-0">
             {{ 'Check your connection and try again.' | translate }}
           </p>
-          @if (service.loadError()?.traceId; as traceId) {
-            <p class="text-xs text-muted-color m-0">
-              {{ 'Trace ID: {{traceId}}' | translate: { traceId: traceId } }}
-            </p>
-          }
           <p-button
             [label]="'Try again' | translate"
             icon="pi pi-refresh"
@@ -161,7 +156,9 @@
 
             <!-- Category custom column template -->
             <ng-template appTableCell="category" [appTableCellType]="service.items()" let-row="row">
-              <p-tag severity="secondary" [value]="categoryLabels[row.category] | translate" />
+              <p-tag severity="secondary"
+                ><app-table-text size="tag" value="{{ categoryLabels[row.category] | translate }}"
+              /></p-tag>
             </ng-template>
 
             <!-- Amount custom column template -->
@@ -215,8 +212,11 @@
                   variant="outlined"
                   size="small"
                   icon="pi pi-eye"
-                  [label]="'View' | translate"
                   (onClick)="openDetail(row)"
+                  [ariaLabel]="'View' | translate"
+                  [pTooltip]="'View' | translate"
+                  tooltipEvent="both"
+                  tooltipPosition="top"
                 />
               </div>
             </ng-template>
@@ -237,12 +237,14 @@
     }
   </section>
 
-  <app-operational-expense-dialog class="contents" [(visible)]="createVisible" />
+  <app-operational-expense-dialog class="contents" [(visible)]="createVisible"
+    [revision]="revision()" (reloadDetail)="detailVisible.set(true)" (gone)="onExpenseGone()" />
 
   <app-operational-expense-detail
     class="contents"
     [(visible)]="detailVisible"
     [expenseId]="selectedExpenseId()"
+    (revise)="revise($event)"
     (gone)="onExpenseGone()"
   />
 </div>

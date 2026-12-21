@@ -1,3 +1,7 @@
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
+import { MessageService } from 'primeng/api';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
+import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { CommonModule, DecimalPipe, DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -20,7 +24,6 @@ import { AutoGenerateZoneLayoutResponse } from '@api/models/auto-generate-zone-l
 import { OrchardLayoutVersionDetailResponse as OrchardLayoutVersionDetailDto } from '@api/models/orchard-layout-version-detail-response';
 import { OrchardLayoutVersionSummaryResponse as OrchardLayoutVersionSummaryDto } from '@api/models/orchard-layout-version-summary-response';
 import { ZoneResponse as ZoneDto } from '@api/models/zone-response';
-import { TRACE_ID_SUFFIX_TEMPLATE } from '@core/http/constants/http-error.constants';
 import { ThemeService } from '@core/theme/theme.service';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { MapViewportChrome } from '@shared/components/app-map-viewport-chrome/map-viewport-chrome';
@@ -58,7 +61,6 @@ import { OrchardLayoutVersionService } from '../services/orchard-layout-version.
 import { OrchardRowService } from '../services/orchard-row.service';
 import {
   parseOrchardError,
-  resolveOrchardSaveErrorKey,
   resolveValidationErrorText,
 } from '@core/orchard-context/utils/orchard-error.util';
 import {
@@ -117,6 +119,7 @@ function createDefaultDraft(): ZoneAutoLayoutFormDraft {
     ButtonModule,
     CheckboxModule,
     DialogModule,
+    ModalFocus,
     InputNumberModule,
     InputTextModule,
     MessageModule,
@@ -134,6 +137,8 @@ export class ZoneAutoLayoutDialog {
   private readonly themeService = inject(ThemeService);
   private readonly translate = inject(TranslateService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private readonly localMessages = inject(MessageService, { optional: true });
 
   readonly visible = model<boolean>(false);
   readonly orchardId = input<string | null>(null);
@@ -486,7 +491,16 @@ export class ZoneAutoLayoutDialog {
       if (this.destroyed || token !== this.mutationToken) {
         return;
       }
-      this.handleActionError(err, 'Failed to apply auto-generated zone layout.');
+      this.notifyMutationFailure(
+        err,
+        'Failed to apply auto-generated zone layout.',
+        () =>
+          !this.destroyed &&
+          this.visible() &&
+          token === this.mutationToken &&
+          orchardId === this.orchardId() &&
+          target.id === this.activeTargetZone()?.id,
+      );
     } finally {
       if (!this.destroyed && token === this.mutationToken) {
         this.submitting.set(false);
@@ -562,7 +576,16 @@ export class ZoneAutoLayoutDialog {
       if (this.destroyed || token !== this.mutationToken) {
         return;
       }
-      this.handleActionError(err, 'Failed to copy layout from saved version.');
+      this.notifyMutationFailure(
+        err,
+        'Failed to copy layout from saved version.',
+        () =>
+          !this.destroyed &&
+          this.visible() &&
+          token === this.mutationToken &&
+          orchardId === this.orchardId() &&
+          target.id === this.activeTargetZone()?.id,
+      );
     } finally {
       if (!this.destroyed && token === this.mutationToken) {
         this.submitting.set(false);
@@ -612,10 +635,6 @@ export class ZoneAutoLayoutDialog {
     const next = !this.isTilesEnabled();
     this.isTilesEnabled.set(next);
     this.satelliteHandle?.setVisible(next);
-  }
-
-  formatTraceSuffix(traceId: string): string {
-    return this.translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId });
   }
 
   private initializeOnOpen(): void {
@@ -724,6 +743,33 @@ export class ZoneAutoLayoutDialog {
     }
   }
 
+  /**
+   * Presents a write failure through the workspace toast while preserving dialog state.
+   * @param error - Rejected mutation.
+   * @param fallbackKey - Safe fallback translation key.
+   * @param owns - Current dialog ownership check.
+   */
+  private notifyMutationFailure(error: unknown, fallbackKey: string, owns: () => boolean): void {
+    if (error instanceof HandledHttpError) return;
+    const parsed = parseOrchardError(error);
+    if (parsed.isSessionDiscarded) {
+      this.visible.set(false);
+      return;
+    }
+    const messages = this.localMessages;
+    if (!messages) return;
+    const first = parsed.validationErrors?.[0];
+    this.modalToast.show({
+      key: first
+        ? resolveValidationErrorText(first)
+        : ((parsed.errorCode ? resolveValidationErrorText({ code: parsed.errorCode }) : null) ??
+          fallbackKey),
+      traceId: parsed.traceId,
+      messages,
+      owns,
+    });
+  }
+
   private handleActionError(err: unknown, fallbackKey: string): void {
     const parsed = parseOrchardError(err);
     if (parsed.isSessionDiscarded) {
@@ -734,9 +780,11 @@ export class ZoneAutoLayoutDialog {
       parsed.validationErrors && parsed.validationErrors.length > 0
         ? resolveValidationErrorText(parsed.validationErrors[0])
         : null;
-    const codeKey = resolveOrchardSaveErrorKey(parsed.errorCode);
+    const codeKey = parsed.errorCode
+      ? resolveValidationErrorText({ code: parsed.errorCode })
+      : null;
     const mappedKey = firstVal ?? codeKey;
-    this.errorKey.set(mappedKey ?? parsed.detail ?? fallbackKey);
+    this.errorKey.set(mappedKey ?? fallbackKey);
     this.traceId.set(mappedKey ? null : (parsed.traceId ?? null));
   }
 

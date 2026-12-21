@@ -50,9 +50,6 @@
       <div class="flex flex-wrap items-center gap-3 px-5 pt-4 sm:px-6">
         <p-message severity="error" size="small"
           >{{ error()?.key ?? 'The list could not be loaded.' | translate }}
-          @if (error()?.traceId; as traceId) {
-            {{ 'Trace ID: {{traceId}}' | translate: { traceId } }}
-          }
         </p-message>
         @if (loadFailed()) {
           <p-button
@@ -107,15 +104,21 @@
             </div></div
         ></ng-template>
         <ng-template appTableCell="status" [appTableCellType]="rows()" let-row
-          ><p-tag
-            [value]="statusLabel(row.status) | translate"
-            [rounded]="true"
-            [severity]="statusSeverity(row.status)"
-        /></ng-template>
+          ><p-tag class="whitespace-nowrap" [rounded]="true" [severity]="statusSeverity(row.status)"
+            ><app-table-text [value]="statusLabel(row.status) | translate" /></p-tag
+        ></ng-template>
         <ng-template appTableCell="actions" [appTableCellType]="rows()" let-row
-          ><a pButton severity="secondary" outlined [routerLink]="detailUrl(row.id)"
-            ><span>{{ 'Open' | translate }}</span
-            ><i class="pi pi-arrow-right" aria-hidden="true"></i></a
+          ><a
+            pButton
+            severity="secondary"
+            outlined
+            [routerLink]="detailUrl(row.id)"
+            [attr.aria-label]="'Open' | translate"
+            [pTooltip]="'Open' | translate"
+            tooltipEvent="both"
+            tooltipPosition="top"
+          >
+            <span pButtonIcon class="pi pi-arrow-right" aria-hidden="true"></span> </a
         ></ng-template>
       </app-table>
     }
@@ -132,6 +135,8 @@
 
   <p-dialog
     [visible]="createModalOpen()"
+    [appModalFocus]="createModalOpen()"
+    [focusOnShow]="false"
     [modal]="true"
     [draggable]="false"
     [resizable]="false"

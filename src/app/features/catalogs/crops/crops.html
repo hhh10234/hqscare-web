@@ -24,54 +24,6 @@
           (onClick)="fruitTypeDialog.create()"
         />
       }
-      <div appFilterFields class="crop-type-filter min-w-0 self-start">
-        <button
-          #pickerTrigger
-          pButton
-          text
-          type="button"
-          data-crop-filter-toggle
-          class="min-h-11 w-full justify-between gap-2 text-start motion-safe:transition-transform motion-safe:active:scale-95 lg:min-h-0"
-          aria-controls="crop-catalog-type-panel"
-          [attr.aria-expanded]="pickerOpen()"
-          (click)="togglePicker(pickerTrigger, pickerPanel)"
-        >
-          {{ 'Filter by fruit type' | translate }}
-          <i
-            class="pi pi-chevron-right motion-safe:transition-transform"
-            [class.rotate-90]="pickerOpen()"
-            aria-hidden="true"
-          ></i>
-        </button>
-        <div
-          #pickerPanel
-          id="crop-catalog-type-panel"
-          class="crop-collapse grid-cols-1"
-          [pMotion]="pickerOpen()"
-          pMotionName="crop-collapse"
-          pMotionType="animation"
-          [pMotionSafe]="true"
-          [attr.inert]="pickerOpen() ? null : ''"
-          (pMotionOnAfterLeave)="pickerMounted.set(pickerOpen())"
-        >
-          <div class="min-h-0">
-            @if (pickerMounted()) {
-              <div class="px-1 pt-2 pb-1">
-                <label for="crop-catalog-type" class="mb-2 block text-sm">
-                  {{ 'Fruit type' | translate }}
-                </label>
-                <app-fruit-type-picker
-                  class="block"
-                  inputId="crop-catalog-type"
-                  [loadPage]="loadTypeOptions"
-                  [value]="draftType()"
-                  (valueChange)="draftType.set($event)"
-                />
-              </div>
-            }
-          </div>
-        </div>
-      </div>
     </app-filter>
 
     @if (loading()) {
@@ -81,9 +33,6 @@
       <div class="flex flex-wrap items-center gap-2" data-crop-parent-error>
         <p-message severity="error" size="small">
           {{ failure.key | translate }}
-          @if (failure.traceId) {
-            {{ ('Trace ID: {{traceId}}' | translate: { traceId: failure.traceId }) }}
-          }
         </p-message>
         <p-button type="button" [label]="'Retry' | translate" (onClick)="loadTypes()" />
       </div>
@@ -103,15 +52,6 @@
       >
         <ng-template appTableCell="name" [appTableCellType]="rows()" let-row>
           <app-table-text [value]="row.name" size="name" />
-        </ng-template>
-        <ng-template appTableCell="status" [appTableCellType]="rows()" let-row>
-          <p-tag
-            [value]="
-              (row.status === 'Active' ? 'Currently in use' : 'No longer in use') | translate
-            "
-            [severity]="row.status === 'Active' ? 'success' : 'secondary'"
-            [rounded]="true"
-          />
         </ng-template>
         <ng-template appTableCell="actions" [appTableCellType]="rows()" let-row>
           <div class="flex flex-wrap items-center gap-1">
@@ -152,17 +92,6 @@
                 [attr.data-crop-edit-type]="row.id"
                 [disabled]="fruitTypeDialog.busy()"
                 (onClick)="fruitTypeDialog.open(row.id, true)"
-              />
-              <p-button
-                text
-                icon="pi pi-sync"
-                [ariaLabel]="'Change status: {{name}}' | translate: { name: row.name }"
-                [pTooltip]="'Change status' | translate"
-                tooltipEvent="both"
-                tooltipPosition="top"
-                [attr.data-crop-status-type]="row.id"
-                [disabled]="fruitTypeDialog.busy()"
-                (onClick)="fruitTypeDialog.statusDialog(row.id)"
               />
               <p-button
                 text

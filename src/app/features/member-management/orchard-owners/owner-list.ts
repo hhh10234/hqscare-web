@@ -24,6 +24,7 @@ import {
   PageSize,
 } from '@shared/components/app-pagination/models/pagination.model';
 import { isValidPageSize } from '@shared/components/app-pagination/utils/pagination.util';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button } from 'primeng/button';
 import { Dialog } from 'primeng/dialog';
 import { Message } from 'primeng/message';
@@ -45,6 +46,7 @@ import { initials, ownerStatusLabel, ownerStatusSeverity } from './utils/owner-f
     AppPaginationComponent,
     Button,
     Dialog,
+    ModalFocus,
     Message,
     Tag,
     Tooltip,

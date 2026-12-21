@@ -42,6 +42,10 @@ export interface SeasonOptionItem {
   readonly name: string;
 }
 
+type ProductionSummaryState = ProductionSummarySnapshot & {
+  readonly error: (ProductionSummaryError & { readonly traceId?: string }) | null;
+};
+
 type AuthTuple = readonly [SessionState, string | null, number];
 
 /**
@@ -76,9 +80,9 @@ function extractHttpStatus(err: unknown): number {
 /**
  * Creates an idle initial snapshot for Production Summary.
  *
- * @returns {ProductionSummarySnapshot} An idle snapshot.
+ * @returns {ProductionSummaryState} An idle snapshot.
  */
-function createIdleSnapshot(): ProductionSummarySnapshot {
+function createIdleSnapshot(): ProductionSummaryState {
   return {
     contextToken: {},
     cropSeasonId: null,
@@ -171,7 +175,7 @@ export class ProductionSummaryService implements OnDestroy {
   /**
    * Internal linkedSignal snapshot bound to active session state, role, and epoch.
    */
-  private readonly _snapshot = linkedSignal<AuthTuple, ProductionSummarySnapshot>({
+  private readonly _snapshot = linkedSignal<AuthTuple, ProductionSummaryState>({
     source: () =>
       [
         this.authService.sessionState(),
@@ -589,10 +593,7 @@ export class ProductionSummaryService implements OnDestroy {
       const safeMessage =
         status === 400 &&
         problem?.errorCode === API_ERROR_CODES.SeasonProductionSummary_NoHarvestRecords
-          ? this.translate.instant('No harvest records exist for this crop season yet.') +
-            (problem.traceId
-              ? this.translate.instant(' (Trace ID: {{traceId}})', { traceId: problem.traceId })
-              : '')
+          ? this.translate.instant('No harvest records exist for this crop season yet.')
           : resolveErrorMessage(problem, status > 0 ? status : undefined, this.translate);
 
       this._snapshot.set({
@@ -603,6 +604,7 @@ export class ProductionSummaryService implements OnDestroy {
           kind: 'http',
           status: status > 0 ? status : undefined,
           errorCode: problem?.errorCode,
+          traceId: httpErr?.traceId ?? problem?.traceId,
           message: safeMessage,
         },
       });

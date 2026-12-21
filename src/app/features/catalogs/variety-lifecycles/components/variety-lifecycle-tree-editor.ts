@@ -1,3 +1,4 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
 import { DOCUMENT } from '@angular/common';
 import { InputProductResponse as InputProductDto } from '@api/models/input-product-response';
 import {
@@ -10,6 +11,7 @@ import {
   Signal,
   signal,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import {
   FormArray,
   FormControl,
@@ -48,6 +50,10 @@ import {
 
 interface DefaultMaterialOption {
   value: string | null;
+  name: string;
+  registrationCode?: string | null;
+  statusLabel?: string;
+  severity?: 'success' | 'warn' | 'danger' | 'secondary';
   label: string;
   disabled: boolean;
 }
@@ -79,7 +85,7 @@ interface DefaultMaterialOption {
 export class VarietyLifecycleTreeEditor {
   private readonly document = inject(DOCUMENT);
   readonly products = input<readonly InputProductDto[]>([]);
-  private readonly productsById = computed(
+  protected readonly productsById = computed(
     () => new Map(this.products().map((product) => [product.id, product])),
   );
   private readonly materialLabels: Signal<TranslationObject> = inject(TranslateService).translate([
@@ -89,8 +95,13 @@ export class VarietyLifecycleTreeEditor {
     'Prohibited',
     'Unspecified',
   ]);
-  private readonly catalogMaterialOptions = computed(() => [
-    { value: null, label: this.materialLabel('No default material'), disabled: false },
+  private readonly catalogMaterialOptions = computed<DefaultMaterialOption[]>(() => [
+    {
+      value: null,
+      name: this.materialLabel('No default material'),
+      label: this.materialLabel('No default material'),
+      disabled: false,
+    },
     ...this.products().map((product) =>
       this.materialOption(
         product.id,
@@ -121,7 +132,14 @@ export class VarietyLifecycleTreeEditor {
   readonly nodeFieldEdited = output<{ uid: string; field: string }>();
 
   protected readonly limits = VARIETY_LIFECYCLE_LIMITS;
+  /** Let the full-width overlay escape the dialog scroll area below Tailwind's sm breakpoint. */
+  protected readonly narrowMaterialViewport = toSignal(
+    inject(BreakpointObserver).observe('(width < 40rem)'),
+    { requireSync: true },
+  );
   protected readonly materialSelectPt: SelectPassThrough = {
+    pcOverlay: { root: { class: 'w-full max-sm:px-4' } },
+    clearIcon: { class: 'max-sm:shrink-0' },
     option: ({ context }: PassThroughContext & { context?: { disabled: boolean } }) => ({
       'aria-disabled': context?.disabled ?? false,
     }),
@@ -195,7 +213,20 @@ export class VarietyLifecycleTreeEditor {
   }
 
   /**
-   * Builds the option text used for display, accessible names, and keyboard searches.
+   * Finds the selected material independently of the open panel's search results.
+   * @param options - Catalog and historical options for this action.
+   * @param id - Selected material ID or null after clearing.
+   * @returns {DefaultMaterialOption | undefined} Selected material, excluding the clear option.
+   */
+  protected selectedMaterial(
+    options: DefaultMaterialOption[],
+    id: string | null,
+  ): DefaultMaterialOption | undefined {
+    return id ? options.find((option) => option.value === id) : undefined;
+  }
+
+  /**
+   * Keeps the accessible label separate from the searchable material name.
    * @param id - Material ID written to the form.
    * @param name - Catalog or historical name.
    * @param registrationCode - Current registration code when available.
@@ -213,6 +244,12 @@ export class VarietyLifecycleTreeEditor {
     );
     return {
       value: id,
+      name,
+      registrationCode,
+      statusLabel,
+      severity: status
+        ? ({ Permitted: 'success', Restricted: 'warn', Prohibited: 'danger' } as const)[status]
+        : 'secondary',
       label: [name, registrationCode, statusLabel].filter(Boolean).join(' '),
       disabled: status === 'Prohibited',
     };

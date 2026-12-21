@@ -83,4 +83,9 @@ export interface ParsedOperationalExpenseError {
 /** Result wrapper for operational expense async actions. */
 export type OperationalExpenseResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: ParsedOperationalExpenseError };
+  | {
+      readonly ok: false;
+      readonly error: ParsedOperationalExpenseError;
+      readonly globallyHandled?: boolean;
+      readonly ownsScope?: () => boolean;
+    };

@@ -48,8 +48,11 @@
           class="p-button-sm p-button-secondary data-view-summary-btn"
           [attr.aria-label]="'View Details' | translate"
           (click)="onSelect(summary)"
+          [pTooltip]="'View Details' | translate"
+          tooltipEvent="both"
+          tooltipPosition="top"
         >
-          {{ 'View Details' | translate }}
+          <span pButtonIcon class="pi pi-eye" aria-hidden="true"></span>
         </button>
       </ng-template>
     </app-table>

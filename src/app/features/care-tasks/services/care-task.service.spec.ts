@@ -219,6 +219,38 @@ describe('CareTaskService', () => {
     expect(service.items()).toHaveLength(1);
   });
 
+  it('requests worker updates in pages of twelve without replacing the detail request', async () => {
+    await service.ensureOrchardReady();
+    const detail = service.getById(taskId);
+    for (const pageNumber of [1, 2]) {
+      const pending =
+        pageNumber === 1
+          ? service.getProgressUpdates(taskId)
+          : service.getProgressUpdates(taskId, pageNumber);
+      const req = httpTesting.expectOne(
+        (request) => request.url === '/api/care-tasks/' + taskId + '/progress-updates',
+      );
+      expect(req.request.method).toBe('GET');
+      expect(req.request.params.get('pageNumber')).toBe(String(pageNumber));
+      expect(req.request.params.get('pageSize')).toBe('12');
+      const value = {
+        items: [],
+        metadata: {
+          pageNumber,
+          pageSize: 12,
+          totalPages: 2,
+          totalCount: 13,
+          hasPreviousPage: pageNumber > 1,
+          hasNextPage: pageNumber < 2,
+        },
+      };
+      req.flush(value);
+      expect(await pending).toEqual({ ok: true, value });
+    }
+    httpTesting.expectOne('/api/care-tasks/' + taskId).flush({ id: taskId });
+    expect((await detail).ok).toBe(true);
+  });
+
   it('discards stale getById response when orchardId changes synchronously mid-flight (before flushEffects)', async () => {
     await service.ensureOrchardReady();
 

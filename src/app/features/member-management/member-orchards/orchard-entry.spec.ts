@@ -310,10 +310,8 @@ describe('Orchard list rendered navigation', () => {
     expect(root.textContent).not.toContain('ORCH-1');
     expect(root.textContent).not.toContain('Waiting for the orchard list API.');
 
-    const viewBtn = Array.from(root.querySelectorAll('tbody button')).find((b) =>
-      b.textContent?.includes('View'),
-    );
-    expect(viewBtn).toBeDefined();
+    const viewBtn = root.querySelector<HTMLButtonElement>('tbody button[aria-label="View"]');
+    expect(viewBtn?.querySelector('.pi-eye')).not.toBeNull();
     expect(viewBtn?.getAttribute('tabindex')).not.toBe('-1');
 
     const registerBtn = Array.from(root.querySelectorAll('button')).find((b) =>

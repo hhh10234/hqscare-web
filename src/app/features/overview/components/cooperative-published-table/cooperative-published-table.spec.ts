@@ -73,8 +73,11 @@ describe('CooperativePublishedTable', () => {
       selected = sum;
     });
 
-    const button = fixture.nativeElement.querySelector('.data-view-summary-btn');
-    button.click();
+    const root: HTMLElement = fixture.nativeElement;
+    const button = root.querySelector<HTMLButtonElement>('tbody button[aria-label="View Details"]');
+    expect(button?.querySelector('.p-button-icon.pi-eye')).not.toBeNull();
+    expect(button?.textContent?.trim()).toBe('');
+    button?.click();
     expect(selected).toEqual(mockPublished);
   });
 

@@ -109,6 +109,34 @@ describe('CloseContractDialog', () => {
     return fixture.componentInstance.testing;
   }
 
+  it('constrains the document group while retaining the full uploaded filename', async () => {
+    const name = 'proof-of-final-delivery-'.repeat(10) + '.pdf';
+    service.uploadFinalReceipt
+      .mockReset()
+      .mockResolvedValue({ ...receipt(uploadId), originalFileName: name });
+    const fixture = TestBed.createComponent(CloseContractDialog);
+    fixture.componentRef.setInput('mode', 'closeShort');
+    fixture.componentRef.setInput('contractId', contractId);
+    fixture.componentRef.setInput('rowVersion', 'AAAAAAAAB9E=');
+    fixture.componentRef.setInput('lines', lines);
+    fixture.componentInstance.visible.set(true);
+    await fixture.whenStable();
+    const host: HTMLElement = fixture.nativeElement;
+    const input = host.querySelector<HTMLInputElement>('#close-receipt-input');
+    if (!input) throw new Error('Receipt file input is missing');
+    Object.defineProperty(input, 'files', {
+      value: [new File(['receipt'], name, { type: 'application/pdf' })],
+    });
+    input.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    const fieldset = host.querySelector('fieldset');
+    expect(fieldset?.classList.contains('min-w-0')).toBe(true);
+    expect(fieldset?.querySelector('legend')?.textContent).toContain('Primary document');
+    const label = fieldset?.querySelector('label');
+    expect(label?.textContent).toContain(name);
+    expect(label?.querySelector('.truncate')?.getAttribute('title')).toBe(name);
+  });
+
   it('prefills each buyer quantity with the accepted quantity', () => {
     const dialog = open('closeShort');
     expect(dialog.quantity(firstId).value).toBe('60');

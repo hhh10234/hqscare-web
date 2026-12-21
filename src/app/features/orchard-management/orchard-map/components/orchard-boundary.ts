@@ -13,13 +13,13 @@ import {
 } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { ConfirmationService, MessageService } from 'primeng/api';
 import { ButtonDirective } from 'primeng/button';
 import { ConfirmDialog } from 'primeng/confirmdialog';
 import { Message } from 'primeng/message';
 import { Tag } from 'primeng/tag';
 import { AuthService } from '@core/auth/auth.service';
-import { TRACE_ID_SUFFIX_TEMPLATE } from '@core/http/constants/http-error.constants';
 import { HandledHttpError } from '@core/http/utils/http-error.util';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { MapEditorComponent } from './map-editor';
@@ -41,7 +41,15 @@ import { areCoordinatesEqual, deepCloneCoordinates } from '../utils/orchard-geo.
 @Component({
   selector: 'app-orchard-boundary',
   standalone: true,
-  imports: [TranslatePipe, ButtonDirective, Message, Tag, MapEditorComponent, ConfirmDialog],
+  imports: [
+    TranslatePipe,
+    ButtonDirective,
+    Message,
+    Tag,
+    MapEditorComponent,
+    ConfirmDialog,
+    ModalFocus,
+  ],
   providers: [ConfirmationService],
   templateUrl: './orchard-boundary.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -519,17 +527,10 @@ export class OrchardBoundaryComponent implements OnInit, OnDestroy, HasUnsavedCh
         this.authService.currentRole() === 'OrchardOwner'
       ) {
         if (!(err instanceof HandledHttpError)) {
-          const traceId =
-            err && typeof err === 'object' && 'traceId' in err && typeof err.traceId === 'string'
-              ? err.traceId
-              : undefined;
           const baseMsg =
             this.translate.instant('Cannot reconcile boundary with server state.') ||
             'Cannot reconcile boundary with server state.';
-          const traceSuffix = traceId
-            ? this.translate.instant(TRACE_ID_SUFFIX_TEMPLATE, { traceId })
-            : '';
-          const detail = `${baseMsg}${traceSuffix}`;
+          const detail = baseMsg;
           this.messageService?.add({
             severity: 'error',
             summary: this.translate.instant('Failed to reconcile') || 'Failed to reconcile',

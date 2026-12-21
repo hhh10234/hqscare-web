@@ -35,11 +35,7 @@
       <p aria-live="polite">{{ 'Loading…' | translate }}</p>
     }
     @if (failure(); as error) {
-      <p-message severity="error"
-        >{{ error.key | translate }}
-        @if (error.traceId) {
-          {{ 'Reference: {{traceId}}' | translate: { traceId: error.traceId } }}
-        }</p-message
+      <p-message severity="error">{{ error.key | translate }} </p-message
       ><p-button [label]="'Retry' | translate" (onClick)="load()" />
     }
     @if (campaign(); as current) {
@@ -52,12 +48,7 @@
           (onClick)="exportCsv()"
         />
         @if (exportFailure(); as error) {
-          <p-message severity="error"
-            >{{ error.key | translate }}
-            @if (error.traceId) {
-              {{ 'Reference: {{traceId}}' | translate: { traceId: error.traceId } }}
-            }
-          </p-message>
+          <p-message severity="error">{{ error.key | translate }} </p-message>
         }
       </div>
       <div
@@ -67,7 +58,8 @@
           <h2 class="text-lg font-semibold">{{ current.campaignName }}</h2>
           <div class="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted-color">
             <p-tag [value]="statuses[current.effectiveStatus] | translate" /><span
-              >{{ 'Registration deadline' | translate }}:
+              >{{ (current.storedStatus === 'RegistrationClosed'
+                ? 'Original registration deadline' : 'Registration deadline') | translate }}:
               {{ current.registrationDeadline | date: 'dd/MM/yyyy' }}</span
             >
           </div>
@@ -344,6 +336,8 @@
     }
     <p-dialog
       [visible]="purchaseModalOpen()"
+      [appModalFocus]="purchaseModalOpen()"
+      [focusOnShow]="false"
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
@@ -377,6 +371,8 @@
     </p-dialog>
     <p-dialog
       [visible]="allocationsModalOpen()"
+      [appModalFocus]="allocationsModalOpen()"
+      [focusOnShow]="false"
       [modal]="true"
       [draggable]="false"
       [resizable]="false"

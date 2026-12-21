@@ -349,7 +349,7 @@ describe('CostSummary', () => {
     loadError.set({ kind: 'network', status: 500, traceId: 'trace-1', message: null });
     const host = await render();
     expect(host.textContent).toContain(viCatalog["Couldn't load the cost summary"]);
-    expect(host.textContent).toContain('trace-1');
+    expect(host.textContent).not.toContain('trace-1');
     const retry = Array.from(host.querySelectorAll('button')).find((b) =>
       b.textContent?.includes(viCatalog['Try again']),
     );

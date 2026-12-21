@@ -131,6 +131,7 @@ describe('CropSeasonDetail', () => {
   let getByIdSpy: ReturnType<typeof vi.fn>;
   let getLifecycleByIdSpy: ReturnType<typeof vi.fn>;
   let applyCarePlanSpy: ReturnType<typeof vi.fn>;
+  let renameSpy: ReturnType<typeof vi.fn>;
   let getPublishedSummarySpy: ReturnType<typeof vi.fn>;
   let getPreviewSpy: ReturnType<typeof vi.fn>;
   let publishSummarySpy: ReturnType<typeof vi.fn>;
@@ -146,6 +147,7 @@ describe('CropSeasonDetail', () => {
     getByIdSpy = vi.fn();
     getLifecycleByIdSpy = vi.fn();
     applyCarePlanSpy = vi.fn();
+    renameSpy = vi.fn();
     getPublishedSummarySpy = vi.fn();
     getPreviewSpy = vi.fn();
     publishSummarySpy = vi.fn();
@@ -200,6 +202,7 @@ describe('CropSeasonDetail', () => {
             getById: getByIdSpy,
             getLifecycleById: getLifecycleByIdSpy,
             applyCarePlan: applyCarePlanSpy,
+            rename: renameSpy,
             getPublishedProductionSummary: getPublishedSummarySpy,
             getProductionSummaryPreview: getPreviewSpy,
             publishProductionSummary: publishSummarySpy,
@@ -216,6 +219,53 @@ describe('CropSeasonDetail', () => {
   afterEach(() => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
+  });
+
+  it('renames an active season with a care plan using only the display name and original version', async () => {
+    getByIdSpy
+      .mockResolvedValueOnce({ ok: true, value: buildSeasonFixture({ hasCarePlan: true }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        value: buildSeasonFixture({
+          hasCarePlan: true,
+          seasonName: 'Updated season',
+          rowVersion: 'rv-updated',
+        }),
+      });
+    getPublishedSummarySpy.mockResolvedValue({ ok: true, value: null });
+    renameSpy.mockResolvedValue({ ok: true, value: undefined });
+    fixture = TestBed.createComponent(CropSeasonDetail);
+    await fixture.whenStable();
+
+    const component = fixture.componentInstance;
+    expect(fixture.nativeElement.textContent).toContain('Edit crop season');
+    component['openRename']();
+    expect(component['renameName'].value).toBe('Winter-Spring 2026');
+    component['renameName'].setValue('  Updated season  ');
+    await component['saveRename']();
+    await fixture.whenStable();
+
+    expect(renameSpy).toHaveBeenCalledExactlyOnceWith(
+      SEASON_ID,
+      { seasonName: 'Updated season', rowVersion: 'rv-initial' },
+      expect.any(Function),
+    );
+    expect(fixture.nativeElement.textContent).toContain('Updated season');
+    expect(component['detail']()?.rowVersion).toBe('rv-updated');
+    expect(component['renameVersion']()).toBeNull();
+  });
+
+  it('keeps the rename action unavailable on a closed season', async () => {
+    getByIdSpy.mockResolvedValue({ ok: true, value: buildSeasonFixture({ status: 'Closed' }) });
+    getPublishedSummarySpy.mockResolvedValue({ ok: true, value: null });
+    fixture = TestBed.createComponent(CropSeasonDetail);
+    await fixture.whenStable();
+
+    const component = fixture.componentInstance;
+    expect(component['canRename']()).toBe(false);
+    component['openRename']();
+    expect(component['renameVersion']()).toBeNull();
+    expect(renameSpy).not.toHaveBeenCalled();
   });
 
   it('rejects malformed :id without calling service APIs', async () => {

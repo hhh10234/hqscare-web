@@ -1,3 +1,5 @@
+import { modalCoordinationToastKey } from '@app/features/supplies/input-campaigns/utils/coordination-error.util';
+import { ModalActionToastService } from '@core/notifications/modal-action-toast.service';
 import { AppFilterComponent } from '@shared/components/app-filter/app-filter';
 import { CAMPAIGN_STATUS_LABELS } from '@app/features/supplies/input-campaigns/constants/coordination-ui.constants';
 import { DecimalPipe } from '@angular/common';
@@ -27,6 +29,7 @@ import { LanguageService } from '@core/i18n/language.service';
 import { HasUnsavedChanges } from '@core/routing/dirty-navigation.guard';
 import { isRecordId } from '@core/routing/utils/route-url.util';
 import { TranslatePipe } from '@ngx-translate/core';
+import { ModalFocus } from '@shared/directives/modal-focus/modal-focus';
 import { Button, ButtonDirective } from 'primeng/button';
 import { InputText } from 'primeng/inputtext';
 import { Textarea } from 'primeng/textarea';
@@ -77,6 +80,7 @@ import { CoordinationScopePicker } from '@app/features/supplies/input-campaigns/
     InputText,
     Textarea,
     Dialog,
+    ModalFocus,
     Message,
     AppPaginationComponent,
     CoordinationScopePicker,
@@ -94,6 +98,8 @@ export class CampaignAllocations implements HasUnsavedChanges {
   });
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly modalToast = inject(ModalActionToastService);
+  private notificationAttempt = 0;
 
   /** When true, hides standalone header/back navigation and keeps filters inside the modal. */
   readonly embeddedModal = input(false);
@@ -401,6 +407,7 @@ export class CampaignAllocations implements HasUnsavedChanges {
   protected async prepareReview(): Promise<void> {
     const campaign = this.campaign();
     if (!this.owns() || this.locked() || !campaign || !this.editable()) return;
+    this.notificationAttempt++;
     this.attempted.set(true);
     const originals = this.draftRows().map((row) => row.original);
     const body = allocationCommand(
@@ -486,6 +493,7 @@ export class CampaignAllocations implements HasUnsavedChanges {
       originals = this.draftRows().map((row) => row.original);
     /** @returns {boolean} Whether this write still owns its original mounted session and record. */
     const owns = () => this.owns() && generation === this.generation && id === this.id();
+    const notificationAttempt = ++this.notificationAttempt;
     this.state.set('saving');
     this.values.disable({ emitEvent: false });
     this.reason.disable({ emitEvent: false });
@@ -504,7 +512,18 @@ export class CampaignAllocations implements HasUnsavedChanges {
         body.allocations?.map((row) => row.demandId) ?? [],
         'allocation',
       );
-      this.failure.set(failure);
+      if (failure && !failure.uncertain && !failure.conflict) {
+        const key = modalCoordinationToastKey(error, failure, ['reason']);
+        this.failure.set({ ...failure, modalPresented: true });
+        if (key)
+          this.modalToast.show({
+            key,
+            traceId: failure.traceId,
+            owns: () => owns() && notificationAttempt === this.notificationAttempt,
+          });
+      } else {
+        this.failure.set(failure);
+      }
       this.state.set(
         failure?.conflict ? 'conflict' : failure?.uncertain ? 'outcome-unknown' : 'idle',
       );
