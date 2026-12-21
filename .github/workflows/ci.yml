@@ -21,7 +21,7 @@ concurrency:
 jobs:
   fetch-backend-schema:
     name: Fetch Backend OpenAPI Schema
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Validate BACKEND_REPO_READ_TOKEN secret presence
@@ -93,7 +93,7 @@ jobs:
 
   frontend-quality-checks:
     name: Frontend Quality & Verification Checks
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - name: Checkout frontend repository
@@ -174,7 +174,7 @@ jobs:
 
   backend-contract-verification:
     name: Backend Contract Drift Check
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [fetch-backend-schema]
     # Run even if frontend-quality-checks failed so both checks report independent evidence
