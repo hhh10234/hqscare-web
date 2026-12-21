@@ -156,7 +156,6 @@ describe('InventoryToolStatusDialog', () => {
 
     expect(component['serverErrors']()).toEqual({});
     expect(component['formErrors']()).toEqual([]);
-    expect(component['traceId']()).toBeNull();
     expect(component['retiredLocked']()).toBe(false);
     expect(component['bannerSeverity']()).toBe('error');
 
@@ -641,7 +640,6 @@ describe('InventoryToolStatusDialog', () => {
     await fixture.whenStable();
 
     const summary = viCatalog["Couldn't record. Your draft is kept. Try again."];
-    expect(component['traceId']()).toBeNull();
     expect(component['formErrors']()).toEqual([]);
     expect(mockMessageService.add).toHaveBeenCalledExactlyOnceWith({
       severity: 'error',

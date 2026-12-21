@@ -317,6 +317,11 @@
               } @else {
                 <span class="text-muted-color">—</span>
               }
+              <a
+                class="block text-primary underline hover:no-underline"
+                [routerLink]="[careTaskRoute, row.targetId]"
+                >{{ 'View task' | translate }}</a
+              >
             </ng-template>
             <ng-template appTableCell="taskType" [appTableCellType]="reportRows" let-row="row">
               @if (row.taskType) {

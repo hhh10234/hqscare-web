@@ -590,7 +590,7 @@ describe('LaborCostDialog', () => {
     expect(taskGoneSpy).toHaveBeenCalledTimes(2);
   });
 
-  it('shows the load error with trace id and retries', async () => {
+  it('shows the load error without exposing the trace ID and retries', async () => {
     const loadErr: ParsedLaborCostError = {
       kind: 'network',
       status: 0,

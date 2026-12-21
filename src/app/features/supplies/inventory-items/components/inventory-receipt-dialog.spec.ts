@@ -46,7 +46,7 @@ const sampleConsumable = {
   itemName: 'Phân bón NPK 20-20-15',
   stockUnitId: 'unit-kg',
   stockUnitName: 'kg',
-  inputProductId: 'prod-001',
+  inputProductId: null,
   inputProductName: 'Phân bón NPK 20-20-15',
   purchasePackage: 'Bao 50 kg',
   purchasePackageUnitId: null,
@@ -158,7 +158,6 @@ describe('InventoryReceiptDialog', () => {
 
     expect(component['serverErrors']()).toEqual({});
     expect(component['formErrors']()).toEqual([]);
-    expect(component['traceId']()).toBeNull();
     expect(component['retiredLocked']()).toBe(false);
     expect(component['bannerSeverity']()).toBe('error');
   });
@@ -306,6 +305,7 @@ describe('InventoryReceiptDialog', () => {
         note: ' x ',
       },
       'v1',
+      undefined,
     );
   });
 
@@ -335,6 +335,7 @@ describe('InventoryReceiptDialog', () => {
       'item-1',
       expect.anything(),
       'v2',
+      undefined,
     );
   });
 
@@ -440,6 +441,7 @@ describe('InventoryReceiptDialog', () => {
     expect(conflictSpy).toHaveBeenCalledWith(conflictError);
     expect(component['bannerSeverity']()).toBe('warn');
     expect(component['form'].getRawValue()).toEqual({
+      packageUnitId: null,
       receivedAt: expectedDate,
       packageQuantity: 4,
       packagePrice: 650000,
@@ -537,12 +539,11 @@ describe('InventoryReceiptDialog', () => {
         "Couldn't record. Your draft is kept. Try again.",
       ),
     });
-    expect(component['traceId']()).toBeNull();
     expect(document.body.innerHTML).not.toContain('trace-12345');
     expect(component['bannerSeverity']()).toBe('error');
   });
 
-  it('clears a previous trace id when saving again', async () => {
+  it('keeps the trace ID hidden across save attempts', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleConsumable);
     await fixture.whenStable();
@@ -564,7 +565,6 @@ describe('InventoryReceiptDialog', () => {
     });
     triggerSubmit();
     await fixture.whenStable();
-    expect(component['traceId']()).toBeNull();
     expect(mockMessageService.add).toHaveBeenCalledWith(
       expect.objectContaining({ severity: 'error', summary: expect.any(String) }),
     );
@@ -585,7 +585,6 @@ describe('InventoryReceiptDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
-    expect(component['traceId']()).toBeNull();
     expect(document.body.textContent).not.toContain('trace-old');
   });
 

@@ -430,7 +430,7 @@ describe('InventoryMovementHistoryDialog', () => {
     expect(fake.load).toHaveBeenCalledWith('item-1', { fromDate: null, toDate: null }, 0);
   });
 
-  it('shows the error state with trace id and retries the applied page', async () => {
+  it('shows the error state without exposing the trace ID and retries the applied page', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleConsumable);
     await fixture.whenStable();

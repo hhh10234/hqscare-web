@@ -57,7 +57,10 @@ import {
   OperationalExpenseLookupService,
 } from '@core/operational-expenses/services/operational-expense-lookup.service';
 import { OperationalExpenseService } from '../services/operational-expense.service';
-import { formatDateOnly, validateExpenseForm } from '@core/operational-expenses/utils/operational-expense.util';
+import {
+  formatDateOnly,
+  validateExpenseForm,
+} from '@core/operational-expenses/utils/operational-expense.util';
 
 /**
  * Record an expense or confirm an owner correction or void.
@@ -115,7 +118,11 @@ export class OperationalExpenseDialog {
   });
   protected readonly heading = computed(() => {
     const action = this.revision()?.action;
-    return action === 'void' ? 'Void expense' : action === 'correct' ? 'Correct expense' : 'Record operational expense';
+    return action === 'void'
+      ? 'Void expense'
+      : action === 'correct'
+        ? 'Correct expense'
+        : 'Record operational expense';
   });
   protected readonly reason = this.fb.control('');
   protected readonly reasonServerError = signal(false);
@@ -126,8 +133,11 @@ export class OperationalExpenseDialog {
    */
   protected invalidReason(): boolean {
     const length = this.reason.value.trim().length;
-    return this.reasonServerError() ||
-      ((this.reason.touched || this.reason.dirty || this.submitted()) && (length < 1 || length > 500));
+    return (
+      this.reasonServerError() ||
+      ((this.reason.touched || this.reason.dirty || this.submitted()) &&
+        (length < 1 || length > 500))
+    );
   }
   readonly orchardGone = output<void>();
 
@@ -162,7 +172,6 @@ export class OperationalExpenseDialog {
     Partial<Record<OperationalExpenseField, readonly string[]>>
   >({});
   protected readonly formErrors = signal<readonly string[]>([]);
-  protected readonly traceId = signal<string | null>(null);
   protected readonly submitted = signal<boolean>(false);
 
   protected readonly form = this.fb.group({
@@ -303,7 +312,6 @@ export class OperationalExpenseDialog {
     });
     this.serverErrors.set({});
     this.formErrors.set([]);
-    this.traceId.set(null);
     this.submitted.set(false);
     this.targetSubmitted.set(false);
   }
@@ -490,7 +498,6 @@ export class OperationalExpenseDialog {
     }
     this.submitted.set(true);
     this.targetSubmitted.set(this.form.controls.linkType.value !== 'None');
-    this.traceId.set(null);
     this.form.markAllAsTouched();
 
     const revision = this.revision();
@@ -528,11 +535,12 @@ export class OperationalExpenseDialog {
         const { amount, category, expenseDate, note } = value;
         const base = { reason: this.reason.value.trim(), rowVersion: expense.rowVersion };
         if (!base.rowVersion) return;
-        const body = action === 'void'
-          ? base
-          : amount !== null && category !== null && expenseDate !== null
-            ? { ...base, amount, category, expenseDate, note: note.trim() || null }
-            : null;
+        const body =
+          action === 'void'
+            ? base
+            : amount !== null && category !== null && expenseDate !== null
+              ? { ...base, amount, category, expenseDate, note: note.trim() || null }
+              : null;
         if (!body) return;
         this.formErrors.set([]);
         const result = await this.service.revise(expense.id, body);
@@ -541,7 +549,9 @@ export class OperationalExpenseDialog {
         if (result.ok) {
           this.messageService.add({
             severity: 'success',
-            summary: this.translate.instant(action === 'void' ? 'Expense voided.' : 'Expense corrected.'),
+            summary: this.translate.instant(
+              action === 'void' ? 'Expense voided.' : 'Expense corrected.',
+            ),
           });
           this.visible.set(false);
           this.saved.emit(expense.id);
@@ -557,7 +567,10 @@ export class OperationalExpenseDialog {
         } else if (result.error.status === 404) {
           this.visible.set(false);
           this.gone.emit();
-          this.messageService.add({ severity: 'error', summary: this.translate.instant('This expense no longer exists.') });
+          this.messageService.add({
+            severity: 'error',
+            summary: this.translate.instant('This expense no longer exists.'),
+          });
         } else {
           this.reasonServerError.set('reason' in result.error.fieldErrors);
           if (result.error.kind === 'forbidden') this.visible.set(false);

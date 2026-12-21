@@ -202,7 +202,6 @@ describe('OperationalExpenseDialog', () => {
 
     expect(component['serverErrors']()).toEqual({});
     expect(component['formErrors']()).toEqual([]);
-    expect(component['traceId']()).toBeNull();
     expect(component['submitted']()).toBe(false);
   });
 
@@ -731,7 +730,7 @@ describe('OperationalExpenseDialog', () => {
     expect(orchardGoneSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the general banner with traceId on network errors and keeps the draft', async () => {
+  it('shows the general banner without exposing the trace ID on network errors and keeps the draft', async () => {
     fixture.componentRef.setInput('visible', true);
     await fixture.whenStable();
 
@@ -763,7 +762,6 @@ describe('OperationalExpenseDialog', () => {
         ),
       }),
     );
-    expect(component['traceId']()).toBeNull();
     expect(JSON.stringify(mockMessageService.add.mock.calls)).not.toContain('trace-12345');
     expect(component['form'].controls.note.value).toBe('saved draft');
   });

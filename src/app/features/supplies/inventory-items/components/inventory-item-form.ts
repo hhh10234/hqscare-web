@@ -556,6 +556,7 @@ export class InventoryItemForm {
     if (field === 'purchasePackageUnitId' && submitted && this.hasInvalidPackageUnit()) {
       return this.formValue().purchasePackageUnitId ? 'Invalid value.' : 'Choose a unit';
     }
+    if (field === 'stockUnitId' && !submitted) return null;
     if (!control.invalid || (!control.touched && !control.dirty && !submitted)) {
       return null;
     }

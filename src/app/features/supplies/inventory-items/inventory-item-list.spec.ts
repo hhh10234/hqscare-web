@@ -860,7 +860,7 @@ describe('InventoryItemList', () => {
     expect(detailStub.escapeBlocked()).toBe(false);
   });
 
-  it('shows the conflict dialog with trace id and Draft kept when the form reports a conflict', async () => {
+  it('shows the conflict dialog without exposing the trace ID and Draft kept when the form reports a conflict', async () => {
     mockOrchardState.set('ready');
     mockItems.set([sampleConsumable]);
     mockTotalCount.set(1);

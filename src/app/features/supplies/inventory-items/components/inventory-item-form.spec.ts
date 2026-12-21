@@ -293,11 +293,11 @@ describe('InventoryItemForm', () => {
     expect(component['form'].controls.itemName.value).toBe('');
   });
 
-  it('loads lookups on show and lists products with manufacturer and units as code — name', async () => {
+  it('loads lookups on show and lists products with manufacturer and units by name', async () => {
     component.visible.set(true);
     await fixture.whenStable();
 
-    expect(fakeLookup.ensureLoaded).toHaveBeenCalledTimes(1);
+    expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
 
     const productOptions = component['productOptions']();
     expect(productOptions).toEqual([
@@ -307,8 +307,8 @@ describe('InventoryItemForm', () => {
 
     const unitOptions = component['unitOptions']();
     expect(unitOptions).toEqual([
-      { id: 'unit-001', code: 'BAO', name: 'Bao', label: 'BAO — Bao' },
-      { id: 'unit-002', code: 'CAI', name: 'Cái', label: 'CAI — Cái' },
+      { id: 'unit-001', label: 'Bao' },
+      { id: 'unit-002', label: 'Cái' },
     ]);
   });
 
@@ -514,7 +514,7 @@ describe('InventoryItemForm', () => {
     ).toContain('Bao 25kg');
   });
 
-  it('keeps a locked legacy factor and requires a distinct package unit before saving', async () => {
+  it('keeps the existing units when editing a locked legacy item', async () => {
     const legacy = {
       ...sampleConsumable,
       purchasePackage: 'Bao 50kg',
@@ -534,9 +534,7 @@ describe('InventoryItemForm', () => {
       fixture.debugElement.query(By.css('#purchasePackageUnitId-help')).nativeElement.textContent,
     ).toContain('Bao 50kg');
 
-    triggerSubmit();
-    expect(fakeService.update).not.toHaveBeenCalled();
-    expect(component['getFieldError']('purchasePackageUnitId')).toBe('Choose a unit');
+    expect(component['getFieldError']('purchasePackageUnitId')).toBeNull();
 
     component['form'].controls.purchasePackageUnitId.setValue('unit-001');
     triggerSubmit();
@@ -544,7 +542,7 @@ describe('InventoryItemForm', () => {
     expect(component['getFieldError']('purchasePackageUnitId')).toBe('Invalid value.');
 
     fakeService.update.mockResolvedValue({ ok: true, value: undefined });
-    component['form'].controls.purchasePackageUnitId.setValue('unit-002');
+    component['form'].controls.purchasePackageUnitId.setValue(null);
     triggerSubmit();
     await fixture.whenStable();
 
@@ -555,7 +553,7 @@ describe('InventoryItemForm', () => {
         itemName: legacy.itemName,
         stockUnitId: legacy.stockUnitId,
         inputProductId: legacy.inputProductId,
-        purchasePackageUnitId: 'unit-002',
+        purchasePackageUnitId: null,
         conversionFactor: 50,
       },
       legacy.itemType,
@@ -572,7 +570,7 @@ describe('InventoryItemForm', () => {
 
     expect(component['form'].controls.purchasePackageUnitId.value).toBe('unit-002');
     expect(component['packageUnitOptions']().map(({ id, label }) => ({ id, label }))).toEqual([
-      { id: 'unit-001', label: 'BAO — Bao' },
+      { id: 'unit-001', label: 'Bao' },
       { id: 'unit-002', label: 'Cái' },
     ]);
   });
@@ -749,7 +747,7 @@ describe('InventoryItemForm', () => {
     await fixture.whenStable();
 
     const hintEl = fixture.debugElement.query(By.css('#conversionFactor-help'));
-    expect(hintEl.nativeElement.textContent.trim()).toBe('1 quy cách mua = 50 kg');
+    expect(hintEl.nativeElement.textContent.trim()).toBe('1 quy cách mua = 50 Kilôgam');
   });
 
   it('links select and number inputs to their labels and errors', async () => {
@@ -984,7 +982,7 @@ describe('InventoryItemForm', () => {
     expect(productCombobox.nativeElement.getAttribute('aria-describedby')).toBe(
       'inputProductId-error',
     );
-    expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
+    expect(fakeLookup.reload).toHaveBeenCalledTimes(2);
     expect(component['form'].getRawValue()).toEqual(draft);
 
     component.visible.set(false);
@@ -1084,7 +1082,7 @@ describe('InventoryItemForm', () => {
       expect(document.activeElement).toBe(summary);
       expect(fixture.debugElement.query(By.css('#stockUnitId-error'))).toBeNull();
       expect(fixture.debugElement.query(By.css('#purchasePackageUnitId-error'))).toBeNull();
-      expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
+      expect(fakeLookup.reload).toHaveBeenCalledTimes(2);
       expect(component['form'].getRawValue()).toEqual(draft);
       expect(component.visible()).toBe(true);
     },
@@ -1164,7 +1162,7 @@ describe('InventoryItemForm', () => {
       expect(summary.textContent).not.toContain(message);
       expect(component['form'].controls.itemName.value).toBe(draftWithTwoUnits.itemName);
       expect(fakeService.create).toHaveBeenCalledExactlyOnceWith(draftWithTwoUnits);
-      expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
+      expect(fakeLookup.reload).toHaveBeenCalledTimes(2);
       if (action === 'tool') {
         expect(
           fixture.debugElement
@@ -1229,7 +1227,7 @@ describe('InventoryItemForm', () => {
       expect(focus).not.toHaveBeenCalled();
       expect(fixture.debugElement.query(By.css('#stockUnitId-error'))).toBeNull();
       expect(fixture.debugElement.query(By.css('#purchasePackageUnitId-error'))).toBeNull();
-      expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
+      expect(fakeLookup.reload).toHaveBeenCalledTimes(2);
       expect(form.getRawValue()).toEqual(draftWithTwoUnits);
     },
   );
@@ -1321,7 +1319,7 @@ describe('InventoryItemForm', () => {
     expect(component['form'].controls.stockUnitId.value).toBe(draftWithTwoUnits.stockUnitId);
     expect(component['form'].controls.purchasePackageUnitId.value).toBeNull();
     expect(component.visible()).toBe(true);
-    expect(fakeLookup.reload).not.toHaveBeenCalled();
+    expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
   });
 
   it('keeps an error for the unchanged stock unit when switching to tools', async () => {
@@ -1350,7 +1348,7 @@ describe('InventoryItemForm', () => {
     ).toContain(viCatalog[message]);
     expect(component['form'].controls.stockUnitId.value).toBe(draft.stockUnitId);
     expect(fakeService.create).toHaveBeenCalledExactlyOnceWith(draft);
-    expect(fakeLookup.reload).toHaveBeenCalledTimes(1);
+    expect(fakeLookup.reload).toHaveBeenCalledTimes(2);
   });
 
   it('emits conflictDetected and keeps the draft on ConcurrencyConflict', async () => {

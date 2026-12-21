@@ -5,6 +5,7 @@ import localeVi from '@angular/common/locales/vi';
 import { signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
 import { provideTranslateService, TranslateService } from '@ngx-translate/core';
 import { MessageService } from 'primeng/api';
 import { SelectButton } from 'primeng/selectbutton';
@@ -293,6 +294,7 @@ describe('CostSummary', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideRouter([]),
         provideTranslateService(),
         { provide: CostSummaryService, useValue: service },
         { provide: MessageService, useValue: { add: vi.fn() } },
@@ -345,7 +347,7 @@ describe('CostSummary', () => {
     expect(service.retryContext).toHaveBeenCalled();
   });
 
-  it('shows the load error with traceId and retries', async () => {
+  it('shows the load error without exposing the trace ID and retries', async () => {
     loadError.set({ kind: 'network', status: 500, traceId: 'trace-1', message: null });
     const host = await render();
     expect(host.textContent).toContain(viCatalog["Couldn't load the cost summary"]);
@@ -499,6 +501,7 @@ describe('CostSummary', () => {
       }),
     );
     const host = await render();
+    expect(host.querySelector('a')?.getAttribute('href')).toBe('/care-tasks/task-1');
     expect(columnKeys()).toEqual([
       'executionDate',
       'taskType',

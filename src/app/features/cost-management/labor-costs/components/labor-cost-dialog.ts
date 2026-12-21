@@ -137,7 +137,6 @@ export class LaborCostDialog {
   protected readonly locked = signal<boolean>(false);
   protected readonly serverErrors = signal<Partial<Record<LaborCostField, readonly string[]>>>({});
   protected readonly formErrors = signal<readonly string[]>([]);
-  protected readonly traceId = signal<string | null>(null);
   protected readonly bannerSeverity = signal<'error' | 'warn'>('error');
   protected readonly submitted = signal<boolean>(false);
 
@@ -195,7 +194,6 @@ export class LaborCostDialog {
     this.openGeneration += 1;
     this.serverErrors.set({});
     this.formErrors.set([]);
-    this.traceId.set(null);
     this.submitted.set(false);
     this.locked.set(false);
     this.bannerSeverity.set('error');
@@ -378,7 +376,6 @@ export class LaborCostDialog {
       return;
     }
     this.submitted.set(true);
-    this.traceId.set(null);
     this.form.markAllAsTouched();
     if (this.form.invalid) {
       this.formErrors.set(['Please check the highlighted fields.']);

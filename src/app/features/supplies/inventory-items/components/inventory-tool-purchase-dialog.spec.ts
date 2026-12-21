@@ -158,7 +158,6 @@ describe('InventoryToolPurchaseDialog', () => {
 
     expect(component['serverErrors']()).toEqual({});
     expect(component['formErrors']()).toEqual([]);
-    expect(component['traceId']()).toBeNull();
     expect(component['retiredLocked']()).toBe(false);
     expect(component['bannerSeverity']()).toBe('error');
   });
@@ -543,12 +542,11 @@ describe('InventoryToolPurchaseDialog', () => {
         "Couldn't record. Your draft is kept. Try again.",
       ),
     });
-    expect(component['traceId']()).toBeNull();
     expect(document.body.innerHTML).not.toContain('trace-67890');
     expect(component['bannerSeverity']()).toBe('error');
   });
 
-  it('clears a previous trace id when saving again', async () => {
+  it('keeps the trace ID hidden across save attempts', async () => {
     fixture.componentRef.setInput('visible', true);
     fixture.componentRef.setInput('item', sampleTool);
     await fixture.whenStable();
@@ -570,7 +568,6 @@ describe('InventoryToolPurchaseDialog', () => {
     });
     triggerSubmit();
     await fixture.whenStable();
-    expect(component['traceId']()).toBeNull();
     expect(mockMessageService.add).toHaveBeenCalledWith(
       expect.objectContaining({ severity: 'error', summary: expect.any(String) }),
     );
@@ -589,7 +586,6 @@ describe('InventoryToolPurchaseDialog', () => {
     triggerSubmit();
     await fixture.whenStable();
 
-    expect(component['traceId']()).toBeNull();
     expect(document.body.textContent).not.toContain('trace-old');
   });
 

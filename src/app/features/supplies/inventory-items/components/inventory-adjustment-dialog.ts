@@ -155,7 +155,6 @@ export class InventoryAdjustmentDialog {
 
   protected readonly retiredLocked = signal<boolean>(false);
   protected readonly bannerSeverity = signal<'error' | 'warn'>('error');
-  protected readonly traceId = signal<string | null>(null);
   protected readonly serverErrors = signal<Partial<Record<StockMovementField, readonly string[]>>>(
     {},
   );
@@ -270,7 +269,6 @@ export class InventoryAdjustmentDialog {
     });
     this.serverErrors.set({});
     this.formErrors.set([]);
-    this.traceId.set(null);
     this.submitted.set(false);
     this.retiredLocked.set(false);
     this.bannerSeverity.set('error');
@@ -367,7 +365,6 @@ export class InventoryAdjustmentDialog {
       return;
     }
     this.submitted.set(true);
-    this.traceId.set(null);
     this.form.markAllAsTouched();
     if (this.form.invalid) {
       this.formErrors.set(['Please check the highlighted fields.']);

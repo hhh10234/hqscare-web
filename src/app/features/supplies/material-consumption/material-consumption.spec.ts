@@ -322,7 +322,7 @@ describe('MaterialConsumption', () => {
     expect(service.retryContext).toHaveBeenCalled();
   });
 
-  it('shows the load error with traceId and retries', async () => {
+  it('shows the load error without exposing the trace ID and retries', async () => {
     loadError.set({ kind: 'network', status: 500, traceId: 'trace-77', message: null });
     const host = await render();
     expect(host.textContent).toContain(viCatalog["Couldn't load the material consumption report"]);
